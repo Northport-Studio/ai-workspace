@@ -42,15 +42,16 @@ describe("every feature has a place in the new frame", () => {
 			await panel.waitFor(T);
 			await panel.locator("[data-nav-action='new']").waitFor(T);
 			await panel.locator("[data-nav-action='quick-start']").waitFor(T);
-			// The runner and its health are in the bottom bar, not here.
+			// The runner's health is in the bottom bar and the runners in the tab strip's pill, not here.
 			expect(await panel.locator("[data-runner-card], [data-health-card]").count()).toBe(0);
 			await p.keyboard.press("Escape");
 			await p.locator("[data-footer-status]").click();
 			await p.getByRole("dialog", { name: "Workspace health" }).waitFor(T);
 			await p.keyboard.press("Escape");
-			await p.locator("[data-footer-runner]").click();
-			await p.locator("[data-footer-runner-card] [data-runner-card]").waitFor(T);
+			await p.locator("[data-tabs-runners] [data-runners-pill]").click();
+			await p.locator("[data-runners-panel] [data-runners-workspace] [data-runner='northport-gpu-01']").waitFor(T);
 			await p.keyboard.press("Escape");
+			await p.locator("[data-runners-panel]").waitFor({ state: "detached", ...T });
 
 			// Search and the palette.
 			await sidebar.locator("[data-sidebar-search], button[data-sidebar-search]").first().click();
@@ -66,9 +67,9 @@ describe("every feature has a place in the new frame", () => {
 			await account.getByRole("menuitem", { name: /sign out/i }).or(account.getByRole("button", { name: /sign out/i })).first().waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Active: All N projects goes to the Projects page, which holds the closed ones too.
+			// The Projects place goes to the Projects page, which holds the closed ones too.
 			await sidebarView(p, "projects");
-			await sidebar.locator("[data-nav-section-more='active']").click();
+			await sidebar.locator("[data-sidebar-places] [data-sidebar-nav='projects']").click();
 			await p.waitForURL(/\/projects$/, T);
 			await notLost(p);
 
@@ -134,7 +135,7 @@ describe("every feature has a place in the new frame", () => {
 			await p.getByRole("dialog", { name: "Notifications" }).waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Pins: what is pinned to the account is listed under Pinned, in the sidebar and on the Pinned page. (The over-seats banner is `billing`'s.)
+			// Pins: what is pinned to the account is listed under Pinned, in the sidebar and on the Pinned page.
 			const container = e2e.seeded.container!;
 			const ws = e2e.seeded.workspace!.id;
 			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "project", id: container.id, label: "Bulk select for assets" }] } } });
@@ -169,7 +170,10 @@ describe("every feature has a place in the new frame", () => {
 			await p.locator(`[data-goal-page='${goal.id}']`).waitFor(T);
 
 			// Library, canvases and the rest of the sidebar's places have their addresses in the test above; the pages outside the workspace stay.
-			for (const path of [e2e.path("/:org"), e2e.path("/:org/runners"), "/account", "/docs", "/admin"]) await go(path);
+			for (const path of [e2e.path("/:org"), e2e.path("/:org?runners"), "/account", "/docs", "/admin"]) await go(path);
+			// The old Runners page opens the panel.
+			await go(e2e.path("/:org/runners"));
+			await p.locator("[data-runners-panel]").waitFor(T);
 			await p.goto(`${e2e.baseUrl}/`, { waitUntil: "domcontentloaded" });
 			expect(await p.locator("[data-error-page]").count()).toBe(0);
 		}),

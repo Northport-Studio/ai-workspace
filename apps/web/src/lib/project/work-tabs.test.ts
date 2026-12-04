@@ -27,18 +27,22 @@ describe("the work tabs", () => {
 		expect(workTabIds({ ...none, context: 1 })).toEqual(["context", "files", "apps", "crew"]);
 	});
 
-	test("a spec to review opens on Plan, work on Changes, anything else on the first tab of the row", () => {
+	test("a spec to review opens on Plan, anything to sum up on Overview, else Changes, else the first tab of the row", () => {
 		expect(firstWorkTab(["overview", "changes", "plan", "files"], true)).toBe("plan");
-		expect(firstWorkTab(["overview", "changes", "plan", "files"], false)).toBe("changes");
-		expect(firstWorkTab(["overview", "plan", "files"], false)).toBe("plan");
+		expect(firstWorkTab(["overview", "changes", "plan", "files"], false)).toBe("overview");
+		expect(firstWorkTab(workTabIds({ ...none, worktrees: 1 }), false)).toBe("overview");
+		expect(firstWorkTab(["overview", "plan", "files"], false)).toBe("overview");
+		expect(firstWorkTab(["changes", "files", "apps", "crew"], false)).toBe("changes");
+		expect(firstWorkTab(["context", "files", "apps", "crew"], false)).toBe("files");
 		expect(firstWorkTab([], false)).toBe("files");
 	});
 
-	test("Overview, Context and Crew leave the row, and come back on it while one is open", () => {
+	test("Overview leads the row; Context and Crew leave it, and come back on it while one is open", () => {
 		const ids = workTabIds({ ...none, worktrees: 1, context: 2, plan: true });
-		expect(rowTabIds(ids, "changes")).toEqual(["plan", "changes", "files", "apps"]);
-		expect(rowTabIds(ids, "crew")).toEqual(["plan", "changes", "files", "apps", "crew"]);
+		expect(rowTabIds(ids, "changes")).toEqual(["overview", "plan", "changes", "files", "apps"]);
+		expect(rowTabIds(ids, "crew")).toEqual(["overview", "plan", "changes", "files", "apps", "crew"]);
 		expect(rowTabIds(["files", "apps", "crew"], "screens")).toEqual(["files", "apps", "screens"]);
+		expect(rowTabIds(["files", "apps", "crew"], "files")).toEqual(["files", "apps"]);
 	});
 });
 

@@ -15,13 +15,22 @@
  * display (start one with `yard-display`); on a Windows runner (direct mode) it
  * grabs the PC's own desktop, one monitor (`--monitor 2`) or one window by part
  * of its title (`--window "My Game"`). Prints one line of JSON:
- * `{ ok, path, width, height, warnings: [] }`. Warnings name things worth
+ * `{ ok, path, width, height, view?, warnings: [], copy? }`. `view` is a copy at most
+ * 720 px wide, outside the task directory, for the agent to look at: a model reads a
+ * picture's pixels as tokens, and this copy costs about a quarter of the full one.
+ * Warnings name things worth
  * fixing before showing the result to anyone: a blank page, content wider
  * than the viewport, errors in the browser console.
+ *
+ * In a project's box (`YARD_CONTAINER`), a picture saved outside the project's
+ * directory (`-o /tmp/x.png`) is also copied to its `.yard/screenshots/`, where
+ * the project's page and Files tab show it: `copy` is that path, relative to the
+ * project's directory. An existing picture there is never overwritten.
  */
-import { existsSync, mkdirSync, readFileSync, statfsSync, statSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statfsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const WINDOWS = process.platform === "win32";
 /** Start the browser here and connect over CDP: always on Windows; `YARD_SHOT_CDP=1` tries that path anywhere. */
@@ -243,4 +252,59 @@ if (mode === "url") {
 	if (spread.exitCode === 0 && Number(spread.stdout.toString().trim()) === 0) warnings.push("The display is blank: nothing has drawn on it yet.");
 }
 
-console.log(JSON.stringify({ ok: true, path: target, ...pngSize(target), warnings }));
+/** A copy of the picture at most `VIEW_WIDTH` wide for the agent to read, or nothing when it is that small already. */
+const VIEW_WIDTH = 720;
+function viewCopy(size: { width?: number }): string | undefined {
+	// Not on Windows: its `convert` is the system's disk converter, not ImageMagick's.
+	if (WINDOWS || !size.width || size.width <= VIEW_WIDTH) return undefined;
+	const dir = join(tmpdir(), "yard-shot");
+	mkdirSync(dir, { recursive: true });
+	const view = join(dir, `${Date.now().toString(36)}-${basename(target)}`);
+	const made = Bun.spawnSync(["convert", target, "-resize", `${VIEW_WIDTH}x`, view]);
+	return made.exitCode === 0 ? view : undefined;
+}
+
+/** A project's directory (`~/workspace/<slug>`), when this runs in a project's box; null in the workspace's own. */
+function projectDir(): string | null {
+	const slug = process.env.YARD_CONTAINER;
+	if (!slug || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(slug)) return null;
+	try {
+		return realpathSync(join(homedir(), "workspace", slug));
+	} catch {
+		return null;
+	}
+}
+
+/** The picture saved outside the project, copied into its `.yard/screenshots/` under a name not taken yet; null when not needed or not possible. */
+function keepCopy(file: string): string | null {
+	const project = projectDir();
+	if (!project) return null;
+	const real = realpathSync(file);
+	const rel = relative(project, real);
+	// Inside the project already (symlinks resolved): the page shows it where it is.
+	if (!rel.startsWith("..") && !isAbsolute(rel)) return null;
+	const dir = join(project, ".yard", "screenshots");
+	try {
+		mkdirSync(dir, { recursive: true });
+		const ext = extname(real) || ".png";
+		const stem = basename(real, extname(real)).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[.-]+/, "") || "screenshot";
+		for (let n = 1; n < 1000; n++) {
+			const name = `${stem}${n === 1 ? "" : `-${n}`}${ext}`;
+			try {
+				// EXCL: a picture already there is never replaced, even by one written at the same moment.
+				copyFileSync(real, join(dir, name), constants.COPYFILE_EXCL);
+				return `.yard/screenshots/${name}`;
+			} catch (err) {
+				if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+			}
+		}
+	} catch (err) {
+		warnings.push(`The picture could not be copied to the project's .yard/screenshots/: ${err instanceof Error ? err.message : String(err)}`);
+	}
+	return null;
+}
+
+const size = pngSize(target);
+const view = viewCopy(size);
+const copy = keepCopy(target);
+console.log(JSON.stringify({ ok: true, path: target, ...size, ...(view ? { view } : {}), warnings, ...(copy ? { copy } : {}) }));

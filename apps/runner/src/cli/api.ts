@@ -1,6 +1,7 @@
 /** The `yard` CLI's view of the API: which instance, the key, and a typed client that turns refusals into sentences. */
 import { createApiClient, type ApiClient, ApiRequestError, unwrap } from "@yard/shared/client";
 import { hostExec } from "../exec.ts";
+import { normalizeServer, serverFromEnv } from "../config.ts";
 import { loadConfig, readKey } from "./credentials.ts";
 import { arg, DEFAULT_API_URL } from "./util.ts";
 
@@ -15,20 +16,21 @@ export interface Session {
 	org: string | undefined;
 }
 
-/** `--api`, then `YARD_API_URL`, then the API the CLI last signed in to, then the hosted Yard. */
+/** `--server` (or its older name `--api`), then `YARD_SERVER` (or the older variables), then the server the CLI last connected to, then the official Yard. */
 export function apiUrl(): string {
-	return (arg("api") ?? process.env.YARD_API_URL ?? loadConfig().current ?? DEFAULT_API_URL).replace(/\/$/, "");
+	const flag = arg("server") ?? arg("api");
+	return flag ? normalizeServer(flag) : (serverFromEnv() ?? loadConfig().current ?? DEFAULT_API_URL);
 }
 
-/** How to sign in again to this API: `--api` only when it is not the hosted Yard. */
-const loginHint = (url: string) => `yard login${url === DEFAULT_API_URL ? "" : ` --api ${url}`}`;
+/** How to connect again to this server: `--server` only when it is not the official Yard. */
+export const connectHint = (url: string) => `yard connect${url === DEFAULT_API_URL ? "" : ` --server ${url}`}`;
 
 export class NotSignedIn extends Error {}
 
 export async function session(): Promise<Session> {
 	const url = apiUrl();
 	const key = await readKey(hostExec, url);
-	if (!key) throw new NotSignedIn(`not signed in to ${url}. Run: ${loginHint(url)}`);
+	if (!key) throw new NotSignedIn(`not signed in to ${url}. Run: ${connectHint(url)}`);
 	const headers = { authorization: `Bearer ${key}` };
 	return {
 		apiUrl: url,
@@ -43,8 +45,8 @@ export async function session(): Promise<Session> {
 export function explain(err: unknown): string {
 	if (err instanceof NotSignedIn) return err.message;
 	if (err instanceof ApiRequestError) {
-		if (err.status === 401) return "the API key is not valid any more (revoked or expired). Run: yard login";
-		if (err.code === "key_scope") return `${err.message} Make a key with more scopes (yard login --scopes read,write) or in Account → API keys.`;
+		if (err.status === 401) return "the API key is not valid any more (revoked or expired). Run: yard connect";
+		if (err.code === "key_scope") return `${err.message} Make a key with more scopes in Account → API keys (then: yard login --with-key).`;
 		if (err.code === "key_not_allowed") return err.message;
 		return `${err.message} (${err.status} ${err.code})`;
 	}

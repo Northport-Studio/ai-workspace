@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
+import { existsSync, lchownSync, lstatSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
+import { isValidContainerSlug, mainWorktreeSlug, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE, SCRATCH_DIR } from "@yard/shared";
 import { Block, type BlockOf, linkable, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { ContextManifestEntry, type ConflictActor, type ConflictRecord, type ProjectPlan, type WorkspaceAccount } from "@yard/shared/protocol";
@@ -15,14 +15,62 @@ import type { DocStore } from "../doc/store.ts";
 import { safeCopy, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
 import { ARCHIVED_DIR, archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
+import { assertEntryUnderRoot } from "../fs/jail.ts";
+import { ownTree } from "../posix/accounts.ts";
 import { assertBranch, EMPTY_TREE, type GitOps } from "../git/ops.ts";
-import type { Git } from "../git/run.ts";
+import type { Git, GitOptions } from "../git/run.ts";
 import { log } from "../log.ts";
 import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
-export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/", "node_modules/"].join("\n");
+export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/", `/${SCRATCH_DIR}/`, "node_modules/"].join("\n");
+
+/**
+ * A project's scratch folder (`.yard/scratch/`), where its agent keeps throwaway files and its CLI's scratchpad: made
+ * for the workspace user (group-writable like the rest of the directory, so every member's agent can write there),
+ * and left out of history. A project made before the folder existed gets it, and its exclude list, on its next turn.
+ */
+export function ensureScratch(account: WorkspaceAccount, slug: string, owner: Owner): void {
+	assertSlug(slug);
+	ensureDir(account.home, join(slug, SCRATCH_DIR), owner);
+	const dir = containerDir(account, slug);
+	const exclude = safeReadText(dir, ".git/info/exclude");
+	if (exclude !== null && !exclude.split("\n").includes(`/${SCRATCH_DIR}/`)) safeWrite(dir, ".git/info/exclude", `${CONTAINER_EXCLUDE}\n`);
+}
+
+/**
+ * Before a person's turn: their agent CLI's temp folder in the project (`.yard/scratch/claude-<uid>/`, see the Claude
+ * adapter) must be owned by the uid the CLI runs as, or the CLI refuses to start. One left owned by another uid (by a
+ * runner from before `ownTree` kept out of the scratch folder) is given back with what is in it, never following a
+ * link. Anything else at that name (a symlink, a file) is moved to the trash, its target untouched. Runs on the host.
+ */
+export function ensureAgentTmp(account: WorkspaceAccount, slug: string, member: Owner, trashDir: string, chown: (path: string, uid: number, gid: number) => void = lchownSync): void {
+	assertSlug(slug);
+	if (!member.chown) return;
+	const name = `claude-${member.uid}`;
+	let abs: string;
+	let stat: ReturnType<typeof lstatSync>;
+	try {
+		// The scratch folder itself is proven inside the project: a box could have swapped it for a link.
+		abs = assertEntryUnderRoot(containerDir(account, slug), `${SCRATCH_DIR}/${name}`);
+		stat = lstatSync(abs);
+	} catch {
+		return;
+	}
+	if (stat.isDirectory() && stat.uid === member.uid) return;
+	if (stat.isDirectory()) ownTree(abs, member.uid, member.gid, chown);
+	else {
+		try {
+			mkdirSync(trashDir, { recursive: true });
+			renameSync(abs, join(trashDir, `${account.user}-${slug}-${name}-${Date.now()}`));
+		} catch (err) {
+			log.warn("agent_tmp_repair_failed", { workspaceId: account.workspaceId, container: slug, uid: member.uid, error: String(err) });
+			return;
+		}
+	}
+	log.info("agent_tmp_repaired", { workspaceId: account.workspaceId, container: slug, uid: member.uid, was: stat.isDirectory() ? `owned by ${stat.uid}` : "not a directory" });
+}
 
 export interface ContainerDeps {
 	boxes: BoxManager;
@@ -41,6 +89,14 @@ export interface ContainerRepo {
 	mode: "worktree" | "readonly";
 	branch: string;
 	base: string;
+	/** The repository's GitHub credentials, for its Git LFS files (`checkoutLfs`). Since 0.55.0. */
+	auth?: GitOptions["auth"];
+}
+
+/** A repository set up without all of its Git LFS files: the worktree has pointer files for those. */
+export interface SetupWarning {
+	repo: string;
+	text: string;
 }
 
 /** The clone a checkout comes from: a follow-up's directory (`<repo>--f<part>`) is the repository's second checkout. */
@@ -67,6 +123,8 @@ const measureNotes =
 
 /** Big enough for the pictures and files blocks point at. */
 const MAX_FILE = 64 * 1024 * 1024;
+/** An attachment copied into a new project: `safeCopy`'s own bound. */
+const MAX_ATTACHMENT = 512 * 1024 * 1024;
 
 const sameBytes = (a: Buffer | null, b: Buffer | null) => !!a && !!b && a.equals(b);
 
@@ -308,11 +366,26 @@ async function outcomeConflict(deps: Pick<ContainerDeps, "conflicts">, account: 
 /** Where a project keeps the manifest of what it was given (`ContextManifestEntry[]`), from its directory. */
 export const CONTEXT_MANIFEST = ".yard/context.json";
 
+/**
+ * Writes a file of a project and gives it to the workspace user: the directories it needs are made for that user
+ * (`ensureDir`), and only the file itself goes through `chown`. Never the project directory as a whole: that would
+ * re-own its agents' temp folders under `.yard/scratch/` (`claude-<uid>/`), which their CLI then refuses to use.
+ */
+function writeOwned(deps: Pick<ContainerDeps, "owner" | "chown">, account: WorkspaceAccount, dir: string, rel: string, data: string | Uint8Array): void {
+	const parent = dirname(rel);
+	if (parent !== ".") ensureDir(dir, parent, deps.owner(account));
+	deps.chown(safeWrite(dir, rel, data), account);
+}
+
 /** A file or directory of the home, copied to the same path in the project; what is there already is kept. Bounded like a prototype's round. */
-function copyContextPath(fromDir: string, toDir: string, path: string): number {
+function copyContextPath(fromDir: string, toDir: string, path: string, write: (rel: string, data: Buffer) => void): number {
 	let copied = 0;
 	const copy = (rel: string) => {
-		if (copied < 2000 && safeRead(toDir, rel, 1) === null && safeCopy(fromDir, rel, toDir, rel, MAX_FILE)) copied++;
+		if (copied >= 2000 || safeRead(toDir, rel, 1) !== null) return;
+		const data = safeRead(fromDir, rel, MAX_FILE);
+		if (data === null) return;
+		write(rel, data);
+		copied++;
 	};
 	const walk = (rel: string, depth: number) => {
 		for (const name of safeList(fromDir, rel)) {
@@ -375,23 +448,23 @@ export async function applyPlan(deps: Pick<ContainerDeps, "docs" | "owner" | "ch
 	let copied = 0;
 	for (const group of plan.blocks) if (group.ids.length) copied += (await copyBlocks(deps, account, slug, "link", group.ids, undefined, group.sheet)).copied;
 	let files = 0;
+	const write = (rel: string, data: string | Uint8Array) => writeOwned(deps, account, dir, rel, data);
 	for (const path of plan.files) {
 		try {
-			files += copyContextPath(account.home, dir, path);
+			files += copyContextPath(account.home, dir, path, write);
 		} catch (err) {
 			log.warn("context_file_copy_failed", { path, error: String(err) });
 		}
 	}
 	// Written fresh: a stat's last result or a monitor's last failure is as of now (under `.yard/run/`, which no history keeps).
 	for (const file of plan.generated) {
-		safeWrite(dir, file.path, file.text);
+		write(file.path, file.text);
 		files++;
 	}
 	const before = ContextManifest.safeParse(JSON.parse(safeReadText(dir, CONTEXT_MANIFEST) ?? "[]"));
 	const entries = new Map((before.success ? before.data : []).map((entry) => [entry.key, entry]));
 	for (const entry of plan.manifest) entries.set(entry.key, entry);
-	safeWrite(dir, CONTEXT_MANIFEST, `${JSON.stringify([...entries.values()], null, 2)}\n`);
-	deps.chown(dir, account);
+	write(CONTEXT_MANIFEST, `${JSON.stringify([...entries.values()], null, 2)}\n`);
 	return { copied, files };
 }
 
@@ -402,55 +475,81 @@ export async function createContainer(
 	deps: ContainerDeps,
 	account: WorkspaceAccount,
 	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; kvm?: boolean; sheet?: string | null; sources?: string[]; spec?: string; plan?: ProjectPlan },
-): Promise<{ path: string; spec: BoxSpec }> {
+): Promise<{ path: string; spec: BoxSpec; warnings: SetupWarning[] }> {
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
 	const dir = containerDir(account, input.slug);
-	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, join(input.slug, sub), owner);
+	for (const sub of ["", "canvas", ".yard", ".yard/canvas", ".yard/docs", ".yard/attachments", SCRATCH_DIR]) ensureDir(account.home, join(input.slug, sub), owner);
 
 	for (const path of input.attachments) {
 		try {
 			const name = path.split("/").pop() ?? "";
-			if (name && name !== "." && name !== "..") safeCopy(account.home, path, dir, `.yard/attachments/${name}`);
+			const data = name && name !== "." && name !== ".." ? safeRead(account.home, path, MAX_ATTACHMENT) : null;
+			if (data !== null) writeOwned(deps, account, dir, `.yard/attachments/${name}`, data);
 		} catch (err) {
 			log.warn("attachment_copy_failed", { path, error: String(err) });
 		}
 	}
 	// A project made from a spec block starts with that spec. Only on the first call: a retry never overwrites what was written since.
 	if (safeRead(dir, "spec.md", 1) === null) {
-		safeWrite(dir, "spec.md", input.spec ?? "");
+		writeOwned(deps, account, dir, "spec.md", input.spec ?? "");
 		// The pictures it shows are files of the workspace (or of the sheet it was on): the project gets its own copies at the same paths.
 		const prefix = input.sheet ? `sheets/${input.sheet}/` : "";
 		for (const image of specImages(input.spec ?? "").slice(0, 100)) {
 			if (!BlockPath.safeParse(image.path).success || image.path.startsWith(".yard/")) continue;
 			try {
-				if (!safeCopy(account.home, `${prefix}${image.path}`, dir, image.path) && prefix) safeCopy(account.home, image.path, dir, image.path);
+				const data = safeRead(account.home, `${prefix}${image.path}`, MAX_FILE) ?? (prefix ? safeRead(account.home, image.path, MAX_FILE) : null);
+				if (data !== null) writeOwned(deps, account, dir, image.path, data);
 			} catch (err) {
 				log.warn("spec_image_copy_failed", { path: image.path, error: String(err) });
 			}
 		}
 	}
-	deps.chown(dir, account);
+	// Only what this call wrote is chowned (`writeOwned`), never the directory as a whole: on a retry, its agents'
+	// temp folders under `.yard/scratch/` are there already and keep their owners.
 
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug, { gpu: input.gpu, kvm: input.kvm }));
-	await deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE);
+	await setupStep(input.slug, null, "history repo", () => deps.gitOps.initHistoryRepo(spec, dir, CONTAINER_EXCLUDE));
 
+	const warnings: SetupWarning[] = [];
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) throw new RpcError("invalid_repo", "invalid repo");
 		const primary = repoDir(account, cloneOf(repo.slug));
 		if (!existsSync(join(primary, ".git"))) throw new RpcError("repo_not_cloned", `${repo.slug} is not cloned in this workspace yet.`);
 		const target = worktreeDir(account, input.slug, repo.slug);
-		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
-		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
-		await withDependencies(deps, spec, account, primary, repo.slug, target);
+		const options = { auth: repo.auth };
+		const warning = await setupStep(input.slug, repo.slug, "worktree", () =>
+			repo.mode === "worktree" ? deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base, options) : deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base, options),
+		);
+		if (warning) {
+			log.warn("container_setup_lfs", { slug: input.slug, repo: repo.slug, warning });
+			warnings.push({ repo: repo.slug, text: warning });
+		}
+		await setupStep(input.slug, repo.slug, "dependencies", () => withDependencies(deps, spec, account, primary, repo.slug, target));
 	}
 	deps.chown(join(dir, ".git", "info"), account);
 	// What it was made from, linked the way anything is linked later. An API from before plans names the blocks of one sheet.
 	await applyPlan(deps, account, input.slug, input.plan ?? { blocks: [{ sheet: input.sheet ?? null, ids: input.blockIds }], files: [], generated: [], manifest: [] });
-	return { path: dir, spec };
+	return { path: dir, spec, warnings };
 }
 
 /** A checkout that has just been made gets the dependencies installed for its lockfile before (`deps-cache.ts`). */
+/**
+ * One step of setting a project up. A failure is logged as `container_setup_failed` with everything it left behind (a
+ * git failure's detail: the command, its output, the PATH it had) where the runner's log is read, the terminal of
+ * `yard runner start` included, and the error's detail names the step and repository for the API.
+ */
+async function setupStep<T>(slug: string, repo: string | null, step: string, run: () => Promise<T>): Promise<T> {
+	try {
+		return await run();
+	} catch (err) {
+		const detail = err instanceof RpcError ? err.detail : undefined;
+		log.error("container_setup_failed", { slug, repo, step, code: err instanceof RpcError ? err.code : "internal", error: err instanceof Error ? err.message : String(err), ...detail });
+		if (err instanceof RpcError) err.detail = { ...detail, step, ...(repo ? { repo } : {}) };
+		throw err;
+	}
+}
+
 async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
 	const siblings = (await deps.gitOps.listWorktrees(spec, primary).catch(() => [])).map((w) => w.path);
 	await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);
@@ -630,6 +729,7 @@ export async function reopenContainer(deps: ContainerDeps, account: WorkspaceAcc
 		if (!existsSync(from)) throw new RpcError("not_found", "This container's files are no longer in the archive.");
 		renameSync(from, dir);
 	}
+	ensureScratch(account, input.slug, deps.owner(account));
 	await restoreWorktrees(deps, account, input);
 }
 

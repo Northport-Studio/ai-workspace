@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-11-04
+updated: 2026-11-13
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/chat/ChatPanel.svelte
@@ -241,8 +241,8 @@ after the first show what the agent will also look at:
 - Blocks are context only when you select them (or pick them with **+**):
   nothing goes along by itself. Each message tells the agent which doc or
   canvas it was sent from, so one chat follows you from page to page. Your
-  sidebar **Pinned** items are yours to open quickly; the work composer
-  offers them as a **Pinned** chip you can unselect per message.
+  sidebar **Pinned** items are yours to open quickly; they go along only when
+  you add one (the work composer's `@` lists them first).
 
 For repositories, the lines you highlighted are marked as worth particular
 attention.
@@ -304,6 +304,13 @@ Files already in the workspace or a project are attached by typing `@` and
 part of the name (see below); nothing is uploaded, the agent is told where
 they are.
 
+Long pasted text is attached as a `.txt` file instead of filling the box:
+from 10,000 characters (you set the number, or turn it off, in [account
+settings → Composer](account-preferences.md#pasted-text)), and always when
+it would make the message longer than 20,000 characters. A line under the
+box says how many characters went into the file; **Insert as text** puts
+them back in the message while they still fit.
+
 In a project's chat **A repository** picks a repository to add to the
 project, and **Blocks into this project** picks blocks from a canvas. A block or repository you pick is linked to the project and
 shows as a chip in the composer; your next message tells the agent it was
@@ -320,8 +327,14 @@ newly added.
   [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
   conversation, `/compact` summarizes it and continues in a fresh chat, and `/discard` empties the message, its attachments and
   context.
-- Type `@` and part of a name to attach a file from the chat's directory:
-  the workspace, or the project with its worktrees.
+- Type `@` and part of a name to attach anything listed under **Resources**
+  in the sidebar (docs, prototypes, sheets, repositories, research) or a
+  file from the chat's directory (the workspace, or the project with its
+  worktrees). Resources come first, each with its kind's icon and folder;
+  this place's own things lead, then each folder in order. A name
+  matches from its start or from the start of any word (`@road` finds
+  "Product roadmap"). A resource you pick becomes a chip, the same as
+  dragging its row onto the composer; a read-only chat offers none.
 - The microphone button dictates into the message. With a Mistral key
   connected under [Integrations](integrations.md) (yours, or your
   organization's) it records until you press it again, then the text

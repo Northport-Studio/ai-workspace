@@ -103,6 +103,8 @@ export interface BoxDriver {
 	readonly toolsDir: string;
 	/** Path, as seen inside the box, of the directory mounted from `spec.runDir`. */
 	runPath(spec: BoxSpec): string;
+	/** Direct mode: the PATH and HOME a command gets and the git it runs, for a failed command's detail. Docker boxes: absent. */
+	describeEnv?(spec: BoxSpec): { path: string; home: string; git: string | null };
 	/** A member's directory (`BoxMember.dir`) as the box sees it: `home/` and `run/` are under it. */
 	memberDir(spec: BoxSpec, member: BoxMember): string;
 	/** A host path under the workspace home as it should be shown inside the box: the working directory of terminals and agents. */
@@ -126,6 +128,8 @@ export interface RunResult {
 	stderr: string;
 	/** Output was cut at the cap. */
 	truncated: boolean;
+	/** Stopped by `runInBox`'s `timeoutMs`, not ended by itself. */
+	timedOut?: boolean;
 }
 
 async function drain(stream: ReadableStream<Uint8Array>, cap: number): Promise<{ text: string; truncated: boolean }> {
@@ -166,8 +170,13 @@ export const memberGitEnv = (): Record<string, string> => ({
 	GIT_CONFIG_VALUE_1: "group",
 });
 
-/** Where a member's `yard` requests go (they carry the box session): their own run directory, never the shared one. */
-export const MEMBER_CLI_DIR = "run/cli";
+/**
+ * Where a member's `yard` requests from one box go (they carry the box session): their own run directory, never the
+ * shared one, in a folder of that box's own. A member's directory is the workspace's and is mounted in every box, so
+ * one folder for all of them would be swept by the relay of each box they work in, and the first to look would send
+ * the request as from its own box: refused there ("Yard does not know this box's session").
+ */
+export const memberCliDir = (spec: Pick<BoxSpec, "id">): string => `run/cli/${spec.id}`;
 
 /**
  * What the `yard` command in a process needs besides its box session: the shared run directory (`yard run` output)
@@ -175,7 +184,7 @@ export const MEMBER_CLI_DIR = "run/cli";
  */
 export const boxCliEnv = (driver: Pick<BoxDriver, "runPath" | "memberDir">, spec: BoxSpec): Record<string, string> => ({
 	YARD_RUN_DIR: driver.runPath(spec),
-	...(spec.member ? { YARD_CLI_DIR: `${driver.memberDir(spec, spec.member)}/${MEMBER_CLI_DIR}` } : {}),
+	...(spec.member ? { YARD_CLI_DIR: `${driver.memberDir(spec, spec.member)}/${memberCliDir(spec)}` } : {}),
 });
 
 /** Every command in a box starts with umask 002: files and directories anyone makes stay writable to the workspace group. */
@@ -185,7 +194,13 @@ export const withSharedUmask = (argv: string[]): string[] => ["sh", "-c", 'umask
 export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[], options: ExecOptions & { maxBytes?: number; timeoutMs?: number; onStderr?: (text: string) => void } = {}): Promise<RunResult> {
 	const cap = options.maxBytes ?? 8 * 1024 * 1024;
 	const handle = driver.exec(spec, argv, options);
-	const timer = options.timeoutMs ? setTimeout(() => handle.kill(), options.timeoutMs) : null;
+	let timedOut = false;
+	const timer = options.timeoutMs
+		? setTimeout(() => {
+				timedOut = true;
+				handle.kill();
+			}, options.timeoutMs)
+		: null;
 	// `onStderr` sees stderr as it comes (git's progress lines), while it is collected as usual.
 	let stderr = handle.stderr;
 	let watching: Promise<void> = Promise.resolve();
@@ -209,5 +224,5 @@ export async function runInBox(driver: BoxDriver, spec: BoxSpec, argv: string[],
 	}
 	const [out, err, code] = await Promise.all([drain(handle.stdout, cap), drain(stderr, cap), handle.exited, watching]);
 	if (timer) clearTimeout(timer);
-	return { code, stdout: out.text, stderr: err.text, truncated: out.truncated || err.truncated };
+	return { code, stdout: out.text, stderr: err.text, truncated: out.truncated || err.truncated, ...(timedOut ? { timedOut } : {}) };
 }

@@ -10,6 +10,8 @@ import { workCommands } from "#lib/chat/composer-commands.ts";
 import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 import type { WorkDraft } from "./work-draft.svelte.ts";
 import { startHint } from "./start-hint.ts";
+import { pasteTextRule } from "#lib/chat/paste-text.ts";
+import { WORK_TEXT_MAX } from "./work-draft.svelte.ts";
 
 export interface StartComposerOptions {
 	draft: WorkDraft;
@@ -49,9 +51,8 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 	// A repository chip's popover goes with its chip.
 	$effect(() => {
 		const current = draft();
-		if (current.branchChoices.open && !current.chips.some((chip) => chip.branch?.open || chip.group?.some((member) => member.branch?.open))) current.branchChoices.open = null;
+		if (current.branchChoices.open && !current.chips.some((chip) => chip.branch?.open)) current.branchChoices.open = null;
 	});
-	$effect(() => draft().seedPinnedBranches());
 
 	/** Home's box while it starts a project. */
 	const plain = () => !!get().plain && draft().mode === "work";
@@ -87,6 +88,10 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			else void send();
 		},
 		onattach: (list: File[]) => draft().attach(list),
+		/** Long pasted text goes in as a file: at the person's threshold, or past what the request may hold. */
+		get pasteText() {
+			return pasteTextRule(WORK_TEXT_MAX);
+		},
 		onremoveattachment: (id: string) => draft().removeAttachment(id),
 		onretryattachment: (id: string) => draft().retryAttachment(id),
 		get attachFrom() {

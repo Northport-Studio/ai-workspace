@@ -1,6 +1,6 @@
-import { escapeSections, SCREENSHOTS_DIR, untrustedBlock } from "@yard/shared";
+import { escapeSections, SCRATCH_DIR, SCREENSHOTS_DIR, SOURCES_DIR, untrustedBlock } from "@yard/shared";
 import { COMPACT_PROMPT } from "@yard/shared/chat";
-import type { TestRun } from "@yard/shared/contract";
+import type { ActionToolSpec, TestRun } from "@yard/shared/contract";
 import { sameMarkdown } from "@yard/shared/doc";
 import { failureLine, testRunBaseText, testRunLine } from "@yard/shared/tests";
 import type { BuiltContext, DefaultContext } from "./context.ts";
@@ -98,6 +98,8 @@ export interface PromptInput {
 	history: { who: string; text: string }[];
 	/** Projects made from this chat's spec cards: a project of this list is addressed as `project:<slug>`. */
 	madeProjects?: { id: string; slug: string; title: string; status: string }[];
+	/** A project's family: its parent, its siblings and its own sub-projects (open ones), when it has any. */
+	family?: { parent: PromptFamilyMember | null; siblings: PromptFamilyMember[]; children: PromptFamilyMember[] };
 	sender: string;
 	message: string;
 	/** What this chat is scoped to, when it is not a project's: it reads that item only, and hands anything else over (`yard chat message`). */
@@ -122,8 +124,45 @@ export interface PromptInput {
 	handoff?: string;
 	/** Who runs this turn and what the workspace's rules are (`crewSection`). */
 	crew?: PromptCrew;
+	/** The workspace's actions this agent may call as tools (`yard action run`), and whether it may also make them. */
+	actionTools?: PromptActionTools;
 	/** A project turn: what its agent stops and asks about first, in the person's words (the workspace's "Ask before", and its goal's "Always asks"). */
 	askBefore?: { kind: string; label: string }[];
+}
+
+export interface PromptActionTools {
+	tools: ActionToolSpec[];
+	/** The workspace's box (not a project's): the agent may also create actions and propose changes. */
+	workspaceBox: boolean;
+	/** Agents may create and change actions here (Workspace settings › Actions). */
+	mayEdit: boolean;
+}
+
+/**
+ * Actions as the agent sees them: the ones it may call as tools, with their parameters, and in the workspace's chats how
+ * to make one. A task done again and again becomes an action that runs as a script, without a new AI conversation.
+ */
+export function actionToolsSection(input: PromptActionTools): string {
+	const lines = ["# Workspace actions", ""];
+	if (input.tools.length) {
+		lines.push("The workspace has actions you may call as tools. Prefer them over doing the same work by hand: they run as scripts on the runner with the workspace's secrets, which you never see. `yard action run <name> --param k=v --file k=<path>` (paths in your folder or under ~/files/) waits for the run and prints the files it made, or the failing step's log. A step that needs a person (an approval, Steam Guard) waits for them: say so, you cannot approve it.", "");
+		for (const t of input.tools) {
+			const params = t.params.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}`).join(", ");
+			lines.push(`- \`${t.name}(${params})\`${t.returns.length ? ` → ${t.returns.join(", ")}` : ""}: ${t.description}${t.approvals ? ` (waits for ${t.approvals} approval${t.approvals === 1 ? "" : "s"})` : ""}`);
+		}
+		lines.push("");
+	} else lines.push("No action of the workspace is callable from here (`yard action list` checks again).", "");
+	if (input.workspaceBox && input.mayEdit) {
+		lines.push(
+			"Actions live in ~/actions/<slug>/ (`action.yaml`: kind, title, description, inputs [{name, type: text|choice|files|bool|number, required, default, options, accept}], steps [{id, name, kind: script|action|approval|wait|agent|if|notify, run, secrets, writes, reads, tools, if, wait: {match, label, timeoutMs, keep}}], outputs, triggers [{kind: schedule|tag|files|manual, …}]; scripts get their inputs as $YARD_INPUTS (JSON) and INPUT_<NAME>, write shared files under ~/files/, and print `::yard-summary <text>` for their card).",
+			"- An action that works with a repository of the workspace lists it in `repos: [{ repo: <name>, ref: <branch> }]` (a step can also say `repo: <name>`): every run fetches it first and gets its newest commit at `$YARD_REPO_<NAME>` (and `$YARD_REPO` for the step's own). Never copy a repository's files into an action.",
+			"- When you did the same task in this chat for the second or third time, offer to save it as an action: write the folder, try it on the earlier inputs (`yard action create \"<title>\" --from <dir>`, then `yard action run <slug> --version <acv_…> …`), and say in your reply what it does, its form, which steps are Script only and which need an agent, and that a person saves it on the action's page.",
+			"- To change an action: `yard action edit <name>`, change the files, try them (`yard action run <name> --version <acv_…>` after `yard action propose <name> --summary \"…\"`), and say what changed. A person applies the proposal; never claim it is live.",
+			"- A step needs a secret: `yard action secret <NAME> --action <name>` names it; a person gives the value. A step needs a program: `yard action tool <name> <install.sh>` adds it to the toolbox.",
+			"",
+		);
+	}
+	return lines.join("\n");
 }
 
 /** What a project's agent stops and asks about, also when it could go on: the workspace's "Ask before" (and its goal's list). */
@@ -245,6 +284,11 @@ export interface PromptEnvironment {
 	kvmOnRunner?: boolean;
 	/** Without KVM on this runner: the names of other runners the workspace could move to that have it. */
 	kvmElsewhere?: string[];
+	/**
+	 * Remote runs (docs/runner.md → Remote runs), in a project: what it declared it needs (`yard needs set`), whether
+	 * this box's runner meets it, and the runner a person picked for `yard remote run` (null: none yet).
+	 */
+	need?: { label: string; metHere: boolean; chosen: string | null } | null;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
@@ -288,6 +332,21 @@ function kvmLine(env: PromptEnvironment): string {
 		return ` No Android emulator can run in this box yet: it has no \`/dev/kvm\`. The runner's machine has it: it can be turned on in the workspace's Runner settings ("Android emulator (KVM)"), which restarts the boxes; offer a "configure" card for "workspace-runner".${who}`;
 	const elsewhere = env.kvmElsewhere?.length ? `, such as ${env.kvmElsewhere.join(", ")}` : "";
 	return ` No Android emulator can run here: this runner's machine has no \`/dev/kvm\` (hardware virtualisation). Do not try one without it (\`-accel off\`, an ARM image, software emulation). When an Android app's screens must be checked, say that the workspace has to move to a runner whose machine has KVM${elsewhere}, offer a "configure" card for "workspace-runner" saying so, and verify what you can without the screens.`;
+}
+
+/**
+ * What a project says about machines this box is not (docs/runner.md → Remote runs): how to declare a need, and where
+ * its checks run once a person picked a runner. Only in a project's box, where `yard needs` and `yard remote` work.
+ */
+export function needsLine(env: PromptEnvironment): string {
+	if (!env.project) return "";
+	const how =
+		' When checking the work needs a machine this box is not (another operating system such as Windows or macOS, a real signed-in screen, a GPU or KVM this runner lacks), do not fake it and do not move the workspace: run `yard needs set desktop --os <windows|macos|linux> [--real-screen] [--gpu] [--kvm] --why "<what it is for>"`. A card in the chat then lets a person pick one of the organization\'s runners, and `yard remote run -- <command>` runs commands there against this project\'s worktrees as they are now; what the command writes to `$YARD_OUT` (screenshots above all) comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. A Linux desktop is not such a need: this box has a virtual display (`yard-display`).';
+	const need = env.need;
+	if (!need) return how;
+	if (need.metHere) return `${how} This project needs a ${need.label}, and this box's runner has it: run its checks here.`;
+	if (need.chosen) return `${how} This project needs a ${need.label}; its remote runs go to ${need.chosen}: check the work there with \`yard remote run -- <command>\` (\`yard remote runners\` says where each runner stands).`;
+	return `${how} This project needs a ${need.label}, and no runner is picked for it yet: say so in one line and end your turn instead of waiting; the next turn is told which runner was picked. Verify what you can here meanwhile.`;
 }
 
 /** Where the workspace could move for Docker: the runners that have Sysbox, or that none of them does. */
@@ -426,7 +485,7 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 				: " No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet (a runner's Hosting settings); stop servers you started only for your own checks before you finish.";
 	return `# When the environment cannot do something
 
-${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${hosting}
+${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${needsLine(env)}${hosting}
 
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 
@@ -479,7 +538,7 @@ When asked to set up apps (a web front end, an API, a worker, a database that ru
 - "why" is one line on what you saw. Put "project" on each app when the message names a project, so the card can also save it to that project only.
 - Env: sort every variable the app reads into one of these, and leave none as an empty value.
   - Injected, do not set: \`PORT\` and \`HOST\` (from the first port), \`PUBLIC_URL\` (the app's own URL), \`YARD_HOSTING_DOMAIN\` (the domain its hosted address sits under, without a leading dot), \`YARD_HOSTING_DOMAINS\` (every domain the workspace's apps may be served under, comma-separated, the one in use first), \`YARD_APP_<NAME>_URL\` and \`YARD_APP_<NAME>_HOST\` for each sibling app.
-  - A URL of a sibling app: \`"spec.env"\` with \`{{app.<name>.url}}\` plus the path the code expects (\`{{app.api.url}}/api/v1\`), so a browser reaches it at its hosted URL. For server-to-server traffic inside the project use \`{{app.<name>.host}}\` with the port (\`http://{{app.api.host}}:3000\`). Never write \`localhost\` for another app. Links work between apps of the same repository.
+  - A URL of a sibling app: \`"spec.env"\` with \`{{app.<name>.url}}\` plus the path the code expects (\`{{app.api.url}}/api/v1\`), so a browser reaches it at its hosted URL. For server-to-server traffic inside the project use \`{{app.<name>.host}}\` with the port (\`http://{{app.api.host}}:3000\`). Never write \`localhost\` for another app. An app of another repository of the workspace is \`{{app.<repo>/<name>.url}}\` (its repository's slug under repos/), and \`"dependsOn": ["<repo>/<name>"]\` starts it first.
   - Browser or server: the internal host does not resolve from a browser and the call fails or answers 502, so \`{{app.<name>.host}}\` is only for server-side code. A value that browser code reads (\`PUBLIC_*\`, \`VITE_*\`, \`NEXT_PUBLIC_*\`) uses \`{{app.<name>.url}}\` for a sibling that is \`public\`; for a \`team\` sibling api follow the next item. The framework reads such a value at build time or from a runtime config, so name the variable it expects. A relative path such as \`/api\` only works when the web app proxies it (the \`forward\` below, or its own dev server). When the browser calls the api's own origin, the API must allow the web app's origin (CORS): pass \`"CORS_ORIGIN": "{{app.web.url}}"\` (or the variable the code reads) in the API's \`env\`.
   - A browser-facing variable (\`PUBLIC_*\`, \`VITE_*\`, \`NEXT_PUBLIC_*\`, or anything the client bundle reads) that reaches a \`team\` sibling api: do not give it \`{{app.api.url}}\`. Each team host has its own host-only cookie, so the browser call to the api host is sent to sign-in and looks like a CORS error. Set the variable to a same-origin path (\`"PUBLIC_API_URL": "/api"\`) and add \`"forward": [{ "path": "/api", "app": "api" }]\` to the web port: the platform's proxy sends that path to the api behind the web host's sign-in, with no code in the web app, whatever the framework. Only when the api needs another path or the web server must change the request, forward in the web app instead (\`API_PROXY_TARGET\`, Vite \`server.proxy\`, Next \`rewrites\`) and say in "why" which file does it. If the code cannot be changed, make the api's port \`"visibility": "public"\` and say in "why" that it then needs its own auth and CORS. Server-side variables keep using \`{{app.api.host}}\`.
   - A Vite or SvelteKit dev server behind a hosted URL refuses unknown Host headers: say in "why" that \`server.allowedHosts\` must accept the app's hosted domain (\`true\`, or from an env var the code reads), or set \`__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS\` in \`spec.env\` to the host of \`{{app.web.url}}\` without the scheme when the Vite version supports it.
@@ -489,9 +548,29 @@ When asked to set up apps (a web front end, an API, a worker, a database that ru
   - A third-party key the app cannot start without: \`"secrets"\` with the name only. The person types it afterwards, and the app shows it as "needs a value".
   - An optional integration (the code runs without it: Stripe, email, storage, an AI key): leave it out of the proposal and name it in one line of the reply.
 - Dev servers: when \`start\` runs a Vite, SvelteKit, Next.js, Webpack or Angular dev server, it answers "Blocked request. This host is not allowed" at the hosted address unless that host is allowed. Check the repo for the allowlist: \`server.allowedHosts\` in \`vite.config.*\` (SvelteKit too), \`allowedDevOrigins\` in \`next.config.*\`, \`devServer.allowedHosts\` in \`webpack.config.*\`, \`--allowed-hosts\` or \`allowedHosts\` in \`angular.json\`. The card's "why" must say the hosted hostname has to be allowed and which setting does it. When the config does not read \`YARD_HOSTING_DOMAINS\`, say in the reply the change (for Vite: \`server: { allowedHosts: (process.env.YARD_HOSTING_DOMAINS ?? "").split(",").filter(Boolean).map((d) => "." + d) }\`), which keeps working when a domain is added; do not edit the repository and do not set the allowlist through the proposal. \`start\` runs through \`sh -c\` with the app's env, so a flag may use it (\`--allowed-hosts ".$YARD_HOSTING_DOMAIN"\`).
+- Migrations: a \`service\` or \`dockerfile\` app whose database needs migrating gets \`"release"\` with the repository's migrate command (\`bun run db:migrate\`, \`npx prisma migrate deploy\`, \`alembic upgrade head\`). It runs before every start, after the apps it depends on run, with the app's env, and a failure stops the start, so it must be safe to run again. Do not chain migrations into \`start\`.
+- A mobile app (Expo / React Native): when a repository's package.json has \`expo\` and \`expo-dev-client\`, propose a \`metro\` app that a phone loads the bundle from:
+  - \`"kind": "service"\`, \`"start": "npx expo start --dev-client --port $PORT"\`, a port \`{ "name": "web", "port": 8081, "visibility": "link" }\` (\`link\`: anyone with the link, at a random address, since a phone cannot sign in to Yard; HTTPS, so iOS App Transport Security accepts it), \`"healthcheck": { "path": "/status", "graceS": 300 }\`.
+  - \`spec.env\`: \`"CI": "1"\` and \`"EXPO_PACKAGER_PROXY_URL": "{{app.metro.url}}"\` (Metro then hands the phone its hosted address), and the variable the app reads for its API (\`"EXPO_PUBLIC_API_URL": "{{app.<api repo>/api.url}}"\`, with the path the code expects) plus any feature flag the person names (\`EXPO_PUBLIC_…\`), so the bundle already points at this branch's API and nothing is changed in the dev menu. \`"dependsOn"\` names that API.
+  - \`"deviceLinks": [{ "label": "Development build", "url": "exp+<scheme>://expo-development-client/?url={{app.metro.url|urlencode}}" }]\` with the \`scheme\` from app.json or app.config.*: Yard shows it as a QR code to scan once the apps run (\`yard app links <repo>/metro --qr\`).
+  - The API the phone calls gets a \`link\` port too (a \`team\` one sends the phone to a sign-in it cannot do), its migrate command as \`release\`, and every credential it reads as a named secret without a value: an external database it only connects to (a legacy MySQL, say) is a secret URL such as \`LEGACY_MYSQL_URL\`, never a \`database\` app; keys such as \`BACK_ORIGIN_SECRET\`, \`FOREX_API_KEY\` or a Keycloak client secret are secrets the person types.
+  - Building and installing the development build stays with the person (\`eas build --profile development\`): say so in the reply.
 - Never put a secret's value in the reply, in \`spec.env\` or in a file. \`{{secret:NAME}}\` in a \`spec.env\` value reads a secret of that name, for a variable that wraps one.
 - Do not write files, do not run \`yard app config set\`, do not create a project or a spec card for app setup, and do not start apps.
 - In the reply, say in a line or two which secrets the person still has to type and which optional keys you left out. They set them on the app itself (its settings, under Environment), or for all apps under Environment on the workspace's Apps page.`;
+
+/** A project on a person's own app: wiring an in-app feedback button to the workspace's Feedback inbox (`yard feedback connect`). */
+export const FEEDBACK_CONNECT = `# Connecting an app to this workspace's feedback
+
+When asked to connect Yard feedback (the workspace's Feedback inbox, its feedback form) with an app of this project ("connect Yard feedback with this app", "add a feedback button that goes to Yard"):
+
+1. Run \`yard feedback connect\`. It prints the workspace's form (published or a draft, or none yet), its submit address, whether it asks for an email address, and the fields an entry takes. Without a published form, build it all the same and say in the reply that a person has to set up and publish the form on the Feedback page (the address it printed), under Settings.
+2. Build it in the app's own stack and design, read from the repository: its components, styles, icons and copy, never a widget library it does not use. A feedback button where the app keeps such actions (the header, the user menu, or a corner), opening a dialog with: what it is about (an idea, a problem or other: \`kind\` \`feature\`, \`bug\` or \`other\`), a title, the details, and the person's name and email address (optional; required when the form requires an email, left out when it is off). Prefill name and email when the app knows who is signed in, and send the current page (\`page\`, its path) without asking. A sent state with a thank-you, a disabled button while sending, and an error the person can act on (\`feedback_empty\`, \`email_required\`, 429 too many).
+3. Post from the app's server, never from the browser: a browser on another site is refused. Add a server route or action in the app (\`POST /api/feedback\` or the framework's equivalent) that checks the fields, adds \`page\`, and posts JSON to \`process.env.YARD_FEEDBACK_URL\` (the form's submit address; no key). When the variable is not set, the route answers that feedback is not set up, and the button stays hidden or says so. An app with no server of its own (a static site) links to the form's hosted page instead.
+4. Add \`YARD_FEEDBACK_URL=\` to the app's env example (\`.env.example\` or what the repository uses) and to its env schema when it has one, and test the route the way the repository tests its routes, with the post stubbed.
+5. The person sets one variable, \`YARD_FEEDBACK_URL\`, to the submit address. When \`yard app config show\` lists the app's server, propose that app again as an \`app\` action with \`"YARD_FEEDBACK_URL": "<submit address>"\` added to its \`spec.env\` (it is not a secret). Otherwise give the line \`YARD_FEEDBACK_URL=<submit address>\` in the reply, for wherever the app is deployed.
+
+Entries arrive in the inbox as **API**, with the page they came from.`;
 
 const MONITORS_ACTION = `# Monitors
 
@@ -607,6 +686,7 @@ const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers 
 }
 - Never print tokens, keys or the contents of credential files.
 - Change files with your edit tool for one or two edits, and with \`yard edit\` for more, in one call (\`yard edit --help\`). Use your write tool for a new file or a full rewrite. For renames use \`yard edit\` with \`--all\`, and \`ast-grep\` for structural changes, then verify with \`rg\`. Do not write throwaway scripts in any language to edit source files.
+- Every turn re-reads the whole session, so keep what enters it small: cap long output (\`| tail -40\`, \`rg -m 20\`, a quiet test reporter), read files by line range once instead of whole and again, and hand wide searches to a subagent so only its conclusion comes back. Batch independent commands into one call.
 - Write for the people reading the chat: short, plain, in Markdown.
 - In replies, notes and spec.md, name a repository file as a Markdown link to it on GitHub: \`[containers.ts](https://github.com/<owner>/<repo>/blob/<branch>/<path>#L997-L1005)\`, with the repository's full name and the branch it is linked at as listed below (the lines are optional). Name pull requests, issues and commits by their GitHub URL too. Yard shows these links as cards, and they still work when the text is read outside Yard.`;
 
@@ -618,11 +698,16 @@ function tools(project: boolean): string {
 - \`yard-shot url <url> -o <file.png>\` renders a page in a headless browser (\`--viewport 390x844\` for a phone, \`--full-page\` for the whole page). It prints warnings for a blank page, content wider than the viewport, and console errors: fix those before you call something done.
 - \`yard-shot file <file.html> -o <file.png>\` and \`yard-shot dir <folder> [--path /page.html] -o <file.png>\` do the same for local files, served from their folder, so relative styles and scripts load. \`file://\` URLs are refused.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
-- Save pictures worth showing under \`${shots}/\`: ${project ? "they show on the project's page, under Screenshots" : "they appear on the canvas"}. When you change something people will look at, start it, take a screenshot and look at the result before you report.
+- Save pictures worth showing under \`${shots}/\`: ${project ? "they show on the project's page, under Screenshots" : "they appear on the canvas"}. When you change something people will look at, start it, take a screenshot and look at the result before you report. yard-shot also prints \`view\`, a copy at most 720 px wide: look at that one, and at the full picture only for fine detail.
 - Stop every server you started only for your own checks (a dev server for a screenshot, an API for a test) before you finish: one left running holds its port and memory. Leave running what the person asked for or should look at (see "Servers you start in the box" below).
 - Show the pictures you made in your reply: embed each one as \`![<what it shows>](<path>)\`, the path relative to your working directory (\`![Bulk bar, phone](${shots}/bulk-bar-phone.png)\`). Put the pictures of one set on lines one after another: the chat shows them as thumbnails that open in a lightbox people step through. A message can come back with a picture attached and \`On \`<path>\`: <comment>\` lines: each comment is about that picture.
 - A file made for people to take away (a PDF, a spreadsheet, a deck, an archive): link it in your reply as \`[menu.pdf](uploads/menu.pdf)\`, the path relative to your working directory. The chat puts a Download button next to the link (for a code or Markdown file only when the link's title is \`"download"\`: \`[spec](spec.md "download")\`).
-- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Dependencies are not kept there: \`node_modules\` is left out of the workspace's history, and can be installed again. Say where it is when you report.
+- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`${SOURCES_DIR}/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Dependencies are not kept there: \`node_modules\` is left out of the workspace's history, and can be installed again. Say where it is when you report.${
+		project
+			? `
+- Throwaway files (intermediate output, a script for a one-off check, a download, notes to yourself) go in \`${SCRATCH_DIR}/\`, not in \`/tmp\` or a scratchpad elsewhere: people see it in the project's Files tab, so they can follow what you do, and it is never kept in history. A picture always goes in \`${SCREENSHOTS_DIR}/\`, wherever you take it.`
+			: ""
+	}
 - A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
 }
@@ -657,7 +742,7 @@ function filingSection(library: PromptLibrary): string {
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: propose the change, and people accept it. Write what is there now to one file and what it should say to another, then run \`yard doc edit <doc id or title> --before <file> --after <file>\` (no \`--before\`: added at the end of the doc). It shows beside the chat with Accept and Undo, and the doc stays as it is until someone accepts. Keep each edit small enough to judge at a glance. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: write what is there now to one file and what it should say to another (copied from the doc's file as it is, its \`# Title\` line included or not), then run \`yard doc edit <doc id or title> --before <file> --after <file>\`. Without \`--before\` the text is added after your previous edit to that doc in this turn, else at the end, so several sections added one after another stay in that order. When the person asked for it here in the doc's chat, or named the doc in their message, the edit is applied at once and the chat shows it with Undo; an edit to any other doc, or to any doc when the workspace or the doc says to ask first, is proposed and changes nothing until someone accepts it. \`yard doc edit\` says which it was. Keep each edit to one part of the doc, so each can be undone on its own. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 
@@ -770,10 +855,14 @@ When a person asks for a follow-up round, a next iteration or "a new project for
 
 \`\`\`
 yard project create --title "<short title>" --instructions <file> [--repo <repo>]… [--base <branch>] [--attach <path>]…
+yard project create --batch <items.jsonl>     # many at once: one {"title", "instructions"} per line
 \`\`\`
 
+- What you create here is a **sub-project** of this project: it is listed under it, and each repository's branch starts from this project's branch (pushed first; uncommitted changes are refused), so it builds on this work even before it is merged, and follows it as it moves. Once this project's branch is merged, it starts from the main branch. \`--top-level\` makes a project of its own instead, from the main branch; \`--parent <project>\` puts it under another project.
+- Sub-projects are projects of their own, with their own box, branch, spec and chat, that a person starts. They are not crew children (\`yard crew run\`), which help inside your turn.
 - Write the instructions to a file first (e.g. \`.yard/sources/follow-up.md\`) or pass \`--instructions -\` and pipe them in. They become the new project's spec draft, so make them complete and concrete: what is left to do (the open criteria, the review comments, what the person listed), with target paths, names and constraints. The new project does not see this chat.
-- Each repository gets a fresh \`ctr/…\` branch from the workspace's main branch of it (where pull requests go), fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to that main branch; \`--repo <repo>@<branch>\` works on that existing branch as it is instead. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
+- For many items (findings of a review, a list of fixes), use one \`--batch\` call rather than many creates: up to 100 sub-projects per turn. Group related small items into one sub-project rather than one per line.
+- \`--base <branch>\` starts from that branch instead; \`--repo <repo>@<branch>\` works on that existing branch as it is. This project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
 - It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
 - Then say in your reply what you created: its title and the URL the command printed.
 
@@ -792,6 +881,19 @@ yard project note <project> --title "<title>" --file <path>
 - Do not do the other project's work here.
 - When you receive a message from another project, answer it the same way, with \`yard project message <its name>\`, if it needs an answer.
 - Say in your reply what you sent and to which project.
+
+# Comments on the diff
+
+People comment on lines of this project's diff (its Changes tab) and send them to you. Work through them with:
+
+\`\`\`
+yard comments list [--all]                               # open threads: id, repo, path:line, the line as it read, outdated or not, who said what
+yard comments resolve <cth_…> --note "<what was done>"   # once you addressed it; the note is your answer in the thread
+yard comments reply <cth_…> "<text>"                      # answer without resolving: a question, or why you did not change it
+\`\`\`
+
+- A thread marked outdated is on a line that has changed since: read the file as it is now before you act on it.
+- Resolve only what you addressed, each with a note that says what you changed (and where). Leave a thread you disagree with open and answer it with \`reply\`.
 
 # Running apps
 
@@ -964,6 +1066,39 @@ function testRunsSection(runs: PromptInput["testRuns"], now = Date.now()): strin
 	return `# Test runs\n\nHow far this project's test runs are, as Yard reads them. Do not start one again that is still running; read a finished one's failures here before rerunning anything.\n\n${lines.join("\n")}`;
 }
 
+/** A project of the agent's family, as `familySection` lists it. */
+export interface PromptFamilyMember {
+	slug: string;
+	title: string;
+	status: string;
+	branch: string | null;
+}
+
+/** The family a project's prompt lists at most, per kind; past it, "and N more". */
+export const FAMILY_LISTED = 20;
+
+/**
+ * "Your project family": the parent, siblings and sub-projects of this project, and when to reach them. Sub-projects are
+ * projects of their own (their own box, branch and chat), not crew children. Nothing for a project with no family.
+ */
+export function familySection(family: PromptInput["family"]): string {
+	if (!family || (!family.parent && !family.siblings.length && !family.children.length)) return "";
+	const line = (m: PromptFamilyMember) => `- ${m.slug} · “${m.title}” · ${m.status}${m.branch ? ` · ${m.branch}` : ""}`;
+	const list = (members: PromptFamilyMember[]) => [...members.slice(0, FAMILY_LISTED).map(line), ...(members.length > FAMILY_LISTED ? [`- and ${members.length - FAMILY_LISTED} more (\`yard project family\` lists them all)`] : [])].join("\n");
+	const parts = [
+		family.parent ? `Parent (this project is one of its sub-projects, and its branch starts from the parent's):\n${line(family.parent)}` : "",
+		family.siblings.length ? `Siblings (the parent's other sub-projects):\n${list(family.siblings)}` : "",
+		family.children.length ? `Sub-projects of this project:\n${list(family.children)}` : "",
+	].filter(Boolean);
+	return `# Your project family
+
+These are projects of their own, each with its own box, branch, spec and chat; they are not crew children. ${parts.join("\n\n")}
+
+- Before you change files a sibling is likely to change too, on finding something a sibling or the parent needs, or when your work depends on another one's branch, tell them: \`yard project message --siblings --file <path>\` (or \`--parent\`, \`--children\`, or one project by name). One call reaches all of them.
+- \`yard project family\` shows them with their state, branch and what each is about. \`yard project note --siblings --title "<title>" --file <path>\` puts material on their canvases.
+- Do not do their work here.`;
+}
+
 function madeProjectsSection(projects: PromptInput["madeProjects"]): string {
 	if (!projects?.length) return "";
 	return `<projects-from-this-chat>\nProjects made from this chat's spec cards (id, slug, title, status). Follow up on one with \`yard chat message project:<slug> --file <path>\`:\n\n${projects.map((p) => `- ${p.id} · ${p.slug} · “${p.title}” · ${p.status}`).join("\n")}\n</projects-from-this-chat>`;
@@ -1109,6 +1244,7 @@ You are the agent for the project “${c.title}” in the Yard workspace “${in
 - docs/, prototypes/ — the docs and prototypes this task was given, copied here with what they depend on.
 - .yard/context.json — everything this task was given as context: each thing, its files here, and what pulled it in. \`yard context add <path>\` brings in more (a doc, a note, a prototype of the workspace, with what it depends on).
 - ${SCREENSHOTS_DIR}/ — the pictures you take; the project's page shows them.
+- ${SOURCES_DIR}/ and ${SCRATCH_DIR}/ — what you make pictures and files from (kept), and your throwaway files (not kept). The Files tab shows both.
 ${lines.length ? lines.join("\n") : "- (no repositories are attached to this task: run `yard worktree add <repo>` if the task needs one)"}
 
 # Rules
@@ -1146,6 +1282,13 @@ function testingRules(verification: PromptInput["verification"]): string {
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
 /** How criteria are ticked: as each is verified, through the CLI so Yard keeps the tick with its commit. */
+/**
+ * A plan written after the work (prototypes, explorations of a project started without a spec): the progress file of
+ * that work is all done, so the project reads as done and the plan would get no Start work. The agent puts it back.
+ */
+const PLAN_AFTER_WORK =
+	"When you write a plan in spec.md for work that is not done yet (for example after prototypes or explorations, once someone asks for the plan), the project must go back to draft so a person can review it and press Start work: add the plan's steps to `.yard/progress.md` as pending (`- [ ]`) under the steps already done, set `state: planning`, and run `yard spec status draft` (applied when this turn ends). Do not start implementing the plan in the same turn. Not for a small change to a plan that is already being worked on.";
+
 const TICK_CRITERIA =
 	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts. When every criterion is ticked and the work is committed, run `yard spec status done`. Work on the open must-haves first (`(must)` in spec.md, or every criterion of a spec that marks no priority): only they hold up the merge. Once every must-have is met and the work is committed, `yard spec status done` works with shoulds and nice-to-haves still open; name those in your summary.";
 
@@ -1444,14 +1587,14 @@ export function buildPrompt(input: PromptInput): string {
 		: !input.container && input.sheet ? `Nothing was selected, so no block of sheet “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
 	const handoff = input.handoff?.trim() ? `# What happened here while you were away\n\nAnother agent or account worked in this chat since you last did. This is what you have not seen; Yard's chat is the source of truth:\n\n${input.handoff.trim()}` : "";
-	const history = [handoff, madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
+	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
-	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : [])];
+	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, FEEDBACK_CONNECT, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
 
 	if (input.mode === "goal" && input.goal && !input.container) {
 		// A goal's agent: it plans, asks and follows its projects; it does not file into the docs or work on canvases.
@@ -1539,7 +1682,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.
 - Ending your turn ends the work. Do not end it to wait: a "still waiting" reply is the end of the turn, Yard does not call you back for it, and what you leave may be taken as finished. Background subagents do not keep the work open: wait for each one's result inside this turn, and before you end it, have every criterion and step you worked on up to date. If you cannot go on, set \`state: blocked\` in the progress file and ask.
 - ${testingRules(input.verification)}
-- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
+- When everything is done, write the report (\`.yard/report.md\`, above), then finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}${specless ? `\n- ${PLAN_AFTER_WORK}` : ""}
 
 ${QUESTIONS}`);
 		if (specless) parts.push(instructionsOf(input.container!.instructions));
@@ -1554,7 +1697,7 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${testingRules(input.verification)}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above, and bring \`.yard/report.md\` up to date before you finish (write it when there is none). When you change code: ${testingRules(input.verification)}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`. When every criterion is ticked and the work is committed, run `yard spec status done`." : ""} ${PLAN_AFTER_WORK}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS, REPORT);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);

@@ -32,6 +32,7 @@
 		envState = "running",
 		branch = "feat/checkout",
 		open = false,
+		mobile = false,
 	}: {
 		kind?: string;
 		layout?: string;
@@ -62,6 +63,8 @@
 		envState?: string;
 		branch?: string;
 		open?: boolean;
+		/** Metro of a mobile app: a `link` address, device links, and the certificate-log warning. */
+		mobile?: boolean;
 	} = $props();
 
 	let event = $state("");
@@ -70,7 +73,13 @@
 
 	// AppRow
 	const rowState = $derived(appState === "none" ? null : (appState as "running"));
-	const urls = $derived(withUrls && appKind !== "database" ? [{ port: "web", url: "https://web-bulk-select-atlas.preview.northport.dev", visibility: "team" as const }, { port: "docs", url: "https://docs-bulk-select-atlas.preview.northport.dev", visibility: "public" as const }] : undefined);
+	const urls = $derived(
+		withUrls && appKind !== "database"
+			? mobile
+				? [{ port: "web", url: "https://metro-k3j9xq2mwp.preview.northport.dev", visibility: "link" as const }]
+				: [{ port: "web", url: "https://web-bulk-select-atlas.preview.northport.dev", visibility: "team" as const }, { port: "docs", url: "https://docs-bulk-select-atlas.preview.northport.dev", visibility: "public" as const }]
+			: undefined,
+	);
 	const detail = $derived(appKind === "database" ? "postgres 16, :5432" : appKind === "static" ? "publishes site/dist" : appKind === "dockerfile" ? "Dockerfile, :8080" : "apps/web/, bun run dev, :5173");
 
 	// AppProposalCard
@@ -155,6 +164,9 @@
 			onedit={say("edit web")}
 			onpromote={source === "project" ? say("promote web") : undefined}
 			onbrowse={appKind === "database" ? say("browse db") : undefined}
+			ondevice={mobile ? say("open on a device") : undefined}
+			onrotatelink={mobile ? say("new link") : undefined}
+			linkWarning={mobile ? "metro-k3j9xq2mwp.preview.northport.dev is listed publicly in certificate logs; use the yrd.sh name or a wildcard certificate." : null}
 		/>
 	</div>
 {:else if kind === "DomainOptionRow"}

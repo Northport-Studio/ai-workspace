@@ -1,5 +1,6 @@
 import { updateKind } from "@yard/shared";
 import type { components } from "@yard/shared/client";
+import type { RunnerChoice } from "@yard/shared/ui";
 
 type Runner = components["schemas"]["Runner"];
 type RunnerBusy = components["schemas"]["RunnerBusy"];
@@ -77,4 +78,35 @@ export function runnerToolProblems(capabilities: { os?: string; tools?: { git: s
 	if (!tools.gitLfs) out.push({ text: "No git-lfs: repositories that use Git LFS get pointer files instead of their files", command: windows ? "winget install --id GitHub.GitLFS -e; git lfs install" : mac ? "brew install git-lfs && git lfs install" : "sudo apt-get install -y git-lfs && git lfs install" });
 	if (!tools.agents.length) out.push({ text: "No agent CLI: agents cannot run on this runner", command: windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash" });
 	return out;
+}
+
+/** A runner its owner paused on their machine (local control, packages/shared/src/protocol/control.ts). */
+export const PAUSED_NOTICE = "Paused by its owner: nothing new starts on it until they resume it.";
+
+/** What the owner of a runner's machine lets Yard do there, for the runner's line; nothing for `org` (as every runner before). */
+export function controlLabel(control: { level: "ask" | "approved" | "org"; paused: boolean } | null | undefined): string | null {
+	if (!control || control.level === "org") return null;
+	return control.level === "ask" ? "asks its owner first" : "asks its owner about new workspaces";
+}
+
+/**
+ * A runner as every picker shows it (`RunnerPicker`: new workspace, recover, move, allow). `why` makes it a choice
+ * that cannot be taken ("Offline"); an offline runner is one by default.
+ */
+export function runnerChoice(runner: Runner, why?: string | null, note?: string): RunnerChoice {
+	return {
+		id: runner.id,
+		name: runner.name,
+		kind: runner.kind,
+		spec: runnerSpec({ ...runner, version: null }),
+		online: runner.online,
+		disabled: why === null ? undefined : (why ?? (runner.online ? undefined : "Offline")),
+		note,
+	};
+}
+
+/** "Windows · 16 CPU · 32 GB · real screen": a runner as remote runs describe it (`RemoteRunner`), for its row. */
+export function platformSpec(r: { platform: string; spec: string }): string {
+	const os = r.platform.split(" · ")[0];
+	return os && os !== "unknown" ? `${os} · ${r.spec}` : r.spec;
 }

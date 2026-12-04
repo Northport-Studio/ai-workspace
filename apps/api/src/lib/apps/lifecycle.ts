@@ -12,20 +12,20 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { compareVersions, RequestError } from "@yard/shared";
 import type { AppEnvVar, AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
-import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, maskSealed, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
+import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, maskSealed, parseAppRef, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
 import { newId } from "@yard/shared";
 import { sealedAad } from "@yard/shared/vault";
 import { customerSecretForRunner, deleteCustomerSecret, requireOpener, type RunnerSecret, type SealedForRunner } from "../vault.ts";
 import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { assertHostedDomains } from "../licenses.ts";
+
 import { appEnvironment, appEnvironmentSource, container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
-import { planIncludes } from "../official-runners.ts";
+
 import { envSecretName, storedOrgSecretNames, storedSecretRows } from "./env.ts";
-import { type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, publicPorts, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
+import { dependenciesOf, type EnvVar, envRows, layerRows, type MergedApp, mergeLayers, missingLine, browserLinkNotes, networkAlias, plannedHosts, portVisibility, publicPorts, renderDeviceLinks, runnerVisibility, renderEnv, requiredPaths, type SiblingInfo, startOrder } from "./resolve.ts";
 
 type ContainerRow = typeof container.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -148,6 +148,8 @@ interface Place {
 
 const labelKey = (repoId: string, app: string, port: string) => `${repoId}\u0000${app}\u0000${port}`;
 const LABEL_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
+/** The random part of a `link` port's address: 10 of 32 characters, about 50 bits. */
+export const LINK_LABEL_CHARS = 10;
 const randomLabelPart = (n = 8) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => LABEL_ALPHABET[b % LABEL_ALPHABET.length]).join("");
 
 const b64u = (buf: Buffer) => buf.toString("base64url");
@@ -234,11 +236,11 @@ export class Apps {
 
 	/**
 	 * A runner may host this workspace's apps: never the edge; an org's only for that org; a personal one only for its
-	 * owner's workspaces; an official one (official hosting) for a workspace on it or an org whose plan includes it.
+	 * owner's workspaces; an official one (official hosting) for any workspace.
 	 */
 	private async mayHost(r: RunnerRow, ws: WorkspaceRow): Promise<boolean> {
 		if (r.hostingEdge) return false;
-		if (r.scope === "official") return ws.runnerId === r.id || (await planIncludes(this.deps.db, ws.orgId, r));
+		if (r.scope === "official") return true;
 		if (r.scope === "org") return r.orgId === ws.orgId;
 		return ws.runnerId === r.id || (!!r.ownerId && ws.createdBy === r.ownerId);
 	}
@@ -250,8 +252,7 @@ export class Apps {
 
 	/**
 	 * The runner a workspace's apps run on: its choice; else its own runner when that hosts; else an org runner with
-	 * hosting, one that can run apps right now first; last an official runner with hosting the org's plan includes
-	 * (official hosting). The edge is never chosen. None: null, and `blockedReason` asks for hosting on a runner.
+	 * hosting, one that can run apps right now first; last an official runner with hosting (official hosting). The edge is never chosen. None: null, and `blockedReason` asks for hosting on a runner.
 	 */
 	async hostingRunnerFor(ws: WorkspaceRow): Promise<RunnerRow | null> {
 		const { db, hosting } = this.deps;
@@ -274,7 +275,7 @@ export class Apps {
 		return official.find(serving) ?? official.find(usable) ?? null;
 	}
 
-	/** Runners a workspace may run its apps on: the org's with hosting, the person's own personal ones, and official ones with hosting its plan includes. */
+	/** Runners a workspace may run its apps on: the org's with hosting, the person's own personal ones, and official ones with hosting. */
 	async hostingChoices(ws: WorkspaceRow, userId: string): Promise<RunnerRow[]> {
 		const rows = await this.deps.db
 			.select()
@@ -361,6 +362,11 @@ export class Apps {
 		return ctx.repos.find((r) => r.repo.id === repoId)?.repo.slug ?? "";
 	}
 
+	/** Finds a repository of these apps by its slug, for `<repo>/<name>` references. */
+	private repoIdOf(ctx: ProjectContext): (slug: string) => string | undefined {
+		return (slug) => ctx.repos.find((r) => r.repo.slug === slug)?.repo.id;
+	}
+
 	/**
 	 * An app's hosts: under the runner's verified domain only (a pending one never gives URLs), and its edge names.
 	 *
@@ -381,6 +387,27 @@ export class Apps {
 			const old = legacy[i];
 			return old && old.host !== h.host && old.kind === "domain" && running.has(old.host) ? old : h;
 		});
+	}
+
+	/** An app's device links, filled in while it and the apps they name run (`renderDeviceLinks`). */
+	private deviceLinksOf(ctx: ProjectContext, app: MergedApp): { deviceLinks: { label: string; url: string }[]; deviceLinksPending: boolean } {
+		const runs = (repoId: string | undefined, name: string) => !!repoId && ctx.instances.some((i) => i.repoId === repoId && i.appName === name && i.state === "running");
+		const running = (ref: string) => {
+			const { repo, name } = parseAppRef(ref);
+			return runs(repo === null ? app.repoId : this.repoIdOf(ctx)(repo), name);
+		};
+		const { links, pending } = renderDeviceLinks(app.spec, app.name, this.siblings(ctx, app.repoId, new Map(), {}), running);
+		return { deviceLinks: links, deviceLinksPending: pending };
+	}
+
+	/**
+	 * A `link` address under a domain whose certificates are issued one host at a time (`http01`) is written in public
+	 * Certificate Transparency logs, so its random name is no secret: said on the app's row and in `yard app list`.
+	 */
+	private linkWarningOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }): string | null {
+		if (ctx.host?.hostingTls !== "http01") return null;
+		const listed = this.hostsOf(ctx, app).filter((h) => h.visibility === "link" && h.kind === "domain");
+		return listed.length ? `${listed.map((h) => h.host).join(", ")} is listed publicly in certificate logs; use the ${ctx.edge?.domain ?? "yrd.sh"} name or a wildcard certificate.` : null;
 	}
 
 	/** The address an app keeps and the one a rename would give it, when they differ (a domain-shaped label); else null. */
@@ -407,6 +434,7 @@ export class Apps {
 			domain: ctx.domain,
 			https: !!ctx.domain && !/(^|\.)localhost$/.test(ctx.domain),
 			edge: ctx.edge ? { ...ctx.edge, label: (port: string) => ctx.labels.get(labelKey(app.repoId, app.name, port)) ?? null } : null,
+			label: (port: string) => ctx.labels.get(labelKey(app.repoId, app.name, port)) ?? null,
 		};
 	}
 
@@ -422,19 +450,24 @@ export class Apps {
 
 	/**
 	 * Gives each public port of an app its name on the edge, once: `<app>-<random id>`, or `<app>-<repo>-<org>` when the
-	 * org opted into readable names. Refused past the org's cap of public names.
+	 * org opted into readable names. Refused past the org's cap of public names. A `link` port always gets
+	 * `<app>-<10 random characters>`, also without an edge: it is its address under the runner's domain too.
 	 */
 	private async ensureLabels(ctx: ProjectContext, app: MergedApp): Promise<void> {
-		if (!ctx.edge) return;
+		const isLink = (p: AppSpec["ports"][number]) => portVisibility(app.spec, p, ctx.row ? ctx.ws.appsPreviewVisibility : "team") === "link";
+		const wanted = publicPorts(app.spec).filter((p) => ctx.edge || isLink(p));
+		if (!wanted.length) return;
 		const { db, hosting } = this.deps;
-		const missing = publicPorts(app.spec).filter((p) => !ctx.labels.has(labelKey(app.repoId, app.name, p.name)));
+		const missing = wanted.filter((p) => !ctx.labels.has(labelKey(app.repoId, app.name, p.name)));
 		const [o] = await db.select({ readable: org.publicReadableNames, suspended: org.publicSuspendedAt }).from(org).where(eq(org.id, ctx.ws.orgId));
-		if (o?.suspended) throw new RequestError(409, "public_suspended", `This organization's free names on ${ctx.edge.domain} are suspended by the instance's admins.`);
+		if (ctx.edge && o?.suspended) throw new RequestError(409, "public_suspended", `This organization's free names on ${ctx.edge.domain} are suspended by the instance's admins.`);
 		if (missing.length === 0) return;
-		const limits = await hosting.limits();
-		const [held] = await db.select({ n: count() }).from(publicHost).where(eq(publicHost.orgId, ctx.ws.orgId));
-		if ((held?.n ?? 0) + missing.length > limits.orgLabels) {
-			throw new RequestError(409, "public_name_limit", `This organization already has ${held?.n ?? 0} of its ${limits.orgLabels} free names on ${ctx.edge.domain}. Reset an app that has one, or give the runner a domain of your own.`);
+		if (ctx.edge) {
+			const limits = await hosting.limits();
+			const [held] = await db.select({ n: count() }).from(publicHost).where(eq(publicHost.orgId, ctx.ws.orgId));
+			if ((held?.n ?? 0) + missing.length > limits.orgLabels) {
+				throw new RequestError(409, "public_name_limit", `This organization already has ${held?.n ?? 0} of its ${limits.orgLabels} free names on ${ctx.edge.domain}. Reset an app that has one, or give the runner a domain of your own.`);
+			}
 		}
 		const repoSlug = this.slugOf(ctx, app.repoId);
 		const several = publicPorts(app.spec).length > 1;
@@ -443,11 +476,12 @@ export class Apps {
 			const base = tidy([app.name, several ? p.name : null].filter(Boolean).join("-"));
 			// An app of the workspace itself asks for `<app>-<workspace>` first, as under a domain of its own; taken, it gets a suffix.
 			const readable = !ctx.row ? tidy([base, ctx.environment?.slug, ctx.ws.slug].filter(Boolean).join("-")) : o?.readable ? tidy([base, repoSlug, ctx.orgSlug].join("-")) : null;
+			const link = isLink(p);
 			for (let attempt = 0; attempt < 8; attempt++) {
-				const suffix = randomLabelPart(attempt < 4 ? 8 : 12);
-				const label = tidy(
-					readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`,
-				);
+				const suffix = randomLabelPart(link ? LINK_LABEL_CHARS : attempt < 4 ? 8 : 12);
+				const label = link
+					? `${tidy(base.slice(0, 63 - suffix.length - 1)) || "app"}-${suffix}`
+					: tidy(readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`);
 				if (!validEdgeLabel(label)) continue;
 				const [made] = await db.insert(publicHost).values({ label, orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, environmentId: ctx.environment?.id ?? null, repoId: app.repoId, appName: app.name, port: p.name }).onConflictDoNothing().returning();
 				const kept = made ?? (await db.select().from(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, app.repoId), eq(publicHost.appName, app.name), eq(publicHost.port, p.name))))[0];
@@ -559,6 +593,8 @@ export class Apps {
 				envIssues: envIssues.get(`${a.repoId}\u0000${a.name}`) ?? 0,
 				instance: instance ? this.instanceDto(instance) : null,
 				hostRename: this.hostRenameOf(ctx, a),
+				linkWarning: this.linkWarningOf(ctx, a),
+				...this.deviceLinksOf(ctx, a),
 			};
 		});
 		const h = ctx.host;
@@ -568,6 +604,29 @@ export class Apps {
 			runsOn: h ? { id: h.id, name: h.name, kind: h.scope === "personal" ? "personal" : "org", online: this.deps.links.isOnline(h.id), domain: ctx.domain, edgeDomain: ctx.edge?.domain ?? null } : null,
 			blocked: this.blockedReason(ctx),
 		};
+	}
+
+	/**
+	 * New random addresses for an app's `link` ports: their stored labels go, so the old addresses stop answering, and a
+	 * running app restarts on new ones (its routes are replaced). A stopped one gets them at its next start.
+	 */
+	async rotateLink(owner: AppsOwner, target: AppTarget, actor: { id: string } | null): Promise<ProjectApps> {
+		const { db } = this.deps;
+		const ctx = await this.context(owner);
+		const [app] = this.pick(ctx, target);
+		const ports = publicPorts(app!.spec)
+			.filter((p) => portVisibility(app!.spec, p, ctx.row ? ctx.ws.appsPreviewVisibility : "team") === "link")
+			.map((p) => p.name);
+		if (!ports.length) throw new RequestError(409, "no_link_port", `${target.repo}/${target.name} has no port open to anyone with the link ("visibility": "link").`);
+		await db.delete(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, app!.repoId), eq(publicHost.appName, app!.name), inArray(publicHost.port, ports)));
+		this.deps.hosting.scheduleEdgeSync();
+		const instance = ctx.instances.find((i) => i.repoId === app!.repoId && i.appName === app!.name);
+		if (instance && instance.state !== "stopped") return this.start(owner, target, actor, { restart: true });
+		if (instance) {
+			const [next] = await db.update(hostedInstance).set({ urls: instance.urls.filter((u) => !ports.includes(u.port)) }).where(eq(hostedInstance.id, instance.id)).returning();
+			await this.announce(next!);
+		}
+		return this.view(owner);
 	}
 
 	private pick(ctx: ProjectContext, target: AppTarget | null): MergedApp[] {
@@ -720,19 +779,19 @@ export class Apps {
 		return out;
 	}
 
+	/**
+	 * The apps one app can link to: its own repository's by name, and every app of these apps' repositories as
+	 * `<repo>/<name>` (`qualified`, never injected or bound as a database).
+	 */
 	private siblings(ctx: ProjectContext, repoId: string, creds: Map<string, AppDbCredentials | null>, sealedOut: Record<string, SealedForRunner>): SiblingInfo[] {
-		return ctx.merged
-			.filter((a) => a.repoId === repoId)
-			.map((a) => ({
-				name: a.name,
-				alias: networkAlias(this.slugOf(ctx, repoId), a.name),
-				url: this.hostsOf(ctx, a)[0]?.url ?? null,
-				visibility: this.hostsOf(ctx, a)[0]?.visibility,
-				kind: a.spec.kind,
-				engine: a.spec.engine,
-				port: a.spec.ports[0]?.port ?? null,
-				db: dbForEnv(creds.get(`${repoId}\u0000${a.name}`) ?? null, sealedOut),
-			}));
+		const info = (a: MergedApp) => {
+			const slug = this.slugOf(ctx, a.repoId);
+			const first = this.hostsOf(ctx, a)[0];
+			return { alias: networkAlias(slug, a.name), url: first?.url ?? null, visibility: first?.visibility, kind: a.spec.kind, engine: a.spec.engine, port: a.spec.ports[0]?.port ?? null };
+		};
+		const own = ctx.merged.filter((a) => a.repoId === repoId).map((a) => ({ name: a.name, ...info(a), db: dbForEnv(creds.get(`${repoId}\u0000${a.name}`) ?? null, sealedOut) }));
+		const qualified = ctx.merged.map((a) => ({ name: `${this.slugOf(ctx, a.repoId)}/${a.name}`, ...info(a), db: null, qualified: true }));
+		return [...own, ...qualified];
 	}
 
 	/**
@@ -865,10 +924,9 @@ export class Apps {
 			// What the app needs comes along, unless it already runs.
 			const needed = new Map(wanted.map((a) => [key(a), a]));
 			const add = (a: MergedApp) => {
-				for (const dep of [...a.spec.dependsOn, ...a.spec.databases.map((d) => d.app)]) {
-					const found = ctx.merged.find((m) => m.repoId === a.repoId && m.name === dep);
-					const running = ctx.instances.find((i) => found && i.repoId === found.repoId && i.appName === found.name && i.state === "running");
-					if (found && !running && !needed.has(key(found))) {
+				for (const found of dependenciesOf(a, ctx.merged, this.repoIdOf(ctx))) {
+					const running = ctx.instances.find((i) => i.repoId === found.repoId && i.appName === found.name && i.state === "running");
+					if (!running && !needed.has(key(found))) {
 						needed.set(key(found), found);
 						add(found);
 					}
@@ -883,13 +941,18 @@ export class Apps {
 		if (target && notHere.some((a) => a.name === target.name)) throw new RequestError(409, "not_on_branch", `${target.repo}/${target.name} is not on this branch: ${missing.get(key(notHere.find((a) => a.name === target.name)!))!.join(", ")} missing. ${ctx.row ? "Merge the branch that adds it first." : "Merge the branch that adds it into the base branch first."}`);
 		const creds = await this.credentialMap(ctx, h);
 		const sources = new Map<string, { url: string; sha: string }>();
-		const ordered = startOrder(wanted.filter((a) => !notHere.includes(a)));
-		await this.assertOrgRoom(ctx, h, ordered);
-		// Names on the public edge are for people with a license (lib/licenses.ts).
-		if (ctx.edge && actor && ordered.some((a) => publicPorts(a.spec).length > 0)) {
-			const [o] = await db.select().from(org).where(eq(org.id, ctx.ws.orgId));
-			if (o) await assertHostedDomains(db, o, actor.id);
+		const ordered = startOrder(
+			wanted.filter((a) => !notHere.includes(a)),
+			this.repoIdOf(ctx),
+		);
+		// A release step needs a runner that runs it: an older one would start the app without its migrations.
+		if (ordered.some((a) => a.spec.release?.trim()) && !(links.capabilities(h.id)?.hosting?.release ?? h.capabilities?.hosting?.release ?? false)) {
+			throw new RequestError(409, "runner_too_old", `${h.name} cannot run release steps. Update ${h.name} to run release steps (yard update).`);
 		}
+		/** Instance ids of the apps started in this call, so the next ones can wait for them. */
+		const startedHere = new Map<string, string>();
+		await this.assertOrgRoom(ctx, h, ordered);
+
 		// Every name on the edge first, so the env (`PUBLIC_URL`, `{{app.<name>.url}}`) is complete for each app.
 		for (const app of ctx.merged) if (ordered.includes(app) || ctx.instances.some((i) => i.repoId === app.repoId && i.appName === app.name)) await this.ensureLabels(ctx, app);
 		for (const app of ordered) {
@@ -921,6 +984,7 @@ export class Apps {
 							.onConflictDoUpdate({ target: [hostedInstance.workspaceId, hostedInstance.repoId, hostedInstance.appName], targetWhere: sql`${hostedInstance.containerId} is null and ${hostedInstance.environmentId} is null`, set: values })
 							.returning();
 			await this.announce(inst!);
+			startedHere.set(key(app), inst!.id);
 			try {
 				let source: { url: string; sha: string } | null = null;
 				if (app.spec.kind !== "database") {
@@ -929,18 +993,31 @@ export class Apps {
 				}
 				const rendered = await this.render1(ctx, app, creds);
 				const own = creds.get(key(app)) ?? null;
+				// What it waits for on the runner: the dependencies started here, or already live on that runner.
+				const after: HostedAppRequest["after"] = [];
+				const skipped: string[] = [];
+				for (const dep of dependenciesOf(app, ctx.merged, this.repoIdOf(ctx))) {
+					const label = dep.repoId === app.repoId ? dep.name : `${this.slugOf(ctx, dep.repoId)}/${dep.name}`;
+					if ((missing.get(key(dep)) ?? []).length > 0) {
+						skipped.push(label);
+						continue;
+					}
+					const id = startedHere.get(key(dep)) ?? ctx.instances.find((i) => i.repoId === dep.repoId && i.appName === dep.name && i.runnerId === h.id && i.state !== "stopped")?.id;
+					if (id) after.push({ instanceId: id, name: label });
+				}
 				if (Object.keys(rendered.sealed).length || own?.secret.sealed) await requireOpener(this.deps, ctx.ws.orgId, h.id);
 				const request: HostedAppRequest = {
 					instanceId: inst!.id,
 					app: { ...app.spec, containerId: ctx.key, repo: repoSlug, name: app.name },
 					network: hostedNames.network(ctx.key),
-					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: x.visibility, edge: x.kind === "edge" })),
+					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: runnerVisibility(x.visibility), edge: x.kind === "edge" })),
 					forwards: this.forwardsOf(ctx, app),
 					env: rendered.env,
 					sealed: rendered.sealed,
 					secretNames: rendered.secretNames,
 					// Said in the app's log, not refused: an app may well run without an optional key.
-					notices: [missingLine(rendered.vars), ...browserLinkNotes(rendered.vars, this.siblings(ctx, app.repoId, new Map(), {}))].filter((line): line is string => !!line),
+					notices: [missingLine(rendered.vars), ...browserLinkNotes(rendered.vars, this.siblings(ctx, app.repoId, new Map(), {})), ...skipped.map((d) => `note: ${d} is not on this branch, so this app starts without it`)].filter((line): line is string => !!line),
+					after,
 					source,
 					volumes: this.volumesOf(ctx, app),
 					...dbParams(own),
@@ -999,7 +1076,7 @@ export class Apps {
 		const ctx = await this.context(owner);
 		const slug = this.slugOf(ctx, repoId);
 		const live = (a: MergedApp) => ctx.instances.find((i) => i.repoId === repoId && i.appName === a.name && i.state !== "stopped");
-		for (const app of startOrder(ctx.merged.filter((a) => a.repoId === repoId && a.spec.kind !== "database" && live(a)))) {
+		for (const app of startOrder(ctx.merged.filter((a) => a.repoId === repoId && a.spec.kind !== "database" && live(a)), this.repoIdOf(ctx))) {
 			const startedBy = live(app)?.startedBy;
 			// One that fails says so on its row; the others still take the new source.
 			await this.start(owner, { repo: slug, name: app.name }, startedBy ? { id: startedBy } : null, { restart: true }).catch((err) =>

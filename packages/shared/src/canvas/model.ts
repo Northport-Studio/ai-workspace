@@ -365,6 +365,9 @@ export const CommentAttachment = z.discriminatedUnion("kind", [
 export type CommentAttachment = z.infer<typeof CommentAttachment>;
 export const MAX_COMMENT_ATTACHMENTS = 10;
 
+/** The most a comment on a prototype may hold, in characters. A composer attaches longer pasted text as a file. */
+export const PROTOTYPE_COMMENT_MAX = 4000;
+
 /** The `screen` of a comment on the whole round rather than one screen. No manifest may give a screen this id. */
 export const ROUND_COMMENTS = "_round";
 
@@ -373,7 +376,7 @@ export const PrototypeComment = z.object({
 	id: BlockId,
 	/** The screen's id; screens keep their ids from round to round. `ROUND_COMMENTS`: the whole round. */
 	screen: BlockId,
-	text: z.string().max(4000),
+	text: z.string().max(PROTOTYPE_COMMENT_MAX),
 	author: z.string().max(120).default(""),
 	authorId: z.string().max(64).optional().catch(undefined),
 	at: z.string(),
@@ -619,6 +622,8 @@ export const DocMeta = z.object({
 	sheet: z.string().max(40).optional().catch(undefined),
 	/** Put away: kept with its page, listed under "Archived" instead of with the board's docs. */
 	archived: z.boolean().optional().catch(undefined),
+	/** How agents' edits to it land: `ask` waits for Accept, `direct` applies those asked for at once. Unset: as the workspace says. */
+	agentEdits: z.enum(["ask", "direct"]).optional().catch(undefined),
 });
 export type DocMeta = z.infer<typeof DocMeta>;
 export const pageFragmentName = (docId: string) => `page:${docId}`;

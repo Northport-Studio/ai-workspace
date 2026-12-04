@@ -1,10 +1,10 @@
 <script lang="ts">
 	/*
 	 * A runner's settings: a dialog over the page on screen with a tab per subject (General, Agents and load, Queue,
-	 * Hosting, Network, Machine and token), opened by `?runner=<id>` (the Runners menu, the Runners page, the chat's
+	 * Hosting, Network, Machine and token), opened by `?runner=<id>` (a row of the Runners panel, the Settings menu, the chat's
 	 * "Change limit" link) on the tab `?runner-tab=` names. Someone who does not manage the runner sees General and the
 	 * Queue read only (only General on someone else's personal runner). Until a machine has connected with its setup
-	 * token, it opens on the setup steps, token included, as the Register runner dialog showed them.
+	 * token, it opens on the setup steps, token included.
 	 */
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal, SettingsDialogShell, Status } from "@yard/shared/ui";
 	import RunnerSetupSteps from "./RunnerSetupSteps.svelte";
@@ -149,6 +149,7 @@
 				oncancelupdate={() => void dialog.cancelUpdate()}
 				accessBusy={dialog.accessBusy}
 				onotherscanedit={(v) => dialog.setOthersCanEdit(v)}
+
 				onremove={() => (dialog.confirmRemove = true)}
 				onqueue={queue ? () => ontab("queue") : undefined}
 			/>

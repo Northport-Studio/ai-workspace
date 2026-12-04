@@ -48,6 +48,12 @@ export class ContainersState {
 	loaded = $state(false);
 	/** `<action>:<containerId>` while a request is in flight. */
 	busy = $state<string | null>(null);
+	/**
+	 * Projects this browser is merging from their Done bar, by id: `merging` while their pull requests merge, `finishing`
+	 * while the project closes after "Merge and finish". Kept apart from `busy`, which holds one action at a time and is
+	 * empty between the merge and the close, so the sidebar row can say so for as long as it lasts.
+	 */
+	merging = $state.raw<Record<string, "merging" | "finishing">>({});
 	error = $state<string | null>(null);
 	errorCode = $state<string | null>(null);
 	/**
@@ -104,6 +110,16 @@ export class ContainersState {
 
 	isBusy(id: string, action?: string): boolean {
 		return this.busy !== null && (action ? this.busy === `${action}:${id}` : this.busy.endsWith(`:${id}`));
+	}
+
+	/** Where this browser's merge of a project is (`merging`), or null when none runs. */
+	mergingOf(id: string): "merging" | "finishing" | null {
+		return this.merging[id] ?? null;
+	}
+
+	#setMerging(id: string, step: "merging" | "finishing" | null): void {
+		const { [id]: _, ...rest } = this.merging;
+		this.merging = step ? { ...rest, [id]: step } : rest;
 	}
 
 	dispose(): void {
@@ -271,7 +287,7 @@ export class ContainersState {
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; activity?: ContainerDto["activity"]; setup?: string | null; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; errorDetail?: ContainerDto["errorDetail"]; activity?: ContainerDto["activity"]; setup?: string | null; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
 			if (event.tick) {
 				// Only the live line (or the setup step) moved: nothing is read again.
 				this.#patch(event.containerId, { activity: event.activity ?? null, setup: event.setup ?? null });
@@ -292,7 +308,7 @@ export class ContainersState {
 				return;
 			}
 			// What the event says shows at once; the numbers behind it follow.
-			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.setup !== undefined ? { setup: event.setup } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
+			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.errorDetail !== undefined ? { errorDetail: event.errorDetail } : {}), ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.setup !== undefined ? { setup: event.setup } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
 		} else if (name === "container.tests") {
@@ -456,6 +472,25 @@ export class ContainersState {
 		return this.#act("merge", id, () => unwrap(api.POST("/v1/containers/{id}/merge", { params: { path: { id } }, body: { method } })));
 	}
 
+	/**
+	 * "Merge PRs" and "Merge and finish" of the Done bar: merges the project's pull requests and, with `close`, then
+	 * closes it (`beforeClose` runs between the two). While it runs, `mergingOf(id)` says which step it is at, for the
+	 * sidebar; whatever the outcome it is cleared at the end. True when every step it was asked for worked; otherwise
+	 * `error` says why, as for `merge` and `close`.
+	 */
+	async mergeAndFinish(id: string, options: { close?: boolean; beforeClose?: () => void } = {}): Promise<boolean> {
+		this.#setMerging(id, "merging");
+		try {
+			if (!(await this.merge(id))) return false;
+			if (!options.close) return true;
+			options.beforeClose?.();
+			this.#setMerging(id, "finishing");
+			return await this.close(id);
+		} finally {
+			this.#setMerging(id, null);
+		}
+	}
+
 	// ── Merge queue ─────────────────────────────────────────────────────
 
 	/**
@@ -562,8 +597,37 @@ export class ContainersState {
 	 * Without `force` the API refuses to drop worktree changes that are not on GitHub (`errorCode` is then `unpushed_changes`).
 	 * With unmerged monitors the person is asked first (`outputsQuestion`).
 	 */
-	close(id: string, force = false): Promise<boolean> {
-		return this.#withOutputs(id, "close", (outputs) => this.#act("close", id, () => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id }, query: { ...(force ? { force: "true" as const } : {}), ...(outputs ? { outputs } : {}) } } }))));
+	close(id: string, force = false, children?: "close" | "keep"): Promise<boolean> {
+		return this.#withOutputs(id, "close", async (outputs) => {
+			const done = await this.#act("close", id, () => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id }, query: { ...(force ? { force: "true" as const } : {}), ...(outputs ? { outputs } : {}), ...(children ? { children } : {}) } } })));
+			// Its sub-projects were closed with it, or moved up a level: read them again.
+			if (done && this.childrenOf(id).length) void this.load();
+			return done;
+		});
+	}
+
+	/** The open sub-projects of a project, oldest first. */
+	childrenOf(id: string): ContainerDto[] {
+		return this.items.filter((container) => container.parentId === id);
+	}
+
+	/**
+	 * Sub-projects of a project, made in one call and not started (no agent runs for any of them until someone opens
+	 * one). Resolves to the projects made, or null with `error` set.
+	 */
+	async createChildren(parentId: string, items: { title: string; instructions: string }[]): Promise<ContainerDto[] | null> {
+		let made: ContainerDto[] | null = null;
+		await this.#run(`children:${parentId}`, () => unwrap(api.POST("/v1/containers/{id}/children", { params: { path: { id: parentId } }, body: { items, base: "parent" } })), (result) => {
+			made = result.containers;
+			for (const container of result.containers) this.#put(container);
+		});
+		if (made) void this.refresh(parentId);
+		return made;
+	}
+
+	/** Moves a project under another (a sub-project), or back to the top level with null. */
+	setParent(id: string, parentId: string | null): Promise<boolean> {
+		return this.#act("parent", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { parentId } })));
 	}
 
 	/** Brings a closed container back: its directory, its worktrees and a frame on the canvas. */

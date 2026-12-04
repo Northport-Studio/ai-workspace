@@ -104,7 +104,7 @@ export class RunnersState {
 		try {
 			this.releases = await unwrap(api.GET("/v1/runner/releases"));
 		} catch {
-			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0 };
+			this.releases = { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "", composeVersion: 0, desktop: null };
 		}
 	}
 
@@ -378,6 +378,7 @@ export class RunnersState {
 			return false;
 		}
 	}
+
 
 	/** The load gate's settings (when turns wait for the machine's load). They apply on the runner at once. */
 	async setLoad(id: string, load: RunnerLoadSettings): Promise<boolean> {

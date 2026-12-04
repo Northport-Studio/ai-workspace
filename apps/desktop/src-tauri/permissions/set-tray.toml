@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-set-tray"
+description = "The window says what the tray shows: online, working, needs you, paused or offline."
+commands.allow = ["set_tray"]

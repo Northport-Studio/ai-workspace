@@ -4,8 +4,10 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-11-04
+updated: 2026-12-03
 covers:
+  - apps/runner/src/tool-path.ts
+  - apps/runner/src/log.ts
   - apps/runner/src/cli.ts
   - apps/runner/src/net-pool.ts
   - apps/runner/src/service.ts
@@ -19,7 +21,7 @@ covers:
   - apps/runner/src/capabilities.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/lib/install-scripts.ts
-  - apps/web/src/routes/(app)/[org]/runners/+page.svelte
+
   - docs/runner.md
   - apps/runner/src/capabilities.ts
   - apps/runner/src/box/docker-sidecar.ts
@@ -35,6 +37,7 @@ covers:
   - apps/web/src/lib/runners/RunnerSetupSteps.svelte
   - apps/web/src/lib/runners/register-steps.ts
   - docker-compose.runner.yml
+  - apps/runner/src/cli/connect.ts
 ---
 
 A runner is the machine where workspaces live: their files, containers,
@@ -96,9 +99,47 @@ Plus what your own builds and browser tests need. Monitors, cron checks and insi
 
 [//]: # "sizing:end"
 
+## Install, connect, choose {#connect}
+
+On any machine (Yard for desktop does the same when you press **Connect
+this computer**):
+
+```sh
+curl -fsSL https://api.useyard.app/install.sh | sh     # Windows: irm https://api.useyard.app/install.ps1 | iex
+yard connect
+```
+
+The install script only installs `yard`; it asks for no token and no
+account (see [Install the yard CLI](cli.md)). `yard connect` prints the
+server, a code and a link, and opens your browser. On the connect page,
+where you are signed in, check the code and choose what the machine may do:
+
+- **Use Yard from the terminal**: always. `yard` commands act as you.
+- **Run workspaces on it**: **only me** (a personal runner: your own
+  workspaces, in every organization), and/or **an organization you
+  administer** (you are an owner or admin of it).
+- **Allow it in workspaces**: the workspaces you pick (that you can edit)
+  may send it remote runs: commands a project's agent runs on another
+  machine. A runner takes remote runs only from workspaces that allow it
+  (**Workspace settings → Runners**, or **Connect** on the Needs card in the
+  chat). Official runners are offered too. Any editor may allow an
+  organization's or an official runner; only its owner a personal one.
+
+Press **Connect**. The machine gets its key and its runner tokens from Yard
+itself, then sets up as `yard runner up` would (`--mode`, `--service` and
+`--data-dir` work the same; see [Install and connect](#install)).
+`yard status` shows the server, who you are and the runner's state.
+
+For a self-hosted Yard add `--server yard.example.com` (a bare host is
+fine; `YARD_SERVER` does the same). On a machine that already runs, the new
+runners are added to the one there as organizations; `yard connect --add`
+asks for runners only. `yard login` and `yard runner connect` are other
+names for `yard connect`.
+
 ## Register a runner
 
-Organization admins register runners:
+The other way, with a token you copy, for scripts and machines where
+nobody can open a browser. Organization admins register runners:
 
 1. Open the Runners page (**All runners** in the menu behind the runner's
    name in the workspace switcher) and choose **Register runner**. That menu
@@ -128,12 +169,13 @@ last step follows the machine: it says
 the token was checked but the runner is still not online after ten minutes,
 it says what to run on the machine.
 
-## Install and connect
+## Install and connect {#install}
 
 ### macOS and Linux
 
 ```sh
-curl -fsSL https://api.useyard.app/install.sh | sh -s -- --token <token>
+curl -fsSL https://api.useyard.app/install.sh | sh
+yard connect
 ```
 
 Run it as the account that will run the runner, in a real login (SSH, or
@@ -144,13 +186,22 @@ The script installs the `yard` CLI (see [Install the yard CLI](cli.md)).
 When its folder is not on your `PATH` it asks whether to add it to your
 shell's profile (Enter adds it, once; `--yes` adds it without asking). When
 another, older `yard` comes first on your `PATH` it names it and how to
-remove it. Then it runs `yard runner up`, the guided setup. It goes through
-numbered steps, asks only for what is missing, and marks each step done or
-failed:
+remove it. It ends with `Next: yard connect`. Once you choose **Run
+workspaces on it** in the browser, `yard connect` runs `yard runner up`,
+the guided setup. It goes through numbered steps, asks only for what is
+missing, and marks each step done or failed:
 
 ```
 Downloading yard 0.12.2 for linux-x64…
 Installed /usr/local/bin/yard
+Next: yard connect   (shows a code: confirm it in the browser where you use Yard)
+$ yard connect
+Server   useyard.app (official · another: yard connect --server yard.example.com)
+Code     K7QM-4P2X
+Open     https://useyard.app/connect?code=K7QM-4P2X
+✓ Confirmed
+✓ Terminal   yard commands act as you, Alex Kim <alex@example.com> (key in a file only you can read)
+✓ Runner     Northport's runner
 Setting up a Yard runner · yard 0.12.2 (/usr/local/bin/yard) · root@server
   1. Data directory ✓ /var/lib/yard
   2. Token          ✓ checked and saved (runner rnr_…)
@@ -172,9 +223,9 @@ service, started at boot? (Enter for yes, n for no)`.
    directory with other files in it is refused; the `bin` folder the
    install script puts `yard` in (`~/.yard/bin`) does not count. If this machine already
    has a runner, see [Several runners on one machine](#several-runners).
-2. **Token.** Checked with Yard and saved straight away, before anything
-   that can fail. A token Yard refuses fails here, in seconds. Without
-   `--token` the setup asks for it (what you type is not shown).
+2. **Token.** The runner's token from the connect page (or `--token`),
+   checked with Yard and saved straight away, before anything that can
+   fail. A token Yard refuses fails here, in seconds.
 3. **Mode.** Asked once (press Enter for Docker; see
    [Runner modes](#runner-modes)).
 4. **Docker.** When Docker is missing on Linux and the script runs as root,
@@ -207,14 +258,12 @@ service, started at boot? (Enter for yes, n for no)`.
 says what to do, which usually ends in `yard runner up`. The token, mode and data directory are
 saved, so it is not asked for again and the steps already done are quick.
 
-Script options, after `sh -s --`:
+`yard connect` options (the same as `yard runner up`'s):
 
 | Option | What it does |
 | --- | --- |
-| `--token <token>` | The runner's token (or set `YARD_TOKEN`). |
-| `--api <url>` | Connect to another API than the one the script came from. |
-| `--dir <path>` | Where to put `yard` (default: `~/.yard/bin`, or `/usr/local/bin` as root). |
-| `--data-dir <path>` | Where the runner keeps its data (or set `YARD_DATA_DIR`). A new or empty directory, or one a runner already uses. |
+| `--server <url>` | Another Yard than the official one (or set `YARD_SERVER`). |
+| `--data-dir <path>` | Where the runner keeps its data. A new or empty directory, or one a runner already uses. |
 | `--mode docker` or `--mode direct` | Choose the mode up front instead of being asked. |
 | `--home-root <folder>` | Where workspaces are kept (default: `<data dir>/home`). Change it later with `yard runner config set home-root <folder>`. |
 | `--install-docker` | Linux, as root: install Docker Engine without asking when it is missing. For unattended installs. |
@@ -222,35 +271,36 @@ Script options, after `sh -s --`:
 | `--yes` | Take the defaults without asking: add `yard`'s folder to `PATH` in your shell's profile, and with `--mode direct` skip the confirmation. |
 | `--no-service` | Run the runner in this terminal instead of installing a service. |
 | `--wait <seconds>` | How long to wait for the runner to come online (default 90). |
-| `--replace` | Another runner uses the data directory: move it to this token (see below). |
-| `--insecure` | Allow a plain `http://` API address. |
+| `--no-browser` | Do not open the browser; open the printed link on any device. |
+
+The install script itself takes `--dir <path>` (default: `~/.yard/bin`, or
+`/usr/local/bin` as root), `--server <url>`, `--data-dir <path>` (passed on
+to `yard connect`) and `--yes`, after `sh -s --`.
 
 Without a terminal to ask on (a script, CI) and without `--install-docker`,
-a missing Docker is not installed: the setup stops and says so. The script
-exits with the setup's exit code, so a failed setup fails `curl … | sh`.
+a missing Docker is not installed: the setup stops and says so.
 
-Running the script again with the **same** token updates `yard` and
-restarts the runner; this holds for the setup token too after it has been
-swapped, since the machine recognises it as its own runner. With **another** token on a machine that already has a
-runner, it asks what to do; see [Adding an organization to a
-runner](#add-org). It never takes over a runner without asking.
+Running the script again updates `yard`. Running `yard connect` again on a
+machine that already has a runner adds the runners you choose to it as
+organizations; see [Adding an organization to a runner](#add-org). It never
+takes over a runner without asking.
 
 ### Windows
 
 In PowerShell, with Docker Desktop running:
 
 ```sh
-$env:YARD_TOKEN = "<token>"; irm https://api.useyard.app/install.ps1 | iex
+irm https://api.useyard.app/install.ps1 | iex
+yard connect
 ```
 
 Workspaces run as Linux containers under Docker Desktop. Windows support
 is experimental.
 
 In **Git Bash** (or MSYS2 or Cygwin) the macOS and Linux one-liner works
-too: `curl -fsSL https://api.useyard.app/install.sh | sh -s -- --token <token>`
-sees that it runs on Windows and hands over to PowerShell's installer, with
-the token and `--data-dir`. When `powershell.exe` is not found, it prints the
-PowerShell line to run instead.
+too: `curl -fsSL https://api.useyard.app/install.sh | sh` sees that it runs
+on Windows and hands over to PowerShell's installer, with `--data-dir`. When
+`powershell.exe` is not found, it prints the PowerShell line to run instead.
 
 When the install folder is not on your `Path` yet, the setup prints an
 **ACTION NEEDED** block with the two PowerShell lines that add it: run them,
@@ -291,6 +341,18 @@ service on purpose: a service
 has no desktop, so games could not open windows and screenshots would be
 empty. `--no-service` runs it in the PowerShell window instead.
 
+**Git LFS.** Repositories that keep large files in Git LFS need git-lfs
+where the runner runs git: tick **Git LFS** when installing Git for
+Windows, or run `winget install --id GitHub.GitLFS -e`. The runner also
+finds a git-lfs that is not on its own `Path` (installed after it started:
+it reads the `Path` from the registry, and looks in Git for Windows'
+`mingw64\bin` and in `Program Files\Git LFS`), so no restart or sign-out is
+needed. An MSYS2 git-lfs (`C:\msys64\…`) is not used: the runner's Git for
+Windows cannot run it. A project's worktree is checked out first and its
+LFS files are downloaded after, with the repository's GitHub access; when
+that fails the project still sets up, with pointer files and a note in its
+chat that says why.
+
 Not available in direct mode on Windows: hosted apps (they need Docker),
 and per-workspace limits and usage numbers. A workspace's ports and its
 agents' background work are found by process: a program counts as the
@@ -323,7 +385,7 @@ the session opens when the runner starts. For a runner in a container, run
 it through compose, in the folder of its compose file:
 
 ```sh
-docker compose -f runner-compose.yml run --rm runner add-org <org-id> <token>
+docker compose -f runner-compose.yml run --rm yard-runner add-org <org-id> <token>
 ```
 
 To stop serving an organization:
@@ -551,7 +613,7 @@ yard runner service install
 | `yard runner service start` | Start it, and wait until the runner is online. |
 | `yard runner service stop` | Stop it. It starts again at the next login or boot. |
 | `yard runner service restart` | Restart it, and wait until the runner is online. |
-| `yard runner service logs` | Show its log. `-f` follows it; `-n <lines>` sets how many lines (default 50). |
+| `yard runner service logs` | Show its log. `-f` follows it; `-n <lines>` sets how many lines (default 50). Without a service it shows the log of a runner started with `yard runner start`. |
 
 `install`, `start` and `restart` wait, and fail with the reason and the
 runner's last log lines when it does not come online; `--no-wait`
@@ -597,6 +659,26 @@ To run the runner in a terminal instead, without a service:
 yard runner start
 ```
 
+It logs to the terminal and to `<data-dir>/logs/runner.log` (started again
+past 10 MB), so `yard runner service logs` has something to show either way.
+
+### When a project does not set up {#setup-debug}
+
+A failed setup says which step failed and quotes git's own last line. The
+project's **Details** under the message show the git command, the folder it
+ran in, how it ended and how long it took, git's last 60 lines, and in
+direct mode the git, git-lfs, `PATH` and `HOME` it had; **Copy** copies
+them. The runner logs the same as a `container_setup_failed` line. Tokens
+are never shown.
+
+For more, start the runner with `--debug` (or set `YARD_DEBUG=git`, or
+`yard runner config set debug git`): every git command is logged with its
+timing and exit code, together with git's and git-lfs's own trace.
+
+```sh
+yard runner start --debug
+```
+
 ## Change settings
 
 `yard runner config` shows and changes a runner's settings without running
@@ -612,6 +694,7 @@ api             https://api.useyard.app                (saved)
 token           yrn_…9f2c, confirmed 2026-10-05        (saved)
 runner          rnr_…
 mode            docker                                 (saved)
+debug           off                                    (default)
 service         yard-runner (running, enabled at boot)
 ```
 
@@ -625,6 +708,7 @@ default. The token is only shown by its first and last characters.
 | `yard runner config set mode docker` | Checks Docker (and offers to install it, as in the setup), builds the workspace image, then switches. |
 | `yard runner config set mode direct` | Asks you to confirm, as the setup does (`--yes` skips it). |
 | `yard runner config set data-dir <path>` | Points the service at another data directory that already has a runner. Nothing is moved; the old service is removed. For a new directory, set a runner up there with `yard runner up --data-dir <path>`. |
+| `yard runner config set debug git` | Logs every git command with its timing and git's own trace ([When a project does not set up](#setup-debug)). `off` turns it off. `YARD_DEBUG` wins. |
 
 After a change the service is restarted and followed until the runner is
 online. `--no-restart` only saves; without a service, the change applies at
@@ -653,6 +737,17 @@ there, whether the runner is connected to Yard, the GPU, whether Docker has
 the Sysbox runtime (`sandboxedDocker`), the direct-address settings, and
 hosting's listen address with any clash between the two. Use
 it when a runner does not behave as expected.
+
+```sh
+yard runner check
+yard runner install docker      # or git, python, wsl
+```
+
+`check` lists what the computer has and lacks, one line each, and every
+problem names its error code and a guide (for example `YRD-DOCKER-002 ·
+https://useyard.app/docs/troubleshooting/docker-not-running`). `install`
+installs one missing piece the usual way for the platform. A failed
+`yard runner up` ends with the same code and guide on its `Next:` line.
 
 ## Docker inside containers {#docker}
 
@@ -763,18 +858,26 @@ To have a runner install new builds by itself, between jobs, set
 ## Docker Compose
 
 On a Linux server with Docker Engine, or a platform such as Coolify or
-Portainer, the runner can itself be a container. In **Register runner**,
-choose **Docker Compose**: copy the compose file and set the two variables
-shown, `RUNNER_API_URL` and `RUNNER_TOKEN`. Leave `RUNNER_DATA_DIR` unset.
-The API also serves the file at
-`https://api.useyard.app/runner-compose.yml`.
+Portainer, the runner can itself be a container. Yard serves the compose
+file at `https://api.useyard.app/runner-compose.yml` (a self-hosted Yard at
+its own address). It needs no token: connect it once, then start it.
 
 ```sh
+curl -fsSLO https://api.useyard.app/runner-compose.yml
+docker compose -f runner-compose.yml run --rm yard-runner connect   # prints a code and a link; confirm it in the browser
 docker compose -f runner-compose.yml up -d
 ```
 
+`connect` asks only about the runner (nothing in the container would use a
+terminal key), keeps its token in `/var/lib/yard` and exits. On Coolify or
+Portainer, where there is no terminal, just deploy the file: the first
+start prints the code and the link in the log, and the runner starts once
+you confirm. **Register runner → Docker Compose** still works too: it shows
+the file with `RUNNER_API_URL` and `RUNNER_TOKEN` to set. Leave
+`RUNNER_DATA_DIR` unset.
+
 A server that already runs a compose runner takes another organization the
-same way as any runner: `docker compose -f runner-compose.yml run --rm runner
+same way as any runner: `docker compose -f runner-compose.yml run --rm yard-runner
 add-org <org-id> <token>` (see [Adding an organization to a
 runner](#add-org)).
 
@@ -824,6 +927,7 @@ To move to the new file, copy it again from **Register runner** (or from
 `RUNNER_DATA_DIR` if you set one), and redeploy. The notice goes away once
 the runner is back online. Do not edit `RUNNER_COMPOSE_VERSION` yourself.
 
+
 ### When the data directory is wrong
 
 At start the runner asks Docker how its own container's folders map to the
@@ -856,7 +960,8 @@ One compose runner serves every organization you add to it with `add-org`.
 Run a further compose runner only when you want one that is separate: its own
 container, data directory and update schedule. Each further runner needs:
 
-- **Its own token.** Register it in Yard (**Register runner** on the Runners page).
+- **Its own connection.** `docker compose -p yard-runner-2 -f runner-compose.yml run --rm yard-runner connect`
+  with its own `RUNNER_DATA_DIR` (or a token from **Register runner**).
 - **Its own deployment.** A separate Coolify or Portainer resource, or with
   plain compose its own project name. Without `-p`, `docker compose up` in
   the same folder replaces the first runner's container.

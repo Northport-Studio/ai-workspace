@@ -7,8 +7,7 @@
 	 * as a sheet.
 	 */
 	import { openAccount } from "#lib/account/tabs.ts";
-	import type { ComponentProps } from "svelte";
-	import { AccountPanel, Button, ContextSwitcher, Icon, OverSeatsStrip, PresenceStack, RunnerChip, SettingsMenu, TopNav, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
+	import { AccountPanel, Button, ContextSwitcher, Icon, PresenceStack, RunnersPill, SettingsMenu, TopNav, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
 	import { pageScope } from "#lib/settings/settings-menu.ts";
 	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { appTopBar } from "./app-top-bar.svelte.ts";
@@ -41,19 +40,16 @@
 		sidebar?: { needsYou: number; open: boolean; onopen: () => void };
 		/** Who has the workspace open, this person included. */
 		people?: PresencePerson[];
-		/** The workspace's runner pill (`runnerChip`), on workspace pages; organisation pages show the organisation's runners themselves. */
-		runner?: Omit<ComponentProps<typeof RunnerChip>, "open" | "ontoggle" | "phone"> | null;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, instanceAdmin = false, links = [], onsearch, onshare, onfeedback, home = false, sidebar, people, runner = null, workspaceActions = [], onworkspaceaction }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, instanceAdmin = false, links = [], onsearch, onshare, onfeedback, home = false, sidebar, people, workspaceActions = [], onworkspaceaction }: Props = $props();
 
 	const bar = appTopBar(() => ({ nav, orgSlug, org, workspace, admin, instanceAdmin, onfeedback }));
 	let presenceOpen = $state(false);
-	let runnerOpen = $state(false);
 	const searchKeys = $derived(bar.searchKeys);
 	const phone = $derived(bar.phone);
 	const level = $derived(bar.level);
-	const readOnly = $derived(bar.readOnly);
+
 	const orgName = $derived(bar.orgName);
 	const query = $derived(nav.queries.workspace);
 	const orgQuery = $derived(bar.orgQuery);
@@ -61,7 +57,7 @@
 	const workspaces = $derived(bar.workspaces);
 	const switcherActions = $derived<NavMenuAction[]>([...bar.switcherActions, ...workspaceActions]);
 	const orgActions = $derived(bar.orgActions);
-	const pill = $derived(level === "workspace" ? runner : bar.orgRunner);
+	const pill = $derived(bar.runnersPill);
 	const settingsMenu = $derived(bar.settingsMenu);
 	const accountOrg = $derived(bar.accountOrg);
 	const orgLinks = $derived(bar.orgLinks);
@@ -126,12 +122,7 @@
 			/>
 		{/if}
 	{/snippet}
-	{#snippet status()}
-		{#if pill && !phone}
-			<!-- Where the bar is narrow the runner's name truncates before the switcher does. -->
-			<span class="ml-1 flex min-w-[112px] shrink-[4]"><RunnerChip {...pill} open={runnerOpen} ontoggle={(open) => (runnerOpen = open)} /></span>
-		{/if}
-	{/snippet}
+
 	{#snippet search()}
 		{#if phone}
 			<!-- A phone has no room for the field: the icon opens the same palette. -->
@@ -161,6 +152,10 @@
 		{:else if people?.length || onshare}
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}
+		{#if pill}
+			<!-- The Runners pill: in the same place on every page (in a workspace, at the end of the tab strip). -->
+			<RunnersPill {...pill} compact={phone} />
+		{/if}
 		{#if !phone}
 			<SettingsMenu scopes={settingsMenu} scope={pageScope(level)} open={nav.menu === "settings"} ontoggle={(open) => nav.toggle("settings", open)} query={nav.queries.settings} onquery={(q) => nav.setQuery("settings", q)} />
 		{/if}
@@ -183,10 +178,5 @@
 		{/if}
 	{/snippet}
 </TopNav>
-{#if runner && phone && level === "workspace" && runner.kind !== "ok"}
-	<!-- A phone has no room for the pill: the strip shows only when the runner is in trouble. -->
-	<RunnerChip {...runner} phone open={runnerOpen} ontoggle={(open) => (runnerOpen = open)} />
-{/if}
-{#if readOnly}
-	<OverSeatsStrip headline={readOnly.headline} detail={readOnly.detail} planHref="/account/license" actionLabel="Get a license" />
-{/if}
+
+

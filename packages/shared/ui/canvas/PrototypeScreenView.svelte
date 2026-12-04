@@ -30,6 +30,7 @@
 	 * on the whole screen (`draft`, `oncomment`), when `oncomment` is given.
 	 */
 	import type { Snippet } from "svelte";
+	import type { PasteTextRule } from "../app/composer/pasted-text.svelte.ts";
 	import Icon from "../Icon.svelte";
 	import Button from "../Button.svelte";
 	import type { ComposerAttachFind } from "../app/composer/ComposerAttachMenu.svelte";
@@ -78,6 +79,8 @@
 		/** What the field under the picture has attached; with `onfiles` it attaches files, pasted, dropped or picked. */
 		attachments?: CommentAttachmentChip[];
 		onfiles?: (files: File[]) => void;
+		/** Long pasted text becomes a file given to `onfiles` (`Composer`'s `pasteText`). */
+		pasteText?: PasteTextRule | null;
 		ondropdata?: (data: DataTransfer) => void;
 		onremoveattachment?: (id: string) => void;
 		onretryattachment?: (id: string) => void;
@@ -91,7 +94,7 @@
 		oncompare?: () => void;
 	}
 
-	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onarea, words = [], onquote, embedded = false, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment, attachments = [], onfiles, ondropdata, onremoveattachment, onretryattachment, attachFind = null, mentions = [], today = null, comparing = false, oncompare }: Props = $props();
+	let { name, src, thumbs, currentId, pins, openPin = null, comments, commentsOpen = false, kept, canEdit = true, pageHref, phone = false, onall, onscreen, onpick, onarea, words = [], onquote, embedded = false, onpin, oncomments, onkept, popover, draft = "", ondraft, oncomment, attachments = [], onfiles, pasteText = null, ondropdata, onremoveattachment, onretryattachment, attachFind = null, mentions = [], today = null, comparing = false, oncompare }: Props = $props();
 	const compared = $derived(!!today && comparing);
 
 	/** Where the pointer is over the picture's frame, in px, for the "Click to comment" label; null: not over it, or dragging. */
@@ -212,6 +215,7 @@
 				onsend={() => ready && oncomment()}
 				{attachments}
 				{onfiles}
+				{pasteText}
 				{ondropdata}
 				{onremoveattachment}
 				{onretryattachment}

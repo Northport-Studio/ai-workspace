@@ -77,7 +77,7 @@
 	 *   names the place, anything dropped is attached and a line under it says what the chat reads. The rings of what
 	 *   the chat used and the model come before Send, with Queue, Steer and Stop while an agent works.
 	 * - `start` starts something: the modes (Ask, Work, Prototype, Investigate, and Refine on an open prototype round),
-	 *   "Create a spec first", the prototype's Specify, and a primary button whose word follows
+	 *   with "Write a spec first" as Project's checkbox in the mode menu, the prototype's Specify, and a primary button whose word follows
 	 *   the mode. ⌘↵ sends. `head` and `banner` are the caller's rows over it (a title, "not in context").
 	 *   Goal mode adds "Always asks, also on autopilot" over the modes, the autonomy at the end of the row, and a
 	 *   Specify with the board the goal is made on and its agent.
@@ -104,6 +104,8 @@
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
 	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
+	import PastedTextNotice from "./composer/PastedTextNotice.svelte";
+	import { PastedText, pastedAttachment, type PasteTextRule } from "./composer/pasted-text.svelte.ts";
 	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
 	import GoalAlwaysAsk, { type GoalAlwaysAskItem } from "./composer/GoalAlwaysAsk.svelte";
@@ -165,6 +167,11 @@
 		onsend: () => void;
 		onstop?: () => void;
 		onattach?: (files: File[]) => void;
+		/**
+		 * Long pasted text becomes a `.txt` file given to `onattach` (or `onfiles`): at `threshold` characters, or when
+		 * the text would pass `limit`. Left out, or with nothing to attach to, text pastes as text.
+		 */
+		pasteText?: PasteTextRule | null;
 		/** More places to attach from, after this device and a workspace file: a board, a repository, a screenshot. */
 		attachFrom?: ComposerAttachSource[];
 		/** The attach menu's search over the workspace (the chat variant): the place's things and the rest, attached as links. */
@@ -297,7 +304,8 @@
 		oninput,
 		onsend,
 		onstop,
-		onattach = () => {},
+		onattach: onattachProp,
+		pasteText = null,
 		attachFrom: attachFromProp = [],
 		attachFind: attachFindProp = null,
 		onremoveattachment = () => {},
@@ -385,6 +393,7 @@
 	}: Props = $props();
 
 	const attachments = $derived(attachmentList as ComposerAttachment[]);
+	const onattach = (files: File[]) => onattachProp?.(files);
 	const work = $derived(variant === "start");
 	const small = $derived(variant === "comment" || variant === "question");
 
@@ -470,9 +479,19 @@
 	]);
 	const menuRow = "flex min-h-8 w-full items-center gap-2 rounded-control border-none bg-transparent px-2 py-1.5 text-left text-small text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 active:bg-surface-active disabled:opacity-50 max-sm:min-h-10";
 	const specOption = $derived(work && mode === "work" && !!onspecfirst);
+	/** "Write a spec first" in the mode menu, under Project: offered whenever Project is, whatever mode is picked now. */
+	const specItem = $derived(work && !!onspecfirst && modeItems.some((item) => item.value === "work"));
+	const specOn = $derived(mode === "work" && specFirst);
+	/** Ticks or unticks the spec; ticking it picks Project. The click stays in the row, so the menu shows the tick. */
+	function toggleSpec(event: MouseEvent) {
+		event.stopPropagation();
+		const on = !specOn;
+		if (on && mode !== "work") onmode?.("work");
+		onspecfirst?.(on);
+	}
 	/** The arrow menu as drawn: other ways to start the same text (open it, stay here, later). */
 	const startWays = $derived(work && (!!onstay || !!onlater));
-	const startOptions = $derived(startWays || specOption || !!onempty);
+	const startOptions = $derived(startWays || !!onempty);
 
 	/** The `/` button: a `/` in an empty box opens the commands; with words already there, they stay after it. */
 	async function startCommand() {
@@ -600,11 +619,33 @@
 		else onsend();
 	}
 
+	const pastedText = new PastedText();
+
 	function paste(event: ClipboardEvent) {
 		const pasted = [...(event.clipboardData?.files ?? [])];
-		if (pasted.length === 0) return;
+		if (pasted.length > 0) {
+			event.preventDefault();
+			onattach(pasted);
+			return;
+		}
+		// Long text goes in as a file, when there is somewhere to attach it.
+		const file = onattachProp ? pastedText.take(event, field, value, pasteText) : null;
+		if (!file) return;
 		event.preventDefault();
-		onattach(pasted);
+		onattach([file]);
+	}
+
+	/** "Insert as text": the converted paste comes off the attachments and goes back where it was pasted. */
+	async function insertPasted() {
+		const name = pastedText.notice?.name;
+		const next = pastedText.inserted(value);
+		if (!name || !next) return;
+		const chip = pastedAttachment(attachments, name);
+		if (chip) onremoveattachment(chip.id);
+		oninput(next.value);
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(next.caret, next.caret);
 	}
 
 	const typesOf = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])];
@@ -679,7 +720,7 @@
 		<!-- What, who and where stay on one row; on a narrow composer each gives up width and a long name wraps. -->
 		<span class="flex min-w-0 flex-wrap items-center gap-2 @max-sm:flex-1 @max-sm:flex-nowrap @max-sm:gap-0.5">
 		{#if onmode && modeItems.length > 1}
-			<ComposerPicker shrink={false} label={modeNow.label} icon={modeNow.icon} ariaLabel="What it starts: {modeNow.label}" tip="What it starts" open={!!modeAnchor} {disabled} data-composer-modes="" onpick={(anchor) => (modeAnchor = modeAnchor ? null : anchor)} />
+			<ComposerPicker shrink={false} label={modeNow.label} icon={modeNow.icon} detail={specOn && specItem ? "with spec" : undefined} mono={false} ariaLabel="What it starts: {modeNow.label}{specOn && specItem ? ', with a spec first' : ''}" tip="What it starts" open={!!modeAnchor} {disabled} data-composer-modes="" onpick={(anchor) => (modeAnchor = modeAnchor ? null : anchor)} />
 		{/if}
 		{#if modelLabel !== undefined && onpickmodel}
 			<ComposerPicker label={modelLabel} ariaLabel="Agent: {modelLabel}" tip="Who works on it" open={modelOpen} {disabled} data-composer-model="" onpick={onpickmodel}>
@@ -734,9 +775,11 @@
 {/snippet}
 
 {#snippet specRow()}
-	<button type="button" role="menuitemcheckbox" aria-checked={specFirst} class={menuRow} data-composer-spec-first-item onclick={() => onspecfirst?.(!specFirst)}>
-		<span class={cx("box-border grid size-4 flex-none place-items-center rounded-check border-[1.5px]", specFirst ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface")} aria-hidden="true">{#if specFirst}<Icon name="check" size={12} />{/if}</span>
-		<span class="min-w-0 flex-1">Write a spec first</span><span class="flex-none text-fg-muted">/spec</span>
+	<!-- Project's option in the mode menu, indented under it: ticking it from another mode picks Project too. The menu stays open. -->
+	<button type="button" role="menuitemcheckbox" aria-checked={specOn} class={menuRow} data-composer-spec-first-item onclick={toggleSpec}>
+		<span class="w-4 flex-none" aria-hidden="true"></span>
+		<span class={cx("box-border grid size-4 flex-none place-items-center rounded-check border-[1.5px]", specOn ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface")} aria-hidden="true">{#if specOn}<Icon name="check" size={12} />{/if}</span>
+		<span class="min-w-0 flex-1 truncate">Write a spec first</span><span class="flex-none whitespace-nowrap text-fg-muted">/spec</span>
 	</button>
 {/snippet}
 
@@ -811,6 +854,7 @@
 			data-composer-text
 			oninput={(e) => {
 				dismissed = false;
+				pastedText.dismiss();
 				track(e.currentTarget);
 				oninput(e.currentTarget.value);
 			}}
@@ -858,6 +902,7 @@
 			</ul>
 			{#if failed > 0}<p class="m-0 px-2.5 text-small text-fg-muted" data-composer-uploads-note>The message can still be sent; failed files stay out.</p>{/if}
 		{/if}
+		<PastedTextNotice notice={pastedText.notice} oninsert={() => void insertPasted()} class="px-3 pb-0.5 pt-1" />
 
 		{#if work && specify?.open && mode === "prototype"}
 			<div class="px-2.5 pt-1.5">
@@ -970,7 +1015,7 @@
 
 {#if small}
 	<div data-composer={variant} class="contents">
-		<CommentField {value} {placeholder} {label} {ariaLabel} {layout} {leading} {rows} {maxRows} {autofocus} {disabled} {enterSends} canSend={canSendProp} {oninput} {onsend} {oncancel} attachments={attachmentList as CommentProps["attachments"]} {onfiles} accepts={acceptsProp} ondropdata={ondropdataProp} {onremoveattachment} {onretryattachment} attachFind={attachFindProp} mentions={people} {suggestPlacement} {sendLabel} {data} {onfield} {actions} />
+		<CommentField {value} {placeholder} {label} {ariaLabel} {layout} {leading} {rows} {maxRows} {autofocus} {disabled} {enterSends} canSend={canSendProp} {oninput} {onsend} {oncancel} attachments={attachmentList as CommentProps["attachments"]} {onfiles} {pasteText} accepts={acceptsProp} ondropdata={ondropdataProp} {onremoveattachment} {onretryattachment} attachFind={attachFindProp} mentions={people} {suggestPlacement} {sendLabel} {data} {onfield} {actions} />
 	</div>
 {:else if room}
 	<div class="flex min-w-0 flex-col gap-1.5" data-chat-drop data-place-composer={room.kind} use:canvasDrop={{ onover: (on) => (blocksOver = on), ondrop: (refs) => droppable && onrefs?.(refs) }}>
@@ -990,13 +1035,6 @@
 {#if work && attachMenu}
 	<ComposerAttachMenu anchor={attachButton ?? null} sources={addSources} label="Add" placement="bottom-start" note={null} onclose={() => (attachMenu = false)}>
 		{#snippet extra()}
-			{#if specOption}
-				<div class="my-1 h-px bg-line" role="separator"></div>
-				<div role="group" aria-labelledby="composer-before-{uid}">
-					<p class="m-0 px-2 pb-1 pt-2 text-small font-medium text-fg-muted" id="composer-before-{uid}">Before the agent starts</p>
-					{@render specRow()}
-				</div>
-			{/if}
 			{#if onempty}
 				<div class="my-1 h-px bg-line" role="separator"></div>
 				{@render emptyRow()}
@@ -1015,6 +1053,7 @@
 				{#if item.hint}<span class="flex-none text-small text-fg-muted" data-composer-mode-hint>{item.hint}</span>{/if}
 				<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if item.value === mode}<Icon name="check" size={16} />{/if}</span>
 			</button>
+			{#if item.value === "work" && specItem}{@render specRow()}{/if}
 		{/each}
 	</Menu>
 {/if}
@@ -1022,7 +1061,7 @@
 {#if startAnchor}
 	<Menu anchor={startAnchor} placement="bottom-end" width={300} label="More ways to start" onclose={() => (startAnchor = null)}>
 		{#if startWays}
-			<!-- Other ways to start the same text; Write a spec first and Create an empty project stay in the + menu. -->
+			<!-- Other ways to start the same text; Create an empty project stays in the + menu, Write a spec first in the mode menu. -->
 			<button type="button" role="menuitem" class={menuRow} disabled={!canSend} data-composer-start-way="open" onclick={() => ((startAnchor = null), onsend())}>
 				<Icon name="branch" size={16} class="flex-none" /><span class="min-w-0 flex-1">Start and open the project</span><span class="flex-none text-fg-muted">⌘↵</span>
 			</button>
@@ -1037,7 +1076,6 @@
 				</button>
 			{/if}
 		{:else}
-			{#if specOption}{@render specRow()}{/if}
 			{#if onempty}{@render emptyRow()}{/if}
 		{/if}
 	</Menu>

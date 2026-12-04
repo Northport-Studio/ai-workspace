@@ -4,15 +4,17 @@
 	 * reads: what changed, pictures of it, what was checked, what a reviewer should look at. A long report is folded
 	 * to its start. Its pictures load from the project's own directory and open in a lightbox; a file it names opens
 	 * in Files. A closed project keeps its report: its pictures are read from the workspace's archive.
-	 * The follow-ups the agent suggests doing next (`## Follow-ups`) are listed under it, each with "New project" and
-	 * "Continue here": either sends the item to the project's agent, which starts the project or does the work on
-	 * this branch. A closed project's follow-ups are entries of the workspace's Feedback: each links to its entry there.
+	 * The follow-ups the agent suggests doing next (`## Follow-ups`) are listed under it, each with a checkbox, "New
+	 * sub-project" and "Continue here". Picked ones (or Select all) become sub-projects of this project in one go, with
+	 * no agent turn: set up on this project's branch and not started. "Continue here" sends them to the project's
+	 * agent to do on this branch. A follow-up made into a sub-project links to it, also after a reload (by the item's
+	 * text in its instructions). A closed project's follow-ups are entries of the workspace's Feedback: each links to its entry there.
 	 * A project closed before that happened by itself has "Add to Feedback" instead, and "New project" opens the work
 	 * composer with an item.
 	 */
 	import { untrack } from "svelte";
 	import { reportFollowUps, reportParts, type ReportFollowUp } from "@yard/shared";
-	import { Button, ChatMessage, ExportMenu, ImageLightbox, Card, Spinner } from "@yard/shared/ui";
+	import { Button, ChatMessage, Checkbox, ExportMenu, Icon, ImageLightbox, Card, SelectionBar, Spinner } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
 	import { LightboxState, imagesAround } from "#lib/chat/image-viewer.svelte.ts";
@@ -21,7 +23,7 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { FollowUpActions, followUpEntry, followUpText, ProjectReport, type FollowUpWay } from "./project-report.svelte.ts";
+	import { FollowUpActions, followUpEntry, followUpText, madeFrom, ProjectReport, type FollowUpWay } from "./project-report.svelte.ts";
 	import { reportSrc } from "./report-reader.svelte.ts";
 
 	interface Props {
@@ -137,6 +139,27 @@
 
 	const SENT: Record<FollowUpWay, string> = { project: "Sent: the agent is starting it as a new project.", continue: "Sent: the agent is continuing it on this branch." };
 
+	/** The project's open sub-projects: a follow-up made into one links to it. */
+	const children = $derived(session.containerState?.childrenOf(container.id) ?? []);
+	/** The follow-ups that can still be picked: not made into a sub-project, not sent to the agent. */
+	const pickable = $derived(closed || !canAct || !parts ? [] : parts.items.filter((item) => !madeFrom(children, item) && !followUps.sent[item.title]));
+	const pickedItems = $derived(pickable.filter((item) => followUps.picked.includes(item.title)));
+	const allPicked = $derived(pickable.length > 0 && pickedItems.length === pickable.length);
+	async function createSubProjects(items: ReportFollowUp[]) {
+		const store = session.containerState;
+		if (!store) return;
+		const made = await followUps.createSubProjects(items, (bodies) => store.createChildren(container.id, bodies));
+		if (made) session.toast(made === 1 ? "Sub-project created. It starts when someone opens it." : `${made} sub-projects created. None of them starts until someone opens it.`);
+		else session.toast(store.error ? `The sub-projects could not be created: ${store.error}` : "The sub-projects could not be created.", "error");
+	}
+	function continueHere(items: ReportFollowUp[]) {
+		void followUps.continueAll(items, async (text) => {
+			const sent = await session.askProject(container.slug, text);
+			if (!sent) session.toast("The project's agent could not be asked.", "error");
+			return sent;
+		});
+	}
+
 	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 </script>
 
@@ -153,35 +176,70 @@
 			{#if long}<button type="button" class={LINK} aria-expanded={all} data-report-more onclick={() => (all = !all)}>{all ? "Show less" : "Show all of the report"}</button>{/if}
 			{#if parts.items.length}
 				<section class="flex min-w-0 max-w-[80ch] flex-col gap-2 border-t border-line pt-3" aria-labelledby="report-follow-ups" data-report-follow-ups>
-					<h4 id="report-follow-ups" class="m-0 text-body font-bold text-fg">Follow-ups</h4>
+					<div class="flex items-center gap-3">
+						<h4 id="report-follow-ups" class="m-0 min-w-0 flex-1 text-body font-bold text-fg">Follow-ups</h4>
+						{#if pickable.length > 1}
+							<span class="flex items-center gap-1 text-small text-fg" data-report-follow-ups-all>
+								<Checkbox checked={allPicked} mixed={!allPicked && pickedItems.length > 0} label="Select all follow-ups" onchange={() => followUps.toggleAll(pickable.map((item) => item.title))} />
+								<span aria-hidden="true">Select all</span>
+							</span>
+						{/if}
+					</div>
 					{#if closed}
 						<p class="m-0 text-small text-fg-muted">{missing ? "More the agent can do, left out of this project. Add them to the workspace's Feedback to work through them there." : "More the agent can do, left out of this project. They are in the workspace's Feedback, linked back to this project."}</p>
 						{#if missing && canAct}<span class="self-start" data-report-add-to-feedback><Button size="sm" variant="secondary" loading={report.adding} onclick={() => void addToFeedback()}>Add to Feedback</Button></span>{/if}
 					{:else}
-						<p class="m-0 text-small text-fg-muted">More the agent can do: start one as a project of its own, or have the agent continue it on this branch. When the project closes, follow-ups left here move to Feedback.</p>
+						<p class="m-0 text-small text-fg-muted">More the agent can do. Pick the ones to make into sub-projects of this project: they are set up as drafts on this project's branch, and no agent starts until someone opens one. Or have the agent continue them on this branch. When the project closes, follow-ups left here move to Feedback.</p>
 					{/if}
 					<ul class="m-0 flex list-none flex-col gap-2 p-0">
-						{#each parts.items as item (item.title)}
+						{#each parts.items as item, n (n)}
 							{@const sent = followUps.sent[item.title]}
 							{@const entry = closed ? followUpEntry(report.followUps, item) : null}
-							<li class="flex flex-col gap-2 rounded-control border border-line p-3" data-report-follow-up={item.title}>
+							{@const made = closed ? null : madeFrom(children, item)}
+							{@const canPick = pickable.includes(item)}
+							{@const isPicked = canPick && followUps.picked.includes(item.title)}
+							<li class={["flex gap-3 rounded-control border p-3", isPicked ? "border-accent-text bg-accent-subtle" : "border-line"]} data-report-follow-up={item.title} data-picked={isPicked ? "" : undefined}>
+								{#if canPick}<span class="-m-1 flex flex-none self-start"><Checkbox checked={isPicked} label={`Pick ${item.title}`} onchange={(on) => followUps.toggle(item.title, on)} /></span>{/if}
+								<div class="flex min-w-0 flex-1 flex-col gap-2">
 								<div class="flex min-w-0 flex-col gap-1">
 									<span class="text-body font-semibold text-fg [overflow-wrap:anywhere]">{item.title}</span>
 									{#if item.detail !== item.title}<span class="text-small text-fg-muted [overflow-wrap:anywhere]">{#each item.detail.split(/(`[^`\n]+`)/) as piece, i (i)}{#if piece.length > 2 && piece.startsWith("`") && piece.endsWith("`")}<code class="font-mono">{piece.slice(1, -1)}</code>{:else}{piece}{/if}{/each}</span>{/if}
 								</div>
 								{#if entry}
 									<a class="self-start text-small text-accent-text no-underline hover:underline" href={entryHref(entry.entryId)} data-report-follow-up-entry={entry.entryId}>In Feedback</a>
+								{:else if made}
+									<a class="inline-flex items-center gap-1 self-start text-small text-accent-text no-underline hover:underline" href={session.containerHref(made.slug)} data-report-follow-up-project={made.slug}><Icon name="layers" size={14} class="flex-none" />Sub-project: {made.title}</a>
 								{:else if sent}
 									<p class="m-0 text-small text-fg-muted" role="status" data-report-follow-up-sent={sent}>{SENT[sent]}</p>
 								{:else if canAct}
 									<div class="flex flex-wrap gap-2">
-										<Button size="sm" loading={followUps.pending === item.title} disabled={!!followUps.pending} title={closed ? "Write a new project from this follow-up" : "The agent creates a new project for it, with complete instructions"} onclick={() => followUp(item, "project")}>New project</Button>
-										{#if !closed}<Button size="sm" variant="ghost" disabled={!!followUps.pending} title="The agent does it on this project's branch" onclick={() => followUp(item, "continue")}>Continue here</Button>{/if}
+										{#if closed}
+											<Button size="sm" loading={followUps.pending === item.title} disabled={!!followUps.pending} title="Write a new project from this follow-up" onclick={() => followUp(item, "project")}>New project</Button>
+										{:else}
+											<Button size="sm" disabled={followUps.creating || !!followUps.pending} title="A sub-project of this project, on its branch, not started" onclick={() => void createSubProjects([item])} data-report-follow-up-create>New sub-project</Button>
+											<Button size="sm" variant="ghost" disabled={!!followUps.pending || followUps.creating} title="The agent does it on this project's branch" onclick={() => followUp(item, "continue")}>Continue here</Button>
+										{/if}
 									</div>
 								{/if}
+								</div>
 							</li>
 						{/each}
 					</ul>
+					{#if pickedItems.length}
+						<SelectionBar
+							count={pickedItems.length}
+							text={`${pickedItems.length === 1 ? "1 follow-up" : `${pickedItems.length} follow-ups`} picked`}
+							label="Picked follow-ups"
+							variant="row"
+							running={followUps.creating ? "create" : followUps.pending ? "continue" : null}
+							actions={[
+								{ id: "create", label: `Create ${pickedItems.length === 1 ? "1 sub-project" : `${pickedItems.length} sub-projects`}`, icon: "layers", data: { "data-report-create-sub-projects": String(pickedItems.length) } },
+								{ id: "continue", label: pickedItems.length === 1 ? "Continue here" : `Continue all ${pickedItems.length} here`, icon: "chat" },
+							]}
+							onaction={(id) => (id === "create" ? void createSubProjects(pickedItems) : continueHere(pickedItems))}
+							onclear={() => (followUps.picked = [])}
+						/>
+					{/if}
 				</section>
 			{/if}
 			{#if closed}<p class="m-0 text-small text-fg-muted">The project is finished: the files the report names are in the workspace's archive.</p>{/if}

@@ -1,49 +1,40 @@
 /**
  * The public install scripts (`GET /install.sh`, `GET /install.ps1`). They
- * download the newest runner build from this API, verify its checksum, put
- * it in place and hand over to `yard runner up`, the guided setup (data
- * directory, token, mode, Docker, box image, service, until the runner is
- * online). The API URL is baked in, so the one-liner needs nothing but the
- * token; the script exits with the setup's exit code.
+ * only install: download the newest `yard` build from this API, verify its
+ * checksum, put it in place, and end with "Next: yard connect" (a code
+ * confirmed in the browser; docs/runner.md → Install). They ask for no token
+ * and no account. The API URL is baked in. `--token` / `YARD_TOKEN` still hand
+ * over to `yard runner up` (older Runners pages and scripts), undocumented.
  */
 
 const safeUrl = (url: string) => url.replace(/[^A-Za-z0-9:/._-]/g, "");
 
+/** The official Yard: `yard connect` needs no --server for it. */
+const OFFICIAL_API = "https://api.useyard.app";
+/** The API deploy/runner-compose.yml (the repository's copy of `runnerCompose()`) defaults to. */
+export const REPO_COMPOSE_API = OFFICIAL_API;
+
 export function installSh(apiUrl: string): string {
 	const api = safeUrl(apiUrl.replace(/\/$/, ""));
 	return `#!/bin/sh
-# Yard CLI installer for macOS and Linux. It installs "yard", which runs runners ("yard runner ...").
+# Yard CLI installer for macOS and Linux. It installs "yard" and nothing else: no token, no account.
 #
-#   curl -fsSL ${api}/install.sh | sh -s -- --token <token>
+#   curl -fsSL ${api}/install.sh | sh
+#
+# Then connect the machine: yard connect (it shows a code; confirm it in the browser, and choose what this machine may
+# do: use Yard from its terminal, and run workspaces if you want).
 #
 # Options:
-#   --token <token>   from Yard -> Runners -> Register runner (or YARD_TOKEN)
-#   --api <url>       another API than the one this script came from
+#   --server <url>    another Yard than the one this script came from (or YARD_SERVER)
 #   --dir <path>      where to put the executable (default: /usr/local/bin as root, ~/.yard/bin otherwise)
-#   --data-dir <path> where this runner keeps its data (or YARD_DATA_DIR; default: /var/lib/yard as root on Linux,
-#                     ~/.yard otherwise). A new or empty directory, or one a runner already uses.
-#   --mode <mode>     docker (default, recommended: one container per workspace) or direct (no containers;
-#                     discouraged). Without it the runner asks, and explains what direct mode gives up.
-#   --install-docker  Linux, as root: install Docker Engine (get.docker.com) without asking when it is missing
-#   --no-install-docker
-#                     never offer to install Docker
-#   --yes             take the defaults without asking: add the folder to PATH in the shell's profile, and (with
-#                     --mode direct) skip the confirmation
-#   --no-service      run in the foreground instead of installing a launchd/systemd service
-#   --wait <seconds>  how long to wait for the runner to come online (default 90)
-#   --replace         a runner with another token already uses the data directory: move it to this token
-#   --insecure        allow a plain-http API URL
+#   --data-dir <path> where a runner here keeps its data (or YARD_DATA_DIR); passed on to "yard connect"
+#   --yes             add the folder to PATH in the shell's profile without asking
 #
 # The executable's folder is added to PATH in the shell's profile when you say yes (Enter), or with --yes; another
-# yard that comes first on PATH is named, with how to remove it.
-# The setup asks for what is missing, installs and starts the service, and follows it until the runner is online.
-# Run again with the same token, it updates the executable and restarts the runner. With another runner's token on a
-# machine that has a runner, it offers to add that token's org to the existing runner (the default), or to set up
-# a second runner in its own data directory (advanced, or use --data-dir), or to replace the runner.
-# Afterwards: yard runner list · yard runner service status | logs -f | restart · yard runner config show
+# yard that comes first on PATH is named, with how to remove it. Run it again to update yard.
 set -eu
 
-API="\${YARD_API:-${api}}"
+API="\${YARD_SERVER:-\${YARD_API:-${api}}}"
 TOKEN="\${YARD_TOKEN:-}"
 DIR=""
 DATA_DIR="\${YARD_DATA_DIR:-}"
@@ -52,7 +43,7 @@ EXTRA=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--token) TOKEN="$2"; shift 2 ;;
-		--api) API="$2"; shift 2 ;;
+		--server|--api) API="$2"; shift 2 ;;
 		--dir) DIR="$2"; shift 2 ;;
 		--data-dir) DATA_DIR="$2"; shift 2 ;;
 		--no-service) SERVICE=0; shift ;;
@@ -67,6 +58,8 @@ while [ $# -gt 0 ]; do
 	esac
 done
 API="\${API%/}"
+# A bare host, as people type it: the server is https.
+case "$API" in http://*|https://*) ;; *) API="https://$API" ;; esac
 
 case "$(uname -s)" in
 	Darwin) OS=darwin ;;
@@ -173,7 +166,9 @@ PATH="$BIN:$PATH"
 export PATH
 
 if [ -z "$TOKEN" ]; then
-	echo "Next: $DIR/yard runner up --api $API --token <token>\${DATA_DIR:+ --data-dir $DATA_DIR}   (the token is in Yard -> Runners -> Register runner)"
+	SERVER_FLAG=""
+	if [ "$API" != "${OFFICIAL_API}" ]; then SERVER_FLAG=" --server $API"; fi
+	echo "Next: yard connect$SERVER_FLAG\${DATA_DIR:+ --data-dir $DATA_DIR}   (shows a code: confirm it in the browser where you use Yard)"
 	exit 0
 fi
 if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service $EXTRA"; fi
@@ -190,18 +185,23 @@ exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" $EXTRA
 
 export function installPs1(apiUrl: string): string {
 	const api = safeUrl(apiUrl.replace(/\/$/, ""));
-	return `# Yard runner installer for Windows (experimental: boxes are Linux containers under Docker Desktop).
+	return `# Yard CLI installer for Windows. It installs yard.exe and nothing else: no token, no account.
 #
-#   $env:YARD_TOKEN = "<token>"; irm ${api}/install.ps1 | iex
+#   irm ${api}/install.ps1 | iex
 #
-# Variables: YARD_TOKEN (required to connect), YARD_API (another API), YARD_DIR (install directory), YARD_DATA_DIR
-# (the runner's data directory). The install directory is added to the user Path; the line that adds it to the
-# running session is printed.
+# Then connect the machine: yard connect (it shows a code; confirm it in the browser, and choose what this machine may
+# do: use Yard from its terminal, and run workspaces if you want; boxes are Linux containers under Docker Desktop,
+# experimental on Windows).
 #
-# Run again without a token, it updates yard.exe in place and restarts the runner's scheduled task: the way to update a
-# runner that cannot update itself (Windows builds before 0.50.2 take themselves for a checkout).
+# Variables: YARD_SERVER (another Yard), YARD_DIR (install directory), YARD_DATA_DIR (a runner's data directory, passed
+# on to yard connect). The install directory is added to the user Path; the line that adds it to the running session
+# is printed.
+#
+# Run again, it updates yard.exe in place and restarts the runner's scheduled task: the way to update a runner that
+# cannot update itself (Windows builds before 0.50.2 take themselves for a checkout).
 $ErrorActionPreference = "Stop"
-$Api = if ($env:YARD_API) { $env:YARD_API.TrimEnd("/") } else { "${api}" }
+$Api = if ($env:YARD_SERVER) { $env:YARD_SERVER.TrimEnd("/") } elseif ($env:YARD_API) { $env:YARD_API.TrimEnd("/") } else { "${api}" }
+if ($Api -notmatch "^https?://") { $Api = "https://$Api" }
 $Token = $env:YARD_TOKEN
 $DataDir = $env:YARD_DATA_DIR
 $Dir = if ($env:YARD_DIR) { $env:YARD_DIR } else { Join-Path $env:LOCALAPPDATA "Yard\\bin" }
@@ -262,7 +262,9 @@ if (-not $Token) {
 		Write-Host "Updated. Restart the runner to use it (stop the running one, then: yard runner start)"
 		return
 	}
-	Write-Host "Next: & \\"$Exe\\" runner up --api $Api --token <token>   (the token is in Yard -> Runners -> Register runner)"
+	$ServerArgs = if ($Api -ne "${OFFICIAL_API}") { " --server $Api" } else { "" }
+	$DataDirText = if ($DataDir) { " --data-dir $DataDir" } else { "" }
+	Write-Host "Next: yard connect$ServerArgs$DataDirText   (shows a code: confirm it in the browser where you use Yard)"
 	return
 }
 & $Exe runner up --api $Api --token $Token @DataDirArgs
@@ -273,32 +275,40 @@ if (-not $Token) {
  * The version of `runner-compose.yml`. Bump it by hand whenever the file below changes in a way a running deployment
  * should pick up: the file sets it as RUNNER_COMPOSE_VERSION, the runner reports it, and the Runners page tells the
  * person to redeploy the file when theirs is older than this. Files from before it was versioned count as 1.
+ * 4: the service (still `yard-runner`) takes `connect` and other runner commands, and needs no token.
  */
-export const RUNNER_COMPOSE_VERSION = 3;
+export const RUNNER_COMPOSE_VERSION = 4;
 
 /**
- * `GET /runner-compose.yml`: the runner as one container, for hosts that
- * deploy a compose file (Coolify, Portainer, plain `docker compose`). Two
- * variables configure it: RUNNER_TOKEN and RUNNER_API_URL. RUNNER_DATA_DIR is
- * only for a further runner on the same server, and must stay inside the one
- * folder mounted, /var/lib/yard.
+ * `GET /runner-compose.yml`: the runner as one container, for hosts that deploy a compose file (Coolify, Portainer,
+ * plain `docker compose`). This function is the file's only source: deploy/runner-compose.yml in the repository is its
+ * output for the official API (`REPO_COMPOSE_API`), kept for deployments that point at that path, and a test fails
+ * when the two differ. It needs no token: `docker compose run --rm yard-runner connect` prints a code to confirm in the
+ * browser (so does the first start without one, in the log), and the runner keeps what it gets in /var/lib/yard.
+ * RUNNER_TOKEN still works for deployments made with one. RUNNER_DATA_DIR is only for a further runner on the same
+ * server, and must stay inside the one folder mounted, /var/lib/yard.
  *
- * The container is a plain Debian image that fetches the Docker CLI and the
- * newest runner build from this API when it starts, so there is no image to
- * publish or keep in step, and restarting it is how it updates.
+ * The container is a plain Debian image that fetches the Docker CLI and the newest runner build from this API when it
+ * starts, so there is no image to publish or keep in step, and restarting it is how it updates.
  */
 export function runnerCompose(apiUrl: string): string {
 	const api = safeUrl(apiUrl.replace(/\/$/, ""));
-	return `# Yard runner as a container (Coolify, Portainer, or: docker compose -f runner-compose.yml up -d).
+	return `# Yard runner as a container (Coolify, Portainer, or plain docker compose).
 #
-# Set these where you deploy it:
-#   RUNNER_TOKEN     the token from Yard -> Runners -> Register runner
-#   RUNNER_API_URL   the Yard API to connect to (default: ${api})
-#   RUNNER_DATA_DIR  optional: leave it unset for the first runner on a server
+# Connect it once, with a code confirmed in the browser (no token to copy), then start it:
+#   docker compose -f runner-compose.yml run --rm yard-runner connect
+#   docker compose -f runner-compose.yml up -d
+# On a host without a terminal (Coolify, Portainer), just deploy it: the first start prints the code in the log.
+#
+# Optional settings, where you deploy it:
+#   RUNNER_API_URL   the Yard to connect to (default: ${api})
+#   RUNNER_DATA_DIR  leave it unset for the first runner on a server
 #                    (it then uses /var/lib/yard). If set, it must be /var/lib/yard
 #                    or a folder inside it, e.g. /var/lib/yard/runner-2: only
 #                    /var/lib/yard is mounted, and anything else (e.g. /var/lib/yard-2)
 #                    breaks every workspace on this runner.
+#
+# Other runner commands run the same way: docker compose -f runner-compose.yml run --rm yard-runner status
 #
 # Workspaces still run one container each: the runner starts them as
 # siblings through the host's Docker socket, which is why the socket is
@@ -306,9 +316,10 @@ export function runnerCompose(apiUrl: string): string {
 # Workspace files live in RUNNER_DATA_DIR on the host, under /var/lib/yard. That
 # path has to be the same inside and outside this container, because the
 # workspace containers mount it by its host path. For a Linux host with Docker Engine.
+
 #
 # More than one runner on this server: each one needs
-#   - its own token (register it in Yard -> Runners),
+#   - its own connection (connect it as above),
 #   - its own deployment: another Coolify / Portainer resource, or with plain
 #     compose its own project name: docker compose -p yard-runner-2 -f runner-compose.yml up -d
 #     (without -p, "up" in the same folder replaces the first runner's container),
@@ -324,7 +335,8 @@ services:
     oom_score_adj: -500
     environment:
       RUNNER_API_URL: \${RUNNER_API_URL:-${api}}
-      RUNNER_TOKEN: \${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
+      # Only for deployments made with a token: a runner connected with a code keeps its token in /var/lib/yard.
+      RUNNER_TOKEN: \${RUNNER_TOKEN:-}
       # Optional: unset means /var/lib/yard. Must be /var/lib/yard or a folder inside it
       # (e.g. /var/lib/yard/runner-2 for a second runner): only /var/lib/yard is mounted below.
       RUNNER_DATA_DIR: \${RUNNER_DATA_DIR:-/var/lib/yard}
@@ -342,8 +354,10 @@ services:
       - /var/lib/yard:/var/lib/yard
       # The host's machine id, so the runner stays pinned to this machine when its container is recreated.
       - /etc/machine-id:/etc/machine-id:ro
-    entrypoint: ["/bin/sh", "-c"]
-    command:
+    # The words after the service name ("run --rm yard-runner connect") arrive as "$$@"; none means "up".
+    entrypoint:
+      - /bin/sh
+      - -c
       - |
         set -e
         # The Docker CLI and its build plugin; the daemon is the host's, through the socket.
@@ -355,17 +369,30 @@ services:
           chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
         fi
         curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
-        exec yard runner up
+        # Runners only, no CLI key: nothing in this container would use one. Kept in /var/lib/yard, started by "up".
+        CONNECT="yard connect --runner-only --no-start --no-browser"
+        case "$\${1:-up}" in
+          connect) shift; exec $$CONNECT "$$@" ;;
+          up)
+            if [ -z "$\${RUNNER_TOKEN:-}" ] && ! yard runner status 2>/dev/null | grep -q '"enrolled": true'; then $$CONNECT; fi
+            exec yard runner up ;;
+          *) exec yard runner "$$@" ;;
+        esac
+      - runner
+    command: ["up"]
 `;
 }
 
-/** The one-liners shown next to a new runner's token, and what a compose deployment needs. */
-export function installCommands(apiUrl: string, token: string): { sh: string; ps1: string; composeUrl: string; composeEnv: string } {
+/**
+ * The install one-liners (no token: they only install; the machine connects with `yard connect`), and what a compose
+ * deployment needs. `token`: a Runners page's registration token, for the compose variables only.
+ */
+export function installCommands(apiUrl: string, token?: string): { sh: string; ps1: string; composeUrl: string; composeEnv: string } {
 	const api = apiUrl.replace(/\/$/, "");
 	return {
-		sh: `curl -fsSL ${api}/install.sh | sh -s -- --token ${token}`,
-		ps1: `$env:YARD_TOKEN = "${token}"; irm ${api}/install.ps1 | iex`,
+		sh: `curl -fsSL ${api}/install.sh | sh`,
+		ps1: `irm ${api}/install.ps1 | iex`,
 		composeUrl: `${api}/runner-compose.yml`,
-		composeEnv: `RUNNER_API_URL=${api}\nRUNNER_TOKEN=${token}`,
+		composeEnv: token ? `RUNNER_API_URL=${api}\nRUNNER_TOKEN=${token}` : `RUNNER_API_URL=${api}`,
 	};
 }

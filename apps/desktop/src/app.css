@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "@yard/shared/ui/tokens.css";
+@import "@yard/shared/ui/base.css";
+
+/* Shared components live outside this app; tell Tailwind to scan them. */
+@source "../../../packages/shared/ui";

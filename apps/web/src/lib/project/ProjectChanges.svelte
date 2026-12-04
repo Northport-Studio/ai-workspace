@@ -97,7 +97,9 @@
 	// Comments on diff lines, and Send to the agent.
 	const review = $derived(project.diffReview);
 	$effect(() => review?.start());
-	const toSend = $derived(review && repo && git ? review.openIn(repo.slug, git.files.map((file) => file.path)) : []);
+	const toSend = $derived(review && repo && git ? review.toSendIn(repo.slug, git.files.map((file) => file.path)) : []);
+	// Open threads already with the agent and not answered since: left out of Send N, and said so.
+	const sentBefore = $derived(review && repo && git ? review.sentIn(repo.slug, git.files.map((file) => file.path)).length : 0);
 
 	let body = $state<HTMLDivElement>();
 	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | { kind: "hunk"; path: string; hunk: number; row: number; lines: string } | null>(null);
@@ -163,6 +165,11 @@
 		confirming = { kind: "hunk", path, hunk: hunkOf(lines as never, row), row, lines: count <= 1 ? `line ${start}` : `lines ${start} to ${start + count - 1}` };
 	}
 
+	/*
+	 * Push for this worktree alone, in its bar: a done project's header pushes every repository at once, and the toolbar
+	 * below offers Push only as the next step of a project still working. Left out where the toolbar already has it.
+	 */
+	const barPush = $derived(!!git && !readOnly && !resolving && !git.operation && git.unpushed > 0 && !(git.action === "push" && container.status !== "done"));
 	const barStatus = $derived(resolving ? { text: "Resolving conflicts…", tone: "accent" as const } : git?.operation ? { text: `A ${operationName(git.operation)} is half done${git.conflicted.length ? `, ${git.conflicted.length} in conflict` : ""}`, tone: "amber" as const } : null);
 	const repoFileRef = (path: string) => ({ kind: "file" as const, id: `${repo?.repoId}:${path}`, label: path.split("/").pop() ?? path, repo: { repoId: repo?.repoId ?? "", path } });
 </script>
@@ -236,11 +243,13 @@
 						pr={git.pr?.state === "open" ? { number: git.pr.number, url: git.pr.url, state: git.pr.state, mergeable: git.mergeable } : null}
 						status={barStatus?.text}
 						statusTone={barStatus?.tone}
-						busy={git.busy === "fetch" || git.busy === "pull" || git.busy === "update" ? git.busy : git.busy || resolving ? "primary" : null}
+						busy={git.busy === "fetch" || git.busy === "pull" || git.busy === "update" || (git.busy === "push" && barPush) ? git.busy : git.busy || resolving ? "primary" : null}
 						readonly={readOnly}
 						onfetch={() => void git.fetch()}
 						onpull={() => void git.pull()}
 						onupdate={git.operation ? undefined : () => void git.update()}
+						onpush={barPush ? () => void git.push() : undefined}
+						unpushed={git.unpushed}
 					/>
 					{#if git.operation}
 						<div class="flex flex-wrap items-center gap-2 border-b border-line bg-warn-bg px-5 py-2 text-small max-sm:px-4" data-git-operation={git.operation}>
@@ -309,6 +318,7 @@
 								{#if review && toSend.length && !readOnly}
 									<span class="flex" data-diff-send-all><Button size="xs" variant="secondary" loading={review.sending === `all:${repo.slug}`} onclick={() => void review.sendAll(repo.slug, git.files.map((file) => file.path))}><Icon name="chat" size={14} />Send {plural(toSend.length, "comment")} to {review.agent}</Button></span>
 								{/if}
+								{#if review && sentBefore}<span class="text-small text-fg-muted" data-diff-sent-before>{sentBefore} sent to {review.agent}, not answered yet</span>{/if}
 								<span class={["min-w-0 truncate text-small text-fg-muted", !changes.selectedCommit && "sr-only"]} data-git-heading>{heading}</span>
 								{#if changes.selectedCommit && !readOnly}
 									<span class="flex" data-commit-revert><Button size="sm" variant="secondary" loading={git.busy === "revert"} onclick={() => { const commit = changes.selectedCommit!; changes.reverting = { sha: commit.sha, short: commit.short, message: commit.message }; }}>Revert commit</Button></span>
@@ -402,6 +412,8 @@
 			agent={review.agent}
 			onsend={readOnly ? undefined : () => void review.send(thread as never)}
 			sending={review.sending === thread.id}
+			sent={review.sentLabel(thread)}
+			resolvedLabel={review.resolvedLabel(thread)}
 			onresolve={(resolved) => void review.resolve(thread.id, resolved)}
 			replying={review.replying === thread.id}
 			onreplying={(open) => (review.replying = open ? thread.id : null)}

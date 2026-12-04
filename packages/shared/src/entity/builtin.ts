@@ -49,6 +49,8 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "message", label: "Message", icon: "comment", accepts: NOTHING, openable: false, keptAs: ["copy", "link"], files: () => [], becomes: linked },
 	{ kind: "monitor", inPlace: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, becomes: linked },
 	{ kind: "stat", label: "Stat", icon: "table", accepts: NOTHING, becomes: linked },
+	// An action of the workspace (a script or a workflow): dropped into a chat, that chat's agent may call it as a tool.
+	{ kind: "action", label: "Action", icon: "zap", accepts: NOTHING, becomes: linked },
 	{ kind: "goal", inPlace: "goal", label: "Goal", icon: "target", accepts: NOTHING, expandable: true, becomes: linked },
 	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
 ];

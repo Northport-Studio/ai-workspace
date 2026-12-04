@@ -15,10 +15,10 @@ describe("view tabs", () => {
 
 	test("a project's commonest tabs are keyed 1 to 4", () => {
 		expect(projectTabs(BASE, "bulk", { changes: "#31" }).map((tab) => [tab.label, tab.href, tab.key, tab.count])).toEqual([
-			["Changes", `${BASE}/c/bulk?tab=changes`, "1", "#31"],
+			["Overview", `${BASE}/c/bulk?tab=overview`, "1", undefined],
 			["Plan", `${BASE}/c/bulk?tab=plan`, "2", undefined],
-			["Files", `${BASE}/c/bulk?tab=files`, "3", undefined],
-			["Apps", `${BASE}/c/bulk?tab=apps`, "4", undefined],
+			["Changes", `${BASE}/c/bulk?tab=changes`, "3", "#31"],
+			["Files", `${BASE}/c/bulk?tab=files`, "4", undefined],
 		]);
 	});
 

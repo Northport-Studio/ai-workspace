@@ -364,7 +364,7 @@ describe("notifications", () => {
 
 describe("the connection", () => {
 	test(
-		"the switcher's dot is the runner's health and its card the ping times; when replies stop the card says how long ago the last one was, the dot and runner card say read-only, and the canvas goes read-only until they come back",
+		"the bar's status is the runner's health and its card the ping times, the Runners pill opens the panel on the home runner; when replies stop the card says how long ago the last one was, the status and its Runner tab say read-only, and the canvas goes read-only until they come back",
 		journey("frame-lag", pages, async () => {
 			const context = await e2e.context("alex");
 			const page = await context.newPage();
@@ -381,19 +381,19 @@ describe("the connection", () => {
 			try {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
-				// One status in the bottom bar: it opens the round trips; the runner beside it opens the runner's card.
+				// One status in the bottom bar: it opens the round trips. The runners are the pill at the end of the tab strip.
 				const status = page.locator("[data-footer-status]");
 				await until("the bar says the workspace is healthy", () => status.getAttribute("data-footer-status"), (t) => t === "ok", 20_000);
-				expect(await status.innerText()).toBe("online");
-				const runner = page.locator("[data-footer-runner-card]");
-				const runnerSays = async (kind: string) => {
-					await page.locator("[data-footer-runner]").click();
-					await runner.locator(`[data-runner-card='${kind}']`).waitFor({ timeout: 10_000 });
-				};
-				await runnerSays("ok");
-				expect(await runner.innerText()).toContain("northport-gpu-01");
+				expect(await status.innerText()).toBe("Connected");
+				expect(await page.locator("[data-footer-runner]").count()).toBe(0);
+				const pill = page.locator("[data-tabs-runners] [data-runners-pill]");
+				expect(await pill.getAttribute("aria-label")).toMatch(/^Runners: \d+ online/);
+				await pill.click();
+				const runner = page.locator("[data-runners-panel] [data-runners-workspace] [data-runner='northport-gpu-01'][data-online='true']");
+				await runner.waitFor({ timeout: 10_000 });
+				expect(await runner.innerText()).toContain("home");
 				await page.keyboard.press("Escape");
-				await runner.waitFor({ state: "detached", ...T });
+				await page.locator("[data-runners-panel]").waitFor({ state: "detached", ...T });
 				// The switcher lists organisations and workspaces, at one width, with nothing of the runner in it.
 				await switcher(page).click();
 				const panel = page.locator("[data-nav-panel='context']");
@@ -442,16 +442,12 @@ describe("the connection", () => {
 				await page.waitForSelector("[data-footer-status][data-lagging]", { timeout: 20_000 });
 				await until("the status warns", () => status.getAttribute("data-footer-status"), (t) => t === "warn");
 				await until("the canvas is read-only", () => tools(page).locator("[data-tool='add']").isDisabled(), Boolean, 10_000);
-				// The runner card and the canvas say it too, in words: read-only because the connection lags, not because the runner is gone.
+				// The health card's Runner tab, the bar and the canvas say it too, in words: read-only because the connection lags, not because the runner is gone.
 				expect(await page.locator("[data-canvas-offline-pill][data-lagging]").innerText()).toContain("Connection lagging, read-only");
+				expect(await status.innerText()).toBe("Lagging, read-only");
 				await card.getByRole("tab", { name: "Runner" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Read-only[\s\S]*Lag\s+(No reply from the API|Reconnecting)/);
 				await card.getByRole("tab", { name: "Connection" }).click();
-				await page.keyboard.press("Escape");
-				await runnerSays("lagging");
-				expect(await runner.locator("[data-runner-card='lagging'] [data-runner-readonly]").innerText()).toContain("Read-only until the connection recovers");
-				await page.keyboard.press("Escape");
-				await status.click();
 
 				dropPongs = false;
 				// The next answered ping clears it.

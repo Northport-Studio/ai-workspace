@@ -86,6 +86,21 @@ export const RULES: readonly Rule[] = [
 		run: "none",
 	},
 	{
+		why: "Yard for desktop (its own window, backend and shell; covered by desktop.test.ts and its fixture screenshots, not by the web app's journeys)",
+		paths: ["apps/desktop/**", "apps/runner/src/desktop/**", "apps/runner/src/desktop-update.ts"],
+		run: "none",
+	},
+	{
+		why: "the setup's checks, installs, error catalog and JSON lines (covered by deps.test.ts, setup-json.test.ts and runner-errors.test.ts)",
+		paths: ["apps/runner/src/deps/**", "apps/runner/src/setup-steps.ts", "apps/runner/src/docker-install.ts", "packages/shared/src/runner-errors.ts", "packages/shared/src/release-signing.ts"],
+		run: "none",
+	},
+	{
+		why: "local control on a runner's machine: approvals, Pause, the activity log and its socket (control.test.ts runs a runner with it); refused calls reach the terminal and chat journeys",
+		paths: ["apps/runner/src/control/**", "packages/shared/src/protocol/control.ts", "apps/api/src/lib/requested-by.ts"],
+		run: ["runner-settings", "chat", "agent-terminal"],
+	},
+	{
 		why: "several orgs in one runner process: add-org, org sessions and who owns a data directory (covered by orgs.test.ts, org-sessions.test.ts and the stack test data-safety.test.ts)",
 		paths: ["apps/runner/src/orgs.ts", "apps/runner/src/org-sessions.ts", "apps/runner/src/data-dir-owner.ts"],
 		run: "none",
@@ -161,7 +176,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "Resources, a repository's file in a tab, what a selection offers, and the one drag behaviour",
 		paths: ["apps/web/src/lib/workspace/drag.svelte.ts", "apps/web/src/lib/workspace/DragLayer.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/code/repo-file.svelte.ts", "apps/web/src/lib/code/RepoFilePage.svelte", "apps/web/src/routes/(app)/*/w/*/repos/*/file/**", "packages/shared/ui/resource/**", "packages/shared/ui/dnd/**"],
-		run: ["drag", "frame"],
+		run: ["drag", "frame", "home"],
 	},
 	{
 		why: "the layout at phone and narrow widths: the reactive viewport, the breakpoints, the frame's drawer and sheets",
@@ -198,12 +213,12 @@ export const RULES: readonly Rule[] = [
 	// --- the top bar of organisation and workspace pages, its menus and the command palette -------------------------
 	{
 		why: "the top bar (switchers, rich menus, search, account) and the project grouping its menus and the home page use",
-		paths: ["packages/shared/ui/app/TopNav.svelte", "packages/shared/ui/app/NavMenu.svelte", "packages/shared/ui/app/CommandPalette.svelte", "apps/web/src/lib/workspace/AppTopBar.svelte", "packages/shared/ui/app/ContextSwitcher.svelte", "packages/shared/ui/app/AccountPanel.svelte", "packages/shared/ui/app/PresenceStack.svelte", "packages/shared/ui/app/RunnerChip.svelte", "apps/web/src/lib/workspace/top-bar.ts", "apps/web/src/lib/workspace/nav.svelte.ts", "apps/web/src/lib/workspace/project-groups.ts"],
+		paths: ["packages/shared/ui/app/TopNav.svelte", "packages/shared/ui/app/NavMenu.svelte", "packages/shared/ui/app/CommandPalette.svelte", "apps/web/src/lib/workspace/AppTopBar.svelte", "packages/shared/ui/app/ContextSwitcher.svelte", "packages/shared/ui/app/AccountPanel.svelte", "packages/shared/ui/app/PresenceStack.svelte", "apps/web/src/lib/workspace/top-bar.ts", "apps/web/src/lib/workspace/nav.svelte.ts", "apps/web/src/lib/workspace/project-groups.ts"],
 		run: ["org", "workspace", "frame", "walkthrough", "smoke", "keyboard"],
 	},
 
 	// --- the marketing site and signing in ---------------------------------------------------------------------
-	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/(legal)/**", "apps/web/src/routes/(docs)/**", "apps/web/src/lib/docs/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke"] },
+	{ why: "the public pages", paths: ["apps/web/src/routes/+page.*", "apps/web/src/routes/pricing/**", "packages/shared/ui/sizing/**", "apps/web/src/routes/(legal)/**", "apps/web/src/routes/(docs)/**", "apps/web/src/lib/docs/**", "apps/web/src/lib/marketing/**", "apps/web/static/**", "packages/shared/ui/app/MarketingNav.svelte", "packages/shared/ui/app/FeatureCard.svelte"], run: ["smoke"] },
 	{ why: "app redirect", paths: ["apps/web/src/routes/app/**"], run: ["smoke", "auth"] },
 	{
 		why: "two-step sign-in",
@@ -235,13 +250,8 @@ export const RULES: readonly Rule[] = [
 	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org", "early-access", "onboarding"] },
 	{
 		why: "early access: approval gate, waiting screen, approving under People",
-		paths: ["apps/web/src/routes/(auth)/early-access/**", "apps/web/src/routes/(app)/+layout.ts", "apps/web/src/routes/(app)/admin/users/**", "apps/web/src/routes/(app)/admin/system/**", "apps/web/src/lib/admin/**", "apps/api/src/lib/early-access.ts", "apps/api/src/middleware/auth.ts", "apps/api/src/v1/admin.ts"],
-		run: ["early-access", "admin-license", "smoke"],
-	},
-	{
-		why: "free licenses: an admin gives and takes back one under People",
-		paths: ["apps/api/src/lib/licenses.ts", "apps/api/src/db/schema/license.ts", "apps/web/src/lib/account/LicenseTab.svelte"],
-		run: ["admin-license", "smoke"],
+		paths: ["apps/web/src/routes/(auth)/early-access/**", "apps/web/src/routes/(app)/+layout.ts", "apps/web/src/routes/(app)/admin/users/**", "apps/web/src/routes/(app)/admin/system/**", "apps/web/src/lib/admin/**", "apps/api/src/lib/early-access.ts", "apps/api/src/middleware/auth.ts", "apps/api/src/v1/admin.ts", "apps/api/src/v1/admin-insights.ts"],
+		run: ["early-access", "smoke"],
 	},
 
 	// --- account, organization, runners ----------------------------------------------------------------------------
@@ -328,7 +338,7 @@ export const RULES: readonly Rule[] = [
 		run: ["org", "security"],
 	},
 	{
-		why: "a runner's Hosting settings (the section on the runners page, its domain's records) and the old Hosters links that redirect to it",
+		why: "a runner's Hosting settings (a tab of its settings, its domain's records) and the old Hosters links that redirect to it",
 		paths: ["apps/web/src/lib/state/runner-hosting.svelte.ts", "apps/web/src/lib/runners/RunnerHostingSettings.svelte", "packages/shared/ui/app/DnsRecordList.svelte", "packages/shared/ui/app/DomainStatus.svelte", "apps/web/src/routes/(app)/*/hosters/**", "apps/api/src/lib/hosting-domains.ts", "apps/api/src/lib/hosting.ts"],
 		run: ["apps", "apps-page", "org"],
 	},
@@ -358,39 +368,31 @@ export const RULES: readonly Rule[] = [
 		run: ["smoke"],
 	},
 	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
-	{ why: "a runner's vault approval card: the Runners page outlines it for the chat's Approve vault access link", paths: ["packages/shared/ui/app/RunnerVaultApproval.svelte"], run: ["vault-approval", "org"] },
+	{ why: "a runner's vault approval card: the Runners panel outlines it for the chat's Approve vault access link", paths: ["packages/shared/ui/app/RunnerVaultApproval.svelte"], run: ["vault-approval", "org"] },
+	{
+		why: "the Runners pill and panel over every page, Connect a machine and its /connect confirmation, a workspace's allowed runners (its Runners settings, the runner pickers) and a project's Needs card with the remote runs behind it",
+		paths: [
+			"apps/web/src/lib/runners/{RunnersPanel.svelte,runners-panel.svelte.ts,ConnectMachineDialog.svelte,ConnectMachineSteps.svelte,connect-machine.svelte.ts,workspace-runners.svelte.ts,settings-param.ts}",
+			"apps/web/src/routes/(app)/connect/**",
+			"apps/web/src/lib/state/runner-connect.svelte.ts",
+			"apps/web/src/lib/settings/RunnerTab.svelte",
+			"packages/shared/ui/app/{RunnersPill,RunnerPicker,SidePanel}.svelte",
+			"packages/shared/ui/container/NeedsCard.svelte",
+			"apps/api/src/v1/runner-connect.ts",
+			"apps/api/src/v1/remote-runs.ts",
+			"apps/api/src/lib/remote-runs.ts",
+		],
+		run: ["runners", "org", "workspace", "frame", "walkthrough", "vault-approval", "settings", "apps"],
+	},
 	{
 		why: "runners",
-		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-promotions.ts", "apps/api/src/lib/runner-promotion.ts", "apps/api/src/lib/official-runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
-		run: ["org", "settings", "runner-load", "runner-settings", "runner-promotion", "vault-approval"],
+		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-promotions.ts", "apps/api/src/lib/runner-promotion.ts", "apps/api/src/lib/official-runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts", "apps/api/src/lib/local-runner.ts"],
+		run: ["org", "runners", "settings", "runner-load", "runner-settings", "runner-promotion", "vault-approval"],
 	},
 	{
 		why: "the runner's load gate: its settings, the queue view, and what the chat says while a turn waits for load",
-		paths: ["apps/web/src/lib/runners/**", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
-		run: ["runner-load", "runner-settings", "settings", "org", "runner-promotion", "vault-approval"],
-	},
-	{
-		why: "plans and billing: Admin → Plans, Settings → Billing, the pricing page and the docs' plans table",
-		paths: [
-			"apps/web/src/routes/(app)/admin/plans/**",
-			"apps/web/src/lib/admin/plans.svelte.ts",
-			"apps/web/src/lib/state/billing.svelte.ts",
-			"apps/web/src/lib/state/public-plans.svelte.ts",
-			"apps/web/src/lib/org-settings/BillingSection.svelte",
-			"apps/web/src/lib/catalog/billing-demo.ts",
-			"apps/web/src/routes/pricing/**",
-			"apps/web/src/lib/docs/demos/PlansDemo.svelte",
-			"packages/shared/ui/billing/**",
-			"packages/shared/src/plans.ts",
-			"packages/shared/src/contract/plans.ts",
-			"apps/api/src/lib/billing.ts",
-			"apps/api/src/lib/plans.ts",
-			"apps/api/src/lib/plan-admin.ts",
-			"apps/api/src/v1/billing.ts",
-			"apps/api/src/v1/plans.ts",
-			"apps/api/src/v1/admin-plans.ts",
-		],
-		run: ["billing", "org"],
+		paths: ["apps/web/src/lib/runners/**", "apps/web/src/lib/format/runners.ts", "apps/web/src/routes/(app)/admin/runners/**", "apps/runner/src/load.ts", "apps/runner/src/host-stats.ts", "apps/runner/src/box/manager.ts"],
+		run: ["runner-load", "runner-settings", "settings", "org", "runners", "runner-promotion", "vault-approval"],
 	},
 	{ why: "archived workspaces and recovering them", paths: ["apps/web/src/lib/archived/**", "apps/web/src/lib/workspace/RecoverDialog.svelte", "apps/web/src/lib/workspace/recover.svelte.ts"], run: ["org", "workspace"] },
 	{ why: "history (the workspace's own remote)", paths: ["apps/web/src/lib/state/history.svelte.ts", "packages/shared/ui/app/HistoryList.svelte", "apps/api/src/lib/history-remote.ts"], run: ["org", "workspace"] },
@@ -463,9 +465,9 @@ export const RULES: readonly Rule[] = [
 		run: ["drops", "sidebar-select", "merge-queue"],
 	},
 	{
-		why: "Undo after a bulk delete: the toast's 10 s window, ⌘Z, held-back deletes committed when it ends (the Files list, the sidebar's selection, a sheet's Remove from sheet)",
+		why: "Undo after a delete: the toast's 10 s window, or the removed row in a list's place (Feedback), ⌘Z, held-back deletes committed when it ends (the Files list, the sidebar's selection, a sheet's Remove from sheet)",
 		paths: ["apps/web/src/lib/state/undo-delete.svelte.ts", "apps/web/src/lib/state/countdown.ts", "apps/web/src/lib/state/sheets.svelte.ts"],
-		run: ["files", "sidebar-select", "canvas"],
+		run: ["files", "sidebar-select", "canvas", "feedback"],
 	},
 	{
 		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",
@@ -544,6 +546,21 @@ export const RULES: readonly Rule[] = [
 		run: ["investigations", "home", "monitors"],
 	},
 	{
+		why: "Actions: the sidebar entry, the Actions page (list, runs, tools & files, secrets), an action's page and form, a run, the editor, Settings › Actions, and the API and runner behind them",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/actions/**",
+			"apps/web/src/lib/actions/**",
+			"apps/web/src/lib/settings/{ActionsTab.svelte,actions.svelte.ts}",
+			"packages/shared/ui/actions/**",
+			"packages/shared/ui/actions.ts",
+			"packages/shared/src/contract/actions.ts",
+			"apps/api/src/v1/actions.ts",
+			"apps/api/src/lib/actions/**",
+			"apps/runner/src/actions/**",
+		],
+		run: ["actions"],
+	},
+	{
 		why: "Insights: the page of stats with its chat, field access (a stat's own and the tables'), the sources, and what a turn is given of the stats",
 		paths: [
 			"apps/web/src/routes/(app)/*/w/*/insights/**",
@@ -602,7 +619,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "the context box above New project: gathering, its menu, its grip and the group it makes in a doc", paths: ["packages/shared/ui/app/ContextTray.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/editor/RefGroupView.svelte"], run: ["context-box", "sidebar-panes"] },
 	{ why: "the workspace overview (Home): its counts, Pinned and the resource cards", paths: ["apps/web/src/lib/workspace/overview.svelte.ts", "packages/shared/ui/app/{PinnedGrid,OverviewTiles,ResourceCards}.svelte"], run: ["home", "context-box", "repo-overview", "pins-agree"] },
 	{ why: "adding to the context from a project's Context tab and an edit proposal", paths: ["packages/shared/ui/draft/**", "apps/web/src/lib/project/{ProjectContext.svelte,attachment-rows.ts}"], run: ["drafts", "context-box"] },
-	{ why: "a doc's header and the edits agents propose to it", paths: ["apps/web/src/lib/chat/doc-edits.svelte.ts", "packages/shared/ui/draft/EditProposalCard.svelte", "apps/web/src/lib/library/DocPage.svelte"], run: ["doc-edits", "doc-share"] },
+	{ why: "a doc's header and the edits agents make or propose to it: their cards, Accept all, the doc's choice and its list of changes, cards of replies in a doc's chat", paths: ["apps/web/src/lib/chat/doc-edits.svelte.ts", "packages/shared/ui/draft/EditProposalCard.svelte", "apps/web/src/lib/library/{DocPage,DocShell,DocAgentChangesDialog}.svelte", "apps/web/src/lib/chat/{MessageActions,NextStepCards}.svelte", "apps/api/src/lib/doc-edits.ts"], run: ["doc-edits", "doc-share"] },
 	{ why: "the Screens tab: one screen or all, pins, areas, words, Refine and Implement", paths: ["apps/web/src/lib/project/ProjectScreens.svelte", "apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeScreenView,ZoomImage}.svelte", "packages/shared/ui/draft/ImplementDialog.svelte"], run: ["screens-review", "spec-pictures"] },
 	{ why: "agents, accounts and rules: the Agents settings tab, a project's Crew tab, the prompt to bind an account", paths: ["apps/web/src/lib/crew/**", "apps/web/src/lib/settings/AgentsSettingsTab.svelte", "apps/web/src/lib/project/ProjectCrew.svelte", "packages/shared/ui/resource/RuleCard.svelte"], run: ["crew", "agents-review"] },
 	{

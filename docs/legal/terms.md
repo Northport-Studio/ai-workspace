@@ -2,9 +2,10 @@
 title: Terms of Service
 slug: terms
 description: "The terms for using Yard: accounts and organizations, your content and code, AI agents and their output, runners, acceptable use and liability."
-effective: 2026-10-02
-version: 1
+effective: 2026-11-25
+version: 2
 summary:
+  - Yard is beta software, provided as is, without warranty. Keep your own copies of anything important.
   - Your content and code stay yours. We only use them to run the Service for you.
   - "AI agents act with your accounts and at your direction. Review what they produce before you merge it: you are responsible for it."
   - Runners execute code. Only register runners you control, and only give workspace access to people you trust.
@@ -61,15 +62,15 @@ You will not, and will not let anyone else, use the Service to:
 
 ## 8. The software {#software}
 
-We grant you a personal, non-exclusive, non-transferable right to use the Service under these terms. The Service, its design and its name belong to Yard. Open-source components are licensed under their own licences. If you send us feedback, we may use it without obligation to you.
+We grant you a personal, non-exclusive, non-transferable right to use the Service under these terms. The Service, its name and its software belong to Yard; no other right to the software is granted. Open-source components are licensed under their own licences. If you send us feedback, we may use it without obligation to you.
 
 ## 9. Fees {#fees}
 
-The Service is currently offered without charge. If we introduce paid plans, we will show the prices and terms before you are charged, and nothing will be charged without your agreement. Costs of services you bring yourself (agent providers, GitHub, storage, your own runners) are yours.
+The Service is offered without charge during the beta, and there are no paid plans. Costs of services you bring yourself (agent providers, GitHub, storage, your own runners) are yours.
 
 ## 10. Availability and changes {#availability}
 
-The Service is under active development. Features may change, and we do not promise that the Service will be uninterrupted or error-free. We will give reasonable notice before removing something you are likely to depend on. Keep your own copies of anything important: your repositories remain on your git host, and you can configure your own storage bucket.
+The Service is beta software under active development. Features may change, and we do not promise that the Service will be uninterrupted or error-free. We will give reasonable notice before removing something you are likely to depend on. Keep your own copies of anything important: your repositories remain on your git host, and you can configure your own storage bucket.
 
 ## 11. Ending the agreement {#termination}
 

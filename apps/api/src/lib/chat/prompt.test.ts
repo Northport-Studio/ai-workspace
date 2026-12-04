@@ -573,6 +573,17 @@ describe("prompts", () => {
 		expect(workspace).toContain("- Save pictures worth showing under `uploads/`: they appear on the canvas.");
 	});
 
+	test("a project's agent keeps throwaway files in .yard/scratch/, which the Files tab shows; the workspace's agent is not told of it", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "" };
+		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x" });
+		expect(project).toContain("- Throwaway files (intermediate output, a script for a one-off check, a download, notes to yourself) go in `.yard/scratch/`, not in `/tmp`");
+		expect(project).toContain("- .yard/sources/ and .yard/scratch/ — what you make pictures and files from (kept), and your throwaway files (not kept). The Files tab shows both.");
+		expect(project).toContain("under `.yard/sources/<name>/`");
+		const workspace = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" });
+		expect(workspace).not.toContain(".yard/scratch/");
+		expect(workspace).toContain("under `.yard/sources/<name>/`");
+	});
+
 	test("the implementing agent ends with a report in .yard/report.md, and a follow-up that changes code keeps it up to date", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
@@ -661,6 +672,23 @@ describe("prompts", () => {
 		// An older runner that does not report KVM, or direct mode: nothing is claimed either way.
 		expect(prompt({})).not.toContain("Android emulator");
 		expect(prompt({ driver: "process", kvmOnRunner: false })).not.toContain("Android emulator");
+	});
+
+	test("remote runs: how to declare a need in a project, and where its checks run once a runner is picked", () => {
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true, project: true };
+		const prompt = (extra: object): string => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
+		const undeclared = prompt({});
+		expect(undeclared).toContain("`yard needs set desktop --os <windows|macos|linux>");
+		expect(undeclared).toContain("A Linux desktop is not such a need");
+		const waiting = prompt({ need: { label: "Windows desktop", metHere: false, chosen: null } });
+		expect(waiting).toContain("This project needs a Windows desktop, and no runner is picked for it yet");
+		expect(waiting).toContain("end your turn instead of waiting");
+		const chosen = prompt({ need: { label: "Windows desktop", metHere: false, chosen: "win-desktop" } });
+		expect(chosen).toContain("its remote runs go to win-desktop");
+		expect(chosen).not.toContain("no runner is picked");
+		expect(prompt({ need: { label: "Linux desktop with a GPU", metHere: true, chosen: null } })).toContain("this box's runner has it: run its checks here");
+		// Outside a project there is no `yard remote`.
+		expect(prompt({ project: false })).not.toContain("yard needs set");
 	});
 
 	test("a Windows PC in direct mode: Git Bash, windows on the real screen, yard-shot of the desktop or one window, Godot", () => {
@@ -821,5 +849,35 @@ describe("projects made from spec cards", () => {
 		expect(prompt).toContain("ctr_abc · multi-runner");
 		expect(prompt).toContain("yard chat message project:<slug>");
 		expect(prompt).toContain("List every canvas note the instructions mention");
+	});
+});
+
+describe("workspace actions in the prompt", () => {
+	const tool = { actionId: "act_1", name: "vectorize_menu", title: "Vectorize menu", description: "Menu pictures to vector PDFs", params: [{ name: "pages", type: "files" as const, required: true, description: "" }, { name: "paper", type: "choice" as const, required: false, description: "", options: ["A4", "Letter"] }], returns: ["files/menus/out/{{inputs.name}}/*.pdf"], scriptOnly: false, approvals: 1 };
+	test("an agent sees the actions it may call with their parameters; only the workspace's chats learn to make them", async () => {
+		const { actionToolsSection } = await import("./prompt.ts");
+		const project = actionToolsSection({ tools: [tool], workspaceBox: false, mayEdit: true });
+		expect(project).toContain("`vectorize_menu(pages: files, paper?: choice [A4|Letter])` → files/menus/out/{{inputs.name}}/*.pdf: Menu pictures to vector PDFs (waits for 1 approval)");
+		expect(project).not.toContain("save it as an action");
+		const workspace = actionToolsSection({ tools: [], workspaceBox: true, mayEdit: true });
+		expect(workspace).toContain("offer to save it as an action");
+		expect(actionToolsSection({ tools: [], workspaceBox: true, mayEdit: false })).not.toContain("yard action create");
+	});
+});
+
+describe("connecting an app to the workspace's feedback", () => {
+	const base = { mode: "implement" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "connect Yard feedback with this app", context: { refs: [], lines: [], repos: [], empty: true } };
+
+	test("a project's agent is told to read the form, build in the app's stack and post from its server", () => {
+		const prompt = buildPrompt({ ...base, container: { slug: "shop", title: "Shop", status: "ready", instructions: "", spec: "" } });
+		expect(prompt).toContain("# Connecting an app to this workspace's feedback");
+		expect(prompt).toContain("Run `yard feedback connect`");
+		expect(prompt).toContain("Post from the app's server, never from the browser");
+		expect(prompt).toContain("`YARD_FEEDBACK_URL`");
+		expect(prompt).toContain("as an `app` action");
+	});
+
+	test("the workspace's chat does not get it: the app is wired in a project", () => {
+		expect(buildPrompt({ ...base, mode: "chat" })).not.toContain("# Connecting an app to this workspace's feedback");
 	});
 });

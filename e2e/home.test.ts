@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
+import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanvas, openProjectsPage, pickMode, selectionOf, showProjects, TOP, WIDE, workMode } from "./helpers.ts";
 
 /**
  * Home: the workspace overview, where a workspace opens for a browser that has not been here: the workspace's name
@@ -11,8 +11,9 @@ import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanv
  * workspace holds, only the first open row primary; a row's button opens its thing, an "Ask for something" row brings
  * the work composer up over the guide with its mode chosen, and "Hide the guide" leaves the composer.
  *
- * The composer: the person's sidebar pins are one chip ("2 Pinned") that lists them, and every one of them goes with
- * the project that is made; each mode goes straight to its result without a dialog (a working project, a spec to review, a
+ * The composer: the person's sidebar pins are bookmarks, never context: it opens with no chip for them and a project
+ * made then links none of them, while one added with `@` (offered first, under "Pinned") is a chip and goes with the
+ * project; each mode goes straight to its result without a dialog (a working project, a spec to review, a
  * prototype block, an investigation's doc). Its "+" opens "Context for this work", where rows are ticked by category,
  * narrowed to "Selected only" and dropped, and what is confirmed becomes the composer's chips. (The block picker is the
  * project chat's Attach › Blocks, in `project-page.test.ts`.) Under the composer: "Needs you"
@@ -110,6 +111,34 @@ describe("Home", () => {
 			expect(await field(alex).locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await label(field(alex))).toBe("Start");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
+			// "Write a spec first" is Project's checkbox in the mode menu: ticked from Ask it picks Project, the menu stays open,
+			// and the closed picker says so. Unticked, Project stays. Neither + nor Start's arrow lists it any more.
+			await pickMode(field(alex), "ask");
+			await field(alex).locator("[data-composer-modes]").click();
+			const specItem = alex.locator("[role='menu'] [data-composer-spec-first-item]");
+			expect(await specItem.getAttribute("role")).toBe("menuitemcheckbox");
+			expect(await specItem.getAttribute("aria-checked")).toBe("false");
+			await specItem.click();
+			await field(alex).locator("[data-composer-mode-now='work'][data-composer-spec-first='on']").waitFor(T);
+			expect(await specItem.getAttribute("aria-checked")).toBe("true");
+			expect(await label(field(alex))).toBe("Start with a spec");
+			await alex.keyboard.press("Escape");
+			await specItem.waitFor({ state: "detached", ...T });
+			expect(await field(alex).locator("[data-composer-modes]").getAttribute("aria-label")).toBe("What it starts: Project, with a spec first");
+			expect((await field(alex).locator("[data-composer-modes] [data-composer-picker-detail]").innerText()).trim()).toBe("with spec");
+			await field(alex).locator("[data-composer-modes]").click();
+			await specItem.click();
+			await field(alex).locator("[data-composer-mode-now='work'][data-composer-spec-first='off']").waitFor(T);
+			await alex.keyboard.press("Escape");
+			expect(await field(alex).locator("[data-composer-modes] [data-composer-picker-detail]").count()).toBe(0);
+			for (const opener of ["[data-composer-attach]", "[data-composer-start-menu]"]) {
+				await field(alex).locator(opener).click();
+				await alex.locator("[role='menu']").first().waitFor(T);
+				expect(await alex.locator("[data-composer-spec-first-item]").count()).toBe(0);
+				expect(await alex.locator("[role='menu']", { hasText: "Before the agent starts" }).count()).toBe(0);
+				if (opener === "[data-composer-attach]") expect(await alex.locator("[role='menu'] [data-composer-empty]").count()).toBe(1);
+				await alex.keyboard.press("Escape");
+			}
 			// The bare address is Home each time; the place visited is its tab, still open, and it reopens there.
 			const tab = (name: string) => alex.locator("[data-tab-strip] [data-tab]", { hasText: name }).first();
 			await openProjectsPage(alex);
@@ -134,20 +163,26 @@ describe("Home", () => {
 	);
 
 	test(
-		"the sidebar pins are one chip, \"2 Pinned\", that lists them, and both go with the project, which is made without a dialog (Start work)",
+		"sidebar pins are not context: the composer opens without them; a pin added with @ is a chip and goes with the project, the other pin does not (Start work)",
 		journey("home-pins", () => [alex], async () => {
-			// The pins are one chip that stands for both; a click lists them, each with its own remove button.
-			const pins = field(alex).locator("[data-composer-chip='pinned']");
-			const pinsText = async () => ((await pins.count()) ? (await pins.innerText()).trim() : "");
-			await until("the pins are one chip", pinsText, (text) => text === "2 Pinned", 20_000);
-			expect(await field(alex).locator("[data-composer-chip]").count()).toBe(1);
-			await pins.getByRole("button", { name: "2 Pinned" }).click();
-			await until("it lists both", () => pins.locator("[data-composer-group-item]").count(), (n) => n === 2);
-			await pins.getByRole("button", { name: "2 Pinned" }).click();
-			await pins.locator("[data-composer-group-list]").waitFor({ state: "detached", ...T });
-			const had = (await containers()).length;
+			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
+			// Two pins in the sidebar, and not one chip for them.
+			await alex.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']").first().waitFor(T);
+			await field(alex).locator("[data-composer-text]").waitFor(T);
+			expect(await chips()).toEqual([]);
+
+			// Added on purpose: `@` offers the pin first, and it is an ordinary chip, removable like any other.
+			const text = field(alex).locator("[data-composer-text]");
+			await text.click();
+			await text.pressSequentially("Tidy the asset list @Brief");
+			await alex.keyboard.press("Enter");
+			const briefChip = field(alex).locator(`[data-composer-chip^='block:${brief}']`);
+			await briefChip.waitFor(T);
+			expect((await chips()).length).toBe(1);
+			expect(await briefChip.locator("button[aria-label^='Remove ']").count()).toBe(1);
 			// What the agent is given as context is what it says back.
-			await field(alex).locator("[data-composer-text]").fill("Tidy the asset list\n@@context");
+			await text.fill("Tidy the asset list\n@@context");
+			const had = (await containers()).length;
 			expect(await label(field(alex))).toBe("Start");
 			await submit(field(alex)).click();
 			const project = await projectOnPage(alex);
@@ -155,12 +190,13 @@ describe("Home", () => {
 			expect(project.flow).toBe("direct");
 			expect(project.instructions).toContain("Tidy the asset list");
 			expect((await containers()).length).toBe(had + 1);
-			// Both pins go with it: it links them.
-			const linked = await until("the project links both pins", async () => (await containers()).find((c) => c.id === project.id)?.links ?? [], (links) => links.includes(brief) && links.includes(thread), 30_000);
-			expect(linked).toContain(brief);
-			// Home's composer starts over: empty, and the pins still the one chip.
+			// The added pin goes with it; the other pin, never added, does not.
+			const linked = await until("the project links the added pin", async () => (await containers()).find((c) => c.id === project.id)?.links ?? [], (links) => links.includes(brief), 30_000);
+			expect(linked).not.toContain(thread);
+
+			// Home's composer starts over: empty, still with no pin chip.
 			await toHome(alex);
-			await until("the pins are the chip again", pinsText, (text) => text === "2 Pinned", 20_000);
+			expect(await chips()).toEqual([]);
 			expect(await field(alex).locator("[data-composer-text]").inputValue()).toBe("");
 		}),
 		150_000,
@@ -180,9 +216,14 @@ describe("Home", () => {
 			expect(spec.instructions).toContain("Plan the onboarding flow");
 
 			// Build prototype: made in the prototype library, never on a canvas; the Prototypes page opens and lists it.
+			// It is given the brief (with `@`), so it has something to build from rather than questions to ask.
 			await toHome(alex);
 			await kind(field(alex), "prototype");
 			expect(await label(field(alex))).toBe("Build prototype");
+			await field(alex).locator("[data-composer-text]").click();
+			await field(alex).locator("[data-composer-text]").pressSequentially("@Brief");
+			await alex.keyboard.press("Enter");
+			await field(alex).locator(`[data-composer-chip^='block:${brief}']`).waitFor(T);
 			await field(alex).locator("[data-composer-text]").fill("A settings screen for teams");
 			const protos = alex.locator("[data-section-overview='prototypes'] [data-overview-card]");
 			const listed = async () => (await e2e.api<{ prototypes: unknown[] }>("alex", `/v1/workspaces/${ws}/library`)).prototypes.length;
@@ -257,11 +298,11 @@ describe("Home", () => {
 	);
 
 	test(
-		"\"+\" in the composer opens Context for this work: rows ticked by category, narrowed to Selected, one dropped, and what is confirmed lands as chips beside the pins",
+		"\"+\" in the composer opens Context for this work: rows ticked by category, narrowed to Selected, one dropped, and what is confirmed lands as chips",
 		journey("home-context", () => [alex], async () => {
 			await toHome(alex);
 			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
-			await until("only the pins", chips, (ids) => ids.length === 1 && ids[0] === "pinned", 20_000);
+			await until("no chips", chips, (ids) => ids.length === 0, 20_000);
 			await addContext(field(alex));
 			const dialog = alex.locator("[data-dialog='context-selector']");
 			await dialog.waitFor(T);
@@ -312,10 +353,10 @@ describe("Home", () => {
 			expect((await only.innerText()).trim()).toBe("Selected only (2)");
 			expect(await confirmText()).toBe("Use 2 items");
 
-			// Confirmed: the dialog goes, and the composer has the two as chips after the pins, in the order they were chosen.
+			// Confirmed: the dialog goes, and the composer has the two as chips, in the order they were chosen.
 			await confirm.click();
 			await dialog.waitFor({ state: "detached", ...T });
-			await until("the chips", chips, (ids) => ids.join() === ["pinned", `project:${one}`, `repo:${repo}`].join());
+			await until("the chips", chips, (ids) => ids.join() === [`project:${one}`, `repo:${repo}`].join());
 			expect(await field(alex).locator(`[data-composer-chip='project:${one}']`).innerText()).toContain(title);
 
 			// Opened again, it starts from what the composer has; Cancel changes nothing.
@@ -324,11 +365,11 @@ describe("Home", () => {
 			expect(await foot()).toEqual([`project:${one}`, `repo:${repo}`]);
 			await dialog.getByRole("button", { name: "Cancel" }).click();
 			await dialog.waitFor({ state: "detached", ...T });
-			expect(await chips()).toEqual(["pinned", `project:${one}`, `repo:${repo}`]);
+			expect(await chips()).toEqual([`project:${one}`, `repo:${repo}`]);
 
 			// Removed again, for the journeys that follow.
 			for (const key of [`project:${one}`, `repo:${repo}`]) await field(alex).locator(`[data-composer-chip='${key}'] button[aria-label^='Remove ']`).click();
-			await until("only the pins again", chips, (ids) => ids.join() === "pinned");
+			await until("no chips again", chips, (ids) => ids.length === 0);
 		}),
 		120_000,
 	);
@@ -356,12 +397,45 @@ describe("Home", () => {
 	);
 
 	test(
+		"a right-click on a row of Home opens the thing's rich menu: what it is, Open in new tab, and Attach to… with your context, projects and docs",
+		journey("home-row-menu", () => [alex], async () => {
+			await toHome(alex);
+			const docRow = alex.locator("[data-home-section='recent'] [data-home-row]", { hasText: "Doc" }).first();
+			await docRow.waitFor(T);
+			const docId = (await docRow.getAttribute("data-home-row"))!;
+			const title = (await docRow.locator("[data-home-list-name]").innerText()).trim();
+			await docRow.locator("[data-home-list-name]").click({ button: "right" });
+			// The sidebar row's menu, not the bare list of "Attach to" targets.
+			const menu = alex.locator("[data-nav-item-menu='doc']");
+			await menu.waitFor(T);
+			expect(await menu.getAttribute("aria-label")).toBe(`Doc ${title}`);
+			expect(await menu.locator("[data-nav-item-meta]").innerText()).toContain("Doc");
+			const newTab = menu.locator("[data-doc-command='open-new-tab']");
+			expect(await newTab.getAttribute("target")).toBe("_blank");
+			expect(await newTab.getAttribute("href")).toContain(`/docs/${docId}`);
+			// Attach to… lists your context first, then the projects and docs, and attaches with no question asked.
+			await menu.locator("[data-nav-item-attach]").click();
+			const targets = alex.locator("[data-nav-item-targets]");
+			await targets.waitFor(T);
+			expect(await targets.locator("[data-attach-target]").first().getAttribute("data-attach-target")).toBe("context");
+			expect(await targets.locator(`[data-attach-target='${docId}']`).count()).toBe(0);
+			await targets.locator("[data-attach-target='context']").click();
+			await menu.waitFor({ state: "detached", ...T });
+			const chip = field(alex).locator(`[data-composer-chip='doc:${docId}']`);
+			await chip.waitFor(T);
+			await chip.locator("button[aria-label^='Remove ']").click();
+			await chip.waitFor({ state: "detached", ...T });
+		}),
+		120_000,
+	);
+
+	test(
 		"a canvas is picked whole in Context for this work, from Canvases or from its own view, and lands as one chip",
 		journey("home-context-canvas", () => [alex], async () => {
 			const canvas = { id: (await e2e.api<Sheet>("alex", `/v1/workspaces/${ws}/sheets`, { method: "POST", json: { name: "Salon moodboard", kind: "canvas" } })).id! };
 			await toHome(alex);
 			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
-			await until("only the pins", chips, (ids) => ids.join() === "pinned", 20_000);
+			await until("no chips", chips, (ids) => ids.length === 0, 20_000);
 			await addContext(field(alex));
 			const dialog = alex.locator("[data-dialog='context-selector']");
 			await dialog.waitFor(T);
@@ -390,9 +464,9 @@ describe("Home", () => {
 			// Confirmed: the composer has it as a chip, sent as a canvas thing that the API reads block by block.
 			await dialog.locator("[data-selector-confirm] button").click();
 			await dialog.waitFor({ state: "detached", ...T });
-			await until("the canvas chip", chips, (ids) => ids.join() === ["pinned", `canvas:${canvas.id}`].join());
+			await until("the canvas chip", chips, (ids) => ids.join() === `canvas:${canvas.id}`);
 			await field(alex).locator(`[data-composer-chip='canvas:${canvas.id}'] button[aria-label^='Remove ']`).click();
-			await until("only the pins again", chips, (ids) => ids.join() === "pinned");
+			await until("no chips again", chips, (ids) => ids.length === 0);
 		}),
 		120_000,
 	);

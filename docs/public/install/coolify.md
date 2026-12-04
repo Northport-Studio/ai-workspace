@@ -4,9 +4,10 @@ slug: install/coolify
 description: Deploy a Yard runner as a Docker Compose resource on a Coolify server, and host apps on it next to Coolify's own proxy.
 section: Install
 order: 3
-updated: 2026-11-01
+updated: 2026-12-03
 covers:
   - docker-compose.runner.yml
+  - apps/api/src/lib/install-scripts.ts
   - apps/runner/src/config.ts
   - apps/runner/src/hosting/index.ts
   - apps/runner/src/hosting/docker.ts
@@ -26,27 +27,33 @@ and 443, so hosting needs one extra setting.
 - A Coolify server running Linux, with at least the resources in
   [Sizing](runner.md#sizing). Workspaces and apps share the server with
   everything else Coolify runs.
-- An organization in Yard where you are an admin, to register the runner.
+- An organization in Yard where you are an admin, to make the machine its
+  runner (or just yourself, for a personal runner).
 
-## 1. Register the runner in Yard
+## 1. Get the compose file
 
-On your organization's **Runners** page, choose **Register runner**, give it
-a name and pick **Docker Compose**. Yard shows the compose file and two
-values: `RUNNER_API_URL` and `RUNNER_TOKEN`. Keep the page open. The token is
-shown only once.
+Yard serves it at `https://api.useyard.app/runner-compose.yml` (a
+self-hosted Yard at its own address). It needs no token.
 
 ## 2. Deploy it in Coolify
 
 1. In Coolify, add a resource to a project and choose **Docker Compose
    Empty**.
-2. Paste the compose file from Yard. The API also serves it at
-   `https://api.useyard.app/runner-compose.yml`.
-3. Under **Environment Variables**, set `RUNNER_API_URL` and `RUNNER_TOKEN`
-   to the values Yard showed. Leave `RUNNER_DATA_DIR` unset, as explained in
-   [Docker Compose](runner.md#docker-compose).
-4. Do not add a domain to the resource. The runner opens no web port, and it
+2. Paste the compose file. Leave `RUNNER_DATA_DIR` unset, as explained in
+   [Docker Compose](runner.md#docker-compose); set `RUNNER_API_URL` only
+   for a self-hosted Yard.
+3. Do not add a domain to the resource. The runner opens no web port, and it
    connects out to Yard.
-5. Deploy. The runner shows as **Online** in Yard within a minute.
+4. Deploy, and open the resource's log. The first start prints a code and a
+   link (`Code K7QM-4P2X`, `Open https://useyard.app/connect?code=…`).
+5. Open the link where you are signed in to Yard, check the code, choose
+   **Run workspaces on it** (your organization, or only you) and confirm.
+   The runner keeps its token in `/var/lib/yard` and shows as **Online** in
+   Yard within a minute.
+
+A runner registered with a token instead (**Register runner → Docker
+Compose**) works the same: set `RUNNER_API_URL` and `RUNNER_TOKEN` under
+**Environment Variables** to the values Yard showed.
 
 If Yard shows a red notice about the data directory, see
 [When the data directory is wrong](runner.md#when-the-data-directory-is-wrong).

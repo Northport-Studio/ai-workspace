@@ -218,18 +218,16 @@ describe("official hosting", () => {
 		expect((await t.deps.apps.hostingRunnerFor(ws2!))?.id).toBe(own);
 	});
 
-	test("a workspace on an official runner runs its apps there; a pro one hosts only for paid plans", async () => {
+	test("a workspace on an official runner runs its apps there; a pro one hosts for any organization", async () => {
 		const pro = (await body(await root.post("/v1/admin/runners", { name: "official-pro", tier: "pro" }))).runner.id as string;
 		connect(pro);
 		expect((await root.put(`/v1/admin/runners/${pro}/hosting`, { enabled: true })).status).toBe(200);
-		const freeOrg = (await body(await bea.post("/v1/orgs", { name: "Free plan" }))).id as string;
+		const freeOrg = (await body(await bea.post("/v1/orgs", { name: "Any org" }))).id as string;
 		const [onIt] = await t.deps.db.insert(workspace).values({ orgId: freeOrg, slug: "on", name: "On", status: "ready", runnerId: pro, createdBy: bea.id }).returning();
 		expect((await t.deps.apps.hostingRunnerFor(onIt!))?.id).toBe(pro);
 		const [elsewhere] = await t.deps.db.insert(workspace).values({ orgId: freeOrg, slug: "off", name: "Off", status: "ready", appsRunnerId: pro, createdBy: bea.id }).returning();
-		expect((await t.deps.apps.hostingRunnerFor(elsewhere!))?.id).not.toBe(pro);
-		expect((await bea.put(`/v1/workspaces/${elsewhere!.id}/apps/settings`, { runnerId: pro })).status).toBe(404);
-		await t.deps.db.update(orgTable).set({ plan: "team" }).where(eq(orgTable.id, freeOrg));
 		expect((await t.deps.apps.hostingRunnerFor(elsewhere!))?.id).toBe(pro);
+		expect((await bea.put(`/v1/workspaces/${elsewhere!.id}/apps/settings`, { runnerId: pro })).status).toBe(200);
 	});
 
 	test("the per-org cap refuses a start beyond it, and the edge refuses a runner that runs apps", async () => {

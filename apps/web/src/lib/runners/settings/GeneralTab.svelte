@@ -25,6 +25,7 @@
 		oncancelupdate?: () => void;
 		accessBusy?: boolean;
 		onotherscanedit?: (value: boolean) => void;
+
 		onremove?: () => void;
 		/** "in the queue": opens the Queue tab. */
 		onqueue?: () => void;
@@ -98,6 +99,8 @@
 			<Toggle checked={runner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => onotherscanedit?.(v)} />
 		</SettingRow>
 	{/if}
+	<!-- Remote runs (docs/runner.md → Remote runs): it takes them from exactly the workspaces that allow it. -->
+	<SettingRow label="Remote runs" description={runner.capabilities?.driver === "process" ? "From the workspaces that allow it (their settings → Runners, or Connect on a Needs card). This runner is in direct mode: those commands run as this machine's account, with its files, screen and network in reach." : "From the workspaces that allow it (their settings → Runners, or Connect on a Needs card). Each run gets a box of its own, with no workspace's files."} value={runner.capabilities?.remoteRuns ? "Allowed per workspace" : "Update to take them"} />
 </SettingsSection>
 
 {#if canManage}

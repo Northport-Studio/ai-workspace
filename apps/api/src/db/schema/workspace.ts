@@ -29,6 +29,8 @@ export const workspace = pgTable(
 		/** At the end of a rule's list, with everyone out of usage: `ask` holds the message until a person chooses, `wait` starts it by itself at the reset. */
 		crewNoOneLeft: text("crew_no_one_left", { enum: ["ask", "wait"] }).notNull().default("ask"),
 		agentsMayMessage: boolean("agents_may_message").notNull().default(true),
+		/** On: every agent edit to a doc waits for Accept. Off: edits asked for (the doc's chat, or the doc named) apply at once. A doc's `agentEdits` overrides it. */
+		askBeforeAgentDocEdits: boolean("ask_before_agent_doc_edits").notNull().default(false),
 		/** How many agent-to-agent messages a chat runs after a person's last message. */
 		agentTurnLimit: integer("agent_turn_limit").notNull().default(4),
 		/** Children at once per turn. */

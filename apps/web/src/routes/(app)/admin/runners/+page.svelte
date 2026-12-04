@@ -296,7 +296,7 @@
 {#if registering}
 	<Modal label="Register official runner" width={560} onclose={() => (registering = false)}>
 		{#if !created}
-			<DialogHeader title="Register official runner" description="Offered to every organization on this instance. Pro runners only to paid plans." />
+			<DialogHeader title="Register official runner" description="Offered to every organization on this instance." />
 			<DialogBody>
 				<div class="flex flex-col gap-[12px]">
 					<TextField label="Name" mono placeholder="yard-standard-01" value={name} oninput={(v) => (name = v)} />

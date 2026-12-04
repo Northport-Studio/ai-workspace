@@ -135,10 +135,10 @@
 				{:else}
 					<p class="m-0 text-body">{criteria.done} of {criteria.total} met</p>
 					<ul class="m-0 flex list-none flex-col gap-2 p-0 text-small">
-						{#each criteria.ticks as tick (tick.text)}
+						{#each criteria.ticks as tick, i (i)}
 							<li class="flex items-start gap-2"><Icon name="check-circle" size={16} class="mt-0.5 flex-none text-ok-text" label="Met" /><span class="min-w-0 [overflow-wrap:anywhere]">{tick.text}<span class="block text-fg-muted">Checked {relativeTime(tick.tickedAt)}{Object.keys(tick.commits).length ? ` on ${commits(tick.commits)}` : ""}</span></span></li>
 						{/each}
-						{#each criteria.open as item (item.text)}
+						{#each criteria.open as item, i (i)}
 							<li class="flex items-start gap-2"><Icon name="circle" size={16} class="mt-0.5 flex-none text-fg-muted" label="Open" /><span class="min-w-0 [overflow-wrap:anywhere]">{item.text}{#if item.reason}<span class="block text-fg-muted">Open: {item.reason}</span>{/if}</span></li>
 						{/each}
 					</ul>

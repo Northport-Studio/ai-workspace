@@ -14,6 +14,8 @@ describe("diagnosing Docker", () => {
 		expect(dockerProblem({ code: 127, stdout: "", stderr: "ENOENT: docker not found in $PATH" })).toBe("cli-missing");
 		expect(dockerProblem({ code: 127, stdout: "", stderr: 'Executable not found in $PATH: "docker"' })).toBe("cli-missing");
 		expect(dockerProblem({ code: 1, stdout: "\n", stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" })).toBe("daemon-down");
+		// Docker 29.9 (checked against the real CLI with no daemon).
+		expect(dockerProblem({ code: 1, stdout: "\n", stderr: "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory\n" })).toBe("daemon-down");
 		expect(dockerProblem({ code: 1, stdout: "", stderr: "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock" })).toBe("no-permission");
 		// Docker 29 words it differently.
 		expect(dockerProblem({ code: 1, stdout: "", stderr: "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" })).toBe("no-permission");

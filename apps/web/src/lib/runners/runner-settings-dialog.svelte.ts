@@ -206,6 +206,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		toasts.show(value ? `Others can now edit workspaces on ${runner.name}` : `Others can only view workspaces on ${runner.name}`);
 	}
 
+
 	async function rotate() {
 		rotating = true;
 		const result = await runners.rotateToken(runner.id);
@@ -298,6 +299,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		copyRecord,
 		saveDirect,
 		setOthersCanEdit,
+
 		update: () => updateRunner(runners, runner),
 		cancelUpdate: () => cancelRunnerUpdate(runners, runner),
 		rotate,

@@ -10,6 +10,10 @@ import {
 	type MethodParams,
 	type MethodResult,
 	type RunnerCapabilities,
+	APPROVAL_TIMEOUT_MS,
+	OWNER_GATED,
+	controlErrorText,
+	type RunnerControlState,
 	runnerEvents,
 	type RunnerEvent,
 	runnerMethods,
@@ -128,9 +132,18 @@ const HOSTING_BAD_REQUESTS = new Set(["refused", "unknown_table", "read_only", "
 
 /** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
 export class RunnerCallError extends RequestError {
-	constructor(code: string, message: string) {
+	constructor(
+		code: string,
+		message: string,
+		/** What the runner sent along with the error (a failed git command's detail, since 0.55.0); redacted there. */
+		public readonly detail?: Record<string, unknown>,
+	) {
+		// Local control: the owner of the runner's machine paused it, or did not (yet) allow this. Said in their words.
+		const control = controlErrorText(code);
 		super(
-			code === "runner_offline" || code === "runner_elsewhere"
+			control !== null || code === "runner_updating"
+				? 409
+				: code === "runner_offline" || code === "runner_elsewhere"
 				? 409
 				: code === "timeout"
 					? 504
@@ -146,7 +159,7 @@ export class RunnerCallError extends RequestError {
 									? 422
 									: 502,
 			code,
-			message,
+			control && control !== message ? `${control} ${message}` : message,
 		);
 	}
 }
@@ -188,6 +201,21 @@ export class LinkRegistry {
 
 	capabilities(runnerId: string): RunnerCapabilities | null {
 		return this.connections.get(runnerId)?.capabilities ?? null;
+	}
+
+	/** The runner's owner changed its local control (`runner.control`): kept with its capabilities. */
+	setControl(runnerId: string, control: RunnerControlState): void {
+		const conn = this.connections.get(runnerId);
+		if (conn?.capabilities) conn.capabilities = { ...conn.capabilities, control };
+	}
+
+	/**
+	 * How long to wait for a call: a runner whose owner answers approvals on the machine (local control) may hold a
+	 * gated call for up to APPROVAL_TIMEOUT_MS, so the call waits at least that long (and a little more) for its answer.
+	 */
+	private timeoutFor(runnerId: string, method: string, timeoutMs: number): number {
+		const level = this.capabilities(runnerId)?.control?.level;
+		return level && level !== "org" && OWNER_GATED.has(method) ? Math.max(timeoutMs, APPROVAL_TIMEOUT_MS + 30_000) : timeoutMs;
 	}
 
 	/** The link protocol of the runner connected to this process, or null when it is not. */
@@ -360,8 +388,9 @@ export class LinkRegistry {
 		return { ...p, ...(p.auth ? { auth: stamp(p.auth) } : {}), ...(p.github ? { github: stamp(p.github) } : {}) };
 	}
 
-	private request(runnerId: string, method: string, rawParams: unknown, timeoutMs: number, id = `a${this.nextId++}`): Promise<{ id: string; result: unknown }> {
+	private request(runnerId: string, method: string, rawParams: unknown, askedMs: number, id = `a${this.nextId++}`): Promise<{ id: string; result: unknown }> {
 		const params = this.withGitHost(rawParams);
+		const timeoutMs = this.timeoutFor(runnerId, method, askedMs);
 		// Held by another API process: the call goes there (not for streams, whose frames must stay on one process).
 		const holder = this.connections.has(runnerId) ? undefined : this.elsewhere?.holder(runnerId);
 		if (holder && this.elsewhere) {
@@ -456,7 +485,7 @@ export class LinkRegistry {
 				this.pending.delete(message.id);
 				clearTimeout(p.timer);
 				if (message.ok) p.resolve(message.result);
-				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The runner reported an error."));
+				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The runner reported an error.", message.error?.detail));
 				return;
 			}
 			case "rpc.req": {

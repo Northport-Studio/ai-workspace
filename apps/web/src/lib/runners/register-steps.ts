@@ -2,8 +2,8 @@ import { BASE, MINIMUM, PER_AGENT, RECOMMENDED, SIZING_DOCS, SIZING_NOTE, sizeTe
 import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
 
 /**
- * What the "Register runner" dialog shows after "Create runner": the steps that get the runner online on each
- * platform, in order, and how far the runner got. Yard only sees two things before the runner is online: the
+ * What a runner's settings show until a runner registered with a setup token (an official runner, a rotated token)
+ * is online: the steps on each platform, in order, and how far it got. Yard only sees two things before then: the
  * installer's first handshake (it checks the token before anything else) and the connection itself.
  */
 export type Platform = "unix" | "windows" | "compose" | "installed";
@@ -80,7 +80,7 @@ export const ORG_ID_PLACEHOLDER = "<org-id>";
 /** The command that adds this org to the runner already on the machine (the compose variant runs in its folder). */
 export function addOrgCommand(token: string, orgId: string | undefined, compose = false): string {
 	const args = `${orgId || ORG_ID_PLACEHOLDER} ${token}`;
-	return compose ? `docker compose -f runner-compose.yml run --rm runner add-org ${args}` : `yard runner add-org ${args}`;
+	return compose ? `docker compose -f runner-compose.yml run --rm yard-runner add-org ${args}` : `yard runner add-org ${args}`;
 }
 
 /** A multi runner machine: the runner that is there serves this org too. Nothing to install. */
@@ -103,7 +103,7 @@ function multiSteps(platform: Platform, result: CreatedRunner, orgId: string | u
 			id: "check",
 			title: "Check it",
 			body: "The runner's status lists every organization it serves, and why one is not connected.",
-			code: { text: compose ? "docker compose -f runner-compose.yml run --rm runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
+			code: { text: compose ? "docker compose -f runner-compose.yml run --rm yard-runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 		},
 		{ id: "wait", title: "Waiting for the runner" },
 	];
@@ -236,9 +236,35 @@ export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "las
 	if (runner.online) return null;
 	if (!runner.setupPending && runner.lastSeenAt && vault !== "waiting") return null;
 	return {
-		notice: "Not connected. Open the setup steps to connect it, or run yard runner add-org again on a multi runner machine.",
+		notice: runner.setupPending || !runner.lastSeenAt ? "Never connected. Remove it and connect the machine with yard connect, or open its setup steps." : "Not connected since it was approved for the vault. Start it again, or rotate its token under Machine and token.",
 		vaultLabel: vault === "waiting" ? "Vault · waiting for a key (runner offline)" : undefined,
 		// The setup token is still there to show; otherwise a new one comes with a rotation, on Machine and token.
 		tab: runner.setupPending ? undefined : "security",
 	};
+}
+
+/** Yard for desktop's guide, which also lists every download. */
+export const DESKTOP_DOCS = "/docs/install/desktop";
+
+export interface DesktopDownload {
+	label: string;
+	href: string;
+}
+
+/**
+ * Yard for desktop's download for the visitor's system first (from the browser's user agent), then the others.
+ * Apple silicon cannot be told from Intel by the user agent, so a Mac gets both, Apple silicon first.
+ */
+export function desktopDownloads(desktop: { macArm: string; macIntel: string; windows: string; linux: string } | null | undefined, userAgent: string): { primary: DesktopDownload[]; others: DesktopDownload[] } | null {
+	if (!desktop) return null;
+	const mac = [
+		{ label: "Download for Mac (Apple silicon)", href: desktop.macArm },
+		{ label: "Download for Mac (Intel)", href: desktop.macIntel },
+	];
+	const windows = [{ label: "Download for Windows", href: desktop.windows }];
+	const linux = [{ label: "Download for Linux (AppImage)", href: desktop.linux }];
+	if (/Windows/i.test(userAgent)) return { primary: windows, others: [...mac, ...linux] };
+	if (/Mac OS X|Macintosh/i.test(userAgent) && !/iPhone|iPad/i.test(userAgent)) return { primary: mac, others: [...windows, ...linux] };
+	if (/Linux/i.test(userAgent) && !/Android/i.test(userAgent)) return { primary: linux, others: [...mac, ...windows] };
+	return { primary: [], others: [...mac, ...windows, ...linux] };
 }

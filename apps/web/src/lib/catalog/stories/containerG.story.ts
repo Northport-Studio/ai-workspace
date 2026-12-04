@@ -5,6 +5,7 @@ import ContainerGForm from "./ContainerGForm.svelte";
 import ContainerGConflict from "./ContainerGConflict.svelte";
 import ContainerGBoard from "./ContainerGBoard.svelte";
 import ProjectDialogsStory from "./ProjectDialogsStory.svelte";
+import NeedsCardStory from "./NeedsCardStory.svelte";
 import { DONE_KINDS } from "./ContainerGData.ts";
 
 const container = "container";
@@ -116,6 +117,16 @@ export default [
 		},
 	}),
 	defineStory({
+		component: "NeedsCard",
+		title: "NeedsCard",
+		section: container,
+		note: "remote runs: what a project needs from a machine, the organization's runners for it (confirmed, reported, not accepting runs, doesn't match), probes and the project's runs",
+		render: NeedsCardStory,
+		argTypes: { view: { control: "select", options: ["pick", "picked", "here", "none", "loading", "viewer"] } },
+		args: { view: "pick" },
+		presets: presetsOf("view", ["pick", "picked", "here", "none", "loading", "viewer"]),
+	}),
+	defineStory({
 		component: "ProjectSpecSummary",
 		title: "ProjectSpecSummary",
 		section: container,
@@ -184,11 +195,11 @@ export default [
 		component: "GitActionBar",
 		title: "GitActionBar",
 		section: container,
-		note: "per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base",
+		note: "per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base, Push N commits for this worktree alone when it has commits not on GitHub",
 		render: ContainerGGit,
 		surface: "paper",
 		argTypes: {
-			bar: { control: "select", options: ["merge", "commit", "conflicting", "checking", "resolving", "operation", "fetching", "readonly"], label: "State" },
+			bar: { control: "select", options: ["merge", "commit", "conflicting", "checking", "resolving", "operation", "fetching", "push", "readonly"], label: "State" },
 			base: { control: "text" },
 			ahead: { control: "number", min: 0 },
 			behind: { control: "number", min: 0 },
@@ -203,6 +214,7 @@ export default [
 			Resolving: { bar: "resolving", behind: 2 },
 			"Merge half done": { bar: "operation", behind: 2, changed: 2 },
 			Fetching: { bar: "fetching", ahead: 1 },
+			"Push this repository": { bar: "push", ahead: 16 },
 			"Read-only": { bar: "readonly", behind: 4, changed: 2 },
 		},
 	}),

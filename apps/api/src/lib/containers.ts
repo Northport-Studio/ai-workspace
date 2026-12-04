@@ -1,4 +1,4 @@
-import type { ContextEntity } from "@yard/shared/contract";
+import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
 import { listAttachments } from "./container-attachments.ts";
@@ -13,13 +13,13 @@ import { entitiesOfBody, placeFieldsOf } from "./chat/entities/of-body.ts";
 import { trackGiven } from "./container-attachments.ts";
 import { mergeManifest, projectContextOf } from "./project-plan.ts";
 import { resolveContext } from "@yard/shared/entity";
-import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type * as Y from "yjs";
-import type { CreateContainerBody } from "@yard/shared/contract";
+import { CreateContainerBody } from "@yard/shared/contract";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
-import { readOnlyError } from "./repos.ts";
+import { pullHead, pullsRepo, readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import { CARRY_ON_MARK, type TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
@@ -30,6 +30,7 @@ import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inb
 import { notify, settle, subjects } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
+import { checkParent, childCountOf, liftChildren, openChildren } from "./sub-projects.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 
@@ -253,11 +254,39 @@ const canonical = (value: unknown): string => JSON.stringify(value, (_key, item:
 export function setupErrorText(step: string, err: unknown): string {
 	const code = (err as { code?: string } | null)?.code;
 	const message = err instanceof Error ? err.message : String(err);
+	const detail = (err as { detail?: SetupFailureDetail } | null)?.detail;
+	// git's own words, quoted after any sentence Yard puts in their place: a guess must never hide what git said.
+	const said = gitLine(detail?.output) ?? (code?.startsWith("git_lfs_") ? message.replace(/^git \S+ failed: /, "").slice(0, 300) : null);
+	const quoting = (text: string) => (said && !text.includes(said) ? `${text} (git said: ${said})` : text);
+	// Stopped by the runner's time limit: what a killed git printed last says nothing about why.
+	if (code === "git_timeout") return `${step}: ${message} A very large checkout can take that long; retry, and if it happens again send the Details.`;
 	if (code === "home_missing" || /files are missing on its runner/i.test(message)) return `${step}: this workspace's files are missing on its runner. Reset them from the workspace's page (Reset workspace files), then retry.`;
 	if (code === "runner_offline" || /runner is offline|runner disconnected/i.test(message)) return `${step}: the runner went offline. Retry once it is back.`;
 	if (code === "agent_not_connected" || /(claude|codex|cursor-agent)(\.exe)?['"]?: (command )?not found|no agent cli/i.test(message)) return `${step}: no agent CLI is installed on the runner's machine. Install Claude Code or Codex there (yard runner doctor --fix), then retry.`;
-	if (/git-lfs|smudge filter lfs/i.test(message) && !/uses Git LFS, and git-lfs is not installed/.test(message)) return `${step}: Git LFS is missing on the runner's machine. Install git-lfs there (git lfs install), then retry.`;
-	return `${step}: ${message}`;
+	// Git LFS failures by what git-lfs said (runner 0.55.0+): "install git-lfs" only when it is really missing.
+	if (code === "git_lfs_missing") return quoting(`${step}: git-lfs is not installed where the runner runs git${detail?.path ? " (its PATH is under Details)" : ""}. Install it on the runner's machine (with Git for Windows' Git LFS, or winget install --id GitHub.GitLFS -e, brew install git-lfs, apt install git-lfs), then retry.`);
+	if (code === "git_lfs_auth") return quoting(`${step}: GitHub refused the Git LFS download for this repository. Check that Yard's GitHub access covers it, then retry.`);
+	if (code === "git_lfs_not_found") return quoting(`${step}: some Git LFS files of this repository are not on GitHub (they were pushed without their LFS objects). Push them from a machine that has them (git lfs push --all origin), then retry.`);
+	if (code === "git_lfs_other") return quoting(`${step}: Git LFS could not check out the files.`);
+	return quoting(`${step}: ${message}`);
+}
+
+/** The line of git's output that says what went wrong: the last `fatal:` or `error:` line, else the last line. */
+export function gitLine(output: string | undefined): string | null {
+	const lines = (output ?? "")
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	return ([...lines].reverse().find((line) => /^(fatal|error):/i.test(line)) ?? lines.at(-1))?.slice(0, 300) ?? null;
+}
+
+/** A setup failure's detail as stored: at most 8 KB, the output cut from its start (git's last lines matter most). */
+export function storedDetail(detail: SetupFailureDetail | undefined): SetupFailureDetail | null {
+	if (!detail) return null;
+	const out = { ...detail };
+	while (JSON.stringify(out).length > 8192 && out.output) out.output = out.output.slice(Math.ceil(out.output.length / 4));
+	if (JSON.stringify(out).length > 8192) out.path = out.path?.slice(0, 1000);
+	return out;
 }
 
 /**
@@ -350,6 +379,7 @@ export class Containers {
 			agentState: row.agentState,
 			error: row.error,
 			errorAuth: row.errorAuth,
+			errorDetail: row.errorDetail ?? null,
 			activity: this.activityOf(row),
 			setup: this.setupOf(row),
 			plan: row.plan,
@@ -368,6 +398,8 @@ export class Containers {
 			linkedItems: row.linkedItems ?? [],
 			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
+			parentId: row.parentId ?? null,
+			childCount: await childCountOf(db, row.id),
 			unstarted: row.unstarted,
 			convertedAt: row.convertedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
@@ -420,7 +452,7 @@ export class Containers {
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
 		const background = this.backgrounds.get(row.id);
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 	}
 
@@ -493,6 +525,8 @@ export class Containers {
 	private async set(id: string, values: Partial<ContainerRow>, options: { quiet?: boolean } = {}): Promise<ContainerRow> {
 		// A new error (or none) is not a sign-in problem unless it says so.
 		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
+		// The detail belongs to the error it came with: a new error (or none) without one clears it.
+		if ("error" in values && !("errorDetail" in values)) values = { ...values, errorDetail: null };
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
 		if (!options.quiet) this.announce(row);
@@ -625,10 +659,12 @@ export class Containers {
 		if (start && !instructions.trim() && linkable.length === 0 && pickedElsewhere === 0 && chosen.length === 0 && !spec?.markdown.trim()) throw new RequestError(400, "nothing_to_work_from", "Write what the project is for, or link at least one block or repository.");
 		// With nothing written, a project made from a prototype is called what the prototype is.
 		const title = body.title ?? (spec?.title.slice(0, 80) || titleFromInstructions(body.instructions?.trim() || prototypeTitle || instructions));
+		// A sub-project: its parent is checked against this workspace before anything is made.
+		const parentId = body.parentId ? (await checkParent(db, ws.id, body.parentId)).id : null;
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
+			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
 			.returning();
 		if (chosen.length) {
 			await db.insert(containerRepo).values(
@@ -772,10 +808,17 @@ export class Containers {
 			// on (`blockIds`) and is sent the blocks of other sheets one sheet at a time; it copies no other files.
 			const planned = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_PLAN_VERSION) >= 0;
 			const own = input.plan.blocks.find((g) => g.sheet === (input.sheet ?? null))?.ids ?? [];
-			await links.call(
+			// Each repository's credentials go along for its Git LFS files, downloaded after the checkout (runner 0.55.0+).
+			const withAuth = await Promise.all(
+				rows.map(async ({ link, repo: r }) => {
+					const token = await (input.fromBox ? repos.boxReadToken(ws.orgId, r.fullName) : repos.readToken(ws.orgId, creator.id, r.fullName)).catch(() => null);
+					return { slug: r.slug, mode: link.mode, branch: link.branch, base: link.base, ...(token ? { auth: { token } } : {}) };
+				}),
+			);
+			const created = await links.call(
 				runnerId,
 				"container.create",
-				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, kvm: ws.useKvm, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
+				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, kvm: ws.useKvm, repos: withAuth, blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
 				{ timeoutMs: 15 * 60_000 },
 			);
 			// An older runner: what was picked on other tabs comes along, each from its own tab. One that cannot be copied is left out.
@@ -792,6 +835,11 @@ export class Containers {
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
 			if (input.naming) await at("Starting the agent");
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
+			// Set up, but without all Git LFS files of a repository: said in the project's chat, with git's reason.
+			for (const warning of created.warnings ?? []) {
+				const name = rows.find(({ repo: r }) => r.slug === warning.repo)?.repo.fullName ?? warning.repo;
+				await chats.post(chatRow, { role: "system", text: `${name} was set up without all of its Git LFS files; those are pointer files in the worktree. ${warning.text}` }).catch(() => {});
+			}
 			await trackGiven(this.deps, row, runnerId, creator, input.plan);
 			// Started and its worktrees are there: the feedback it was made from is done.
 			if (input.start !== false) await markStartedFrom(this.deps, row, creator);
@@ -817,8 +865,9 @@ export class Containers {
 			}
 		} catch (err) {
 			const message = setupErrorText(step, err);
-			await this.set(row.id, { agentState: "error", error: message.slice(0, 300), ...(input.convertedAt ? { status: "draft" as const, unstarted: true, convertedAt: input.convertedAt } : {}) }).catch(() => {});
-			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, step, error: err instanceof Error ? err.message : String(err) }));
+			const detail = storedDetail((err as { detail?: SetupFailureDetail } | null)?.detail);
+			await this.set(row.id, { agentState: "error", error: message.slice(0, 600), errorDetail: detail, ...(input.convertedAt ? { status: "draft" as const, unstarted: true, convertedAt: input.convertedAt } : {}) }).catch(() => {});
+			console.error(JSON.stringify({ tag: "container_create_failed", containerId: row.id, step, error: err instanceof Error ? err.message : String(err), ...(detail ? { detail } : {}) }));
 		} finally {
 			await this.setupAt(row, null).catch(() => {});
 			// Set up, or failed: what people sent meanwhile runs now (after a failure it fails as any turn would, and says why).
@@ -1167,18 +1216,18 @@ export class Containers {
 		const failed: string[] = [];
 		for (const { link, repo: r } of pulls) {
 			try {
-				const body = await pullBody(env, token, r.fullName, link.prNumber!);
+				const body = await pullBody(env, token, pullsRepo(r), link.prNumber!);
 				// A ranked spec lists its open shoulds and nice-to-haves too; they never make it a draft.
 				const next = withOpenCriteria(body, count || ranked ? open : [], fresh.criteriaSkipped, ranked);
-				if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+				if (next !== body) await setPullBody(env, token, pullsRepo(r), link.prNumber!, next);
 				if (count === 0 && link.prDraft) {
-					await markPullReady(env, token, r.fullName, link.prNumber!);
+					await markPullReady(env, token, pullsRepo(r), link.prNumber!);
 					await this.deps.db.update(containerRepo).set({ prDraft: false }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id), eq(containerRepo.dir, link.dir)));
-					readied.push(`${r.fullName}#${link.prNumber}`);
+					readied.push(`${pullsRepo(r)}#${link.prNumber}`);
 				}
 			} catch (err) {
 				console.error(JSON.stringify({ tag: "criteria_pull_sync_failed", containerId: row.id, repo: r.fullName, number: link.prNumber, error: String(err instanceof Error ? err.message : err) }));
-				failed.push(`${r.fullName}#${link.prNumber}: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`);
+				failed.push(`${pullsRepo(r)}#${link.prNumber}: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`);
 			}
 		}
 		if (readied.length) await this.sayInChats(fresh, `Pull requests marked ready for review: ${accepted ? "the open criteria were accepted as is" : ranked && open.length ? "every must-have is met" : fresh.criteriaSkipped.length ? "every criterion is ticked or skipped" : "all criteria ticked"} (${readied.join(", ")}).`);
@@ -1208,9 +1257,9 @@ export class Containers {
 		if (!token) return;
 		const runs = await this.deps.testRuns.forPull(row.id, repo);
 		for (const { link, repo: r } of pulls) {
-			const body = await pullBody(env, token, r.fullName, link.prNumber!);
+			const body = await pullBody(env, token, pullsRepo(r), link.prNumber!);
 			const next = withBaseResults(body, runs);
-			if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+			if (next !== body) await setPullBody(env, token, pullsRepo(r), link.prNumber!, next);
 		}
 	}
 
@@ -1391,8 +1440,8 @@ export class Containers {
 			.where(and(eq(containerCriterion.containerId, row.id), inArray(containerCriterion.text, unticked), isNull(containerCriterion.revokedAt)));
 	}
 
-	/** `yard spec status`: the stage, its label, the criteria, and a `done` an agent asked for that waits for its turn to end. */
-	async specStatus(row: ContainerRow): Promise<{ status: ContainerStatus; label: string; criteria: { done: number; total: number; open: number; accepted: boolean }; pending: "done" | null }> {
+	/** `yard spec status`: the stage, its label, the criteria, and a stage an agent asked for that waits for its turn to end. */
+	async specStatus(row: ContainerRow): Promise<{ status: ContainerStatus; label: string; criteria: { done: number; total: number; open: number; accepted: boolean }; pending: "done" | "draft" | null }> {
 		const criteria = await this.criteriaNow(row);
 		const accepted = !!row.criteriaAcceptedAt;
 		const info = containerStatusInfo(row.status, { direct: row.flow === "direct", agentState: row.agentState, criteria: { done: criteria.done, total: criteria.total, skipped: criteria.skipped, accepted, priorities: criteria.breakdown?.priorities ?? null } });
@@ -1418,6 +1467,22 @@ export class Containers {
 	}
 
 	/**
+	 * `yard spec status draft`, from an agent's turn that wrote a plan for work not done yet: a project worked on without
+	 * a spec (prototypes, explorations) reads as done once its progress file is, and the plan written after it would have
+	 * no **Start work**. Applied when the turn ends well. Refused while the project is set up or a pull request is open.
+	 */
+	async requestDraft(row: ContainerRow, by: { turnId: string }): Promise<{ status: ContainerStatus; pending: "draft" | null; already: boolean }> {
+		if (row.closedAt || row.deletedAt) throw new RequestError(409, "invalid_transition", "The project is closed.");
+		if (row.status === "creating") throw new RequestError(409, "spec_not_ready", "The project is still being set up; it opens as a draft once its spec is written.");
+		if (row.status === "draft") return { status: "draft", pending: null, already: true };
+		if ((await this.repoRows(row.id)).some(({ link }) => link.prState === "open")) {
+			throw new RequestError(409, "pr_open", "A pull request of this project is open: the work is under review, so the project stays where it is. Propose a follow-up project for the new plan instead.");
+		}
+		await this.set(row.id, { statusRequest: "draft", statusRequestTurnId: by.turnId });
+		return { status: row.status, pending: "draft", already: false };
+	}
+
+	/**
 	 * A `done` the agent asked for in the turn that just ended: applied when the turn ended well, asked nothing and left
 	 * nothing running, and the criteria are still all ticked (or accepted). Cleared either way, except for a turn that
 	 * carries on: its continuation inherits it. Returns the change to make, with what the chat should say.
@@ -1427,6 +1492,12 @@ export class Containers {
 		if (!asked) return { change: {}, say: null };
 		if (end.continues || end.held) return { change: { statusRequestTurnId: end.turnId }, say: null };
 		const cleared = { statusRequest: null, statusRequestTurnId: null };
+		if (row.statusRequest === "draft") {
+			// The plan is the spec to work on now: back to draft, where Start work is the step. Not a project being implemented right now.
+			if (!end.ok || end.cancelled || !TRANSITIONS[row.status].includes("draft") || this.deps.chats.busy(row.id, ["implement", "spec-draft"])) return { change: cleared, say: null };
+			if (row.status === "done") await this.deps.mergeQueue.drop(row, "Merge queue: the agent wrote a new plan, so the project is a draft again and left the queue.");
+			return { change: { ...cleared, status: "draft" }, say: "The agent wrote a plan: the project is a draft again. Review spec.md and press Start work." };
+		}
 		if (!end.ok || end.cancelled || end.questions.length || inBackground || !TRANSITIONS[row.status].includes("done")) return { change: cleared, say: null };
 		if (this.deps.chats.busy(row.id)) return { change: cleared, say: "The project was not marked done: another chat of the project is still working." };
 		const criteria = await this.criteriaNow(row);
@@ -1860,6 +1931,8 @@ export class Containers {
 		}
 		// Follow-ups move with what they follow, once this measure has its head.
 		void this.syncFollowUps(row).catch((err) => console.warn(JSON.stringify({ tag: "follow_up_sync_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+		// Sub-projects made from this project's branch move with it too.
+		void this.syncChildren(row).catch((err) => console.warn(JSON.stringify({ tag: "child_sync_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
 		for (const event of pushes) await this.gitEvent(row, event);
 		const criteria = await this.readCriteria(row, ws.id, ws.runnerId);
 		await this.attachBlocks(row.id, criteria);
@@ -2186,9 +2259,9 @@ export class Containers {
 			}
 			// The agent's failed test runs here, and what they did on the base branch: from Yard, not from what the agent copied.
 			const text = withBaseResults(referencesToGithub(body, linked), await this.deps.testRuns.forPull(row.id, r.slug));
-			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: partTitle(input.title ?? row.title, link, all), body: listed.length || row.criteriaSkipped.length ? withOpenCriteria(text, listed, row.criteriaSkipped, criteria.ranked) : text, draft });
+			const pr = await openPull(env, token, { fullName: pullsRepo(r), branch: pullHead(r, link.branch), base, title: partTitle(input.title ?? row.title, link, all), body: listed.length || row.criteriaSkipped.length ? withOpenCriteria(text, listed, row.criteriaSkipped, criteria.ranked) : text, draft });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
-			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url, draft: pr.draft });
+			opened.push({ fullName: pullsRepo(r), number: pr.number, url: pr.url, draft: pr.draft });
 		}
 		await this.linkPulls(row, token).catch((err) => console.error(JSON.stringify({ tag: "pr_link_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
 		return opened;
@@ -2220,10 +2293,10 @@ export class Containers {
 		if (all.length < 2) return;
 		for (const { link, repo: r } of all) {
 			if (link.prState !== "open") continue;
-			const related = all.filter((o) => o.repo.id !== r.id).map((o) => ({ fullName: o.repo.fullName, number: o.link.prNumber!, url: o.link.prUrl! }));
-			const body = await pullBody(env, token, r.fullName, link.prNumber!);
+			const related = all.filter((o) => o.repo.id !== r.id).map((o) => ({ fullName: pullsRepo(o.repo), number: o.link.prNumber!, url: o.link.prUrl! }));
+			const body = await pullBody(env, token, pullsRepo(r), link.prNumber!);
 			const next = withRelatedPulls(body, related);
-			if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+			if (next !== body) await setPullBody(env, token, pullsRepo(r), link.prNumber!, next);
 		}
 	}
 
@@ -2240,7 +2313,7 @@ export class Containers {
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
 		for (const { link, repo: r } of open) {
-			const asked = known?.has(r.slug) ? { mergeable: known.get(r.slug)!, baseSha: undefined } : await pullMergeability(env, token, r.fullName, link.prNumber!);
+			const asked = known?.has(r.slug) ? { mergeable: known.get(r.slug)!, baseSha: undefined } : await pullMergeability(env, token, pullsRepo(r), link.prNumber!);
 			const mergeable = asked.mergeable;
 			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable, baseSha: asked.baseSha }, { name: actor.name, onGitHub: false });
 			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
@@ -2255,7 +2328,7 @@ export class Containers {
 		}
 		let merged = 0;
 		for (const { link, repo: r } of open) {
-			await mergePull(env, token, r.fullName, link.prNumber!, method);
+			await mergePull(env, token, pullsRepo(r), link.prNumber!, method);
 			await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "merged" }, { name: actor.name, onGitHub: false });
 			merged++;
 			// What follows it moves onto its base before it is merged itself.
@@ -2321,7 +2394,7 @@ export class Containers {
 		const token = await githubUsers.token(actor.id).catch(() => null);
 		if (token) {
 			const chain = await this.repoRows(row.id);
-			for (const r of chain) if (r.link.repoId === current.link.repoId && r.link.prState === "open" && r.link.prNumber) await updatePull(env, token, r.repo.fullName, r.link.prNumber, { title: partTitle(row.title, r.link, chain) }).catch((err) => console.warn(JSON.stringify({ tag: "pr_title_failed", error: String(err) })));
+			for (const r of chain) if (r.link.repoId === current.link.repoId && r.link.prState === "open" && r.link.prNumber) await updatePull(env, token, pullsRepo(r.repo), r.link.prNumber, { title: partTitle(row.title, r.link, chain) }).catch((err) => console.warn(JSON.stringify({ tag: "pr_title_failed", error: String(err) })));
 		}
 		this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: dir });
 		return this.refresh((await this.byId(row.id)) ?? row);
@@ -2354,7 +2427,8 @@ export class Containers {
 		if (!git) return;
 		const author = await githubUsers.author(actor);
 		for (const follower of followers) {
-			const parent = rows.find((r) => r.link.id === follower.link.followsId);
+			// What it follows: a worktree of this project, or (a sub-project's) one of its parent project's.
+			const parent = rows.find((r) => r.link.id === follower.link.followsId) ?? (await this.linkById(follower.link.followsId!));
 			if (!parent) continue;
 			const merged = parent.link.prState === "merged";
 			const parentHead = parent.link.stats?.head ?? null;
@@ -2373,9 +2447,31 @@ export class Containers {
 			}
 			if (merged) {
 				await db.update(containerRepo).set({ base: parent.link.base, followsId: parent.link.followsId, followsSha: parent.link.followsSha }).where(eq(containerRepo.id, follower.link.id));
-				if (follower.link.prState === "open" && follower.link.prNumber) await updatePull(env, git.token, follower.repo.fullName, follower.link.prNumber, { base: parent.link.base.replace(/^origin\//, "") }).catch((err) => console.warn(JSON.stringify({ tag: "pr_base_failed", error: String(err) })));
+				if (follower.link.prState === "open" && follower.link.prNumber) await updatePull(env, git.token, pullsRepo(follower.repo), follower.link.prNumber, { base: parent.link.base.replace(/^origin\//, "") }).catch((err) => console.warn(JSON.stringify({ tag: "pr_base_failed", error: String(err) })));
 			} else await db.update(containerRepo).set({ followsSha: parentHead }).where(eq(containerRepo.id, follower.link.id));
 			this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: follower.repo.slug });
+		}
+	}
+
+	/** A worktree of any project, by its id (`container_repo.id`), as `repoRows` gives it. */
+	private async linkById(linkId: string) {
+		const [found] = await this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.id, linkId));
+		return found ? { link: found.link, repo: found.link.dir ? { ...found.repo, slug: found.link.dir } : found.repo } : undefined;
+	}
+
+	/**
+	 * The open sub-projects whose worktrees follow one of this project's (`followsId`, set when they were made from its
+	 * branch): each is synced as `syncFollowUps` does its own follow-ups, so it is rebased when this branch moves and
+	 * moves onto the base when it merges. Each one waits while its own agent works.
+	 */
+	async syncChildren(row: ContainerRow): Promise<void> {
+		const { db } = this.deps;
+		const own = (await db.select({ id: containerRepo.id }).from(containerRepo).where(eq(containerRepo.containerId, row.id))).map((r) => r.id);
+		if (!own.length) return;
+		const following = await db.selectDistinct({ id: containerRepo.containerId }).from(containerRepo).where(and(inArray(containerRepo.followsId, own), ne(containerRepo.containerId, row.id)));
+		for (const { id } of following) {
+			const child = await this.byId(id);
+			if (child && !child.closedAt) await this.syncFollowUps(child).catch((err) => console.warn(JSON.stringify({ tag: "child_sync_failed", containerId: id, error: String(err instanceof Error ? err.message : err) })));
 		}
 	}
 
@@ -2399,7 +2495,10 @@ export class Containers {
 		const found = ofRepo.find((r) => r.link.prNumber === pr.number) ?? (branch ? ofRepo.find((r) => r.link.branch === branch) : undefined) ?? ofRepo.find((r) => !r.link.dir);
 		if (!found) return;
 		await this.setPr(row, found.repo, found.link, pr, by);
-		if (pr.state === "merged") await this.syncFollowUps(row).catch((err) => console.warn(JSON.stringify({ tag: "follow_up_sync_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+		if (pr.state === "merged") {
+			await this.syncFollowUps(row).catch((err) => console.warn(JSON.stringify({ tag: "follow_up_sync_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
+			await this.syncChildren(row);
+		}
 		if (pr.state === "merged") await this.cleanupWorktrees(row, "merged");
 		this.announce(row);
 	}
@@ -2505,11 +2604,11 @@ export class Containers {
 		let mergedNow = false;
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
 			if (link.mode !== "worktree" || !link.prNumber) continue;
-			const pr = await findPull(env, token, r.fullName, link.branch).catch(() => null);
+			const pr = await findPull(env, token, pullsRepo(r), pullHead(r, link.branch)).catch(() => null);
 			if (!pr) continue;
 			// Whether an open one can be merged changes with every push to either branch: asked each time. Reads are not held up
 			// by GitHub still computing it (`unknown` is shown as "Checking…" and asked again), a push waits once.
-			const asked = pr.state === "open" ? await pullMergeability(env, token, r.fullName, pr.number, options.retryMs ?? 0).catch(() => ({ mergeable: link.prMergeable ?? ("unknown" as const), baseSha: undefined })) : null;
+			const asked = pr.state === "open" ? await pullMergeability(env, token, pullsRepo(r), pr.number, options.retryMs ?? 0).catch(() => ({ mergeable: link.prMergeable ?? ("unknown" as const), baseSha: undefined })) : null;
 			const mergeable = asked?.mergeable ?? null;
 			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable && pr.draft === link.prDraft) continue;
 			await this.setPr(row, r, link, { ...pr, mergeable, baseSha: asked?.baseSha }, { name: null, onGitHub: true });
@@ -2596,7 +2695,96 @@ export class Containers {
 	 * moves to the workspace's archive. Nothing is deleted, and `reopen` brings
 	 * it back. Refuses to drop worktree changes that are not on GitHub, unless forced.
 	 */
-	async close(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null }): Promise<ContainerRow> {
+	/**
+	 * Closes the project. Its open sub-projects are closed too with `children: "close"` (each with the same choices, so
+	 * one with unpushed work stops it all unless `force`); with `"keep"` (the default) they move up a level.
+	 */
+	async close(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null; children?: "close" | "keep" }): Promise<ContainerRow> {
+		if (row.closedAt) return row;
+		if (options.children === "close") for (const child of await openChildren(this.deps.db, row.id)) await this.close(child, options);
+		const closed = await this.closeOne(row, options);
+		await this.liftAndAnnounce(closed, { open: true });
+		return closed;
+	}
+
+	/** Children of a project leaving the tree move up a level, and everyone hears it. */
+	private async liftAndAnnounce(row: ContainerRow, only?: { open?: boolean }): Promise<void> {
+		const moved = await liftChildren(this.deps.db, row, only);
+		for (const id of moved) {
+			const child = await this.byId(id);
+			if (child) this.announce(child);
+		}
+	}
+
+	/**
+	 * Moves a project under another one of its workspace (a sub-project), or back to the top level (`null`). The rules
+	 * (same workspace, open parent, no cycle, at most `MAX_PROJECT_DEPTH` levels) are `checkParent`'s.
+	 */
+	async setParent(row: ContainerRow, parentId: string | null): Promise<ContainerRow> {
+		if (parentId === (row.parentId ?? null)) return row;
+		if (parentId) await checkParent(this.deps.db, row.workspaceId, parentId, row);
+		const moved = await this.set(row.id, { parentId });
+		this.announce(moved);
+		return moved;
+	}
+
+	/**
+	 * The worktrees a sub-project of `parent` starts with: each of the parent's repositories, in its mode. With
+	 * `base: "parent"`, a repository whose branch the parent works on and has not merged starts from that branch (pushed
+	 * first when it has commits GitHub does not have), and the child's worktree follows the parent's (`followsId`), so it
+	 * is rebased as the parent moves and moves onto the base when the parent merges. Uncommitted changes in the parent
+	 * are refused (409): they would not be in the child. A branch with no commits yet, a merged one, or `base: "main"`
+	 * starts from the workspace's branch as a top-level project does.
+	 */
+	async childRepos(parent: ContainerRow, actor: UserRef, base: "parent" | "main" = "parent"): Promise<{ repos: { repoId: string; mode: "worktree" | "readonly"; base?: string }[]; follows: Map<string, { linkId: string; sha: string | null }> }> {
+		const follows = new Map<string, { linkId: string; sha: string | null }>();
+		let rows = (await this.repoRows(parent.id)).filter(({ link }) => !link.stats?.removed && !link.dir);
+		const stacked = (r: (typeof rows)[number]) => base === "parent" && r.link.mode === "worktree" && r.link.prState !== "merged";
+		if (rows.some(stacked) && !parent.convertedAt && parent.status !== "creating") {
+			const fresh = await this.refresh(parent).catch(() => parent);
+			rows = (await this.repoRows(fresh.id)).filter(({ link }) => !link.stats?.removed && !link.dir);
+			const dirty = rows.filter((r) => stacked(r) && (r.link.stats?.dirty ?? 0) > 0);
+			if (dirty.length) throw new RequestError(409, "uncommitted_changes", `“${parent.title}” has uncommitted changes in ${dirty.map((r) => r.repo.slug).join(", ")}. Commit or discard them first: a sub-project starts from what is on its branch.`);
+			const ahead = rows.filter((r) => stacked(r) && (r.link.stats?.commits ?? 0) > 0);
+			if (ahead.some((r) => !r.link.stats?.pushed || (r.link.stats?.unpushed ?? 0) > 0)) {
+				await this.push(fresh, actor);
+				rows = (await this.repoRows(fresh.id)).filter(({ link }) => !link.stats?.removed && !link.dir);
+			}
+		}
+		const repos = rows.map((r) => {
+			const onParent = stacked(r) && (r.link.stats?.commits ?? 0) > 0;
+			if (onParent) follows.set(r.link.repoId, { linkId: r.link.id, sha: r.link.stats?.head ?? null });
+			return { repoId: r.link.repoId, mode: r.link.mode, ...(onParent ? { base: r.link.branch } : {}) };
+		});
+		// One worktree per repository: a follow-up worktree of the parent's is not given twice.
+		return { repos: repos.filter((r, at) => repos.findIndex((o) => o.repoId === r.repoId) === at), follows };
+	}
+
+	/**
+	 * Sub-projects of `parent`, made in one go: each unstarted (no agent turn runs for any of them until someone opens
+	 * it), with its instructions as its spec draft, the parent's repositories (`childRepos`), linked blocks and agent
+	 * choice. These are projects of their own, not crew children of the parent's turn.
+	 */
+	async createChildren(parent: ContainerRow, actor: UserRef, items: { title: string; instructions: string }[], options: { base?: "parent" | "main"; fromBox?: boolean; repos?: string[]; attachments?: string[]; blockIds?: string[] } = {}): Promise<ContainerRow[]> {
+		const { db } = this.deps;
+		if (parent.closedAt) throw new RequestError(409, "parent_closed", `“${parent.title}” is closed. Reopen it first.`);
+		await checkParent(db, parent.workspaceId, parent.id);
+		const ws = await this.workspaceOf(parent);
+		const { repos, follows } = await this.childRepos(parent, actor, options.base ?? "parent");
+		const chosen = options.repos ? repos.filter((r) => options.repos!.includes(r.repoId)) : repos;
+		const choice = { ...(parent.provider ? { provider: parent.provider } : {}), ...(parent.model ? { model: parent.model } : {}), ...(parent.effort ? { effort: parent.effort } : {}) };
+		const made: ContainerRow[] = [];
+		for (const item of items) {
+			const body = CreateContainerBody.parse({ title: item.title, instructions: item.instructions, start: false, flow: "spec", parentId: parent.id, repos: chosen, blockIds: options.blockIds ?? parent.links, attachments: options.attachments ?? [], ...choice });
+			const row = await this.create(ws, actor, body, { instructionsAsSpec: true, basesMade: true, fromBox: options.fromBox });
+			for (const [repoId, from] of follows) await db.update(containerRepo).set({ followsId: from.linkId, followsSha: from.sha }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, repoId)));
+			made.push(row);
+		}
+		this.announce(parent);
+		return made;
+	}
+
+	private async closeOne(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null }): Promise<ContainerRow> {
 		const { links, rooms, chats } = this.deps;
 		if (row.closedAt) return row;
 		// Monitors it made and never merged: the person says what happens to them, before anything is stopped (409 `unmerged_outputs`).
@@ -2819,7 +3007,16 @@ export class Containers {
 			if (row.blockId) await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => deleteBlocks(doc, [row.blockId!])).catch(() => {});
 		}
 		rooms.drop(docIds.container(ws.id, row.slug));
-		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();
+		// Its sub-projects are not deleted with it: they move up to its parent, in the same transaction as the delete.
+		let lifted: string[] = [];
+		const [gone] = await db.transaction(async (tx) => {
+			lifted = await liftChildren(tx as unknown as typeof db, row);
+			return tx.update(container).set({ deletedAt: new Date(), agentState: "idle", parentId: null }).where(eq(container.id, row.id)).returning();
+		});
+		for (const id of lifted) {
+			const child = await this.byId(id);
+			if (child) this.announce(child);
+		}
 		if (gone) this.announce(gone, true);
 		await this.settleAsks(row.id);
 	}
@@ -3034,15 +3231,18 @@ export class Containers {
 		// webhook where the app is installed, and by looking now and then otherwise.
 		this.deps.githubWebhook.push(async (event, payload) => {
 			if (event !== "pull_request") return;
-			const p = payload as { pull_request?: { number: number; html_url: string; state: string; merged?: boolean; head?: { ref?: string } }; repository?: { full_name?: string }; sender?: { login?: string } };
+			const p = payload as { pull_request?: { number: number; html_url: string; state: string; merged?: boolean; head?: { ref?: string; repo?: { full_name?: string } | null } }; repository?: { full_name?: string }; sender?: { login?: string } };
 			const pr = p.pull_request;
 			if (!pr?.head?.ref || !p.repository?.full_name) return;
+			// A fork's contribution is on its parent (`repository`), from the fork (`head.repo`).
+			const headRepo = pr.head.repo?.full_name;
+			const onRepo = or(and(eq(repo.fullName, p.repository.full_name), or(isNull(repo.parent), eq(repo.pullsToParent, false))), headRepo ? and(eq(repo.parent, p.repository.full_name), eq(repo.pullsToParent, true), eq(repo.fullName, headRepo)) : undefined);
 			const matches = await db
 				.select({ c: container, repoId: repo.id, branch: containerRepo.branch })
 				.from(containerRepo)
 				.innerJoin(repo, eq(repo.id, containerRepo.repoId))
 				.innerJoin(container, eq(container.id, containerRepo.containerId))
-				.where(and(eq(repo.fullName, p.repository.full_name), eq(containerRepo.branch, pr.head.ref), eq(containerRepo.mode, "worktree"), isNull(container.deletedAt)));
+				.where(and(onRepo, eq(containerRepo.branch, pr.head.ref), eq(containerRepo.mode, "worktree"), isNull(container.deletedAt)));
 			const state = pr.merged ? "merged" : pr.state === "open" ? "open" : "closed";
 			for (const { c, repoId, branch } of matches) await this.recordPr(c.workspaceId, c.slug, repoId, { number: pr.number, url: pr.html_url, state }, { name: p.sender?.login ?? null, onGitHub: true }, branch).catch(() => {});
 		});

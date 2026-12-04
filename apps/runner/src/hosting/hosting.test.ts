@@ -165,7 +165,7 @@ describe("hosting with Docker", () => {
 	afterAll(() => hosting.stop());
 
 	test("it offers apps; the proxy is started on the listen address, with no Docker socket", async () => {
-		expect(await hosting.capabilities()).toEqual({ docker: true, maxApps: 20 });
+		expect(await hosting.capabilities()).toEqual({ docker: true, maxApps: 20, release: true });
 		expect(api.events.some((e) => e.name === "hosting.state" && e.payload.proxy === "up")).toBe(true);
 		const run = docker.calls.find((c) => c[0] === "run" && c.some((a) => a.startsWith("yard-proxy-")))!;
 		expect(run).toContain("127.0.0.1:0:8000");
@@ -419,7 +419,7 @@ describe("hosting without Docker", () => {
 		docker.handler = (args) => (args[0] === "version" ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon" } : null);
 		const { hosting, call } = hostingWith(docker, api);
 		try {
-			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0 });
+			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0, release: true });
 			const state = await call("hosting.configure", settings());
 			expect(state.result).toMatchObject({ enabled: true, docker: false });
 			expect(state.result.lastError).toContain("Docker");
@@ -455,7 +455,7 @@ describe("a start that finds no apps", () => {
 		docker.handler = (args) => (args[0] === "version" && down ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" } : null);
 		const { hosting, call } = hostingWith(docker, api);
 		try {
-			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0 });
+			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0, release: true });
 			expect((await call("hosting.configure", settings())).result).toMatchObject({ docker: false, proxy: "off" });
 			expect((await call("app.start", request())).error?.code).toBe("no_docker");
 			// The daemon comes up. Nothing configures the runner again.
@@ -835,6 +835,87 @@ describe("a hoster's settings from before", () => {
 		expect(migrateOldHostingConfig(both)?.tookToken).toBe(false);
 		expect(loadPersistedConfig(both)).toMatchObject({ token: "yrn_runner", hosting: { listen: "0.0.0.0:443" } });
 		expect(readFileSync(join(both, "device.key"), "utf8")).toBe("the runner's own key");
+	});
+});
+
+describe("release steps and dependencies", () => {
+	let api: FakeApi;
+	let docker: FakeDocker;
+	let hosting: Hosting;
+	let call: ReturnType<typeof rpc>;
+	let dir: string;
+
+	beforeAll(async () => {
+		api = fakeApi();
+		docker = new FakeDocker();
+		({ hosting, call, dir } = hostingWith(docker, api));
+		await call("hosting.configure", settings());
+	});
+	afterAll(() => hosting.stop());
+
+	const stateOf = (id: string) => api.events.filter((e) => e.name === "app.status" && e.payload.instanceId === id).at(-1)?.payload;
+	const db = (id: string) => request({ instanceId: id, source: null, hosts: [], env: {}, secretNames: [], app: { kind: "database", name: "db", engine: "postgres", workdir: null, setup: null, start: null, ports: [] } });
+	const api1 = (id: string, after: HostedAppRequest["after"], release = "bun run db:migrate") =>
+		request({ instanceId: id, hosts: [{ port: "web", host: `${id.replace(/_/g, "-")}.preview.test`, visibility: "team", edge: false }], after, app: { name: "api", release, ports: [{ name: "web", port: 3000 }] } });
+	const index = (pred: (c: string[]) => boolean) => docker.calls.findIndex(pred);
+
+	test("the release step runs after the database runs and before the app starts, on the project network, and in the log", async () => {
+		expect((await call("app.start", db("hin_db1"))).ok).toBe(true);
+		expect((await call("app.start", api1("hin_api1", [{ instanceId: "hin_db1", name: "db" }]))).ok).toBe(true);
+		await until(() => stateOf("hin_api1")?.state === "running", 5000, "the api running");
+		const dbRun = index((c) => c[0] === "run" && c.includes("yard-app-hin-db1"));
+		const release = index((c) => c[0] === "run" && c.includes("yard-release-hin-api1"));
+		const appRun = index((c) => c[0] === "run" && c.includes("yard-app-hin-api1"));
+		expect(dbRun).toBeGreaterThanOrEqual(0);
+		expect(release).toBeGreaterThan(dbRun);
+		expect(appRun).toBeGreaterThan(release);
+		const args = docker.calls[release]!;
+		expect(args).toEqual(expect.arrayContaining(["--rm", "--network", "yard-net-ctr-1", "-w", "/app/apps/web"]));
+		expect(args.slice(-3)).toEqual(["sh", "-c", "bun run db:migrate"]);
+		// Its env comes by name, never in argv.
+		expect(args.join(" ")).not.toContain("sk_live_supersecret");
+		const lines = (await call("app.logs", { instanceId: "hin_api1" })).result.lines as { stream: string; text: string }[];
+		expect(lines.some((l) => l.stream === "system" && l.text === "release: bun run db:migrate")).toBe(true);
+		expect(lines.some((l) => l.stream === "build" && l.text.includes("bun run db:migrate"))).toBe(true);
+	});
+
+	test("a restart with the same source runs the release again", async () => {
+		const before = docker.count((c) => c[0] === "run" && c.includes("yard-release-hin-api1"));
+		const again = await call("app.restart", api1("hin_api1", [{ instanceId: "hin_db1", name: "db" }]));
+		expect(again.result).toMatchObject({ rebuilt: false });
+		await until(() => docker.count((c) => c[0] === "run" && c.includes("yard-release-hin-api1")) === before + 1, 5000, "the second release");
+	});
+
+	test("a release that fails leaves the app in error with its route never live, and what depends on it is not started", async () => {
+		docker.streamExit = (args) => (args.includes("yard-release-hin-api2") ? 3 : 0);
+		await call("app.start", api1("hin_api2", [{ instanceId: "hin_db1", name: "db" }]));
+		await until(() => stateOf("hin_api2")?.state === "error", 5000, "the api failing");
+		expect(stateOf("hin_api2")?.error).toBe("release failed (exit 3)");
+		expect(docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-api2"))).toBe(0);
+		expect(existsSync(join(dir, "proxy", "dynamic", "app-hin-api2.yml"))).toBe(false);
+
+		const metro = request({ instanceId: "hin_metro2", hosts: [], after: [{ instanceId: "hin_api2", name: "backend/api" }], app: { name: "metro", ports: [{ name: "web", port: 8081 }] } });
+		await call("app.start", metro);
+		await until(() => stateOf("hin_metro2")?.state === "error", 5000, "metro refused");
+		expect(String(stateOf("hin_metro2")?.error)).toContain("backend/api is not running");
+		expect(docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-metro2"))).toBe(0);
+		docker.streamExit = () => 0;
+	});
+
+	test("an app waits for a dependency that is still starting", async () => {
+		// The dependency's build hangs until released.
+		let release!: () => void;
+		const gate = new Promise<number>((resolve) => (release = () => resolve(0)));
+		const stream = docker.stream.bind(docker);
+		docker.stream = (args, onLine) => (args.includes("yard-release-hin-api3") ? { stop() {}, done: gate } : stream(args, onLine));
+		await call("app.start", api1("hin_api3", [{ instanceId: "hin_db1", name: "db" }]));
+		await call("app.start", request({ instanceId: "hin_metro3", hosts: [], after: [{ instanceId: "hin_api3", name: "api" }], app: { name: "metro", ports: [{ name: "web", port: 8081 }] } }));
+		await Bun.sleep(100);
+		expect(docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-metro3"))).toBe(0);
+		release();
+		await until(() => stateOf("hin_metro3")?.state === "running", 5000, "metro running after the api");
+		expect(index((c) => c[0] === "run" && c.includes("yard-app-hin-metro3"))).toBeGreaterThan(index((c) => c[0] === "run" && c.includes("yard-app-hin-api3")));
+		docker.stream = stream;
 	});
 });
 

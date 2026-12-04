@@ -72,9 +72,9 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		if (existing) throw new RequestError(409, "email_taken", "An account with this email already exists.");
 		const [created] = await db
 			.insert(user)
-			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), approvedAt: await approvalForNewAccount(deps), onboardedAt: null })
+			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), approvedAt: await approvalForNewAccount(deps), onboardedAt: null, emailVerifiedAt: env.EMAIL_VERIFICATION ? null : new Date() })
 			.returning();
-		await issueVerificationCode(deps, created!);
+		if (env.EMAIL_VERIFICATION) await issueVerificationCode(deps, created!);
 		await startSession(c, db, env, created!.id);
 		return c.json({ user: toUser(created!) }, 200);
 	});
@@ -218,7 +218,7 @@ export async function readPreferences(db: Db, userId: string): Promise<Preferenc
 /** Each section of `change` merged into the stored one; a section left out stays as it is. */
 export function mergePreferences(stored: Preferences, change: Preferences): Preferences {
 	const next: Preferences = { ...stored };
-	for (const key of ["layout", "files", "canvas", "context", "previews"] as const) {
+	for (const key of ["layout", "files", "canvas", "context", "composer", "previews"] as const) {
 		if (change[key]) next[key] = { ...stored[key], ...change[key] } as never;
 	}
 	// Pins are kept per workspace: a workspace's list given replaces the stored one.

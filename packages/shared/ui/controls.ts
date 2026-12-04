@@ -21,6 +21,7 @@ export { default as Select, type SelectOption } from "./controls/Select.svelte";
 export { default as SettingRow } from "./controls/SettingRow.svelte";
 export { default as Skeleton } from "./controls/Skeleton.svelte";
 export { default as Toaster, type ToastItem } from "./controls/Toaster.svelte";
+export { default as RemovedRow } from "./controls/RemovedRow.svelte";
 export { default as Tooltip } from "./controls/Tooltip.svelte";
 export { default as WindowHeader } from "./controls/WindowHeader.svelte";
 export { default as SelectionBar, type SelectionAction } from "./controls/SelectionBar.svelte";

@@ -3,13 +3,14 @@
 
 	export type AppRowState = "pending" | "fetching" | "building" | "starting" | "running" | "sleeping" | "stopped" | "error";
 	export type AppRowLayer = "org" | "workspace" | "project";
-	export type AppRowBusy = "start" | "stop" | "restart" | "reset" | "promote" | null;
+	export type AppRowBusy = "start" | "stop" | "restart" | "reset" | "promote" | "rotate-link" | null;
 
 	export interface AppRowUrl {
 		/** The port's name: `web`, `api`. */
 		port: string;
 		url: string;
-		visibility: "team" | "public";
+		/** `link`: anyone with the link, at an address of random characters. */
+		visibility: "team" | "public" | "link";
 		/** Where the link goes, when not straight to `url` (a team app signs in first). */
 		href?: string;
 		/** Which address it is, when an app has several: `own domain`, `yrd.sh`. */
@@ -111,10 +112,18 @@
 		hostRename?: { from: string; to: string } | null;
 		/** Renames the address (restarts the app under the new one; the old address stops working). */
 		onrename?: () => void;
+		/** New random addresses for the app's `link` ports (New link, in the menu); offered when one of its URLs is `link`. */
+		onrotatelink?: () => void;
+		/** A `link` address of the app is listed in public certificate logs: why, shown under the row. */
+		linkWarning?: string | null;
+		/** The app has device links: "Open on a device" opens them (the caller's dialog, with their QR codes). */
+		ondevice?: () => void;
 	}
 
 	// `state` comes in as `phase`: a variable of that name would turn `$state` into a store read.
-	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onterminal, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv, hostRename = null, onrename }: Props = $props();
+	let { name, repo, kind, detail, state: phase, error = null, urls = [], source, overrides = null, missing = [], noWorktree = false, blocked = false, readOnly = false, busy = null, active = null, onstart, onstop, onrestart, onlogs, onterminal, onbrowse, onreset, onedit, onpromote, layout = "card", summary, href, internal = false, onremove, envIssues = 0, onenv, hostRename = null, onrename, onrotatelink, linkWarning = null, ondevice }: Props = $props();
+	const hasLink = $derived(urls.some((u) => u.visibility === "link"));
+	const opensFor = (v: AppRowUrl["visibility"]) => (v === "team" ? "Opens after a Yard sign-in" : v === "link" ? "Anyone with the link can open it; the address is random" : "Anyone can open it");
 	const appRef: EntityRef = $derived({ kind: "url", id: urls[0]?.url ?? `${repo}/${name}`, label: name });
 
 	const info = $derived(appStateInfo(phase));
@@ -128,7 +137,7 @@
 	const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 	/** `line` shows one address: the first, which is the one under the workspace's domain. */
 	const address = $derived(urls[0] ?? null);
-	const hasMenu = $derived(!!(onstart || onstop || onrestart || onlogs || onterminal || onbrowse || onreset || onedit || onremove || onenv));
+	const hasMenu = $derived(!!(onstart || onstop || onrestart || onlogs || onterminal || onbrowse || onreset || onedit || onremove || onenv || ondevice || (onrotatelink && hasLink)));
 	/** `line`: missing values come first (they keep the app from starting), then a failure, then its state. */
 	const lineStatus = $derived(
 		phase === "error" ? info : envIssues > 0 ? { label: `${envIssues} ${envIssues === 1 ? "variable needs" : "variables need"} a value`, tone: "warn" as const, working: false } : info,
@@ -153,6 +162,16 @@
 		run?.();
 	};
 </script>
+
+{#snippet linkNote()}
+	<!-- A random address whose certificate is issued for that host alone: certificate logs make it public. -->
+	{#if linkWarning}
+		<div class="flex items-start gap-2 text-small text-warn-text" data-app-link-warning>
+			<Icon name="alert" size={14} class="mt-[2px] flex-none" />
+			<span class="min-w-0 break-words">{linkWarning}</span>
+		</div>
+	{/if}
+{/snippet}
 
 {#snippet renameNote()}
 	<!-- An address that looks like a domain: kept as it is until someone renames it, because the old one stops working. -->
@@ -192,7 +211,7 @@
 			</span>
 			<span class="min-w-0 truncate max-sm:hidden" data-app-address={address ? shortUrl(address.url) : ""}>
 				{#if address && phase === "running"}
-					<a href={address.href ?? address.url} target="_blank" rel="noopener noreferrer" class="block truncate font-mono text-fg no-underline hover:underline" title={address.visibility === "team" ? "Opens after a Yard sign-in" : "Anyone with the link can open it"}>{shortUrl(address.url)}</a>
+					<a href={address.href ?? address.url} target="_blank" rel="noopener noreferrer" class="block truncate font-mono text-fg no-underline hover:underline" title={opensFor(address.visibility)}>{shortUrl(address.url)}</a>
 				{:else if address}
 					<span class="block truncate font-mono text-fg-muted">{shortUrl(address.url)}</span>
 				{:else if internal || database}
@@ -214,7 +233,7 @@
 						{#if rowAction === "secrets"}
 							<span class="inline-flex" data-app-env-issues={envIssues}><Button variant="secondary" size="sm" onclick={() => onenv?.()}>Set values</Button></span>
 						{:else if rowAction === "open" && address}
-							<Button variant="secondary" size="sm" href={address.href ?? address.url} external title={address.visibility === "team" ? "Opens after a Yard sign-in" : "Anyone with the link can open it"}>Open</Button>
+							<Button variant="secondary" size="sm" href={address.href ?? address.url} external title={opensFor(address.visibility)}>Open</Button>
 						{:else if rowAction === "settings"}
 							<Button variant="secondary" size="sm" onclick={() => onedit?.()}>Open</Button>
 						{:else if rowAction === "start"}
@@ -235,6 +254,7 @@
 			<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
 		{/if}
 		{@render renameNote()}
+	{@render linkNote()}
 	</div>
 	{#if menuOpen}
 		<Menu anchor={more} {point} placement="bottom-end" width={200} label="More for {name}" onclose={() => (menuOpen = false)}>
@@ -249,6 +269,8 @@
 			{#if database && onbrowse}<MenuItem disabled={phase !== "running"} onselect={() => choose(onbrowse)}><span data-app-command="data">Browse data</span></MenuItem>{/if}
 			{#if onenv && rowAction !== "secrets"}<MenuItem onselect={() => choose(onenv)}><span data-app-command="env">Environment</span></MenuItem>{/if}
 			{#if onedit}<MenuItem onselect={() => choose(onedit)}><span data-app-command="edit">Edit</span></MenuItem>{/if}
+			{#if ondevice}<MenuItem onselect={() => choose(ondevice)}><span data-app-command="device">Open on a device</span></MenuItem>{/if}
+			{#if onrotatelink && hasLink}<MenuItem disabled={!!busy} onselect={() => choose(onrotatelink)}><span data-app-command="rotate-link" title="A new random address; the old one stops working">New link</span></MenuItem>{/if}
 			{#if onreset && phase}<MenuItem disabled={!!busy} onselect={() => choose(onreset)}><span data-app-command="reset">Reset</span></MenuItem>{/if}
 			{#if onremove}<MenuItem tone="danger" disabled={!!busy} onselect={() => choose(onremove)}><span data-app-command="remove">Remove…</span></MenuItem>{/if}
 		</Menu>
@@ -285,7 +307,7 @@
 					{#if new Set(urls.map((u) => u.port)).size > 1}<span class="flex-none font-mono text-small text-fg-muted">{link.port}</span>{/if}
 					<span class="min-w-0 truncate font-mono">{shortUrl(link.url)}</span>
 					{#if link.where}<span class="flex-none text-small text-fg-muted">{link.where}</span>{/if}
-					{#if link.visibility === "team"}<span class="flex-none text-small text-fg-muted">Team only</span>{/if}
+					{#if link.visibility === "team"}<span class="flex-none text-small text-fg-muted">Team only</span>{:else if link.visibility === "link"}<span class="flex-none text-small text-fg-muted" data-app-url-link>Anyone with the link</span>{/if}
 				</a>
 			{/each}
 		</div>
@@ -295,6 +317,7 @@
 		<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
 	{/if}
 	{@render renameNote()}
+	{@render linkNote()}
 
 	{#if !readOnly}
 		<div class="flex flex-wrap items-center gap-1.5">
@@ -307,10 +330,14 @@
 			{/if}
 			<Button variant="secondary" size="sm" loading={busy === "restart"} disabled={!!busy || cannotStart || !(phase === "running" || phase === "error" || phase === "sleeping")} onclick={() => onrestart?.()}>Restart</Button>
 			<Button variant={active === "logs" ? "secondary" : "ghost"} size="sm" onclick={() => onlogs?.()}>Logs</Button>
+			{#if ondevice}
+				<span class="inline-flex" data-app-command="device"><Button variant="secondary" size="sm" onclick={() => ondevice()}>Open on a device</Button></span>
+			{/if}
 			{#if database && onbrowse}
 				<Button variant={active === "data" ? "secondary" : "ghost"} size="sm" disabled={phase !== "running"} title={phase === "running" ? undefined : "Start the database to browse it."} onclick={() => onbrowse()}>Browse data</Button>
 			{/if}
 			<span class="flex-1"></span>
+			{#if onrotatelink && hasLink}<span class="inline-flex" data-app-command="rotate-link"><Button variant="ghost" size="sm" loading={busy === "rotate-link"} disabled={!!busy} title="A new random address; the old one stops working" onclick={() => onrotatelink()}>New link</Button></span>{/if}
 			{#if onreset && phase}<Button variant="ghost" size="sm" disabled={!!busy} onclick={() => onreset()}>Reset…</Button>{/if}
 			{#if onedit}<Button variant="ghost" size="sm" onclick={() => onedit()}>Edit</Button>{/if}
 			{#if source === "project" && onpromote}

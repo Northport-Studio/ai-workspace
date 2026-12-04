@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-11
+updated: 2026-11-25
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -75,16 +75,16 @@ On a phone, the sidebar is a drawer, behind **☰**.
 
 **With the work composer.** On **Home**, or with **Start work** (`⌘J`) on
 any page: add what the task is about as chips, write what the project should
-do, choose **Work**, turn on **Create a spec first** and press **Start with a
+do, open the mode menu and tick **Write a spec first** under **Project**, and press **Start with a
 spec** (`⌘/Ctrl+Enter`). See [the work composer](canvas.md#work-composer).
 The project is made at once, without a dialog, and you land on [its spec
 page](#the-spec-page) while the agent writes the plan (from a doc's or a
 prototype's page it opens as a tab of the chat column instead). The context
-is what the chips show: what you added or dragged in, what is selected on
-the page, and your **Pinned** items (one chip, **N Pinned**, that lists them;
-remove one there to leave it out of this message, it stays pinned).
+is what the chips show: what you added or dragged in, and what is selected on
+the page. Your **Pinned** items are not added by themselves; `@` lists them
+first.
 Repositories among them are checked out, as a worktree unless the workspace
-has them read-only; a pinned or dropped branch or pull request is where that
+has them read-only; a branch or pull request added as a chip is where that
 repository's project starts. A doc among the chips goes with its text, and
 the project keeps it: the doc shows it as [linked
 work](canvas.md#linked-work). A project is not made on a canvas: everything in
@@ -120,7 +120,7 @@ has:
   the same box as everywhere else, where you can attach files, type `@` to
   attach a workspace file, use `/attach`, `/model` and `/spec`, dictate with
   the microphone button, drag in rows of the sidebar or blocks of the canvas
-  as context chips, and pick the agent and model with its model pill. **Create a spec first** chooses
+  as context chips, and pick the agent and model with its model pill. **Write a spec first**, the checkbox under **Project** in the mode menu, chooses
   between a spec first and starting right away, and its button (**Start with
   a spec** or **Start work**, or `⌘/Ctrl+Enter`) creates the project;
 - the blocks it starts from, as chips you can remove or change with **Edit
@@ -178,7 +178,7 @@ writes its spec from that prototype.
 ## Start without a spec
 
 When the task is clear and you just want it done, use the work composer:
-write what should happen, choose **Work**, leave **Create a spec first** off
+write what should happen, choose **Project**, leave **Write a spec first** unticked
 and press **Start work**. The project is made at once and you land on its
 page (from a doc or prototype, its tab in the chat column). It shows **Setting up**
 meanwhile, and the agent starts working in the worktrees as soon as it is
@@ -255,8 +255,11 @@ one filled button on the page. The terminal opens from the bottom bar (see
 
 The tabs stay at the top of the page while the header scrolls away. Each has
 its own address (`?tab=plan`), so Back and Forward move between them, and
-the keys `1` to `4` go to the first four. After each name the tab says what
-it holds:
+the keys `1` to `4` go to **Overview**, **Plan**, **Changes** and **Files**.
+A project opens on Overview when it has one (on Plan while its spec waits
+for your review), else on Changes. **Context** (the full list) and **Crew**
+are in the project's `⋯` menu, and show as a tab while one is open. After
+each name the tab says what it holds:
 
 - **Overview**, the first tab once there is anything to sum up: the report
   once the agent has written it (see [the report](#the-report)), then
@@ -548,6 +551,13 @@ error, a stop or a question, the chat says "The agent marked the project
 done", and no worktree is removed. With criteria still open it cannot: it
 ticks them, or leaves them open with a reason for a person to accept as is.
 
+A project started without a spec reads as done once the agent's progress
+file is, for example after a few rounds of prototypes. When you then ask the
+agent for a plan, it writes it in spec.md, adds its steps to the progress file
+as pending and runs `yard spec status draft`: when its turn ends the project
+is a Draft again, the chat says "The agent wrote a plan", and **Start work**
+implements the plan. Not while a pull request of the project is open.
+
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft (to done when only work it left running in the
 box was stopped and its progress file says every step is done). If the agent stops before finishing, choose
@@ -595,11 +605,15 @@ other cards, with when it was written. A long report is folded to its start;
 through all of the report's pictures, and a file the report names opens in
 Files.
 
-The follow-ups are listed under the report, each with two buttons. **New
-project** asks the agent to start it as a project of its own (`yard project
-create`, with complete instructions); the chat then links to the new project.
-**Continue here** asks the agent to do it on this project's branch. Either way
-the agent takes the item out of the report's follow-ups. When you close the
+The follow-ups are listed under the report, each with a checkbox and two
+buttons. **New sub-project** makes it a [sub-project](#sub-projects) of this
+project at once, without asking the agent: its instructions are the item as
+the agent wrote it, and it is not started. **Continue here** asks the agent to
+do it on this project's branch, and takes the item out of the report's
+follow-ups. Pick several (or **Select all**) and the bar under the list makes
+them all sub-projects in one go (**Create N sub-projects**), or sends them to
+the agent as one message (**Continue all N here**). A follow-up made into a
+sub-project links to it (**Sub-project: …**), also after a reload. When you close the
 project, the follow-ups still listed become entries of the workspace's
 [Feedback](feedback-inbox.md#follow-ups), each linking back to the project,
 and the closed project's report links each one to its entry (**In
@@ -613,6 +627,48 @@ report up to date, and the card follows at once for everyone.
 The report is kept with the project, up to about 40,000 characters, and
 stays on its page after the project is finished and its files are gone.
 
+## Sub-projects {#sub-projects}
+
+A project can have **sub-projects**: follow-up work that belongs to it. A
+sub-project is a project of its own, with its own box, branch, spec, chat and
+pull request, and it starts only when someone opens it. It is not a
+[crew](agents.md) helper, which works inside one turn of a project.
+
+- **Where they come from.** The report's follow-ups (above), **New
+  sub-project** on the parent's Overview, a project's agent running
+  `yard project create` (a sub-project of its own project unless it says
+  `--top-level`), or **Move under…** in a project's menu. Many at once, from
+  the report or with `yard project create --batch`, start no agent.
+- **Their branch.** Each repository the parent works on starts from the
+  parent's branch, so the sub-project builds on its work even before it is
+  merged: the parent's branch is pushed first, and uncommitted changes in the
+  parent are refused. Its pull request goes into the parent's branch. When
+  the parent's branch moves, its sub-projects are rebased on it (while their
+  agents are idle); when it merges, they move onto the main branch with their
+  pull requests. A parent whose branch is already merged gives a new
+  sub-project the main branch, as any project.
+- **Where they show.** In the sidebar's **Active** list a parent shows its
+  sub-projects folded under it, with how many; its chevron unfolds them, and
+  the project on screen is always shown. A parent is listed by whatever under it
+  is most urgent: a sub-project that asks something puts it under **Needs you**.
+  On the Projects page sub-projects sit indented under their parent in every
+  grouping (one whose parent is in another group says the parent's name
+  first), and **Group: parent** makes each parent a group of its own. Pick a
+  parent and the bar offers **Select N sub-projects**; starting more than five
+  projects at once asks first.
+- **On the parent's page.** The Overview's **Sub-projects** card lists them
+  with their state and branch, to pick and act on together. A sub-project's
+  page shows its parents over its title.
+- **Moving and closing.** **Move under…** puts a project under another (at
+  most three levels deep, never under one of its own sub-projects); **Move to
+  top level** takes it out. Closing a parent with open sub-projects asks
+  whether to close them too or keep them, a level up; deleting a parent moves
+  its sub-projects up a level.
+- **Talking to each other.** A sub-project's agent is told its parent and its
+  siblings, and reaches them with `yard project family` and
+  `yard project message --siblings` (or `--parent`, `--children`), as the
+  [CLI reference](../reference/cli.md#inside-a-yard-box) describes.
+
 ## Screenshots {#screenshots}
 
 The pictures a project's agent takes go to `.yard/screenshots/` in the
@@ -621,7 +677,14 @@ The **Screenshots** card on the Overview shows them as thumbnails, newest
 first, followed by the pictures in the project's `uploads/` (where they went
 before). A picture opens in a viewer that steps through all of them, with a
 way to its file in Files; Files lists `.yard/screenshots/` too. The card is
-hidden while there are none.
+hidden while there are none. A picture the agent's `yard-shot` saves outside
+the project (in `/tmp`, say) is copied to `.yard/screenshots/` as well, so it
+shows here all the same.
+
+The agent's other work files are in the project too, and Files lists them:
+the sources it makes pictures from in `.yard/sources/`, and its throwaway
+files (and Claude Code's scratchpad) in `.yard/scratch/`, which is never kept
+in the project's history ([hidden files](files.md)).
 When a project's first report arrives, a large **report** block appears
 beside the project where it was made from (its spec block on a canvas, or the
 doc that places it) and on the project's canvas; later reports
