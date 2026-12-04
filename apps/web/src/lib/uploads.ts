@@ -5,6 +5,8 @@ export interface UploadOptions {
 	container?: string;
 	/** `uploads` for canvas files, `attachments` for files attached to a chat message or a spec request. */
 	purpose?: "uploads" | "attachments";
+	/** A conversation's id: the file goes to `uploads/messages/<id>/`, for its members. */
+	conversation?: string;
 	/** 0–1 while the bytes are in flight. */
 	onProgress?: (fraction: number) => void;
 }
@@ -37,7 +39,7 @@ export async function uploadFile(workspaceId: string, file: File, options: Uploa
 	const ticket = await unwrap(
 		api.POST("/v1/workspaces/{ws}/uploads", {
 			params: { path: { ws: workspaceId } },
-			body: { name: file.name || "file", size: file.size, contentType: file.type || "application/octet-stream", container: options.container, purpose: options.purpose ?? "uploads" },
+			body: { name: file.name || "file", size: file.size, contentType: file.type || "application/octet-stream", container: options.container, purpose: options.purpose ?? "uploads", conversation: options.conversation },
 		}),
 	);
 	await put(ticket.url, file, ticket.mode === "relay", options.onProgress);

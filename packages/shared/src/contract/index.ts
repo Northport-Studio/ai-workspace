@@ -33,3 +33,4 @@ export * from "./doc-share.ts";
 export * from "./remote.ts";
 export * from "./runner-connect.ts";
 export * from "./search.ts";
+export * from "./conversation.ts";

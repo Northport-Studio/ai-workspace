@@ -257,6 +257,8 @@ export const CreateUploadBody = z
 		purpose: z.enum(["uploads", "attachments"]).default("uploads"),
 		/** `uploads`: an attachment that also goes to the workspace's Uploads, so it is kept as `uploads/<id>-<name>` like a canvas file, not under `.yard/attachments/`. */
 		place: z.enum(["uploads"]).optional(),
+		/** A file pasted or dropped into a conversation: kept as `uploads/messages/<conversation id>/<name>`, for its members. */
+		conversation: z.string().optional(),
 	})
 	.meta({ id: "CreateUploadBody" });
 

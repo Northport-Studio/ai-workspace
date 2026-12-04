@@ -22,6 +22,7 @@ import type { WorkspaceNav } from "./nav.svelte.ts";
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
+import { messagesFor } from "#lib/messages/messages.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
 
@@ -175,8 +176,12 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	);
 
 	// ── The places ──────────────────────────────────────────────────────
+	// Inbox counts unread messages live, from the person's own channel.
+	const messages = $derived(workspace && auth.user ? messagesFor(workspace.id, auth.user.id) : null);
+	$effect(() => messages?.start());
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
+		{ id: "inbox", label: "Inbox", icon: "bell", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
 		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, count: session.containers.length, current: place === "projects" },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, count: sidebar.fileCount, current: place === "files" },
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },

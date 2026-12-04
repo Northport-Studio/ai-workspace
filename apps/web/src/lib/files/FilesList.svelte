@@ -14,6 +14,8 @@
 	import type { SearchResult } from "@yard/shared/contract";
 	import { LinkedPanel } from "@yard/shared/ui";
 	import { LinkedState } from "#lib/links/links.svelte.ts";
+	import { MessageFilesList, conversationLabel, messageFileName } from "#lib/messages/messages.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
 	import { FILES_KINDS, ServerSearch } from "#lib/search/search.svelte.ts";
 	import SearchList from "#lib/search/SearchList.svelte";
 
@@ -44,6 +46,15 @@
 		untrack(() => content.set(q, ["doc", ...FILES_KINDS]));
 	});
 	$effect(() => () => content.stop());
+	// Files sent in my conversations: under Messages, by name like the rest.
+	const messageFiles = new MessageFilesList(() => list.workspaceId);
+	$effect(() => void messageFiles.load());
+	const fromMessages = $derived.by(() => {
+		if (list.filter !== "all" && list.filter !== "upload") return [];
+		const needle = list.query.trim().toLowerCase();
+		return messageFiles.files.filter((file) => !needle || messageFileName(file.path).toLowerCase().includes(needle));
+	});
+
 	let linked = $state.raw<LinkedState | null>(null);
 	function openLinked(result: SearchResult) {
 		const ws = list.workspaceId;
@@ -150,6 +161,22 @@
 		</div>
 	{:else}
 		<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty>No files yet. Upload one, or make a doc, a sheet or a prototype.</p>
+	{/if}
+	{#if fromMessages.length}
+		<section class="flex flex-col gap-2" data-files-messages>
+			<h2 class="m-0 text-body font-semibold text-fg">Messages</h2>
+			<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface p-0">
+				{#each fromMessages as file (file.messageId + file.path)}
+					<li>
+						<a class="flex items-center gap-3 px-4 py-2 text-body text-fg no-underline hover:bg-surface-hover" href={`${list.base}/inbox?c=${file.conversation.id}`} data-message-file={file.path}>
+							<Icon name={/\.(png|jpe?g|gif|webp|svg|avif)$/i.test(file.path) ? "image" : "file"} size={16} class="flex-none text-fg-muted" />
+							<span class="min-w-0 flex-1 truncate">{messageFileName(file.path)}</span>
+							<span class="truncate text-small text-fg-muted">{conversationLabel(file.conversation)} · {file.by.name.split(" ")[0]} · {relativeTime(file.at)}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 	{#if list.query.trim()}
 		<section class="flex flex-col gap-2" data-files-content>

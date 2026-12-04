@@ -51,6 +51,7 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 	prototypes: { label: "Prototypes", icon: "square-dashed" },
 	canvases: { label: "Canvases", icon: "grid" },
 	files: { label: "Files", icon: "folder" },
+	inbox: { label: "Inbox", icon: "bell" },
 };
 
 /** Tabs from before the terminal became a panel under the work. */

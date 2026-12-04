@@ -1,0 +1,277 @@
+import type { ConversationDto, ConversationMessageDto, InboxItem, MessageFile } from "@yard/shared/contract";
+import { api, unwrap } from "#lib/api.ts";
+import { errorText } from "#lib/format/nav.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { uploadFile } from "#lib/uploads.ts";
+
+export type InboxFilter = "all" | "messages" | "mentions" | "comments";
+export const INBOX_FILTERS: { id: InboxFilter; label: string }[] = [
+	{ id: "all", label: "All" },
+	{ id: "messages", label: "Messages" },
+	{ id: "mentions", label: "Mentions" },
+	{ id: "comments", label: "Comments" },
+];
+
+/** Newest conversation first; the ones never written in by when they were made. */
+export function sortConversations(list: ConversationDto[]): ConversationDto[] {
+	return [...list].sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
+}
+
+/** A conversation as the sidebar names it: `#name` for a channel. */
+export function conversationLabel(conversation: Pick<ConversationDto, "kind" | "name">): string {
+	return conversation.kind === "channel" ? `#${conversation.name}` : conversation.name;
+}
+
+/** Puts a message into a page of messages in `seq` order, replacing the one with its id. */
+export function placeMessage(list: ConversationMessageDto[], message: ConversationMessageDto): ConversationMessageDto[] {
+	const rest = list.filter((other) => other.id !== message.id);
+	const at = rest.findIndex((other) => other.seq > message.seq);
+	return at < 0 ? [...rest, message] : [...rest.slice(0, at), message, ...rest.slice(at)];
+}
+
+/**
+ * The signed-in person's conversations in a workspace, with unread counts kept live from their own channel
+ * (`user:<id>`) and the workspace's (project conversations). Shared by the sidebar and the Inbox.
+ */
+export class MessagesState {
+	conversations = $state.raw<ConversationDto[]>([]);
+	loaded = $state(false);
+	error = $state<string | null>(null);
+	readonly unread = $derived(this.conversations.reduce((sum, c) => sum + (c.muted ? 0 : c.unread), 0));
+	#listeners = new Set<(message: ConversationMessageDto) => void>();
+	#off: (() => void)[] = [];
+
+	constructor(
+		readonly workspaceId: string,
+		readonly userId: string,
+	) {}
+
+	/** Starts listening (once, however many views use it); the returned function lets go. */
+	start(): () => void {
+		if (this.#users++ === 0) {
+			hub.start();
+			const on = (event: { name: string; payload: unknown }) => this.#event(event.name, event.payload);
+			this.#off = [hub.subscribe(`user:${this.userId}`, on, { onReady: () => void this.load() }), hub.subscribe(`ws:${this.workspaceId}`, (event) => event.name === "conversation.message" && on(event))];
+		}
+		let stopped = false;
+		return () => {
+			if (stopped) return;
+			stopped = true;
+			if (--this.#users === 0) this.#off.splice(0).forEach((off) => off());
+		};
+	}
+	#users = 0;
+
+	/** Called for each message that arrives live (the open conversation adds it). */
+	onMessage(listener: (message: ConversationMessageDto) => void): () => void {
+		this.#listeners.add(listener);
+		return () => this.#listeners.delete(listener);
+	}
+
+	async load(): Promise<void> {
+		try {
+			this.conversations = sortConversations(await unwrap(api.GET("/v1/workspaces/{ws}/conversations", { params: { path: { ws: this.workspaceId } } })));
+			this.error = null;
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.loaded = true;
+		}
+	}
+
+	byId(id: string): ConversationDto | undefined {
+		return this.conversations.find((c) => c.id === id);
+	}
+
+	put(conversation: ConversationDto): void {
+		this.conversations = sortConversations([conversation, ...this.conversations.filter((c) => c.id !== conversation.id)]);
+	}
+
+	async create(kind: "dm" | "channel", members: string[], name?: string): Promise<ConversationDto> {
+		const created = await unwrap(api.POST("/v1/workspaces/{ws}/conversations", { params: { path: { ws: this.workspaceId } }, body: { kind, members, name } }));
+		this.put(created);
+		return created;
+	}
+
+	async markRead(id: string): Promise<void> {
+		const conversation = this.byId(id);
+		if (!conversation || conversation.lastReadSeq >= conversation.lastSeq) return;
+		this.put({ ...conversation, lastReadSeq: conversation.lastSeq, unread: 0 });
+		await api.POST("/v1/conversations/{id}/read", { params: { path: { id } }, body: { seq: conversation.lastSeq } });
+	}
+
+	#event(name: string, payload: unknown): void {
+		if (name === "conversation.changed") {
+			if ("kind" in (payload as object)) this.put(payload as ConversationDto);
+			else void this.load();
+		} else if (name === "conversation.read") {
+			const { conversationId, seq } = payload as { conversationId: string; seq: number };
+			const conversation = this.byId(conversationId);
+			if (conversation) this.put({ ...conversation, lastReadSeq: seq, unread: Math.max(0, conversation.lastSeq - seq) });
+		} else if (name === "conversation.message") {
+			const message = payload as ConversationMessageDto;
+			const conversation = this.byId(message.conversationId);
+			if (!conversation) void this.load();
+			else if (message.seq > conversation.lastSeq) {
+				const mine = message.author.id === this.userId;
+				const lastReadSeq = mine ? message.seq : conversation.lastReadSeq;
+				this.put({ ...conversation, lastSeq: message.seq, lastReadSeq, unread: message.seq - lastReadSeq, lastMessageAt: message.createdAt });
+			}
+			for (const listener of this.#listeners) listener(message);
+		}
+	}
+}
+
+const shared = new Map<string, MessagesState>();
+/** One state per workspace and person, so the sidebar and the Inbox agree. */
+export function messagesFor(workspaceId: string, userId: string): MessagesState {
+	const key = `${workspaceId}:${userId}`;
+	let state = shared.get(key);
+	if (!state) shared.set(key, (state = new MessagesState(workspaceId, userId)));
+	return state;
+}
+
+/** One conversation's messages (the main line, or one thread), newest at the bottom. */
+export class ConversationView {
+	messages = $state.raw<ConversationMessageDto[]>([]);
+	more = $state(false);
+	loaded = $state(false);
+	error = $state<string | null>(null);
+	draft = $state("");
+	attachments = $state.raw<string[]>([]);
+	uploading = $state(0);
+	sending = $state(false);
+	#off: (() => void) | null = null;
+
+	constructor(
+		readonly messagesState: MessagesState,
+		readonly id: string,
+		readonly thread: string | null = null,
+	) {}
+
+	start(): () => void {
+		this.#off = this.messagesState.onMessage((message) => {
+			if (message.conversationId !== this.id) return;
+			if (this.#belongs(message) || this.messages.some((m) => m.id === message.id)) this.messages = placeMessage(this.messages, message);
+			void this.messagesState.markRead(this.id);
+		});
+		void this.load();
+		return () => this.#off?.();
+	}
+
+	#belongs(message: ConversationMessageDto): boolean {
+		return this.thread ? message.threadRootId === this.thread || message.id === this.thread : !message.threadRootId || message.alsoInChannel;
+	}
+
+	async load(before?: number): Promise<void> {
+		try {
+			const page = await unwrap(api.GET("/v1/conversations/{id}/messages", { params: { path: { id: this.id }, query: { before, thread: this.thread ?? undefined } } }));
+			this.messages = before ? [...page.messages, ...this.messages] : page.messages;
+			this.more = page.more;
+			this.error = null;
+			void this.messagesState.markRead(this.id);
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.loaded = true;
+		}
+	}
+
+	/** Uploads pasted or dropped files into `uploads/messages/<id>/`; they go with the next message. */
+	async attach(files: File[]): Promise<void> {
+		for (const file of files) {
+			this.uploading++;
+			try {
+				const { path } = await uploadFile(this.messagesState.workspaceId, file, { conversation: this.id });
+				this.attachments = [...this.attachments, path];
+			} catch (err) {
+				this.error = errorText(err);
+			} finally {
+				this.uploading--;
+			}
+		}
+	}
+
+	async send(): Promise<boolean> {
+		const body = this.draft.trim();
+		if ((!body && !this.attachments.length) || this.sending || this.uploading) return false;
+		this.sending = true;
+		try {
+			const sent = await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: this.id } }, body: { body, attachments: this.attachments, threadRootId: this.thread ?? undefined, alsoInChannel: false } }));
+			this.messages = placeMessage(this.messages, sent);
+			this.draft = "";
+			this.attachments = [];
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		} finally {
+			this.sending = false;
+		}
+	}
+
+	async edit(id: string, body: string): Promise<void> {
+		try {
+			this.messages = placeMessage(this.messages, await unwrap(api.PATCH("/v1/conversation-messages/{id}", { params: { path: { id } }, body: { body } })));
+		} catch (err) {
+			this.error = errorText(err);
+		}
+	}
+
+	async remove(id: string): Promise<void> {
+		try {
+			await unwrap(api.DELETE("/v1/conversation-messages/{id}", { params: { path: { id } } }));
+			const gone = this.messages.find((m) => m.id === id);
+			if (gone) this.messages = placeMessage(this.messages, { ...gone, body: "", attachments: [], deletedAt: new Date().toISOString() });
+		} catch (err) {
+			this.error = errorText(err);
+		}
+	}
+
+	async react(id: string, emoji: string): Promise<void> {
+		try {
+			this.messages = placeMessage(this.messages, await unwrap(api.POST("/v1/conversation-messages/{id}/reactions", { params: { path: { id } }, body: { emoji } })));
+		} catch (err) {
+			this.error = errorText(err);
+		}
+	}
+}
+
+/** The Inbox list for one filter. */
+export class InboxList {
+	items = $state.raw<InboxItem[]>([]);
+	loaded = $state(false);
+	error = $state<string | null>(null);
+	constructor(readonly workspaceId: string) {}
+	async load(filter: InboxFilter): Promise<void> {
+		try {
+			this.items = (await unwrap(api.GET("/v1/workspaces/{ws}/inbox", { params: { path: { ws: this.workspaceId }, query: { filter } } }))).items;
+			this.error = null;
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.loaded = true;
+		}
+	}
+}
+
+/** Files sent in the conversations I can read (Files lists them under Messages). */
+export class MessageFilesList {
+	files = $state.raw<MessageFile[]>([]);
+	loaded = $state(false);
+	constructor(readonly workspaceId: () => string | undefined) {}
+	async load(): Promise<void> {
+		const ws = this.workspaceId();
+		if (!ws) return;
+		try {
+			this.files = (await unwrap(api.GET("/v1/workspaces/{ws}/message-files", { params: { path: { ws } } }))).files;
+		} catch {
+			this.files = [];
+		} finally {
+			this.loaded = true;
+		}
+	}
+}
+
+/** A message file's name without the upload's id prefix. */
+export const messageFileName = (path: string): string => path.split("/").pop()?.replace(/^[a-z0-9]{8}-/, "") ?? path;

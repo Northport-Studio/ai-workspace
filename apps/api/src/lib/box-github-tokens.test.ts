@@ -1,13 +1,12 @@
 /**
  * What a box asks Yard to do on GitHub runs with the organization's installation token, never with the person's own:
  * the git command runs in the box, where every process shares one uid, and an agent steered by what it read may be the
- * one asking. A person who has connected GitHub calls `yard worktree fetch`, `yard worktree add`, `yard project create`
- * and `yard goal project add`; every token that reaches the runner or GitHub is recorded.
+ * one asking. A person who has connected GitHub calls `yard worktree fetch`, `yard worktree add` and `yard project create`;
+ * every token that reaches the runner or GitHub is recorded.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
-import { eq } from "drizzle-orm";
-import { container, containerRepo, githubInstallation, goal, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { container, containerRepo, githubInstallation, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli } from "./box-cli.ts";
 
@@ -119,24 +118,13 @@ describe("box-initiated GitHub access uses the installation's token only", () =>
 		expect(sent.every((s) => s.token === READ)).toBe(true);
 	});
 
-	test("yard goal project add: a missing base branch is made with an installation token that may write that repository", async () => {
+	test("yard goal commands are gone: a box that still asks is told so, and nothing reaches GitHub", async () => {
 		sent.length = 0;
-		await t.deps.db.insert(goal).values({ workspaceId: wsId, slug: "discord", title: "Discord", statement: "Build it", createdBy: alex.id, repos: [{ repoId, branch: "goal/discord" }] });
-		await call(null, { op: "goal.project.add", goal: "discord", title: "Foundation", plan: "# Foundation\n\n- [ ] It works\n" });
-		await settle();
-		expect(branches.get("goal/discord")).toBe("abc1234");
-		expect(sent.filter((s) => s.where.startsWith("github")).map((s) => s.token)).toEqual([WRITE, WRITE, WRITE]);
-		expect(sent.every((s) => s.token !== OWN)).toBe(true);
-	});
-
-	test("yard goal project add without an installation for the repository says a person has to make the branch", async () => {
-		await t.deps.db.delete(githubInstallation);
-		await t.deps.db.update(goal).set({ repos: [{ repoId, branch: "goal/voice" }] }).where(eq(goal.slug, "discord"));
-		const failure = await call(null, { op: "goal.project.add", goal: "discord", title: "Voice", plan: "# Voice\n\n- [ ] It works\n" }).then(
+		const failure = await call(null, { op: "goal.project.add", goal: "discord", title: "Foundation", plan: "# Foundation\n" }).then(
 			() => null,
 			(err: { code: string }) => err.code,
 		);
-		expect(failure).toBe("github_needs_person");
-		expect(branches.has("goal/voice")).toBe(false);
+		expect(failure).toBe("goals_removed");
+		expect(sent).toEqual([]);
 	});
 });

@@ -932,6 +932,13 @@
       "when": 1796353087137,
       "tag": "0132_brainy_doctor_strange",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1796354285563,
+      "tag": "0133_opposite_bishop",
+      "breakpoints": true
     }
   ]
 }

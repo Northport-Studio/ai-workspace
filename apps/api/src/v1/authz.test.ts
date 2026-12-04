@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit, entityLink } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -653,6 +653,24 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/links": { policy: "ws.view", query: "ref=doc:doc_none" },
 	"GET /v1/workspaces/{ws}/search": { policy: "ws.view", query: "q=brief" },
+	"GET /v1/workspaces/{ws}/conversations": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/conversations": { policy: "ws.view", body: { kind: "channel", name: "design" } },
+	"GET /v1/workspaces/{ws}/inbox": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/message-files": { policy: "ws.view" },
+	"GET /v1/containers/{id}/conversation": { policy: "ws.view" },
+	"GET /v1/conversations/{id}": { policy: "mine" },
+	"GET /v1/conversations/{id}/messages": { policy: "mine" },
+	"POST /v1/conversations/{id}/messages": { policy: "mine", body: { body: "Hello" } },
+	"POST /v1/conversations/{id}/read": { policy: "mine", body: { seq: 1 } },
+	"POST /v1/conversations/{id}/members": {
+		policy: "mine",
+		get body() {
+			return { members: [people.viewer.id] };
+		},
+	},
+	"PATCH /v1/conversation-messages/{id}": { policy: "mine", body: { pinned: true } },
+	"POST /v1/conversation-messages/{id}/reactions": { policy: "mine", body: { emoji: "👍" } },
+	"DELETE /v1/conversation-messages/{id}": { policy: "mine" },
 	"POST /v1/workspaces/{ws}/links": { policy: "ws.edit", body: { to: "doc:doc_a", thing: "file:uploads/b.pdf" } },
 	"DELETE /v1/links/{id}": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/comments": { policy: "ws.edit", body: { anchor: { kind: "block", blockId: "blk_none" }, body: "Looks good" } },
@@ -859,7 +877,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "message_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -903,6 +921,10 @@ beforeAll(async () => {
 	const account = (await (await people.member.post("/v1/agent-accounts", { provider: "codex" })).json()) as { id: string };
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
+	// A channel of the member alone: everyone else is told it does not exist.
+	const [cnv] = await db.insert(conversation).values({ workspaceId: ws!.id, kind: "channel", name: "member-only", createdBy: people.member.id }).returning();
+	await db.insert(conversationMember).values({ conversationId: cnv!.id, userId: people.member.id });
+	const [cvm] = await db.insert(conversationMessage).values({ conversationId: cnv!.id, seq: 1, userId: people.member.id, body: "First" }).returning();
 	const [attachedLink] = await db.insert(entityLink).values({ workspaceId: ws!.id, fromKey: "doc:doc_a", fromKind: "doc", toKey: "file:uploads/a.pdf", toKind: "file", relation: "attached", originKey: "doc:doc_a", createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
 	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
@@ -981,6 +1003,8 @@ beforeAll(async () => {
 		label: "web-none0000",
 		"id@comment-threads": thread!.id,
 		"id@links": attachedLink!.id,
+		"id@conversations": cnv!.id,
+		"id@conversation-messages": cvm!.id,
 		"id@comments": note!.id,
 		"id@sheets": sheet!.id,
 		"id@environments": menv!.id,

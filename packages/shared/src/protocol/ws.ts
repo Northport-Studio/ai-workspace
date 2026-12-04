@@ -70,6 +70,12 @@ export const ServerEventName = z.enum([
 	"comment.thread",
 	/** On a workspace's channel: links of these things changed (`entity_link`), `{ keys }`; the Linked panels showing them read again. */
 	"link.changed",
+	/** On each member's own channel: a conversation was created, renamed, archived or its members changed, the `Conversation` as that member sees it. */
+	"conversation.changed",
+	/** On each member's own channel: a message was posted, edited, deleted, pinned or reacted to, a `ConversationMessage`. */
+	"conversation.message",
+	/** On the reader's own channel: they read up to `{ conversationId, seq }` (their other tabs clear the unread count). */
+	"conversation.read",
 	/**
 	 * A sheet of the workspace canvas was added, renamed, moved, deleted or had its access changed: `{ workspaceId }`.
 	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.

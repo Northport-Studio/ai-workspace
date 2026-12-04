@@ -1,0 +1,177 @@
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { createdAt, id, ts } from "./_columns.ts";
+import { chat, container } from "./agent.ts";
+import { user } from "./auth.ts";
+import { workspace } from "./workspace.ts";
+
+/**
+ * Messages between people, kept apart from agent chats (`chat` / `chat_message`, one person and an agent). A
+ * conversation is a direct message, a channel, or a project's shared chat (one per project). Only its members read
+ * it: the API, search (`visible_to`) and links (`registerLinkGuard`) all ask `conversation_member`.
+ */
+export const conversation = pgTable(
+	"conversation",
+	{
+		id: id("cnv"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		kind: text("kind", { enum: ["dm", "channel", "project"] }).notNull(),
+		/** Channels only. */
+		name: text("name"),
+		/** A project's shared chat: one per project. */
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => user.id),
+		createdAt: createdAt(),
+		archivedAt: ts("archived_at"),
+	},
+	(t) => [index("conversation_ws_idx").on(t.workspaceId), uniqueIndex("conversation_container_unique").on(t.containerId).where(sql`${t.containerId} is not null`)],
+);
+
+/** Who is in a conversation, and how far they have read. */
+export const conversationMember = pgTable(
+	"conversation_member",
+	{
+		conversationId: text("conversation_id")
+			.notNull()
+			.references(() => conversation.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		lastReadSeq: integer("last_read_seq").notNull().default(0),
+		muted: boolean("muted").notNull().default(false),
+	},
+	(t) => [primaryKey({ columns: [t.conversationId, t.userId] }), index("conversation_member_user_idx").on(t.userId)],
+);
+
+/** One message: Markdown with the same `[[kind:target]](label)` references and `@` mentions as docs. */
+export const conversationMessage = pgTable(
+	"conversation_message",
+	{
+		id: id("cvm"),
+		conversationId: text("conversation_id")
+			.notNull()
+			.references(() => conversation.id, { onDelete: "cascade" }),
+		/** Order within the conversation. */
+		seq: integer("seq").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id),
+		body: text("body").notNull(),
+		/** Workspace paths under `uploads/messages/<conversation id>/`. */
+		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
+		threadRootId: text("thread_root_id").references((): AnyPgColumn => conversationMessage.id, { onDelete: "cascade" }),
+		alsoInChannel: boolean("also_in_channel").notNull().default(false),
+		/** Set when an agent posted it; who asked is `user_id`. */
+		agentTurnId: text("agent_turn_id"),
+		pinnedAt: ts("pinned_at"),
+		editedAt: ts("edited_at"),
+		deletedAt: ts("deleted_at"),
+		createdAt: createdAt(),
+	},
+	(t) => [uniqueIndex("conversation_message_seq_unique").on(t.conversationId, t.seq), index("conversation_message_thread_idx").on(t.threadRootId)],
+);
+
+/** One person's reaction to a message. */
+export const conversationReaction = pgTable(
+	"conversation_reaction",
+	{
+		messageId: text("message_id")
+			.notNull()
+			.references(() => conversationMessage.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		emoji: text("emoji").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })],
+);
+
+/** Something an agent wants to do, waiting for a person: a card in the conversation. */
+export const agentProposal = pgTable(
+	"agent_proposal",
+	{
+		id: id("prp"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		messageId: text("message_id")
+			.notNull()
+			.references(() => conversationMessage.id, { onDelete: "cascade" }),
+		kind: text("kind", { enum: ["project", "task", "change", "calendar", "message"] }).notNull(),
+		payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+		/** Earlier payloads, for the diff after each change. */
+		history: jsonb("history").$type<Record<string, unknown>[]>().notNull().default([]),
+		askedBy: text("asked_by")
+			.notNull()
+			.references(() => user.id),
+		/** `change` only: the project's owner, who alone approves it. */
+		decidedByRequired: text("decided_by_required").references(() => user.id),
+		targetKey: text("target_key"),
+		state: text("state", { enum: ["proposed", "confirmed", "applied", "declined", "cancelled", "expired"] })
+			.notNull()
+			.default("proposed"),
+		chatId: text("chat_id").references(() => chat.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+		decidedAt: ts("decided_at"),
+	},
+	(t) => [index("agent_proposal_message_idx").on(t.messageId)],
+);
+
+/** An owner's standing approval of someone's suggested changes to their project. */
+export const approvalRule = pgTable(
+	"approval_rule",
+	{
+		id: id("apr"),
+		containerId: text("container_id")
+			.notNull()
+			.references(() => container.id, { onDelete: "cascade" }),
+		ownerId: text("owner_id")
+			.notNull()
+			.references(() => user.id),
+		forUserId: text("for_user_id")
+			.notNull()
+			.references(() => user.id),
+		scope: text("scope", { enum: ["thread", "project", "once_per_thread"] }).notNull(),
+		threadRootId: text("thread_root_id").references(() => conversationMessage.id, { onDelete: "cascade" }),
+		createdAt: createdAt(),
+		revokedAt: ts("revoked_at"),
+	},
+	(t) => [index("approval_rule_container_idx").on(t.containerId)],
+);
+
+/** What a person follows, and what they last saw of it. */
+export const subscription = pgTable(
+	"subscription",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		entityKey: text("entity_key").notNull(),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		reason: text("reason", { enum: ["owner", "contributor", "mentioned", "subscribed"] }).notNull(),
+		lastSeenAt: ts("last_seen_at"),
+		muted: boolean("muted").notNull().default(false),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.entityKey] }), index("subscription_ws_idx").on(t.workspaceId, t.userId)],
+);
+
+/** A person's shared summary of their agent session on a project. */
+export const chatSummary = pgTable("chat_summary", {
+	chatId: text("chat_id")
+		.primaryKey()
+		.references(() => chat.id, { onDelete: "cascade" }),
+	containerId: text("container_id")
+		.notNull()
+		.references(() => container.id, { onDelete: "cascade" }),
+	userId: text("user_id")
+		.notNull()
+		.references(() => user.id, { onDelete: "cascade" }),
+	summary: text("summary").notNull(),
+	sharedAt: ts("shared_at").notNull(),
+});

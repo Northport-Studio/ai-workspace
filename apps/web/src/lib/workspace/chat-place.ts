@@ -31,6 +31,7 @@ const PLACE: Record<WorkspacePlace, string> = {
 	project: "this project",
 	files: "what you select",
 	search: "what you select",
+	inbox: "what you select",
 	monitors: "what you select",
 	home: "what you select",
 	actions: "this action, and what you select",
