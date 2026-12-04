@@ -107,7 +107,7 @@
 		starting = null;
 	}
 	const unplanned = $derived((plan?.tasks ?? []).filter((t) => weekIndex(weeks, t.plannedOn) < 0 && t.status !== "dropped"));
-	const PR_TONE = { open: "text-fg", merged: "text-accent", closed: "text-fg-muted" } as const;
+	const PR_TONE = { open: "text-fg", merged: "text-accent-text", closed: "text-fg-muted" } as const;
 
 	// ── Linked: the open task's and the cycle's links, attachments and comments ──
 	const allTasks = $derived([...(plan?.tasks ?? []), ...(plan?.backlog ?? [])]);
@@ -321,7 +321,7 @@
 							{@const tasks = plan.tasks.filter((t) => weekIndex([week], t.plannedOn) === 0 && t.status !== "dropped")}
 							{@const done = week.past ? doneIn(plan.tasks, week) : null}
 							<div class={cx("flex w-64 flex-none flex-col gap-2 rounded-panel border p-2", week.current ? "border-accent" : "border-line", week.past && "bg-surface")} data-plan-week={week.from} data-current={week.current || undefined}>
-								<div class="flex items-baseline gap-2"><span class="text-body font-semibold">{week.label}</span><span class="text-small text-fg-muted">{week.from.slice(5)} – {week.to.slice(5)}</span>{#if week.current}<span class="text-small text-accent">This week</span>{/if}</div>
+								<div class="flex items-baseline gap-2"><span class="text-body font-semibold">{week.label}</span><span class="text-small text-fg-muted">{week.from.slice(5)} – {week.to.slice(5)}</span>{#if week.current}<span class="text-small text-accent-text">This week</span>{/if}</div>
 								{#each week.milestones as m (m.label)}<div class="rounded-panel bg-surface-active px-2 py-0.5 text-small" data-plan-milestone><Icon name="target" size={12} /> {m.label} · {m.on.slice(5)}</div>{/each}
 								{#each tasks as task (task.id)}{@render taskRow(task)}{/each}
 								{#if done && (done.tasks.length || done.pulls.length)}

@@ -49,8 +49,8 @@
 	const title = $derived(cal ? (cal.view === "week" ? `${dayLabel(days[0]!)} – ${dayLabel(days[6]!)}` : new Date(`${cal.day}T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })) : "Calendar");
 
 	const KIND: Record<CalendarDate["kind"], { icon: "target" | "check" | "file-text"; tone: string }> = {
-		milestone: { icon: "target", tone: "text-accent" },
-		due: { icon: "check", tone: "text-warning" },
+		milestone: { icon: "target", tone: "text-accent-text" },
+		due: { icon: "check", tone: "text-warn-text" },
 		mention: { icon: "file-text", tone: "text-fg-muted" },
 	};
 	const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -139,7 +139,7 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if cal?.error}<p class="px-4 py-2 text-small text-danger">{cal.error}</p>{/if}
+	{#if cal?.error}<p class="px-4 py-2 text-small text-danger-text" role="alert">{cal.error}</p>{/if}
 
 	{#if draft}
 		<form class="mx-4 mt-3 flex flex-col gap-2 rounded-card border border-line p-3" onsubmit={(event) => (event.preventDefault(), save())} data-calendar-form>
@@ -186,7 +186,7 @@
 					{@const entries = entriesOn(cal.entries, day)}
 					{@const dates = datesOn(cal.dates, day)}
 					<section class={cx("flex min-h-0 flex-col gap-1 rounded-card border p-2 md:min-h-40", day === now ? "border-accent" : "border-line")} data-calendar-day={day}>
-						<button type="button" class={cx("text-left text-small font-semibold", day === now ? "text-accent" : "text-fg")} onclick={() => (draft = blank(day))}>{dayLabel(day)}</button>
+						<button type="button" class={cx("text-left text-small font-semibold", day === now ? "text-accent-text" : "text-fg")} onclick={() => (draft = blank(day))}>{dayLabel(day)}</button>
 						{#each dates as d (`${d.kind}:${d.ref}:${d.label}`)}{@render dateRow(d)}{/each}
 						{#each entries as entry (entry.id)}{@render entryRow(entry)}{/each}
 						{#if !entries.length && !dates.length}<span class="text-small text-fg-muted md:hidden">Nothing</span>{/if}
@@ -201,7 +201,7 @@
 					{@const dates = datesOn(cal.dates, day)}
 					{@const inMonth = day.slice(0, 7) === cal.day.slice(0, 7)}
 					<button type="button" class={cx("flex min-h-12 min-w-0 flex-col gap-0.5 bg-bg p-1 text-left md:min-h-24", !inMonth && "opacity-50")} onclick={() => ((cal.day = day), cal.show("week"))} data-calendar-day={day}>
-						<span class={cx("text-small", day === now ? "font-semibold text-accent" : "text-fg")}>{Number(day.slice(8))}</span>
+						<span class={cx("text-small", day === now ? "font-semibold text-accent-text" : "text-fg")}>{Number(day.slice(8))}</span>
 						<span class="flex flex-wrap gap-0.5 md:hidden">
 							{#each [...dates, ...entries] as _, i (i)}<span class="size-1.5 rounded-full bg-accent"></span>{/each}
 						</span>

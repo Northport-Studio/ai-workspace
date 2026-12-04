@@ -33,7 +33,7 @@
 		checkable?: boolean;
 		/** A press on a sortable column: its index. */
 		onsort?: (index: number) => void;
-		/** The rows are under groups (`ListTableGroup`), each its own listbox. */
+		/** The rows are under groups (`ListTableGroup`), each its own grid. */
 		grouped?: boolean;
 		children: Snippet;
 		foot?: Snippet;
@@ -62,7 +62,7 @@
 	{#if grouped}
 		{@render children()}
 	{:else}
-		<div role="listbox" aria-multiselectable="true" aria-label={label}>{@render children()}</div>
+		<div role="grid" aria-multiselectable="true" aria-label={label}>{@render children()}</div>
 	{/if}
 	{#if foot}
 		<div class="flex min-h-10 items-center justify-between gap-2 border-t border-line pr-3 pl-6 text-small text-fg-muted max-sm:pl-3" data-list-foot>{@render foot()}</div>

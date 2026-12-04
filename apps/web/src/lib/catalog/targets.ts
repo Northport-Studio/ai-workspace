@@ -2504,3 +2504,71 @@ CAPTURE_TARGETS.push(
 	// The Crew tab's approval rules: whose suggested changes go through without asking, with Remove.
 	{ id: "project-approval-rules", path: "/:org/w/:workspace/c/:container?tab=crew", waitFor: "[data-approval-rules]", needsStack: true, as: "alex", only: "desktop", theme: "light" },
 );
+
+/** Inbox rows from Hannah and Sam (the seeded stack has nobody writing to Alex), a few hours old whenever the shot is taken. */
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+const INBOX_MOCKS: CaptureTarget["mocks"] = [
+	{ path: "^/v1/workspaces/[^/]+/inbox$", method: "GET", body: { items: [
+		{ kind: "mention", ref: "conversation-message:msg_inbox1", place: { key: "conversation:cnv_inbox1", title: "frontend" }, by: { id: "usr_hannah", name: "Hannah Lee", image: null }, text: "@Alex can you check the bulk select bar on a phone before Friday?", unread: true, at: hoursAgo(1) },
+		{ kind: "message", ref: "conversation-message:msg_inbox2", place: { key: "conversation:cnv_inbox2", title: "Sam Ortiz" }, by: { id: "usr_sam", name: "Sam Ortiz", image: null }, text: "The support thread has three more people asking for Undo after a move", unread: true, at: hoursAgo(3) },
+		{ kind: "comment", ref: "comment:cmt_inbox1", place: { key: "doc:doc_inbox1", title: "Launch plan" }, by: { id: "usr_hannah", name: "Hannah Lee", image: null }, text: "Moved the code freeze to the Thursday, it fits the release train better", unread: false, at: hoursAgo(26) },
+	] } },
+	{ path: "^/v1/workspaces/[^/]+/conversations$", method: "GET", body: [
+		{ id: "cnv_inbox1", workspaceId: "ws", kind: "channel", name: "frontend", containerId: null, members: [], lastSeq: 4, lastReadSeq: 3, unread: 1, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+		{ id: "cnv_inbox3", workspaceId: "ws", kind: "channel", name: "releases", containerId: null, members: [], lastSeq: 2, lastReadSeq: 2, unread: 0, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+	] },
+];
+
+CAPTURE_TARGETS.push(
+	// The workspace's own pages at both sizes: Inbox, Plan (a cycle with tasks, made once through the page) and Calendar (an entry, made the same way; the cycle's key dates show on it).
+	{ id: "workspace-inbox", path: "/:org/w/:workspace/inbox", waitFor: "[data-view='inbox'] [data-inbox-item='mention']", needsStack: true, as: "alex", mocks: INBOX_MOCKS },
+	{
+		id: "workspace-plan",
+		path: "/:org/w/:workspace/plan",
+		waitFor: "[data-plan-weeks] [data-plan-task]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-plan-page]" },
+			{
+				unless: ["[data-plan-dates]", [
+					{ click: "[data-plan-new-cycle]" },
+					{ fill: ["[data-plan-make='cycle'] input[placeholder='Cycle 12']", "Cycle 12"] },
+					{ click: "[data-plan-make='cycle'] button[type='submit']" },
+					{ waitFor: "[data-plan-weeks]" },
+					{ fill: ["[data-plan-unplanned] input", "Undo after a move"] },
+					{ press: "Enter" },
+					{ waitFor: "[data-plan-unplanned] [data-plan-task]" },
+					{ fill: ["[data-plan-week][data-current] input", "Bulk select bar on the asset grid"] },
+					{ press: "Enter" },
+					{ waitFor: "[data-plan-week][data-current] [data-plan-task]" },
+					// Typing scrolled the weeks sideways: to the board and back draws them from the first week again.
+					{ click: "[data-plan-page] button:has-text('Board')" },
+					{ waitFor: "[data-plan-board]" },
+					{ click: "[data-plan-page] button:has-text('Weeks')" },
+				]],
+			},
+		],
+	},
+	{
+		id: "workspace-calendar",
+		path: "/:org/w/:workspace/calendar",
+		waitFor: "[data-calendar-week] [data-calendar-entry]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-calendar-week]" },
+			{
+				unless: ["[data-calendar-entry]", [
+					{ click: "[data-calendar-new]" },
+					{ fill: ["[data-calendar-form] input >> nth=0", "Design review: bulk select"] },
+					{ click: "[data-calendar-form] button[type='submit']" },
+					{ gone: "[data-calendar-form]" },
+				]],
+			},
+		],
+	},
+);
+
+// Each resource in a narrow split pane.
+CAPTURE_TARGETS.push(...PANE_TARGETS);

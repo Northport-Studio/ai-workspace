@@ -27,7 +27,7 @@
 		unread?: boolean;
 		/** On the tab's button. */
 		data?: Record<string, string | boolean | undefined>;
-		/** On its close button; the close button is then left out of the tab order (the keyboard closes with Delete). */
+		/** On its close button. A tab list holds only tabs: the close and unpin buttons are for the pointer, out of the tab order and hidden from assistive tech; the keyboard closes with Delete (the tab says so in `aria-keyshortcuts`) and pins from the tab menu. */
 		closeData?: Record<string, string | boolean | undefined>;
 		/** Instead of a kind's drag: what a tab carries that is not a resource yet. */
 		ondrag?: (event: DragEvent) => void;
@@ -205,7 +205,9 @@
 </script>
 
 {#snippet bar()}
-<div {...rest} bind:this={list} role="tablist" aria-label={label} aria-orientation={layout === "auto" ? undefined : variant === "rail" && layout !== "strip" ? "vertical" : "horizontal"} class={cx("flex min-w-0", layout ? LAYOUT_LIST[layout] : under ? UNDER_BOTTOM.list : LIST[variant], klass)} data-tabs={variant}>
+<!-- The bar lays out the tabs and "+"; the tab list inside it (no box of its own) holds only the tabs, as a tablist must. -->
+<div {...rest} bind:this={list} class={cx("flex min-w-0", layout ? LAYOUT_LIST[layout] : under ? UNDER_BOTTOM.list : LIST[variant], klass)} data-tabs={variant}>
+	<div role="tablist" aria-label={label} aria-orientation={layout === "auto" ? undefined : variant === "rail" && layout !== "strip" ? "vertical" : "horizontal"} class="contents">
 	{#each shown as item, i (item.value)}
 		{@const on = item.value === value}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -294,11 +296,11 @@
 				{@render end?.(item)}
 			</svelte:element>
 			{#if item.pinned}
-				<button type="button" aria-label="Unpin {item.label}" data-tip="Pinned. Unpin" data-tab-unpin disabled={!onpin} class="inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-active hover:text-fg" onclick={() => onpin?.(item.value, false)}>
+				<button type="button" aria-hidden="true" tabindex={-1} aria-label="Unpin {item.label}" data-tip="Pinned. Unpin" data-tab-unpin disabled={!onpin} class="inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-active hover:text-fg" onclick={() => onpin?.(item.value, false)}>
 					<Icon name="pin" size={13} />
 				</button>
 			{:else if item.closable}
-				<button type="button" {...item.closeData} aria-hidden={item.closeData ? "true" : undefined} tabindex={item.closeData ? -1 : undefined} aria-label="Close {item.label}" data-tip={item.dirty ? "Unsaved changes. Close" : "Close"} draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
+				<button type="button" {...item.closeData} aria-hidden="true" tabindex={-1} aria-label="Close {item.label}" data-tip={item.dirty ? "Unsaved changes. Close" : "Close"} draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
 					{#if item.dirty}
 						<span class="h-[7px] w-[7px] rounded-full bg-warn group-hover:hidden"></span>
 						<Icon name="close" size={14} class="hidden group-hover:block" />
@@ -309,6 +311,7 @@
 			{/if}
 		</div>
 	{/each}
+	</div>
 	{#if onadd}
 		<span class="flex flex-none items-center px-1"><IconButton label="New tab" size={32} onclick={onadd}><Icon name="plus" size={16} /></IconButton></span>
 	{/if}
