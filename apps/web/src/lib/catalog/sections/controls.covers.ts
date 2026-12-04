@@ -24,6 +24,8 @@ export const covers = [
 	"Tooltip",
 	"ExportMenu",
 	"UseInMenu",
+	"MessageActions",
+	"MessageReactions",
 	"BulkMenu",
 	"WindowHeader",
 	"RemovedRow",

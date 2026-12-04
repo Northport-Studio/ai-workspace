@@ -8,10 +8,13 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
-	import { Avatar, Button, Icon, IconButton, PageHeader, TextArea, TextField, UseInMenu, cx } from "@yard/shared/ui";
+	import { Avatar, Button, Icon, IconButton, MessageActions, MessageReactions, PageHeader, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import { rawFileUrl } from "#lib/code/roots.ts";
-	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messagesFor, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
+	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
+	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
+	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messageReference, messagesFor, plainMessage, taskFromMessage, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
+	import { SvelteMap } from "svelte/reactivity";
 	import { resultHref } from "#lib/search/search.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -38,6 +41,34 @@
 	});
 
 	const go = (id: string | null) => goto(id ? `${base}/inbox?c=${id}` : `${base}/inbox`);
+
+	// ── The side panel: one thing at a time, a thread (`t`) or one message's links and comments (`m`) ──
+	const threadId = $derived(openId ? page.url.searchParams.get("t") : null);
+	const aboutId = $derived(openId && !threadId ? page.url.searchParams.get("m") : null);
+	const thread = $derived(threadId && openId && messages ? new ConversationView(messages, openId, threadId) : null);
+	$effect(() => thread?.start());
+	const side = (param: "t" | "m", id: string | null) => {
+		const url = new URL(page.url.href);
+		url.searchParams.delete("t");
+		url.searchParams.delete("m");
+		if (id) url.searchParams.set(param, id);
+		return goto(`${url.pathname}${url.search}`, { replaceState: true });
+	};
+	const where = $derived(open ? conversationLabel(open) : "a conversation");
+	const aboutMessage = $derived(aboutId ? (view?.messages.find((m) => m.id === aboutId) ?? thread?.messages.find((m) => m.id === aboutId)) : undefined);
+	let about = $state<EntityLinked | null>(null);
+	$effect(() => {
+		const id = aboutId;
+		if (!id || !workspaceId) return;
+		const made = new EntityLinked(workspaceId, `conversation-message:${id}`, { label: () => (aboutMessage ? `${aboutMessage.author.name} in ${where}` : "Message"), titles: (key) => madeTasks.get(key), toast: (text) => session.toast(text, "error") });
+		about = made;
+		const stop = untrack(() => made.start());
+		return () => {
+			stop();
+			if (about === made) about = null;
+		};
+	});
+	const openLinked = (row: LinkedRow) => goto(resultHref({ ref: row.key }, base, (id) => session.containers.find((container) => container.id === id)?.slug));
 	const openItem = (item: InboxItem) => {
 		if (item.place.key.startsWith("conversation:")) return go(item.place.key.slice("conversation:".length));
 		// A mention or comment elsewhere opens the thing it was written in (a doc, a task, a calendar entry, …).
@@ -78,8 +109,27 @@
 		const project = projects.find((p) => p.id === id);
 		if (project) void fileUse.use(path, project);
 	};
-	/** `[[kind:id]](label)` shows as its label. */
-	const plain = (body: string) => body.replace(/\[\[[a-z-]+:[^\]]+\]\]\(([^)]*)\)/g, "$1");
+	const plain = plainMessage;
+	async function copy(text: string, said: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			session.toast(said);
+		} catch {
+			session.toast("Could not copy", "error");
+		}
+	}
+	/** Tasks made here, so "Links here" names them rather than showing their ids. */
+	const madeTasks = new SvelteMap<string, string>();
+	async function makeTask(on: ConversationView, message: ConversationMessageDto) {
+		const made = await on.makeTask(message, where);
+		if (made) madeTasks.set(`task:${made.id}`, `T-${made.number} ${taskFromMessage(message, where).title}`);
+		if (made) session.toast(`Made T-${made.number} from the message`);
+		else if (on.error) session.toast(on.error, "error");
+	}
+	/** "Use in…" from the hover bar: every file of the message goes to the project. */
+	const useAll = (message: ConversationMessageDto, id: string) => {
+		for (const path of message.attachments) useIn(path, id);
+	};
 
 	function onpaste(event: ClipboardEvent) {
 		const files = [...(event.clipboardData?.files ?? [])];
@@ -93,19 +143,79 @@
 		event.preventDefault();
 		void view.attach(files);
 	}
-	function onkeydown(event: KeyboardEvent) {
+	const sendOnEnter = (on: ConversationView | null) => (event: KeyboardEvent) => {
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
-			void view?.send();
+			void on?.send();
 		}
-	}
-	async function saveEdit(message: ConversationMessageDto) {
-		if (!editing || !view) return;
+	};
+	const onkeydown = $derived(sendOnEnter(view));
+	async function saveEdit(on: ConversationView, message: ConversationMessageDto) {
+		if (!editing) return;
 		const body = editing.body.trim();
 		editing = null;
-		if (body && body !== message.body) await view.edit(message.id, body);
+		if (body && body !== message.body) await on.edit(message.id, body);
 	}
 </script>
+
+{#snippet messageRow(on: ConversationView, message: ConversationMessageDto, inThread: boolean)}
+	<article class={cx("group relative flex gap-3 py-2", (message.id === aboutId || message.id === threadId) && !inThread && "rounded bg-surface-active/60")} data-message={message.id}>
+		<Avatar name={message.author.name} seed={message.author.id} size={28} src={message.author.image ?? undefined} />
+		<div class="min-w-0 flex-1">
+			<div class="flex items-baseline gap-2 text-body">
+				<span class="font-medium">{message.author.name}</span>
+				<span class="text-small text-fg-muted">{relativeTime(message.createdAt)}{message.editedAt ? " · edited" : ""}</span>
+				{#if message.pinnedAt}<span class="flex items-center gap-0.5 text-small text-fg-muted" data-pinned><Icon name="pin" size={11} />Pinned</span>{/if}
+				{#if message.alsoInChannel && !inThread}<span class="text-small text-fg-muted">replied in a thread</span>{/if}
+			</div>
+			{#if message.deletedAt}
+				<p class="text-body italic text-fg-muted">Message deleted</p>
+			{:else if editing?.id === message.id}
+				<TextArea value={editing.body} rows={2} autosize ariaLabel="Edit message" oninput={(value) => editing && (editing.body = value)} onkeydown={(event) => (event.key === "Enter" && !event.shiftKey ? (event.preventDefault(), void saveEdit(on, message)) : event.key === "Escape" && (editing = null))} />
+			{:else}
+				<p class="whitespace-pre-wrap break-words text-body">{plain(message.body)}</p>
+			{/if}
+			{#each message.attachments as path (path)}
+				{#if isPicture(path)}
+					<div class="group/file relative mt-2 w-fit max-w-full" data-message-file={path}>
+						<img class="max-h-72 max-w-full rounded border border-line" src={fileUrl(path)} alt={fileName(path)} />
+						<span class="absolute right-1.5 top-1.5 rounded-control bg-surface opacity-0 shadow-overlay transition-opacity group-focus-within/file:opacity-100 group-hover/file:opacity-100 max-sm:opacity-100">
+							<UseInMenu compact {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
+						</span>
+					</div>
+				{:else}
+					<div class="mt-1 flex items-center gap-2" data-message-file={path}>
+						<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/files?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
+						<UseInMenu {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
+					</div>
+				{/if}
+			{/each}
+			<MessageReactions reactions={message.reactions} ontoggle={(emoji) => void on.react(message.id, emoji)} />
+			{#if !inThread && message.replies > 0}
+				<button type="button" class="mt-1 text-small font-medium text-accent-text hover:underline" onclick={() => side("t", message.id)} data-open-thread={message.id}>{message.replies} {message.replies === 1 ? "reply" : "replies"}</button>
+			{/if}
+		</div>
+		{#if !message.deletedAt}
+			<span class="absolute right-0 top-0 -translate-y-1/3">
+				<MessageActions
+					pinned={!!message.pinnedAt}
+					onreact={(emoji) => void on.react(message.id, emoji)}
+					onreply={inThread ? undefined : () => side("t", message.id)}
+					projects={message.attachments.length ? projects : undefined}
+					onuse={message.attachments.length ? (id) => useAll(message, id) : undefined}
+					busy={!!fileUse.busy}
+					onmaketask={() => void makeTask(on, message)}
+					onlink={() => void copy(messageReference(message, where), "Link copied: paste it in a doc, a task or a message")}
+					oncomment={() => side("m", message.id)}
+					onpin={() => void on.pin(message.id, !message.pinnedAt)}
+					oncopy={() => void copy(plain(message.body), "Text copied")}
+					onedit={message.author.id === me ? () => (editing = { id: message.id, body: message.body }) : undefined}
+					ondelete={message.author.id === me ? () => void on.remove(message.id) : undefined}
+				/>
+			</span>
+		{/if}
+	</article>
+{/snippet}
 
 <div class="flex min-h-0 min-w-0 flex-1" data-view="inbox">
 	<aside class="flex w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-3 max-sm:hidden" aria-label="Conversations">
@@ -165,44 +275,7 @@
 			<div class="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-scroll ondragover={(event) => event.preventDefault()} {ondrop}>
 				{#if view.more}<Button variant="ghost" size="xs" onclick={() => view.load(view.messages[0]?.seq)}>Earlier messages</Button>{/if}
 				{#each view.messages as message (message.id)}
-					<article class="group flex gap-3 py-2" data-message={message.id}>
-						<Avatar name={message.author.name} seed={message.author.id} size={28} src={message.author.image ?? undefined} />
-						<div class="min-w-0 flex-1">
-							<div class="flex items-baseline gap-2 text-body">
-								<span class="font-medium">{message.author.name}</span>
-								<span class="text-small text-fg-muted">{relativeTime(message.createdAt)}{message.editedAt ? " · edited" : ""}</span>
-								{#if message.author.id === me && !message.deletedAt}
-									<span class="ml-auto flex gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-										<IconButton label="Edit" size={24} onclick={() => (editing = { id: message.id, body: message.body })}><Icon name="pencil" size={13} /></IconButton>
-										<IconButton label="Delete" size={24} onclick={() => view.remove(message.id)}><Icon name="trash" size={13} /></IconButton>
-									</span>
-								{/if}
-							</div>
-							{#if message.deletedAt}
-								<p class="text-body italic text-fg-muted">Message deleted</p>
-							{:else if editing?.id === message.id}
-								<TextArea value={editing.body} rows={2} autosize ariaLabel="Edit message" oninput={(value) => editing && (editing.body = value)} onkeydown={(event) => (event.key === "Enter" && !event.shiftKey ? (event.preventDefault(), void saveEdit(message)) : event.key === "Escape" && (editing = null))} />
-							{:else}
-								<p class="whitespace-pre-wrap break-words text-body">{plain(message.body)}</p>
-							{/if}
-							{#each message.attachments as path (path)}
-								{#if isPicture(path)}
-									<div class="group/file relative mt-2 w-fit max-w-full" data-message-file={path}>
-										<img class="max-h-72 max-w-full rounded border border-line" src={fileUrl(path)} alt={fileName(path)} />
-										<span class="absolute right-1.5 top-1.5 rounded-control bg-surface opacity-0 shadow-overlay transition-opacity group-focus-within/file:opacity-100 group-hover/file:opacity-100 max-sm:opacity-100">
-											<UseInMenu compact {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
-										</span>
-									</div>
-								{:else}
-									<div class="mt-1 flex items-center gap-2" data-message-file={path}>
-										<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/files?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
-										<UseInMenu {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
-									</div>
-								{/if}
-							{/each}
-							{#if message.replies > 0}<p class="mt-1 text-small text-fg-muted">{message.replies} {message.replies === 1 ? "reply" : "replies"}</p>{/if}
-						</div>
-					</article>
+					{@render messageRow(view, message, false)}
 				{:else}
 					{#if view.loaded}<p class="text-body text-fg-muted">No messages yet. Say hello.</p>{/if}
 				{/each}
@@ -239,4 +312,42 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if view && !composing && (thread || about)}
+		<!-- The side panel shows one thing, with its title and a close button: a thread, or one message's links and comments. -->
+		<aside class="flex min-h-0 w-[380px] shrink-0 flex-col border-l border-line bg-surface max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-auto" aria-label={thread ? "Thread" : "Message"} data-side-panel={thread ? "thread" : "message"}>
+			<header class="flex items-center gap-2 border-b border-line px-4 py-3">
+				<h2 class="min-w-0 flex-1 truncate text-base font-semibold">{thread ? "Thread" : "Message"} <span class="font-normal text-fg-muted">· {where}</span></h2>
+				<IconButton label="Close" size={24} onclick={() => side("t", null)}><Icon name="close" size={14} /></IconButton>
+			</header>
+			{#if thread}
+				<div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+					{#each thread.messages as message (message.id)}
+						{@render messageRow(thread, message, true)}
+						{#if message.id === threadId && thread.messages.length > 1}<div class="my-1 border-t border-line" aria-hidden="true"></div>{/if}
+					{:else}
+						{#if thread.loaded}<p class="text-body text-fg-muted">This message is gone.</p>{/if}
+					{/each}
+				</div>
+				<footer class="border-t border-line px-4 py-3">
+					{#if thread.error}<p class="mb-2 text-small text-danger-text" role="alert">{thread.error}</p>{/if}
+					<TextArea value={thread.draft} rows={1} autosize maxRows={6} ariaLabel="Reply" placeholder="Reply…" oninput={(value) => (thread.draft = value)} onkeydown={sendOnEnter(thread)} data={{ "data-thread-composer": "" }} />
+					<label class="mt-2 flex items-center gap-2 text-small text-fg-muted">
+						<input type="checkbox" checked={thread.alsoInChannel} onchange={(event) => (thread.alsoInChannel = event.currentTarget.checked)} data-also-in-channel />
+						Also send to {where}
+					</label>
+				</footer>
+			{:else if about}
+				<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
+					{#if aboutMessage}
+						<blockquote class="mx-4 mt-3 border-l-2 border-line pl-3 text-body text-fg-muted">
+							<span class="block text-small font-medium text-fg">{aboutMessage.author.name}</span>
+							<span class="line-clamp-4 whitespace-pre-wrap">{plain(aboutMessage.body)}</span>
+						</blockquote>
+					{/if}
+					<EntityLinkedPanel state={about} title={aboutMessage ? `${aboutMessage.author.name}'s message` : "Message"} canEdit={session.canEdit} me={me} onopen={openLinked} />
+				</div>
+			{/if}
+		</aside>
+	{/if}
 </div>

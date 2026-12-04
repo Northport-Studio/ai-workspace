@@ -22,6 +22,35 @@ export function conversationLabel(conversation: Pick<ConversationDto, "kind" | "
 	return conversation.kind === "channel" ? `#${conversation.name}` : conversation.name;
 }
 
+/** `[[kind:id]](label)` shows as its label. */
+export const plainMessage = (body: string): string => body.replace(/\[\[[a-z-]+:[^\]]+\]\]\(([^)]*)\)/g, "$1");
+
+/** A reference to one message, for "Copy link": pasted into a doc, a task or another message it links back here. */
+export function messageReference(message: Pick<ConversationMessageDto, "id" | "author">, where: string): string {
+	return `[[conversation-message:${message.id}]](${message.author.name} in ${where.replace(/[[\]()]/g, "")})`;
+}
+
+/**
+ * The task "Make a task" makes from a message: its first line as the title, the message as the body, and a reference
+ * back to the message, so the two link both ways (the task's body is a link writer).
+ */
+export function taskFromMessage(message: Pick<ConversationMessageDto, "id" | "body" | "author" | "attachments">, where: string): { title: string; body: string } {
+	const text = plainMessage(message.body).trim();
+	const first = text.split("\n").find((line) => line.trim())?.trim() ?? "";
+	const title = first ? (first.length > 120 ? `${first.slice(0, 119).trimEnd()}…` : first) : `Message from ${message.author.name}`;
+	const files = message.attachments.map((path) => `- [[file:${path}]](${messageFileName(path)})`);
+	const body = [message.body.trim(), ...(files.length ? ["", ...files] : []), "", `From ${messageReference(message, where)}`].join("\n").trim();
+	return { title, body };
+}
+
+/** A new reply in a thread adds one to the replies of its first message, when that message is in the list; once per reply. */
+export function countReply(list: ConversationMessageDto[], message: ConversationMessageDto, counted: Set<string>): ConversationMessageDto[] {
+	const root = message.threadRootId;
+	if (!root || counted.has(message.id) || message.deletedAt) return list;
+	counted.add(message.id);
+	return list.map((each) => (each.id === root ? { ...each, replies: each.replies + 1 } : each));
+}
+
 /** Puts a message into a page of messages in `seq` order, replacing the one with its id. */
 export function placeMessage(list: ConversationMessageDto[], message: ConversationMessageDto): ConversationMessageDto[] {
 	const rest = list.filter((other) => other.id !== message.id);
@@ -138,10 +167,14 @@ export class ConversationView {
 	loaded = $state(false);
 	error = $state<string | null>(null);
 	draft = $state("");
+	/** In a thread: the reply also goes to the channel. */
+	alsoInChannel = $state(false);
 	attachments = $state.raw<string[]>([]);
 	uploading = $state(0);
 	sending = $state(false);
 	#off: (() => void) | null = null;
+	/** Replies already counted on their thread's first message, so an edit of one is not counted again. */
+	#counted = new Set<string>();
 
 	constructor(
 		readonly messagesState: MessagesState,
@@ -153,6 +186,7 @@ export class ConversationView {
 		this.#off = this.messagesState.onMessage((message) => {
 			if (message.conversationId !== this.id) return;
 			if (this.#belongs(message) || this.messages.some((m) => m.id === message.id)) this.messages = placeMessage(this.messages, message);
+			this.messages = countReply(this.messages, message, this.#counted);
 			void this.messagesState.markRead(this.id);
 		});
 		void this.load();
@@ -167,6 +201,7 @@ export class ConversationView {
 		try {
 			const page = await unwrap(api.GET("/v1/conversations/{id}/messages", { params: { path: { id: this.id }, query: { before, thread: this.thread ?? undefined } } }));
 			this.messages = before ? [...page.messages, ...this.messages] : page.messages;
+			for (const loaded of page.messages) if (loaded.threadRootId) this.#counted.add(loaded.id);
 			this.more = page.more;
 			this.error = null;
 			void this.messagesState.markRead(this.id);
@@ -197,7 +232,7 @@ export class ConversationView {
 		if ((!body && !this.attachments.length) || this.sending || this.uploading) return false;
 		this.sending = true;
 		try {
-			const sent = await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: this.id } }, body: { body, attachments: this.attachments, threadRootId: this.thread ?? undefined, alsoInChannel: false } }));
+			const sent = await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: this.id } }, body: { body, attachments: this.attachments, threadRootId: this.thread ?? undefined, alsoInChannel: !!this.thread && this.alsoInChannel } }));
 			this.messages = placeMessage(this.messages, sent);
 			this.draft = "";
 			this.attachments = [];
@@ -225,6 +260,25 @@ export class ConversationView {
 			if (gone) this.messages = placeMessage(this.messages, { ...gone, body: "", attachments: [], deletedAt: new Date().toISOString() });
 		} catch (err) {
 			this.error = errorText(err);
+		}
+	}
+
+	async pin(id: string, pinned: boolean): Promise<void> {
+		try {
+			this.messages = placeMessage(this.messages, await unwrap(api.PATCH("/v1/conversation-messages/{id}", { params: { path: { id } }, body: { pinned } })));
+		} catch (err) {
+			this.error = errorText(err);
+		}
+	}
+
+	/** Makes a task of a message (see `taskFromMessage`); answers its number, or null when it could not. */
+	async makeTask(message: ConversationMessageDto, where: string): Promise<{ id: string; number: number } | null> {
+		try {
+			const task = await unwrap(api.POST("/v1/workspaces/{ws}/tasks", { params: { path: { ws: this.messagesState.workspaceId } }, body: taskFromMessage(message, where) }));
+			return { id: task.id, number: task.number };
+		} catch (err) {
+			this.error = errorText(err);
+			return null;
 		}
 	}
 

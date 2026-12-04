@@ -1,7 +1,8 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { Container, ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
-import { MessageFileUse, conversationLabel, placeMessage, sortConversations, useInProjects } from "./messages.svelte.ts";
+import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
+import { MessageFileUse, conversationLabel, countReply, messageReference, placeMessage, sortConversations, taskFromMessage, useInProjects } from "./messages.svelte.ts";
 
 // The class fields are runes, which only the Svelte compiler turns into signals; here plain values do.
 const plain = <T>(value: T) => value;
@@ -14,6 +15,31 @@ describe("messages", () => {
 	test("conversations: the newest message first; one never written in by when it was made", () => {
 		const list = sortConversations([conv("a", "2026-12-02T00:00:00Z"), conv("b", null, "2026-12-03T00:00:00Z"), conv("c", "2026-12-04T00:00:00Z")]);
 		expect(list.map((c) => c.id)).toEqual(["c", "b", "a"]);
+	});
+
+	test("a new reply counts once on its thread's first message", () => {
+		const counted = new Set<string>();
+		const list = [{ ...msg("root", 1), replies: 0 }, { ...msg("other", 2), replies: 0 }];
+		const reply = { ...msg("r1", 3), threadRootId: "root", deletedAt: null } as ConversationMessageDto;
+		const once = countReply(list, reply, counted);
+		expect(once.map((m) => m.replies)).toEqual([1, 0]);
+		expect(countReply(once, { ...reply, body: "edited" }, counted)).toBe(once);
+		expect(countReply(once, msg("plain", 4), counted)).toBe(once);
+	});
+
+	test("a message's link names who wrote it and where, and reads as a reference", () => {
+		const ref = messageReference({ id: "cvm_1", author: { id: "u", name: "Mia", image: null } }, "#launch");
+		expect(ref).toBe("[[conversation-message:cvm_1]](Mia in #launch)");
+		expect(referencesOfMarkdown(ref).map(entityKey)).toEqual(["conversation-message:cvm_1"]);
+	});
+
+	test("a task made from a message: its first line as title, the message as body, a link back and its files", () => {
+		const message = { id: "cvm_2", body: "\nShip the [[doc:d1]](price list) by Friday\nand tell Sam", author: { id: "u", name: "Mia", image: null }, attachments: ["uploads/messages/cnv/abcd1234-prices.png"] };
+		const task = taskFromMessage(message, "#launch");
+		expect(task.title).toBe("Ship the price list by Friday");
+		expect(referencesOfMarkdown(task.body).map(entityKey)).toEqual(["file:uploads/messages/cnv/abcd1234-prices.png", "conversation-message:cvm_2"]);
+		expect(taskFromMessage({ ...message, body: "x".repeat(200), attachments: [] }, "#launch").title).toHaveLength(120);
+		expect(taskFromMessage({ ...message, body: "", attachments: [] }, "#launch").title).toBe("Message from Mia");
 	});
 
 	test("a channel is named with #, a DM by its people", () => {
