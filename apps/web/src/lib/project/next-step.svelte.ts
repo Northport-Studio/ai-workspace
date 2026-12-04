@@ -349,6 +349,7 @@ export class NextStepSystem {
 			starting: !!this.containers.isBusy(container.id, "start"),
 			done: this.done,
 			waitingOn: this.#waitingOn,
+			resolving: this.gitBusy === "resolve" || !!this.resolvingRepo,
 		});
 	});
 	readonly showFooter = $derived(this.bar.state === "done");
