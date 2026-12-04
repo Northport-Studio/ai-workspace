@@ -37,6 +37,9 @@
 			<div data-feedback-make-composer bind:this={composer}>
 				<StartBox {draft} autofocus rows={5} placeholder={dialog.placeholder} ready={dialog.split === "each" && dialog.several} startLabel={dialog.startLabel} onsubmit={() => void dialog.send()} sending={dialog.busy} />
 			</div>
+			{#if dialog.repoHint}
+				<p class="m-0 text-small text-fg-muted" data-feedback-make-repo-hint>No repository attached: add one with @ so the agent can change code.</p>
+			{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" size="sm" disabled={dialog.busy} onclick={close}>Cancel</Button>
