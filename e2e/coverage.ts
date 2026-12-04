@@ -173,6 +173,16 @@ export const RULES: readonly Rule[] = [
 		run: ["sidebar-steady", "frame", "mobile"],
 	},
 	{
+		why: "split panes: the layout, the line between panes, drops on a pane's edge or strip, Reset layout",
+		paths: ["apps/web/src/lib/workspace/layout.{ts,svelte.ts}", "packages/shared/ui/app/{PaneGrid,PaneTabs,PaneDropZone}.svelte"],
+		run: ["panes", "mobile"],
+	},
+	{
+		why: "sub-projects: a report's follow-ups made into sub-projects, nested under their parent",
+		paths: ["apps/web/src/lib/container/{ReportCard.svelte,project-report.svelte.ts}", "apps/web/src/lib/project/ProjectMenu.svelte"],
+		run: ["sub-projects", "project-page"],
+	},
+	{
 		why: "Resources, a repository's file in a tab, what a selection offers, and the one drag behaviour",
 		paths: ["apps/web/src/lib/workspace/drag.svelte.ts", "apps/web/src/lib/workspace/DragLayer.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/code/repo-file.svelte.ts", "apps/web/src/lib/code/RepoFilePage.svelte", "apps/web/src/routes/(app)/*/w/*/repos/*/file/**", "packages/shared/ui/resource/**", "packages/shared/ui/dnd/**"],
 		run: ["drag", "frame", "home"],
