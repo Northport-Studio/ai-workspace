@@ -1545,6 +1545,8 @@ export const CreateContainerBody = z
 		blocks: z.array(BlockRef).max(100).optional(),
 		/** The doc the work was started from: the project keeps it (`sourceDocId`), and the doc shows the project as linked work. */
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
+		/** The passage of `docId` it was started from (a selection): the project's `started_from` link to the doc keeps it. */
+		fromQuote: z.string().max(300).optional(),
 		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. */
 		linkedItems: z.array(ProjectLink).max(100).optional(),
 		/** Things given as context (a doc, a block of any tab, a prototype, a file): resolved with everything they depend on, linked and copied into the project. */

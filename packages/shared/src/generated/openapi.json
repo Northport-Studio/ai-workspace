@@ -16505,6 +16505,10 @@
 						"type": "string",
 						"pattern": "^doc_[0-9a-z]{6,40}$"
 					},
+					"fromQuote": {
+						"type": "string",
+						"maxLength": 300
+					},
 					"linkedItems": {
 						"type": "array",
 						"items": {

@@ -273,6 +273,7 @@
 	import { schemaViews } from "./schema-views.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
+	import { cardPlace, quoteOf, type SelectionActions } from "./selection-actions.ts";
 	import { ProposedEdits, setProposedEdits, type ProposedEdit } from "./proposed-edits.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
@@ -333,6 +334,8 @@
 		proposedEdits?: readonly ProposedEdit[];
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
+		/** Comment, Task and Start a project in the selection menu (a doc). A thing made is put as a card under the selection. */
+		selectionActions?: SelectionActions | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
 		onactivate?: () => void;
 		/** Files are being dragged over this editor, which will take them. */
@@ -341,7 +344,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, selectionActions = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -368,6 +371,40 @@
 	let bubble = $state.raw<{ left: number; top: number } | null>(null);
 	let marks = $state.raw({ bold: false, italic: false, code: false, link: false });
 	let linkOpen = $state(false);
+	/** A selection action is making its thing: its buttons wait. */
+	let selectionBusy = $state(false);
+
+	/**
+	 * A selection action: Comment is handed the quote; Task and Start a project make their thing, and its card goes on its
+	 * own line under the block the selection ended in, in one transaction, so one Undo takes the card away but not the thing.
+	 */
+	async function selectionAction(kind: "comment" | "task" | "project"): Promise<void> {
+		const instance = editor;
+		const actions = selectionActions;
+		if (!instance || !actions || selectionBusy) return;
+		const { from, to } = instance.state.selection;
+		const quote = quoteOf(instance.state.doc.textBetween(from, to, "\n", " "));
+		if (!quote) return;
+		if (kind === "comment") return actions.comment?.(quote);
+		const make = actions[kind];
+		if (!make) return;
+		selectionBusy = true;
+		bubble = null;
+		let ref: Awaited<ReturnType<typeof make>>;
+		try {
+			ref = await make(quote);
+		} finally {
+			selectionBusy = false;
+		}
+		if (!ref || instance.isDestroyed || !instance.isEditable) return;
+		const card = referenceNode(instance.schema, ref);
+		if (!card) return;
+		// Under the block the selection ended in (`cardPlace` keeps it inside a doc that shrank while a dialog was open).
+		const at = cardPlace(instance.state.doc, to);
+		const tr = instance.state.tr.insert(at, card);
+		instance.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at + card.nodeSize, tr.doc.content.size)))).scrollIntoView());
+		instance.view.focus();
+	}
 	let linkValue = $state("");
 
 	/**
@@ -2312,6 +2349,18 @@
 			<button type="button" aria-pressed={marks.italic} class={cx(BUTTON, "italic", marks.italic ? "bg-surface-active" : "bg-transparent")} onclick={() => toggle("italic")}>Italic</button>
 			<button type="button" aria-pressed={marks.code} class={cx(BUTTON, "font-mono", marks.code ? "bg-surface-active" : "bg-transparent")} onclick={() => toggle("code")}>Code</button>
 			<button type="button" aria-pressed={marks.link} class={cx(BUTTON, marks.link ? "bg-surface-active" : "bg-transparent")} onclick={linkPressed}>{marks.link ? "Unlink" : "Link"}</button>
+			{#if selectionActions}
+				<span aria-hidden="true" class="mx-[2px] h-5 w-px bg-line"></span>
+				{#if selectionActions.comment}
+					<button type="button" data-selection-comment class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("comment")}>Comment</button>
+				{/if}
+				{#if selectionActions.task}
+					<button type="button" data-selection-task class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("task")}>Task</button>
+				{/if}
+				{#if selectionActions.project}
+					<button type="button" data-selection-project class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("project")}>Start a project</button>
+				{/if}
+			{/if}
 		{/if}
 	</div>
 {/if}

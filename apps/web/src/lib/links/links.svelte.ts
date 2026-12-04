@@ -9,6 +9,8 @@ import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 
+import { relationLabel } from "./relation.ts";
+
 const kindOfKey = (key: string): string => key.slice(0, key.indexOf(":"));
 
 /** A row for the other end of `link`, seen from `self`. */
@@ -20,7 +22,7 @@ export function linkedRow(link: EntityLinkDto, self: string, titles: (key: strin
 		id: link.id,
 		key: other,
 		title: titles(other) ?? (kindOfKey(other) === "file" ? (id.split("/").pop() ?? id) : id),
-		label: kind?.label ?? kindOfKey(other),
+		label: relationLabel(link.relation, link.from.key === self) ?? kind?.label ?? kindOfKey(other),
 		icon: (kind?.icon ?? "dot") as IconName,
 		quote: link.quote,
 		by: link.createdBy?.name ?? null,

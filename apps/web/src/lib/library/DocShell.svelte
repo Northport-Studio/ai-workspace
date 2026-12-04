@@ -20,6 +20,10 @@
 	import DocPage from "./DocPage.svelte";
 	import DocShareDialog from "./DocShareDialog.svelte";
 	import DocAgentChangesDialog from "./DocAgentChangesDialog.svelte";
+	import StartProjectDialog from "./StartProjectDialog.svelte";
+	import type { Reference } from "@yard/shared/doc";
+	import type { SelectionActions } from "#lib/editor/selection-actions.ts";
+	import { taskFromSelection } from "./start-from-selection.svelte.ts";
 	import { DocEdits } from "#lib/chat/doc-edits.svelte.ts";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
@@ -60,6 +64,32 @@
 		const root = document.querySelector(selector);
 		return selection && !selection.isCollapsed && root && selection.anchorNode && root.contains(selection.anchorNode) ? selection.toString().trim().slice(0, 300) : "";
 	};
+
+	// ── The doc's selection menu: Comment, Task, Start a project ──
+	/** "Start a project" open on a passage; `done` hands the card (or null) back to the editor. */
+	let starting = $state.raw<{ docId: string; quote: string; done: (card: Reference | null) => void } | null>(null);
+	const selectionActions = $derived.by((): SelectionActions | null => {
+		const docId = library.docId;
+		const ws = session.workspace?.id;
+		if (!docId || !ws || library.readOnly) return null;
+		return {
+			comment: (quote) => {
+				docQuote = quote;
+				queueMicrotask(() => document.querySelector("[data-doc-linked]")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+			},
+			task: async (quote) => {
+				try {
+					const made = await taskFromSelection(ws, docId, library.current?.title ?? "", quote);
+					session.toast(`${made.label} made from the selection.`);
+					return made.ref;
+				} catch (err) {
+					session.toast((err as Error).message || "The task could not be made.", "error");
+					return null;
+				}
+			},
+			project: (quote) => new Promise<Reference | null>((done) => (starting = { docId, quote, done })),
+		};
+	});
 
 	// The doc's Linked panel: what it mentions, what mentions it, what is attached to it.
 	let linkedState = $state<LinkedState | null>(null);
@@ -192,7 +222,21 @@
 				band={investigation ? investigationBand : undefined}
 				onagentchanges={() => (changesOf = library.docId)}
 				footer={linkedPanel}
+				{selectionActions}
 			/>
+			{#if starting}
+				{@const open = starting}
+				<StartProjectDialog
+					{session}
+					docId={open.docId}
+					docTitle={library.current?.title ?? ""}
+					quote={open.quote}
+					onclose={(card) => {
+						starting = null;
+						open.done(card);
+					}}
+				/>
+			{/if}
 			{#if changesOf}
 				<DocAgentChangesDialog
 					title={library.current?.title || "Untitled"}

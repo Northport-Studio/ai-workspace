@@ -18,6 +18,7 @@ import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, or, sql
 import type { z } from "zod";
 import type * as Y from "yjs";
 import { CreateContainerBody } from "@yard/shared/contract";
+import { syncLinks } from "./links.ts";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { pullHead, pullsRepo, readOnlyError } from "./repos.ts";
@@ -741,6 +742,11 @@ export class Containers {
 			throw new RequestError(409, "repo_held_direct", `${r.row.slug} is checked out directly by “${holder?.title ?? "another project"}”. Use a worktree for this project, or wait.`);
 		}
 		await chats.ensure(ws.id, row!.id, creator.id);
+		// Started from a doc: the project links to it (`started_from`), with the passage it was started from.
+		if (body.docId) {
+			const key = `project:${row!.id}`;
+			await syncLinks(db, { workspaceId: ws.id, originKey: `${key}#started_from`, fromKey: key, targets: [{ key: `doc:${body.docId}`, relation: "started_from", quote: body.fromQuote?.trim() || null }], userId: creator.id });
+		}
 
 		const saved = await this.set(row!.id, { links: linkable, context: resolved.plan.manifest });
 		// From now on the block mirrors the project: its spec and its status are the project's.

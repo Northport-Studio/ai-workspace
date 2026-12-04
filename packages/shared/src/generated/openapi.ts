@@ -71377,6 +71377,7 @@ export interface components {
             sheetId?: string | null;
             blocks?: components["schemas"]["BlockRef"][];
             docId?: string;
+            fromQuote?: string;
             linkedItems?: components["schemas"]["ProjectLink"][];
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];

@@ -15,6 +15,7 @@
 	import { exportNote } from "#lib/files/export-markdown.ts";
 	import { blockContextChip, type LibraryState } from "./library.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
+	import type { SelectionActions } from "#lib/editor/selection-actions.ts";
 
 	interface Props {
 		library: LibraryState;
@@ -49,9 +50,11 @@
 		onagentchanges?: () => void;
 		/** Below the page: the doc's Linked panel. */
 		footer?: Snippet;
+		/** Comment, Task and Start a project on a selection in the doc. */
+		selectionActions?: SelectionActions | null;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges, footer }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges, footer, selectionActions = null }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -285,6 +288,7 @@
 							page={docState.page}
 							references={docState.references}
 							files={docState.files}
+							{selectionActions}
 						/>
 					</div>
 				{/key}
