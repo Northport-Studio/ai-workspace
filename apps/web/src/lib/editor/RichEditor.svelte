@@ -226,6 +226,7 @@
 	import { Editor, Extension } from "@tiptap/core";
 	import Collaboration, { isChangeOrigin } from "@tiptap/extension-collaboration";
 	import CollaborationCaret from "@tiptap/extension-collaboration-caret";
+	import { yUndoPluginKey } from "@tiptap/y-tiptap";
 	import { Slice, type Node as PmNode, type Schema } from "@tiptap/pm/model";
 	import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 	import { Transform } from "@tiptap/pm/transform";
@@ -401,6 +402,8 @@
 		if (!card) return;
 		// Under the block the selection ended in (`cardPlace` keeps it inside a doc that shrank while a dialog was open).
 		const at = cardPlace(instance.state.doc, to);
+		// Its own Undo step: typing just before must not be merged into it, so one Undo takes only the card away.
+		yUndoPluginKey.getState(instance.state)?.undoManager?.stopCapturing();
 		const tr = instance.state.tr.insert(at, card);
 		instance.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at + card.nodeSize, tr.doc.content.size)))).scrollIntoView());
 		instance.view.focus();

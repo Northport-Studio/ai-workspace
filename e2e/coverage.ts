@@ -608,6 +608,19 @@ export const RULES: readonly Rule[] = [
 		],
 		run: ["prototypes", "redesign-criteria"],
 	},
+	{
+		why: "the workspace suite: Use in… on a message's file, Start a project from a doc's selection, a cycle's weeks on Plan, the calendar",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/{plan,calendar,inbox}/**",
+			"apps/web/src/lib/{plan,calendar,messages}/**",
+			"apps/web/src/lib/library/StartProjectDialog.svelte",
+			"apps/web/src/lib/editor/selection-actions.ts",
+			"packages/shared/ui/controls/UseInMenu.svelte",
+			"apps/api/src/v1/{cycles,tasks}.ts",
+			"packages/shared/src/contract/plan.ts",
+		],
+		run: ["suite-journeys", "sidebar-panes"],
+	},
 	// --- the workspace's docs ---------------------------------------------------------------------------------------
 	{ why: "the uploads/ folder (the Uploads page redirects there), Move to… and the filing rules", paths: ["packages/shared/ui/app/{UploadsTable,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/uploads/**"], run: ["uploads", "sidebar-panes"] },
 	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeProgress,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/prototypes/**"], run: ["prototype-page", "prototypes"] },
