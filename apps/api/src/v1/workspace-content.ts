@@ -28,6 +28,7 @@ import * as Y from "yjs";
 import type { App } from "../app.ts";
 import { workspace, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { canStreamFiles, readRunnerFile, SINGLE_FRAME_FILE_BYTES, tooLargeForLink, writeRunnerFile } from "../lib/file-stream.ts";
 import { mimeFor, safeFileName } from "../lib/files.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
@@ -176,8 +177,16 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const declared = Number(c.req.header("content-length") ?? 0);
 		if (declared > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 50 MB.");
+		// Sent on in chunks as it arrives: one link frame carries 16 MB, and a larger one would cut the runner off.
+		if (canStreamFiles(links, runnerId)) {
+			const body = c.req.raw.body ?? new Response(new Uint8Array()).body!;
+			const size = await writeRunnerFile(links, runnerId, upload.root, upload.path, upload.size, body);
+			uploads.delete(c.req.param("id"));
+			return c.json({ path: upload.path, size });
+		}
 		const bytes = Buffer.from(await c.req.arrayBuffer());
 		if (bytes.length > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 50 MB.");
+		if (bytes.length > SINGLE_FRAME_FILE_BYTES) throw tooLargeForLink(links, runnerId, "upload");
 		const written = await links.call(runnerId, "fs.write", { root: upload.root, path: upload.path, content: bytes.toString("base64"), encoding: "base64" }, { timeoutMs: 120_000 });
 		uploads.delete(c.req.param("id"));
 		return c.json({ path: upload.path, size: written.size });
@@ -239,7 +248,14 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		}
 
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		const file = await links.call(runnerId, "fs.read", { root: rootFor(ws.id, container), path, encoding: "base64", maxBytes: 25 * 1024 * 1024 }, { timeoutMs: 60_000 });
+		// Streamed in chunks: one link frame carries 16 MB, and a larger answer would cut the runner off.
+		if (canStreamFiles(links, runnerId)) {
+			const file = await readRunnerFile(links, runnerId, rootFor(ws.id, container), path);
+			return new Response(file.body, { headers: { ...headers, "content-length": String(file.size) } });
+		}
+		const file = await links.call(runnerId, "fs.read", { root: rootFor(ws.id, container), path, encoding: "base64", maxBytes: SINGLE_FRAME_FILE_BYTES }, { timeoutMs: 60_000 });
+		// Never a cut-off file passed off as the whole one.
+		if (file.truncated) throw tooLargeForLink(links, runnerId, "download");
 		return new Response(Buffer.from(file.content, "base64"), { headers });
 	});
 

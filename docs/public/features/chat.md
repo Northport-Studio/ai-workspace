@@ -298,6 +298,9 @@ spec it was made from, or its report) links them into that project, as
 dropping them on its row in the sidebar does; hold `⌥` (Alt) to attach them
 to the next message in that project's chat instead. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
+Attached files open and download at any of those sizes. A runner older than
+0.57.0 hands out at most 10 MB of a file and says so instead; update the
+runner for larger ones.
 In a [doc](canvas.md#docs)'s chats, what you attach also lands in the
 workspace's [Uploads](canvas.md#uploads).
 Files already in the workspace or a project are attached by typing `@` and

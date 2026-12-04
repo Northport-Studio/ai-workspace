@@ -2,6 +2,7 @@ import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
 import { listAttachments } from "./container-attachments.ts";
+import { SINGLE_FRAME_FILE_BYTES } from "./file-stream.ts";
 import { docHome, docsPlace, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, keepsDocs, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief, titleOfBlock } from "@yard/shared/canvas";
 import { buildConflictPrompt, nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
@@ -2844,7 +2845,7 @@ export class Containers {
 		const root = { workspaceId: ws.id, scope: "workspace" as const };
 		const read = (path: string) =>
 			this.deps.links
-				.call(runnerId, "fs.read", { root, path: `.archived/${row.slug}/${path}`, maxBytes: 16 * 1024 * 1024 })
+				.call(runnerId, "fs.read", { root, path: `.archived/${row.slug}/${path}`, maxBytes: SINGLE_FRAME_FILE_BYTES })
 				.then((file) => (file.encoding === "utf8" && !file.truncated ? file.content : null))
 				.catch(() => null);
 		const json = (text: string | null): unknown => {

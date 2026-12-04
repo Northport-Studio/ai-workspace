@@ -12,7 +12,7 @@
  * refused. Tickets come in a header or a WebSocket subprotocol, never in a
  * URL, and are never logged.
  */
-import { DirectTicketPayload, directProofMessage, PtyClientChunk } from "@yard/shared/protocol";
+import { DirectTicketPayload, directProofMessage, type FileStreamOut, PtyClientChunk, type RootRef } from "@yard/shared/protocol";
 import { mimeFor, safeFileName } from "@yard/shared";
 import type { Server, ServerWebSocket } from "bun";
 import { readFileSync } from "node:fs";
@@ -147,12 +147,14 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				if (!ticket || !(await authorize(ticket, ticket.ctr ? undefined : path))) return new Response("ticket refused", { status: 403, headers: cors(origin) });
 				const root = ticket.ctr ? { workspaceId: ticket.ws, scope: "container" as const, container: ticket.ctr } : { workspaceId: ticket.ws, scope: "workspace" as const };
 				try {
-					const file = (await ctx.registry.dispatch("fs.read", { root, path, encoding: "base64", maxBytes: 512 * 1024 * 1024 })) as { content: string };
+					// Read in chunks from the opened file as the browser takes them, never the whole file at once.
+					const file = await openFileBody(ctx.registry, root, path);
 					const type = mimeFor(path);
-					return new Response(Buffer.from(file.content, "base64"), {
+					return new Response(file.body, {
 						headers: {
 							...cors(origin),
 							"content-type": type,
+							"content-length": String(file.size),
 							"cache-control": "private, no-store",
 							"content-disposition": (type.startsWith("image/") && type !== "image/svg+xml") || type.startsWith("video/") || type.startsWith("audio/") || type === "application/pdf" ? "inline" : `attachment; filename="${safeFileName(path)}"`,
 							"x-content-type-options": "nosniff",
@@ -161,7 +163,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 					});
 				} catch (err) {
 					const code = (err as { code?: string }).code ?? "error";
-					return new Response(code, { status: code === "not_found" ? 404 : code === "invalid_path" ? 400 : 500, headers: cors(origin) });
+					return new Response(code, { status: code === "not_found" ? 404 : code === "invalid_path" || code === "not_a_file" ? 400 : code === "too_large" ? 413 : 500, headers: cors(origin) });
 				}
 			}
 
@@ -206,4 +208,64 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 	});
 	log.info("direct_listening", { listen: options.listen, tls: !!(options.cert && options.key) });
 	return server;
+}
+
+let fileStreams = 0;
+
+/**
+ * A file opened through `fs.readStream` on this runner's own registry (so its guard runs as for the API), as a body
+ * read as it is consumed: each chunk taken is acked, so the file is read no faster than the browser downloads it.
+ * Opening throws like the stream does (`not_found`, `too_large`, …); a body cut off before its end errors.
+ */
+async function openFileBody(registry: RpcRegistry, root: RootRef, path: string): Promise<{ size: number; body: ReadableStream<Uint8Array> }> {
+	const fromBody: ((chunk: unknown) => void)[] = [];
+	const closed: ((info: { dropped: boolean }) => void)[] = [];
+	const queue: Buffer[] = [];
+	let size: number | null = null;
+	let finished = false;
+	let failure: Error | null = null;
+	let wake: (() => void) | null = null;
+	const kick = () => {
+		const w = wake;
+		wake = null;
+		w?.();
+	};
+	const next = () => new Promise<void>((resolve) => (wake = resolve));
+	const stream: StreamContext = {
+		sid: `direct-file-${++fileStreams}`,
+		write: (chunk) => {
+			const c = chunk as FileStreamOut;
+			if (c.type === "head") size = c.size;
+			else if (c.type === "data") queue.push(Buffer.from(c.data, "base64"));
+			else if (c.type === "end") finished = true;
+			else if (c.type === "error") failure = new Error(c.message);
+			kick();
+		},
+		end: () => {
+			if (!finished && !failure) failure = new Error("the file stream ended early");
+			kick();
+		},
+		onData: (listener) => fromBody.push(listener),
+		onEnd: (listener) => closed.push(listener),
+	};
+	await registry.openStream("fs.readStream", { root, path }, stream);
+	while (size === null && !failure) await next();
+	if (size === null) throw failure;
+	let taken = 0;
+	const body = new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			while (!queue.length && !finished && !failure) await next();
+			const data = queue.shift();
+			if (data) {
+				controller.enqueue(data);
+				taken++;
+				for (const listener of fromBody) listener({ type: "ack", n: taken });
+			} else if (failure) controller.error(failure);
+			else controller.close();
+		},
+		cancel() {
+			for (const listener of closed) listener({ dropped: false });
+		},
+	});
+	return { size, body };
 }
