@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-11-25
+updated: 2026-12-04
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -896,6 +896,16 @@ The confirm lists the projects in order and lets you pick the merge method
 (squash by default) and whether each project is **closed after merging**
 (on by default; off leaves it open as Done with merged pull requests). It
 also says whether the queue waits for CI.
+
+**Merge into** picks where the pull requests go: **Their base** (each pull
+request's own base, usually main) or **Another branch**, such as `staging`.
+With another branch, the queue makes that branch on GitHub from the pull
+request's base when it is not there yet, retargets each pull request to it
+(the project's base becomes that branch too, so conflicts are merged in from
+it) and merges it there. Several projects then land together on one branch:
+open one pull request from it to main when they are ready to ship together.
+The queue line on the Projects page shows the branch (**→ staging**), and the
+project's chat says when its pull request was retargeted.
 
 For each project, in turn, the queue:
 

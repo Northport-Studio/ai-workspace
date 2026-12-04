@@ -68260,6 +68260,7 @@ export interface components {
                 position: number;
                 error: string | null;
                 paused: boolean;
+                into?: string | null;
             } | null;
             review?: components["schemas"]["ProjectReview"];
             additions: number;

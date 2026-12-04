@@ -108,16 +108,16 @@ export class MergeQueue {
 	}
 
 	/** Where a project is in its queue, for its `Container`: null when it is not in it (or no longer). */
-	async placeOf(row: ContainerRow): Promise<{ state: MergeQueueState; position: number; error: string | null; paused: boolean } | null> {
+	async placeOf(row: ContainerRow): Promise<{ state: MergeQueueState; position: number; error: string | null; paused: boolean; into: string | null } | null> {
 		const item = await this.item(row.workspaceId, row.id);
 		if (!item) return null;
 		const paused = !!(await this.pausedAt(row.workspaceId));
-		if (item.state === "failed") return { state: "failed", position: 0, error: item.error, paused };
+		if (item.state === "failed") return { state: "failed", position: 0, error: item.error, paused, into: item.into };
 		const ahead = await this.deps.db
 			.select({ n: sql<number>`count(*)::int` })
 			.from(mergeQueueItem)
 			.where(and(eq(mergeQueueItem.workspaceId, row.workspaceId), inArray(mergeQueueItem.state, ACTIVE), sql`${mergeQueueItem.position} < ${item.position}`));
-		return { state: item.state, position: (ahead[0]?.n ?? 0) + 1, error: item.error, paused };
+		return { state: item.state, position: (ahead[0]?.n ?? 0) + 1, error: item.error, paused, into: item.into };
 	}
 
 	private async pausedAt(workspaceId: string): Promise<Date | null> {

@@ -1500,7 +1500,8 @@ export const Container = z
 		/** How far its agent goes to verify its work, when the project has its own; null: the workspace's. */
 		verificationDepth: ProjectVerificationDepth,
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
-		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
+		/** `into`: the branch the queue merges it into instead of its pull requests' base (a staging branch). */
+		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean(), into: z.string().nullable().optional() }).nullable(),
 		/** The workspace's reviewer on its last diff; null: not reviewed. */
 		review: ProjectReview.nullable().default(null),
 		additions: z.number().int(),

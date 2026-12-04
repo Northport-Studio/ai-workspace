@@ -8226,6 +8226,12 @@
 							},
 							"paused": {
 								"type": "boolean"
+							},
+							"into": {
+								"type": [
+									"string",
+									"null"
+								]
 							}
 						},
 						"required": [
