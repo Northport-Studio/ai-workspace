@@ -245,6 +245,24 @@ export class ConversationView {
 		}
 	}
 
+	/** Sends what was dropped on the conversation as its own message, leaving the draft and its attachments alone. */
+	async post(body: string, files: File[]): Promise<boolean> {
+		const attachments: string[] = [];
+		this.uploading++;
+		try {
+			for (const file of files) attachments.push((await uploadFile(this.messagesState.workspaceId, file, { conversation: this.id })).path);
+			if (!body.trim() && !attachments.length) return false;
+			const sent = await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: this.id } }, body: { body: body.trim(), attachments, threadRootId: this.thread ?? undefined, alsoInChannel: false } }));
+			this.messages = placeMessage(this.messages, sent);
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			return false;
+		} finally {
+			this.uploading--;
+		}
+	}
+
 	async edit(id: string, body: string): Promise<void> {
 		try {
 			this.messages = placeMessage(this.messages, await unwrap(api.PATCH("/v1/conversation-messages/{id}", { params: { path: { id } }, body: { body } })));

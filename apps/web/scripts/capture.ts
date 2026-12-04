@@ -201,6 +201,14 @@ for (const target of targets) {
 				}
 				if (step.press) await page.keyboard.press(step.press);
 				if (step.hover) await page.hover(step.hover);
+				// The app's own drag payload (`application/x-yard-item`), dragged over a target (`dragOver`) or dropped on it (`drop`).
+				for (const [selector, items, kinds] of [step.dragOver && [step.dragOver[0], step.dragOver[1], ["dragstart", "dragenter", "dragover"]], step.drop && [step.drop[0], step.drop[1], ["dragstart", "dragenter", "dragover", "drop", "dragend"]]].filter(Boolean) as [string, unknown[], string[]][]) {
+					await page.locator(selector).first().evaluate((node, [items, kinds]) => {
+						const data = new DataTransfer();
+						data.setData("application/x-yard-item", JSON.stringify(items));
+						for (const kind of kinds as string[]) node.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data }));
+					}, [items, kinds] as const);
+				}
 				if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", shot).replace("{fixture}", fixture?.url ?? ""));
 				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: step.long ? 90_000 : 15_000 });
 				if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });

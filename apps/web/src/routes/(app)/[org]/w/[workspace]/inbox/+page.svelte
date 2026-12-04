@@ -8,7 +8,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
-	import { Avatar, Button, Icon, IconButton, MentionPeek, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
+	import { Avatar, Button, Icon, IconButton, MentionPeek, dragCarries, readDrop, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
 	import type { Reference } from "@yard/shared/doc";
 	import type { EntityRef } from "@yard/shared/entity";
 	import { api, unwrap } from "#lib/api.ts";
@@ -19,6 +19,7 @@
 	import { MessageCards } from "#lib/messages/message-cards.svelte.ts";
 	import { MessageMentions } from "#lib/messages/message-mentions.svelte.ts";
 	import MessageComposer from "#lib/messages/MessageComposer.svelte";
+	import { isEmptyDrop, messageOfDrop } from "#lib/messages/message-drop.ts";
 	import { rawFileUrl } from "#lib/code/roots.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
@@ -189,12 +190,35 @@
 		event.preventDefault();
 		void view.attach(files);
 	}
-	function ondrop(event: DragEvent) {
-		const files = [...(event.dataTransfer?.files ?? [])];
-		if (!files.length || !view) return;
+	// ── Drops: on the conversation the dropped things are sent at once, on the composer they join the draft ──
+	/** Where a drag in flight would land, so the target says what the drop does before it happens. */
+	let dropOver = $state<"pane" | "composer" | null>(null);
+	const dragover = (where: "pane" | "composer") => (event: DragEvent) => {
+		if (!view || !dragCarries(event.dataTransfer?.types)) return;
 		event.preventDefault();
-		void view.attach(files);
-	}
+		event.stopPropagation();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+		dropOver = where;
+	};
+	const dragleave = (event: DragEvent) => {
+		if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) dropOver = null;
+	};
+	const drop = (where: "pane" | "composer") => async (event: DragEvent) => {
+		dropOver = null;
+		const on = view;
+		const dropped = messageOfDrop(readDrop(event.dataTransfer));
+		if (!on || isEmptyDrop(dropped)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (where === "composer") {
+			if (dropped.text) on.draft = on.draft.trim() ? `${on.draft.replace(/\s+$/, "")}\n${dropped.text}` : dropped.text;
+			if (dropped.files.length) void on.attach(dropped.files);
+			for (const one of dropped.paths) void attachFile(on, one.path, one.name);
+			return;
+		}
+		const copies = (await Promise.all(dropped.paths.map((one) => fileAt(one.path, one.name)))).filter((file): file is File => !!file);
+		await on.post(dropped.text, [...dropped.files, ...copies]);
+	};
 	const sendOnEnter = (on: ConversationView | null) => (event: KeyboardEvent) => {
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
@@ -216,12 +240,18 @@
 	);
 	/** Shift Enter on a file or a doc in the `@` list: a copy of it goes with the message, as a pasted file does. */
 	async function attachFile(on: ConversationView, path: string, name: string) {
+		const file = await fileAt(path, name);
+		if (file) await on.attach([file]);
+	}
+	/** A copy of a workspace file, to upload with a message (a message's files live in its conversation's folder). */
+	async function fileAt(path: string, name: string): Promise<File | null> {
 		try {
 			const res = await fetch(rawFileUrl(workspaceId, { scope: "workspace" }, path), { credentials: "include" });
 			if (!res.ok) throw new Error(String(res.status));
-			await on.attach([new File([await res.blob()], name, { type: res.headers.get("content-type") ?? "" })]);
+			return new File([await res.blob()], name, { type: res.headers.get("content-type") ?? "" });
 		} catch {
 			session.toast(`Could not attach ${name}`, "error");
+			return null;
 		}
 	}
 	async function saveEdit(on: ConversationView, message: ConversationMessageDto) {
@@ -354,7 +384,10 @@
 				{#if open}<span class="text-small text-fg-muted">{open.members.length} {open.members.length === 1 ? "person" : "people"}</span>{/if}
 			</header>
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-scroll ondragover={(event) => event.preventDefault()} {ondrop} onpointerover={chipOver} onpointerout={chipOut} onfocusin={chipFocus} onfocusout={() => mentions.hide()}>
+			<div class={cx("min-h-0 flex-1 overflow-y-auto px-6 py-4", dropOver === "pane" && "bg-surface-hover")} data-scroll data-drop-pane ondragover={dragover("pane")} ondragleave={dragleave} ondrop={drop("pane")} onpointerover={chipOver} onpointerout={chipOut} onfocusin={chipFocus} onfocusout={() => mentions.hide()}>
+				{#if dropOver === "pane"}
+					<p class="pointer-events-none sticky top-0 z-10 mb-3 flex items-center gap-2 rounded-control border border-dashed border-accent bg-surface px-3 py-2 text-small text-fg" data-drop-hint="send"><Icon name="send" size={12} /> Drop to send it to {open ? conversationLabel(open) : "the conversation"}</p>
+				{/if}
 				{#if view.more}<Button variant="ghost" size="xs" onclick={() => view.load(view.messages[0]?.seq)}>Earlier messages</Button>{/if}
 				{#each view.messages as message (message.id)}
 					{@render messageRow(view, message, false)}
@@ -362,7 +395,9 @@
 					{#if view.loaded}<p class="text-body text-fg-muted">No messages yet. Say hello.</p>{/if}
 				{/each}
 			</div>
-			<footer class="border-t border-line px-6 py-3">
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<footer class={cx("border-t border-line px-6 py-3", dropOver === "composer" && "bg-surface-hover")} data-drop-composer ondragover={dragover("composer")} ondragleave={dragleave} ondrop={drop("composer")}>
+				{#if dropOver === "composer"}<p class="pointer-events-none mb-2 flex items-center gap-2 text-small text-fg" data-drop-hint="attach"><Icon name="paperclip" size={12} /> Drop to add it to your message</p>{/if}
 				{#if view.error}<p class="mb-2 text-small text-danger-text" role="alert">{view.error}</p>{/if}
 				{#if view.attachments.length || view.uploading}
 					<div class="mb-2 flex flex-wrap gap-2 text-small">

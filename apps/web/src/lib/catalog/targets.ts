@@ -15,7 +15,7 @@ import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts"
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 /** One step of a shot. `unless`: these steps, only when nothing matches the selector (made by an earlier shot already). `long`: a `waitFor` for the scripted agent, which takes a while. */
-export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
+export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; dragOver?: [selector: string, items: unknown[]]; drop?: [selector: string, items: unknown[]]; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
 
 export interface CaptureTarget {
 	id: string;
@@ -2127,6 +2127,29 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-composer-suggest-hint]" },
 			{ press: "Shift+Enter" },
 			{ waitFor: "footer span:has-text('export-report.csv')" },
+		],
+	},
+	// Dropping on a conversation: a task and a workspace file dropped on the messages are sent at once (a chip, a card and a
+	// copy of the file); a project dropped on the composer joins the draft; a drag held over the messages says what a drop does.
+	{
+		id: "message-drop",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-drop-hint='send']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ waitFor: "[data-message-composer]" },
+			{ drop: ["[data-drop-pane]", [{ type: "task", id: "tsk_demo42", label: "T-42 Export queue stalls when a file is over 2 GB", source: {} }, { type: "file", id: "uploads/export-report.csv", label: "export-report.csv", source: { path: "uploads/export-report.csv" } }]] },
+			{ waitFor: "[data-message-cards] [data-reference-card='task'] [data-reference-state]" },
+			{ waitFor: "[data-message-file$='export-report.csv']" },
+			{ drop: ["[data-drop-composer]", [{ type: "project", id: "ctr_demo", label: "Export to CSV", source: {} }]] },
+			{ dragOver: ["[data-drop-pane]", [{ type: "doc", id: "doc_abc123", label: "Launch plan", source: { sheetId: null } }]] },
 		],
 	},
 	{ id: "files-empty-search", path:"/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },
