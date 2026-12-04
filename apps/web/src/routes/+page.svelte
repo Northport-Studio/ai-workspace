@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { Button, Icon } from "@yard/shared/ui";
-	import { ACCESS_CTA, CLOSING, FAQ, FAQ_HEADING, HERO, HOW, SITE, TRUST } from "#lib/marketing/content.ts";
+	import { ACCESS_CTA, CLOSING, DESKTOP, FAQ, FAQ_HEADING, HERO, HOW, SITE, TRUST } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import Shot from "#lib/marketing/Shot.svelte";
@@ -55,6 +55,7 @@
 					<Button variant="secondary" size="lg" href={HERO.secondary.href}>{HERO.secondary.label}</Button>
 				</div>
 				<p class="m-0 mt-3 text-small text-fg-muted">{HERO.note}</p>
+				<p class="m-0 mt-1 text-small text-fg-muted" data-hero-desktop>{DESKTOP.lead} <a href={DESKTOP.link.href} class="font-medium text-accent-text no-underline hover:underline">{DESKTOP.link.label}</a> {DESKTOP.tail}</p>
 			</div>
 		</section>
 		<figure class="{COLUMN} relative m-0 -mt-16 md:-mt-[104px]" data-bid="scene-container">
