@@ -302,7 +302,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await showContext(alex);
 			await section(alex, "context").locator("[data-context-block]").filter({ hasText: "Bulk select in the asset library" }).first().waitFor(T);
 			await section(alex, "context").locator("[data-context-block]").filter({ hasText: "Support thread #4471" }).first().waitFor(T);
-			expect(await section(alex, "worktrees").locator("[data-worktree-row='atlas'] [data-project-row-sub]").innerText()).toContain(`ctr/${slugA}`);
+			expect(await section(alex, "worktrees").locator("[data-worktree-row='atlas'] [data-project-row-sub]").innerText()).toContain(`${slugA}`);
 			await specTab(alex, "chat");
 			// A project has no board of its own.
 			expect(await alex.locator("[data-view='container'] [data-canvas]").count()).toBe(0);
@@ -618,7 +618,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 		journey("spec-git-prs", pages, async () => {
 			// Changes: the commit, its diff; the next step is Push.
 			await workTab(alex, "changes");
-			expect(await nextStep(alex).locator("[data-next-where]").innerText()).toBe(`ctr/${slugA} into main`);
+			expect(await nextStep(alex).locator("[data-next-where]").innerText()).toBe(`${slugA} into main`);
 			const worktree = alex.locator("[data-worktree='atlas']");
 			// The commits are listed beside the diff once "Show commits and files" is pressed.
 			const listToggle = worktree.locator("[data-changes-list-toggle] button");
@@ -2024,13 +2024,13 @@ test(
 		await expect(e2e.api("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions: "", blockIds: [], repos: [] } })).rejects.toThrow(/nothing_to_work_from|link at least one/);
 		const first = await make();
 		expect(first.unstarted).toBe(true);
-		const named = await until("set up, named and idle", () => containerOf(first.id) as Promise<Idle>, (c) => c.status === "draft" && c.title === "Fix the idle login" && c.repos[0]?.branch === "ctr/fix-idle-login", 60_000);
+		const named = await until("set up, named and idle", () => containerOf(first.id) as Promise<Idle>, (c) => c.status === "draft" && c.title === "Fix the idle login" && c.repos[0]?.branch === "fix-idle-login", 60_000);
 		expect([named.agentState, named.unstarted, named.error]).toEqual(["idle", true, null]);
 		expect((await e2e.api<{ messages: unknown[] }>("alex", `/v1/chats/${named.chatId}`)).messages).toEqual([]);
 
 		// The same name again: the branch is made unique in the repository.
 		const second = await make();
-		await until("the second project's branch", () => containerOf(second.id) as Promise<Idle>, (c) => c.repos[0]?.branch === "ctr/fix-idle-login-2", 60_000);
+		await until("the second project's branch", () => containerOf(second.id) as Promise<Idle>, (c) => c.repos[0]?.branch === "fix-idle-login-2", 60_000);
 
 		// The first message is what starts the agent.
 		await e2e.api("alex", `/v1/chats/${named.chatId}/messages`, { json: { text: "@@say Starting now." } });
@@ -2085,19 +2085,19 @@ test(
 		const atlas = e2e.seeded.repos!.atlas!.id;
 		const make = (instructions: string) => e2e.api<Idle>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions, start: false, blockIds: [], repos: [{ repoId: atlas, mode: "worktree" }] } });
 
-		// The model's call fails: the title from the text and ctr/<slug> stay.
+		// The model's call fails: the title from the text and the <slug> branch stay.
 		const plain = await make("Tidy the upload queue.\n@@namefail");
 		const kept = await until("set up, not renamed", () => containerOf(plain.id) as Promise<Idle>, (c) => c.status === "draft", 60_000);
 		await new Promise((r) => setTimeout(r, 1500));
 		const still = (await containerOf(plain.id)) as Idle;
-		expect([still.title, still.repos[0]!.branch]).toEqual(["Tidy the upload queue", `ctr/${plain.slug}`]);
+		expect([still.title, still.repos[0]!.branch]).toEqual(["Tidy the upload queue", `${plain.slug}`]);
 		expect(kept.title).toBe("Tidy the upload queue");
 
 		// A name the model gives arrives within seconds of the project being set up.
 		const named = await make("Speed up thumbnails.\n@@name Faster thumbnails | perf/faster-thumbnails");
 		const setUp = await until("set up", () => containerOf(named.id) as Promise<Idle>, (c) => c.status === "draft", 60_000);
 		const at = Date.now();
-		if (setUp.title !== "Faster thumbnails") await until("named", () => containerOf(named.id) as Promise<Idle>, (c) => c.title === "Faster thumbnails" && c.repos[0]?.branch === "ctr/perf-faster-thumbnails", 10_000);
+		if (setUp.title !== "Faster thumbnails") await until("named", () => containerOf(named.id) as Promise<Idle>, (c) => c.title === "Faster thumbnails" && c.repos[0]?.branch === "faster-thumbnails", 10_000);
 		expect(Date.now() - at).toBeLessThan(10_000);
 
 		// Writing in spec.md starts the agent, as its creator, on what was written.

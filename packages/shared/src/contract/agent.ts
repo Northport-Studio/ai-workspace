@@ -1078,7 +1078,7 @@ export const ContainerRepo = z
 		slug: z.string(),
 		fullName: z.string(),
 		mode: z.enum(["worktree", "readonly"]),
-		/** `ctr/<slug>` for worktrees. */
+		/** `<slug>` for worktrees (`ctr/<slug>` for projects made before). */
 		branch: z.string(),
 		base: z.string(),
 		additions: z.number().int(),

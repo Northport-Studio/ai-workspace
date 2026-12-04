@@ -13,7 +13,7 @@
 		/** The project's id, sent back by `onproject`. */
 		id: string;
 		title: string;
-		/** The worktree's branch, `ctr/<slug>`. Not shown on the block: the branch list tags it "in a project". */
+		/** The worktree's branch, `<slug>`. Not shown on the block: the branch list tags it "in a project". */
 		branch: string;
 		additions: number;
 		deletions: number;
