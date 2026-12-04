@@ -25,6 +25,10 @@
  * accent-filled button, primaries 44px tall, no arrows or capitals in labels), and fails on any finding; each target
  * is captured in both themes, so both are audited. Every run fails on text below 14px.
  *
+ * A target with `pane` is captured as a split pane of that size shows it, instead of at the two viewports: its steps
+ * run in the desktop window, then the page they reached is drawn alone, as a pane's frame draws it, in a window the
+ * pane's size (`<target>.pane.<theme>.png`; `--viewport pane` takes only these).
+ *
  * Set CHROMIUM_PATH to use a system Chromium instead of Playwright's download.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -113,11 +117,16 @@ interface Shot {
 }
 const shots: Shot[] = [];
 
+/** The name a split pane's frame has (`SPLIT_FRAME` in `lib/workspace/layout.svelte.ts`): the page draws only itself and its chat. */
+const SPLIT_FRAME = "yard-split";
+
 for (const target of targets) {
-	for (const viewport of VIEWPORTS) {
+	const viewports = target.pane ? [{ id: "pane", width: target.pane[0], height: target.pane[1] }] : VIEWPORTS;
+	for (const viewport of viewports) {
 	for (const theme of THEMES) {
-		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (target.theme && target.theme !== theme) || (themeFilter && theme !== themeFilter)) continue;
-		const size = narrow && viewport.id === "desktop" ? { width: 768, height: 1024 } : { width: viewport.width, height: viewport.height };
+		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && !target.pane && target.only !== viewport.id) || (target.theme && target.theme !== theme) || (themeFilter && theme !== themeFilter)) continue;
+		// A pane's steps are taken in the desktop window, where the sidebar and the tabs are.
+		const size = target.pane ? { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height } : narrow && viewport.id === "desktop" ? { width: 768, height: 1024 } : { width: viewport.width, height: viewport.height };
 		const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
@@ -242,6 +251,13 @@ for (const target of targets) {
 				if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
 			};
 			await run(target.steps ?? []);
+			// The page the steps reached, as a pane of that size draws it: a frame's name outlives the reload.
+			if (target.pane) {
+				await page.evaluate((name) => (window.name = name), SPLIT_FRAME);
+				await page.setViewportSize({ width: viewport.width, height: viewport.height });
+				await page.reload({ waitUntil: "networkidle" });
+				await run(target.paneSteps ?? []);
+			}
 			await page.waitForSelector(target.waitFor, { timeout: target.marketing ? 120_000 : 15_000 });
 		} catch (err) {
 			const file = `${target.id}.${viewport.id}.${theme}.png`;

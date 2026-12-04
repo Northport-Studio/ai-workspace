@@ -12,6 +12,7 @@ import { DEMO_VAULT, DEMO_VAULT_STUCK } from "./vault-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
 import { DEMO_ACTIONS_MOCKS } from "./actions-demo.ts";
 import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
+import { PANE_TARGETS } from "./pane-targets.ts";
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 /** One step of a shot. `unless`: these steps, only when nothing matches the selector (made by an earlier shot already). `long`: a `waitFor` for the scripted agent, which takes a while. */
@@ -38,6 +39,13 @@ export interface CaptureTarget {
 	steps?: Step[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
+	/**
+	 * Captured as a split pane of this size (`[width, height]`, its tab strip aside) shows the page the steps reached,
+	 * in place of the two viewports (`capture.ts`).
+	 */
+	pane?: [width: number, height: number];
+	/** With `pane`: steps taken in the pane once it is drawn (open what only shows once pressed). */
+	paneSteps?: Step[];
 	/** Captured in this theme only: the steps change the stack's data, so a second pass would start from another state. */
 	theme?: "light" | "dark";
 	/** A touch screen (`hover: none`): controls only touch shows, such as a project row's ⓘ. */
