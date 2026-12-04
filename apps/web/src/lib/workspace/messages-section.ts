@@ -1,8 +1,8 @@
 import type { ConversationDto } from "@yard/shared/contract";
 import type { NavKindSection } from "@yard/shared/ui";
 
-/** A conversation as the sidebar names it: `#name` for a channel (as `conversationLabel`). */
-const labelOf = (c: Pick<ConversationDto, "kind" | "name">): string => (c.kind === "channel" ? `#${c.name}` : c.name);
+/** A conversation as the sidebar names it: its name; a channel's `#` is its icon, as in the prototype. */
+const labelOf = (c: Pick<ConversationDto, "name">): string => c.name;
 
 /** How many conversations the sidebar's Messages section shows before "All messages". */
 export const MESSAGES_SHOWN = 6;

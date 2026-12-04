@@ -8,7 +8,7 @@ const conv = (id: string, kind: "dm" | "channel", unread = 0, muted = false) => 
 describe("the sidebar's Messages section", () => {
 	test("unread conversations come first, bold with a count and a dot; read and muted ones are quiet", () => {
 		const section = messagesSection([conv("general", "channel"), conv("ana", "dm", 2), conv("noise", "channel", 5, true)], "/a/w/b/inbox", "general");
-		expect(section.items.map((i) => i.title)).toEqual(["ana", "#general", "#noise"]);
+		expect(section.items.map((i) => i.title)).toEqual(["ana", "general", "noise"]);
 		expect(section.items[0]).toMatchObject({ count: 2, unread: true, href: "/a/w/b/inbox?c=ana" });
 		expect(section.items[2]).toMatchObject({ count: undefined, unread: false });
 		expect(section.items[1]?.current).toBe(true);
