@@ -261,6 +261,33 @@ The web app is built from four layers (decision 25): an **entity** is one ref sh
 holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
 takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
 
+## Links, search, messages, plan and calendar
+
+Everything a team makes is an entity (`doc:<id>`, `task:<id>`, `cycle:<id>`, `calendar-entry:<id>`,
+`conversation:<id>`, `conversation-message:<id>`, `person:<id>`, `date:<yyyy-mm-dd>`, files, projects, pull
+requests), and four Postgres tables relate them across features:
+
+| Table | What it holds | Written by | Read by |
+| --- | --- | --- | --- |
+| `entity_link` (`db/schema/link.ts`) | One link between two things, with the `relation` (`mentions`, `references`, `attached`, `started_from`) and the `origin_key` where it was made | `lib/links.ts` `replaceLinks` per origin: doc saves (`lib/doc-links.ts`, once writing pauses), comments, messages, tasks, calendar entries; `POST /links` (Attach) | `GET /links?ref=` (the Linked panel), filtered by what the caller may open |
+| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the workspace), a weighted `tsvector` and trigram titles | `lib/search-index.ts`: docs from the API's replica, comments, messages, tasks, cycles and goals, calendar entries, projects, uploads; a backfill for what existed | `GET /search`, which the palette, the Search page and Files share |
+| `conversation*` (`db/schema/conversation.ts`) | Direct messages, channels and a project's shared conversation; messages with `seq`, threads, reactions, read position per member | `v1/conversations.ts`, `lib/conversations.ts` | members only (a project conversation: the workspace); events `conversation.*` go to members |
+| `cycle`, `cycle_goal`, `task` (`db/schema/plan.ts`), `calendar_entry` (`db/schema/calendar.ts`) | The plan and each person's calendar | `v1/{cycles,tasks,calendar}.ts` | the Plan and Calendar places; `yard task` in a box; the calendar adds cycle key dates and my tasks' due dates without storing them |
+
+Rules: a link or a search row is never shown to someone who may not open its other end (private calendar entries,
+conversations they are not in, sheets they cannot open). An origin replaces only its own rows, so removing a
+mention removes its link; `attached` rows go only through Detach. The API never reads workspace files for search:
+text of uploads comes through the runner, like `fs.grep`. Message files are uploads under
+`uploads/messages/<conversation id>/`, so they are on disk in the home like every upload.
+
+**Checkout mode.** A project's repository is a worktree (`container_repo.mode = worktree`, the default) or, with
+`workspace.checkout_mode` / `container.checkout_mode` set to `direct`, the primary clone itself: `<slug>/<repo>`
+is a link to `repos/<repo>`, on the workspace branch or a `ctr/<slug>` branch made in the same checkout
+(`direct_branch`). One open project holds a clone at a time (`workspace_repo.direct_container_id`,
+`directHolder` in `lib/containers.ts`); the runner unlocks the clone while it is held and locks it again on
+release, and `ensurePrimary` only fetches a held clone, never resets it. Yard never pushes a direct checkout on
+the workspace branch by itself.
+
 ## Agents and projects
 
 An agent is a CLI that runs inside a box. The API queues chat messages,

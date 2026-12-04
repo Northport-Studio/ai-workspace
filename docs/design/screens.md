@@ -584,6 +584,43 @@ One column up to 1000px.
 - An older runner: one amber `Banner` that says which runner to update, with
   "Open runner settings".
 
+## Inbox (`/inbox`)
+
+Messages between people. Left, a Show filter (All, Messages, Mentions, Comments) over the inbox items,
+then the conversations (`aria-label="Conversations"`): direct messages and channels with an unread
+count and a bold row while unread, "New direct message" and "New channel" at the top. Right, the open
+conversation: its
+messages oldest first with "Earlier messages" above, each with author, time, Markdown with live
+references, image thumbnails and file cards, reactions, and Edit/Delete for its author ("Message
+deleted" keeps its place). The composer at the bottom takes pasted and dropped files ("Uploading…").
+Empty: one sentence and "Start". The sidebar's **Messages** section lists the same conversations,
+unread first.
+
+## Plan (`/plan`)
+
+The current cycle (or event): header with its name, a picker of cycles, Cycle/Event, "Import sheet"
+and Archive/Restore. **Key dates** as chips (COB, Onward, Code freeze, End; "Edit key dates").
+**Goals** as a table per area: goal, driver, effort, impact, progress (done / all tasks), "Add goal",
+Move up/Move down and Remove goal. **Weeks**: one column per week from the start date, "This week" marked, key
+dates on their day, tasks placed by planned day; past weeks show done tasks and merged pull requests;
+"Not in a week" collects the rest. A Board view groups by status; **Backlog** lists tasks with no
+cycle. A task opens beside with assignee, cycle, goal, dates, "Start a project" and its Linked panel.
+An event shorter than a week shows without weeks.
+
+## Calendar (`/calendar`)
+
+Week and month (`View`), Previous/Today/Next, and Show: Mine or Workspace. Days show my entries,
+entries shared with the workspace, cycle key dates and my tasks' due dates (these two read only), and
+the docs and messages that mention the day. An entry opens a small editor: Title, From/to, All day,
+Notes (with `@` mentions), "Share with workspace", Delete, and its Linked panel. Below `sm` the week
+collapses to one column and the month to dots per day. Empty day: "Nothing".
+
+## Search (`/search`)
+
+A query field and kind filters (All, Docs, Plan, Messages, Projects, Files, Calendar, Code). Each
+result: icon, title, the matched words, kind, who and when; opening it goes to the thing. Code runs the
+repositories' grep and lists hits by file. Files (`/files`) is this list with Files selected.
+
 ## Plan tab
 
 A project with a spec or criteria has a Plan tab: the request, the spec in the editor, and criteria.
