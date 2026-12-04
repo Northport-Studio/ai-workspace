@@ -25,7 +25,7 @@ import { BoxPortProxy, listBoxPorts } from "./box/port-proxy.ts";
 import { type TurnBox, TurnRunner } from "./agent/turn.ts";
 import type { AgentSessionParams } from "./agent/setup.ts";
 import { AgentTerminal } from "./agent/terminal.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, ensureAgentTmp, ensureScratch, ensureSharedDependencies, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, ensureAgentTmp, ensureScratch, ensureSharedDependencies, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, switchToWorktree, syncAttachments, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -1519,6 +1519,7 @@ export class Runner {
 			return { ok: true as const };
 		});
 		r.method("container.attachRepos", async (p) => ({ repos: await attachRepos(this.containerDeps(), this.account(p.workspaceId), p) }));
+		r.method("container.switchToWorktree", (p) => switchToWorktree(this.containerDeps(), this.account(p.workspaceId), p));
 		r.method("container.remove", async (p) => {
 			const account = this.account(p.workspaceId);
 			await this.sync.sync(account).catch(() => {});

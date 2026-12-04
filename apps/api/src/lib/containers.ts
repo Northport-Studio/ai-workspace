@@ -2306,6 +2306,31 @@ export class Containers {
 		return this.refresh(row);
 	}
 
+	/**
+	 * A direct checkout becomes a worktree: the runner moves its commits to the project's own branch
+	 * (`containerBranch`, or the branch it was on with `direct_branch = new`) in a new worktree and puts the clone back on the workspace branch; the project then holds the clone no
+	 * more. 409 `checkout_dirty` while the clone has uncommitted changes, `not_direct` for a checkout that is not
+	 * direct. There is no way back to direct: a worktree's branch stays its own.
+	 */
+	async switchToWorktree(row: ContainerRow, repoSlug: string): Promise<ContainerRow> {
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const found = (await this.repoRows(row.id)).find(({ link, repo: r }) => r.slug === repoSlug && link.dir === "");
+		if (!found) throw new RequestError(404, "repo_not_found", "This project has no checkout of that repository.");
+		const { link, repo: r } = found;
+		if (link.mode !== "direct") throw new RequestError(409, "not_direct", `${r.slug} is not the repository's own checkout in this project: a worktree cannot be switched to a direct checkout.`);
+		const branch = link.directBranch === "new" ? link.branch : containerBranch(row.slug);
+		try {
+			await this.deps.links.call(runnerId, "container.switchToWorktree", { workspaceId: ws.id, slug: row.slug, repo: r.slug, branch, base: link.base }, { timeoutMs: 15 * 60_000 });
+		} catch (err) {
+			if (err instanceof RequestError && (err.code === "checkout_dirty" || err.code === "branch_exists" || err.code === "repo_held")) throw new RequestError(409, err.code, err.message);
+			throw err;
+		}
+		await this.deps.db.update(containerRepo).set({ mode: "worktree", directBranch: null, branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+		await this.deps.db.update(workspaceRepo).set({ directContainerId: null }).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id), eq(workspaceRepo.directContainerId, row.id)));
+		return this.refresh(row);
+	}
+
 	/** Opens a pull request, as the caller, for every pushed branch that has none. */
 	async openPrs(row: ContainerRow, actor: UserRef, input: { title?: string; body?: string; allowOpenCriteria?: boolean }): Promise<ContainerRow> {
 		const ws = await this.workspaceOf(row);

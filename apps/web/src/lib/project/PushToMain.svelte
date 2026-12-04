@@ -20,11 +20,14 @@
 		errors: Record<string, string>;
 		refused: Record<string, string>;
 		pushing: string | null;
+		/** The checkout being moved to a worktree on the project's branch. */
+		moving: string | null;
 		readonly: boolean;
 		onpush: (repo: Repo) => void;
+		onmove: (repo: Repo) => void;
 	}
 
-	let { repos, commits, errors, refused, pushing, readonly, onpush }: Props = $props();
+	let { repos, commits, errors, refused, pushing, moving, readonly, onpush, onmove }: Props = $props();
 	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 </script>
 
@@ -62,7 +65,9 @@
 				<p class="m-0 text-small font-bold text-danger-text">Push was refused</p>
 				<p class="m-0 text-small text-fg-muted">{refused[repo.slug]}</p>
 				<p class="m-0 text-small">Move these commits to a branch and open a pull request.</p>
-				<div><Button size="sm" variant="ghost" disabled title="Moving commits to a branch is not in Yard yet: start a project with a new branch, or do it in a terminal.">Move to a branch</Button></div>
+				{#if !readonly}
+					<div><Button size="sm" variant="secondary" disabled={pushing !== null || moving !== null} loading={moving === repo.slug} title="The commits move to the project's own branch in a worktree; the repository's checkout goes back to the workspace branch." onclick={() => onmove(repo)}>Move to a branch</Button></div>
+				{/if}
 			</div>
 		{/if}
 	</section>

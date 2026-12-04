@@ -32,6 +32,8 @@ export class PushToMain {
 	pushing = $state<string | null>(null);
 	/** The workspace asks before merging to main: the push waits for this dialog's yes. */
 	asking = $state.raw<{ slug: string; branch: string; message: string } | null>(null);
+	/** The checkout whose move to a worktree (`switch-to-worktree`) runs. */
+	moving = $state<string | null>(null);
 	/** The remote refused the push, per checkout slug: what it said. */
 	refused = $state.raw<Record<string, string>>({});
 
@@ -83,6 +85,26 @@ export class PushToMain {
 			else this.#deps.toast(`Nothing was pushed: ${(err as Error).message}`, "error");
 		} finally {
 			this.pushing = null;
+		}
+	}
+
+	/**
+	 * Move to a branch: the checkout's commits go to the project's own branch in a new worktree, and the repository's
+	 * checkout goes back to the workspace branch. Refused (`checkout_dirty`) while it has uncommitted changes.
+	 */
+	async move(repo: Pick<ContainerRepoDto, "slug">): Promise<void> {
+		const container = this.#deps.container();
+		if (!container || this.moving || this.pushing) return;
+		this.moving = repo.slug;
+		try {
+			await unwrap(api.POST("/v1/containers/{id}/repos/{repo}/switch-to-worktree", { params: { path: { id: container.id, repo: repo.slug } } }));
+			this.refused = without(this.refused, repo.slug);
+			await this.#deps.containers().refresh(container.id);
+			this.#deps.toast("Moved to the project's branch: push it and open a pull request");
+		} catch (err) {
+			this.#deps.toast(`Nothing was moved: ${(err as Error).message}`, "error");
+		} finally {
+			this.moving = null;
 		}
 	}
 

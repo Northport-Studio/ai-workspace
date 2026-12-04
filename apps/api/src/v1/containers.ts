@@ -44,6 +44,15 @@ const pushDirect = createRoute({
 	request: { params: IdParam.extend({ repo: z.string().max(64) }), body: jsonBody(PushDirectBody) },
 	responses: { 200: jsonRes(Container), ...errorResponses },
 });
+const switchToWorktree = createRoute({
+	method: "post",
+	path: "/containers/{id}/repos/{repo}/switch-to-worktree",
+	tags,
+	summary:
+		"Switch a direct checkout to a worktree: the commits made in the repository's own checkout move to the project's own branch in a new worktree of the project, and the checkout goes back to the workspace branch and is let go. 409 `checkout_dirty` while the checkout has uncommitted changes (commit or discard them first); 409 `not_direct` for a checkout that is not direct (a worktree is never switched back to direct).",
+	request: { params: IdParam.extend({ repo: z.string().max(64) }) },
+	responses: { 200: jsonRes(Container), ...errorResponses },
+});
 const prs = withBody("post", "/containers/{id}/prs", "Open pull requests as the caller", ContainerPrsBody);
 const merge = withBody("post", "/containers/{id}/merge", "Merge the open pull requests as the caller", ContainerMergeBody);
 const link = createRoute({ method: "post", path: "/containers/{id}/links", tags, summary: "Link workspace blocks into the container", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
@@ -284,6 +293,12 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		// A person's button: an API key (the CLI, an agent with one) cannot push the workspace branch.
 		if (scope.auth.apiKey || !scope.auth.sessionId) throw new RequestError(403, "people_only", "Only a person signed in to Yard pushes to main, from the project's Changes tab.");
 		return c.json(await containers.toDto(await containers.pushDirect(row, scope.auth.user, repo, c.req.valid("json").confirm)), 200);
+	});
+
+	v1.openapi(switchToWorktree, async (c) => {
+		const { id, repo } = c.req.valid("param");
+		const { row } = await open(c, id, "edit");
+		return c.json(await containers.toDto(await containers.switchToWorktree(row, repo)), 200);
 	});
 
 	v1.openapi(prs, async (c) => {

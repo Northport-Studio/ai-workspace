@@ -199,7 +199,7 @@
 
 	{#if changes.pushToMain.repos.length && !project.offline}
 		{@const push = changes.pushToMain}
-		<PushToMain repos={push.repos} commits={push.commits} errors={push.errors} refused={push.refused} pushing={push.pushing} readonly={readOnly} onpush={(one) => void push.push(one)} />
+		<PushToMain repos={push.repos} commits={push.commits} errors={push.errors} refused={push.refused} pushing={push.pushing} moving={push.moving} readonly={readOnly} onpush={(one) => void push.push(one)} onmove={(one) => void push.move(one)} />
 	{/if}
 
 	<!-- Offline it is "ready": the card below says why nothing loads, so there is no second banner. -->
