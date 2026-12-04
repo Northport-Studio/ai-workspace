@@ -153,7 +153,7 @@ export class RunnerCallError extends RequestError {
 						? 404
 						: code === "too_large"
 						? 413
-						: code === "invalid_path" || code === "invalid_params" || HOSTING_BAD_REQUESTS.has(code)
+						: code === "invalid_path" || code === "invalid_params" || code === "not_a_file" || HOSTING_BAD_REQUESTS.has(code)
 							? 400
 							: GIT_REFUSALS.has(code) || HOSTING_REFUSALS.has(code)
 								? 409

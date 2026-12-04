@@ -251,6 +251,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		// Streamed in chunks: one link frame carries 16 MB, and a larger answer would cut the runner off.
 		if (canStreamFiles(links, runnerId)) {
 			const file = await readRunnerFile(links, runnerId, rootFor(ws.id, container), path);
+			// Bun (1.4) sends a streamed body chunked and drops this header; it stays for servers that keep it.
 			return new Response(file.body, { headers: { ...headers, "content-length": String(file.size) } });
 		}
 		const file = await links.call(runnerId, "fs.read", { root: rootFor(ws.id, container), path, encoding: "base64", maxBytes: SINGLE_FRAME_FILE_BYTES }, { timeoutMs: 60_000 });
