@@ -15,6 +15,7 @@ import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerBucketRoutes } from "./buckets.ts";
 import { registerCommentRoutes } from "./comments.ts";
 import { registerLinkRoutes } from "./links.ts";
+import { registerSubscriptionRoutes } from "./subscriptions.ts";
 import { registerSearchRoutes } from "./search.ts";
 import { registerConversationRoutes } from "./conversations.ts";
 import { registerCycleRoutes } from "./cycles.ts";
@@ -130,6 +131,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerDocEditRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerLinkRoutes(v1, deps);
+	registerSubscriptionRoutes(v1, deps);
 	registerSearchRoutes(v1, deps);
 	registerConversationRoutes(v1, deps);
 	registerCycleRoutes(v1, deps);

@@ -163,6 +163,25 @@ export const subscription = pgTable(
 	(t) => [primaryKey({ columns: [t.userId, t.entityKey] }), index("subscription_ws_idx").on(t.workspaceId, t.userId)],
 );
 
+/**
+ * When a followed thing (a doc, task, cycle or project) last changed, and who changed it: it is unread for a
+ * subscriber whose `subscription.last_seen_at` is older, unless they made the change themselves. `signature` says
+ * what it was (a doc's text hash, a project's state): writing the same one again changes nothing.
+ */
+export const entityActivity = pgTable(
+	"entity_activity",
+	{
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		entityKey: text("entity_key").notNull(),
+		changedAt: ts("changed_at").notNull(),
+		changedBy: text("changed_by").references(() => user.id, { onDelete: "set null" }),
+		signature: text("signature"),
+	},
+	(t) => [primaryKey({ columns: [t.workspaceId, t.entityKey] })],
+);
+
 /** A person's shared summary of their agent session on a project. */
 export const chatSummary = pgTable("chat_summary", {
 	chatId: text("chat_id")

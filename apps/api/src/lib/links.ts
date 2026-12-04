@@ -1,8 +1,9 @@
-import { kindOfKey, type CommentAnchor, type EntityLinkDto, type LinkRelation, type LinksDto } from "@yard/shared/contract";
+import { isSubscribableKey, kindOfKey, type CommentAnchor, type EntityLinkDto, type LinkRelation, type LinksDto } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entityLink, user } from "../db/schema/index.ts";
+import { follow, noteActivity } from "./subscriptions.ts";
 
 type LinkRow = typeof entityLink.$inferSelect;
 
@@ -37,8 +38,22 @@ export async function syncLinks(db: Db, input: { workspaceId: string; originKey:
 			.insert(entityLink)
 			.values(fresh.map((target) => ({ workspaceId: input.workspaceId, fromKey: input.fromKey, fromKind: kindOfKey(input.fromKey), toKey: target.key, toKind: kindOfKey(target.key), relation: target.relation ?? "mentions", originKey: input.originKey, quote: target.quote ?? null, createdBy: input.userId ?? null })))
 			.onConflictDoNothing();
+		await followFreshLinks(db, input, fresh);
 	}
 	return { added: fresh.length, removed: stale.length };
+}
+
+/**
+ * New links feed read state: a person mentioned in a doc, task, cycle or project follows it (`mentioned`), and a
+ * followed thing that something new links to has changed.
+ */
+async function followFreshLinks(db: Db, input: { workspaceId: string; fromKey: string; userId?: string | null }, fresh: LinkTarget[]): Promise<void> {
+	const people = fresh.filter((t) => t.key.startsWith("person:")).map((t) => t.key.slice("person:".length)).filter((id) => id !== input.userId);
+	if (people.length && isSubscribableKey(input.fromKey)) {
+		const known = await db.select({ id: user.id }).from(user).where(inArray(user.id, people));
+		for (const { id } of known) await follow(db, { workspaceId: input.workspaceId, userId: id, key: input.fromKey, reason: "mentioned" });
+	}
+	for (const target of fresh) if (isSubscribableKey(target.key)) await noteActivity(db, { workspaceId: input.workspaceId, key: target.key, by: input.userId ?? null });
 }
 
 /** Removes everything an origin wrote (a deleted message, comment or doc). */

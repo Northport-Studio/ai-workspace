@@ -10,6 +10,7 @@ import type { AppDeps } from "../deps.ts";
 import { docTextListeners } from "./doc-links.ts";
 import { dropLinksOf, subjectOfAnchor, syncCommentLinks } from "./links.ts";
 import { indexEntry, unindex } from "./search.ts";
+import { noteActivity } from "./subscriptions.ts";
 import type { Db } from "../db/client.ts";
 
 let registered = false;
@@ -22,8 +23,10 @@ export function registerSearchIndexers(): void {
 }
 
 /** A comment written or changed: its links, and its words for search. */
-export async function commentWritten(db: Db, input: { thread: typeof commentThread.$inferSelect; commentId: string; body: string; userId?: string | null }): Promise<void> {
+export async function commentWritten(db: Db, input: { thread: typeof commentThread.$inferSelect; commentId: string; body: string; userId?: string | null; backfill?: boolean }): Promise<void> {
 	const subjectKey = subjectOfAnchor(input.thread.anchor, input.thread.containerId);
+	// A new or changed comment is news on what it is on (a doc, a task, a project), for those who follow it.
+	if (subjectKey && !input.backfill) await noteActivity(db, { workspaceId: input.thread.workspaceId, key: subjectKey, by: input.userId ?? null });
 	await syncCommentLinks(db, { workspaceId: input.thread.workspaceId, commentId: input.commentId, subjectKey, body: input.body, userId: input.userId });
 	const [author] = input.userId ? await db.select({ name: user.name }).from(user).where(eq(user.id, input.userId)) : [];
 	const anchor = input.thread.anchor;
@@ -56,7 +59,7 @@ export async function backfillSearch(deps: Pick<AppDeps, "db" | "rooms" | "links
 	}
 	const comments = await db.select({ c: comment, t: commentThread }).from(comment).innerJoin(commentThread, eq(commentThread.id, comment.threadId)).where(and(eq(commentThread.workspaceId, workspaceId), isNull(comment.deletedAt)));
 	for (const { c, t } of comments) {
-		await commentWritten(db, { thread: t, commentId: c.id, body: c.body, userId: c.userId });
+		await commentWritten(db, { thread: t, commentId: c.id, body: c.body, userId: c.userId, backfill: true });
 		out.comments++;
 	}
 	if (!ws.runnerId || !deps.links.isOnline(ws.runnerId)) return out;

@@ -1,4 +1,5 @@
 import { indexEntry, unindex } from "./search.ts";
+import { noteProjectState } from "./subscriptions.ts";
 import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
@@ -471,6 +472,11 @@ export class Containers {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 		// Search finds a project by its title; a tick changes nothing it reads.
 		if (!tick) void (deleted ? unindex(this.deps.db, row.workspaceId, `project:${row.id}`) : indexEntry(this.deps.db, { workspaceId: row.workspaceId, key: `project:${row.id}`, kind: "project", title: row.title, body: row.slug, updatedAt: row.updatedAt })).catch(() => {});
+		// The project settling into a state is news for its owner and contributors (their unread dots).
+		if (!tick && !deleted)
+			void noteProjectState(this.deps.db, row)
+				.then((news) => news && this.deps.broker.publish(`ws:${row.workspaceId}`, "unread.changed", { workspaceId: row.workspaceId, keys: [`project:${row.id}`] }))
+				.catch(() => {});
 	}
 
 	/** The step setup is at, while the project is set up: a clone it waits for says how far it is ("Cloning acme/web (42%)"). */

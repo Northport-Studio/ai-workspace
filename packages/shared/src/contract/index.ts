@@ -13,6 +13,7 @@ export * from "./api-key.ts";
 export * from "./admin.ts";
 export * from "./comment.ts";
 export * from "./link.ts";
+export * from "./subscription.ts";
 export * from "./integrations.ts";
 export * from "./apps.ts";
 export * from "./sheet.ts";

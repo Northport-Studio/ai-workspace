@@ -68,7 +68,8 @@ export class DocRooms {
 	private readonly opening = new Map<string, Promise<Room>>();
 	pending: PendingEdits | null = null;
 	/** Called after any change to an open document, from anyone. */
-	readonly changed: ((docId: string, runnerId: string) => void)[] = [];
+	/** `userId`: the person whose edit it was, when a browser in the room made it. */
+	readonly changed: ((docId: string, runnerId: string, userId?: string) => void)[] = [];
 	/** Called for each open document once `resync` brought it and its runner back in step. */
 	readonly resynced: ((docId: string, runnerId: string) => Promise<void>)[] = [];
 
@@ -99,7 +100,8 @@ export class DocRooms {
 			syncProtocol.writeUpdate(encoder, update);
 			const frame = encodeBinaryFrame(BinaryKind.sync, docId, encoding.toUint8Array(encoder));
 			for (const peer of room.members.keys()) if (peer !== origin) peer.sendBinary(frame);
-			for (const listener of this.changed) listener(docId, room.runnerId);
+			const editor = origin === "runner" || origin instanceof ApiEdit ? undefined : room.members.get(origin as DocPeer)?.userId;
+			for (const listener of this.changed) listener(docId, room.runnerId, editor);
 			if (origin === "runner") return;
 			const author = origin instanceof ApiEdit ? origin.author : room.members.get(origin as DocPeer)?.author;
 			const payload = Buffer.from(update).toString("base64");

@@ -13,6 +13,7 @@ import type { AppDeps } from "../deps.ts";
 import { dropLinksOf, registerLinkGuard, syncLinks } from "./links.ts";
 import { proposalsOfMessages } from "./proposals.ts";
 import { indexEntry, unindex } from "./search.ts";
+import { noteActivity } from "./subscriptions.ts";
 
 export type ConversationRow = typeof conversation.$inferSelect;
 export type MessageRow = typeof conversationMessage.$inferSelect;
@@ -190,6 +191,8 @@ export async function announceMessage(deps: Pick<AppDeps, "db" | "broker">, conv
 	const { db } = deps;
 	if (conv.kind === "project") {
 		deps.broker.publish(`ws:${conv.workspaceId}`, "conversation.message", (await messageDtos(db, [row], ""))[0]);
+		// A message in a project's chat is news on the project for its owner and contributors.
+		if (conv.containerId && (await noteActivity(db, { workspaceId: conv.workspaceId, key: `project:${conv.containerId}`, by: row.userId }))) deps.broker.publish(`ws:${conv.workspaceId}`, "unread.changed", { workspaceId: conv.workspaceId, keys: [`project:${conv.containerId}`] });
 		return;
 	}
 	const members = await db.select({ userId: conversationMember.userId }).from(conversationMember).where(eq(conversationMember.conversationId, conv.id));

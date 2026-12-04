@@ -5,6 +5,7 @@ import type { Db } from "../db/client.ts";
 import { container, containerRepo, cycle, cycleGoal, task, user } from "../db/schema/index.ts";
 import { dropLinksOf, syncLinks } from "./links.ts";
 import { indexEntry, unindex } from "./search.ts";
+import { follow, noteActivity } from "./subscriptions.ts";
 
 export type CycleRow = typeof cycle.$inferSelect;
 export type GoalRow = typeof cycleGoal.$inferSelect;
@@ -126,6 +127,8 @@ export async function taskWritten(db: Db, row: TaskRow, userId: string | null): 
 	await syncLinks(db, { workspaceId: row.workspaceId, originKey: key, fromKey: key, targets, userId });
 	const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.createdBy));
 	await indexEntry(db, { workspaceId: row.workspaceId, key, kind: "task", title: `${taskRef(row.number)} ${row.title}`, body: row.body ?? "", by: author?.name ?? null, updatedAt: new Date() });
+	await follow(db, { workspaceId: row.workspaceId, userId: row.createdBy, key, reason: "owner", seen: true });
+	await noteActivity(db, { workspaceId: row.workspaceId, key, by: userId });
 }
 
 export async function taskRemoved(db: Db, row: TaskRow): Promise<void> {
@@ -133,8 +136,10 @@ export async function taskRemoved(db: Db, row: TaskRow): Promise<void> {
 	await unindex(db, row.workspaceId, `task:${row.id}`);
 }
 
-/** A cycle's search entry: its name, key dates and goals. */
-export async function cycleWritten(db: Db, row: CycleRow): Promise<void> {
+/** A cycle's search entry: its name, key dates and goals; and who follows it (its maker), and that it changed (by `userId`). */
+export async function cycleWritten(db: Db, row: CycleRow, userId: string | null = null): Promise<void> {
+	await follow(db, { workspaceId: row.workspaceId, userId: row.createdBy, key: `cycle:${row.id}`, reason: "owner", seen: true });
+	await noteActivity(db, { workspaceId: row.workspaceId, key: `cycle:${row.id}`, by: userId });
 	const goals = await db.select().from(cycleGoal).where(eq(cycleGoal.cycleId, row.id));
 	const body = [`${row.startsOn} – ${row.endsOn}`, ...row.milestones.map((m) => `${m.label} ${m.on}`), ...goals.map((goal) => `${goal.area}: ${goal.title}`)].join("\n");
 	const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.createdBy));

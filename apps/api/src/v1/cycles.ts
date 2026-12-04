@@ -72,7 +72,7 @@ export function registerCycleRoutes(v1: App, deps: AppDeps): void {
 			.insert(cycle)
 			.values({ workspaceId: scope.workspace.id, kind: body.kind, name: body.name, startsOn: body.startsOn, endsOn: body.endsOn, milestones: body.milestones ?? templateMilestones(body.startsOn, body.endsOn), briefDocId: body.briefDocId ?? null, createdBy: scope.auth.user.id })
 			.returning();
-		await cycleWritten(db, row!);
+		await cycleWritten(db, row!, scope.auth.user.id);
 		deps.broker.publish(`ws:${scope.workspace.id}`, "plan.changed", { cycleId: row!.id });
 		return c.json(await dto(row!), 200);
 	});
@@ -91,7 +91,7 @@ export function registerCycleRoutes(v1: App, deps: AppDeps): void {
 		for (const extra of sheet.milestones) if (!milestones.some((m) => m.label.toLowerCase() === extra.label.toLowerCase())) milestones.push(extra);
 		const [row] = await db.insert(cycle).values({ workspaceId: scope.workspace.id, kind: body.kind, name: body.name, startsOn: body.startsOn, endsOn: body.endsOn, milestones, createdBy: scope.auth.user.id }).returning();
 		await db.insert(cycleGoal).values(sheet.goals.map((goal, position) => ({ cycleId: row!.id, area: goal.area, title: goal.title, driverId: find(goal.driver), contributorIds: known(goal.contributors), informedIds: known(goal.informed), effort: goal.effort, impact: goal.impact, position })));
-		await cycleWritten(db, row!);
+		await cycleWritten(db, row!, scope.auth.user.id);
 		deps.broker.publish(`ws:${scope.workspace.id}`, "plan.changed", { cycleId: row!.id });
 		return c.json(await dto(row!), 200);
 	});
@@ -102,7 +102,7 @@ export function registerCycleRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(update, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		const body = c.req.valid("json");
 		const startsOn = body.startsOn ?? row.startsOn;
 		const endsOn = body.endsOn ?? row.endsOn;
@@ -112,15 +112,15 @@ export function registerCycleRoutes(v1: App, deps: AppDeps): void {
 			.set({ name: body.name, startsOn: body.startsOn, endsOn: body.endsOn, milestones: body.milestones, briefDocId: body.briefDocId, ...(body.archived === undefined ? {} : { archivedAt: body.archived ? new Date() : null }) })
 			.where(eq(cycle.id, row.id))
 			.returning();
-		await cycleWritten(db, next!);
+		await cycleWritten(db, next!, scope.auth.user.id);
 		deps.broker.publish(`ws:${row.workspaceId}`, "plan.changed", { cycleId: row.id });
 		return c.json(await dto(next!), 200);
 	});
 
 	v1.openapi(addGoal, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		await insertGoal(row.id, row.workspaceId, c.req.valid("json"));
-		await cycleWritten(db, row);
+		await cycleWritten(db, row, scope.auth.user.id);
 		deps.broker.publish(`ws:${row.workspaceId}`, "plan.changed", { cycleId: row.id });
 		return c.json(await fresh(row.id), 200);
 	});
@@ -149,11 +149,11 @@ export function registerCycleRoutes(v1: App, deps: AppDeps): void {
 	}
 
 	v1.openapi(updateGoal, async (c) => {
-		const { goal, row } = await openGoal(c, c.req.valid("param").id);
+		const { goal, row, scope } = await openGoal(c, c.req.valid("param").id);
 		const body = c.req.valid("json");
 		await checkPeople(row.workspaceId, [body.driverId, ...(body.contributorIds ?? []), ...(body.informedIds ?? [])]);
 		await db.update(cycleGoal).set(body).where(eq(cycleGoal.id, goal.id));
-		await cycleWritten(db, row);
+		await cycleWritten(db, row, scope.auth.user.id);
 		deps.broker.publish(`ws:${row.workspaceId}`, "plan.changed", { cycleId: row.id });
 		return c.json(await fresh(row.id), 200);
 	});

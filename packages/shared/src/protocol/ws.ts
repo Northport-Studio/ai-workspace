@@ -78,6 +78,11 @@ export const ServerEventName = z.enum([
 	"conversation.message",
 	/** On the reader's own channel: they read up to `{ conversationId, seq }` (their other tabs clear the unread count). */
 	"conversation.read",
+	/**
+	 * Something followed changed (`{ workspaceId, keys }`): on the workspace channel when a doc, task, cycle or project
+	 * changed, on a person's own when they read, subscribed or unsubscribed. The unread dots read `…/unread` again.
+	 */
+	"unread.changed",
 	/** On the workspace channel: a cycle, goal or task changed, `{ cycleId?, taskId? }`; plan views reload. */
 	"plan.changed",
 	/** A calendar entry changed: `{ entryId }`, on the workspace channel when it is shared, else on its owner's own; calendar views reload. */
