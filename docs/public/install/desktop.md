@@ -4,10 +4,11 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard runner, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-03
+updated: 2026-12-04
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
+  - apps/web/src/lib/runners/DesktopDownloadsLive.svelte
   - apps/desktop/src-tauri/src/main.rs
   - apps/runner/src/desktop/*.ts
   - apps/runner/src/control/*.ts
@@ -20,11 +21,20 @@ Yard for desktop turns the computer you work on into your own runner: your
 workspaces, their files and the agents working in them run on it, not on a
 server. There is no terminal to open and nothing to install by hand.
 
+## Download {#download}
+
+For Mac, Windows and Linux. No account is needed to download it; you sign in
+once it is installed. The installer for your system is listed first.
+
+```demo desktop-downloads
+```
+
 ## Download and set up
 
 1. When you set up an organization, Yard asks **Where should your agents
    run?** Press the download for your system there (it is listed first), or
-   find it later under **Runners → Register runner**, or on this page.
+   find it later under **Runners → Register runner**, or
+   [at the top of this page](#download).
 2. Open the app and press **Sign in to Yard**. Your browser opens; confirm
    the code there. No account yet? Make one on the same page.
 3. **Get this computer ready.** First choose how workspaces run: **With

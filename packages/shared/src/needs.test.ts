@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Need, needKey, needLabel, runnerMeets, runnerNeedState, type NeedCapabilities } from "./needs.ts";
+import { Need, needKey, needLabel, runnerMeets, runnerMissingFix, runnerNeedState, type NeedCapabilities } from "./needs.ts";
 
 const docker: NeedCapabilities = { os: "linux", driver: "docker", display: false, gpu: [], kvm: null };
 const windowsDesktop: NeedCapabilities = { os: "win32", driver: "process", display: true, gpu: ["RTX 4070"] };
@@ -36,6 +36,17 @@ test("needKey and needLabel are stable", () => {
 	expect(needKey(need({ realScreen: true, kvm: true }))).toBe("desktop:any+screen+kvm");
 	expect(needLabel(need({ os: "windows", realScreen: true, gpu: true }))).toBe("Windows desktop with a real screen and a GPU");
 	expect(needLabel(need({ os: "macos" }))).toBe("macOS desktop");
+});
+
+test("runnerMissingFix: a direct-mode runner's owner is told how to report a GPU or desktop session detection missed", () => {
+	const fix = runnerMissingFix({ driver: "process" }, ["no display", "no GPU"])!;
+	expect(fix).toContain("yard runner config set display on");
+	expect(fix).toContain('yard runner config set gpu "<GPU name>"');
+	expect(fix).toContain("yard update");
+	expect(runnerMissingFix({ driver: "process" }, ["no GPU"])).not.toContain("display");
+	// Nothing the owner can set: Docker mode, the wrong OS, KVM.
+	expect(runnerMissingFix({ driver: "docker" }, ["no GPU"])).toBeNull();
+	expect(runnerMissingFix({ driver: "process" }, ["runs macOS, not Windows", "no KVM"])).toBeNull();
 });
 
 test("runnerNeedState: confirmed only while it still matches and accepts runs", () => {

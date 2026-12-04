@@ -20,7 +20,7 @@ import { ownTree } from "../posix/accounts.ts";
 import { assertBranch, EMPTY_TREE, type GitOps } from "../git/ops.ts";
 import type { Git, GitOptions } from "../git/run.ts";
 import { log } from "../log.ts";
-import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
+import { parkNodeModules, restoreNodeModules, shareNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
@@ -70,6 +70,28 @@ export function ensureAgentTmp(account: WorkspaceAccount, slug: string, member: 
 		}
 	}
 	log.info("agent_tmp_repaired", { workspaceId: account.workspaceId, container: slug, uid: member.uid, was: stat.isDirectory() ? `owned by ${stat.uid}` : "not a directory" });
+}
+
+/**
+ * Before a person's turn or terminal: the dependency directories of the project's worktrees must be open to the
+ * workspace group, or `bun install` as another member fails with EACCES (`shareNodeModules` in `deps-cache.ts`). A few
+ * `lstat`s per worktree when they are; otherwise the directories are repaired, nothing deleted. Runs on the host.
+ */
+export async function ensureSharedDependencies(account: WorkspaceAccount, slug: string, owner: Owner): Promise<void> {
+	assertSlug(slug);
+	if (!owner.chown || process.platform === "win32") return;
+	const dir = containerDir(account, slug);
+	for (const repo of safeList(dir, "")) {
+		if (!isValidRepoSlug(repo)) continue;
+		let target: string;
+		try {
+			target = assertEntryUnderRoot(dir, repo);
+			if (!lstatSync(target).isDirectory() || !existsSync(join(target, ".git"))) continue;
+		} catch {
+			continue;
+		}
+		await shareNodeModules(repo, target, owner);
+	}
 }
 
 export interface ContainerDeps {
@@ -550,9 +572,11 @@ async function setupStep<T>(slug: string, repo: string | null, step: string, run
 	}
 }
 
-async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
+async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "owner">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
 	const siblings = (await deps.gitOps.listWorktrees(spec, primary).catch(() => [])).map((w) => w.path);
-	await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);
+	const how = await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);
+	// Moved in, they are still the installing member's; hard-linked, the workspace user's. Either way bun made them 0755.
+	if (how) await shareNodeModules(repo, target, deps.owner(account), true);
 }
 
 /** Drops a checkout, its dependencies moved aside first so the next checkout of the same lockfile has them. */
@@ -612,7 +636,7 @@ export async function dropWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 }
 
 /** Checks worktrees out again (the container is being worked on once more). Ones that are still there are left alone. */
-export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<void> {
+export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "owner">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<void> {
 	assertSlug(input.slug);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
 	for (const repo of input.repos) {
@@ -630,7 +654,7 @@ export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitO
  * Checks repositories out in a container that exists. A read-only checkout asked for as a worktree is put on its
  * branch in place, keeping whatever is in it. Answers the branch each checkout is on (null when detached).
  */
-export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "chown">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<{ slug: string; branch: string | null }[]> {
+export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" | "chown" | "owner">, account: WorkspaceAccount, input: { slug: string; repos: ContainerRepo[] }): Promise<{ slug: string; branch: string | null }[]> {
 	assertSlug(input.slug);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
 	const out = [];

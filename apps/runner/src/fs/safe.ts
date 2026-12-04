@@ -176,6 +176,19 @@ function readAll(fd: number, size: number, from = 0): Buffer {
  * `invalid_path`; never reads through a symlink at any component.
  */
 export function safeReadCapped(root: string, relPath: string, maxBytes: number): { data: Buffer; size: number } {
+	const file = safeOpenFile(root, relPath);
+	try {
+		return { data: readAll(file.fd, Math.min(file.stat.size, maxBytes)), size: file.stat.size };
+	} finally {
+		file.close();
+	}
+}
+
+/**
+ * Opens a regular file under `root` to read it in pieces (`fs.readStream`, the direct file route), with the same
+ * checks as `safeReadCapped`: throws `not_found`, `not_a_file` or `invalid_path`. The caller closes it.
+ */
+export function safeOpenFile(root: string, relPath: string): Opened {
 	let file: Opened;
 	try {
 		file = openUnder(root, relPath);
@@ -185,13 +198,18 @@ export function safeReadCapped(root: string, relPath: string, maxBytes: number):
 		if (code === "ELOOP") throw escape("path is a link");
 		throw new RpcError("not_found", "file not found");
 	}
-	try {
-		if (!file.stat.isFile()) throw new RpcError("not_a_file", "not a file");
-		return { data: readAll(file.fd, Math.min(file.stat.size, maxBytes)), size: file.stat.size };
-	} finally {
+	if (!file.stat.isFile()) {
 		file.close();
+		throw new RpcError("not_a_file", "not a file");
 	}
+	return file;
 }
+
+/** Up to `length` bytes of an opened file from `position`; fewer at its end. */
+export function readAt(fd: number, length: number, position: number): Buffer {
+	return readAll(fd, length, position);
+}
+
 
 /** Creates a directory (and its parents) under `root`. Returns its real path. */
 export function safeMkdir(root: string, relPath: string): string {

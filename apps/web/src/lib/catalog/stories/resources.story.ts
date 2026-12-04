@@ -122,9 +122,9 @@ export default [
 		section,
 		note: "the card a tab shows when the pointer rests on it: the whole name, kind, status and what is useful for the kind",
 		render: TabCardStory,
-		argTypes: { scenario: { control: "select", options: ["project", "file", "doc"] } },
+		argTypes: { scenario: { control: "select", options: ["project", "file", "doc", "page"] } },
 		args: { scenario: "project" },
-		presets: { Project: {}, File: { scenario: "file" }, Doc: { scenario: "doc" } },
+		presets: { Project: {}, File: { scenario: "file" }, Doc: { scenario: "doc" }, Page: { scenario: "page" } },
 	}),
 	defineStory({
 		component: "Picker",

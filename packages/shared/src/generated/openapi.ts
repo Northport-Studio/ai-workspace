@@ -61430,6 +61430,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notifications/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The caller opened a page: their unread notifications that point at it become read
+         * @description Matches on the path alone: a notification for `/o/w/ws/c/proj?tab=changes` is read once `/o/w/ws/c/proj` is opened. Answers the ids it marked; the caller's other tabs hear `notification.read`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        path: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ids: string[];
+                            readAt: string;
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/notifications/clear": {
         parameters: {
             query?: never;
@@ -66863,6 +66965,7 @@ export interface components {
                 docker: string | null;
                 gpu: string[];
                 display: boolean;
+                declared?: ("gpu" | "display")[];
                 /** @enum {string} */
                 driver: "docker" | "process";
                 /** @enum {string} */
@@ -71689,6 +71792,7 @@ export interface components {
             /** @enum {string} */
             state: "confirmed" | "reported" | "not-allowed" | "missing";
             missing: string[];
+            fix?: string | null;
             confirmedAt: string | null;
             platform: string;
             outdated: boolean;
@@ -74037,6 +74141,7 @@ export interface components {
                 docker: string | null;
                 gpu: string[];
                 display: boolean;
+                declared?: ("gpu" | "display")[];
                 /** @enum {string} */
                 driver: "docker" | "process";
                 /** @enum {string} */

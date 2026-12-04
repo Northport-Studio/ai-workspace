@@ -12,6 +12,7 @@ import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption 
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
 import { roomOf, type ChatRoom } from "#lib/chat/chat-room.ts";
 import { dropIntoChat } from "#lib/chat/drop-context.ts";
+import { workspaceFileUrl } from "#lib/chat/composer-attachments.svelte.ts";
 import { sendContext, type SendContext } from "#lib/chat/send-context.ts";
 import type { WorkRef } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
@@ -218,7 +219,7 @@ export class WorkspaceSession {
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
-	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === "home" && this.quickStart ? "quick-start" : undefined), location: () => this.chatLocation, stats: () => this.chatStats, reviewChanges: () => this.chatReviewChanges });
+	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === "home" && this.quickStart ? "quick-start" : undefined), location: () => this.chatLocation, stats: () => this.chatStats, reviewChanges: () => this.chatReviewChanges, fileUrl: workspaceFileUrl((path) => this.fileUrl(path)) });
 	/** Which docs, prototypes, canvases and investigations have a chat waiting for an answer (the sidebar's "Needs input"). */
 	readonly attention = new ChatAttention(() => this.#id);
 	/** The sheets of the workspace canvas this person may open. Set once the row is known. */

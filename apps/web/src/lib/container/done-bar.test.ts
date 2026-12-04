@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { doneBar, projectState } from "./done-bar.ts";
+import { compareUrl, doneBar, projectState } from "./done-bar.ts";
 import { firstStep, gitStep, GIT_STEPS } from "./git-ladder.ts";
 
 type Container = components["schemas"]["Container"];
@@ -129,9 +129,19 @@ describe("the bar under a finished project's spec", () => {
 		expect(road(project([repo({ commits: 0, pr: pr("closed") })]))).toBe("no-commits: Take files into the workspace… | Close project*");
 	});
 
+	test("offers to create the pull request on GitHub by hand, one entry per branch it could be opened from", () => {
+		expect(compareUrl(repo({ branch: "ctr/bulk-select", base: "origin/release/2.0" }))).toBe("https://github.com/northport/atlas/compare/release/2.0...ctr/bulk-select?expand=1");
+		const bar = doneBar(project([repo({ commits: 2, pushed: true }), repo({ slug: "design-system", fullName: "northport/design-system", commits: 1, pushed: true }), repo({ slug: "docs", commits: 1 })]), open(0));
+		expect(bar.actions.find((action) => action.id === "prs")?.more).toEqual([
+			{ id: "compare:atlas", label: "Create PR on GitHub: atlas" },
+			{ id: "compare:design-system", label: "Create PR on GitHub: design-system" },
+			{ id: "queue", label: "Queue for merge" },
+		]);
+	});
+
 	test("walks push → pull requests → merge → close", () => {
 		expect(road(project([repo({ commits: 2 })]))).toBe("push: Push branch* [Queue for merge] | (Open PRs)");
-		expect(road(project([repo({ commits: 2, pushed: true })]))).toBe("open-prs: (Push branch) | Open PRs* [Queue for merge]");
+		expect(road(project([repo({ commits: 2, pushed: true })]))).toBe("open-prs: (Push branch) | Open PRs* [Create PR on GitHub, Queue for merge]");
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("open") })]))).toBe("review: (Push branch) | Merge PRs and finish* [Merge PRs only, Queue for merge]");
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("merged"), worktreeRemoved: true })]))).toBe("merged: View merged PRs | Close project*");
 		// One repository merged, another with commits still to push: the road goes on for that one.
@@ -191,7 +201,7 @@ describe("the bar under a finished project's spec", () => {
 		expect(doneBar(project([AT.merge!])).kind).toBe("review");
 		expect(doneBar(project([AT.merged!])).kind).toBe("merged");
 		// Pushed without a pull request beside one that is open: opening comes before merging.
-		expect(road(project([AT.merge!, { ...AT["open-pr"]!, slug: "design-system" }]))).toBe("open-prs: (Push branch) | Open PRs* [Queue for merge]");
+		expect(road(project([AT.merge!, { ...AT["open-pr"]!, slug: "design-system" }]))).toBe("open-prs: (Push branch) | Open PRs* [Create PR on GitHub, Queue for merge]");
 	});
 
 	test("unfinished plan steps: Continue working is primary, merging stays but is not", () => {
@@ -242,7 +252,7 @@ describe("the bar under a finished project's spec", () => {
 		expect(road(ready, 0)).toBe("review: (Push branch) | Merge PRs and finish* [Merge PRs only, Queue for merge]");
 		// Pushing and opening pull requests are still the next step: a draft PR is still useful.
 		expect(road(project([repo({ commits: 2 })]), 1)).toBe("push: Push branch* | (Open PRs)");
-		expect(road(project([repo({ commits: 2, pushed: true })]), 1)).toBe("open-prs: (Push branch) | Open PRs*");
+		expect(road(project([repo({ commits: 2, pushed: true })]), 1)).toBe("open-prs: (Push branch) | Open PRs* [Create PR on GitHub]");
 	});
 
 	test("with criteria open no head reads Done: it says how many are ticked and open instead", () => {

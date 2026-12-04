@@ -8,7 +8,8 @@ import { goto } from "$app/navigation";
 import type { HealthTab, HistoryCommit } from "@yard/shared/ui";
 import { belowMinimum, loadSource } from "@yard/shared";
 import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
-import { runnersPanelUrl } from "#lib/runners/settings-param.ts";
+import { connectUrl, runnersPanelUrl } from "#lib/runners/settings-param.ts";
+import { DESKTOP_DOCS, desktopDownloads } from "#lib/runners/register-steps.ts";
 import { openSettings } from "#lib/settings/tabs.ts";
 import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -72,7 +73,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	});
 
 	// ── What hangs from the bar: one at a time ──────────────────────────
-	type Open = "history" | "save" | "health" | "more";
+	type Open = "history" | "save" | "health" | "more" | "desktop";
 	let open = $state.raw<{ what: Open; anchor: HTMLElement } | null>(null);
 	let moreButton = $state<HTMLElement | null>(null);
 	let healthTab = $state<HealthTab>("connection");
@@ -104,6 +105,11 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	$effect(() => {
 		void nav.runners.load();
 	});
+	// Yard for desktop's downloads (public, cached a minute): the bar offers them only when this Yard publishes the app.
+	$effect(() => {
+		if (nav.runners.releases === null) void nav.runners.loadReleases();
+	});
+	const downloads = $derived(desktopDownloads(nav.runners.releases?.desktop, typeof navigator === "undefined" ? "" : navigator.userAgent));
 
 	async function save() {
 		if (!history || away) return;
@@ -168,6 +174,9 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		get load() { return load; },
 		get loadSource() { return loadSource(load); },
 		get runnersHref() { return runnersPanelUrl(page.url.href, true); },
+		get downloads() { return downloads; },
+		DESKTOP_DOCS,
+		get connectHref() { return connectUrl(page.url.href, true, workspace.id); },
 		get open() { return open; },
 		get moreButton() { return moreButton; },
 		set moreButton(value) { moreButton = value; },

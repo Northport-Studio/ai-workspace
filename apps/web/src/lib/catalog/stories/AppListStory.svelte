@@ -138,11 +138,11 @@
 		"uploads/logo.svg": { status: "image", src: "/favicon.svg" },
 	};
 	const NOTIFICATION_ROWS: NotificationRow[] = [
-		{ id: "n1", kind: "needs_input", title: "Needs your input", where: "rethinking-the-board", text: "The agent asks which tab the docked chat should open on.", when: "2m ago", unread: true, today: true },
-		{ id: "n2", kind: "error", title: "Stopped with an error", where: "merge-queue-api-rate-limits", text: "bun test failed: 3 tests in apps/api/merge.test.ts", when: "18m ago", unread: true, today: true },
-		{ id: "n5", kind: "needs_input", title: "Conflict in plan.md", where: "atlas", text: "Hannah Lee and Claude both changed notes/plan.md.", when: "25m ago", unread: false, handled: true, today: true },
-		{ id: "n3", kind: "done", title: "Done, ready to review", where: "projects-nav-item-should", text: "Show project count on projects nav item", when: "1h ago", unread: false, today: true },
-		{ id: "n4", kind: "monitor", title: "Monitor failing", where: "Checkout API", text: "Health returned 502 three times in a row", when: "yesterday", unread: false, today: false },
+		{ id: "n1", kind: "needs_input", title: "Needs your input", where: "ai-workspace › rethinking-the-board · Chat", text: "The agent asks which tab the docked chat should open on.\nOptions: Chat (default), Changes, or the last one used.", when: "2m ago", unread: true, today: true },
+		{ id: "n2", kind: "error", title: "Stopped with an error", where: "ai-workspace › merge-queue-api-rate-limits", text: "bun test failed: 3 tests in apps/api/merge.test.ts\n✗ retries a 429 with backoff\n✗ gives up after five tries", when: "18m ago", unread: true, today: true },
+		{ id: "n5", kind: "needs_input", title: "Conflict in plan.md", where: "atlas › onboarding · Changes", text: "Hannah Lee and Claude both changed notes/plan.md.", when: "25m ago", unread: false, handled: true, today: true },
+		{ id: "n3", kind: "done", title: "Done, ready to review", where: "ai-workspace › projects-nav-item-should", text: "Show project count on projects nav item", when: "1h ago", unread: false, today: true },
+		{ id: "n4", kind: "monitor", title: "Monitor failing", where: "ai-workspace › monitors", text: "Health returned 502 three times in a row", when: "yesterday", unread: false, today: false },
 	];
 	const visibleRows = $derived(
 		panelFilter === "all" ? NOTIFICATION_ROWS : panelFilter === "unread" ? NOTIFICATION_ROWS.filter((r) => r.unread) : NOTIFICATION_ROWS.filter((r) => r.kind === "needs_input"),

@@ -477,7 +477,7 @@ describe("containers", () => {
 			json: { title: "Bulk select", instructions: "Add bulk select to the asset grid. People pick many assets and act on them at once.", blockIds: [noteId, "blk_missing"], repos: [{ repoId: atlasId, mode: "worktree" }] },
 		});
 		expect(created).toMatchObject({ slug: "bulk-select", title: "Bulk select", status: "creating", createdBy: { id: alex.id } });
-		expect(created.repos).toMatchObject([{ slug: "atlas", mode: "worktree", branch: "ctr/bulk-select", base: "origin/main", pr: null }]);
+		expect(created.repos).toMatchObject([{ slug: "atlas", mode: "worktree", branch: "bulk-select", base: "origin/main", pr: null }]);
 
 		// It is not a block on the workspace canvas (the sidebar lists it); what it links is kept on the project.
 		const blocks = await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc));
@@ -513,7 +513,7 @@ describe("containers", () => {
 		expect((await alex.json<Container>(`/v1/workspaces/${wsId}/containers/by-slug/bulk-select`)).id).toBe(first.id);
 		expect((await alex.json<{ containerCount: number }>(`/v1/workspaces/${wsId}`)).containerCount).toBe(1);
 		// On the runner: its own directory with a worktree on its own branch.
-		expect(await git(join(dir("bulk-select"), "atlas"), "branch", "--show-current")).toBe("ctr/bulk-select");
+		expect(await git(join(dir("bulk-select"), "atlas"), "branch", "--show-current")).toBe("bulk-select");
 	}, 90_000);
 
 	test("only the stage changes that exist are allowed, and only for people who can edit", async () => {
@@ -650,11 +650,11 @@ describe("containers", () => {
 
 		const pushed = await alex.json<Container>(`/v1/containers/${first.id}/push`, { method: "POST" });
 		expect(pushed.repos[0]).toMatchObject({ pushed: true, unpushed: 0 });
-		expect(await gh.git("northport/atlas", "branch", "--list", "ctr/bulk-select")).toContain("ctr/bulk-select");
+		expect(await gh.git("northport/atlas", "branch", "--list", "bulk-select")).toContain("bulk-select");
 
 		const opened = await alex.json<Container>(`/v1/containers/${first.id}/prs`, { json: {} });
 		expect(opened.repos[0]!.pr).toMatchObject({ state: "open" });
-		expect(gh.pulls[0]).toMatchObject({ title: "Bulk select", head: "ctr/bulk-select", base: "main", author: "alexkim-personal-token" });
+		expect(gh.pulls[0]).toMatchObject({ title: "Bulk select", head: "bulk-select", base: "main", author: "alexkim-personal-token" });
 		// By default the description is the change alone: nothing about Yard, the chat or the spec.
 		expect(gh.pulls[0]!.body).toContain("## Commits");
 		expect(gh.pulls[0]!.body).not.toContain("Yard");
@@ -670,7 +670,7 @@ describe("containers", () => {
 		const projectChat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat?container=${first.id}`);
 		const lines = projectChat.messages.filter((m) => m.role === "system" && m.git);
 		expect(lines.map((m) => m.git!.kind)).toEqual(["pushed", "pr_opened", "pr_merged"]);
-		expect(lines.map((m) => m.text)).toEqual(["Alex K pushed 1 commit to ctr/bulk-select (atlas)", `Alex K opened PR #${opened.repos[0]!.pr!.number} in atlas`, `Alex K merged PR #${opened.repos[0]!.pr!.number} in atlas`]);
+		expect(lines.map((m) => m.text)).toEqual(["Alex K pushed 1 commit to bulk-select (atlas)", `Alex K opened PR #${opened.repos[0]!.pr!.number} in atlas`, `Alex K merged PR #${opened.repos[0]!.pr!.number} in atlas`]);
 		expect(lines[1]!.git).toMatchObject({ url: opened.repos[0]!.pr!.url, onGitHub: false });
 
 		// "Delete container worktrees when done": the agent finishing did not remove anything (the delete above was still
@@ -678,17 +678,17 @@ describe("containers", () => {
 		expect(merged.repos[0]).toMatchObject({ worktreeRemoved: true });
 		expect(existsSync(join(dir("bulk-select"), "atlas"))).toBe(false);
 		expect(existsSync(join(dir("bulk-select"), "spec.md"))).toBe(true);
-		expect(await git(join(home, "repos", "atlas"), "branch", "--list", "ctr/bulk-select")).toBe("");
+		expect(await git(join(home, "repos", "atlas"), "branch", "--list", "bulk-select")).toBe("");
 		// Working on it again checks the branch out from where it was pushed.
-		await stack.api.deps.links.call(runner.runnerId, "container.restoreWorktrees", { workspaceId: wsId, slug: "bulk-select", repos: [{ slug: "atlas", mode: "worktree", branch: "ctr/bulk-select", base: "origin/main" }] });
-		expect(await git(join(dir("bulk-select"), "atlas"), "branch", "--show-current")).toBe("ctr/bulk-select");
-		expect(await git(join(dir("bulk-select"), "atlas"), "rev-parse", "HEAD")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/ctr/bulk-select"));
+		await stack.api.deps.links.call(runner.runnerId, "container.restoreWorktrees", { workspaceId: wsId, slug: "bulk-select", repos: [{ slug: "atlas", mode: "worktree", branch: "bulk-select", base: "origin/main" }] });
+		expect(await git(join(dir("bulk-select"), "atlas"), "branch", "--show-current")).toBe("bulk-select");
+		expect(await git(join(dir("bulk-select"), "atlas"), "rev-parse", "HEAD")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/bulk-select"));
 
 		expect((await alex.request(`/v1/containers/${first.id}`, { method: "DELETE" })).status).toBe(200);
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers).toEqual([]);
 		expect((await alex.request(`/v1/containers/${first.id}`)).status).toBe(404);
 		expect(existsSync(dir("bulk-select"))).toBe(false);
-		expect(await git(join(home, "repos", "atlas"), "branch", "--list", "ctr/bulk-select")).toBe("");
+		expect(await git(join(home, "repos", "atlas"), "branch", "--list", "bulk-select")).toBe("");
 
 		// The record stays: the chat log block on the canvas, and the conversation behind it.
 		const blocks = await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc));
@@ -784,7 +784,7 @@ describe("containers", () => {
 		expect(reopened).toMatchObject({ closedAt: null, status: "draft" });
 		expect(reopened.blockId).toBeNull();
 		expect(readFileSync(join(dir(created.slug), "spec.md"), "utf8")).toContain("# Upload flow");
-		expect(await git(join(dir(created.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${created.slug}`);
+		expect(await git(join(dir(created.slug), "atlas"), "branch", "--show-current")).toBe(`${created.slug}`);
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([busy.id]);
 
 		// Close it again, and clear out everything that is closed.
@@ -802,7 +802,7 @@ describe("containers", () => {
 		const switched = await alex.json<{ branch: string }>(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "release/2" } });
 		expect(switched.branch).toBe("release/2");
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Patch the release", repos: [{ repoId: atlasId, mode: "worktree" }] } });
-		expect(made.repos[0]).toMatchObject({ base: "origin/release/2", branch: `ctr/${made.slug}` });
+		expect(made.repos[0]).toMatchObject({ base: "origin/release/2", branch: `${made.slug}` });
 		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
 		expect(await git(join(dir(made.slug), "atlas"), "merge-base", "HEAD", "origin/release/2")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/release/2"));
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
@@ -814,7 +814,7 @@ describe("containers", () => {
 		const named = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Named by the context", context } });
 		expect(named.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree" })]);
 		await until(async () => (await container(named.id)).status === "draft", 30_000, "the named draft");
-		expect(await git(join(dir(named.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${named.slug}`);
+		expect(await git(join(dir(named.slug), "atlas"), "branch", "--show-current")).toBe(`${named.slug}`);
 		await alex.json(`/v1/containers/${named.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
 
@@ -825,8 +825,8 @@ describe("containers", () => {
 		expect((await alex.request(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: "repo_nope" }] } })).status).toBe(404);
 		expect((await mallory.request(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: atlasId }] } })).status).toBe(404);
 		const added = await alex.json<Container>(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: atlasId }] } });
-		expect(added.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree", branch: `ctr/${bare.slug}` })]);
-		expect(await git(join(dir(bare.slug), "atlas"), "branch", "--show-current")).toBe(`ctr/${bare.slug}`);
+		expect(added.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree", branch: `${bare.slug}` })]);
+		expect(await git(join(dir(bare.slug), "atlas"), "branch", "--show-current")).toBe(`${bare.slug}`);
 		await alex.json(`/v1/containers/${bare.id}?force=true`, { method: "DELETE" });
 
 		const reading = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read the code", repos: [{ repoId: atlasId, mode: "readonly" }] } });
@@ -835,8 +835,8 @@ describe("containers", () => {
 		expect(await git(checkout, "branch", "--show-current")).toBe("");
 		await Bun.write(join(checkout, "NOTES.md"), "kept\n");
 		const promoted = await alex.json<Container>(`/v1/containers/${reading.id}/repos`, { json: { repos: [{ repoId: atlasId, mode: "worktree" }] } });
-		expect(promoted.repos).toEqual([expect.objectContaining({ mode: "worktree", branch: `ctr/${reading.slug}` })]);
-		expect(await git(checkout, "branch", "--show-current")).toBe(`ctr/${reading.slug}`);
+		expect(promoted.repos).toEqual([expect.objectContaining({ mode: "worktree", branch: `${reading.slug}` })]);
+		expect(await git(checkout, "branch", "--show-current")).toBe(`${reading.slug}`);
 		expect(readFileSync(join(checkout, "NOTES.md"), "utf8")).toBe("kept\n");
 		await alex.json(`/v1/containers/${reading.id}?force=true`, { method: "DELETE" });
 	}, 90_000);
@@ -857,17 +857,17 @@ describe("containers", () => {
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read, then change", repos: [{ repoId: atlasId, mode: "readonly" }] } });
 		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
 		// What the agent did: `git switch -c` in the read-only checkout, with uncommitted work. No turn ends, nothing is committed.
-		await git(join(dir(made.slug), "atlas"), "switch", "-q", "-c", `ctr/${made.slug}`);
+		await git(join(dir(made.slug), "atlas"), "switch", "-q", "-c", `${made.slug}`);
 		await Bun.write(join(dir(made.slug), "atlas", "WIP.md"), "work\n");
 		// The project page opens it by its name.
 		const opened = await alex.json<Container>(`/v1/workspaces/${wsId}/containers/by-slug/${made.slug}`);
-		expect(opened.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `ctr/${made.slug}` })]);
+		expect(opened.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `${made.slug}` })]);
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 
 		// The same after a restart, with nobody opening anything: the runner connecting is enough.
 		const again = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read, then change again", repos: [{ repoId: atlasId, mode: "readonly" }] } });
 		await until(async () => (await container(again.id)).status === "draft", 30_000, "the draft");
-		await git(join(dir(again.slug), "atlas"), "switch", "-q", "-c", `ctr/${again.slug}`);
+		await git(join(dir(again.slug), "atlas"), "switch", "-q", "-c", `${again.slug}`);
 		// The list does not refresh anything: it shows what the rows say.
 		const listed = async () => (await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.find((c) => c.id === again.id)!.repos[0]?.mode;
 		expect(await listed()).toBe("readonly");
@@ -940,10 +940,10 @@ describe("containers", () => {
 		const done = await container(made.id);
 		expect(done).toMatchObject({ status: "done", agentState: "idle", criteria: { done: 3, total: 3 } });
 		expect(done.repos.map((r) => [r.slug, r.pushed, r.unpushed])).toEqual([["atlas", true, 0], ["compass", true, 0]]);
-		expect(await gh.git("northport/compass", "branch", "--list", `ctr/${made.slug}`)).toContain(`ctr/${made.slug}`);
+		expect(await gh.git("northport/compass", "branch", "--list", `${made.slug}`)).toContain(`${made.slug}`);
 
 		const pulls = gh.pulls.slice(before);
-		expect(pulls.map((p) => [p.repo, p.title, p.head, p.author])).toEqual([["northport/atlas", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"], ["northport/compass", "Tag filter", `ctr/${made.slug}`, "alexkim-personal-token"]]);
+		expect(pulls.map((p) => [p.repo, p.title, p.head, p.author])).toEqual([["northport/atlas", "Tag filter", `${made.slug}`, "alexkim-personal-token"], ["northport/compass", "Tag filter", `${made.slug}`, "alexkim-personal-token"]]);
 		const [atlas, compass] = pulls as [(typeof pulls)[number], (typeof pulls)[number]];
 		// Opted in: where it comes from, what the agent reported, the commits and the spec.
 		expect(atlas.body).toContain(`From the project [Tag filter](http`);
@@ -966,8 +966,8 @@ describe("containers", () => {
 
 		// A later turn that leaves work uncommitted: it is committed in the person's name and pushed, and no second pull request is opened.
 		await say(alex, done.chatId, "@@write atlas/LEFTOVER.md\nnot committed by the agent\n@@end\n@@say Changed a file.");
-		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s|%an", `ctr/${made.slug}`).catch(() => "")).startsWith("Uncommitted changes of “Tag filter”"), 30_000, "the leftover commit on GitHub");
-		expect(await gh.git("northport/atlas", "log", "-1", "--format=%an <%ae>", `ctr/${made.slug}`)).toBe("Alex Kim <alex@users.example>");
+		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s|%an", `${made.slug}`).catch(() => "")).startsWith("Uncommitted changes of “Tag filter”"), 30_000, "the leftover commit on GitHub");
+		expect(await gh.git("northport/atlas", "log", "-1", "--format=%an <%ae>", `${made.slug}`)).toBe("Alex Kim <alex@users.example>");
 		await settled(alex, done.chatId);
 		expect((await container(made.id)).repos[0]).toMatchObject({ dirty: 0, pushed: true, unpushed: 0 });
 		expect(gh.pulls.length).toBe(before + 2);
@@ -990,7 +990,7 @@ describe("containers", () => {
 		await settled(alex, made.chatId);
 		// Nobody presses Work: the project is worked on through chat only, and stays a draft.
 		await say(alex, made.chatId, "@@write atlas/FROM-CHAT.md\nwritten in a chat\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'From chat'\n@@say Committed.");
-		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`).catch(() => "")) === "From chat", 30_000, "the chat's commit on GitHub");
+		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `${made.slug}`).catch(() => "")) === "From chat", 30_000, "the chat's commit on GitHub");
 		await until(async () => (await chatOf(alex, made.chatId)).messages.some((m) => m.role === "system" && m.text.includes("Pushed northport/atlas.")), 15_000, "the push message");
 		expect(await container(made.id)).toMatchObject({ status: "draft" });
 
@@ -1001,8 +1001,8 @@ describe("containers", () => {
 		await until(async () => !!(await chatOf(alex, made.chatId)).live, 15_000, "the first chat to be working");
 		await say(alex, other.id, "@@write atlas/SECOND.md\nfrom the other chat\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Second'\n@@say Committed.");
 		await until(() => said(other.id, "Nothing was pushed automatically: another chat of this project is still working"), 20_000, "why nothing was pushed");
-		expect(await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`)).toBe("From chat");
-		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`).catch(() => "")) === "Second", 30_000, "the push at the other chat's end");
+		expect(await gh.git("northport/atlas", "log", "-1", "--format=%s", `${made.slug}`)).toBe("From chat");
+		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `${made.slug}`).catch(() => "")) === "Second", 30_000, "the push at the other chat's end");
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } });
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 120_000);
@@ -1036,7 +1036,7 @@ describe("containers", () => {
 		expect(await said(made.chatId, `yard spec status → exit 0: Draft · ${total}/${total} criteria ticked (done when this turn ends)`)).toBe(true);
 		await until(() => said(made.chatId, "Pushed northport/atlas."), 15_000, "the push in the same turn end");
 		expect(await said(made.chatId, "The agent marked the project done.")).toBe(true);
-		expect(await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`)).toBe("Finish");
+		expect(await gh.git("northport/atlas", "log", "-1", "--format=%s", `${made.slug}`)).toBe("Finish");
 		// The agent finishing is not a person's Done: the checkout stays, even with "delete worktrees when done" on.
 		expect((await container(made.id)).repos[0]).toMatchObject({ worktreeRemoved: false });
 		expect((await containers.specStatus((await containers.byId(made.id))!)).pending).toBeNull();

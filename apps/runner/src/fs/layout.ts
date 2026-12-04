@@ -15,7 +15,7 @@ import { RpcError } from "../rpc.ts";
  *   sheets/<id>/ the other sheets of the workspace canvas, each laid out like `~` itself (canvas/, .yard/)
  *   repos/<r>/   primary clones (reference only)
  *   <slug>/      one directory per task container: spec.md, canvas/, .yard/
- *   <slug>/<r>/  git worktree on branch ctr/<slug>
+ *   <slug>/<r>/  git worktree on branch <slug>
  */
 export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", ".yard"] as const;
 export const CONTAINER_DIRS = ["canvas", ".yard"] as const;

@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
 import { BOX_BRIDGE_PREFIX, BOX_LAYOUT, BOX_PIDS_LIMIT, boxPasswd, boxShape, buildExecArgs, buildJobArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
 import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceBridge, workspaceNetwork } from "./docker-sidecar.ts";
@@ -547,6 +547,15 @@ describe("the box image", () => {
 		expect(linked?.[1]?.split(" ").sort()).toEqual([...TOOLS].sort());
 	});
 
+	test("bun is the wrapper that opens node_modules to the group, in a login shell too, and it runs the real bun", () => {
+		expect(dockerfile).toContain("ln -s /opt/yard/yard-bun.sh /opt/yard/bin/bun");
+		expect(dockerfile).toContain("ln -sf /opt/yard/bin/bun /usr/local/bin/bun");
+		const wrapper = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-bun.sh"), "utf8");
+		// By its full path: never itself again through PATH or /usr/local/bin.
+		expect(wrapper).toContain("real=/opt/bun/bin/bun");
+		expect(wrapper).not.toMatch(/^\s*(exec )?bun /m);
+	});
+
 	test.skipIf(!Bun.which("docker") || !process.env.YARD_TEST_BOX_IMAGE)("in a real box, a login shell finds every tool", () => {
 		for (const tool of TOOLS) {
 			const found = Bun.spawnSync(["docker", "run", "--rm", process.env.YARD_TEST_BOX_IMAGE!, "bash", "-lc", `command -v ${tool}`]);
@@ -749,5 +758,60 @@ describe("box networks", () => {
 		const { calls, driver } = driverWith("abc123\n");
 		await driver.remove("box_1");
 		expect(calls.some((c) => c.slice(0, 3).join(" ") === "docker network rm")).toBe(false);
+	});
+});
+
+describe("the bun wrapper (yard-bun.sh)", () => {
+	const source = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-bun.sh"), "utf8");
+	let dir: string;
+	let wrapper: string;
+	const mode = (path: string) => statSync(path).mode & 0o777;
+
+	beforeAll(() => {
+		dir = mkdtempSync(join(tmpdir(), "yard-bun-"));
+		// A stand-in for /opt/bun/bin/bun: an install makes its directories 0755, as bun does; its output and exit
+		// code come from the arguments.
+		const fake = join(dir, "fake-bun");
+		writeFileSync(fake, '#!/bin/sh\necho "out $*"\necho "err $*" >&2\ncase "$1" in install|add) cd "${FAKE_ROOT:-.}"; mkdir -p node_modules/.bun/x/node_modules node_modules/.bin pkgs/a/node_modules/y; chmod 755 node_modules node_modules/.bun node_modules/.bun/x node_modules/.bun/x/node_modules node_modules/.bin pkgs/a/node_modules pkgs/a/node_modules/y ;; esac\nexit "${FAKE_CODE:-0}"\n', { mode: 0o755 });
+		wrapper = join(dir, "bun");
+		writeFileSync(wrapper, source.replace("real=/opt/bun/bin/bun", `real=${fake}`), { mode: 0o755 });
+	});
+	afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+	const project = () => {
+		const root = mkdtempSync(join(dir, "p-"));
+		writeFileSync(join(root, "bun.lock"), "{}\n");
+		// The checkout: the wrapper looks no further up for node_modules.
+		writeFileSync(join(root, ".git"), "");
+		mkdirSync(join(root, "pkgs", "a"), { recursive: true });
+		return root;
+	};
+	const run = (cwd: string, args: string[], env: Record<string, string> = {}) => Bun.spawnSync([wrapper, ...args], { cwd, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
+
+	test("keeps bun's exit code and output for every subcommand", () => {
+		const root = project();
+		for (const args of [["install"], ["add", "left-pad"], ["run", "build"], ["test"], ["x", "tsc"], ["file.ts", "--flag"]]) {
+			const r = run(root, args, { FAKE_CODE: "3" });
+			expect([args[0], r.exitCode, r.stdout.toString(), r.stderr.toString()]).toEqual([args[0], 3, `out ${args.join(" ")}\n`, `err ${args.join(" ")}\n`]);
+		}
+	});
+
+	test("only an install-type command opens the directories it made to the group", () => {
+		const root = project();
+		// From a workspace package: the project is the outermost directory with node_modules in the checkout.
+		expect(run(join(root, "pkgs", "a"), ["install"], { FAKE_ROOT: root }).exitCode).toBe(0);
+		for (const d of ["node_modules", "node_modules/.bun", "node_modules/.bun/x/node_modules", "node_modules/.bin", "pkgs/a/node_modules", "pkgs/a/node_modules/y"]) expect([d, mode(join(root, d)) & 0o020]).toEqual([d, 0o020]);
+
+		// `--cwd` after the subcommand names the project too.
+		const elsewhere = project();
+		expect(run(dir, ["install", "--cwd", elsewhere], { FAKE_ROOT: elsewhere }).exitCode).toBe(0);
+		expect(mode(join(elsewhere, "pkgs", "a", "node_modules")) & 0o020).toBe(0o020);
+
+		const other = project();
+		mkdirSync(join(other, "node_modules", "z"), { recursive: true });
+		chmodSync(join(other, "node_modules", "z"), 0o755);
+		run(other, ["run", "dev"]);
+		run(other, ["test"]);
+		expect(mode(join(other, "node_modules", "z"))).toBe(0o755);
 	});
 });

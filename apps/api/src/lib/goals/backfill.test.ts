@@ -56,7 +56,7 @@ describe("backfillGoals", () => {
 		expect(chatDraft.convertedAt).not.toBeNull();
 		expect(chatDraft.instructions).toContain("- [ ] Message list");
 		expect(chatDraft.instructions).toContain("- [ ] Threads");
-		expect(await t.deps.db.select({ base: containerRepo.base, branch: containerRepo.branch, mode: containerRepo.mode }).from(containerRepo).where(eq(containerRepo.containerId, chatDraft.id))).toEqual([{ base: "origin/goal/base", branch: `ctr/${chatDraft.slug}`, mode: "worktree" }]);
+		expect(await t.deps.db.select({ base: containerRepo.base, branch: containerRepo.branch, mode: containerRepo.mode }).from(containerRepo).where(eq(containerRepo.containerId, chatDraft.id))).toEqual([{ base: "origin/goal/base", branch: chatDraft.slug, mode: "worktree" }]);
 
 		// Its criteria are rows, and none of them reads as a tick.
 		const criteria = await t.deps.db.select().from(containerCriterion).where(eq(containerCriterion.containerId, chatDraft.id)).orderBy(containerCriterion.text);

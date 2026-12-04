@@ -95,9 +95,9 @@ describe("the yard command in a box", () => {
 		expect(await ask(box, { session: mine, request: { op: "whoami" } })).toMatchObject({ ok: true, data: { user: "Alex K", project: project.slug } });
 		expect(await ask(box, { session: mine, request: { op: "repos.list" } })).toMatchObject({ ok: true, data: { repos: [{ repo: "atlas", status: "ready" }] } });
 		const added = await ask(box, { session: mine, request: { op: "worktrees.add", repo: "atlas" } }, 60_000);
-		expect(added).toMatchObject({ ok: true, data: { repo: "atlas", mode: "worktree", branch: `ctr/${project.slug}` } });
+		expect(added).toMatchObject({ ok: true, data: { repo: "atlas", mode: "worktree", branch: `${project.slug}` } });
 		const home = runner.test.runner.account(wsA).home;
-		expect(await git(join(home, project.slug, "atlas"), "branch", "--show-current")).toBe(`ctr/${project.slug}`);
+		expect(await git(join(home, project.slug, "atlas"), "branch", "--show-current")).toBe(`${project.slug}`);
 		expect((await container(project.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree" })]);
 		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { project: project.slug, worktrees: [{ repo: "atlas", mode: "worktree" }] } });
 
@@ -119,7 +119,7 @@ describe("the yard command in a box", () => {
 		const mine = session(alex.id, wsA, project.slug);
 		const home = runner.test.runner.account(wsA).home;
 		// What "Delete worktrees when done" does on a merge: the runner drops the checkout and the row says removed.
-		await stack.api.deps.links.call(runner.runnerId, "container.dropWorktrees", { workspaceId: wsA, slug: project.slug, repos: [{ slug: "atlas", branch: `ctr/${project.slug}`, deleteBranch: true }] }, { timeoutMs: 60_000 });
+		await stack.api.deps.links.call(runner.runnerId, "container.dropWorktrees", { workspaceId: wsA, slug: project.slug, repos: [{ slug: "atlas", branch: `${project.slug}`, deleteBranch: true }] }, { timeoutMs: 60_000 });
 		const { containerRepo } = await import("../../api/src/db/schema/index.ts");
 		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
 		const [link] = await stack.api.deps.db.select().from(containerRepo).where(eq(containerRepo.containerId, project.id));
@@ -128,8 +128,8 @@ describe("the yard command in a box", () => {
 		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { worktrees: [{ repo: "atlas", mode: "removed" }] } });
 
 		const added = await ask(box, { session: mine, request: { op: "worktrees.add", repo: "atlas" } }, 60_000);
-		expect(added).toMatchObject({ ok: true, data: { repo: "atlas", mode: "worktree", branch: `ctr/${project.slug}` } });
-		expect(await git(join(home, project.slug, "atlas"), "branch", "--show-current")).toBe(`ctr/${project.slug}`);
+		expect(added).toMatchObject({ ok: true, data: { repo: "atlas", mode: "worktree", branch: `${project.slug}` } });
+		expect(await git(join(home, project.slug, "atlas"), "branch", "--show-current")).toBe(`${project.slug}`);
 		expect(await ask(box, { session: mine, request: { op: "worktrees.list" } })).toMatchObject({ ok: true, data: { worktrees: [{ repo: "atlas", mode: "worktree" }] } });
 	}, 90_000);
 
@@ -141,8 +141,8 @@ describe("the yard command in a box", () => {
 		await git(tree, "-c", "user.name=Alex", "-c", "user.email=alex@northport.dev", "commit", "-q", "-m", "Push me");
 		const head = await git(tree, "rev-parse", "HEAD");
 		const pushed = await ask(box, { session: session(alex.id, wsA, project.slug), request: { op: "git.push" } }, 60_000);
-		expect(pushed).toMatchObject({ ok: true, data: { project: project.slug, repos: [{ repo: "atlas", branch: `ctr/${project.slug}` }] } });
-		expect(await gh.git("northport/atlas", "rev-parse", `ctr/${project.slug}`)).toBe(head);
+		expect(pushed).toMatchObject({ ok: true, data: { project: project.slug, repos: [{ repo: "atlas", branch: `${project.slug}` }] } });
+		expect(await gh.git("northport/atlas", "rev-parse", `${project.slug}`)).toBe(head);
 		// Hannah may only view the workspace.
 		expect(await ask(box, { session: session(hannah.id, wsA, project.slug), request: { op: "git.push" } })).toMatchObject({ ok: false, code: "forbidden" });
 		// An agent's turn never pushes, even for someone who could (decision 24).
@@ -309,7 +309,7 @@ describe("the yard command in a box", () => {
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 60_000);
 
-	test("yard project create: from a merged project, a follow-up on a new ctr/ branch from the default branch, its spec draft the instructions", async () => {
+	test("yard project create: from a merged project, a follow-up on a new branch from the default branch, its spec draft the instructions", async () => {
 		const done = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Bulk export", repos: [{ repoId: atlasId }] } });
 		await until(async () => (await container(done.id)).status === "draft", 30_000, "the draft");
 		const home = runner.test.runner.account(wsA).home;
@@ -352,8 +352,8 @@ describe("the yard command in a box", () => {
 		await until(async () => (await container(made.id)).status === "draft", 30_000, "the follow-up set up");
 		const after = await container(made.id);
 		expect(after.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", base: "origin/main" })]);
-		expect(after.repos[0]!.branch).toStartWith("ctr/");
-		expect(after.repos[0]!.branch).not.toBe(`ctr/${done.slug}`);
+
+		expect(after.repos[0]!.branch).not.toBe(`${done.slug}`);
 		expect(after.agentState).toBe("idle");
 		const checkout = join(home, slug!, "atlas");
 		expect(await git(checkout, "rev-parse", "HEAD")).toBe(main);
@@ -430,7 +430,7 @@ describe("the yard command in a box", () => {
 		// Another project cannot check the same branch out.
 		expect(await code(await create({ branch: "feat/pushed-elsewhere" }))).toBe("branch_in_use");
 
-		// Work in the project is pushed to that branch, not to a ctr/ one.
+		// Work in the project is pushed to that branch, not to a yard/ one.
 		writeFileSync(join(checkout, "REVIEWED.md"), "looked at it\n");
 		await git(checkout, "add", "-A");
 		await git(checkout, "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "Reviewed");
@@ -458,7 +458,7 @@ describe("the yard command in a box", () => {
 		expect(await git(join(home, slug!, "atlas"), "branch", "--show-current")).toBe("feat/second-branch");
 	}, 120_000);
 
-	test("a new branch from another one: the worktree starts at that branch on its own ctr/ branch, its pull request going into it; yard worktree add --base does the same later", async () => {
+	test("a new branch from another one: the worktree starts at that branch on its own branch, its pull request going into it; yard worktree add --base does the same later", async () => {
 		const home = runner.test.runner.account(wsA).home;
 		const seed = mkdtempSync(join(tmpdir(), "yard-box-base-"));
 		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
@@ -481,9 +481,9 @@ describe("the yard command in a box", () => {
 		const made = (await (await create({ base: "hotfix-2.4" })).json()) as Container;
 		await until(async () => (await container(made.id)).status === "draft", 30_000, "the project set up");
 		const after = await container(made.id);
-		expect(after.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `ctr/${made.slug}`, base: "origin/hotfix-2.4" })]);
+		expect(after.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `${made.slug}`, base: "origin/hotfix-2.4" })]);
 		const checkout = join(home, made.slug, "atlas");
-		expect(await git(checkout, "branch", "--show-current")).toBe(`ctr/${made.slug}`);
+		expect(await git(checkout, "branch", "--show-current")).toBe(`${made.slug}`);
 		expect(await git(checkout, "rev-parse", "HEAD")).toBe(release);
 		expect(readFileSync(join(checkout, "RELEASE.md"), "utf8")).toBe("2.4\n");
 		// A commit there, and its pull request goes into the branch it started from.
@@ -492,7 +492,7 @@ describe("the yard command in a box", () => {
 		await git(checkout, "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "Patch the release");
 		expect((await alex.request(`/v1/containers/${made.id}/push`, { method: "POST", json: {} })).status).toBe(200);
 		await alex.json(`/v1/containers/${made.id}/prs`, { json: {} });
-		expect(gh.pulls.find((p) => p.head === `ctr/${made.slug}`)).toMatchObject({ base: "hotfix-2.4" });
+		expect(gh.pulls.find((p) => p.head === `${made.slug}`)).toMatchObject({ base: "hotfix-2.4" });
 
 		// Later, in a project without atlas: `yard worktree add atlas --base hotfix-2.4`.
 		const later = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Release notes", start: false } });
@@ -514,11 +514,11 @@ describe("the yard command in a box", () => {
 		expect((await container(later.id)).repos).toEqual([]);
 		const added = await yard(["worktree", "add", "atlas", "--base", "hotfix-2.4"]);
 		expect({ code: added.code, err: added.err }).toMatchObject({ code: 0 });
-		expect(added.out).toContain(`(worktree, ctr/${later.slug})`);
-		expect((await container(later.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `ctr/${later.slug}`, base: "origin/hotfix-2.4" })]);
+		expect(added.out).toContain(`(worktree, ${later.slug})`);
+		expect((await container(later.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `${later.slug}`, base: "origin/hotfix-2.4" })]);
 		expect(await git(join(home, later.slug, "atlas"), "rev-parse", "HEAD")).toBe(release);
 		const listed = await yard(["worktree", "list"]);
-		expect(listed.out).toContain(`ctr/${later.slug} from origin/hotfix-2.4`);
+		expect(listed.out).toContain(`${later.slug} from origin/hotfix-2.4`);
 		// Its base is fixed once it is checked out.
 		expect(await ask(box, { session: session(alex.id, wsA, later.slug), request: { op: "worktrees.add", repo: "atlas", base: "main" } })).toMatchObject({ ok: false, code: "base_fixed" });
 	}, 120_000);
@@ -548,9 +548,9 @@ describe("the yard command in a box", () => {
 		const child = made.containers[0]!;
 		expect(child).toMatchObject({ parentId: parent.id, unstarted: true });
 		// The parent was pushed first, and the child's branch starts from it, its pull request going into it.
-		expect(await gh.git("northport/atlas", "rev-parse", `ctr/${parent.slug}`)).toBe(first);
+		expect(await gh.git("northport/atlas", "rev-parse", `${parent.slug}`)).toBe(first);
 		await until(async () => (await container(child.id)).status === "draft", 30_000, "the sub-project set up");
-		expect((await container(child.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `ctr/${child.slug}`, base: `origin/ctr/${parent.slug}` })]);
+		expect((await container(child.id)).repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `${child.slug}`, base: `origin/${parent.slug}` })]);
 		const childCheckout = join(home, child.slug, "atlas");
 		expect(await git(childCheckout, "rev-parse", "HEAD")).toBe(first);
 		expect(readFileSync(join(childCheckout, "FINDINGS.md"), "utf8")).toBe("540 findings\n");
@@ -574,7 +574,7 @@ describe("the yard command in a box", () => {
 		await git(childCheckout, "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "Allow-list the proxy");
 		expect((await alex.request(`/v1/containers/${child.id}/push`, { method: "POST", json: {} })).status).toBe(200);
 		await alex.json(`/v1/containers/${child.id}/prs`, { json: {} });
-		expect(gh.pulls.find((p) => p.head === `ctr/${child.slug}`)).toMatchObject({ base: `ctr/${parent.slug}` });
+		expect(gh.pulls.find((p) => p.head === `${child.slug}`)).toMatchObject({ base: `${parent.slug}` });
 
 		// The parent merges (its commits land on main): the sub-project moves onto main, and its pull request with it.
 		await gh.git("northport/atlas", "update-ref", "refs/heads/main", second);
@@ -582,8 +582,8 @@ describe("the yard command in a box", () => {
 		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
 		await stack.api.deps.db.update(containerRepo).set({ prNumber: 99, prState: "merged" }).where(eq(containerRepo.containerId, parent.id));
 		await stack.api.deps.containers.syncChildren((await stack.api.deps.containers.byId(parent.id))!);
-		expect((await container(child.id)).repos).toEqual([expect.objectContaining({ branch: `ctr/${child.slug}`, base: "origin/main" })]);
-		expect(gh.pulls.find((p) => p.head === `ctr/${child.slug}`)).toMatchObject({ base: "main" });
+		expect((await container(child.id)).repos).toEqual([expect.objectContaining({ branch: `${child.slug}`, base: "origin/main" })]);
+		expect(gh.pulls.find((p) => p.head === `${child.slug}`)).toMatchObject({ base: "main" });
 	}, 180_000);
 
 	test("yard project message and note: delivered to another project's chat and canvas; its answer never wakes the sender back", async () => {

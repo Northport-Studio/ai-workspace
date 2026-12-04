@@ -7,7 +7,9 @@ import {
 	apiMethods,
 	type ApiMethod,
 	type BoxStats,
+	fitsLinkFrame,
 	type HostStats,
+	LINK_MAX_FRAME_BYTES,
 	LINK_PROTOCOL_VERSION,
 	LinkCloseCode,
 	type LinkPreviousExit,
@@ -338,8 +340,24 @@ export class Link implements ApiChannel {
 		this.streams.clear();
 	}
 
-	private send(message: LinkMessage): void {
-		if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
+	/**
+	 * Sends a frame. False, without sending, when it is larger than the API takes (`LINK_MAX_FRAME_BYTES`): the API
+	 * would close the whole link for it, so the caller fails only its own call or stream instead.
+	 */
+	private send(message: LinkMessage): boolean {
+		if (this.ws?.readyState !== WebSocket.OPEN) return true;
+		const text = JSON.stringify(message);
+		if (!fitsLinkFrame(text)) {
+			log.error("link_frame_too_large", { type: message.type, chars: text.length, limitBytes: LINK_MAX_FRAME_BYTES, ...(message.type === "event" ? { event: message.name } : {}) });
+			return false;
+		}
+		this.ws.send(text);
+		return true;
+	}
+
+	/** Bytes queued on the socket and not yet sent: streams of bulk data wait while it is high, so pings are not stuck behind them. */
+	get bufferedAmount(): number {
+		return this.ws?.bufferedAmount ?? 0;
 	}
 
 	private async handle(message: LinkMessage): Promise<void> {
@@ -435,7 +453,9 @@ export class Link implements ApiChannel {
 				const context: StreamContext = {
 					sid: id,
 					write: (chunk) => {
-						if (!state.closed) this.send({ type: "stream.data", sid: id, seq: state.seq++, chunk });
+						if (state.closed) return;
+						// A chunk the link cannot carry ends this stream, never the link.
+						if (!this.send({ type: "stream.data", sid: id, seq: state.seq++, chunk })) context.end(undefined, "too_large: a chunk is larger than the runner link carries");
 					},
 					end: (code, error) => {
 						if (state.closed) return;
@@ -445,6 +465,7 @@ export class Link implements ApiChannel {
 					},
 					onData: (listener) => state.data.push(listener),
 					onEnd: (listener) => state.end.push(listener),
+					buffered: () => this.bufferedAmount,
 				};
 				try {
 					await this.options.registry.openStream(method, params, context);
@@ -456,7 +477,8 @@ export class Link implements ApiChannel {
 				return;
 			}
 			const result = await this.options.registry.dispatch(method, params);
-			this.send({ type: "rpc.res", id, ok: true, result });
+			// An answer the link cannot carry fails this call alone; sent, it would close the link and fail every call.
+			if (!this.send({ type: "rpc.res", id, ok: true, result })) fail(new RpcError("too_large", `The answer to ${method} is larger than the runner link carries (${LINK_MAX_FRAME_BYTES / 1024 / 1024} MB).`));
 		} catch (err) {
 			fail(err);
 		}

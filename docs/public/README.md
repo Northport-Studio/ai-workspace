@@ -55,8 +55,9 @@ Link to another page by its file, relative to this one:
 `[the canvas](../features/canvas.md#groups)`. A link to a page that does not
 exist fails the build.
 
-A live demo, running on sample data in the page, is a fenced block whose
-language is `demo` followed by the demo's id:
+A live block is a fenced block whose language is `demo` followed by its id.
+The demos run on sample data in the page; `desktop-downloads` is live, the
+desktop app's downloads read from this Yard's public releases:
 
 ````markdown
 ```demo canvas-select

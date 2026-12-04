@@ -6,6 +6,7 @@ import { inContainer } from "./data-dir-mount.ts";
 import { migrateOldHostingConfig } from "./hosting/migrate.ts";
 import { layoutRoot, PRIMARY_ORG } from "./layout.ts";
 import { type NetworkPool, parseNetworkPool } from "./net-pool.ts";
+import { type DeclaredCapabilities, declaredCapabilities } from "./declared.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /**
@@ -118,6 +119,8 @@ export interface RunnerConfig {
 	homeRoot: string;
 	/** Windows direct mode: Git Bash, its Unix tools, Python and tar, found at setup. Null elsewhere. */
 	windowsTools: import("./windows/tools.ts").WindowsTools | null;
+	/** GPU and display as the owner set them (`yard runner config set gpu|display`, RUNNER_GPU, RUNNER_DISPLAY); `auto` detects. */
+	declared: DeclaredCapabilities;
 	driver: z.infer<typeof Driver>;
 	/** `direct`: no containers, chosen (and confirmed) at install. The driver is then `process`. */
 	mode: RunnerMode;
@@ -220,6 +223,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		networkPool: parseNetworkPool(env.RUNNER_NETWORK_POOL, env.RUNNER_NETWORK_PREFIX),
 		homeRoot: resolve(env.RUNNER_HOME_ROOT ?? persisted?.homeRoot ?? join(orgDir, "home")),
 		windowsTools: persisted?.windowsTools ?? null,
+		declared: declaredCapabilities(env, persisted),
 		driver,
 		mode: direct ? "direct" : "docker",
 		posixMode: PosixMode.parse(env.RUNNER_POSIX_MODE ?? defaultPosixMode(driver, direct)),
