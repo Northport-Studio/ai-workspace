@@ -1899,6 +1899,17 @@
 							"display": {
 								"type": "boolean"
 							},
+							"declared": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"enum": [
+										"gpu",
+										"display"
+									]
+								},
+								"maxItems": 2
+							},
 							"driver": {
 								"type": "string",
 								"enum": [
@@ -23447,6 +23458,12 @@
 							"type": "string"
 						}
 					},
+					"fix": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"confirmedAt": {
 						"type": [
 							"string",
@@ -33954,6 +33971,17 @@
 							},
 							"display": {
 								"type": "boolean"
+							},
+							"declared": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"enum": [
+										"gpu",
+										"display"
+									]
+								},
+								"maxItems": 2
 							},
 							"driver": {
 								"type": "string",

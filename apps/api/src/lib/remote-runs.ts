@@ -12,7 +12,7 @@
  * that allow it (`workspace_runner`): in Workspace settings → Runners, or with Connect on a project's Needs card. Any
  * editor of the workspace may allow an org or official runner; a personal runner only its owner.
  */
-import { canEditWorkspace, isRemoteRunDone, needKey, needLabel, newId, type Need, REMOTE_OUTPUT_MAX_BYTES, REMOTE_RUN_DEFAULT_MINUTES, REMOTE_RUNS_PER_PROJECT, type RemoteRunState, RequestError, runnerMeets, runnerNeedState, runnerOs } from "@yard/shared";
+import { canEditWorkspace, isRemoteRunDone, needKey, needLabel, newId, type Need, REMOTE_OUTPUT_MAX_BYTES, REMOTE_RUN_DEFAULT_MINUTES, REMOTE_RUNS_PER_PROJECT, type RemoteRunState, RequestError, runnerMeets, runnerMissingFix, runnerNeedState, runnerOs } from "@yard/shared";
 import type { ProjectNeeds, RemoteRunDto, RemoteRunner, RemoteRunLog, WorkspaceRunners } from "@yard/shared/contract";
 import { channels, type RemoteLogLine, type RemoteRunStatus, type RunnerCapabilities } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
@@ -128,6 +128,7 @@ export class RemoteRuns {
 					online: links.isOnline(r.id),
 					state,
 					missing: meets.missing,
+					fix: caps && !meets.ok ? runnerMissingFix(caps, meets.missing) : null,
 					confirmedAt: state === "confirmed" && proved ? proved.toISOString() : null,
 					platform: platformOf(caps),
 					outdated: !!caps && !caps.remoteRuns,
@@ -317,7 +318,10 @@ export class RemoteRuns {
 		if (!target.online) throw new RequestError(409, "runner_offline", `${target.name} is offline: start it, or pick another runner.`);
 		if (target.outdated) throw new RequestError(409, "runner_update_required", `${target.name} is too old to take remote runs: update it (yard update).`);
 		if (target.state === "not-allowed") throw new RequestError(409, "runner_not_allowed", `${target.name} is not allowed in this workspace. A person presses Connect on the Needs card, or allows it in Workspace settings → Runners.`);
-		if (target.state === "missing") throw new RequestError(409, "need_not_met", `${target.name} does not meet this project's need: ${target.missing.join(", ")}.`);
+		if (target.state === "missing") {
+			const fix = target.fix ? ` ${target.fix}.` : "";
+			throw new RequestError(409, "need_not_met", `${target.name} does not meet this project's need: ${target.missing.join(", ")}.${fix}`);
+		}
 		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so the project's files cannot be packed.");
 		const running = await db.select({ id: remoteRun.id }).from(remoteRun).where(and(eq(remoteRun.containerId, ctr.id), inArray(remoteRun.state, ["queued", "running"])));
 		if (running.length >= REMOTE_RUNS_PER_PROJECT) throw new RequestError(409, "too_many_runs", `This project already has ${running.length} remote runs going; wait for one to end, or cancel it (yard remote cancel <run>).`);

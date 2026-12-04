@@ -92,6 +92,8 @@ export const RunnerCapabilities = z.object({
 	docker: z.string().nullable(),
 	gpu: z.array(z.string()),
 	display: z.boolean(),
+	/** What the machine's owner set by hand (`yard runner config set gpu|display`) instead of what was detected. Absent from older runners. */
+	declared: z.array(z.enum(["gpu", "display"])).max(2).optional(),
 	driver: z.enum(["docker", "process"]),
 	posixMode: z.enum(["host", "numeric", "off"]),
 	/** Docker has the Sysbox runtime (`sysbox-runc`): workspaces may turn on "Docker inside containers". Since 0.19.0. */
