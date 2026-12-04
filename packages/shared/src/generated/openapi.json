@@ -30865,6 +30865,9 @@
 					"key": {
 						"type": "string"
 					},
+					"title": {
+						"type": "string"
+					},
 					"reason": {
 						"$ref": "#/components/schemas/SubscriptionReason"
 					},
@@ -30883,6 +30886,7 @@
 				},
 				"required": [
 					"key",
+					"title",
 					"reason",
 					"unread",
 					"mentions",

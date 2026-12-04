@@ -68,6 +68,7 @@
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 	import { placeTabs, projectTabs, viewSwitch } from "#lib/workspace/views.svelte.ts";
 	import { conversationLabel, messagesFor } from "#lib/messages/messages.svelte.ts";
+	import { followable, unreadFor } from "#lib/workspace/unread.svelte.ts";
 
 	let { children } = $props();
 
@@ -411,11 +412,30 @@
 	// The person's conversations: a conversation's tab takes its name, and a dot while it has unread messages.
 	const conversationList = $derived(workspaceId && auth.user ? messagesFor(workspaceId, auth.user.id) : null);
 	$effect(() => conversationList?.start());
+	// What the person follows (docs, tasks, cycles, projects): a tab of one with something new has the same dot, and the
+	// tab on screen is read while it is (`unread.svelte.ts`).
+	const followed = $derived(workspaceId && auth.user ? unreadFor(workspaceId, auth.user.id) : null);
+	$effect(() => followed?.start());
+	/** A tab's key as an entity key: project tabs are keyed by slug. */
+	const followedKey = (key: string): string | null => {
+		if (!key.startsWith("project:")) return followable(key) ? key : null;
+		const slug = key.slice("project:".length);
+		const found = session?.containers.find((c) => c.slug === slug);
+		return found ? `project:${found.id}` : null;
+	};
 	const tabUnread = (key: string) => {
-		if (!key.startsWith("conversation:")) return undefined;
+		if (!key.startsWith("conversation:")) {
+			const entity = followedKey(key);
+			return entity && followed?.state(entity)?.unread ? true : undefined;
+		}
 		const found = conversationList?.byId(key.slice("conversation:".length));
 		return found && !found.muted && found.unread > 0 ? true : undefined;
 	};
+	$effect(() => {
+		const key = tabs?.active ? followedKey(tabs.active) : null;
+		const state = followed;
+		if (key && state) return untrack(() => state.open(key));
+	});
 	$effect(() => {
 		if (session) session.openTabs = tabs;
 	});

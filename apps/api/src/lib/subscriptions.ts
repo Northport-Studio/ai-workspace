@@ -1,7 +1,7 @@
 import { isSubscribableKey, type SubscriptionReason, type UnreadItemDto } from "@yard/shared/contract";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { approvalRule, container, conversation, conversationMessage, entityActivity, entityLink, subscription } from "../db/schema/index.ts";
+import { approvalRule, container, conversation, conversationMessage, entityActivity, entityLink, searchDocument, subscription } from "../db/schema/index.ts";
 
 /**
  * Unread state of what a person follows: docs, tasks and cycles they made, were mentioned in or subscribed to, and
@@ -77,6 +77,7 @@ export async function unreadFor(db: Db, workspaceId: string, userId: string): Pr
 	}
 	const keys = [...followed.keys()];
 	if (!keys.length) return [];
+	const titles = new Map((await db.select({ key: searchDocument.entityKey, title: searchDocument.title }).from(searchDocument).where(and(eq(searchDocument.workspaceId, workspaceId), inArray(searchDocument.entityKey, keys)))).map((row) => [row.key, row.title]));
 	const activity = new Map((await db.select().from(entityActivity).where(and(eq(entityActivity.workspaceId, workspaceId), inArray(entityActivity.entityKey, keys)))).map((row) => [row.entityKey, row]));
 	const mentionRows = await db
 		.select({ from: entityLink.fromKey, at: entityLink.createdAt, by: entityLink.createdBy })
@@ -93,7 +94,7 @@ export async function unreadFor(db: Db, workspaceId: string, userId: string): Pr
 		const act = activity.get(key);
 		const changed = !!act && act.changedBy !== userId && (!seen || act.changedAt > seen);
 		const count = mentions.get(key) ?? 0;
-		return { key, reason, unread: changed || count > 0, mentions: count, changedAt: act?.changedAt.toISOString() ?? null };
+		return { key, title: titles.get(key) ?? "", reason, unread: changed || count > 0, mentions: count, changedAt: act?.changedAt.toISOString() ?? null };
 	});
 }
 

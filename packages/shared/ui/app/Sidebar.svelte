@@ -44,6 +44,13 @@
 		tip?: string;
 		/** A small status dot at the right: waiting for an answer (warn), a healthy monitor (ok). */
 		dot?: StatusTone;
+		/**
+		 * Something new in it for you (a thing you follow, a conversation): its title bold with a dot at the right. False:
+		 * followed and read, its title muted. Left out: not followed, drawn as usual.
+		 */
+		unread?: boolean;
+		/** Mentions of you in it since you last opened it: an `@` count at the right. */
+		mentions?: number;
 		/** How many chats it has, at the right. */
 		chats?: number;
 		/** Still being worked on: a spinner at the right, and its title greyed in italics. */
@@ -702,6 +709,7 @@
 		data-held={held === doc.id ? "" : undefined}
 		data-pinned={doc.pinned ? "" : undefined}
 		data-related={doc.related ? "" : undefined}
+		data-unread={doc.unread === undefined ? undefined : doc.unread ? "true" : "false"}
 	>
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
@@ -759,11 +767,11 @@
 				{/if}
 				{#if doc.detail}
 					<span class="flex min-w-0 flex-1 flex-col py-1.5">
-						<span class={["truncate font-medium", doc.untitled && "italic"]} title={doc.tip ?? doc.title}>{doc.title}</span>
+						<span class={["truncate", doc.unread ? "font-semibold" : "font-medium", doc.untitled && "italic", doc.unread === false && !doc.current && "text-fg-muted"]} title={doc.tip ?? doc.title}>{doc.title}</span>
 						<span class={["truncate font-normal", aside(doc.current)]} data-nav-detail>{doc.detail}</span>
 					</span>
 				{:else}
-					<span class={["min-w-0 flex-1 truncate", doc.mono && "font-mono", (doc.untitled || doc.running) && "italic", doc.running && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.tip ?? doc.title}>{doc.title}</span>
+					<span class={["min-w-0 flex-1 truncate", doc.mono && "font-mono", doc.unread && "font-semibold", (doc.untitled || doc.running) && "italic", (doc.running || doc.unread === false) && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.tip ?? doc.title}>{doc.title}</span>
 				{/if}
 				{#if over}
 					<span class="flex flex-none items-center gap-1 text-small font-medium text-fg" data-nav-drop-hint><Icon name="plus" size={14} />Add</span>
@@ -776,7 +784,9 @@
 					{#if doc.running && !doc.status}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
 					{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
 					{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-small font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><span class="truncate font-mono">{doc.branch}</span></span>{/if}
-					{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>{/if}
+					{#if doc.mentions}<span class={["flex-none text-small font-semibold", aside(doc.current, "text-info-text")]} title="{doc.mentions} {doc.mentions === 1 ? 'mention' : 'mentions'} of you" data-nav-mentions={doc.mentions}>@{doc.mentions}</span>{/if}
+					{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>
+					{:else if doc.unread}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-info"]} role="img" aria-label="Unread" data-nav-unread></span>{/if}
 					{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 					{#if doc.unfolds && !doc.onfold}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
 				{/if}

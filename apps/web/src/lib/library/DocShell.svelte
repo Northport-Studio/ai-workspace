@@ -267,6 +267,9 @@
 			dropping={linkedState.dropping}
 			ondetach={(row) => void linkedState?.detach(row)}
 			onattach={() => linkedState?.pick()}
+			subscribed={linkedState.subscription ? linkedState.subscription.subscribed : undefined}
+			subscribedWhy={linkedState.subscribedWhy}
+			onsubscribe={(on) => void linkedState?.setSubscribed(on)}
 			{...linkedState.drop}
 		>
 			{#snippet comments()}

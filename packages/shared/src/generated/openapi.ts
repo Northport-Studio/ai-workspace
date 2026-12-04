@@ -76225,6 +76225,7 @@ export interface components {
         };
         UnreadItem: {
             key: string;
+            title: string;
             reason: components["schemas"]["SubscriptionReason"];
             unread: boolean;
             mentions: number;

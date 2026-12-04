@@ -7,7 +7,7 @@ const labelOf = (c: Pick<ConversationDto, "kind" | "name">): string => (c.kind =
 /** How many conversations the sidebar's Messages section shows before "All messages". */
 export const MESSAGES_SHOWN = 6;
 
-/** The sidebar's Messages section: unread conversations first, then the most recent; unread rows are bold with a count. */
+/** The sidebar's Messages section: unread conversations first, then the most recent; unread rows are bold with a count and a dot, read ones muted. */
 export function messagesSection(conversations: ConversationDto[], inboxHref: string, openId: string | null): NavKindSection {
 	const ranked = [...conversations].sort((a, b) => Number(b.unread > 0 && !b.muted) - Number(a.unread > 0 && !a.muted));
 	return {
@@ -22,8 +22,7 @@ export function messagesSection(conversations: ConversationDto[], inboxHref: str
 				icon: c.kind === "channel" ? "hash" : "user",
 				current: openId === c.id,
 				count: unread ? c.unread : undefined,
-				dot: unread ? "info" : undefined,
-				detail: unread ? "unread" : undefined,
+				unread,
 			};
 		}),
 		total: conversations.length,

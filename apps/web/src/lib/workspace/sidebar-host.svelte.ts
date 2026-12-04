@@ -5,7 +5,7 @@
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { untrack } from "svelte";
-import type { AccountPanelLink, ContextOrg, IconName, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
+import type { AccountPanelLink, ContextOrg, IconName, NavKindSection, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
 import { FOLDER_ICON, FOLDER_LABEL, HIDEABLE } from "./nav-tree.svelte.ts";
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
@@ -24,6 +24,8 @@ import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
 import { messagesFor } from "#lib/messages/messages.svelte.ts";
 import { messagesSection } from "./messages-section.ts";
+import { withUnread } from "./unread-section.ts";
+import { unreadFor } from "./unread.svelte.ts";
 import { PlacesNotes } from "./places-notes.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
@@ -184,6 +186,9 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	// Calendar's "2 today" and Plan's current cycle, read once per workspace.
 	const notes = $derived(workspace ? new PlacesNotes(workspace.id) : null);
 	$effect(() => void notes?.load());
+	// What is new in the docs, tasks, cycles and projects the person follows: bold rows with a dot, and an Unread section.
+	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
+	$effect(() => unread?.start());
 	const messagesList = $derived(messages?.loaded ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
@@ -212,6 +217,8 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get places() { return places; },
 		/** The Messages section, above the sidebar's own sections, once conversations are loaded. */
 		get messagesList() { return messagesList; },
+		/** The sidebar's sections with what is new for the person marked, and their Unread section. */
+		withUnread: (sections: NavKindSection[]) => (unread?.loaded ? withUnread(sections, unread.items, base, page.url.searchParams.get("ref")) : sections),
 		get user() { return auth.user; },
 		get phone() { return phone; },
 		get canEdit() { return canEdit; },

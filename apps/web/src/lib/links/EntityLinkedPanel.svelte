@@ -38,6 +38,9 @@
 		{onopen}
 		ondetach={(row) => void linked.detach(row)}
 		onattach={() => linked.pick()}
+		subscribed={linked.subscription ? linked.subscription.subscribed : undefined}
+		subscribedWhy={linked.subscribedWhy}
+		onsubscribe={(on) => void linked.setSubscribed(on)}
 		{...canEdit ? linked.drop : {}}
 	>
 		{#snippet comments()}

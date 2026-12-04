@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { LinkedPanel, type LinkedRow } from "@yard/shared/ui";
 
-	let { canEdit = true, dropping = false, empty = false }: { canEdit?: boolean; dropping?: boolean; empty?: boolean } = $props();
+	let { canEdit = true, dropping = false, empty = false, following = true }: { canEdit?: boolean; dropping?: boolean; empty?: boolean; following?: boolean } = $props();
+	// svelte-ignore state_referenced_locally
+	let subscribed = $state(following);
+	$effect(() => {
+		subscribed = following;
+	});
 
 	const outgoing: LinkedRow[] = [
 		{ id: "l1", key: "task:tsk_1", title: "Ship the checkout page", label: "Task", icon: "check-circle", quote: "before [[task]] is done" },
@@ -12,5 +17,5 @@
 </script>
 
 <div class="w-80">
-	<LinkedPanel outgoing={empty ? [] : outgoing} incoming={empty ? [] : incoming} attached={empty ? [] : attached} {canEdit} {dropping} onattach={() => {}} ondetach={(row) => (attached = attached.filter((r) => r.id !== row.id))} />
+	<LinkedPanel outgoing={empty ? [] : outgoing} incoming={empty ? [] : incoming} attached={empty ? [] : attached} {canEdit} {dropping} {subscribed} subscribedWhy={subscribed ? "You were mentioned in it" : undefined} onsubscribe={(on) => (subscribed = on)} onattach={() => {}} ondetach={(row) => (attached = attached.filter((r) => r.id !== row.id))} />
 </div>

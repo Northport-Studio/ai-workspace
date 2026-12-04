@@ -20,6 +20,7 @@
 
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import { cx } from "../cx.ts";
@@ -41,10 +42,18 @@
 		ondrop?: (event: DragEvent) => void;
 		/** The thing's comments, below the links. */
 		comments?: Snippet;
+		/**
+		 * Whether you follow the thing (its changes and mentions show as unread for you): Subscribe or Unsubscribe at the
+		 * top. Left out for what cannot be followed.
+		 */
+		subscribed?: boolean;
+		/** Why you follow it, under the button: "You made it", "You were mentioned". */
+		subscribedWhy?: string;
+		onsubscribe?: (on: boolean) => void;
 		class?: string;
 	}
 
-	let { outgoing, incoming, attached, loading = false, canEdit = false, dropping = false, onopen, ondetach, onattach, ondragover, ondragleave, ondrop, comments, class: klass = "" }: Props = $props();
+	let { outgoing, incoming, attached, loading = false, canEdit = false, dropping = false, onopen, ondetach, onattach, ondragover, ondragleave, ondrop, comments, subscribed, subscribedWhy, onsubscribe, class: klass = "" }: Props = $props();
 </script>
 
 {#snippet rows(title: string, list: LinkedRow[], empty: string, attach: boolean)}
@@ -88,6 +97,14 @@
 	{ondragleave}
 	{ondrop}
 >
+	{#if subscribed !== undefined && onsubscribe}
+		<header class="flex min-h-7 items-center justify-between gap-2" data-linked-subscription={subscribed ? "on" : "off"}>
+			<p class="min-w-0 truncate text-small text-fg-muted">{subscribed ? (subscribedWhy ?? "You get its changes as unread") : "Not following"}</p>
+			<Button variant="ghost" size="sm" onclick={() => onsubscribe(!subscribed)} data-linked-subscribe>
+				<Icon name={subscribed ? "eye-off" : "bell"} size={14} />{subscribed ? "Unsubscribe" : "Subscribe"}
+			</Button>
+		</header>
+	{/if}
 	{@render rows("This links", outgoing, "Nothing mentioned yet.", false)}
 	{@render rows("Links here", incoming, "Nothing links here yet.", false)}
 	{@render rows("Attached", attached, canEdit ? "Drop anything here, or attach it." : "Nothing attached.", true)}

@@ -13,6 +13,8 @@ export const UnreadItemDto = z
 	.object({
 		/** Its entity key: `doc:<id>`, `task:<id>`, `cycle:<id>`, `project:<containerId>`. */
 		key: z.string(),
+		/** Its name as search knows it ("T-12 Checkout copy", a doc's title); empty when it is not indexed yet. */
+		title: z.string(),
 		reason: SubscriptionReason,
 		/** Changed by someone else (or by an agent) since the caller last opened it. */
 		unread: z.boolean(),

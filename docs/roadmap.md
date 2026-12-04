@@ -319,6 +319,20 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - `CreateSpecDialog` is gone: a project from a pull request or branch, the agent's spec card in a chat and "Write spec" on a spec block all fill the work composer, which carries the pull request, the branch and the spec block (`WorkDraft.origin`).
 - Comments on a canvas block or a spec live in the database, not in the block's metadata file, so an agent given the block does not read its threads or what they attach (a prototype's screen comments it does). Write the open threads, with their attachments, into the block's context as a file Yard generates, as it does for a stat.
 
+### Unread and subscriptions, the rest
+
+What a person follows is listed by `GET /v1/workspaces/{ws}/unread` (`apps/api/src/lib/subscriptions.ts`). That covers:
+
+- docs, tasks and cycles they made, were mentioned in or subscribed to;
+- projects they own or contributed to (wrote in the project's chat, or have an approval rule on).
+
+Such rows are bold with a dot while unread, with an `@` count for mentions. They are muted once read, in the sidebar and on tabs. An Unread section under Messages lists unread tasks, cycles and docs that no other row shows. Opening a thing marks it read for that person. Subscribe and Unsubscribe are in its Linked panel. Still open:
+
+- **Folded folders.** A doc inside the folded Docs folder counts as shown, so it is bold only once the folder is unfolded. The folder itself carries no dot or count.
+- **No catch-up view.** Nothing besides the sidebar and tabs says what changed: there is no "since you last looked" diff, and Inbox, email and push do not list followed things.
+- **Project activity.** For a project, only its chat and its state settling (asks, ready, done, failed) count as news; commits and spec edits do not.
+- **Old activity.** Activity before this change was not backfilled. A doc's first edit after the deploy counts as old news (epoch), so it does not light up for everyone.
+
 ### Prototypes, the rest
 
 - **A prototype's page opened as a page.** "Open the page" shows the page's file in Files (its source): the

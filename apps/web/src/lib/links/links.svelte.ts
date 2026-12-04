@@ -3,11 +3,13 @@
  * is attached, read from `/links` and kept live by `link.changed` and `comment.thread`.
  */
 import { entityKey, entityKindOf, type EntityRef } from "@yard/shared/entity";
-import type { EntityLinkDto, LinksDto } from "@yard/shared/contract";
+import type { EntityLinkDto, LinksDto, SubscriptionDto } from "@yard/shared/contract";
 import { entityOfItem, readDrop, type LinkedRow } from "@yard/shared/ui";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
+import { followable, unreadFor } from "#lib/workspace/unread.svelte.ts";
 
 import { relationLabel } from "./relation.ts";
 
@@ -40,7 +42,10 @@ export class LinkedState {
 	/** The key being attached from the picker, and why the last one could not be. */
 	busyKey = $state<string | null>(null);
 	pickError = $state<string | null>(null);
+	/** Whether the reader follows the thing (Subscribe in the panel); null until read, or for what cannot be followed. */
+	subscription = $state<SubscriptionDto | null>(null);
 	#off: (() => void) | null = null;
+	#unseen: (() => void) | null = null;
 
 	constructor(
 		readonly workspaceId: string,
@@ -60,10 +65,41 @@ export class LinkedState {
 			if (!payload.keys || payload.keys.includes(this.key)) void this.load();
 		});
 		void this.load();
+		// The thing's view is open: it is read for the reader while it is, and its Subscribe is offered.
+		const unread = this.#unread();
+		if (unread && !this.#unseen) {
+			const stopListening = unread.start();
+			const close = unread.open(this.key);
+			this.#unseen = () => (close(), stopListening());
+			void unread.subscription(this.key).then((sub) => (this.subscription = sub), () => {});
+		}
 		return () => {
 			this.#off?.();
 			this.#off = null;
+			this.#unseen?.();
+			this.#unseen = null;
 		};
+	}
+
+	#unread() {
+		return followable(this.key) && auth.user ? unreadFor(this.workspaceId, auth.user.id) : null;
+	}
+
+	/** Why the reader follows it, in the panel's words. */
+	get subscribedWhy(): string | undefined {
+		const reason = this.subscription?.reason;
+		return reason === "owner" ? "You made it" : reason === "contributor" ? "You work on it" : reason === "mentioned" ? "You were mentioned in it" : reason === "subscribed" ? "You subscribed" : undefined;
+	}
+
+	/** Subscribe (`on`) or Unsubscribe. */
+	async setSubscribed(on: boolean): Promise<void> {
+		const unread = this.#unread();
+		if (!unread) return;
+		try {
+			this.subscription = await unread.setSubscribed(this.key, on);
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+		}
 	}
 
 	async load(): Promise<void> {
