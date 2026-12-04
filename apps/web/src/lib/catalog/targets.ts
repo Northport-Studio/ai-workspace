@@ -2504,3 +2504,33 @@ CAPTURE_TARGETS.push(
 	// The Crew tab's approval rules: whose suggested changes go through without asking, with Remove.
 	{ id: "project-approval-rules", path: "/:org/w/:workspace/c/:container?tab=crew", waitFor: "[data-approval-rules]", needsStack: true, as: "alex", only: "desktop", theme: "light" },
 );
+
+CAPTURE_TARGETS.push(
+	// A conversation's tab keeps its unsent text: written, left for Plan, and opened again from the tab strip.
+	{
+		id: "conversation-tab-draft",
+		path: "/:org/w/:workspace/inbox?c=cnv_capture1",
+		waitFor: "[data-message-composer]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: [
+			{ path: "^/v1/workspaces/[^/]+/conversations$", method: "GET", body: [
+				{ id: "cnv_capture1", workspaceId: "ws", kind: "channel", name: "frontend", containerId: null, members: [], lastSeq: 0, lastReadSeq: 0, unread: 0, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+			] },
+			{ path: "^/v1/conversations/cnv_capture1$", method: "GET", body: { id: "cnv_capture1", workspaceId: "ws", kind: "channel", name: "frontend", containerId: null, members: [], lastSeq: 0, lastReadSeq: 0, unread: 0, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" } },
+			{ path: "^/v1/conversations/cnv_capture1/messages$", method: "GET", body: { messages: [], more: false } },
+			{ path: "^/v1/conversations/cnv_capture1/read$", method: "POST", body: { ok: true } },
+		],
+		steps: [
+			{ waitFor: "[data-tab-kind='conversation']" },
+			{ click: "[data-tab-kind='conversation']" },
+			{ fill: ["[data-message-composer]", "Half-written: the bulk bar needs an Undo"] },
+			{ click: "[data-sidebar-plan]" },
+			{ gone: "[data-message-composer]" },
+			{ click: "[data-tab-kind='conversation']" },
+			{ waitFor: "[data-message-composer]" },
+		],
+	},
+);
