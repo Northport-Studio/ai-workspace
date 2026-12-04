@@ -6,7 +6,7 @@
 import { untrack } from "svelte";
 import { progressFinished } from "@yard/shared";
 import { contextual } from "@yard/shared/canvas";
-import { criteriaRanked, criteriaSentence } from "@yard/shared/ui";
+import { criteriaRanked, criteriaSentence, type QueueMergeOptions } from "@yard/shared/ui";
 import { baseName, operationName } from "#lib/container/git-ladder.ts";
 import { planCurrent, planLine, projectPlan } from "#lib/container/progress.ts";
 import { abortOperation, conflictingFiles, fetchBase, type Worktree } from "#lib/container/worktree-git.ts";
@@ -272,7 +272,7 @@ export class NextStepSystem {
 		}
 	}
 
-	async queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }): Promise<void> {
+	async queue(options: QueueMergeOptions): Promise<void> {
 		this.failure = null;
 		const skipped = await this.containers.enqueueMerge([this.container.id], options);
 		this.confirmQueue = false;
