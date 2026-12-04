@@ -148,6 +148,16 @@ describe("sharing node_modules with the workspace group", () => {
 		for (const call of calls) expect(call.path.startsWith(realpathSync(wt))).toBe(true);
 	});
 
+	test("a worktree that is a link is not followed", async () => {
+		install();
+		const link = join(root, "wt-link");
+		symlinkSync(wt, link);
+		let touched = 0;
+		expect(await shareDependencyDirs(link, GID, () => touched++, () => touched++)).toBe(0);
+		expect(touched).toBe(0);
+		expect(mode(join(wt, "node_modules"))).toBe(0o755);
+	});
+
 	test("a tree already shared is not walked", async () => {
 		install();
 		const { chown } = fake();

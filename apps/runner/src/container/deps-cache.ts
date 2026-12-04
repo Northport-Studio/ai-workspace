@@ -1,5 +1,5 @@
 import { type Dirent, existsSync, fchmodSync, fchownSync, lstatSync, readdirSync, type Stats } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
@@ -186,7 +186,15 @@ export async function shareDependencyDirs(worktree: string, gid: number, chown: 
 			}
 		}
 	};
-	const top = openDirUnder(worktree, "");
+	// The worktree itself is opened inside its parent, so a worktree swapped for a link is not followed either.
+	const parent = openDirUnder(dirname(worktree), "");
+	let top: Opened | null;
+	try {
+		top = openChildDir(parent, basename(worktree));
+	} finally {
+		parent.close();
+	}
+	if (!top) return 0;
 	const roots: { rel: string; dir: Opened }[] = [];
 	try {
 		findRoots(top, 1, "", roots);
