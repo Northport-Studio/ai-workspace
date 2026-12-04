@@ -27,7 +27,7 @@
 	});
 	const empty = $derived(look === "new workspace");
 	const repository = $derived(empty ? { label: "Choose a repository", onpick: () => (note = "pick a repository") } : { label: "atlas", detail: "main", onpick: () => (note = "pick a repository") });
-	const hint = $derived(empty ? "Project: works on a new branch of the repository you choose in its own container. A question switches it to Ask." : "Project: works on a new branch of atlas in its own container. A question switches it to Ask.");
+	const hint = $derived(empty ? "Project: works on a new branch of the repository you choose in its own container." : "Project: works on a new branch of atlas in its own container.");
 
 	let anchor = $state<HTMLElement | null>(null);
 	let selected = $state<string[]>(["claude", "codex"]);

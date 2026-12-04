@@ -41,7 +41,6 @@ import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { isRepoChip, projectRepos, readRefs } from "./request-repos.ts";
-import { modeFromText } from "./intent.ts";
 
 /** The most a request may hold, in characters (`CreateContainerBody.instructions`, a goal's statement). Longer pasted text is attached as a file. */
 export const WORK_TEXT_MAX = 20_000;
@@ -187,10 +186,6 @@ export class WorkDraft {
 	/** See `WorkOrigin`. */
 	origin = $state.raw<WorkOrigin | null>(null);
 	mode = $state<WorkMode>("work");
-	/** The mode was picked by hand: what is written no longer picks it (`type`). */
-	modeChosen = $state(false);
-	/** The mode now is the draft's own pick from the words (a question made it Ask). */
-	modeAuto = $state(false);
 	/** Work mode: the project writes its spec before any code. */
 	specFirst = $state(false);
 	/** The context, in the order it was added. */
@@ -345,8 +340,6 @@ export class WorkDraft {
 	 */
 	start(opts: { mode: WorkMode; specFirst?: boolean; text?: string; refs?: WorkRef[]; feedback?: WorkFeedback }): void {
 		this.mode = opts.mode;
-		this.modeChosen = true;
-		this.modeAuto = false;
 		if (opts.specFirst !== undefined) this.specFirst = opts.specFirst;
 		if (opts.text) this.text = opts.text;
 		if (opts.feedback) this.feedback = opts.feedback;
@@ -712,25 +705,18 @@ export class WorkDraft {
 		return !!this.text.trim() || files || (this.mode === "work" && !!this.origin?.specBlockId) || this.mode === "refine" || (this.mode === "ask" && this.context.length > 0);
 	}
 
-	/** What was typed: a question switches Project to Ask, and back, until a mode is picked by hand. */
+	/** What was typed. The mode stays what it is: what is written never picks it. */
 	type(value: string): void {
 		this.text = value;
-		const next = modeFromText(value, this.mode, this.modeChosen, this.modeAuto);
-		this.modeAuto = next.auto;
-		if (next.mode !== this.mode) this.mode = next.mode;
 	}
 
-	/** A mode picked by hand: it stays whatever is written. */
+	/** A mode picked by hand. */
 	choose(mode: WorkMode): void {
 		this.mode = mode;
-		this.modeChosen = true;
-		this.modeAuto = false;
 	}
 
 	reset(): void {
 		this.text = "";
-		this.modeChosen = false;
-		this.modeAuto = false;
 		this.origin = null;
 		this.refs = [];
 		this.feedback = null;
