@@ -1790,97 +1790,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	{ id: "container-tab-plan-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-plan-tab] [data-plan-switch]", needsStack: true, as: "alex" },
-	// Home with the composer in Goal mode: Always asks over the modes, the autonomy at their right, "Set the goal", the line
-	// under the composer and "What happens next" under it.
-	{
-		id: "workspace-home-goal",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-view='home'] [data-goal-steps]",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group of about 40 people first."] },
-		],
-	},
-	// Goal mode's autonomy menu: Ask me before deciding or Autopilot, each with its hint.
-	{
-		id: "workspace-home-goal-autonomy",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-autonomy-option='autopilot']",
-		needsStack: true,
-		as: "alex",
-		only: "desktop",
-		steps: [{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" }, { clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] }, { click: "[data-view='home'] [data-goal-autonomy]" }],
-	},
-	// A goal set from Home, on its board: its plans and question under For you to review, with the cap shown.
-	{
-		id: "goal-board",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-board-card-kind='Question']",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
-		],
-	},
-	// A plan put off goes to Next up; approved, a card starts, and it opens beside the board.
-	{
-		id: "goal-report",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-report-panel] [data-report-title]",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
-			{ click: "[data-board-column='forYou'] [data-board-action='not-now'] button >> nth=0" },
-			{ waitFor: "[data-board-column='nextUp'] [data-board-action='bring-back']" },
-			{ click: "[data-board-column='forYou'] [data-board-action='approve-plan'] button >> nth=0" },
-						{ click: "[data-board-column='nextUp'] [data-board-card-open] >> nth=0" },
-		],
-	},
-	// The goal's Doc: goal.md with its readiness bar and decisions.
-	{
-		id: "goal-doc",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-doc] h2",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
-			{ click: "[data-goal-page] [data-tab='doc'] [role='tab']" },
-		],
-	},
-	// The goal's Settings: context, how it runs, repositories and base branches, apps.
-	{
-		id: "goal-settings",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-apps][data-goal-apps-loaded='true']",
-		needsStack: true,
-		as: "alex", 
-		only: "desktop",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
-			{ click: "[data-goal-page] [data-tab='settings'] [role='tab']" },
-		],
-	},
 	// The one top bar's Settings menu, opening on the page's own scope; the runner pill's card with its load and the other runners.
 	{ id: "org-settings-menu", only: "desktop", path: "/:org", waitFor: "[data-nav-panel='settings'] [data-settings-entries='org']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-top-nav] [data-settings-menu]" }] },
 	// A canvas tab's chat: a box floating at the bottom right, over the canvas, which keeps the whole row (an investigation's tab, as it opens).
@@ -1951,19 +1860,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		only: "mobile",
 		steps: [{ waitFor: "[data-project-header]" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-project-form='project']", long: true }, { click: "[data-project-chat-toggle] button" }],
 	},
-	// The goal (round 38): its header, Context row, Steer composer and four columns; stalled on a question (Resume off,
-	// the band, the decision standing out); met (Done when holds, what shipped). The goal and its board are stand-ins.
-	{ id: "goal-page", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("running") },
-	{ id: "goal-stalled", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-stalled]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("stalled"), steps: [{ waitFor: "[data-board-card-kind='Decision']" }] },
-	{ id: "goal-met", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-met]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("met"), steps: [{ waitFor: "[data-board-card]" }] },
-	{ id: "goal-context-phone", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-context-list]", needsStack: true, as: "alex", only: "mobile", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-context-sum]" }] },
 	// The public pages (round 38): the landing page's phone Menu open; the docs' Menu (sidebar, site links, Sign in) on a
 	// narrow window, and the docs search open on a word, its results grouped by section.
 	{ id: "home-menu", path: "/", waitFor: "#hero", only: "mobile", steps: [{ click: "[data-site-menu]" }, { waitFor: "[data-site-menu-panel]" }] },
 	{ id: "docs-menu", path: "/docs", waitFor: "article h1", only: "mobile", steps: [{ click: "[data-docs-menu]" }, { waitFor: "[data-docs-menu-panel]" }] },
 	{ id: "docs-search", path: "/docs", waitFor: "article h1", only: "desktop", steps: [{ click: "[data-docs-search]" }, { fill: ["[role='dialog'] input", "runner"] }] },
 	// Home (round 38): the one composer, Needs you and Recent files; the composer's + menu, its agent menu, its modes
-	// and its Start options; a new, empty workspace (Start here). The projects and the goal are stand-ins.
+	// and its Start options; a new, empty workspace (Start here). The projects are stand-ins.
 	{ id: "home-r38", path: "/:org/w/:workspace", home: true, waitFor: "[data-home-section='needs-you'] [data-home-row]", needsStack: true, as: "alex", mocks: DEMO_HOME_MOCKS, steps: [{ waitFor: "[data-home-section='recent'] [data-home-row]" }] },
 	// The sidebar's Resources with Docs unfolded, and Customize sidebar open from More in workspace.
 	{ id: "sidebar-customize", path: "/:org/w/:workspace", home: true, waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", only: "desktop", steps: [{ click: "[data-nav-section-fold='docs'][aria-expanded='false']" }, { click: "[data-sidebar-more]" }, { click: "[data-more-item='customize']" }, { waitFor: "[data-customize-row='docs']" }] },
@@ -1980,7 +1883,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		mocks: [
 			{ path: "^/v1/workspaces/[^/]+/containers$", body: { containers: [] } },
-			{ path: "^/v1/workspaces/[^/]+/goals$", body: { goals: [], closedDocIds: [] } },
 			{ path: "^/v1/workspaces/[^/]+/library$", body: { docs: [], prototypes: [] } },
 		],
 	},
@@ -2040,11 +1942,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		only: "mobile",
 		steps: [{ waitFor: "[data-project-header]" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-project-form='project']", long: true }, { click: "[data-project-chat-toggle] button" }, { waitFor: "[data-chat-feed]:not(:has([data-chat-live])) [data-chat-activity]", long: true }],
 	},
-	// A goal's budget (round 38): paused at $50 of $50 with Raise to $80 and Stop here; the Budget popover from the header
-	// (from the menu on a phone). The goal and its board are stand-ins.
-	{ id: "goal-budget-reached", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-budget-reached]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("budget"), steps: [{ waitFor: "[data-board-card]" }] },
-	{ id: "goal-budget-popover", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "desktop", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-budget-button] button" }, { waitFor: "[data-goal-budget-form]" }] },
-	{ id: "goal-budget-popover-phone", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "mobile", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-header] [aria-label='More goal actions']" }, { click: "[role='menu'] [role='menuitem']:has-text('Budget')" }, { waitFor: "[data-goal-budget-form]" }] },
 	// Feedback: an entry deleted from its More menu, collapsed to a removed row with Undo in its place (the delete waits
 	// for the Undo to run out, so nothing is sent while the shot is taken).
 	{
@@ -2150,45 +2047,4 @@ function APPS_MOCKS(apps: unknown): Mocks {
 		{ path: "^/v1/workspaces/[^/]+/apps$", body: { configs: DEMO_WORKSPACE_CONFIGS } },
 		{ path: "^/v1/orgs/[^/]+/repos/[^/]+/apps$", body: { configs: DEMO_ORG_CONFIGS } },
 ];
-}
-
-/** A goal and its board as the API gives them, at work, stalled on a question, met, or paused at its $50 budget: "Build my own Discord". */
-function GOAL_MOCKS(kind: "running" | "stalled" | "met" | "budget"): Mocks {
-	const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-	const progressAt = kind === "stalled" ? 42 : 4;
-	const project = (id: string, title: string, over: Record<string, unknown> = {}) => ({ kind: "project", id, slug: id, title, status: "ready", agentState: "idle", position: 0, research: false, reason: null, blocked: null, blockedReason: null, deferred: false, approvedBy: null, latestScreenshot: null, criteria: { done: 0, total: 4 }, ...over });
-	const done = [project("ctr_accounts", "Accounts", { status: "done" }), project("ctr_shell", "Workspace shell", { status: "done" }), project("ctr_signin", "Sign-in", { status: "done" })];
-	const columns =
-		kind === "met"
-			? { forYou: [], nextUp: [], working: [], done: [...done, project("ctr_text", "Text chat", { status: "done" }), project("ctr_voice", "Voice rooms", { status: "done" }), project("ctr_presence", "Presence", { status: "done" })] }
-			: {
-					forYou: [project("ctr_foundation", "Foundation", { status: "draft", reason: "plan" }), { kind: "decision", id: "dec_scale", section: "Scale", key: "Grow to 100k users without a rewrite?", value: "Asked in the chat at 9:12", why: "" }, project("ctr_text", "Text chat", { reason: "ready" })],
-					nextUp: [project("ctr_voice", "Voice rooms", { approvedBy: { id: "usr_alex", name: "Alex Kim" } }), project("ctr_search", "Search", { deferred: true })],
-					working: [project("ctr_presence", "Presence", { agentState: kind === "running" ? "running" : "idle", criteria: { done: 2, total: 4 } })],
-					done,
-				};
-	const goal = {
-		id: "gol_demo", workspaceId: "ws_demo", slug: "build-my-own-discord", title: "Build my own Discord", statement: "the chat app runs for 100 users", autonomy: "ask", alwaysAsk: [],
-		state: kind === "met" ? "done" : kind === "stalled" ? "waiting" : kind === "budget" ? "paused" : "running", pausedAt: kind === "budget" ? ago(4) : null, pausedBy: null, chatId: null, docId: null, repos: [], health: null, healthText: null, healthAt: null,
-		reviewCap: 8, concurrency: 2, budgetCents: 5_000, pausedReason: kind === "budget" ? "budget" : null,
-		context: [
-			{ ref: { kind: "doc", id: "doc_mainspec", label: "Main spec" }, keptAs: "live" },
-			{ ref: { kind: "block", id: "blk_wireframes", label: "Chat wireframes", blockType: "prototype" }, keptAs: "live" },
-			{ ref: { kind: "repo", id: "rep_atlas", label: "atlas", repo: { repoId: "rep_atlas", ref: { type: "branch", name: "main" } } }, keptAs: "live" },
-			{ ref: { kind: "upload", id: "uploads/flow-sketch.png", label: "flow-sketch.png" }, keptAs: "copy" },
-		],
-		boardDocOn: false, createdBy: { id: "usr_alex", name: "Alex Kim" }, createdAt: ago(432 + progressAt), updatedAt: ago(progressAt), closedAt: null, changes: [],
-		usage: { agentMs: 25_920_000, costUsd: kind === "met" ? 41 : kind === "budget" ? 50 : 18, turns: 40 },
-		criteria: { met: kind === "met" ? 6 : 3, total: 6 },
-		projects: { total: kind === "met" ? 6 : 9, running: kind === "running" ? 1 : 0, review: 1, done: kind === "met" ? 6 : kind === "budget" ? 6 : 3 },
-		openQuestion: kind === "stalled" ? "Grow to 100k users without a rewrite?" : null, needsYou: kind !== "met", appChanges: 0, decisions: null, waiting: [], lastCheck: null,
-		iteration: null,
-		iterations: [{ id: "itr_1", index: 7, reason: "project-finished", detail: null, phase: "build", summary: null, startedAt: ago(progressAt + 6), endedAt: ago(progressAt), outcome: "progress", running: false }],
-		waitingFor: kind === "met" ? "met" : kind === "stalled" ? "question" : null, stalls: 0,
-	};
-	return [
-		{ path: "^/v1/goals/gol_demo$", body: goal },
-		{ path: "^/v1/goals/gol_demo/board$", body: { goalId: "gol_demo", columns, reviewCap: 8, reviewCount: 3, concurrency: 2, running: kind === "running" ? 1 : 0 } },
-		{ path: "^/v1/workspaces/[^/]+/goals$", body: { goals: [goal], closedDocIds: [] } },
-	];
 }

@@ -47,7 +47,7 @@ import { registerScreenRoutes } from "./screens.ts";
 import { registerSheetRoutes } from "./sheets.ts";
 import { registerDocShareRoutes } from "./doc-shares.ts";
 import { registerInvestigationRoutes } from "./investigations.ts";
-import { registerGoalRoutes } from "./goals.ts";
+
 import { registerStorageRoutes } from "./storage.ts";
 import { registerTestSupportRoutes } from "./test-support.ts";
 import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
@@ -88,7 +88,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerSheetRoutes(v1, deps);
 	registerDocShareRoutes(v1, deps);
 	registerInvestigationRoutes(v1, deps);
-	registerGoalRoutes(v1, deps);
+
 	registerGithubRoutes(v1, deps);
 	registerGithubSigninRoutes(v1, deps);
 	registerRepoRoutes(v1, deps);

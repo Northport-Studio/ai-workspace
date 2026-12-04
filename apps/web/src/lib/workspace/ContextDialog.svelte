@@ -19,7 +19,7 @@
 	import ContextBlocksPane from "./ContextBlocksPane.svelte";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
 	import { CATEGORIES, choiceKey, ContextChoice, countsOf, filterItems, withChosen, type CatalogCategory, type CatalogItem } from "./context-dialog.svelte.ts";
-	import { goalDocIds } from "./goal-docs.ts";
+
 	import { investigationOf } from "./investigations.ts";
 	import { prototypeRows } from "./nav-items.svelte.ts";
 
@@ -90,8 +90,7 @@
 		// The docs on screen as they are now (a doc made a moment ago is in), then the rest of the library.
 		const open = session.library;
 		const openHome = open ? open.library.host.homeId() : undefined;
-		// A goal's goal.md is not listed as a doc: it is on its goal's page.
-		const seen = goalDocIds(session.goals?.ownDocs);
+		const seen = new Set<string>();
 		const docs = [...(open ? libraryDocsProps(open).docs.map((doc) => ({ id: doc.id, title: doc.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.docs ?? [])];
 		for (const doc of docs) {
 			if (seen.has(doc.id)) continue;

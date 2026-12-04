@@ -95,14 +95,14 @@ describe("your context", () => {
 	);
 
 	test(
-		"Home's box always shows what it starts as and the spec, has no Set up, says Start and Create empty, and a slash command still sets a goal",
+		"Home's box always shows what it starts as and the spec, has no Set up, says Start and Create empty, and the modes switch",
 		journey("draft-home", pages, async () => {
 			await alex.goto(base(), { waitUntil: "domcontentloaded" });
 			const box = alex.locator("[data-composer='start']").first();
 			await box.waitFor(T);
 			// What it starts as and the spec are there from the first look, not only after a command; there is no Set up here.
 			await box.locator("[data-composer-mode-now='work']").waitFor(T);
-			expect(await modeList(box)).toEqual(["ask:false", "work:true", "prototype:false", "goal:false"]);
+			expect(await modeList(box)).toEqual(["ask:false", "work:true", "prototype:false"]);
 			await box.locator("[data-composer-spec-first='off']").waitFor(T);
 			expect(await box.locator("[data-composer-setup]").count()).toBe(0);
 			// Start's arrow menu: other ways to start the same text, as menus.html draws; Create empty is in the + menu.
@@ -113,10 +113,6 @@ describe("your context", () => {
 			await alex.locator("[role='menu'] [data-composer-empty]").waitFor(T);
 			await alex.keyboard.press("Escape");
 			expect((await box.locator("[data-composer-send]").innerText()).trim()).toContain("Start");
-			await box.locator("[data-composer-text]").fill("/goal");
-			await box.locator("[data-composer-text]").press("Enter");
-			await box.locator("[data-composer-mode-now='goal']").waitFor(T);
-			await pickMode(box, "work");
 			await pickMode(box, "prototype");
 			await box.locator("[data-composer-mode-now='prototype']").waitFor(T);
 			await pickMode(box, "work");

@@ -157,8 +157,7 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
   status icon; drafts and earlier projects behind one quiet line; Closed projects under it) and
   **Resources** (chips Recent, Docs, Prototypes, Sheets, Repos, and Research when there is some,
   filter one list; a repository shows its branch at the right and does not unfold). Pane headers are
-  in capitals, as the approved prototype draws them. At the foot the Goals row with "N running",
-  More in workspace, and the account row with the bell.
+  in capitals, as the approved prototype draws them. At the foot More in workspace, and the account row with the bell.
 - **Tabs** (`variant="strip"`, `tabs.svelte.ts`): the open tabs above the work, per person and browser,
   each with its place, selection and unsent text. Home has no tab of its own; "+" is New project. A tab
   opened by going somewhere is a preview, its label in italics: the next new place takes its spot. It
@@ -178,12 +177,12 @@ One `Sidebar`, a `Tabs` strip and a slim bottom bar are the only chrome.
 A header (Workspace crumb, the workspace's name, N people and Settings), then one column up to 1080px:
 the start box (`Composer` `variant="start"`, placeholder "What needs doing?", with the context box's
 chips, what it starts as, the spec switch, Create empty and Start); `OverviewTiles` (need you,
-working, ready to review, goals); **Pinned** (`PinnedGrid`: a card per pin with its kind, a ⋯ to
+working, ready to review); **Pinned** (`PinnedGrid`: a card per pin with its kind, a ⋯ to
 unpin, and a dashed last cell; anything dropped on it is pinned where it lands); **Resources**
 (`ResourceCards`: Docs, Prototypes, Sheets, Repositories, Files with `uploads/` first, and Research
 when there is some, each with its count, three rows and All); then **Pick up where you left off**:
 rows of `ResourceRow` with a note, what waits first, then open tabs ("You selected …"), then what was
-opened lately. `/goal` brings the goal row and `GoalSteps`.
+opened lately.
 
 ## A repository's page
 
@@ -600,25 +599,12 @@ collapses the right side.
 `PaneOverlay` (`PaneHost`, `pane.svelte.ts`, updated 2026-11-02): the chat and the work each have a stack of
 what was opened in them. A reference clicked in either covers that pane alone: back and `Esc`, the stack
 as a breadcrumb, Expand to its own tab, close. What is under it stays mounted. Which kinds open this way
-is `inPlace` on the kind. Files, reports, projects and commits draw in the pane; doc, sheet, prototype,
-goal and monitor pages run in a frame of the app with no chrome.
+is `inPlace` on the kind. Files, reports, projects and commits draw in the pane; doc, sheet, prototype
+and monitor pages run in a frame of the app with no chrome.
 
 - **Changes**: `RepoCard`s with several repositories, `CommitPicker` (Uncommitted when any, All changes,
   each commit), files with Changed and All files, `ProofChecks`, `DiffFileCard`, and `CommitBox` on
   Uncommitted. The report and screenshots are at the top on done work.
 - **Context** (was Attached): `AttachmentTable` with Kept as and Since then.
 - **Crew**: `RuleCard`s.
-
-## Goal (`/g/{goal}`)
-
-Head: goal picker (`Picker`), Also running, Agents work on this (`Toggle`), Goal agent, ⋯. Tabs
-`underline`: Board, Doc, Settings.
-
-- **Board**: steer box, then four `BoardColumn`s, 1.4fr then 1fr each: For you to review (accent, shows
-  "4 of 8, then work pauses"), Next up, Working, Done, with `BoardCard`s. Dragging equals the buttons.
-  An open card puts `ReportPanel` (500px) beside For you and that card's column. On a phone columns
-  stack, and the panel fills the screen.
-- **Doc**: readiness bar, proposed edits with Keep this edit and Undo, then goal.md in `RichEditor`.
-- **Settings**: Context with `DropZone`, How it runs, How it is going; Repositories and base branches,
-  Apps.
 

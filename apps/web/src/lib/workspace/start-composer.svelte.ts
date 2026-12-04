@@ -70,7 +70,7 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 		},
 		get placeholder() {
 			const options = get();
-			return options.draft.mode === "goal" ? options.draft.placeholder : (options.placeholder ?? options.draft.placeholder);
+			return options.placeholder ?? options.draft.placeholder;
 		},
 		get autofocus() {
 			return get().autofocus ?? false;
@@ -203,14 +203,7 @@ export function startComposer(get: () => StartComposerOptions): { props: Compone
 			const current = draft();
 			return { open: current.specifyOpen, prefs: current.prefs, summary: current.specifySummary, ontoggle: (open: boolean) => (current.specifyOpen = open), onchange: (prefs: typeof current.prefs) => (current.prefs = { ...prefs, also: [...prefs.also] }) };
 		},
-		get alwaysAsk() {
-			return draft().alwaysAsk;
-		},
-		onalwaysask: (items: WorkDraft["alwaysAsk"]) => (draft().alwaysAsk = items),
-		get autonomy() {
-			return draft().autonomy;
-		},
-		onautonomy: (value: WorkDraft["autonomy"]) => (draft().autonomy = value),
+
 		get sending() {
 			return get().sending ?? draft().busy;
 		},

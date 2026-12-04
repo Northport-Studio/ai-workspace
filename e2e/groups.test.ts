@@ -782,18 +782,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await chipBranch.click();
 			await start.waitFor({ timeout: 5000 });
 			expect(await start.locator("[data-request-branch-into]").getAttribute("data-request-branch-into")).toBe("fix/login-loop");
-			// A goal cannot start from another branch: two choices, and the chip is back to a new branch from main.
-			await page.keyboard.press("Escape");
-			await start.waitFor({ state: "detached", timeout: 5000 });
-			await workMode(field, "goal");
-			await until("the goal starts from main", () => chipBranch.getAttribute("data-composer-chip-branch").catch(() => null), (v) => v === "new from main");
-			await chipBranch.click();
-			await start.waitFor({ timeout: 5000 });
-			expect(await start.locator("[data-branch-kind]").allInnerTexts()).toEqual([expect.stringContaining("A new branch from main"), expect.stringContaining("An existing branch, as it is")]);
 			await page.keyboard.press("Escape");
 			await start.waitFor({ state: "detached", timeout: 5000 });
 			await workMode(field, "spec");
-			// Back in Work, the pick is still there: a project starting from fix/login-loop on its own branch, its pull request going into it.
+			// In Work with the spec, the pick is still there: a project starting from fix/login-loop on its own branch, its pull request going into it.
 			await until("the chip starts from it again", () => chipBranch.getAttribute("data-composer-chip-branch").catch(() => null), (v) => v === "new from fix/login-loop");
 			await field.locator("[data-composer-text]").fill("Build on the login loop fix.");
 			await field.locator("[data-composer-submit]").click();

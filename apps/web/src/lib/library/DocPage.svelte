@@ -195,7 +195,7 @@
 	</div>
 	{#if meta && !isPaneFrame()}
 		<!-- The doc's context: what it refers to, so what an agent reads when work starts from it. Add mentions more at its end. -->
-		<!-- The one context row (a project's, a goal's, a sheet's): each chip's × takes it out of the doc's text. -->
+		<!-- The one context row (a project's, a sheet's): each chip's × takes it out of the doc's text. -->
 		<ProjectContextBar
 			chips={contextChips}
 			data={{ "data-doc-context": contextChips.length }}

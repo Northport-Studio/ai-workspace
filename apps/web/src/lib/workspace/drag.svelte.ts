@@ -10,7 +10,7 @@
  * among the rest. A right-click on words (a message, a selection) keeps the plain attach menu.
  */
 import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
-import { goalHref, NavItemActions, prototypeHref, type NavItemMenuModel } from "./nav-items.svelte.ts";
+import { NavItemActions, prototypeHref, type NavItemMenuModel } from "./nav-items.svelte.ts";
 import { baseType, blockTypeOf, CONTEXT_ITEM, contextMenuAt, dragCarries, entityOfItem, ITEM_DRAG_TYPE, refsOfItem, resourceView, workRefOfItem, type DragItem, type IconName, type NavDoc, type NavItemKind, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
 import type { EntityRef } from "@yard/shared/entity";
 import { flatOfEntity } from "@yard/shared/entity";
@@ -31,9 +31,9 @@ const ORDERED_SECTIONS: readonly string[] = ["active", "pinned"];
 /** Carried on every drag as a type of its own: a type can be read while dragging, the data only at the drop. */
 const WORKSPACE_TYPE = "application/x-yard-workspace+";
 /** What has a rich menu on a right-click: the kinds a sidebar row stands for. */
-const MENU_KINDS: Partial<Record<string, NavItemKind>> = { doc: "doc", prototype: "prototype", project: "project", research: "research", canvas: "canvas", block: "block", file: "file", repo: "repo", goal: "goal" };
+const MENU_KINDS: Partial<Record<string, NavItemKind>> = { doc: "doc", prototype: "prototype", project: "project", research: "research", canvas: "canvas", block: "block", file: "file", repo: "repo" };
 /** The icon its sidebar row has; other kinds take their resource's. */
-const ICONS: Partial<Record<NavItemKind, IconName>> = { doc: "file-text", prototype: "monitor", project: "layers", research: "search", canvas: "grid", goal: "target" };
+const ICONS: Partial<Record<NavItemKind, IconName>> = { doc: "file-text", prototype: "monitor", project: "layers", research: "search", canvas: "grid" };
 
 /** A right-click's rich menu: the row it stands for and what its menu shows and does. */
 export interface RichMenu {
@@ -261,7 +261,7 @@ export class DragSystem {
 		const project = kind === "project" ? this.#session.containers.find((c) => c.id === item.id || c.slug === item.id) : undefined;
 		const ref = project ? { ...found, id: project.id } : found;
 		const data = item.data?.href;
-		const own = kind === "prototype" ? prototypeHref(this.#base(), item.source.sheetId ?? null, item.id) : kind === "goal" ? goalHref(this.#base(), item.id) : this.#hrefOf(kind, item.id);
+		const own = kind === "prototype" ? prototypeHref(this.#base(), item.source.sheetId ?? null, item.id) : this.#hrefOf(kind, item.id);
 		const href = at.href ?? (typeof data === "string" ? data : null) ?? own ?? undefined;
 		const entity = entityOfItem(item);
 		const nav: NavDoc = {

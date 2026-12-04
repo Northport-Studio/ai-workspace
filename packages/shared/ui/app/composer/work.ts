@@ -7,15 +7,15 @@ import { baseType, blockTypeOf, readDrop, setItemDrag, type DragItem } from "../
 import type { FlatRef } from "../../../src/entity/adapters.ts";
 import type { IconName } from "../../icons.ts";
 
-/** What sending starts: an answer in a chat, a project, a goal, a prototype, an investigation, or a prototype's next round. */
-export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "refine";
+/** What sending starts: an answer in a chat, a project, a prototype, an investigation, or a prototype's next round. */
+export type WorkMode = "ask" | "work" | "prototype" | "investigate" | "refine";
 
 /** Each mode, with `hint`: what it does in a word or two, at the end of its row in the mode menu. */
 export const WORK_MODES: { value: WorkMode; label: string; icon: IconName; hint?: string }[] = [
 	{ value: "ask", label: "Ask", icon: "chat", hint: "Answers only" },
 	{ value: "work", label: "Project", icon: "layers", hint: "Changes code" },
 	{ value: "prototype", label: "Prototype", icon: "monitor", hint: "Mocks screens" },
-	{ value: "goal", label: "Goal", icon: "target", hint: "Keeps going" },
+
 	{ value: "investigate", label: "Research project", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
 ];
@@ -27,8 +27,7 @@ export function workAction(mode: WorkMode, specFirst: boolean): string {
 			return "Ask";
 		case "work":
 			return specFirst ? "Start with a spec" : "New project";
-		case "goal":
-			return "Set the goal";
+
 		case "prototype":
 			return "Build prototype";
 		case "investigate":

@@ -68,10 +68,7 @@ export const covers = [
 	"BoardCard",
 	"BoardColumn",
 	"ReportPanel",
-	"GoalAlwaysAsk",
-	"GoalAutonomy",
-	"GoalSteps",
+	"AskBeforeField",
 	"PlanChangeCard",
 	"PortNotice",
-	"GoalBudgetForm",
 ];

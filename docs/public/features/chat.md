@@ -104,9 +104,9 @@ right takes you back.
 ## Rooms: whose chat this is {#rooms}
 
 Every chat belongs to one place: the workspace, a project, a doc, a
-prototype (or a stat), a canvas or a goal. That place is the chat's room.
+prototype (or a stat) or a canvas. That place is the chat's room.
 A band at the top of the chat names it: a tag with the kind (**Workspace**,
-**Project**, **Doc**, **Prototype**, **Canvas**, **Goal**), the place's
+**Project**, **Doc**, **Prototype**, **Canvas**), the place's
 name, and under it where the place is ("useyard.app › Work › Fix invite
 emails"). The workspace's own room is drawn in the dark stone of the frame
 and says "The workspace's own chat".
@@ -124,7 +124,7 @@ that returns to the room it was opened from.
 A project's chat switcher opens another of its rooms
 wherever you are, and says how many messages there are new. **All chats**
 lists every chat you may read, grouped by Workspace, Projects, Docs,
-Prototypes, Canvases and Goals, each with what it is doing (**answering**,
+Prototypes and Canvases, each with what it is doing (**answering**,
 **working**, **needs you**, or when it was last active). Pick one to open it
 in its place.
 
@@ -156,7 +156,7 @@ sheet over the page.
 ## Project chat and chats beside things
 
 There is no workspace chat. Anything you start from the workspace overview or the context box is a project, with
-its chat on the right of its page. A doc, a file, a sheet, a block and a goal each have a chat beside
+its chat on the right of its page. A doc, a file, a sheet and a block each have a chat beside
 them, about that thing. Old chats with no place of their own became projects, folded under
 **Earlier** until their next message.
 
@@ -233,7 +233,7 @@ after the first show what the agent will also look at:
   agent gets a list of everything linked to the project. (If you chose
   **Only the spec and what I select** for projects, it reads "the spec, and
   what you select" and the agent gets only the spec.)
-- Something from **outside the room** (a doc in a project's chat, a goal,
+- Something from **outside the room** (a doc in a project's chat,
   another project) is attached as a link: its chip is dashed, with a link
   icon and where it came from ("Pricing notes · from Docs"). It stays where
   it is and is not added to the place; the agent is told what it is, its
@@ -265,7 +265,7 @@ depends on. What each thing is as files:
 | A monitor or stat | A file Yard writes for the turn (a stat's values of "Only people" columns are left out of it) |
 
 The same thing gives the same files wherever you give it: in the workspace
-chat, a doc's chat, a prototype's own chat, an investigation, a goal or a new
+chat, a doc's chat, a prototype's own chat, an investigation or a new
 project, and whether it came as a chip, a drop or a pick in **Edit context**. A thing on a canvas or doc you
 may not open is named as left out, with nothing of it given. A message can
 also give files by their path; each is read as the thing it is (a doc's
@@ -287,8 +287,8 @@ Attach files with the composer's **Attach** button, by pasting, or by
 dropping them on the composer. The button opens the same menu in every
 chat: **This device**, **A workspace file** (starts an `@` search), **A
 screenshot** of a screen, window or tab you share (where the browser can),
-and then a search over the workspace's docs, blocks, prototypes, canvases,
-goals and projects. Its results come in two parts: what is in this place,
+and then a search over the workspace's docs, blocks, prototypes, canvases
+and projects. Its results come in two parts: what is in this place,
 and **Elsewhere in the workspace · attached as a link**.
 
 Anything dragged from the sidebar or a canvas onto any chat's composer is

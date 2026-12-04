@@ -305,7 +305,7 @@ export class Containers {
 	private readonly missingOnRunner = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 	private retentionSweep: ReturnType<typeof setInterval> | null = null;
-	/** A pull request of a project changed state (opened, merged, closed): the goal driver moves its goal on. */
+	/** A pull request of a project changed state (opened, merged, closed). */
 	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
 	private readonly specEdits = new Map<string, ReturnType<typeof setTimeout>>();
@@ -1006,8 +1006,7 @@ export class Containers {
 		const { db, rooms, chats } = this.deps;
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row?.unstarted || row.status === "creating" || row.closedAt || !row.createdBy) return;
-		// A goal's project starts when its plan is approved: editing the plan is not approving it.
-		if (row.goalId) return;
+
 		const spec = await rooms.read(docIds.container(workspaceId, slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
 		if (!spec.trim()) return;
 		// spec.md still as it was seeded from the instructions (`yard project create`): an edit elsewhere on the canvas starts nothing.

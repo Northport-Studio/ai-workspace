@@ -23,7 +23,6 @@
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: "#home", current: current === "home" },
 		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", count: 24, current: current === "projects" },
-		{ id: "goals", label: "Goals", icon: "target", onselect: () => (navNote = "goals"), count: 2, menu: { open: false } },
 		{ id: "files", label: "Files", icon: "folder", href: "#files", count: 42, current: current === "files" },
 		{ id: "search", label: "Search", icon: "search", onselect: () => (navNote = "search"), keys: "⌘K" },
 	]);

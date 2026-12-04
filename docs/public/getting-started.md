@@ -104,7 +104,7 @@ it, or write in it.
   it, and its grip drags all of it at once (into a doc it becomes one group of references).
 - **New** (`⌘J`) opens the composer on Home, with your context in it.
 - The places: **Home** (one composer, everything that needs you, and your recent files),
-  **Projects**, **Goals**, **Files** (every doc, prototype, sheet, repository and upload in one list)
+  **Projects**, **Files** (every doc, prototype, sheet, repository and upload in one list)
   and **Search** (`⌘K`).
 - Under them:
   - **Active** lists the open projects, each with its state in a word (asks, working, ready, draft),

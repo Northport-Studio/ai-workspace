@@ -137,13 +137,7 @@ export interface CanvasHost {
 	startPrototype?(blockIds: string[]): void;
 	/** "Add", then "Prototype": asks what to mock and the page it starts from. Absent: the Add menu has no Prototype tile. */
 	addPrototype?(at?: { x: number; y: number }): void;
-	/**
-	 * "Add", then "Goal": the work composer opens in Goal mode with this canvas as context, and the goal set from it gets
-	 * a block here (`goal-placement.svelte.ts`). Absent: the Add menu has no Goal tile.
-	 */
-	addGoal?(): void;
-	/** Where a goal's page is (`/<org>/w/<workspace>/g/<goal>`), for a goal block's "Open the goal". Absent: not offered. */
-	goalHref?(goalId: string): string;
+
 	/** Where a prototype's page is (`/<org>/w/<workspace>/prototypes/<block>`), for a prototype linked onto a canvas. Absent: not offered. */
 	prototypeHref?(blockId: string): string;
 	/** "Add", then "Stat": asks for the database and the question. Absent: the Add menu has no Stat tile. */

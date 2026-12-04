@@ -1,6 +1,6 @@
 /**
  * The command palette of an open workspace (⌘K / Ctrl+K, the sidebar's search icon): one search over its projects,
- * docs, sheets, goals, prototypes, the chats of its projects, the blocks of its canvas, the settings pages and the quick
+ * docs, sheets, prototypes, the chats of its projects, the blocks of its canvas, the settings pages and the quick
  * actions. It searches only what this tab already has. The workspace layout owns one and
  * draws it with the shared `CommandPalette`.
  */
@@ -16,8 +16,7 @@ import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { mainCanvasHref, tabHref } from "#lib/workspace/places.ts";
-import { goalDocIds } from "#lib/workspace/goal-docs.ts";
-import { goalHref, prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 import { projectNeed } from "#lib/workspace/home-lists.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import { filesOnScreen } from "#lib/files/files-list.svelte.ts";
@@ -26,7 +25,7 @@ import type { IconName } from "@yard/shared/ui";
 import { flatten, rank, type PaletteCommand, type PaletteSection } from "./rank.ts";
 
 /** The icon of a row whose command names none: what its section lists. */
-const SECTION_ICON: Record<string, IconName> = { Projects: "layers", Goals: "target", Docs: "file", Prototypes: "monitor", Sheets: "sheet", Chats: "chat", Blocks: "note", Settings: "gear", Actions: "plus", Workspaces: "grid" };
+const SECTION_ICON: Record<string, IconName> = { Projects: "layers", Docs: "file", Prototypes: "monitor", Sheets: "sheet", Chats: "chat", Blocks: "note", Settings: "gear", Actions: "plus", Workspaces: "grid" };
 /** ⌘↵ / Ctrl+↵ in the palette: start a project about what is typed. */
 export const ACT_KEYS = "Mod+Enter";
 /** The quick actions' own icons: where they go or what they make. */
@@ -156,14 +155,10 @@ export class CommandPalette {
 			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "Closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
-		// ── Goals, docs, prototypes, sheets ────────────────────────────
-		for (const goal of session.goals?.items ?? []) {
-			commands.push({ id: `goal:${goal.id}`, section: "Goals", title: goal.title || "Untitled goal", hint: "Goal", keywords: "goal", run: () => void goto(goalHref(base, goal.id)) });
-		}
+		// ── Docs, prototypes, sheets ───────────────────────────────────
 		const library = session.sheets?.library;
-		const goalDocs = goalDocIds(session.goals?.ownDocs);
 		for (const doc of library?.docs ?? []) {
-			if (!doc.archived && !goalDocs.has(doc.id)) commands.push({ id: `doc:${doc.id}`, section: "Docs", title: doc.title || "Untitled", hint: "Doc", keywords: "doc document page", run: () => void goto(libraryHref(base, doc.sheetId, { doc: doc.id })) });
+			if (!doc.archived) commands.push({ id: `doc:${doc.id}`, section: "Docs", title: doc.title || "Untitled", hint: "Doc", keywords: "doc document page", run: () => void goto(libraryHref(base, doc.sheetId, { doc: doc.id })) });
 		}
 		for (const row of library?.prototypes ?? []) {
 			if (!row.archived) commands.push({ id: `prototype:${row.id}`, section: "Prototypes", title: row.title, hint: "Prototype", keywords: "prototype screens design", run: () => void goto(prototypeHref(base, row.sheetId, row.id)) });

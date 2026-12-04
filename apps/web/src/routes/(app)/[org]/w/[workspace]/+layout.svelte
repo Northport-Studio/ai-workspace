@@ -444,7 +444,7 @@
 		const sheets = current.sheets;
 		const projects = current.containers;
 		const closed = current.containerState?.closed ?? [];
-		const goals = current.goals?.items ?? [];
+
 		const prototypes = current.sheets?.library.prototypes;
 		const sources = workspaceId ? sourcesOf(workspaceId) : null;
 		void sources?.repos.length;
@@ -464,9 +464,6 @@
 					const found = id === "main" ? null : sheets?.byId(id);
 					const title = id === "main" ? "Canvas" : found?.name;
 					if (title) list.rename(tab.key, title, { kind: "canvas", id, label: title });
-				} else if (kind === "goal") {
-					const found = goals.find((g) => g.id === id || g.slug === id);
-					if (found) list.rename(tab.key, found.title || "Goal", { kind: "goal", id: found.id, label: found.title || "Goal" });
 				} else if (kind === "prototype") {
 					const title = prototypes?.find((p) => p.id === id)?.title;
 					if (title) list.rename(tab.key, title, { kind: "prototype", id, label: title });
@@ -506,10 +503,6 @@
 			doc: (id) => {
 				const found = current?.sheets?.library.docs.find((doc) => doc.id === id);
 				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${slugify(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
-			},
-			goal: (id) => {
-				const found = (current?.goals?.items ?? []).find((goal) => goal.id === id || goal.slug === id);
-				return found ? { state: found.state } : null;
 			},
 		});
 	}

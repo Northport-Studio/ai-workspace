@@ -4,7 +4,7 @@
  * around the workspace.
  *
  * - **What it starts** is its mode: Ask answers in a chat, Work makes a project (with `specFirst`, one that writes
- *   its spec before any code), Goal sets a goal (its agent interviews, plans projects and builds them), Prototype makes a
+ *   its spec before any code), Prototype makes a
  *   prototype, Investigate opens an investigation, and Refine makes an open prototype's next round.
  * - **What it reads** is the chips: docs, prototypes, projects, research, blocks, a canvas, a monitor, files and
  *   repositories, added with `+`, `@`, a drop or a page's "Add this doc". Nothing is added by itself: the person's
@@ -23,9 +23,7 @@
 import { investigationHref } from "./investigations.ts";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
-import { pendingGoalPlacement } from "#lib/canvas/goal-placement.svelte.ts";
-import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type GoalAlwaysAskItem, type GoalAutonomyValue, type ProjectBranchKind, type WorkMode, type WorkRef } from "@yard/shared/ui";
-import { DEFAULT_ALWAYS_ASK } from "@yard/shared/contract";
+import { refKey, type ComposerChip, type ComposerPrefs, type ComposerRef, type ProjectBranchKind, type WorkMode, type WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 import { AgentChoiceState, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
@@ -37,13 +35,13 @@ import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
 import { ALL_BRANCH_KINDS, BranchChoices } from "#lib/container/branch-choice.svelte.ts";
 import type { ContainerDto, CreateContainerInput } from "#lib/state/containers.svelte.ts";
-import type { CreateGoalBody } from "#lib/state/goals.svelte.ts";
+
 import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { isRepoChip, projectRepos, readRefs } from "./request-repos.ts";
 import { modeFromText } from "./intent.ts";
 
-/** The most a request may hold, in characters (`CreateContainerBody.instructions`, a goal's statement). Longer pasted text is attached as a file. */
+/** The most a request may hold, in characters (`CreateContainerBody.instructions`). Longer pasted text is attached as a file. */
 export const WORK_TEXT_MAX = 20_000;
 
 const storage = {
@@ -210,10 +208,7 @@ export class WorkDraft {
 	/** Prototype mode's "Specify": open, and the preferences of this run. */
 	specifyOpen = $state(false);
 	prefs = $state<ComposerPrefs>({ also: [] });
-	/** Goal mode: what its agent always asks about, also on autopilot. */
-	alwaysAsk = $state.raw<GoalAlwaysAskItem[]>(DEFAULT_ALWAYS_ASK.map((item) => ({ ...item })));
-	/** Goal mode: open decisions wait for the person (`ask`) or the agent decides them (`autopilot`). */
-	autonomy = $state<GoalAutonomyValue>("ask");
+
 	busy = $state(false);
 	online = $state(typeof navigator === "undefined" ? true : navigator.onLine);
 	/** Kept while offline: sent when the connection is back. */
@@ -251,8 +246,7 @@ export class WorkDraft {
 		this.agent = workspaceAgent(session);
 		void this.agent.load();
 		this.dictation = new Dictation(() => session.workspace?.orgId ?? null);
-		// A goal builds on a branch it is given (`repos[].branch`): it cannot start a new branch from another one. Ask and
-		// Investigate only read: the choice is which branch.
+		// Ask and Investigate only read: the choice is which branch.
 		this.branchChoices = new BranchChoices(() => workspace.id, (repoId) => this.branchKinds(repoId), () => this.#reads);
 		if (options.persist !== false) this.#restore();
 		this.#stop = $effect.root(() => {
@@ -457,9 +451,9 @@ export class WorkDraft {
 		this.refs = [...this.refs.filter((ref) => ref.kind !== "canvas"), ...canvases];
 	}
 
-	/** Work makes a project and Goal builds in its repositories: a repository chip carries its branch. */
+	/** Work makes a project: a repository chip carries its branch. */
 	get #makesProject(): boolean {
-		return this.mode === "work" || this.mode === "goal";
+		return this.mode === "work";
 	}
 
 	/** Ask and Investigate only read the repositories: a repository chip carries the branch it reads. */
@@ -482,14 +476,14 @@ export class WorkDraft {
 
 	/**
 	 * The branch kinds the mode offers for a repository: Work all four (a repository the workspace marks read-only only
-	 * `readonly`), Goal a new or an existing branch of a writable one, Ask and Investigate the branch to read, and
+	 * `readonly`), Ask and Investigate the branch to read, and
 	 * Prototype and Refine none.
 	 */
 	branchKinds(repoId?: string): ProjectBranchKind[] {
 		const readOnly = !!repoId && !!this.#mountedRepo(repoId)?.readOnly;
 		if (this.#reads) return ["readonly"];
 		if (this.mode === "work") return readOnly ? ["readonly"] : ALL_BRANCH_KINDS;
-		if (this.mode === "goal") return readOnly ? [] : ["new", "existing"];
+
 		return [];
 	}
 
@@ -632,7 +626,8 @@ export class WorkDraft {
 	get modes(): WorkMode[] {
 		if (this.#options.modes) return this.#options.modes;
 		// Research is an Ask: the mode menu has no Research of its own, though `/investigate` still opens an investigation.
-		return this.place?.refine ? ["ask", "work", "prototype", "goal", "investigate", "refine"] : ["ask", "work", "prototype", "goal", "investigate"];
+
+		return this.place?.refine ? ["ask", "work", "prototype", "investigate", "refine"] : ["ask", "work", "prototype", "investigate"];
 	}
 
 	get placeholder(): string {
@@ -641,8 +636,7 @@ export class WorkDraft {
 				return "Ask about what you added, or anything in the workspace";
 			case "prototype":
 				return "What should the prototype show?";
-			case "goal":
-				return "Describe what you want to build, like “Build my own Discord for my gaming group”";
+
 			case "investigate":
 				return "What should be found out?";
 			case "refine":
@@ -737,8 +731,7 @@ export class WorkDraft {
 		this.attachments = [];
 		this.specifyOpen = false;
 		this.prefs = { also: [] };
-		this.alwaysAsk = DEFAULT_ALWAYS_ASK.map((item) => ({ ...item }));
-		this.autonomy = "ask";
+
 		this.queued = false;
 
 		this.branchChoices.reset();
@@ -836,8 +829,7 @@ export class WorkDraft {
 				return this.#project(message, feedback);
 			case "work":
 				return this.#project(message, feedback);
-			case "goal":
-				return this.#goal(message);
+
 			case "prototype":
 				if (message.text.length < 3) {
 					this.session.toast("Say what the prototype should show.");
@@ -934,40 +926,6 @@ export class WorkDraft {
 	async #linkFeedback(ids: string[], containerId: string): Promise<void> {
 		if (await recordFeedbackLinks(ids, { kind: "project", id: containerId })) this.feedbackLinked++;
 		else this.session.toast(`The project was made, but the feedback ${ids.length > 1 ? "entries" : "entry"} could not be told about it.`, "error");
-	}
-
-	/** Sets the goal: its words, the context as a chat message takes it, the repositories at their branch, then its page. */
-	async #goal(message: WorkSend): Promise<boolean> {
-		if (!message.text) {
-			this.session.toast("Say what the goal is.");
-			return false;
-		}
-		const session = this.session;
-		const repos = this.repoList
-			.filter((repo) => repo.mode === "worktree")
-			.map((repo) => {
-				// Only an existing branch: a goal has no "new branch from" (its choices offer none).
-				const { branch } = this.branchChoices.body(repo.repoId);
-				return { repoId: repo.repoId, ...(branch ? { branch } : {}) };
-			});
-		const body: CreateGoalBody = {
-			statement: this.#withNames(message.text).slice(0, WORK_TEXT_MAX),
-			autonomy: this.autonomy,
-			alwaysAsk: this.alwaysAsk,
-			...(repos.length ? { repos } : {}),
-			// Set from a canvas's Add menu: its block goes on that canvas, not the workspace's Main canvas.
-			...(pendingGoalPlacement.request ? { placeBlock: false } : {}),
-			...contextFields(message.given),
-			...(message.attachments.length ? { attachments: message.attachments } : {}),
-			...(this.agent.body as Pick<CreateGoalBody, "provider" | "model" | "effort">),
-		};
-		const goals = session.goals;
-		if (!goals) throw new Error("Goals are not loaded yet.");
-		const goal = await goals.create(body);
-		// Set from a canvas's Add menu: the goal gets its block there.
-		await pendingGoalPlacement.placed(goal.id, goal.title).catch(() => null);
-		await goto(`${this.#base}/g/${goal.id}`);
-		return true;
 	}
 
 	async #investigate(message: WorkSend): Promise<boolean> {

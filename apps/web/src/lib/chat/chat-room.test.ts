@@ -31,8 +31,7 @@ describe("roomOf", () => {
 		expect(roomOf({ workspace, log: { blockId: "b2", kind: "stat", title: "Runs" } })).toMatchObject({ kind: "canvas", tag: "Stat", back: true });
 	});
 
-	test("a goal's and an investigation's chat are pinned to their page: no back arrow", () => {
-		expect(roomOf({ workspace, log: { blockId: "gol_1", kind: "goal", title: "Launch" } })).toMatchObject({ kind: "goal", tag: "Goal", back: false });
+	test("an investigation's chat is pinned to its page: no back arrow", () => {
 		expect(roomOf({ workspace, log: { blockId: "investigation:sht_2", kind: "investigation", title: "Why?" } })).toMatchObject({ tag: "Research project", back: false });
 	});
 });
@@ -45,7 +44,7 @@ describe("intro", () => {
 		expect(roomOf({ workspace, canvas }).intro).toBe('Sheet agent for "Dev". I read and arrange what is on this sheet. Each project and block has its own agent and chat.');
 		expect(roomOf({ workspace, canvas, log: { blockId: "b1", kind: "prototype", title: "Onboarding flow" } }).intro).toBe('The agent of "Onboarding flow". It works on this block only. What it does shows here.');
 		expect(roomOf({ workspace, log: { blockId: "b2", kind: "stat", title: "Runs" } }).intro).toBe('The agent of "Runs". It works on this block only. What it does shows here.');
-		expect(roomOf({ workspace, log: { blockId: "gol_1", kind: "goal", title: "Launch" } }).intro).toBe("This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan.");
+
 		expect(roomOf({ workspace, log: { blockId: "investigation:sht_2", kind: "investigation", title: "Why?" } }).intro).toBe("This project's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here.");
 	});
 });

@@ -1,6 +1,6 @@
 /**
  * The open tabs above the work: per person and workspace, in this browser. A tab is what the address on screen stands
- * for (a project, a doc, a canvas, a goal, a file, a page under More), with where it was left: its address, how far each
+ * for (a project, a doc, a canvas, a file, a page under More), with where it was left: its address, how far each
  * scrolling part was scrolled, the text selected and what was written in its composer and not sent. Going to an address
  * opens its tab or comes back to it; reopening a tab, or reloading, puts all of that back. Home has no tab.
  *
@@ -69,7 +69,7 @@ export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 	if (first === "c" && second) return { key: `project:${second}`, ref: { kind: "project", id: second, label: second }, label: second };
 	if (first === "docs") return second && second !== "new" ? { key: `doc:${second}`, ref: { kind: "doc", id: second, label: "Doc" }, label: "Doc" } : null;
 	if (first === "canvases" && second) return { key: `canvas:${second}`, ref: { kind: "canvas", id: second, label: "Canvas" }, label: "Canvas" };
-	if (first === "g" && second) return { key: `goal:${second}`, ref: { kind: "goal", id: second, label: "Goal" }, label: "Goal" };
+
 	if (first === "prototypes" && second) return { key: `prototype:${second}`, ref: { kind: "prototype", id: second, label: "Prototype" }, label: "Prototype" };
 	if (first === "files") {
 		const path = url.searchParams.get("path");

@@ -1,5 +1,5 @@
 /** Commands of older `yard` tools that are gone, and what to say to a runner that still sends them. */
-const REMOVED_OPS: [RegExp, string][] = [[/^goal\.(phase|plan|design|stage(\..*)?)$/, "A goal has no phases, plans of stages or design rounds any more: it is a list of projects, added with `yard goal project add`."]];
+const REMOVED_OPS: [RegExp, string][] = [[/^goal\.(phase|plan|design|stage(\..*)?)$/, "Goals were removed from Yard."]];
 
 /** What an older runner's `yard` gets for a command that is gone; null for anything else. */
 export function removedBoxCall(params: unknown): { ok: false; code: "runner_too_old"; error: string } | null {

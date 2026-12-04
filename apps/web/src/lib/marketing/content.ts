@@ -27,7 +27,7 @@ export const HERO = {
 	secondary: { label: "Read the docs", href: "/docs" },
 	note: "We let teams in a few at a time.",
 	/** The hero screenshot of Home, from `bun run capture -- --marketing` (light and dark). */
-	shot: { name: "board", alt: "A Yard workspace on Home: one composer, and the projects and goals that need you" },
+	shot: { name: "board", alt: "A Yard workspace on Home: one composer, and the projects that need you" },
 };
 
 /** The walkthrough video slot. Not rendered until there is a video (`url` empty). */

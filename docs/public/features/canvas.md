@@ -50,12 +50,12 @@ on. Everyone in the workspace sees the same docs, live.
 The sidebar is the same on every page: a rail of places (**Home**, **Work**,
 **Library**, **Chats**, **Files**, **Live**, **Feedback**; **Repositories**,
 **People** and **Settings** at its foot) and one list beside it with what is in
-the place you are in. A doc, a prototype, a canvas, an investigation and a
-goal are in the **Library**: its list has **Goals**, **Docs** (archived docs
+the place you are in. A doc, a prototype, a canvas and an investigation
+are in the **Library**: its list has **Docs** (archived docs
 wait under **Archived**), **Prototypes**, **Canvases** and **Research** (an
 [investigation](investigations.md) is a doc named "Investigate: …"), a few rows
 of each with **All n** to its page, a **Filter the library** field and a chip
-per kind. **+** in its header makes a new doc, prototype, canvas or goal.
+per kind. **+** in its header makes a new doc, prototype or canvas.
 These are the workspace's kinds of things, side by side, held by the
 workspace itself: there are no boards. On a canvas the list is that canvas:
 **Find on this canvas** and **On this tab**, its blocks as a tree, with a link
@@ -517,7 +517,7 @@ Monitors.
   **Note, upload or link** (a note with `N`; **Upload files** with `U` and
   **Link** are under it), **From the workspace** (on a canvas that
   [gathers](#gathers): what the workspace already has), **Repository** (`Shift+R`), **Spec** (see Specs on
-  the canvas below), **Goal** (see Goals on the canvas below) and **Monitor**,
+  the canvas below) and **Monitor**,
   with **Flow**, **Cron monitor** and **Environment** under it (see Monitors on
   the canvas below). `Shift+A` opens the menu.
   **Upload files** picks files from your computer. Images become image
@@ -594,19 +594,10 @@ A flow's environment is set by its switcher.
 Deleting a monitor block asks whether to delete the monitor too; by default
 only the block goes and the monitor keeps running.
 
-### Goals on the canvas {#goal-block}
+### Goal blocks from before {#goal-block}
 
-**Add**, then **Goal** opens the work composer in Goal mode with this canvas
-as context. The goal you set from it gets a **Goal block** here: its status
-(Needs you, Working, Paused or Goal met), Ask me or Autopilot, and the stage
-it is at; a bar of the criteria met (green) and those of the stage being built
-(blue), the decisions made, and a strip with one segment per stage. The
-question the agent waits on is shown in a yellow band. **Pause** (or
-**Resume**) acts on the goal, **Preview** opens the running stage's project,
-and **Open the goal** (or a double-click) opens its page. An agent puts one
-there with `yard-canvas goal <gol_…>`; asked again for the same goal, it
-answers the block already there. A block whose goal no longer exists says
-"This goal is gone".
+Goals were removed from Yard. A goal block left on an older canvas shows as
+a plain card, "Goal (removed)", that you can move or delete like any other.
 
 New blocks are placed so they never cover another one.
 
@@ -834,7 +825,7 @@ shows each where you put it:
 
 What only arranges the canvas is the canvas's own: frames, trees and
 connectors, and the blocks that stand for something running (repositories,
-specs, monitors, stats, goals). Every canvas is open to everyone in the
+specs, monitors, stats). Every canvas is open to everyone in the
 workspace (see [Sharing and roles](sharing-and-roles.md#canvases-and-docs)). A project's canvas is unchanged: see [projects and
 specs](projects-and-specs.md).
 

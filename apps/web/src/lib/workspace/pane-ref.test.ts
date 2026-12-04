@@ -10,7 +10,7 @@ describe("what a link in a pane points at", () => {
 		expect(of(`${base}/docs/d1?sheet=s`)).toEqual({ kind: "doc", id: "d1" });
 		expect(of(`${base}/canvases/s1`)).toEqual({ kind: "canvas", id: "s1" });
 		expect(of(`${base}/prototypes/b1`)).toEqual({ kind: "prototype", id: "b1" });
-		expect(of(`${base}/g/g1`)).toEqual({ kind: "goal", id: "g1" });
+		expect(of(`${base}/g/g1`)).toBeNull();
 		expect(of(`${base}/monitors/cron/m1`)).toEqual({ kind: "monitor", id: "m1" });
 		expect(of(`${base}/c/other`)).toEqual({ kind: "project", id: "other" });
 	});

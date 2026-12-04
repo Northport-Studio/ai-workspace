@@ -41,7 +41,7 @@ describe("prototypes", () => {
 			const field = boardRequest(alex);
 			await field.waitFor(T);
 			expect(await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
-			expect((await modeList(field)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype", "goal"]);
+			expect((await modeList(field)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype"]);
 			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
 			expect(await alex.locator("[data-dialog], [data-add-prototype]").count()).toBe(0);
 

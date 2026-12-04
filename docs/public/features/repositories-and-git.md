@@ -250,8 +250,7 @@ into the branch a new branch starts from when you picked one ("The pull request
 goes into `release/2.4`, the branch it starts from."), otherwise into `main`,
 the main branch. A branch still to be picked holds the project until it is: the
 line under the composer says "Pick the branch for …, or go back to a new
-branch." With **Goal** chosen there is no "new branch from another one": a goal
-builds on the workspace's branch or on an existing one.
+branch."
 
 A fourth choice, **Read-only reference**, makes no branch at all: the project
 gets a copy of the repository to read, at `main` or at a branch you pick from the
@@ -426,7 +425,7 @@ read-only access as an agent, never your own connection: `git fetch` and
 `gh pr view` work, and `yard git push` pushes the project's branches as you,
 through Yard. The token is only in that process's environment, never in a
 file. What an agent asks Yard to do on GitHub (fetch, add a checkout, create a
-project or a goal's branch) uses the GitHub App, never your connection.
+project) uses the GitHub App, never your connection.
 
 A project's Changes tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's

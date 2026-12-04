@@ -1,7 +1,7 @@
 /**
  * A pane's stack of what was opened in it: a reference clicked in a project's work or chat opens over that pane, each
  * on the one before, with back and Expand; what is under it stays mounted with its scroll. Which kinds open how is on the
- * kind (`inPlace` in the entity registry). Doc, sheet, prototype, goal and monitor pages hold workspace-wide state, so they
+ * kind (`inPlace` in the entity registry). Doc, sheet, prototype and monitor pages hold workspace-wide state, so they
  * run in a frame of the app with no chrome of its own (`PANE_FRAME`), which hands the links clicked in it back here.
  */
 import { capabilitiesOf, entityKey, type EntityRef, type InPlaceView } from "@yard/shared/entity";

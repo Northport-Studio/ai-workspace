@@ -1,6 +1,6 @@
 /**
  * The start composer's one line under the box: what starting does now, in the mode it is in, with the repository
- * and the agent it names. Goal mode keeps its own line (`GOAL_LINE`); refine needs none.
+ * and the agent it names. Refine needs none.
  */
 import type { WorkMode } from "@yard/shared/ui";
 

@@ -84,9 +84,9 @@ export default [
 	chat({
 		component: "ChatHead",
 		note: "the head of a chat on its own: what it is about (kind, name, where it is); a block's chat with a back arrow",
-		argTypes: { scope: select(["project", "doc", "prototype", "canvas", "goal"]) },
+		argTypes: { scope: select(["project", "doc", "prototype", "canvas"]) },
 		args: { scope: "project" },
-		presets: { Project: {}, Doc: { scope: "doc" }, "Prototype (back arrow)": { scope: "prototype" }, Canvas: { scope: "canvas" }, Goal: { scope: "goal" } },
+		presets: { Project: {}, Doc: { scope: "doc" }, "Prototype (back arrow)": { scope: "prototype" }, Canvas: { scope: "canvas" } },
 	}),
 	chat({
 		component: "BackgroundWorkList",

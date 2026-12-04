@@ -139,7 +139,7 @@ test(
 		await request.waitFor(T);
 		expect(await request.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")))).toEqual([`block:${brief}`]);
 		// The four modes, and one primary whose word follows the mode (and, for Work, "Create a spec first").
-		expect((await modeList(request)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype", "goal"]);
+		expect((await modeList(request)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype"]);
 		await workMode(request, "work");
 		const submit = request.locator("[data-composer-submit]");
 		expect(await submit.innerText()).toMatch(/^New project/);

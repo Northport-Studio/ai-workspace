@@ -1,11 +1,11 @@
 /**
  * The addresses of a workspace, and which place an address is. Home is `<base>`; a doc `<base>/docs/<id>` (one kept in
  * a document of its own: `?sheet=<that document>`); a canvas `<base>/canvases/<id>`, with `main` for the workspace's own
- * document (`MAIN_SHEET`); a project `<base>/c/<slug>`; a goal `<base>/g/<id>`. The pages under More keep theirs:
+ * document (`MAIN_SHEET`); a project `<base>/c/<slug>`. The pages under More keep theirs:
  * `<base>/actions…` (an action `<base>/actions/<slug>`, its runs under it), `<base>/repos`, `/monitors…`, `/insights`, `/apps`, `/feedback`, `/history`, `/terminal`; Resources goes to `/files`,
  * `/prototypes…`, `/canvases` (`/uploads` redirects to the `uploads/` folder of Files). `<base>/projects` lists the projects (closed ones with `?closed=1`).
  */
-export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "project" | "goal" | "history" | "terminal" | "conflicts" | "other";
+export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "project" | "history" | "terminal" | "conflicts" | "other";
 
 /** The workspace's own document in a canvas's address. */
 export const MAIN_SHEET = "main";
@@ -19,7 +19,7 @@ export function placeOf(pathname: string, base: string): WorkspacePlace {
 	if (!path.startsWith(`${base}/`)) return "other";
 	const [first, second, third] = path.slice(base.length + 1).split("/");
 	if (first === "c") return "project";
-	if (first === "g") return "goal";
+
 	if (first === "docs" && second) return "sheet";
 	if (first === "canvases" && second) return "sheet";
 	if (first === "uploads") return "files";

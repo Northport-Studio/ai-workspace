@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AgentProvider } from "./agent-events.ts";
 import { AgentChoice, Chat, ChatStepRun, ChatSummary } from "./agent.ts";
-import { GoalAlwaysAsk } from "./goal.ts";
+import { AskBefore } from "./ask-before.ts";
 
 /** An agent as a workspace defines it. Every member reads these, so instructions must not hold secrets. */
 export const WorkspaceAgent = z
@@ -94,7 +94,7 @@ export const CrewSettings = z
 		/** 1: a child cannot delegate. */
 		delegateMaxDepth: z.number().int().min(0).max(5),
 		/** "Ask before": what agents stop and ask about on every project. With `merge`, a finished project waits for a person's Merge. */
-		askBefore: z.array(GoalAlwaysAsk).max(20),
+		askBefore: z.array(AskBefore).max(20),
 		/** "Who reviews": the workspace's agent that reads each changed diff and comments on its lines. Null: nobody. */
 		reviewerAgentId: z.string().max(60).nullable(),
 	})

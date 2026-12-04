@@ -151,7 +151,7 @@ export const requestComposer = (page: Page) => page.locator("[data-view='home'] 
 export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-composer='start']");
 
 /** What the work composer starts: the old request kinds, where "spec" is Work with "Create a spec first" on. */
-export type WorkKind = "ask" | "work" | "spec" | "prototype" | "investigate" | "goal";
+export type WorkKind = "ask" | "work" | "spec" | "prototype" | "investigate";
 
 /**
  * Sets a work composer (`[data-composer='start']`: the dock, Home's, the board's bar) to start `kind`: picks its mode and,

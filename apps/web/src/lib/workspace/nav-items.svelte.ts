@@ -23,8 +23,7 @@ import { holdCanvas, KEEP_MS } from "#lib/library/canvas-hold.ts";
 import { detachedCanvas, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { goalStatus, type GoalDto } from "#lib/state/goals.svelte.ts";
-import { agentTime, goalCost, goalState } from "#lib/goals/goal-page.ts";
+
 import { copyText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "./time.ts";
@@ -56,41 +55,6 @@ export function projectRow(session: WorkspaceSession, container: ContainerDto, c
 		// "Needs input", "Spec ready", "Push", "Open PR", "Merged", "Done".
 		note: queueNote(container) ?? stepNote(container) ?? workNote(container),
 		card: { kind: "Work", title: container.title || container.slug, project: projectState(container) },
-		menu: true,
-	};
-}
-
-/** A goal's own page. */
-export const goalHref = (base: string, goalId: string): string => `${base}/g/${encodeURIComponent(goalId)}`;
-
-const GOAL_TONE = { warning: "warn", info: "info", neutral: "neutral", success: "ok", danger: "danger" } as const satisfies Record<ReturnType<typeof goalStatus>["tone"], StatusTone>;
-
-const GOAL_HEALTH = { "on-track": "On track", "at-risk": "At risk", "off-track": "Off track" } as const;
-
-/**
- * A goal as a row of the Goals section: its title and where it stands ("Needs you", "Paused", "Working", "Goal met"),
- * with a ⋯ menu and a card that previews it: its sentence, its state, projects and criteria, health and agent time.
- */
-export function goalRow(base: string, goal: GoalDto, current: boolean): NavDoc {
-	const status = goalStatus(goal);
-	const title = goal.title || "Untitled goal";
-	const facts = [
-		{ label: "Now", value: goalState(goal).label },
-		goal.projects.total > 0 && { label: "Projects", value: `${goal.projects.done} of ${goal.projects.total} done` },
-		goal.criteria.total > 0 && { label: "Criteria", value: `${goal.criteria.met} of ${goal.criteria.total} met` },
-		goal.health && { label: "Health", value: GOAL_HEALTH[goal.health] },
-		goal.usage.turns > 0 && { label: "Agent time", value: `${agentTime(goal.usage.agentMs)}, ${goalCost(goal.usage.costUsd)}` },
-		{ label: "Set", value: [goal.createdBy?.name, relativeTime(goal.createdAt)].filter(Boolean).join(", ") },
-	].filter((fact): fact is { label: string; value: string } => !!fact && !!fact.value);
-	return {
-		id: goal.id,
-		title,
-		href: goalHref(base, goal.id),
-		icon: "target",
-		kind: "goal",
-		current,
-		note: { label: status.label, tone: GOAL_TONE[status.tone] },
-		card: { kind: "Goal", title, text: goal.openQuestion ?? goal.statement, facts, links: [{ label: "Open the goal", href: goalHref(base, goal.id) }] },
 		menu: true,
 	};
 }
@@ -150,9 +114,7 @@ export interface NavItemMenuModel {
 	pinned?: boolean;
 	onpin?: () => void;
 	ticked?: boolean;
-	/** A goal: paused now, and pausing or resuming it. */
-	paused?: boolean;
-	onpause?: () => void;
+
 	archiveLabel?: string;
 	onstartwork?: () => void;
 	onnewchat?: () => void;
@@ -618,11 +580,7 @@ export class NavItemActions {
 			void this.session.containerState?.rename(item.id, title);
 			return;
 		}
-		if (kind === "goal") {
-			const goals = this.session.goals;
-			if (goals) void goals.update(item.id, { title }).catch((err) => this.session.toast(err instanceof Error ? err.message : "The goal could not be renamed", "error"));
-			return;
-		}
+
 		// Research is an investigation's tab: its name is the tab's.
 		if (kind === "research" || kind === "canvas") {
 			void this.session.sheets?.rename(item.id, title);
@@ -661,7 +619,7 @@ export class NavItemActions {
 	menu(item: NavDoc, rename?: () => void): NavItemMenuModel {
 		const session = this.session;
 		const kind = kindOf(item);
-		if (kind === "goal") return this.#goalMenu(item, rename);
+
 		const ref = this.ref(item);
 		// The document it is kept in: named when it is not the workspace's own.
 		const home = item.sheetId ?? null;
@@ -768,37 +726,6 @@ export class NavItemActions {
 					: kind === "doc" && away
 						? docThere((screen, found) => (screen.library.deleting = found))
 						: undefined,
-		};
-	}
-
-	/**
-	 * A goal's menu: copy its link, rename it, pause or resume it. Closing and deleting ask first, so the host gives
-	 * them with the sidebar's confirm (`NavBulk`). A goal is not a chip of the composer, nor pinned.
-	 */
-	#goalMenu(item: NavDoc, rename?: () => void): NavItemMenuModel {
-		const session = this.session;
-		const goal = session.goals?.byId(item.id);
-		const paused = goal?.state === "paused";
-		const toggle = async () => {
-			const goals = session.goals;
-			if (!goals) return;
-			try {
-				await (paused ? goals.resume(item.id) : goals.pause(item.id));
-				session.toast(paused ? `Resumed “${item.title}”` : `Paused “${item.title}”`);
-			} catch (err) {
-				session.toast(err instanceof Error ? err.message : "The goal could not be changed", "error");
-			}
-		};
-		return {
-			kind: "goal",
-			edited: goal ? relativeTime(goal.updatedAt) || undefined : undefined,
-			...(goal ? { summary: goal.openQuestion ?? goal.statement ?? undefined, facts: goalRow(this.base, goal, false).card?.facts ?? [] } : {}),
-			targets: [],
-			oncopylink: () => void copyText(new URL(item.href, window.location.origin).href).then((ok) => session.toast(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error")),
-			onrename: session.canEdit ? rename : undefined,
-			paused,
-			onpause: session.canEdit && goal && goal.state !== "done" ? () => void toggle() : undefined,
-			archiveLabel: "Close goal",
 		};
 	}
 }

@@ -1,5 +1,5 @@
 /**
- * What the attach menu's search offers in a chat: the workspace's docs, blocks, prototypes, canvases, goals and
+ * What the attach menu's search offers in a chat: the workspace's docs, blocks, prototypes, canvases and
  * projects, each marked as part of the chat's place or as from elsewhere (attached as a link: it stays where it is).
  * Picking one does what dropping it on the composer does (`dropIntoChat`).
  */
@@ -12,7 +12,7 @@ export interface AttachSources {
 	/** The blocks of the canvas on screen (or the workspace canvas as last seen), and the tab they are on. */
 	blocks: { entries: { block: Block; title: string }[]; sheetId: string | null; sheetName: string } | null;
 	canvases: { id: string; name: string }[];
-	goals: { id: string; title: string }[];
+
 	projects: { id: string; title: string; links: string[]; repoIds: string[] }[];
 }
 
@@ -46,7 +46,7 @@ export function attachables(room: Pick<ChatRoom, "kind" | "id">, sources: Attach
 		}
 	}
 	for (const canvas of sources.canvases) add({ kind: "canvas", id: canvas.id, label: canvas.name || "Canvas" }, "board", "Canvas");
-	for (const goal of sources.goals) add({ kind: "goal", id: goal.id, label: goal.title || "Goal" }, "target", "Goal");
+
 	for (const p of sources.projects) add({ kind: "project", id: p.id, label: p.title || "Project" }, "layers", "Project");
 	return { items, refOf: (id) => refs.get(id) ?? null };
 }

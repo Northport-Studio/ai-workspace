@@ -174,23 +174,10 @@ export function sidebarHost(props: () => SidebarHostProps) {
 			.map((entry) => ({ ...entry, hidden: sidebar.tree.isHidden(entry.id) })),
 	);
 
-	// ── Goals ───────────────────────────────────────────────────────────
-	let goalsAnchor = $state<HTMLElement | null>(null);
-	/** One goal opens; several (or none, to set one) are a menu. */
-	function goalsRow(anchor: HTMLElement) {
-		const goals = sidebar.goalRows;
-		if (goals.length === 1) return onnavigate(goals[0]!.href);
-		goalsAnchor = goalsAnchor ? null : anchor;
-	}
-	const goalsWaiting = $derived((session.goals?.items ?? []).filter((goal) => goal.needsYou).length);
-	const goalsRunning = $derived((session.goals?.items ?? []).filter((goal) => goal.state === "running" || goal.state === "waiting").length);
-	const onGoal = $derived(sidebar.goalRows.some((row) => row.current));
-
 	// ── The places ──────────────────────────────────────────────────────
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, count: session.containers.length, current: place === "projects" },
-		{ id: "goals", label: "Goals", icon: "target", onselect: goalsRow, count: goalsRunning ? `${goalsRunning} running` : sidebar.goalRows.length, data: { "data-goals-row": "", "data-goals-running": String(goalsRunning) }, current: onGoal, ...(goalsWaiting ? { dot: { tone: "warn" as const, label: `${goalsWaiting} need you` } } : {}), ...(sidebar.goalRows.length === 1 ? {} : { menu: { open: !!goalsAnchor } }) },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, count: sidebar.fileCount, current: place === "files" },
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 	]);
@@ -231,15 +218,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get customizing() { return customizing; },
 		set customizing(value) { customizing = value; },
 		get customizable() { return customizable; },
-		get goalsAnchor() { return goalsAnchor; },
-		set goalsAnchor(value) { goalsAnchor = value; },
-		get goalsWaiting() { return goalsWaiting; },
-		get onGoal() { return onGoal; },
 		orgActions: () => nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")),
 		previewOrg: (id: string) => void nav.previewOrg(auth.orgs.find((a) => a.id === id) ?? null),
 		openSettings: (tab: Parameters<typeof openSettings>[0]) => void openSettings(tab),
 		openProfile: () => void openAccount("profile"),
 		context,
-		moreRow, goalsRow, signOut,
+		moreRow, signOut,
 	};
 }

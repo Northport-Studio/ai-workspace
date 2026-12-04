@@ -10,7 +10,7 @@ import { canvasHasFocus } from "./gestures.ts";
 import type { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
-export type AddKind = "note" | "upload" | "link" | "existing" | "repo" | "flow" | "cron" | "insight" | "environment" | "spec" | "goal" | "prototype" | "stat" | "monitor";
+export type AddKind = "note" | "upload" | "link" | "existing" | "repo" | "flow" | "cron" | "insight" | "environment" | "spec" | "prototype" | "stat" | "monitor";
 
 export interface ToolbarPage {
 	/** The canvas root: the keys are the canvas's while focus is in it (or nowhere). */
@@ -82,8 +82,7 @@ export class CanvasToolbarState {
 			...(host.addPrototype ? [{ id: "prototype", name: "Prototype", icon: "layers", detail: "The agent mocks a change on your own pages. You review the screens, then make a spec from them." } satisfies AddTile] : []),
 			// A spec is made on a board; a project already is one.
 			...(host.container ? [] : [{ id: "spec", name: "Spec", icon: "file-text", detail: "A document for one piece of work. Link blocks to it, then make a project from it." } satisfies AddTile]),
-			// A goal is set from the composer, with this canvas as context; its block lands here once it is made.
-			...(host.addGoal ? [{ id: "goal", name: "Goal", icon: "target", badge: "new", detail: "One sentence the agent carries to the end: it asks, designs and builds in stages. Its progress shows here." } satisfies AddTile] : []),
+
 			...(host.addStat ? [{ id: "stat", name: "Stat", icon: "table", detail: "Ask a question of a database. It stays on the board as a number, graph or table." } satisfies AddTile] : []),
 			host.addMonitor
 				? { id: "monitor", name: "Monitor", icon: "activity", detail: "Draft flows, cron monitors and environments from a repository, or show one that is running.", more: byHand }
@@ -147,7 +146,7 @@ export class CanvasToolbarState {
 		else if (kind === "spec") canvas.specs.add();
 		else if (kind === "prototype") canvas.host.addPrototype?.();
 		else if (kind === "stat") canvas.host.addStat?.();
-		else if (kind === "goal") canvas.host.addGoal?.();
+
 		else if (kind === "monitor") canvas.host.addMonitor?.();
 		else this.connectRepo();
 	}

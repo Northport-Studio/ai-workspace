@@ -432,7 +432,7 @@ export class FilesList {
 	}
 
 	// ── Making ──────────────────────────────────────────────────────────
-	/** "New file": what the workspace can make (doc, sheet, prototype, goal), as the sidebar's New resource menu has it. */
+	/** "New file": what the workspace can make (doc, sheet, prototype), as the sidebar's New resource menu has it. */
 	get makes(): { id: string; label: string; icon: IconName; onselect: () => void }[] {
 		return this.#sidebar()?.newResource ?? [];
 	}

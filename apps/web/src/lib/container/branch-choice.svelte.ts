@@ -40,8 +40,8 @@ export class BranchChoices {
 	readonly #lists = new SvelteMap<string, BranchList>();
 
 	/**
-	 * `kinds`: what may be chosen now, per repository (a goal takes `new` and `existing` only, Ask `readonly` only). A
-	 * choice of another kind reads as the first kind offered while it is not, so switching a draft to Goal resets a
+	 * `kinds`: what may be chosen now, per repository (Ask takes `readonly` only). A
+	 * choice of another kind reads as the first kind offered while it is not, so switching a draft to Ask resets a
 	 * "from" choice and switching back brings it back.
 	 */
 	constructor(

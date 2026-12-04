@@ -94,7 +94,7 @@ image, and sign in under Account → Agents.
   ```bash
   cd apps/api
   TEST_DATABASE_URL=$(yard pg url | tail -1) bun run test:postgres   # the files CI runs on Postgres
-  TEST_DATABASE_URL=$(yard pg url | tail -1) bun test src/v1/goals.test.ts
+  TEST_DATABASE_URL=$(yard pg url | tail -1) bun test src/v1/authz.test.ts
   ```
 
   CI runs `test:postgres` against a `postgres:17` service after the PGlite

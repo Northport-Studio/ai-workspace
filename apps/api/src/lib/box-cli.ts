@@ -22,7 +22,7 @@ import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
-import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
+
 import { qrText } from "./apps/qr-text.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
 import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
@@ -224,7 +224,7 @@ export class BoxCli {
 
 		if (isCommentsOp(request)) return commentsBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 
-		if (isGoalOp(request)) return goalBoxOp(this.deps, { workspaceId: ws.id, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
+		if (request.op.startsWith("goal.")) throw new RequestError(410, "goals_removed", "Goals were removed from Yard.");
 
 		// Remote runs (docs/runner.md → Remote runs): always about the box's own project, as the person it acts for.
 		if (request.op === "needs.set" || request.op === "needs.show" || request.op.startsWith("remote.")) {

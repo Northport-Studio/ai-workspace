@@ -4,7 +4,7 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey } from "./helpers.ts";
 
 /**
- * The sidebar of places (round 38): New, then Home, Projects, Goals, Files and Search; Active (the open projects with
+ * The sidebar of places (round 38): New, then Home, Projects, Files and Search; Active (the open projects with
  * their state in a word, Show N more / Show less past the first eight), Pinned folded to its count (and kept folded or open across a reload),
  * Resources (a folder each for Docs, Prototypes, Sheets and Repos, folded until opened, rows draggable), Runs;
  * Workspace settings and More in workspace at its foot, which reaches every place the old panes and More reached.
@@ -30,7 +30,7 @@ describe("the sidebar", () => {
 		"the places in order, Active with the open project and its state word, Runs; no panes",
 		journey("sidebar-places", () => [alex], async () => {
 			const ids = await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav]").evaluateAll((all) => all.map((el) => el.getAttribute("data-sidebar-nav")));
-			expect(ids).toEqual(["home", "projects", "goals", "files", "search"]);
+			expect(ids).toEqual(["home", "projects", "files", "search"]);
 			expect(await place(alex, "home").getAttribute("aria-current")).toBe("page");
 			expect(await sidebar(alex).locator("[data-sidebar-pane], [data-pane-fold]").count()).toBe(0);
 			const sections = await sidebar(alex).locator("[data-nav-kind-section]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-kind-section")));

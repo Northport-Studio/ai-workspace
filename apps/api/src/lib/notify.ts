@@ -31,7 +31,7 @@ export const subjects = {
 	domain: (id: string) => `domain:${id}`,
 	thread: (id: string) => `thread:${id}`,
 	retention: (containerId: string) => `retention:${containerId}`,
-	goalSecret: (goalId: string, name: string) => `goalSecret:${goalId}:${name}`,
+
 };
 
 /**

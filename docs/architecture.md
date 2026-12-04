@@ -56,7 +56,7 @@ takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing
   sheets/<sheet-id>/                another sheet of the workspace canvas, laid out like ~
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
-  goals/<slug>/                     a goal agent's own files
+  goals/<slug>/                     legacy: a removed goal agent's files, kept unread
   actions/                          the workspace's actions, a git repo: one folder per action
     <slug>/action.yaml              (its manifest) and its scripts; .toolbox/ holds install scripts
   files/                            folders actions, projects and agents share (files/builds/, …)
@@ -248,8 +248,8 @@ context dialog (`ContextDialog`) lists its categories from the registry. Every
 composer sends what it holds the same way: `sendContext` (web,
 `lib/chat/send-context.ts`) turns its chips and files into `context` (things)
 and `contextPaths` (files), and the API folds the older per-kind fields in
-with `placeFieldsOf` (`lib/chat/entities/of-body.ts`) — chats, investigations,
-goals and project creation alike. Files attached to a message or a comment go
+with `placeFieldsOf` (`lib/chat/entities/of-body.ts`) — chats, investigations
+and project creation alike. Files attached to a message or a comment go
 through the one upload loop (`uploadAttachment`, `ComposerAttachments`,
 `CommentAttachments`); a comment keeps its attachments (files, docs, blocks) as
 references, so the agent reads them as files like anything else.
@@ -313,21 +313,7 @@ the tab follow. `POST /v1/investigations/{id}/continue` makes a project (or
 a prototype block on the tab) with every block of the tab as context.
 Deleting the tab closes its chat.
 
-A **goal** is a sentence an agent carries to the end, and a list of ordinary projects (`goal`,
-`goal_change`, `goal_iteration` in `apps/api/src/db/schema/goal.ts`; `container.goalId`). Its decision
-document, goal.md, is an ordinary doc, and `countDecisions` reads its readiness. Its agent is a block
-chat whose block id is the goal's id (`isGoalChat`), with mode `goal` (`goalSection` in
-`lib/chat/prompt.ts`), running in the workspace's box. It moves the goal with `yard goal …`
-(`lib/goals/box-ops.ts`), and adds draft projects with their plan as spec through `yard goal project
-add`. `lib/goals/driver.ts` wakes it when the goal is set, answered or resumed, or a project finishes
-or gets stuck, starts approved projects up to `concurrency`, stops at `reviewCap`, and keeps the stall
-limit and spend check. A goal's `budget_cents` is held by `Goals.enforceBudget` before every driver step and every
-approval: at the budget (the cost `Goals.usage` sums) the goal pauses with `paused_reason = 'budget'`, Resume answers 409
-until `PUT /v1/goals/{id}/budget` raises it, and raising it resumes the goal. `lib/goals/model.ts` says which board column a project is in. A project runs on
-the account of whoever approved it, else the goal's creator; with neither it becomes a review card.
-Its pull requests go into the goal's branch for that repository, created if missing. The web's board
-is `apps/web/src/lib/goals` (`GoalBoardSystem`) with stateless `BoardColumn`, `BoardCard`, `ReportPanel`.
-`goal_stage` is kept unread after the backfill (`lib/goals/backfill.ts`) so the data can be recovered.
+Goals were removed; their tables (`goal`, `goal_change`, `goal_iteration`, `goal_stage`) and `container.goal*` columns are kept unread until a migration a person approves drops them.
 
 A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
 document, listed under Canvases in the sidebar and opened as a page of its own
@@ -379,7 +365,6 @@ Where the code is:
 | Agent accounts, sign-in | `lib/agents.ts`, `v1/agent-accounts.ts` | `agent/login/*`, `agent/creds.ts` |
 | Chat turns | `lib/chat/{engine,prompt,context,context-host}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
 | Investigations | `lib/chat/investigations.ts`, `v1/investigations.ts` | none of its own: a chat turn in `sheets/<id>/` |
-| Goals | `lib/goals/*`, `v1/goals.ts` | none of its own: chat turns in the workspace box, `yard goal` through `box.call` |
 | Projects | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
 | GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
 | Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/yard-shot.ts` |

@@ -10,7 +10,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { EntityRef } from "@yard/shared/entity";
-	import { Button, FirstRun, GoalSteps, HomeList, Icon, IconButton, OverviewTiles, type FirstRunRow, type HomeListRow, type IconName } from "@yard/shared/ui";
+	import { Button, FirstRun, HomeList, Icon, IconButton, OverviewTiles, type FirstRunRow, type HomeListRow, type IconName } from "@yard/shared/ui";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { OverviewState } from "#lib/workspace/overview.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
@@ -23,11 +23,11 @@
 	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
-	import { goalHref, prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 	import { MAIN_SHEET, tabHref } from "#lib/workspace/places.ts";
 	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
 	import { kindNote, pickUpRows } from "#lib/workspace/home-rows.ts";
-	import { goalDocIds } from "#lib/workspace/goal-docs.ts";
+
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { WorkMode } from "@yard/shared/ui";
 	import StartBox from "#lib/workspace/StartBox.svelte";
@@ -71,8 +71,8 @@
 	const open = (href: string) => void goto(href);
 
 	// ── Needs you ───────────────────────────────────────────────────
-	// Projects and goals, and the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active).
-	const needsYou = $derived(needsYouRows(session.containers, session.goals?.items ?? [], { project: (slug) => `${base}/c/${slug}`, goal: (id) => goalHref(base, id) }, open, sidebar()?.asking ?? []));
+	// Projects, and the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active).
+	const needsYou = $derived(needsYouRows(session.containers, { project: (slug) => `${base}/c/${slug}` }, open, sidebar()?.asking ?? []));
 
 	// ── Recent files ────────────────────────────────────────────────
 	const KIND: Record<string, { word: string; icon: IconName }> = {
@@ -83,7 +83,6 @@
 		canvas: { word: "Sheet", icon: "sheet" },
 		repo: { word: "Repository", icon: "repo" },
 		file: { word: "File", icon: "file" },
-		goal: { word: "Goal", icon: "target" },
 	};
 	const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 	/**
@@ -94,8 +93,7 @@
 		const sheets = session.sheets;
 		if (!sheets?.loaded || !session.containerState?.loaded) return [];
 		const { library } = sheets;
-		// A goal's goal.md is not a doc of its own here: its goal's page shows it.
-		const goalDocs = goalDocIds(session.goals?.ownDocs);
+
 		const rows: HomeListRow[] = [];
 		const seen = new Set<string>();
 		let often = false;
@@ -112,7 +110,7 @@
 			often = item.count >= FREQUENT_AT;
 			if (item.kind === "doc") {
 				const doc = library.docs.find((d) => d.id === item.id);
-				if (doc && !doc.archived && !goalDocs.has(doc.id)) push("doc", { kind: "doc", id: item.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: item.id }), when);
+				if (doc && !doc.archived) push("doc", { kind: "doc", id: item.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: item.id }), when);
 			} else if (item.kind === "prototype") {
 				const proto = library.prototypes.find((p) => p.id === item.id);
 				if (proto && !proto.archived) push("prototype", { kind: "prototype", id: item.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, item.id), when);
@@ -127,7 +125,7 @@
 			}
 		}
 		often = false;
-		const newest = [...library.docs.filter((doc) => !doc.archived && !goalDocs.has(doc.id))].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+		const newest = [...library.docs.filter((doc) => !doc.archived)].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 		for (const doc of newest) push("doc", { kind: "doc", id: doc.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: doc.id }), relativeTime(doc.createdAt));
 		for (const proto of library.prototypes.filter((p) => !p.archived)) push("prototype", { kind: "prototype", id: proto.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, proto.id), "");
 		for (const sheet of sheets.canvases ?? []) if (sheet.id) push("canvas", { kind: "canvas", id: sheet.id, label: sheet.name || "Sheet" }, sheet.name || "Sheet", tabHref(base, sheet.id), relativeTime((sheet as { updatedAt?: string }).updatedAt));
@@ -158,7 +156,7 @@
 			{ key: "ask", label: "Ask about your code", detail: `${agent} reads it and answers. Nothing is changed.`, action: { label: "Ask a question", onclick: () => startIn("ask") }, data: { "data-home-start": "ask" } },
 			{ key: "work", label: "Change your code", detail: "A project works on a new branch. You review the diff and merge.", action: { label: "Start a project", onclick: () => startIn("work") }, data: { "data-home-start": "work" } },
 			{ key: "prototype", label: "Mock up a screen", detail: "It draws screens on your product's own pages for people to comment on.", action: { label: "Make a prototype", onclick: () => startIn("prototype") }, data: { "data-home-start": "prototype" } },
-			{ key: "goal", label: "Set a goal", detail: "Agents plan it, start projects and keep going until it is done, within a budget.", action: { label: "Set a goal", onclick: () => startIn("goal") }, data: { "data-home-start": "goal" } },
+
 		];
 	});
 	let uploadPicker = $state<HTMLInputElement>();
@@ -190,7 +188,7 @@
 		<header class="flex min-h-9 items-center gap-2" data-overview-head>
 			<div class="flex min-w-0 flex-1 flex-col gap-1">
 				<h1 class="m-0 min-w-0 break-words text-h1 font-bold max-sm:text-h2" data-overview-name>{workspace.name}</h1>
-				<!-- The projects' counts in one line of links, "2 need you · 1 working · 3 ready to review · 2 goals"; none when all are 0. -->
+				<!-- The projects' counts in one line of links, "2 need you · 1 working · 3 ready to review"; none when all are 0. -->
 				{#if !loading && !empty}<OverviewTiles tiles={overview.tiles} variant="line" onnavigate={open} />{/if}
 			</div>
 			<span class="max-sm:hidden"><Button variant="secondary" size="md" onclick={() => (shareRequest.open = true)}><Icon name="users" size={16} />{people.count === undefined ? "People" : `${people.count} ${people.count === 1 ? "person" : "people"}`}</Button></span>
@@ -204,8 +202,7 @@
 				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
 				<div class="-mt-2" data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
 			{/if}
-			<!-- Goal mode: what a goal goes through, right under the composer. -->
-			{#if draft?.mode === "goal"}<GoalSteps />{/if}
+
 		{/if}
 
 		{#if empty && !firstRun}

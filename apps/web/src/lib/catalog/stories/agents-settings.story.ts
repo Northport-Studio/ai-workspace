@@ -13,10 +13,10 @@ export default [
 		presets: { Reviewing: {}, Comments: { review: "done" }, "No comments": { review: "none" }, Failed: { review: "failed" } },
 	}),
 	defineStory({
-		component: "GoalAlwaysAsk",
+		component: "AskBeforeField",
 		title: "Ask before (workspace)",
 		section: "app",
-		note: "workspace settings → Agents: Who builds, Who reviews, Accounts and Ask before, the same list as a goal's Always asks without its box (Merging to main is offered back once removed); changes save as they are made",
+		note: "workspace settings → Agents: Who builds, Who reviews, Accounts and Ask before (Merging to main is offered back once removed); changes save as they are made",
 		render: AgentsSettingsStory,
 		surface: "deep",
 		argTypes: { sample: { control: "select", options: ["Default", "Custom", "Empty"], label: "Items" }, disabled: { control: "boolean" } },

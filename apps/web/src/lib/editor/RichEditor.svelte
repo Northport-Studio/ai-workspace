@@ -274,7 +274,6 @@
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
 	import { ProposedEdits, setProposedEdits, type ProposedEdit } from "./proposed-edits.ts";
-	import { SectionMarks, setSectionMarks, type SectionMark } from "./section-marks.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
@@ -333,8 +332,6 @@
 		proposedEdits?: readonly ProposedEdit[];
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
-		/** A goal's goal.md: the sections its agent added from a message, marked with an Undo (`section-marks.ts`). */
-		sections?: readonly SectionMark[] | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
 		onactivate?: () => void;
 		/** Files are being dragged over this editor, which will take them. */
@@ -343,7 +340,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, sections = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -943,7 +940,6 @@
 						caretPlaceholder(() => (page ? placeholder : null)),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
 						...(untrack(() => proposedEdits) ? [ProposedEdits] : []),
-						...(untrack(() => sections) ? [SectionMarks] : []),
 						...(live
 							? [
 									CollaborationCaret.configure({
@@ -1013,13 +1009,6 @@
 		const instance = editor;
 		const open = criteria;
 		if (instance && open && !instance.isDestroyed) untrack(() => setCriteriaNotes(instance.view, open));
-	});
-
-	// A goal's sections its agent added, as they change: marked with an Undo.
-	$effect(() => {
-		const instance = editor;
-		const marks = sections;
-		if (instance && marks && !instance.isDestroyed) untrack(() => setSectionMarks(instance.view, marks));
 	});
 
 	// The right to write can go while a block is held (the runner went offline): the block is let go.
@@ -2323,62 +2312,6 @@
 {/if}
 
 <style>
-	/* A section of goal.md the goal agent added from a message: a tinted band down its left, and the note under its heading. */
-	/* The tint also fills the gap above each block (the shifted copies), so the section reads as one band. */
-	:global(.goal-added) {
-		position: relative;
-		background: var(--accent-subtle);
-		box-shadow:
-			-24px 0 0 var(--accent-subtle),
-			0 -24px 0 var(--accent-subtle),
-			-24px -24px 0 var(--accent-subtle);
-	}
-	:global(.goal-added::before) {
-		content: "";
-		position: absolute;
-		top: -24px;
-		bottom: 0;
-		left: -48px;
-		width: 4px;
-		background: var(--accent-text);
-	}
-	:global(.goal-added-head) {
-		padding-top: 12px;
-		box-shadow: -24px 0 0 var(--accent-subtle);
-	}
-	:global(.goal-added-head::before) {
-		top: 0;
-	}
-	:global(.goal-added-note) {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding-bottom: 4px;
-		background: var(--accent-subtle);
-		box-shadow: -24px 0 0 var(--accent-subtle);
-		position: relative;
-		color: var(--accent-text);
-		font-size: var(--text-small);
-		user-select: none;
-	}
-	:global(.goal-added-note::before) {
-		content: "";
-		position: absolute;
-		inset-block: 0;
-		left: -48px;
-		width: 4px;
-		background: var(--accent-text);
-	}
-	:global(.goal-added-note button) {
-		border: none;
-		background: transparent;
-		padding: 0;
-		color: inherit;
-		font: inherit;
-		text-decoration: underline;
-		cursor: pointer;
-	}
-
 	/* In the spec (18px reading text) the placeholder reads at the same size as the text it stands for. */
 	:global([data-spec-editor]) .rich-placeholder {
 		font-size: var(--text-reading);

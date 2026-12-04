@@ -1,15 +1,14 @@
 /*
  * What can be done to several selected rows of a sidebar section other than Work (that one is project-bulk): start
- * work with them, pin or unpin them, pause, resume, close or delete goals, archive, restore or delete docs, delete
- * prototypes and canvases. A goal row's ⋯ menu, and the goal's own page, close and delete one goal through the same
- * confirm. Each action takes only the selected rows it applies to; closing and deleting goals ask first, the rest run at
- * once, one row after the other. Deleting docs, prototypes and canvases asks nothing: the toast offers Undo for 10 s
+ * work with them, pin or unpin them, archive, restore or delete docs, delete prototypes and canvases. Each action
+ * takes only the selected rows it applies to and runs at once, one row after the other. Deleting asks nothing: the
+ * toast offers Undo for 10 s
  * (`undo-delete.svelte.ts`). Docs and prototypes go at once in their document and Undo restores them there; a canvas's
  * delete archives its files on the runner, which nothing takes back, so it waits for the window to end.
  */
 import { archiveDoc, blocksScope, deleteBlocks, deleteDoc, docsScope } from "@yard/shared/canvas";
 import type { NavDoc, NavKindSection } from "@yard/shared/ui";
-import type { GoalDto } from "#lib/state/goals.svelte.ts";
+
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { NavItemActions } from "./nav-items.svelte.ts";
 import type { SelectionAction } from "@yard/shared/ui";
@@ -18,14 +17,14 @@ import { bulkRun, bulkSummary, bulkToast, countedLabel, type BulkFailure } from 
 
 /** A section whose rows are selected several at once here: every one but Work. */
 export type BulkSection = Exclude<NavKindSection["id"], "projects">;
-export type NavBulkActionId = "work" | "pin" | "unpin" | "pause" | "resume" | "close" | "archive" | "restore" | "delete";
+export type NavBulkActionId = "work" | "pin" | "unpin" | "archive" | "restore" | "delete";
 
 /** What the bar needs to know of the person and the rows to offer an action. */
 export interface BulkFacts {
 	canEdit: boolean;
 	/** The work composer can be opened. */
 	canWork: boolean;
-	goalState: (id: string) => GoalDto["state"] | undefined;
+
 	pinned: (row: NavDoc) => boolean;
 	pinnable: (row: NavDoc) => boolean;
 }
@@ -34,25 +33,18 @@ export interface BulkFacts {
 export function navBulkTargets(section: BulkSection, rows: NavDoc[], id: NavBulkActionId, facts: BulkFacts): NavDoc[] {
 	const { canEdit } = facts;
 	switch (id) {
-		// A goal is not a chip of the composer.
 		case "work":
-			return facts.canWork && section !== "goals" ? rows : [];
+			return facts.canWork ? rows : [];
 		case "pin":
-			return section === "pinned" || section === "goals" ? [] : rows.filter((row) => facts.pinnable(row) && !facts.pinned(row));
+			return section === "pinned" ? [] : rows.filter((row) => facts.pinnable(row) && !facts.pinned(row));
 		case "unpin":
-			return section === "pinned" ? rows : rows.filter((row) => section !== "goals" && facts.pinned(row));
-		case "pause":
-			return canEdit && section === "goals" ? rows.filter((row) => ["running", "waiting", "error"].includes(facts.goalState(row.id) ?? "")) : [];
-		case "resume":
-			return canEdit && section === "goals" ? rows.filter((row) => facts.goalState(row.id) === "paused") : [];
-		case "close":
-			return canEdit && section === "goals" ? rows : [];
+			return section === "pinned" ? rows : rows.filter((row) => facts.pinned(row));
 		case "archive":
 			return canEdit && section === "docs" ? rows.filter((row) => !row.archived) : [];
 		case "restore":
 			return canEdit && section === "docs" ? rows.filter((row) => row.archived) : [];
 		case "delete":
-			return canEdit && (section === "docs" || section === "prototypes" || section === "canvases" || section === "goals") ? rows : [];
+			return canEdit && UNDOABLE_DELETE.includes(section) ? rows : [];
 	}
 }
 
@@ -62,13 +54,12 @@ export function navBulkActions(section: BulkSection, rows: NavDoc[], facts: Bulk
 	const counted = (id: NavBulkActionId, text: string) => countedLabel(text, n(id), rows.length);
 	const actions: SelectionAction[] = [
 		{ id: "work", label: "New project from them", count: n("work"), wide: true },
-		{ id: "pause", label: counted("pause", "Pause"), count: n("pause") },
-		{ id: "resume", label: counted("resume", "Resume"), count: n("resume") },
+
 		{ id: "pin", label: counted("pin", "Pin"), count: n("pin") },
 		{ id: "unpin", label: counted("unpin", "Unpin"), count: n("unpin") },
 		{ id: "archive", label: counted("archive", "Archive"), count: n("archive") },
 		{ id: "restore", label: counted("restore", "Restore"), count: n("restore") },
-		{ id: "close", label: counted("close", "Close"), count: n("close"), danger: true },
+
 		{ id: "delete", label: counted("delete", "Delete"), count: n("delete"), danger: true },
 	];
 	return actions.filter((action) => (action.count ?? 0) > 0);
@@ -119,34 +110,8 @@ const LOST_WHY = "the canvas that kept them is no longer open here. Its history 
 /** The sections whose rows are deleted without a confirm, with Undo on the toast. */
 export const UNDOABLE_DELETE: readonly BulkSection[] = ["docs", "prototypes", "canvases"];
 
-/** What the confirm of a close or a delete says. The goal's page asks with it too. */
-export function navBulkConfirm(id: "close" | "delete", section: BulkSection, rows: Pick<NavDoc, "title">[]): Pick<BulkConfirm, "title" | "body" | "confirmLabel"> {
-	const one = rows.length === 1;
-	const what = one ? `“${rows[0]!.title}”` : counting(section, rows.length);
-	const body =
-		id === "close"
-			? `${one ? "It is" : "They are"} paused and leave${one ? "s" : ""} the sidebar. ${one ? "Its" : "Their"} projects and goal.md stay.`
-			: section === "goals"
-				? `${one ? "It is" : "They are"} deleted for everyone, with ${one ? "its" : "their"} goal.md, block on the Main canvas and chat. ${one ? "Its" : "Their"} projects stay.`
-				: section === "canvases"
-					? `${one ? "It is" : "They are"} deleted for everyone, with every block on ${one ? "it" : "them"}.`
-					: `${one ? "It is" : "They are"} deleted for everyone.`;
-	return { title: `${id === "close" ? "Close" : "Delete"} ${what}?`, body, confirmLabel: `${id === "close" ? "Close" : "Delete"} ${one ? NOUN[section][0] : counting(section, rows.length)}` };
-}
-
-/** The confirm a close or a delete waits on. */
-export interface BulkConfirm {
-	id: "close" | "delete";
-	section: BulkSection;
-	rows: NavDoc[];
-	title: string;
-	body: string;
-	confirmLabel: string;
-}
-
-/** The bulk actions of the sidebar's other sections: the confirm they wait on, and running them. */
+/** The bulk actions of the sidebar's other sections: running them. */
 export class NavBulk {
-	confirming = $state.raw<BulkConfirm | null>(null);
 	/** The action going through the selected rows now. */
 	running = $state<NavBulkActionId | null>(null);
 
@@ -165,7 +130,7 @@ export class NavBulk {
 		return {
 			canEdit: session.canEdit,
 			canWork: session.canEdit && !!session.work,
-			goalState: (id) => session.goals?.byId(id)?.state,
+
 			pinned: (row) => !!row.pinned,
 			pinnable: (row) => session.pins.canPin(this.#items.ref(row)),
 		};
@@ -175,27 +140,15 @@ export class NavBulk {
 		return navBulkActions(section, rows, this.facts());
 	}
 
-	/** A press on the bar: the confirm for closing goals and deleting them, the action itself for the rest (a delete with Undo). */
+	/** A press on the bar: the action itself (a delete with Undo). */
 	ask(action: string, section: BulkSection, rows: NavDoc[]): void {
 		const id = action as NavBulkActionId;
 		const targets = navBulkTargets(section, rows, id, this.facts());
 		if (!targets.length) return;
-		if (id === "delete" && UNDOABLE_DELETE.includes(section)) return void this.#deleteWithUndo(section, targets);
-		if (id === "close" || id === "delete") {
-			this.confirming = { id, section, rows: targets, ...navBulkConfirm(id, section, targets) };
-			return;
-		}
 		void this.#run(id, section, targets);
 	}
 
-	async confirm(): Promise<void> {
-		const ask = this.confirming;
-		if (!ask) return;
-		await this.#run(ask.id, ask.section, ask.rows);
-		this.confirming = null;
-	}
-
-	/** Runs an action at once, without its confirm: the Files page asked once for a selection of several kinds. */
+	/** Runs an action at once: the Files page asked once for a selection of several kinds. */
 	async run(action: NavBulkActionId, section: BulkSection, rows: NavDoc[]): Promise<void> {
 		const targets = navBulkTargets(section, rows, action, this.facts());
 		if (targets.length) await this.#run(action, section, targets);
@@ -270,20 +223,12 @@ export class NavBulk {
 				done = targets.length;
 			} else if (id === "pin") await each((row) => session.pins.pin(this.#items.ref(row)));
 			else if (id === "unpin") await each((row) => this.#unpin(row));
-			else if (id === "pause" || id === "resume" || id === "close") {
-				const goals = session.goals;
-				if (goals) await each((row) => (id === "pause" ? goals.pause(row.id) : id === "resume" ? goals.resume(row.id) : goals.close(row.id)));
-			} else if (id === "delete" && section === "goals") {
-				const goals = session.goals;
-				if (goals) await each((row) => goals.delete(row.id));
-			} else done = await this.#library(id, section, targets, []);
+			else done = await this.#library(id, section, targets, []);
 		} finally {
 			this.running = null;
 		}
 		if (done) this.#clear();
-		// The goal on screen is gone: Home instead of a page that no longer finds it.
-		if (id === "delete" && section === "goals" && targets.some((row) => row.current && !session.goals?.byId(row.id))) void this.#items.navigate(this.#items.base);
-		const verb = { work: "Started work with", pin: "Pinned", unpin: "Unpinned", pause: "Paused", resume: "Resumed", close: "Closed", archive: "Archived", restore: "Restored", delete: "Deleted" }[id];
+		const verb = { work: "Started work with", pin: "Pinned", unpin: "Unpinned", archive: "Archived", restore: "Restored", delete: "Deleted" }[id];
 		// The composer opening is answer enough.
 		if (id === "work") return;
 		if (!done && !failed.length) return session.toast(`The ${NOUN[section][1]} could not be changed`, "error");

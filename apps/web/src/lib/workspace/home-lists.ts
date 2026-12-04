@@ -1,13 +1,13 @@
 /**
  * Home's two lists. Needs you: everything that waits on the person in one place, a project asking a question, a
- * spec waiting for review, a goal waiting for a decision, a project ready to review, each with its one action.
+ * spec waiting for review, a project ready to review, each with its one action.
  * Recent files: what was opened or made lately, with its kind, who made it when that is known, and when.
  */
 import type { HomeListRow, StatusTone } from "@yard/shared/ui";
 import type { EntityRef } from "@yard/shared/entity";
 import { AGENT_CATALOG } from "@yard/shared/contract";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import type { GoalDto } from "#lib/state/goals.svelte.ts";
+
 import { projectGroup, projectStatus } from "./project-groups.ts";
 
 const agentName = (provider: string | null | undefined): string | undefined => (provider ? (AGENT_CATALOG.find((agent) => agent.provider === provider)?.name ?? provider) : undefined);
@@ -28,19 +28,13 @@ export function projectNeed(container: Pick<ContainerDto, "status" | "agentState
 	return null;
 }
 
-/** A goal waits for a decision while it says it needs the person, unless it is paused or met. */
-export function goalNeeds(goal: Pick<GoalDto, "needsYou" | "waitingFor" | "state">): boolean {
-	if (goal.state === "paused" || goal.state === "done" || goal.waitingFor === "met") return false;
-	return goal.needsYou || !!goal.waitingFor;
-}
-
-/** Questions first, then specs and goals, then what is ready to review; newest first within each. */
-const ORDER: Record<string, number> = { "Asks a question": 0, "Stopped with an error": 0, "Spec waits for review": 1, "Goal waits for a decision": 1, "Ready to review": 2 };
+/** Questions first, then specs, then what is ready to review; newest first within each. */
+const ORDER: Record<string, number> = { "Asks a question": 0, "Stopped with an error": 0, "Spec waits for review": 1, "Ready to review": 2 };
 
 /** A row of Needs you with when it last changed, to sort by; the organisation's page merges these from every workspace. */
 export type NeedsYouEntry = HomeListRow & { at: string };
 
-/** Questions first, then specs and goals, then what is ready to review; newest first within each. */
+/** Questions first, then specs, then what is ready to review; newest first within each. */
 export function sortNeedsYou<T extends { at: string }>(rows: T[], status: (row: T) => HomeListRow["status"]): T[] {
 	const rank = (row: T) => ORDER[status(row)?.label ?? ""] ?? 3;
 	return rows.sort((a, b) => rank(a) - rank(b) || b.at.localeCompare(a.at));
@@ -67,8 +61,7 @@ const ASKING: Record<AskingItem["kind"], { word: string; icon: NonNullable<HomeL
 /** Needs you's rows of one workspace, unsorted (see `sortNeedsYou`). */
 export function needsYouEntries(
 	containers: readonly ContainerDto[],
-	goals: readonly GoalDto[],
-	links: { project: (slug: string) => string; goal: (id: string) => string },
+	links: { project: (slug: string) => string },
 	open: (href: string) => void,
 	asking: readonly AskingItem[] = [],
 ): NeedsYouEntry[] {
@@ -81,11 +74,7 @@ export function needsYouEntries(
 		const ref: EntityRef = { kind: "project", id: container.slug, label: container.title };
 		rows.push({ key: `project:${container.slug}`, ref, icon: "layers", label: container.title, href, status: { label: need.label, tone: need.tone }, who: agentName(container.agent?.provider), action: { label: need.action, onclick: () => open(href) }, data: { "data-home-row": container.slug }, at: container.updatedAt });
 	}
-	for (const goal of goals) {
-		if (!goalNeeds(goal)) continue;
-		const href = links.goal(goal.id);
-		rows.push({ key: `goal:${goal.id}`, ref: { kind: "goal", id: goal.id, label: goal.title }, icon: "target", label: goal.title, href, status: { label: "Goal waits for a decision", tone: "warn" }, who: "Goal", action: { label: "Answer", onclick: () => open(href) }, data: { "data-home-row": goal.id }, at: goal.updatedAt });
-	}
+
 	// Its chat's question has no time of its own here: these sort after the projects that ask.
 	for (const item of asking) {
 		const known = ASKING[item.kind];
@@ -96,10 +85,9 @@ export function needsYouEntries(
 
 export function needsYouRows(
 	containers: readonly ContainerDto[],
-	goals: readonly GoalDto[],
-	links: { project: (slug: string) => string; goal: (id: string) => string },
+	links: { project: (slug: string) => string },
 	open: (href: string) => void,
 	asking: readonly AskingItem[] = [],
 ): HomeListRow[] {
-	return sortNeedsYou(needsYouEntries(containers, goals, links, open, asking), (row) => row.status).map(({ at: _, ...row }) => row);
+	return sortNeedsYou(needsYouEntries(containers, links, open, asking), (row) => row.status).map(({ at: _, ...row }) => row);
 }

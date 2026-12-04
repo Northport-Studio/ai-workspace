@@ -287,9 +287,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard comments reply <thread> "<text>"` | From a project's box: answer in one of its diff threads without resolving it; an answer opens a resolved thread again, and the others in the thread are told. Needs edit access. |
 | `yard chat list` | The chats you may write to: id, what each is about, status. |
 | `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
-| `yard goal show \| iteration` | A goal's agent: the goal with its decisions and projects, or the iteration this turn is and why it started. |
-| `yard goal project add "<title>" --plan <file>` | A draft project with that plan as its spec, last on the goal's board. It starts once it is approved. |
-| `yard goal section "<heading>"`, `yard goal update --health <h> --text "<text>"`, `yard goal repo <repo> [--branch <branch>]`, `yard goal met` | Record a section added to goal.md, the goal's health, a repository it builds in, and that the goal is met. |
+| `yard goal …` | Removed: every `yard goal` command answers "Goals were removed from Yard". |
 | `yard crew run <rule> "<task>" [--agent <name>] [--role <role>] [--wait] [--key <key>]`, `yard crew status`, `yard crew cancel` | Hand part of the work to a crew rule: a child chat that gets only its task, within the workspace's limits. |
 | `yard preview [<port>]` | The ports something in this project's box listens on, each with its private address, or the address of one port. People who can see the project open it signed in to Yard; a dev server on `127.0.0.1` works too, hot reload included. |
 | `yard preview publish <port> [--public] [--label <name>] [--domain <domain>] [--until process\|box\|manual]`, `yard preview unpublish <port>` | Give a port an address of its own on this box's runner, for the team or, with `--public`, for anyone, or take it away. Agents do this only when a person asks. |

@@ -5,14 +5,14 @@ import type { OpenTab } from "./tabs.svelte.ts";
 export interface TabCardFacts {
 	project?: (slug: string) => { status: { label: string; tone: StatusTone }; repos: { name: string; branch?: string | null }[] } | null;
 	doc?: (id: string) => { path?: string | null; created?: string } | null;
-	goal?: (id: string) => { state: string } | null;
+
 }
 
 const KIND: Record<string, { label: string; icon: IconName }> = {
 	project: { label: "Project", icon: "layers" },
 	doc: { label: "Doc", icon: "file-text" },
 	canvas: { label: "Sheet", icon: "grid" },
-	goal: { label: "Goal", icon: "target" },
+
 	prototype: { label: "Prototype", icon: "monitor" },
 	file: { label: "File", icon: "file" },
 	"repo-file": { label: "File", icon: "file" },
@@ -45,9 +45,6 @@ export function tabCard(tab: OpenTab, facts: TabCardFacts = {}): TabCardView {
 		];
 	} else if (kind === "file") {
 		card.facts = [{ label: "Path", value: id, mono: true }];
-	} else if (kind === "goal") {
-		const goal = facts.goal?.(id);
-		if (goal) card.status = { label: goal.state };
 	}
 	return card;
 }
