@@ -112,9 +112,12 @@ describe("several entries at once, and who marked them", () => {
 		const { db } = t.deps;
 		const single = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "One at a time" }))).id;
 		const marked = await json<{ status: string; takeBack: string | null }>(await alex.patch(`/v1/feedback-entries/${single}`, { status: "done" }));
-		expect(marked).toMatchObject({ status: "done", takeBack: expect.any(String) });
+		// Read the token before asserting on it: Bun's toMatchObject can leave the asymmetric matcher in its place.
+		const singleToken = marked.takeBack;
+		expect(marked.status).toBe("done");
+		expect(typeof singleToken).toBe("string");
 		expect((await json<{ takeBack: string | null }>(await alex.patch(`/v1/feedback-entries/${single}`, { status: "done" }))).takeBack).toBeNull();
-		expect(await json(await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: marked.takeBack }))).toMatchObject({ entries: [{ id: single, status: "new" }] });
+		expect(await json(await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: singleToken }))).toMatchObject({ entries: [{ id: single, status: "new" }] });
 		const ids: string[] = [];
 		for (const title of ["Keyboard shortcuts", "Bulk export", "Saved filters"]) ids.push((await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title }))).id);
 		// One was marked seen earlier, by someone else, a while ago.
@@ -153,7 +156,7 @@ describe("several entries at once, and who marked them", () => {
 
 		// A change that changed nothing has nothing to take back.
 		expect((await json<{ takeBack: string | null }>(await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids: [ids[1]], status: "new" }))).takeBack).toBeNull();
-		for (const id of ids) await db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
+		for (const id of [single, ...ids]) await db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
 	});
 
 	test("an entry a started project was made from is in progress, by that project; one that waits to start stays seen", async () => {
