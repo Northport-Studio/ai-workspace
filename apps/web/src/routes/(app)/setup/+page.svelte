@@ -2,7 +2,7 @@
 	import { onMount, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, Card, Select, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
+	import { AgentAddPanel, AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, Card, Select, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { copyText, ROLE_LABEL } from "#lib/format/nav.ts";
@@ -225,6 +225,21 @@
 							oncopy={copyUserCode}
 						/>
 						<AgentLoginTerminal {agents} />
+					</div>
+				{:else if agents.adding}
+					{@const adding = agents.adding}
+					<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-bg p-[14px]">
+						<span class="text-body font-semibold">Add {agents.agentName(adding.provider)}</span>
+						<AgentAddPanel
+							agentName={agents.agentName(adding.provider)}
+							keyHint={agents.keyHint(adding.provider)}
+							apiKey={agents.apiKey}
+							error={agents.keyError}
+							busy={agents.busy}
+							oninput={(v) => agents.setApiKey(v)}
+							onsubmit={() => void agents.submitKey()}
+							oncancel={() => agents.cancelAdd()}
+						/>
 					</div>
 				{:else if agents.error}
 					<Banner tone="red">{agents.error}</Banner>

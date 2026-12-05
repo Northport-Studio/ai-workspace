@@ -1,7 +1,7 @@
 ---
 title: Agents
 slug: features/agents
-description: Connect Claude Code, Codex, Cursor or Grok with your own account, set up the workspace's agents and rules, and know what an agent sees and where it runs.
+description: Connect Claude Code, Codex, Cursor, Grok or Gemini CLI with your own account, set up the workspace's agents and rules, and know what an agent sees and where it runs.
 section: How-to
 group: Run a project
 order: 7
@@ -37,7 +37,7 @@ covers:
 ---
 
 Yard works with **Claude Code**, **Codex** and **Cursor**, and with **Grok**
-as Experimental, through the generic ACP bridge and an API key only. They do the writing in [chats](chat.md) and the building in
+and **Gemini CLI** as Experimental, through the generic ACP bridge. They do the writing in [chats](chat.md) and the building in
 [projects](projects-and-specs.md).
 
 On a Windows runner in [direct mode](../install/runner.md#windows-direct)
@@ -56,7 +56,8 @@ message until you are connected.
 ## Connect an agent
 
 Under **Account settings**, **Agents**, choose **Add agent**. For each agent you can
-**Sign in** with your account or **Use an API key**.
+**Sign in** with your account or **Use an API key**. **Gemini CLI** runs on an API
+key only, so it asks for the key straight away.
 
 Signing in runs the agent's own sign-in on one of your organization's
 runners, so a runner must be online. Started from a workspace's chat, it
@@ -67,7 +68,7 @@ fails, **Start again** lets you pick another runner.
 1. Choose **Open the sign-in page** and approve Yard there.
 2. **Claude Code** and **Cursor** show a code: paste it into Yard and choose
    **Submit**.
-3. **Codex** uses a device code instead: copy the code Yard shows, enter
+3. **Codex** and **Grok** use a device code instead: copy the code Yard shows, enter
    it on the sign-in page, and Yard notices once you approve it.
 
 If your connection drops for a moment, the sign-in waits for you. If it
@@ -101,7 +102,10 @@ the notice reads "Signed in again" with **Try again** (see
 Agents and rules belong to the workspace; accounts stay personal. The
 **Agents** tab of the workspace settings lists each agent with its model,
 effort and instructions, and the accounts you bound to it. A new workspace
-starts with one agent per provider and a default rule. Everyone in the
+starts with one agent per provider and a default rule. Experimental agents start
+turned off and outside that rule, unless your organization's default is one of them.
+When Yard adds an agent, an existing workspace lists it here turned off: turn it on
+and add it to a rule to use it. Everyone in the
 workspace can read them, so instructions must not hold secrets.
 
 A **rule** says who does a kind of work: an ordered list of agents, one is

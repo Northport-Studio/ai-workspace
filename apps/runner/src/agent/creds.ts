@@ -20,6 +20,8 @@ const NOT_CREDENTIALS = [
 	"projects", "todos", "shell-snapshots", "statsig", "sessions", "logs", "log", "cache", "history.jsonl", "ide", "plugins", "telemetry", "debug", "file-history", "tmp",
 	// Codex: its plugins and scratch (~100 MB), the app-server daemon it installs for its TUI (~200 MB), shell snapshots.
 	".tmp", "packages", "app-server-daemon", "app-server-control", "shell_snapshots", "thread-writer-locks",
+	// Grok: what it fills its home with on every start.
+	"memtrace", "docs", "installed-plugins", "README.md", "agent_id", ".metadata_version", ".config-init.lock", "managed_config.lock",
 ];
 
 const digest = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
@@ -170,7 +172,8 @@ export class TurnCredentials {
 		// In the workspace user's home, not the member's: whoever of the workspace carries the chat on resumes it.
 		if (process.platform === "win32" && this.driver.name === "process") return this.junctionSessions(chatId, provider, dirs);
 		const shared = this.driver.boxPath(this.spec, join(this.spec.home, USER_HOME_DIR));
-		const script = 'set -e; root="$4/.yard/agent-sessions/$1/$2"; into="$3"; shift 4; for n in "$@"; do mkdir -p "$root/$n"; rm -rf "${into:?}/$n"; ln -sfn "$root/$n" "$into/$n"; done; printf %s "$root"';
+		// A folder may be nested (Gemini's `.gemini/tmp`): its parent is made in the run directory first.
+		const script = 'set -e; root="$4/.yard/agent-sessions/$1/$2"; into="$3"; shift 4; for n in "$@"; do mkdir -p "$root/$n" "$(dirname "$into/$n")"; rm -rf "${into:?}/$n"; ln -sfn "$root/$n" "$into/$n"; done; printf %s "$root"';
 		const res = await runInBox(this.driver, this.spec, ["sh", "-c", script, "sh", chatId, provider, this.boxDir, shared, ...dirs], { timeoutMs: 15_000 });
 		if (res.code !== 0) {
 			log.warn("creds_link_sessions_failed", { stderr: res.stderr.trim().slice(0, 200) });
@@ -182,6 +185,7 @@ export class TurnCredentials {
 	/**
 	 * Windows (direct mode): the same links, made by the runner as directory junctions, which need neither admin rights
 	 * nor Developer Mode (Git Bash's `ln -s` needs one of them). The runner and the CLI run as the same account there.
+	 * Only top-level folders are linked, as `dispose` unlinks junctions at the top only: a nested one (Gemini's) is not kept.
 	 */
 	private junctionSessions(chatId: string, provider: string, dirs: string[]): string | null {
 		const root = join(this.spec.home, USER_HOME_DIR, ".yard", "agent-sessions", chatId, provider);

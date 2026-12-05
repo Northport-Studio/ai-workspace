@@ -20,7 +20,7 @@ async function capture(argv: string[], timeoutMs = 5_000): Promise<{ code: numbe
 }
 
 /** The agent CLIs a runner can start. */
-export const AGENT_CLIS = ["claude", "codex", "cursor-agent"] as const;
+export const AGENT_CLIS = ["claude", "codex", "cursor-agent", "grok", "gemini"] as const;
 
 export type RunnerTools = NonNullable<RunnerCapabilities["tools"]>;
 

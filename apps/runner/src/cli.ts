@@ -766,7 +766,7 @@ const POSIX_DIRECT_WARNING = (posixUsers: boolean) => `
 			: `On this machine they run as YOUR user
   account (${process.env.USER ?? "the account running the runner"}): they can read and change your files.`
 	}
-  Agent CLIs (claude, codex, cursor-agent) must be installed on this
+  Agent CLIs (claude, codex, cursor-agent, grok, gemini) must be installed on this
   machine, and may pick up accounts already signed in on it.
 
   Docker mode gives every workspace its own container and is the

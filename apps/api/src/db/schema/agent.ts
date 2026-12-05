@@ -1,6 +1,7 @@
 import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SetupFailureDetail, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
+import { AgentProvider } from "@yard/shared/contract";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
 import type { Need } from "@yard/shared";
 import { sql } from "drizzle-orm";
@@ -14,7 +15,7 @@ import { runner } from "./runner.ts";
 /** `container.review`: the contract's `ProjectReview`, and the diffs it read (a hash) so an unchanged diff is not read twice. */
 export type ProjectReviewRow = import("@yard/shared/contract").ProjectReview & { fingerprint: string };
 
-const PROVIDERS = ["claude", "codex", "cursor", "grok", "fake"] as const;
+const PROVIDERS = AgentProvider.options as [AgentProvider, ...AgentProvider[]];
 
 /**
  * A person's sign-in to an agent CLI. The credential files themselves are a

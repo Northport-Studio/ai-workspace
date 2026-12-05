@@ -13,7 +13,7 @@ import type * as Y from "yjs";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, type ChatSessionSeen, chatQueue, type DraftMonitorsChoice, container, containerRepo, goal, goal as goalTable, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import type { ResolvedAgent } from "../agents.ts";
+import { providerUnknownToRunner, type ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
@@ -2431,7 +2431,7 @@ export class ChatEngine {
 				return;
 			}
 			const code = (err as { code?: string }).code;
-			turn.error = { message: err instanceof Error ? err.message : "The agent could not be started.", auth: code === "agent_not_connected" };
+			turn.error = { message: (turn.agent && providerUnknownToRunner(err, turn.agent.provider)) ?? (err instanceof Error ? err.message : "The agent could not be started."), auth: code === "agent_not_connected" };
 			// The code says what to fix: a runner without vault access (or too old to open it) is approved or updated on the Runners page.
 			if (err instanceof RequestError && code) {
 				turn.error.code = code;

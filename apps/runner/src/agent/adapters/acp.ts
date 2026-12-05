@@ -8,6 +8,10 @@ export interface AcpAdapterOptions {
 	command: string[];
 	/** The environment variable the agent reads the person's API key from. */
 	envKey: string;
+	/** The environment variable that moves the agent's config directory: each turn gets its own, so nothing in the workspace home can answer for it. */
+	homeEnv: string;
+	/** The folders of that directory the agent keeps its sessions in, kept per chat so a later turn can load them. */
+	transcriptDirs: string[];
 }
 
 /** ACP's tool kinds, as Yard groups steps. */
@@ -29,12 +33,14 @@ const AUTH = /auth_required|authentication (failed|required)|not (logged|signed)
  * (docker/box/yard-acp.ts), whose JSON lines are all this reads: nothing here depends on one agent's output. See
  * `__fixtures__/acp.jsonl`.
  */
-export function acpAdapter({ provider, command, envKey }: AcpAdapterOptions): AgentAdapter {
+export function acpAdapter({ provider, command, envKey, homeEnv, transcriptDirs }: AcpAdapterOptions): AgentAdapter {
 	return {
 		argv: (request) => ["bun", posix.join(request.toolsDir, "yard-acp.ts"), "--key-env", envKey, ...(request.model ? ["--model", request.model] : []), ...(request.resume ? ["--resume", request.resume] : []), "--", ...command],
 
 		// Per call and in the environment only: `yard-acp` hands it to the agent and never prints it.
-		env: (request): Record<string, string> => (request.apiKey ? { [envKey]: request.apiKey } : {}),
+		env: (request): Record<string, string> => ({ ...(request.credsDir ? { [homeEnv]: request.credsDir } : {}), ...(request.apiKey ? { [envKey]: request.apiKey } : {}) }),
+
+		transcriptDirs,
 
 		parse(line, state) {
 			const msg = safeJson(line);

@@ -129,7 +129,7 @@ export const RunnerCapabilities = z.object({
 			git: z.string().max(200).nullable(),
 			/** `git lfs version`, null when git-lfs is missing. */
 			gitLfs: z.string().max(200).nullable(),
-			/** Agent CLIs found on PATH: claude, codex, cursor-agent. */
+			/** Agent CLIs found on PATH: claude, codex, cursor-agent, grok, gemini. */
 			agents: z.array(z.string().max(40)).max(10),
 			/** Terminals can open (Windows: pywinpty importable; true elsewhere). */
 			terminals: z.boolean(),

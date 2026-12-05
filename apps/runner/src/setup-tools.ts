@@ -61,7 +61,7 @@ export function toolChecks(tools: RunnerTools, platform: Platform): ToolCheck[] 
 			label: "agent CLI",
 			required: false,
 			ok: tools.agents.length > 0,
-			detail: tools.agents.length ? tools.agents.join(", ") : "none found (claude, codex, cursor-agent): agents cannot run here until one is installed",
+			detail: tools.agents.length ? tools.agents.join(", ") : "none found (claude, codex, cursor-agent, grok, gemini): agents cannot run here until one is installed",
 			install: tools.agents.length ? [] : installCommands("agent", platform),
 		},
 	];

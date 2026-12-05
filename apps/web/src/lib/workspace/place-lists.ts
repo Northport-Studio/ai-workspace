@@ -3,6 +3,7 @@
  * what they wait for, the Library's kinds cut to a few rows (or filtered), Home's "Needs you", Live's monitors.
  * Pure, so the grouping is tested without a page.
  */
+import { AGENT_CATALOG } from "@yard/shared/contract";
 import type { NavDoc, NavKindSection, StatusTone } from "@yard/shared/ui";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { projectGroup, projectStatus, nextStep, type ProjectGroup } from "./project-groups.ts";
@@ -11,7 +12,7 @@ import { relativeTime } from "./time.ts";
 const AGENT: Record<string, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", fake: "Test agent" };
 
 /** The agent a project runs, in words: "Claude". */
-export const agentOf = (container: Pick<ContainerDto, "agent">): string => (container.agent?.provider ? (AGENT[container.agent.provider] ?? container.agent.provider) : "Agent");
+export const agentOf = (container: Pick<ContainerDto, "agent">): string => (container.agent?.provider ? (AGENT[container.agent.provider] ?? AGENT_CATALOG.find((one) => one.provider === container.agent!.provider)?.name ?? container.agent.provider) : "Agent");
 
 /** The second line of a project's row, by what it waits for. */
 export function projectDetail(container: ContainerDto, now = Date.now()): string {

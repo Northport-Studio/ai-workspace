@@ -5,8 +5,6 @@ import { sealForMe } from "#lib/vault.ts";
 import type { components } from "@yard/shared/client";
 import { auth } from "./auth.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
-import { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
-export { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
 
 export type AgentAccount = components["schemas"]["AgentAccount"];
 export type AgentLoginState = components["schemas"]["AgentLoginState"];
@@ -17,17 +15,15 @@ export interface CatalogAgent {
 	provider: AgentProvider;
 	name: string;
 	/** `code`: open a URL, paste the code back. `device`: type a shown code on the provider's page. */
-	login: "code" | "device";
+	login: "code" | "device" | "none";
+	/** What kind of key it takes, in one line. Absent: it cannot run on a key (the scripted test agent). */
+	keyHint?: string;
 	models: { id: string; name: string }[];
 	/** What a turn runs with when no model is picked. */
 	defaultModel: string;
 	efforts: string[];
 }
 
-/**
- * What kind of key each agent takes, in one line. An agent without an entry
- * (the scripted test agent) cannot run on a key and is only ever signed in.
- */
 /**
  * An agent's models as the model picker lists them. With no default model of its own (Codex), "Default" comes first:
  * no model is passed, and the CLI runs the default of the account's plan.
@@ -132,6 +128,16 @@ export class AgentAccountsState {
 		return (account && this.agentName(account.provider)) || "the agent";
 	}
 
+	/** What kind of key this agent takes; empty when it runs on none. */
+	keyHint(provider: string): string {
+		return this.catalog.find((agent) => agent.provider === provider)?.keyHint ?? "";
+	}
+
+	/** Whether this agent has a sign-in, or runs on a key alone. */
+	canSignIn(provider: string): boolean {
+		return this.catalog.find((agent) => agent.provider === provider)?.login !== "none";
+	}
+
 	agentName(provider: string): string {
 		return this.catalog.find((a) => a.provider === provider)?.name ?? provider;
 	}
@@ -176,6 +182,11 @@ export class AgentAccountsState {
 	 */
 	async add(provider: AgentProvider, options: { reuseSignedOut?: boolean; workspaceId?: string } = {}): Promise<boolean> {
 		if (this.busy) return false;
+		// Nothing to sign in to: the only way in is a key.
+		if (!this.canSignIn(provider)) {
+			this.startAdd(provider, options.workspaceId);
+			return false;
+		}
 		const signedOut = options.reuseSignedOut ? this.accounts.filter((a) => a.provider === provider && a.status === "expired" && a.auth === "login").sort((a, b) => Number(b.isActive) - Number(a.isActive))[0] : undefined;
 		let account = signedOut ?? this.accounts.find((a) => a.provider === provider && a.status === "pending");
 		if (!account) {
@@ -200,7 +211,7 @@ export class AgentAccountsState {
 	 */
 	startAdd(provider: AgentProvider, workspaceId?: string): void {
 		if (this.busy) return;
-		if (!API_KEY_HINT[provider]) return void this.add(provider, { workspaceId });
+		if (!this.keyHint(provider)) return void this.add(provider, { workspaceId });
 		this.#resetKey();
 		this.adding = { provider, replace: null, workspaceId };
 	}

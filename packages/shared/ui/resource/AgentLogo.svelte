@@ -4,7 +4,7 @@
 	import { AGENT_LOGOS } from "./agent-logos.ts";
 
 	interface Props {
-		/** A provider of the agent catalog: `claude`, `codex`, `cursor`, `grok`. */
+		/** A provider of the agent catalog: `claude`, `codex`, `cursor`, `grok`, `gemini`. */
 		provider: string;
 		size?: number;
 		/** Its name, when the agent is named differently here; else the provider's. */

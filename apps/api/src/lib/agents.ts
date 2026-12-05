@@ -35,6 +35,14 @@ const secretName = (accountId: string) => `agent:${accountId}`;
 /** A stored credential that is an API key rather than a CLI's credential directory. */
 const KEY_PREFIX = "key:";
 
+/** A runner older than this API refuses a provider it has never heard of, with the schema's words. Null for anything else. */
+export function providerUnknownToRunner(err: unknown, provider: string): string | null {
+	const { code, message } = err as { code?: unknown; message?: unknown };
+	if (code !== "invalid_params" || typeof message !== "string" || !/expected one of/i.test(message) || message.includes(`"${provider}"`)) return null;
+	const name = AGENT_CATALOG.find((a) => a.provider === provider)?.name ?? provider;
+	return `This runner is too old to run ${name}. Update the runner, then send the message again.`;
+}
+
 /** What a returned bundle says it follows (`agent.credentials`'s `from`). */
 export const bundleDigest = (bundle: string) => createHash("sha256").update(bundle).digest("hex");
 
@@ -207,10 +215,10 @@ export class Agents {
 		const existing = await this.list(userId);
 		if (existing.length >= 12) throw new RequestError(409, "too_many_accounts", "Remove an agent account before adding another.");
 		const n = existing.filter((a) => a.provider === provider).length;
-		const names: Record<AgentProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", grok: "Grok", fake: "Scripted agent" };
+		const name = AGENT_CATALOG.find((a) => a.provider === provider)?.name ?? provider;
 		const [row] = await this.deps.db
 			.insert(agentAccount)
-			.values({ userId, provider, label: label || (isKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(isKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
+			.values({ userId, provider, label: label || (isKey ? `${name} API key` : n ? `${name} ${n + 1}` : name), ...(isKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
 			.returning();
 		if (!isKey) return row!;
 		// A key is ready at once: there is no sign-in. It becomes the one in use when the provider has none yet

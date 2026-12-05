@@ -223,6 +223,7 @@
 			error={p.error || undefined}
 			oninput={(v) => (apiKey = v)}
 			onsubmit={() => (apiKey = "")}
+			replace={p.variant === "replace"}
 			onsignin={p.variant === "replace" ? undefined : () => {}}
 			oncancel={() => {}}
 		/>

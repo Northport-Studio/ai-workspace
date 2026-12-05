@@ -11,7 +11,7 @@ import { ProjectProgress } from "../contract/agent.ts";
 import { ContextManifestEntry } from "../contract/context.ts";
 import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
 import { RUN_FORMATS } from "../tests/types.ts";
-import { BackgroundProcess } from "../contract/agent-events.ts";
+import { AgentProvider, BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun, TestRunDir } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
 import { ReviewDigest } from "../contract/review.ts";
@@ -819,7 +819,7 @@ export const AgentTurnParams = z.object({
 	/** Container slug; omit for the workspace agent. */
 	container: z.string().optional(),
 	turnId: z.string(),
-	provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
+	provider: AgentProvider,
 	model: z.string().optional(),
 	effort: z.string().optional(),
 	prompt: z.string(),
@@ -949,7 +949,7 @@ export const runnerStreams = {
 	 */
 	"agent.login": z.object({
 		loginId: z.string(),
-		provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
+		provider: AgentProvider,
 		resume: z.boolean().optional(),
 		/** Who is signing an agent in (local control: the owner is asked first at `approved` and `ask`). */
 		requestedBy: RequestedBy.optional(),

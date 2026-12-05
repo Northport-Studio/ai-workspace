@@ -1,6 +1,6 @@
 import { RequestError } from "@yard/shared";
 import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, type CrewOverview, type CrewRule as CrewRuleDto, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, org, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
@@ -111,13 +111,37 @@ export class Crew {
 		const [o] = await db.select({ provider: org.defaultAgent, model: org.defaultModel, effort: org.defaultEffort }).from(org).where(eq(org.id, orgId));
 		const known = AGENT_CATALOG.filter((a) => a.provider !== "fake" || env.YARD_ENABLE_FAKE_AGENT);
 		const ordered = [...known.filter((a) => a.provider === o?.provider), ...known.filter((a) => a.provider !== o?.provider)];
+		// An experimental agent is a choice: it starts off and out of the rule, unless the organization already chose it.
+		const startsOn = (a: (typeof known)[number]) => !a.experimental || a.provider === o?.provider;
 		await db.transaction(async (tx) => {
 			const made = await tx
 				.insert(workspaceAgent)
-				.values(ordered.map((a, position) => ({ workspaceId, provider: a.provider, name: a.name, position, ...(a.provider === o?.provider ? { model: o.model, effort: o.effort } : {}) })))
-				.returning({ id: workspaceAgent.id });
-			await tx.insert(crewRule).values({ workspaceId, name: "Default", agentIds: made.map((a) => a.id), mode: "in_order", isDefault: true, position: 0 });
+				.values(ordered.map((a, position) => ({ workspaceId, provider: a.provider, name: a.name, position, enabled: startsOn(a), ...(a.provider === o?.provider ? { model: o.model, effort: o.effort } : {}) })))
+				.returning({ id: workspaceAgent.id, provider: workspaceAgent.provider });
+			const inRule = made.filter((row) => startsOn(known.find((a) => a.provider === row.provider)!));
+			await tx.insert(crewRule).values({ workspaceId, name: "Default", agentIds: inRule.map((a) => a.id), mode: "in_order", isDefault: true, position: 0 });
 		});
+	}
+
+	/**
+	 * A workspace's agents, with the catalog's newer agents added: off, last, and in no rule, so nothing runs that was not
+	 * chosen. A workspace with no agents at all (none was seeded for it) stays as it is. Concurrent callers wait for each
+	 * other on the workspace, so an agent is added once. An agent someone removed comes back off.
+	 */
+	async ensureAgents(workspaceId: string): Promise<WorkspaceAgentRow[]> {
+		const { db, env } = this.deps;
+		const missingFrom = (rows: WorkspaceAgentRow[]) => (rows.length ? AGENT_CATALOG.filter((a) => (a.provider !== "fake" || env.YARD_ENABLE_FAKE_AGENT) && !rows.some((r) => r.provider === a.provider)) : []);
+		const rows = await this.agents(workspaceId);
+		if (!missingFrom(rows).length) return rows;
+		await db.transaction(async (tx) => {
+			await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`workspace-agents:${workspaceId}`}))`);
+			const current = await tx.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, workspaceId));
+			const missing = missingFrom(current);
+			if (!missing.length) return;
+			const next = Math.max(...current.map((r) => r.position)) + 1;
+			await tx.insert(workspaceAgent).values(missing.map((a, i) => ({ workspaceId, provider: a.provider, name: a.name, enabled: false, position: next + i })));
+		});
+		return this.agents(workspaceId);
 	}
 
 	/**

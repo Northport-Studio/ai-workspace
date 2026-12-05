@@ -4,6 +4,7 @@
  * so it can be tested on its own.
  */
 import type { components } from "@yard/shared/client";
+import { AGENT_CATALOG } from "@yard/shared/contract";
 import type { ProjectState, ProjectStateStep, StatusTone } from "@yard/shared/ui";
 import { stepText, workingCaption } from "#lib/container/working-steps.ts";
 import { projectStatus } from "./project-groups.ts";
@@ -43,7 +44,7 @@ export function projectState(container: ContainerDto, now = Date.now()): Project
 		status: { label: status.label, tone: status.tone },
 		repo: repo ? { name: repo.slug, branch: repo.branch } : null,
 		steps: projectSteps(container),
-		agent: provider ? (AGENT[provider] ?? provider) : null,
+		agent: provider ? (AGENT[provider] ?? AGENT_CATALOG.find((one) => one.provider === provider)?.name ?? provider) : null,
 		additions: container.additions,
 		deletions: container.deletions,
 		checks: projectChecks(container),

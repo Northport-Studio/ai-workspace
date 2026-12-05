@@ -42,7 +42,7 @@ export function registerWorkspaceAgentRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		return c.json({ agents: (await crew.agents(scope.workspace.id)).map(agentDto) }, 200);
+		return c.json({ agents: (await crew.ensureAgents(scope.workspace.id)).map(agentDto) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {

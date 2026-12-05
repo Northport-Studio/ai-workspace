@@ -4,7 +4,6 @@
 	 * dialogs (`AgentDialogs`, the same as under Account → Agents).
 	 */
 	import { Menu, MenuItem } from "@yard/shared/ui";
-	import { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
 	import AgentDialogs from "./AgentDialogs.svelte";
 	import { agentConnect } from "./agent-connect.svelte.ts";
 	import type { ChatActionsState } from "./chat-actions.svelte.ts";
@@ -19,7 +18,7 @@
 
 	const agents = $derived(state.accounts);
 	/** Agents that can run on a key (the scripted test agent cannot). */
-	const keyed = $derived(state.agentChoices.filter((agent) => API_KEY_HINT[agent.provider]));
+	const keyed = $derived(state.agentChoices.filter((agent) => agents.keyHint(agent.provider)));
 
 	const { signedIn, submitKey, copyUserCode } = agentConnect(() => agents);
 </script>

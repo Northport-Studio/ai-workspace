@@ -18,12 +18,18 @@ const URL_RE = /https?:\/\/[^\s'"`<>]+/;
 const CODE_RE = /\b([A-Z0-9]{4}-[A-Z0-9]{4,6})\b/;
 
 export function startCodexLogin(ctx: LoginContext, command = ["codex", "login", "--device-auth"]): LoginDriver {
+	return startDeviceLogin(ctx, { name: "codex", command, env: { CODEX_HOME: ctx.credsBoxDir }, credentialFile: "auth.json" });
+}
+
+/** A CLI that prints a URL and a code, then writes `credentialFile` in its config directory when the person approves. */
+export function startDeviceLogin(ctx: LoginContext, cli: { name: string; command: string[]; env: Record<string, string>; credentialFile: string }): LoginDriver {
+	const { command } = cli;
 	const t = (ms: number) => ms * ctx.timeScale;
 	const fifo = resizeFifo(ctx.driver, ctx.spec, loginTerminalId(ctx.id));
 	// Wide until the URL and code are read, so neither wraps; then the person's terminal size applies.
 	const handle = ctx.driver.exec(ctx.spec, ["python3", join(ctx.driver.toolsDir, "yard-pty.py"), "--", ...command], {
 		interactive: true,
-		env: { CODEX_HOME: ctx.credsBoxDir, TERM: "xterm-256color", NO_COLOR: "1", YARD_PTY_COLS: "500", YARD_PTY_ROWS: "50", YARD_PTY_RESIZE_FIFO: fifo },
+		env: { ...cli.env, TERM: "xterm-256color", NO_COLOR: "1", YARD_PTY_COLS: "500", YARD_PTY_ROWS: "50", YARD_PTY_RESIZE_FIFO: fifo },
 	});
 	let done = false;
 	let announced = false;
@@ -54,7 +60,7 @@ export function startCodexLogin(ctx: LoginContext, command = ["codex", "login", 
 	};
 
 	const poll = setInterval(() => {
-		if (existsSync(join(ctx.credsHostDir, "auth.json")) || existsSync(join(ctx.credsHostDir, ".credentials.json"))) end({ ok: true });
+		if (existsSync(join(ctx.credsHostDir, cli.credentialFile)) || existsSync(join(ctx.credsHostDir, ".credentials.json"))) end({ ok: true });
 	}, 1_000 * Math.min(1, ctx.timeScale * 10));
 
 	const onData = (chunk: string) => {
@@ -73,13 +79,13 @@ export function startCodexLogin(ctx: LoginContext, command = ["codex", "login", 
 
 	timers.push(
 		setTimeout(() => {
-			if (!announced && !manual) end({ ok: false, message: "The CLI did not print a device code. Is codex installed in the box image?" });
+			if (!announced && !manual) end({ ok: false, message: `The CLI did not print a device code. Is ${cli.name} installed in the box image?` });
 		}, t(10_000) + 3_000),
 	);
 	timers.push(setTimeout(() => end({ ok: false, message: "The device code expired. Start again." }), t(10 * 60_000)));
 	void handle.exited.then((code) => {
 		setTimeout(() => {
-			if (!done) end(code === 0 && existsSync(join(ctx.credsHostDir, "auth.json")) ? { ok: true } : { ok: false, message: "codex login exited before the sign-in completed." });
+			if (!done) end(code === 0 && existsSync(join(ctx.credsHostDir, cli.credentialFile)) ? { ok: true } : { ok: false, message: `${cli.name} login exited before the sign-in completed.` });
 		}, 1_200);
 	});
 

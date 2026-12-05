@@ -19,6 +19,7 @@
     "typecheck": "bun --filter '*' typecheck && tsc --noEmit -p e2e",
     "test": "bun --filter '*' test && bun test ./scripts",
     "check": "bun run typecheck && bun run test && bun run check:codegen && bun run check:docs && bun run check:catalog && bun run check:overlays && bun run check:overlay-contained && bun run check:tokens && bun run check:stateless",
+    "acp:registry": "bun run scripts/acp-registry.ts",
     "check:docs": "bun run scripts/check-docs.ts",
     "check:codegen": "bun run packages/shared/scripts/codegen.ts --check && bun run scripts/build-yard-check.ts --check",
     "build:yard-check": "bun run scripts/build-yard-check.ts",

@@ -27137,10 +27137,11 @@ export interface paths {
                         "application/json": {
                             agents: {
                                 /** @enum {string} */
-                                provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+                                provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
                                 name: string;
                                 /** @enum {string} */
                                 login: "code" | "device" | "none";
+                                keyHint?: string;
                                 experimental?: boolean;
                                 models: {
                                     id: string;
@@ -68229,7 +68230,7 @@ export interface components {
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -68350,7 +68351,7 @@ export interface components {
             convertedAt: string | null;
             agent: {
                 /** @enum {string|null} */
-                provider: "claude" | "codex" | "cursor" | "grok" | "fake" | null;
+                provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake" | null;
                 model: string | null;
                 effort: string | null;
             };
@@ -68662,7 +68663,7 @@ export interface components {
             text?: string;
             suggestion?: string;
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -68864,7 +68865,7 @@ export interface components {
             context?: components["schemas"]["ContextEntity"][];
             contextPaths?: components["schemas"]["ContextPath"][];
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -69670,7 +69671,7 @@ export interface components {
         AgentAccount: {
             id: string;
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             label: string;
             /** @enum {string} */
             status: "pending" | "active" | "expired";
@@ -69688,7 +69689,7 @@ export interface components {
         };
         CreateAgentAccountBody: {
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             label?: string;
             apiKey?: string;
             sealedApiKey?: components["schemas"]["SealedSecretCopy"][];
@@ -69982,7 +69983,7 @@ export interface components {
             cancelled: boolean;
             agent: {
                 /** @enum {string} */
-                provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+                provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
                 model: string | null;
             } | null;
             workspaceAgentId?: string | null;
@@ -70475,7 +70476,7 @@ export interface components {
             added?: components["schemas"]["ChatAdded"];
             commentThreads?: string[];
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -70517,7 +70518,7 @@ export interface components {
         ContinueChatBody: {
             text?: string;
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -70532,7 +70533,7 @@ export interface components {
             cols?: number;
             rows?: number;
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -70562,7 +70563,7 @@ export interface components {
         };
         AgentLimits: {
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             accountId: string | null;
             windows: components["schemas"]["AgentLimitWindow"][];
             observedAt: string;
@@ -70584,7 +70585,7 @@ export interface components {
             text: string;
             sourceSeq?: number;
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -70687,7 +70688,7 @@ export interface components {
             id: string;
             workspaceId: string;
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             name: string;
             model: string | null;
             effort: string | null;
@@ -70697,7 +70698,7 @@ export interface components {
         };
         CreateWorkspaceAgentBody: {
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             name: string;
             model?: string | null;
             effort?: string | null;
@@ -70717,7 +70718,7 @@ export interface components {
         BoundAccount: {
             accountId: string;
             /** @enum {string} */
-            provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             label: string;
             /** @enum {string} */
             status: "pending" | "active" | "expired";
@@ -70773,7 +70774,7 @@ export interface components {
                 index: number;
             };
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -70862,7 +70863,7 @@ export interface components {
         };
         StartContainerBody: {
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
             accountId?: string;
@@ -73512,7 +73513,7 @@ export interface components {
             question: string;
             viz?: components["schemas"]["InsightViz"];
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
         };
@@ -73525,13 +73526,13 @@ export interface components {
         AskStatBody: {
             question: string;
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
         };
         FixStatBody: {
             /** @enum {string} */
-            provider?: "claude" | "codex" | "cursor" | "grok" | "fake";
+            provider?: "claude" | "codex" | "cursor" | "grok" | "gemini" | "fake";
             model?: string;
             effort?: string;
         };

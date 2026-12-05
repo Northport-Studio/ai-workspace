@@ -37,7 +37,7 @@ answers a question in a doc of its own.
   desktop with a GPU you register, or one Yard provides. Files, containers,
   terminals and agents live on the runner; the website and the API never run
   your code.
-- **Agents** are Claude Code, Codex and Cursor, with Grok as Experimental.
+- **Agents** are Claude Code, Codex and Cursor, with Grok and Gemini CLI as Experimental.
   Each person signs in with their own account, and agents only ever run inside containers.
 
 ## What makes it different

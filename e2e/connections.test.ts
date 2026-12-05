@@ -45,6 +45,37 @@ describe("agent accounts", () => {
 		}
 	}, 60_000);
 
+	test("Grok offers a sign-in and a key, Gemini CLI a key alone, and a key is ready at once", async () => {
+		const page = await e2e.open("alex", "/account#agents");
+		const dialog = "[role='dialog']:not([aria-label='Account settings'])";
+		try {
+			await page.waitForSelector("[data-agent-list]", T);
+			await page.click("text=Add agent");
+			await page.click("[role='menu'] >> text=Grok");
+			await page.waitForSelector(`${dialog} [data-agent-add-way='login']`, T);
+			await page.waitForSelector(`${dialog} [data-agent-add-way='key']`, T);
+			await keepShot(page, "agent-add-grok");
+			await page.fill("input[name='agent-api-key']", "xai-e2e-key-0000000000000000");
+			await page.click(`${dialog} >> text=Add key`);
+			await page.waitForSelector(dialog, { state: "detached", ...T });
+			await page.waitForSelector("[data-agent-list] >> text=Grok API key", T);
+
+			await page.click("text=Add agent");
+			await page.click("[role='menu'] >> text=Gemini CLI");
+			await page.waitForSelector(`${dialog} [data-agent-add-way='key']`, T);
+			expect(await page.locator(`${dialog} [data-agent-add-way='login']`).count()).toBe(0);
+			await keepShot(page, "agent-add-gemini");
+			await page.fill("input[name='agent-api-key']", "gemini-e2e-key-000000000000000");
+			await page.click(`${dialog} >> text=Add key`);
+			await page.waitForSelector(dialog, { state: "detached", ...T });
+			await page.waitForSelector("[data-agent-list] >> text=Gemini CLI API key", T);
+			await page.waitForSelector("[data-agent-list] >> text=API key", T);
+		} catch (err) {
+			await snapshotFailure("agent-add-key", [page]);
+			throw err;
+		}
+	}, 60_000);
+
 	test("a sign-in can be abandoned and picked up again; removing asks first", async () => {
 		const page = await e2e.open("hannah", "/account/agents");
 		try {

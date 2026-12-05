@@ -64,7 +64,7 @@ below). Components use the semantic aliases:
 | `--accent-subtle` | `bg-accent-subtle` | A lichen wash: a chosen option (the request mode, the connected runner), notes in the docs |
 | `--focus` | `outline-focus` | The focus ring and a selection outline |
 | `--logo` | `text-logo` | The logo mark: olive on white, lichen on stone and in dark |
-| `--logo-claude`, `--logo-openai`, `--logo-cursor`, `--logo-x` | `text-logo-claude`, … | The agents' marks, drawn by `AgentLogo` (below) |
+| `--logo-claude`, `--logo-openai`, `--logo-cursor`, `--logo-x`, `--logo-gemini` | `text-logo-claude`, … | The agents' marks, drawn by `AgentLogo` (below) |
 | `--ok`, `--warn`, `--danger`, `--info` | `bg-ok`, … | Status icons and dots |
 | `--ok-bg`, … | `bg-ok-bg`, … | Status backgrounds |
 | `--ok-text`, … | `text-ok-text`, … | Status words |
@@ -92,7 +92,7 @@ The agents' marks keep their makers' colours and are the only brand colours
 in the app. Claude is `#D97757` in both themes (3.1:1 on white, 5.1:1 on the
 dark surface); OpenAI (Codex), Cursor and X (Grok) are one-colour marks, so
 their tokens are `currentColor` and they follow the text beside them, on stone
-too. A mark always has an accessible name and never stands for a status.
+too. Gemini's is one colour too, its `#1A73E8` blue in both themes. A mark always has an accessible name and never stands for a status.
 
 Syntax colours for code (`--code-comment`, `--code-keyword`,
 `--code-string`, `--code-number`, `--code-title`, `--code-tag`) feed
