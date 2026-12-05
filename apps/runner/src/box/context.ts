@@ -14,6 +14,8 @@ import gitAuth from "../../../../docker/box/yard-git-auth.py" with { type: "file
 import display from "../../../../docker/box/yard-display.sh" with { type: "file" };
 import oomHook from "../../../../docker/box/yard-oom.sh" with { type: "file" };
 import procs from "../../../../docker/box/yard-procs.sh" with { type: "file" };
+// `bun` in a box: a wrapper around /opt/bun/bin/bun that leaves installs writable to the other members.
+import bunTool from "../../../../docker/box/yard-bun.sh" with { type: "file" };
 import freeTool from "../../../../docker/box/free" with { type: "file" };
 import pty from "../../../../docker/box/yard-pty.py" with { type: "file" };
 // Direct mode on Windows only: `yard-shot screen` there (no virtual display).
@@ -45,6 +47,7 @@ const BOX_FILES: Record<string, string> = {
 	"yard-display.sh": display,
 	"yard-oom.sh": oomHook,
 	"yard-procs.sh": procs,
+	"yard-bun.sh": bunTool,
 	free: freeTool,
 	"yard-pty.py": pty,
 	"yard-shot-windows.ps1": shotWindows,
@@ -86,6 +89,7 @@ const BOX_TOOLS: Record<string, number> = {
 	"yard-git-auth.py": 0o755,
 	"yard-display.sh": 0o755,
 	"yard-procs.sh": 0o755,
+	"yard-bun.sh": 0o755,
 	"yard-pty.py": 0o755,
 	free: 0o755,
 	"yard-oom.sh": 0o644,
