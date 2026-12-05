@@ -6523,7 +6523,7 @@
 					"name": {
 						"type": "string",
 						"minLength": 1,
-						"maxLength": 200
+						"maxLength": 1024
 					},
 					"size": {
 						"type": "integer",

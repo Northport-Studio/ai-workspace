@@ -90,6 +90,8 @@
 		size = { w: Math.max(MIN_W, Math.round((size.w ?? root?.getBoundingClientRect().width ?? 600) + dx)), h: Math.max(MIN_H, frameHeight + dy) };
 	}
 	let loaded = $state(false);
+	/** The `src` the browser could not draw: the frame says so instead of staying empty. */
+	let broken = $state<string | null>(null);
 	const drawn = $derived(fittedSize(box));
 	const can = $derived(movable(view, box));
 	const moves = $derived(can.x || can.y);
@@ -303,9 +305,13 @@
 					loaded = true;
 					if (img) natural = { w: img.naturalWidth, h: img.naturalHeight };
 				}}
+				onerror={() => (broken = src)}
 			/>
 			{#if overlay}{@render overlay(view.scale)}{/if}
 		</div>
+		{#if broken === src}
+			<p class="absolute inset-0 flex items-center justify-center p-[16px] text-center text-body text-fg-muted" data-zoom-broken>This picture cannot be shown</p>
+		{/if}
 		{#if canvas}
 			<button
 				type="button"

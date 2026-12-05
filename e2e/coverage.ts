@@ -54,6 +54,8 @@ export const RULES: readonly Rule[] = [
 		run: "none",
 	},
 	{ why: "the CI job that runs the browser tests", paths: [".github/workflows/checks.yml"], run: "all" },
+	{ why: "the edge-case corpus and its pictures, which the monkey workspace is seeded from", paths: ["packages/shared/src/testing/edge-cases.ts", "e2e/fixtures/monkey/**"], run: ["monkey"] },
+	{ why: "pictures on the canvas and in its lightbox, and how a picture that cannot be drawn shows", paths: ["packages/shared/ui/canvas/{ImageBlock,ZoomImage}.svelte", "packages/shared/ui/container/ImageViewer.svelte"], run: ["monkey", "canvas", "files", "screenshot", "uploads"] },
 	{ why: "choosing which browser tests to run (its unit test covers it)", paths: ["e2e/coverage.ts", "scripts/e2e-changed.ts", "scripts/lib/e2e-select.ts"], run: "none" },
 	{
 		why: "deployment, images and build tooling the test stack does not use",
@@ -170,7 +172,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "the sidebar stays put across pages; the uniform tabs and their card",
 		paths: ["apps/web/src/lib/workspace/tab-card.ts", "packages/shared/ui/resource/TabCard.svelte", "packages/shared/ui/resource/Tabs.svelte", "apps/web/src/lib/workspace/sidebar.svelte.ts"],
-		run: ["sidebar-steady", "frame", "mobile"],
+		run: ["sidebar-steady", "frame", "mobile", "monkey"],
 	},
 	{
 		why: "Resources, a repository's file in a tab, what a selection offers, and the one drag behaviour",
@@ -440,6 +442,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },
 	{ why: "what opens in place over a pane", paths: ["apps/web/src/lib/workspace/pane.svelte.ts", "apps/web/src/lib/workspace/pane-ref.ts", "apps/web/src/lib/workspace/PaneHost.svelte", "apps/web/src/lib/workspace/PaneContent.svelte", "packages/shared/ui/resource/PaneOverlay.svelte", "apps/web/src/lib/state/commit-diff.svelte.ts"], run: ["pane-overlay", "project-work"] },
+	{ why: "the project's Plan tab: its steps and acceptance criteria, long words in them too", paths: ["apps/web/src/lib/container/ProjectProgress.svelte"], run: ["monkey", "project-page", "spec-flow", "criteria-ticks"] },
 	{ why: "a project's page: its system, tabs, next step and Changes", paths: ["apps/web/src/lib/project/**", "packages/shared/ui/container/{NextStepBar,RepoCard,RepoCards,BranchesPanel,ProofChecks,ProjectHeader,CommitPicker,CommitBox}.svelte", "apps/web/src/routes/(app)/[org]/w/[workspace]/c/[container]/**", "apps/web/src/lib/code/git.svelte.ts"], run: ["project-work", "project-page", "spec-flow", "code", "merge-queue", "conflicts", "spec-pictures", "screens-review"] },
 	{
 		why: "reviewing a project's diff: comments on lines, Send to the agent, Revert this change",

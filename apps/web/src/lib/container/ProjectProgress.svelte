@@ -102,7 +102,7 @@
 				<details class="group rounded-panel border border-line bg-surface" open={narrowing || busy(phase.steps) || p === next} data-progress-phase={p + 1}>
 					<summary class="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 [&::-webkit-details-marker]:hidden">
 						<Icon name="chevron-right" size={16} class="flex-none text-fg-muted transition-transform duration-150 group-open:rotate-90" />
-						<span class="min-w-0 flex-1 font-bold">{phase.title ?? "Steps"}</span>
+						<span class="min-w-0 flex-1 font-bold [overflow-wrap:anywhere]">{phase.title ?? "Steps"}</span>
 						{#if commit}<span class="font-mono text-small text-fg-muted">{commit.slice(0, 7)}</span>{/if}
 						<span class="flex-none text-small tabular-nums text-fg-muted" data-phase-count>{tally.done}/{tally.total} done{tally.active > 0 ? `, ${tally.active} in progress` : ""}</span>
 						<Status label={status.label} tone={status.tone} />
@@ -136,10 +136,10 @@
 					<p class="m-0 text-body">{criteria.done} of {criteria.total} met</p>
 					<ul class="m-0 flex list-none flex-col gap-2 p-0 text-small">
 						{#each criteria.ticks as tick, i (i)}
-							<li class="flex items-start gap-2"><Icon name="check-circle" size={16} class="mt-0.5 flex-none text-ok-text" label="Met" /><span>{tick.text}<span class="block text-fg-muted">Checked {relativeTime(tick.tickedAt)}{Object.keys(tick.commits).length ? ` on ${commits(tick.commits)}` : ""}</span></span></li>
+							<li class="flex items-start gap-2"><Icon name="check-circle" size={16} class="mt-0.5 flex-none text-ok-text" label="Met" /><span class="min-w-0 [overflow-wrap:anywhere]">{tick.text}<span class="block text-fg-muted">Checked {relativeTime(tick.tickedAt)}{Object.keys(tick.commits).length ? ` on ${commits(tick.commits)}` : ""}</span></span></li>
 						{/each}
 						{#each criteria.open as item, i (i)}
-							<li class="flex items-start gap-2"><Icon name="circle" size={16} class="mt-0.5 flex-none text-fg-muted" label="Open" /><span>{item.text}{#if item.reason}<span class="block text-fg-muted">Open: {item.reason}</span>{/if}</span></li>
+							<li class="flex items-start gap-2"><Icon name="circle" size={16} class="mt-0.5 flex-none text-fg-muted" label="Open" /><span class="min-w-0 [overflow-wrap:anywhere]">{item.text}{#if item.reason}<span class="block text-fg-muted">Open: {item.reason}</span>{/if}</span></li>
 						{/each}
 					</ul>
 				{/if}

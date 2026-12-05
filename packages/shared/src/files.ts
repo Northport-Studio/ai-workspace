@@ -20,15 +20,27 @@ const MIME: Record<string, string> = {
 
 export const mimeFor = (name: string): string => MIME[name.toLowerCase().split(".").pop() ?? ""] ?? "application/octet-stream";
 
-/** A file name safe to use as one path segment: no separators, no leading dots, bounded length. */
-export function safeFileName(name: string): string {
-	const base = name.replace(/\\/g, "/").split("/").pop() ?? "file";
-	const cleaned = base
+const FILE_NAME_MAX = 120;
+
+const cleanPart = (text: string) =>
+	text
 		.normalize("NFKC")
 		.replace(/[^\p{L}\p{N}._ -]/gu, "-")
 		.replace(/\s+/g, "-")
-		.replace(/-+/g, "-")
-		.replace(/^[.-]+/, "")
-		.slice(0, 120);
-	return cleaned || "file";
+		.replace(/-+/g, "-");
+
+/**
+ * A file name safe to use as one path segment: no separators, no leading dots, bounded length. The extension
+ * survives: a stem that cleans away becomes `file` (`🎉🎉.png` → `file.png`), and a long name loses the end of its
+ * stem, not its extension. A dotfile (`.env`) has no extension: it loses its dot.
+ */
+export function safeFileName(name: string): string {
+	const base = name.replace(/\\/g, "/").split("/").pop() ?? "";
+	const dot = /^(.+)\.([\p{L}\p{N}]{1,16})$/u.exec(base);
+	const ext = dot ? cleanPart(dot[2]!) : "";
+	const stemRaw = dot ? dot[1]! : base;
+	const room = ext ? FILE_NAME_MAX - ext.length - 1 : FILE_NAME_MAX;
+	const stem = cleanPart(stemRaw).replace(/^[.-]+/, "").slice(0, room).replace(/[.-]+$/, "");
+	if (!ext) return stem || "file";
+	return `${stem || "file"}.${ext}`;
 }

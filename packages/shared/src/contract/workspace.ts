@@ -241,7 +241,8 @@ export const HistoryResult = z.object({ sha: z.string().nullable() }).meta({ id:
 
 export const CreateUploadBody = z
 	.object({
-		name: z.string().min(1).max(200),
+		/** The file's own name, however long: the API shortens it (`safeFileName`) and keeps its extension. */
+		name: z.string().min(1).max(1024),
 		size: z.number().int().min(0),
 		contentType: z.string().max(120).default("application/octet-stream"),
 		container: z.string().optional(),

@@ -1,6 +1,8 @@
-/** Lowercase, non-alphanumerics to `-`, trimmed. Matches the design prototype. */
+/** Lowercase, accents dropped (`Ünïcödé` → `unicode`), other non-alphanumerics to `-`, trimmed. Matches the design prototype. */
 export function slugify(text: string, max = 28): string {
 	return text
+		.normalize("NFKD")
+		.replace(/[̀-ͯ]/g, "")
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-|-$/g, "")
@@ -34,9 +36,9 @@ export function isValidContainerSlug(slug: string): boolean {
 	return /^[a-z0-9][a-z0-9-]{0,27}$/.test(slug) && !RESERVED_CONTAINER_SLUGS.has(slug);
 }
 
-/** Container title: first sentence of the instructions, at most 42 characters. */
+/** Container title: first sentence of the instructions, at most 42 characters. A dot ends it only before a space or the end (`v2.0` does not). */
 export function titleFromInstructions(instructions: string): string {
-	const first = instructions.trim().split(/[.\n]/)[0]?.trim() ?? "";
+	const first = instructions.trim().split(/\.(?=\s|$)|\n/)[0]?.trim() ?? "";
 	return (first || "New project").slice(0, 42);
 }
 
