@@ -19,6 +19,11 @@ export interface SearchEntry {
 	updatedAt?: Date;
 }
 
+/** Text as people read it: `[[task:tsk_1]](T-42)` becomes `T-42`, and a reference with no label is dropped. */
+export function plainOfReferences(text: string): string {
+	return text.replace(/\[\[[a-z]+(?:-[a-z]+)*:[^\]\n]*\]\](?:\(([^)\n]*)\))?/g, (_, label: string | undefined) => label ?? "");
+}
+
 /** Puts one thing in the index, or brings it up to date. */
 export async function indexEntry(db: Db, entry: SearchEntry): Promise<void> {
 	const values = {
@@ -26,7 +31,7 @@ export async function indexEntry(db: Db, entry: SearchEntry): Promise<void> {
 		entityKey: entry.key,
 		kind: entry.kind,
 		title: entry.title.slice(0, 500),
-		body: entry.body ? entry.body.slice(0, SEARCH_BODY_MAX) : null,
+		body: entry.body ? plainOfReferences(entry.body).slice(0, SEARCH_BODY_MAX) : null,
 		byName: entry.by ?? null,
 		visibleTo: entry.visibleTo ?? null,
 		updatedAt: entry.updatedAt ?? new Date(),

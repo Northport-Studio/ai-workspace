@@ -6,7 +6,7 @@ import { runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { registerDocLinkWriter, docTextListeners } from "./doc-links.ts";
 import { backfillSearch } from "./search-index.ts";
-import { indexEntry, snippetOf, tsQueryOf } from "./search.ts";
+import { indexEntry, plainOfReferences, snippetOf, tsQueryOf } from "./search.ts";
 
 describe("search", () => {
 	let t: TestApp;
@@ -38,6 +38,12 @@ describe("search", () => {
 		expect(tsQueryOf("Check out!")).toBe("check:* & out:*");
 		expect(tsQueryOf("  ")).toBeNull();
 		expect(snippetOf("We ship the checkout page on Friday", "checkout")).toBe("We ship the «checkout» page on Friday");
+	});
+
+	test("references are indexed as their labels, not their markup", () => {
+		expect(plainOfReferences("See [[task:tsk_1]](T-42) and [[calendar-entry:cal_9]](Standup) on [[date:2026-12-16]](Tue 16 Dec)")).toBe("See T-42 and Standup on Tue 16 Dec");
+		expect(plainOfReferences("Bare [[doc:abc]] stays out")).toBe("Bare  stays out");
+		expect(plainOfReferences("A [normal](https://x.dev) link")).toBe("A [normal](https://x.dev) link");
 	});
 
 	test("the backfill indexes an existing workspace's docs and uploads, and a search finds them by their words", async () => {
