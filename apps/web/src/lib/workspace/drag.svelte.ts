@@ -10,7 +10,7 @@
  * among the rest. A right-click on words (a message, a selection) keeps the plain attach menu.
  */
 import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
-import { goalHref, NavItemActions, prototypeHref, type NavItemMenuModel } from "./nav-items.svelte.ts";
+import { NavItemActions, prototypeHref, type NavItemMenuModel } from "./nav-items.svelte.ts";
 import { baseType, blockTypeOf, CONTEXT_ITEM, contextMenuAt, dragCarries, entityOfItem, ITEM_DRAG_TYPE, refsOfItem, resourceView, workRefOfItem, type DragItem, type IconName, type NavDoc, type NavItemKind, type SelectionMenuTarget, type WorkRef } from "@yard/shared/ui";
 import type { EntityRef } from "@yard/shared/entity";
 import { flatOfEntity } from "@yard/shared/entity";
@@ -18,7 +18,9 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 
 /** What takes a drop, by what is on the page: the first that holds the pointer wins. */
-const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-canvas]";
+const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-linked-drop], [data-canvas]";
+/** What a tab dragged out of its strip says over a place that takes it as context: it is added, never moved or closed. */
+export const TAB_STAYS = "Add as context. The tab stays where it is.";
 const ATTACHABLE: readonly string[] = ["doc", "project", "research", "prototype", "canvas"];
 /** What is its words, not a thing a composer can list as a chip: it goes into the text. */
 const WORDS: readonly string[] = ["text", "message", "file-lines", "url"];
@@ -31,9 +33,9 @@ const ORDERED_SECTIONS: readonly string[] = ["active", "pinned"];
 /** Carried on every drag as a type of its own: a type can be read while dragging, the data only at the drop. */
 const WORKSPACE_TYPE = "application/x-yard-workspace+";
 /** What has a rich menu on a right-click: the kinds a sidebar row stands for. */
-const MENU_KINDS: Partial<Record<string, NavItemKind>> = { doc: "doc", prototype: "prototype", project: "project", research: "research", canvas: "canvas", block: "block", file: "file", repo: "repo", goal: "goal" };
+const MENU_KINDS: Partial<Record<string, NavItemKind>> = { doc: "doc", prototype: "prototype", project: "project", research: "research", canvas: "canvas", block: "block", file: "file", repo: "repo" };
 /** The icon its sidebar row has; other kinds take their resource's. */
-const ICONS: Partial<Record<NavItemKind, IconName>> = { doc: "file-text", prototype: "monitor", project: "layers", research: "search", canvas: "grid", goal: "target" };
+const ICONS: Partial<Record<NavItemKind, IconName>> = { doc: "file-text", prototype: "monitor", project: "layers", research: "search", canvas: "grid" };
 
 /** A right-click's rich menu: the row it stands for and what its menu shows and does. */
 export interface RichMenu {
@@ -51,6 +53,18 @@ export interface DropVerdict {
 	/** A sidebar row or a tab: it is marked in place, with its words beside it, so its neighbours stay in sight. */
 	row?: boolean;
 	run?: () => void | Promise<void>;
+	/** A split pane's drop (`layout.svelte.ts`): an edge or the line between two panes, drawn by `PaneDropZone`. */
+	pane?: { kind: "edge" | "between" | "middle" | "strip"; side?: "left" | "right" | "top" | "bottom"; axis?: "x" | "y" };
+}
+
+/** What a split-pane layout is asked when nothing else on the page takes the drop. */
+export interface PaneDropAsk {
+	items: readonly DragItem[];
+	target: Element | null;
+	x: number;
+	y: number;
+	/** The key of the tab being dragged, when it comes from a tab strip. */
+	fromTab: string | null;
 }
 
 export interface SelectionOffer {
@@ -91,6 +105,14 @@ export class DragSystem {
 	#fromStrip = false;
 	/** The sidebar section a dragged row is listed in; null for a drag from anywhere else. */
 	#fromSection: string | null = null;
+	#fromTab: string | null = null;
+	/** Split panes: a drop near a pane's edge, on the line between panes, in a pane or on its strip. */
+	panes: ((ask: PaneDropAsk) => DropVerdict | null) | null = null;
+
+	#paneVerdict(event: DragEvent): DropVerdict | null {
+		if (!this.items || !this.panes) return null;
+		return this.panes({ items: this.items, target: event.target as Element | null, x: event.clientX, y: event.clientY, fromTab: this.#fromTab });
+	}
 
 	/** What is being dragged; `files` when it comes from the computer. */
 	items = $state.raw<DragItem[] | null>(null);
@@ -187,7 +209,8 @@ export class DragSystem {
 		const htmlEl = el as HTMLElement;
 		const files = this.files;
 
-		if (htmlEl.dataset.dropTarget === "context") return { rect, label: "Drop to add to your context", refusal: null, mine: !files, run: () => void this.#toContext(items, []) };
+		const tab = this.#fromStrip && !files;
+		if (htmlEl.dataset.dropTarget === "context") return { rect, label: tab ? TAB_STAYS : "Drop to add to your context", refusal: null, mine: !files, run: () => void this.#toContext(items, []) };
 		if (htmlEl.hasAttribute("data-questions-note")) {
 			if (files) return { rect, label: "Drop to add to your answer", refusal: null, mine: false };
 			return { rect, label: "Drop to add to your answer", refusal: null, mine: true, run: () => {
@@ -203,12 +226,14 @@ export class DragSystem {
 				const field = htmlEl.querySelector<HTMLTextAreaElement>("[data-composer-text]");
 				if (field) typeInto(field, words.map(quoteOf).join("\n\n"));
 			} };
-			return { rect, label: "Drop to attach to this chat", refusal: null, mine: false };
+			return { rect, label: tab ? TAB_STAYS : "Drop to attach to this chat", refusal: null, mine: false };
 		}
 		if (htmlEl.hasAttribute("data-doc-body")) {
 			if (htmlEl.closest("[data-read-only]")) return { rect, label: "", refusal: "This doc cannot be edited", mine: false };
-			return { rect, label: files ? "Drop to add to this doc" : "Drop to reference in this doc", refusal: null, mine: false };
+			return { rect, label: tab ? TAB_STAYS : files ? "Drop to add to this doc" : "Drop to reference in this doc", refusal: null, mine: false };
 		}
+		// A task's, a cycle's (or anything's) Linked panel: it attaches what is dropped itself.
+		if (htmlEl.hasAttribute("data-linked-drop")) return { rect, label: tab ? TAB_STAYS : "Drop to attach here", refusal: null, mine: false };
 		if (htmlEl.hasAttribute("data-canvas")) return { rect, label: "Drop to place on this sheet", refusal: null, mine: false };
 
 		// A tab, or a row of the sidebar.
@@ -261,7 +286,7 @@ export class DragSystem {
 		const project = kind === "project" ? this.#session.containers.find((c) => c.id === item.id || c.slug === item.id) : undefined;
 		const ref = project ? { ...found, id: project.id } : found;
 		const data = item.data?.href;
-		const own = kind === "prototype" ? prototypeHref(this.#base(), item.source.sheetId ?? null, item.id) : kind === "goal" ? goalHref(this.#base(), item.id) : this.#hrefOf(kind, item.id);
+		const own = kind === "prototype" ? prototypeHref(this.#base(), item.source.sheetId ?? null, item.id) : this.#hrefOf(kind, item.id);
 		const href = at.href ?? (typeof data === "string" ? data : null) ?? own ?? undefined;
 		const entity = entityOfItem(item);
 		const nav: NavDoc = {
@@ -384,6 +409,7 @@ export class DragSystem {
 		const target = event.target as Element | null;
 		this.closeAttach();
 		this.#fromStrip = !!target?.closest?.("[data-tab-strip]");
+		this.#fromTab = target?.closest?.("[data-tab-strip] [data-tab]")?.getAttribute("data-tab") ?? null;
 		this.#fromSection = (target?.closest?.("[data-nav-doc]") && target.closest("[data-sidebar-section]")?.getAttribute("data-sidebar-section")) || null;
 		let items: DragItem[] = [];
 		const offer = this.selection;
@@ -406,6 +432,12 @@ export class DragSystem {
 			}
 			const words = items[0]?.data?.text;
 			if (typeof words === "string" && data?.getData(ITEM_DRAG_TYPE)) data.setData("text/plain", words);
+		}
+		if (!items.length && this.#fromTab && this.panes) {
+			// A tab with no reference of its own (Inbox, Search…): it can still go to another pane, nowhere else.
+			document.documentElement.dataset.dragLayer = "";
+			this.items = [];
+			return;
 		}
 		if (!items.length) return;
 		document.documentElement.dataset.dragLayer = "";
@@ -451,11 +483,13 @@ export class DragSystem {
 		if (!this.items && !dragCarries(types)) return;
 		if (!this.items) this.files = true;
 		document.documentElement.dataset.dragLayer = "";
-		const verdict = this.verdictFor(event.target as Element | null);
+		const verdict = (this.items?.length !== 0 ? this.verdictFor(event.target as Element | null) : null) ?? this.#paneVerdict(event);
 		this.verdict = verdict;
 		if (!verdict?.mine) return;
 		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = verdict.refusal ? "none" : "copy";
+		// A tab is moved between panes; the browser allows only what its drag said ("move", or "copyLink" with a reference).
+		const allowed = event.dataTransfer?.effectAllowed ?? "all";
+		if (event.dataTransfer) event.dataTransfer.dropEffect = verdict.refusal ? "none" : verdict.pane && allowed === "move" ? "move" : "copy";
 	};
 
 	#drop = (event: DragEvent): void => {
@@ -468,7 +502,7 @@ export class DragSystem {
 		}
 		// Not a drag this page started or saw come in (another window's): the target's own handler reads it.
 		if (!this.dragging) return;
-		const verdict = this.verdictFor(event.target as Element | null);
+		const verdict = (this.items?.length !== 0 ? this.verdictFor(event.target as Element | null) : null) ?? this.#paneVerdict(event);
 		if (verdict?.mine) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -495,6 +529,7 @@ export class DragSystem {
 		this.verdict = null;
 		this.#fromStrip = false;
 		this.#fromSection = null;
+		this.#fromTab = null;
 		this.#ghost?.remove();
 		this.#ghost = null;
 	};

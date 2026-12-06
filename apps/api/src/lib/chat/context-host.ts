@@ -5,12 +5,15 @@
  */
 import { archivedIds, type Block, docSlugs, type Edge, hasNoteText, noteFragmentName, pageFragment, parseDocId, readBlocks, readDocs, readEdges, specLinks } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import { contextual, referencesOfMarkdown, setKindParts, titleOfBlock, type EntityRef, type HostDoc, type KindHost, type KindKey, type PathLookup } from "@yard/shared/entity";
+import { contextual, entityKey, referencesOfMarkdown, setKindParts, titleOfBlock, type EntityRef, type HostDoc, type KindHost, type KindKey, type PathLookup } from "@yard/shared/entity";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
+import { eq } from "drizzle-orm";
 import type * as Y from "yjs";
 import type { Db } from "../../db/client.ts";
 import type { DocRooms } from "../../ws/doc-rooms.ts";
+import { canvasSheet } from "../../db/schema/index.ts";
 import { sheetPlace } from "../sheets.ts";
+import { attachedTo, taskContextFile } from "../task-context.ts";
 import { docSections } from "./context.ts";
 
 /** One document as the resolver reads it: its blocks, connectors, note texts and docs. */
@@ -54,10 +57,12 @@ export interface DocsHostOptions {
 	copies?: readonly ContextManifestEntry[];
 	/** The file of a thing that has none of its own (a stat, a monitor), written where the plan is read. */
 	generate?: (ref: EntityRef, block: Block | null) => Promise<{ path: string; text: string } | null> | { path: string; text: string } | null;
+	/** The workspace's rows, as this person reads them: a task's text and what is attached to a thing (`entity_link`). */
+	rows?: { db: Db; workspaceId: string; userId: string };
 }
 
 /** The kinds that have no file of their own: the host writes one for each, from the database (`DocsHostOptions.generate`). */
-const GENERATED_KINDS: KindKey[] = ["monitor", "stat", "block:flow", "block:cron", "block:insight", "block:environment", "block:stat"];
+const GENERATED_KINDS: KindKey[] = ["conversation", "monitor", "stat", "task", "block:flow", "block:cron", "block:insight", "block:environment", "block:stat"];
 for (const kind of GENERATED_KINDS) setKindParts(kind, { generate: (ref, host) => (host instanceof DocsHost ? host.generate(ref) : null) });
 
 /**
@@ -68,7 +73,7 @@ export function workspaceHost(deps: { db: Db; rooms: DocRooms }, at: { runnerId:
 	return new DocsHost(async (sheetId) => {
 		const place = await sheetPlace(deps.db, at.userId, at.workspaceId, sheetId);
 		return place ? deps.rooms.read(place.docId, at.runnerId, (doc) => snapshotOf(doc, { sheetId: place.sheetId, prefix: place.prefix, name: place.name })) : null;
-	}, options);
+	}, { ...options, rows: options.rows ?? { db: deps.db, workspaceId: at.workspaceId, userId: at.userId } });
 }
 
 /** The kind host over documents that `open` reads (and caches): the engine's over the runner, a test's over `Y.Doc`s. */
@@ -172,6 +177,8 @@ export class DocsHost implements KindHost {
 	}
 
 	async generate(ref: EntityRef): Promise<{ path: string; text: string } | null> {
+		const rows = this.#options.rows;
+		if (ref.kind === "task") return rows ? taskContextFile(rows.db, rows.workspaceId, ref.id) : null;
 		if (!this.#options.generate) return null;
 		const block = ref.kind === "block" ? await this.block(ref) : null;
 		return (await this.#options.generate(ref, block)) ?? null;
@@ -198,6 +205,35 @@ export class DocsHost implements KindHost {
 			repoIdOfSlug: (slug) => this.#repoIdOf(slug),
 			repoSlug: (repoId) => this.repoSlug(repoId),
 		};
+	}
+
+	/**
+	 * What is attached to a thing (only `attached` links). A link names a block by its id alone: it is looked for on
+	 * the home sheet, the sheets that keep docs, then every other sheet the person may open.
+	 */
+	async attached(ref: EntityRef): Promise<EntityRef[]> {
+		const rows = this.#options.rows;
+		if (!rows) return [];
+		const out: EntityRef[] = [];
+		let sheets: (string | null)[] | null = null;
+		for (const thing of await attachedTo(rows.db, rows, entityKey(ref))) {
+			if (thing.kind !== "block" || thing.scope?.sheetId !== undefined) {
+				out.push(thing);
+				continue;
+			}
+			sheets ??= [...new Set([this.#options.home, ...(this.#options.docSheets ?? []), null, ...(await rows.db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.workspaceId, rows.workspaceId))).map((s) => s.id)])];
+			let found: EntityRef | null = null;
+			for (const sheetId of sheets) {
+				const snap = await this.sheet(sheetId);
+				if (snap?.blocks.has(thing.id)) {
+					found = this.#here(snap, thing.id);
+					break;
+				}
+			}
+			// Not on a sheet the person may open: the resolver tells it as missing.
+			out.push(found ?? thing);
+		}
+		return out;
 	}
 
 	repoSlug(repoId: string): string | undefined {

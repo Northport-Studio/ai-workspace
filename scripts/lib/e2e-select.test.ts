@@ -53,7 +53,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 
 	test("the most specific rule wins over the folder it sits in", () => {
 		// A note's block is in the canvas folder, but only the note journeys draw it.
-		expect(pick("apps/web/src/lib/canvas/blocks/Note.svelte").files).toEqual(["canvas", "canvas-tools", "doc-code-picker", "drops", "notes", "spec-flow"].sort());
+		expect(pick("apps/web/src/lib/canvas/blocks/Note.svelte").files).toEqual(["canvas", "canvas-tools", "doc-code-picker", "drops", "notes", "spec-flow", "spec-pictures"].sort());
 	});
 
 	test("shared infrastructure runs everything", () => {

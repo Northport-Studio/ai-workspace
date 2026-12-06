@@ -14,9 +14,11 @@
 		onhover: (index: number) => void;
 		/** Over the field (a chat composer at the bottom of the screen) or under it (a field at the top of a dialog). */
 		placement?: "above" | "below";
+		/** A line under the entries: what else a key does ("Shift Enter attaches it as a file"). */
+		hint?: string | null;
 	}
 
-	let { items, active, id, onpick, onhover, placement = "above" }: Props = $props();
+	let { items, active, id, onpick, onhover, placement = "above", hint = null }: Props = $props();
 </script>
 
 <div
@@ -53,4 +55,5 @@
 			{/if}
 		</button>
 	{/each}
+	{#if hint}<p class="m-0 border-t border-line px-2 pb-0.5 pt-1.5 text-small text-fg-muted" data-composer-suggest-hint>{hint}</p>{/if}
 </div>

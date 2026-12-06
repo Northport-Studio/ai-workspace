@@ -1,8 +1,11 @@
+import { textOfUpload, uploadIndexed } from "../lib/search-index.ts";
+import { readableConversation } from "../lib/conversations.ts";
 import { createRoute, z } from "@hono/zod-openapi";
 import { isValidContainerSlug, newId, RequestError, slugify } from "@yard/shared";
 import { BlockPath, blockTitle, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import {
 	CreateTerminalBody,
+	messageUploadDir,
 	CreateUploadBody,
 	History,
 	HistoryResult,
@@ -156,7 +159,12 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const name = safeFileName(body.name);
 		// A composer's attachment that goes to the workspace's Uploads is kept where canvas files are.
 		const dir = body.purpose === "attachments" && body.place !== "uploads" ? ".yard/attachments" : "uploads";
-		const path = `${dir}/${id.slice(4, 12)}-${name}`;
+		let path = `${dir}/${id.slice(4, 12)}-${name}`;
+		if (body.conversation) {
+			const conv = await readableConversation(deps.db, scope.auth.user.id, body.conversation);
+			if (conv.workspaceId !== scope.workspace.id) throw new RequestError(404, "conversation_not_found", "No such conversation.");
+			path = `${messageUploadDir(conv.id)}${id.slice(4, 12)}-${name}`;
+		}
 		const key = keys.upload(scope.org.id, id, name);
 		const signed = await storage.sign({ orgId: scope.org.id, workspaceId: scope.workspace.id }, "PUT", key, 3600);
 		if (!signed && body.size > UPLOAD_RELAY_MAX_BYTES) {
@@ -189,6 +197,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (bytes.length > SINGLE_FRAME_FILE_BYTES) throw tooLargeForLink(links, runnerId, "upload");
 		const written = await links.call(runnerId, "fs.write", { root: upload.root, path: upload.path, content: bytes.toString("base64"), encoding: "base64" }, { timeoutMs: 120_000 });
 		uploads.delete(c.req.param("id"));
+		if (upload.root.scope === "workspace") await uploadIndexed(deps.db, { workspaceId: upload.workspaceId, path: upload.path, by: scope.auth.user.name, text: textOfUpload(upload.path, bytes) }).catch(() => {});
 		return c.json({ path: upload.path, size: written.size });
 	});
 
@@ -202,6 +211,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (!url) throw new RequestError(409, "storage_required", "Storage is not configured.");
 		const pulled = await links.call(runnerId, "storage.pull", { root: upload.root, path: upload.path, url }, { timeoutMs: 10 * 60_000 });
 		uploads.delete(id);
+		if (upload.root.scope === "workspace") await uploadIndexed(deps.db, { workspaceId: upload.workspaceId, path: upload.path, by: scope.auth.user.name }).catch(() => {});
 		return c.json({ path: upload.path, size: pulled.size }, 200);
 	});
 

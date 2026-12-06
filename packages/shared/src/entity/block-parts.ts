@@ -213,4 +213,7 @@ export const TOP_PARTS: Partial<Record<EntityRef["kind"], Parts>> = {
 	monitor: { files: () => [], about: (ref) => monitorCommand(ref.id) },
 	stat: { files: () => [] },
 	action: { files: () => [], about: (ref) => `the workspace action "${ref.label ?? ref.id}", callable as a tool` },
+	// A task is its text (the host writes it, `generate`) and what is attached to it: not what it mentions, links to
+	// or is linked from, not a cycle or another task (even one attached to it).
+	task: { files: () => [], children: async (ref, host) => ((await host.attached?.(ref)) ?? []).filter((thing) => thing.kind !== "task" && thing.kind !== "cycle") },
 };

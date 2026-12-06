@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * One thing opened in a pane, as its kind says. A file, a report, a project and a commit are drawn here; a doc, a sheet,
-	 * a prototype, a goal and a monitor are their pages in a frame with no chrome, since those hold the workspace's state.
+	 * a prototype and a monitor are their pages in a frame with no chrome, since those hold the workspace's state.
 	 */
 	import { Button, DiffLines, Spinner, Status } from "@yard/shared/ui";
 	import { fileHref } from "#lib/chat/file-links.svelte.ts";

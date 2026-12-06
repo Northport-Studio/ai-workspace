@@ -121,12 +121,12 @@ export class OverviewState {
 		const containers = this.session.containers;
 		const count = (group: ReturnType<typeof projectGroup>) => containers.filter((container) => projectGroup(container) === group).length;
 		const projects = `${this.base()}/projects`;
-		const goals = this.session.goals?.items ?? [];
+
 		return [
 			{ id: "needs_you", count: count("needs_you"), label: "need you", href: projects, tone: "warn" },
 			{ id: "working", count: count("running"), label: "working", href: projects },
 			{ id: "ready", count: count("review"), label: "ready to review", href: projects },
-			{ id: "goals", count: goals.length, label: goals.length === 1 ? "goal" : "goals", ...(goals[0] ? { href: `${this.base()}/g/${encodeURIComponent(goals[0].id)}` } : {}) },
+
 		];
 	});
 

@@ -10,6 +10,15 @@
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { actsOnSelection } from "#lib/workspace/selection-menu.ts";
 	import { FILTERS, FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
+	import { untrack } from "svelte";
+	import type { SearchResult } from "@yard/shared/contract";
+	import ResultLinked from "#lib/search/ResultLinked.svelte";
+	import { MessageFilesList, conversationLabel, messageFileName } from "#lib/messages/messages.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
+	import { FILES_KINDS, ServerSearch } from "#lib/search/search.svelte.ts";
+	import SearchList from "#lib/search/SearchList.svelte";
+	import { filePathOf, referenceOf, resultActions, type ResultActionId } from "#lib/search/result-actions.ts";
+	import { copyText } from "#lib/format/nav.ts";
 
 	interface Props {
 		list: FilesList;
@@ -17,9 +26,11 @@
 		browseHref: string;
 		/** An upload arrived: the page may open it. */
 		onuploaded?: (path: string) => void;
+		/** Inside Search's "Files" filter: Search's own title and field stand in for the page's. */
+		embedded?: boolean;
 	}
 
-	let { list, browseHref, onuploaded }: Props = $props();
+	let { list, browseHref, onuploaded, embedded = false }: Props = $props();
 
 	// "Edited by" shows only when a listed file knows who: a column with nothing in it says nothing.
 	const withBy = $derived(list.found.some((row) => !!row.by));
@@ -30,6 +41,38 @@
 	const menuRow = $derived(list.menu ? list.found.find((row) => row.key === list.menu!.key) : undefined);
 	const selected = $derived(list.selection.set);
 	const byKey = $derived(new Map(list.found.map((row) => [row.key, row])));
+
+	// What is typed is also looked for inside the files (Search with the "Files" kinds): the same rows as Search.
+	const content = new ServerSearch(() => list.workspaceId);
+	$effect(() => {
+		const q = list.query;
+		untrack(() => content.set(q, ["doc", ...FILES_KINDS]));
+	});
+	$effect(() => () => content.stop());
+	// Files sent in my conversations: under Messages, by name like the rest.
+	const messageFiles = new MessageFilesList(() => list.workspaceId);
+	$effect(() => void messageFiles.load());
+	const fromMessages = $derived.by(() => {
+		if (list.filter !== "all" && list.filter !== "upload" && list.filter !== "message") return [];
+		const needle = list.query.trim().toLowerCase();
+		return messageFiles.files.filter((file) => !needle || messageFileName(file.path).toLowerCase().includes(needle));
+	});
+
+	let linked = $state.raw<Pick<SearchResult, "ref" | "title"> | null>(null);
+	function openLinked(result: SearchResult) {
+		linked = linked?.ref === result.ref ? null : result;
+	}
+	/** An upload as search keys it, for its Linked panel. */
+	const fileResult = (path: string, title: string) => ({ ref: `file:${path}`, title });
+	const titleOf = (key: string) => content.results.find((other) => other.ref === key)?.title;
+	/** A row action of `resultActions`, the same as Search's, on a found row or an upload row. */
+	async function act(id: ResultActionId, result: Pick<SearchResult, "ref" | "title">, href?: string) {
+		const path = filePathOf(result);
+		if (id === "open") void goto(href ?? `${list.base}/files?path=${encodeURIComponent(path ?? "")}`);
+		else if (id === "linked") linked = result;
+		else if (id === "download" && path) list.downloadPath(path);
+		else if (id === "copy-link") list.notify((await copyText(referenceOf(result))) ? "Link copied" : "Could not copy the link");
+	}
 
 	function rowClick(row: FileRow, event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) {
@@ -66,8 +109,8 @@
 	<input class="h-8 min-w-0 rounded-control border border-gray-9 bg-surface px-2 text-body text-fg" aria-label={`New name for ${row.title}`} value={row.title} autofocus onclick={(event) => event.stopPropagation()} onkeydown={(event) => (event.stopPropagation(), event.key === "Enter" ? list.rename(row, event.currentTarget.value) : event.key === "Escape" && (list.renaming = null))} onblur={(event) => list.rename(row, event.currentTarget.value)} />
 {/snippet}
 
-<div class="flex flex-col gap-4" data-files-list>
-	<div class="flex flex-wrap items-center gap-2">
+<div class="flex flex-col gap-4" data-files-list={embedded ? "search" : ""}>
+	<div class={cx("flex flex-wrap items-center gap-2", embedded && "hidden")}>
 		<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold max-sm:text-h2" data-view-bar>Files</h1>
 		{#if list.canEdit}
 			<Button variant="secondary" loading={list.uploading} onclick={() => picker?.click()} data-files-upload-button>{#if !list.uploading}<Icon name="upload" size={16} class="flex-none" />{/if}Upload</Button>
@@ -79,18 +122,20 @@
 	</div>
 
 	<div class="flex flex-wrap items-center gap-2">
-		<TextField type="search" size="sm" class="w-[240px] max-sm:w-auto max-sm:flex-1" ariaLabel="Find a file" placeholder="Find a file" value={list.query} oninput={(value) => ((list.query = value), (list.showAll = false))} data={{ "data-files-find": "" }} />
+		<TextField type="search" size="sm" class={cx("w-[240px] max-sm:w-auto max-sm:flex-1", embedded && "hidden")} ariaLabel="Find a file" placeholder="Find a file" value={list.query} oninput={(value) => ((list.query = value), (list.showAll = false))} data={{ "data-files-find": "" }} />
 		<Button variant="secondary" size="sm" class="sm:hidden" onclick={() => list.selectAll()}>{list.allState === true ? "Select none" : "Select all"}</Button>
 		<!-- On a phone the chips scroll in their own row, cut hard at its edge (no fade: the contract forbids them). -->
 		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin]" role="group" aria-label="Kind">
 			{#each FILTERS as chip (chip.id)}
-				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{list.counts[chip.id]}</span></Button>
+				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{chip.id === "message" ? messageFiles.files.length : list.counts[chip.id]}</span></Button>
 			{/each}
 		</div>
 		<a href={browseHref} class="ml-auto inline-flex h-8 items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg max-sm:order-last max-sm:ml-0 max-sm:h-11" data-files-browse><Icon name="folder" size={16} />Browse folders</a>
 	</div>
 
-	{#if list.found.length}
+	{#if list.filter === "message"}
+		{#if !fromMessages.length}<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty="messages">{list.query.trim() ? `No file sent in your conversations matches "${list.query.trim()}"` : "No files were sent in your conversations yet."}</p>{/if}
+	{:else if list.found.length}
 		<ListTable label="Files" columns={COLUMNS} heads={[{ label: "Name" }, { label: "Kind" }, ...(withBy ? [{ label: "Edited by" }] : []), { label: "Edited", end: true, sort: list.sort }]} checked={list.allState} onselectall={() => list.selectAll()} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
 			{#each list.shown as row, at (row.key)}
 				<ListRow
@@ -129,6 +174,41 @@
 		</div>
 	{:else}
 		<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty>No files yet. Upload one, or make a doc, a sheet or a prototype.</p>
+	{/if}
+	{#if fromMessages.length}
+		<section class="flex flex-col gap-2" data-files-messages>
+			<h2 class="m-0 text-body font-semibold text-fg">Messages</h2>
+			<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface p-0">
+				{#each fromMessages as file (file.messageId + file.path)}
+					<li>
+						<a class="flex items-center gap-3 px-4 py-2 text-body text-fg no-underline hover:bg-surface-hover" href={`${list.base}/inbox?c=${file.conversation.id}`} data-message-file={file.path}>
+							<Icon name={/\.(png|jpe?g|gif|webp|svg|avif)$/i.test(file.path) ? "image" : "file"} size={16} class="flex-none text-fg-muted" />
+							<span class="min-w-0 flex-1 truncate">{messageFileName(file.path)}</span>
+							<span class="truncate text-small text-fg-muted">{conversationLabel(file.conversation)} · {file.by.name.split(" ")[0]} · {relativeTime(file.at)}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+	{#if list.query.trim()}
+		<section class="flex flex-col gap-2" data-files-content>
+			<h2 class="m-0 text-body font-semibold text-fg">Found inside files</h2>
+			<SearchList results={content.results} base={list.base} linked={linked?.ref ?? null} onlinked={openLinked} onaction={(id, result) => void act(id, result)} onopen={(href) => void goto(href)} searching={content.searching} more={!!content.cursor} onmore={() => void content.run(true)} empty={`No file says “${list.query.trim()}”.`} />
+		</section>
+	{/if}
+	{#if linked && list.workspaceId}
+		<section class="flex flex-col gap-2" data-files-linked-panel>
+			<div class="flex items-center gap-2">
+				<h2 class="m-0 min-w-0 flex-1 truncate text-body font-semibold text-fg">Linked · {linked.title}</h2>
+				<Button variant="ghost" size="sm" onclick={() => (linked = null)}>Close</Button>
+			</div>
+			<div class="rounded-panel border border-line bg-surface">
+				{#key linked.ref}
+					<ResultLinked workspaceId={list.workspaceId} result={linked} titles={titleOf} canEdit={list.canEdit} me={list.me} toast={list.toast} />
+				{/key}
+			</div>
+		</section>
 	{/if}
 </div>
 
@@ -180,8 +260,14 @@
 		{/if}
 	{:else}
 		<Menu anchor={list.menu.anchor} point={list.menu.point} placement="bottom-end" width={228} label={`Actions for ${row.title}`} onclose={close}>
-			<MenuItem onselect={() => void goto(row.href)}>Open</MenuItem>
-			<MenuItem onselect={() => list.download(row)}>Download</MenuItem>
+			{#if row.path}
+				{@const result = fileResult(row.path, row.title)}
+				{#each resultActions(result) as action (action.id)}
+					<MenuItem onselect={() => (close(), void act(action.id, result, row.href))}><span data-result-action={action.id}>{action.label}</span></MenuItem>
+				{/each}
+			{:else}
+				<MenuItem onselect={() => void goto(row.href)}>Open</MenuItem>
+			{/if}
 			<MenuItem onselect={() => list.copyPath(row)}>Copy path</MenuItem>
 			<MenuItem onselect={() => list.togglePin(row)}>{list.isPinned(row) ? "Unpin" : "Pin"}</MenuItem>
 			<MenuItem onselect={() => list.pick(row, false)}>{selected.has(row.key) ? "Deselect" : "Select"}</MenuItem>

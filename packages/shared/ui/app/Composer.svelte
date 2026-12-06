@@ -58,8 +58,6 @@
 	export type { ComposerAttachFind, ComposerAttachItem, ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	export type { ComposerChip } from "./composer/ComposerChips.svelte";
 
-	/** Said under the work composer in Goal mode. */
-	export const GOAL_LINE = "The pinned repository is where the goal builds. With none pinned, the goal agent asks for one once the stack is decided, or offers to create a monorepo.";
 </script>
 
 <script lang="ts">
@@ -73,8 +71,7 @@
 	 * - `start` starts something: the modes (Ask, Work, Prototype, Investigate, and Refine on an open prototype round),
 	 *   with "Write a spec first" as Project's checkbox in the mode menu, the prototype's Specify, and a primary button whose word follows
 	 *   the mode. ⌘↵ sends. `head` and `banner` are the caller's rows over it (a title, "not in context").
-	 *   Goal mode adds "Always asks, also on autopilot" over the modes, the autonomy at the end of the row, and a
-	 *   Specify with the board the goal is made on and its agent.
+
 	 * - `question` is what goes with an answer to an agent's question: a small field, its files and what was dragged in.
 	 * - `comment` is a comment on anything, in a `field`, `inline` or `row` layout.
 	 */
@@ -91,6 +88,7 @@
 	import UsagePopover from "../resource/UsagePopover.svelte";
 	import { canvasDrop } from "../dnd/canvas-drop.ts";
 	import { dragKinds } from "../dnd/item.ts";
+	import { carriesItems } from "../dnd/clipboard.ts";
 	import { CHAT_SCOPE_ICONS } from "./ChatHead.svelte";
 	import { refsOfDrop, WORK_MODES } from "./composer/work.ts";
 	import CommentField from "./composer/CommentField.svelte";
@@ -98,13 +96,13 @@
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
 	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
+	import ConversationRange from "./composer/ConversationRange.svelte";
 	import PastedTextNotice from "./composer/PastedTextNotice.svelte";
 	import ComposerAttachmentList from "./composer/ComposerAttachmentList.svelte";
 	import { PastedText, pastedAttachment, type PasteTextRule } from "./composer/pasted-text.svelte.ts";
 	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
-	import GoalAlwaysAsk, { type GoalAlwaysAskItem } from "./composer/GoalAlwaysAsk.svelte";
-	import GoalAutonomy, { type GoalAutonomyValue } from "./composer/GoalAutonomy.svelte";
+
 	import Menu from "../controls/Menu.svelte";
 	import ComposerPicker from "./composer/ComposerPicker.svelte";
 	import AgentLogo from "../resource/AgentLogo.svelte";
@@ -200,6 +198,10 @@
 		/** The context: a chip per thing the message reads. */
 		chips?: ComposerChip[];
 		onremovechip?: (id: string) => void;
+		/** A chip that has a choice (a conversation's range) was clicked: reopen it. */
+		onopenchip?: (id: string) => void;
+		/** A conversation dropped on the box: which of its messages go in, chosen above the box. */
+		range?: import("svelte").ComponentProps<typeof ConversationRange> | null;
 		/** "+" after the chips. */
 		onaddchip?: (anchor: HTMLElement) => void;
 		/** "+"'s words while there are no chips (the work variant): "Drag in docs, files, …". */
@@ -248,16 +250,14 @@
 		onmode?: (mode: WorkMode) => void;
 		specFirst?: boolean;
 		onspecfirst?: (on: boolean) => void;
+		/** Work mode: the project works in the repository's own checkout (no worktree). */
+		direct?: boolean;
+		ondirect?: (on: boolean) => void;
 		/** Refine on a prototype's page: "Round 24 · 6 comments". */
 		roundChip?: string;
 		/** Prototype mode's "Specify": the run's preferences. */
 		specify?: { open: boolean; prefs: ComposerPrefs; summary: string; ontoggle: (open: boolean) => void; onchange: (prefs: ComposerPrefs) => void } | null;
-		/** Goal mode: what the goal's agent always asks about, also on autopilot. */
-		alwaysAsk?: GoalAlwaysAskItem[];
-		onalwaysask?: (items: GoalAlwaysAskItem[]) => void;
-		/** Goal mode: whether open decisions wait for the person or the agent decides them. */
-		autonomy?: GoalAutonomyValue;
-		onautonomy?: (value: GoalAutonomyValue) => void;
+
 		/** The primary button's word, instead of what the mode says. */
 		startLabel?: string;
 		/** "Create empty" beside it: the project with no agent turn yet. */
@@ -320,6 +320,8 @@
 		onmentionref,
 		chips: chipsProp = [],
 		onremovechip,
+		onopenchip,
+		range = null,
 		onaddchip,
 		addChipLabel,
 		chipsNote,
@@ -346,12 +348,10 @@
 		onmode,
 		specFirst = false,
 		onspecfirst,
+		direct = false,
+		ondirect,
 		roundChip,
 		specify = null,
-		alwaysAsk = [],
-		onalwaysask,
-		autonomy = "ask",
-		onautonomy,
 		startLabel,
 		onempty,
 		onstay,
@@ -483,6 +483,15 @@
 		const on = !specOn;
 		if (on && mode !== "work") onmode?.("work");
 		onspecfirst?.(on);
+	}
+	const directItem = $derived(work && !!ondirect && modeItems.some((item) => item.value === "work"));
+	const directOn = $derived(mode === "work" && direct);
+	/** Ticks or unticks "Use the repository's own checkout"; ticking it picks Project. */
+	function toggleDirect(event: MouseEvent) {
+		event.stopPropagation();
+		const on = !directOn;
+		if (on && mode !== "work") onmode?.("work");
+		ondirect?.(on);
 	}
 	/** The arrow menu as drawn: other ways to start the same text (open it, stay here, later). */
 	const startWays = $derived(work && (!!onstay || !!onlater));
@@ -617,6 +626,13 @@
 	const pastedText = new PastedText();
 
 	function paste(event: ClipboardEvent) {
+		// A thing copied in the app (a row, a tab, a block) does what dropping it here does.
+		const data = event.clipboardData;
+		if (!disabled && carriesItems(data) && ondropdata && accepts?.([...data!.types])) {
+			event.preventDefault();
+			ondropdata(data!);
+			return;
+		}
 		const pasted = [...(event.clipboardData?.files ?? [])];
 		if (pasted.length > 0) {
 			event.preventDefault();
@@ -778,6 +794,15 @@
 	</button>
 {/snippet}
 
+{#snippet directRow()}
+	<!-- Project's checkout: the repository's own checkout instead of a worktree. Defaults to the workspace's setting. -->
+	<button type="button" role="menuitemcheckbox" aria-checked={directOn} class={menuRow} data-composer-direct-item data-tip="Work in the repository's own checkout, with no worktree. One project at a time holds it." onclick={toggleDirect}>
+		<span class="w-4 flex-none" aria-hidden="true"></span>
+		<span class={cx("box-border grid size-4 flex-none place-items-center rounded-check border-[1.5px]", directOn ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface")} aria-hidden="true">{#if directOn}<Icon name="check" size={12} />{/if}</span>
+		<span class="min-w-0 flex-1 truncate">Use the repository's own checkout</span>
+	</button>
+{/snippet}
+
 {#snippet emptyRow()}
 	<button type="button" role="menuitem" class={menuRow} disabled={disabled || !!blocked || sending} data-tip="The project and its worktrees, with no agent turn until your first message" data-composer-empty onclick={() => onempty?.()}>
 		<Icon name="layers" size={16} class="flex-none" /><span class="min-w-0 flex-1">Create an empty project</span><span class="flex-none text-fg-muted">⌘⇧↵</span>
@@ -819,6 +844,7 @@
 	>
 		{#if head}{@render head()}{/if}
 		{#if banner}<div class="px-2.5 pt-2">{@render banner()}</div>{/if}
+		{#if range}<div class="px-2.5 pt-2.5"><ConversationRange {...range} /></div>{/if}
 		{#if offline}
 			<p class="m-2.5 mb-0 flex items-center gap-2 rounded-control bg-warn-bg px-2.5 py-1.5 text-small text-warn-text" role="status" data-composer-offline><Icon name="info" size={14} />Offline: kept as a draft, sent when you're back</p>
 		{:else if resending}
@@ -827,7 +853,7 @@
 		{#if showChips || roundChip}
 			<div class="flex flex-wrap items-center gap-2 px-3 pt-3">
 				{#if roundChip}<span class="inline-flex h-8 flex-none items-center gap-2 rounded-control border border-gray-9 bg-bg-subtle px-2 text-small text-fg" data-composer-round><Icon name="grid" size={16} />{roundChip}</span>{/if}
-				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
+				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onopen={onopenchip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
 			</div>
 		{/if}
 		{#if items.length > 0}
@@ -877,30 +903,11 @@
 			</div>
 		{/if}
 
-		{#if work && mode === "goal" && specify?.open}
-			<!-- The goal's prefs: the board it and goal.md are made on, and its agent. -->
-			<div class="mx-2.5 mt-1.5 flex flex-col gap-2 rounded-control border border-line bg-bg p-2.5" data-composer-goal-specify>
-				<span class="text-small font-semibold text-fg">For this goal</span>
-				{#if modelLabel !== undefined && onpickmodel}
-					<div class="flex items-center gap-2">
-						<span class="w-[86px] flex-none text-small text-fg-muted">Agent</span>
-						<button type="button" {disabled} aria-haspopup="dialog" class={secondary} data-composer-goal-model onclick={(e) => onpickmodel(e.currentTarget)}>{modelLabel}<Icon name="chevron-down" size={12} class="flex-none text-fg-muted" /></button>
-					</div>
-				{/if}
-				<p class="m-0 flex items-start gap-1.5 border-t border-line pt-2 text-small text-fg-muted"><Icon name="info" size={12} class="mt-0.5 flex-none" />goal.md, the goal's decision doc, is made on this board. The agent picked here interviews, designs and plans the stages.</p>
-			</div>
-		{/if}
-
-		{#if work && mode === "goal" && onalwaysask}
-			<div class="px-2.5 pt-1.5"><GoalAlwaysAsk items={alwaysAsk} onchange={onalwaysask} {disabled} /></div>
-		{/if}
-
-		{#if work && (((mode === "prototype" || mode === "goal") && specify) || (mode === "goal" && onautonomy))}
-			<!-- What only a prototype or a goal asks for: its Specify, and whether the goal's decisions wait for you. -->
+		{#if work && mode === "prototype" && specify}
+			<!-- What only a prototype asks for: its Specify. -->
 			<div class="flex flex-wrap items-center gap-2 px-3 pt-2" data-composer-work-row>
-				{#if specify}<button type="button" class={cx(secondary, specify.open && "bg-surface-active")} aria-expanded={specify.open} data-composer-specify-toggle onclick={() => specify.ontoggle(!specify.open)}><Icon name="sliders" size={14} />Specify</button>{/if}
+				<button type="button" class={cx(secondary, specify.open && "bg-surface-active")} aria-expanded={specify.open} data-composer-specify-toggle onclick={() => specify.ontoggle(!specify.open)}><Icon name="sliders" size={14} />Specify</button>
 				<span class="flex-1"></span>
-				{#if mode === "goal" && onautonomy}<GoalAutonomy value={autonomy} onchange={onautonomy} {disabled} />{/if}
 			</div>
 		{/if}
 
@@ -969,11 +976,11 @@
 		</div>
 		{/if}
 	</div>
-	{#if work && (blocked || line || note || hint || mode === "goal")}
+	{#if work && (blocked || line || note || hint)}
 		<!-- What starting does, under the box: one short line. -->
 		<p class={cx("m-0 flex items-start gap-2 px-1 text-small", blocked ? "text-warn-text" : "text-fg-muted")} role={blocked ? "status" : undefined} data-composer-line>
 			<Icon name={blocked ? "alert" : "branch"} size={16} class="mt-0.5 flex-none" />
-			<span class="min-w-0">{#if blocked}{blocked}{:else if line}{@render line()}{:else if note}{note}{:else if hint}{hint}{:else}{GOAL_LINE}{/if}</span>
+			<span class="min-w-0">{#if blocked}{blocked}{:else if line}{@render line()}{:else if note}{note}{:else if hint}{hint}{/if}</span>
 		</p>
 	{/if}
 	{#if statusLine}<p class="m-0 flex items-center gap-1.5 px-1 text-small text-fg-muted" role="status" data-composer-sending><Spinner size={10} />{statusLine}</p>{/if}
@@ -1021,6 +1028,7 @@
 				<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if item.value === mode}<Icon name="check" size={16} />{/if}</span>
 			</button>
 			{#if item.value === "work" && specItem}{@render specRow()}{/if}
+			{#if item.value === "work" && directItem}{@render directRow()}{/if}
 		{/each}
 	</Menu>
 {/if}

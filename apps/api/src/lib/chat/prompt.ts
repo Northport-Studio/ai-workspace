@@ -11,38 +11,16 @@ export interface PromptRepo {
 	slug: string;
 	fullName: string;
 	branch: string;
-	/** In a container: a writable worktree, or a read-only checkout. */
-	mode?: "worktree" | "readonly";
+	/** In a container: a writable worktree, a read-only checkout, or the repository's own checkout (`direct`, in `~/workspace/repos/<repo>`). */
+	mode?: "worktree" | "readonly" | "direct";
 	/** The branch its files are linked at on GitHub when it is not `branch` (a project links at its base). */
 	linkBranch?: string;
 	/** Marked read-only in the workspace: a reference that is never changed, checked out as a worktree or pushed. */
 	readOnly?: boolean;
 }
 
-/** What a turn's prompt is written for: the kind of turn, `investigate` for a turn of an investigation's chat, or `goal` for a goal's agent (both `chat` turns to the runner). */
-export type PromptMode = TurnMode | "investigate" | "goal";
-
-/** The goal a turn of its agent works for: what it is, where it stands, and where its files are. */
-export interface PromptGoal {
-	id: string;
-	slug: string;
-	title: string;
-	statement: string;
-	autonomy: "ask" | "autopilot";
-	/** What it always asks about, in the person's words. */
-	alwaysAsk: string[];
-	paused: boolean;
-	/** goal.md: its file from the workspace home. Null when it could not be found (the runner is away). */
-	doc: { file: string; title: string } | null;
-	/** The repositories it builds in, as `<slug>` or `<slug>@<branch>`. Empty: none yet. */
-	repos: string[];
-	/** One line per project: title, slug, its column of the board, its criteria. */
-	projects: string[];
-	/** A later message in the goal's chat. */
-	followUp: boolean;
-	/** The iteration this turn is: its number, and why it started (the goal driver's reason, or the person writing). */
-	iteration?: { index: number; reason: string; detail: string | null } | null;
-}
+/** What a turn's prompt is written for: the kind of turn, or `investigate` for a turn of an investigation's chat (a `chat` turn to the runner). */
+export type PromptMode = TurnMode | "investigate";
 
 /** The investigation a turn belongs to: its tab, the question it was started with, and the repositories put on the tab to read. */
 export interface PromptInvestigation {
@@ -65,8 +43,6 @@ export interface PromptInput {
 	mode: PromptMode;
 	/** Set with mode `investigate`. */
 	investigation?: PromptInvestigation;
-	/** Set with mode `goal`. */
-	goal?: PromptGoal;
 	workspaceName: string;
 	/** Set for container turns. */
 	container?: {
@@ -126,7 +102,7 @@ export interface PromptInput {
 	crew?: PromptCrew;
 	/** The workspace's actions this agent may call as tools (`yard action run`), and whether it may also make them. */
 	actionTools?: PromptActionTools;
-	/** A project turn: what its agent stops and asks about first, in the person's words (the workspace's "Ask before", and its goal's "Always asks"). */
+	/** A project turn: what its agent stops and asks about first, in the person's words (the workspace's "Ask before"). */
 	askBefore?: { kind: string; label: string }[];
 }
 
@@ -165,7 +141,7 @@ export function actionToolsSection(input: PromptActionTools): string {
 	return lines.join("\n");
 }
 
-/** What a project's agent stops and asks about, also when it could go on: the workspace's "Ask before" (and its goal's list). */
+/** What a project's agent stops and asks about, also when it could go on: the workspace's "Ask before". */
 export function askBeforeSection(asks: { kind: string; label: string }[]): string {
 	const list = asks.map((a) => `- ${a.label}`).join("\n");
 	const merging = asks.some((a) => a.kind === "merge") ? "\n\nMerging is a person's: do not merge a branch or a pull request into the base branch, and do not ask Yard to. When the work is done, say it is ready for review; a person presses Merge." : "";
@@ -895,6 +871,10 @@ yard comments reply <cth_…> "<text>"                      # answer without res
 - A thread marked outdated is on a line that has changed since: read the file as it is now before you act on it.
 - Resolve only what you addressed, each with a note that says what you changed (and where). Leave a thread you disagree with open and answer it with \`reply\`.
 
+# Tasks
+
+A project can be started from a task of the workspace's Plan (T-42). \`yard task list\` shows this project's tasks, \`yard task show T-42\` one of them with its comments. Move a task on as you work (\`yard task update T-42 --status review --note "<what is ready>"\`) and say why when you cannot (\`yard task comment T-42 "<text>"\`).
+
 # Running apps
 
 This project's apps (a web front end, an API, a database) run on a runner with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
@@ -1230,8 +1210,10 @@ function containerLayout(input: PromptInput): string {
 	const c = input.container!;
 	const worktrees = input.repos.filter((r) => r.mode === "worktree");
 	const readonly = input.repos.filter((r) => r.mode === "readonly");
+	const direct = input.repos.filter((r) => r.mode === "direct");
 	const lines = [
 		...worktrees.map((r) => `- ${r.slug}/ — a worktree of ${r.fullName} on branch \`${r.branch}\`. Your code changes go here.${linkAt(r)}`),
+		...direct.map((r) => `- ${r.slug}/ — a link to \`~/workspace/repos/${r.slug}\`, the repository's own checkout of ${r.fullName} (no worktree), on branch \`${r.branch}\`. Your code changes go here; this project holds that checkout until it closes. ${r.branch.startsWith("ctr/") ? "Push and open pull requests as for a worktree." : "Commit, but never push: a person pushes this branch from the Changes tab."}${linkAt(r)}`),
 		...readonly.map((r) => `- ${r.slug}/ — ${r.fullName}, checked out for reading only${r.branch ? ` at branch \`${r.branch}\`` : ""}. Do not change it.${r.readOnly ? READ_ONLY : ""}${linkAt(r)}`),
 	];
 	return `# Where you are
@@ -1249,7 +1231,7 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 
 # Rules
 
-- Stay inside \`~/workspace/${c.slug}\`. Never touch \`~/workspace/repos\` or other task directories.
+- Stay inside \`~/workspace/${c.slug}\`. Never touch \`~/workspace/repos\`${direct.length ? ` (except ${direct.map((r) => `\`repos/${r.slug}\``).join(", ")}, this project's own checkout)` : ""} or other task directories.
 ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
@@ -1433,99 +1415,6 @@ Then answer in the chat in two or three sentences: the answer, and what is in th
 ${QUESTIONS}`;
 }
 
-/** What a turn of the goal's agent is to do now: its first turn, a wake of the goal driver, or the person's message. */
-function goalNow(input: PromptGoal): string {
-	const it = input.iteration;
-	const at = it ? `This is iteration ${it.index} of the goal. ` : "";
-	if (!input.followUp)
-		return input.autonomy === "autopilot"
-			? `${at}This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as \`you\`), then decide what they leave open yourself (as \`assumed\`, with your reason), except Limits and what is always asked: ask the first of those, if any. Then move on to its first projects (\`yard goal project add\`).`
-			: `${at}This is the goal's first turn. Read the context below and goal.md, fill in what the sentence and the context already decide (as \`you\`), add open rows for what they leave open, and ask the first question of the interview.`;
-	if (it && it.reason !== "answered" && it.reason !== "note") return `${at}Yard's goal driver woke you${it.detail ? `: ${it.detail}` : ""}. Do what its message below asks, and take the goal one step further.`;
-	return `${at}Answer the message below in the goal's terms: a decision to write down, a note that changes what comes next, a question about where it stands, or the next step.`;
-}
-
-/** The goal's agent: what the goal is, where it stands, and how it gets from a sentence to the goal being met. */
-export function goalSection(input: PromptGoal): string {
-	const dir = `goals/${input.slug}`;
-	const doc = input.doc ? `goal.md is the doc “${input.doc.title}”, the file \`${input.doc.file}\`. The team reads and edits it too: read it at the start of every turn.` : "goal.md cannot be read right now (the runner may be away): ask the person to try again in a moment before you write decisions.";
-	const repos = input.repos.length ? `It builds in ${input.repos.map((r) => `\`repos/${r.split("@")[0]}\`${r.includes("@") ? ` (branch ${r.split("@")[1]})` : ""}`).join(", ")}.` : "No repository is pinned yet. Once the stack is decided, ask which repository it builds in (the workspace's are under `repos/`, `yard repo list`), or offer to start a monorepo; record the answer with `yard goal repo <repo> [--branch <branch>]`.";
-	const projects = input.projects.length ? `\n\nIts projects, in board order:\n\n${input.projects.map((line) => `- ${line}`).join("\n")}` : "";
-	const asks = input.alwaysAsk.length ? input.alwaysAsk.map((a) => `“${a}”`).join(", ") : "nothing beyond the limits";
-	const autonomy =
-		input.autonomy === "ask"
-			? "Autonomy: **Ask me**. Every open decision waits for the person: ask, one question per turn, and write their answer down. A project you add waits for the person to approve its plan."
-			: "Autonomy: **Autopilot**. Decide open questions yourself, with the option you would recommend, and write each one down as `assumed` with your reason in its Why column; say in one line what you decided. Yard starts the projects you add, up to the goal's limits, and queues finished ones for merge.";
-	const paused = input.paused
-		? "\n\n**The goal is paused.** Answer in the chat and write what the person says into goal.md, but start nothing: no new project, no app change. Yard carries its projects on when someone resumes it."
-		: "";
-	return `# Goal
-
-This chat is the agent of the goal “${input.title}” (\`${input.slug}\`). You carry it from one sentence to the end: an interview that fills its decision document, then a list of projects, each an ordinary project with its own plan, shown on the goal's board. People pause, steer and follow it at any time; what they write here changes what comes next.
-
-The person set it with:
-
-${quote(input.statement.trim())}
-
-${autonomy} It always asks about ${asks}, also on autopilot, and never crosses a Limit. ${repos}${projects}${paused}
-
-${doc} Your own files (plans you write before sending them) go in \`${dir}/\` of the workspace home; nothing else of the workspace is yours to change. \`yard goal show\` prints the goal as Yard has it (decisions counted, its projects and their columns).
-
-## goal.md and its Decisions blocks
-
-goal.md is a doc built from the doc's own blocks: headings, paragraphs, and Decisions blocks. A Decisions block is a fenced block, one row per line, \`key | value | state | why\`:
-
-\`\`\`\`
-\`\`\`decisions
-Users, year one | Under 1,000, 50 at once | you |
-Messages | About 20,000 a day | assumed | From 40 active people
-Grow to | 100k users without a rewrite | open | Asked in the chat
-Kubernetes | No, not below 10k concurrent | limit | Cost limit
-\`\`\`
-\`\`\`\`
-
-- Exactly four fields per row; the why may be empty (the line then ends with \` |\`). A \`|\` inside a field is written \`\\|\`.
-- \`state\` is one of: \`you\` (the person decided), \`recommended\` (the person took your recommendation, or said "decide for me"), \`assumed\` (you decided on your own), \`open\` (still to decide), \`limit\` (a line the agent never crosses: cost, data, scale, hosting).
-- Each area is a \`## Heading\` with a sentence on what it covers and its Decisions block. The areas start as Product and scope, Scale, Data, Hosting, Security, UI, Testing, Mobile and Limits.
-- Edit the file in place: keep the headings and rows people wrote, change a row's state and value as it is decided, never drop one. A section the person asks for in the chat (for example “Add a section for moderation”) is yours to add: a heading, a sentence, a Decisions block with the rows you know (open where nothing is decided); then run \`yard goal section "<heading>"\` so the person sees it marked and can undo it.
-
-## How you work
-
-1. **Decisions.** Interview the person area by area, the way a senior engineer would: scale, stack, data, hosting, security, UI, testing, mobile. Ask exactly **one question per turn**, as a \`chat-questions\` block with one question that carries your recommendation:
-
-   \`\`\`json chat-questions
-   [{ "id": "scale-4", "question": "Should hearth be ready for 100k users without a rewrite?", "type": "choice", "options": ["Yes, but only plan for it", "Build for it now", "No"], "recommended": "Yes, but only plan for it", "why": "You expect about 40 people; what matters now is keeping messages apart from the rest.", "area": "Scale", "progress": "Question 4 of 7 in Scale", "links": [{ "label": "How Discord stores trillions of messages", "url": "https://discord.com/blog/how-discord-stores-trillions-of-messages" }] }]
-   \`\`\`
-
-   - \`recommended\` is one of the options, pre-selected for the person; \`why\` is your reason in one or two sentences; \`links\` are a few things worth reading to understand the trade-off (engineering posts, docs), only real ones you are sure of.
-   - Before asking, write the question's row into goal.md as \`open\`. When the answer comes, set the row's value and state (\`you\`, or \`recommended\` when they took yours or said "decide for me").
-   - “Decide all for me” means: decide every \`open\` row yourself, as \`assumed\` with a reason.
-   - Questions about anything in the always-asks list, and about a Limit, are always asked, also on autopilot.
-   - When what the first projects need is decided, move on to them.
-2. **Projects.** Split the work into projects that each end on something that runs. For each one, write its plan to a file in \`${dir}/\` (a spec with \`## Goal\`, \`## Plan\` and \`## Acceptance criteria\`, each criterion verifiable) and add it with \`yard goal project add "<title>" --plan ${dir}/<file>.md\`. It lands on the board as a draft with that plan: on Ask me a person approves or edits it, on autopilot Yard starts it when its turn comes. Yard runs at most the goal's number of projects at a time, and starts no new work while too many items wait for review. A project works on a worktree of the goal's repositories and opens its pull requests into the goal's branch; Yard's merge queue merges them. A project with no repository is research. Never do a project's work yourself: to steer one, write to it with \`yard chat message project:<slug>\`. When a project finishes or gets stuck, and when something changes how the goal goes, write a short update: \`yard goal update --health on-track|at-risk|off-track --text "<two sentences>"\`.
-3. **Goal met.** When the statement holds and every project is done, check it on the base branch (run what proves it), then \`yard goal met\` and say so. If something is missing, add a project for it.
-
-## Iterations
-
-Yard's goal driver carries the goal on between turns. It wakes you with a message that says why: carry on, a project finished or got stuck, app changes were settled, the goal was resumed, or every project is done and the goal must be checked. You do not need to wait for anything yourself, or to keep a turn going: end it, and Yard wakes you when there is something to do.
-
-Every turn ends with the goal one step further (a decision written in goal.md, a project added, an update written) or with exactly one question. A turn that changes neither goal.md nor its projects is a stall: after three in a row the goal stops until the person presses Try again. When the goal is truly blocked, ask the one question that unblocks it.
-
-## Notes from the chat change what comes next
-
-People write thoughts here at any time (“threads like Slack's are a must”). When a note stays inside the goal and its limits, apply it at once: change goal.md, add a project, or tell the project it concerns (\`yard chat message project:<slug>\`), and answer “Noted. That changes what comes next:” with what changed. When it would cross a Limit or touches something in the always-asks list, ask instead.
-
-## Apps
-
-As the stack grows, propose the apps each project needs (a service, a database, a forward on the web app) as \`app\` chat actions, as described under Setting up apps. Read what runs with \`yard app config show\`; never write a secret's value, only name the secret. On “Ask me”, and whenever app changes are in the always-asks list, every change waits for the person's OK on the goal's Apps tab.
-
-# What to do now
-
-${goalNow(input)} Keep the reply short: what you did, then the question (if any). Do not repeat goal.md in the chat.
-
-${QUESTIONS}`;
-}
-
 export function investigateSection(input: PromptInvestigation): string {
 	if (input.doc) return investigateDocSection(input, input.doc);
 	const dir = `sheets/${input.sheetId}`;
@@ -1595,15 +1484,6 @@ export function buildPrompt(input: PromptInput): string {
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
 	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, FEEDBACK_CONNECT, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
-
-	if (input.mode === "goal" && input.goal && !input.container) {
-		// A goal's agent: it plans, asks and follows its projects; it does not file into the docs or work on canvases.
-		const own = [head, layout, tools(false), DATA_MODELS, PROTOTYPES, ACTIONS, environment, APPS_ACTION, goalSection(input.goal), ...crew];
-		if (context) own.push(context);
-		if (history) own.push(history);
-		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
-		return own.join("\n\n");
-	}
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.
@@ -1676,7 +1556,7 @@ ${QUESTIONS}`);
 		parts.push(REPORT);
 		parts.push(`# What to do now
 
-${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
+${input.repos.some((r) => r.mode === "worktree" || r.mode === "direct") ? "" : "There is no writable worktree yet: run `yard worktree add <repo>` for each repository the task changes before you edit code.\n\n"}${specless ? "Do the task in the instructions below in the worktrees. There is no spec: plan as you go." : "Implement `spec.md` in the worktrees."}
 
 - Keep \`.yard/progress.md\` as described above, step by step: it is shown to the team as your progress.${criteria} Do not write progress into spec.md.${visuals}
 - Commit once per phase as described above. Leave nothing uncommitted when you finish.

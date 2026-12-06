@@ -1,18 +1,18 @@
 /**
  * Whose room a chat is in. Every chat belongs to one place: a project, a doc, a prototype (or a stat),
- * a canvas, a goal or an investigation's tab. The chat panel draws the room as a band (its kind, its name, where it
+ * a canvas or an investigation's tab. The chat panel draws the room as a band (its kind, its name, where it
  * is) and words its composer from it. One small function, so
  * the sidebar, the doc column and the pages with a chat of their own never disagree about which room is shown.
  */
 import type { IconName } from "@yard/shared/ui";
 
-export type ChatRoomKind = "project" | "doc" | "prototype" | "canvas" | "goal";
+export type ChatRoomKind = "project" | "doc" | "prototype" | "canvas";
 
 export interface ChatRoom {
 	kind: ChatRoomKind;
 	/** The tag's word: the kind's name, or "Stat" and "Investigation" for the rooms drawn with another kind's colours. */
 	tag: string;
-	/** The place's id: a container, a canvas sheet, a doc, a block or a goal. Null on a page with no chat of its own yet. */
+	/** The place's id: a container, a canvas sheet, a doc or a block. Null on a page with no chat of its own yet. */
 	id: string | null;
 	/** The place's name: "Fix invite emails", "Pricing notes", the workspace's name. */
 	name: string;
@@ -45,7 +45,7 @@ export interface ChatRoomInput {
 	canvas?: { id: string; name: string } | null;
 	/** The doc a doc column is on. */
 	doc?: { id: string; title: string; path?: string[] } | null;
-	/** A block's, goal's or investigation's chat shown in place of the room (`blockLog`). */
+	/** A block's or investigation's chat shown in place of the room (`blockLog`). */
 	log?: ChatRoomLog | null;
 }
 
@@ -58,7 +58,7 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	const log = input.log;
 	if (log) {
 		const name = tail(log.title);
-		if (log.kind === "goal") return { kind: "goal", tag: "Goal", id: log.blockId, name, path: [{ label: ws }, { label: "Goals" }, { label: name }], reads: { what: "this goal", after: ": its decisions, goal.md and its stages." }, placeholder: `Message the ${name} goal…`, back: false, intro: "This goal's agent. It asks one question at a time, writes every answer into goal.md and follows the stages. What you write here changes the plan." };
+
 		if (log.kind === "action") return { kind: "canvas", tag: "Action", id: log.blockId, name, path: [{ label: ws }, { label: "Actions" }, { label: name }], reads: { what: "this action", after: ": its files in actions/, its runs and the toolbox." }, placeholder: "Ask the agent to change this action…", back: false, intro: "This action's agent. It changes the action's files, tries them, and posts the change for you to apply. Nothing changes until you apply it." };
 		if (log.kind === "investigation") return { kind: "canvas", tag: "Research project", id: log.blockId, name, path: [{ label: ws }, { label: "Projects" }, { label: name }], reads: { what: "this project", after: ": the repositories it reads, and what you select." }, placeholder: "Ask a follow-up…", back: false, intro: "This project's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here." };
 		const stat = log.kind === "stat";

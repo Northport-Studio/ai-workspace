@@ -1,3 +1,5 @@
+import { indexEntry, unindex } from "./search.ts";
+import { noteProjectState } from "./subscriptions.ts";
 import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
@@ -18,6 +20,7 @@ import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, or, sql
 import type { z } from "zod";
 import type * as Y from "yjs";
 import { CreateContainerBody } from "@yard/shared/contract";
+import { linksGone, syncLinks } from "./links.ts";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { pullHead, pullsRepo, readOnlyError } from "./repos.ts";
@@ -272,6 +275,16 @@ export function setupErrorText(step: string, err: unknown): string {
 	return quoting(`${step}: ${message}`);
 }
 
+/** A direct checkout on the workspace branch itself (`main`): only a person's Push to main pushes it. */
+export function onWorkspaceBranch(link: { mode: string; directBranch: string | null }): boolean {
+	return link.mode === "direct" && link.directBranch !== "new";
+}
+
+/** A push the remote refused (branch protection, newer commits there), as git words it, rather than a broken one. */
+export function pushRefused(message: string): boolean {
+	return /\[(remote )?rejected\]|protected branch|GH0\d\d|declined|pre-receive hook/i.test(message);
+}
+
 /** The line of git's output that says what went wrong: the last `fatal:` or `error:` line, else the last line. */
 export function gitLine(output: string | undefined): string | null {
 	const lines = (output ?? "")
@@ -306,7 +319,7 @@ export class Containers {
 	private readonly missingOnRunner = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 	private retentionSweep: ReturnType<typeof setInterval> | null = null;
-	/** A pull request of a project changed state (opened, merged, closed): the goal driver moves its goal on. */
+	/** A pull request of a project changed state (opened, merged, closed). */
 	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
 	private readonly specEdits = new Map<string, ReturnType<typeof setTimeout>>();
@@ -376,6 +389,7 @@ export class Containers {
 			title: row.title,
 			instructions: row.instructions,
 			flow: row.flow,
+			checkoutMode: row.checkoutMode ?? null,
 			status: row.status,
 			agentState: row.agentState,
 			error: row.error,
@@ -419,6 +433,7 @@ export class Containers {
 				autoRebase: link.autoRebase,
 				fullName: r.fullName,
 				mode: link.mode,
+				directBranch: link.directBranch ?? null,
 				branch: link.branch,
 				base: link.base,
 				additions: link.stats?.additions ?? 0,
@@ -455,6 +470,14 @@ export class Containers {
 		const background = this.backgrounds.get(row.id);
 		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
+		// Search finds a project by its title; a tick changes nothing it reads.
+		// A deleted project also leaves every link it was on.
+		if (!tick) void (deleted ? Promise.all([unindex(this.deps.db, row.workspaceId, `project:${row.id}`), linksGone(this.deps.db, row.workspaceId, `project:${row.id}`)]) : indexEntry(this.deps.db, { workspaceId: row.workspaceId, key: `project:${row.id}`, kind: "project", title: row.title, body: row.slug, updatedAt: row.updatedAt })).catch(() => {});
+		// The project settling into a state is news for its owner and contributors (their unread dots).
+		if (!tick && !deleted)
+			void noteProjectState(this.deps.db, row)
+				.then((news) => news && this.deps.broker.publish(`ws:${row.workspaceId}`, "unread.changed", { workspaceId: row.workspaceId, keys: [`project:${row.id}`] }))
+				.catch(() => {});
 	}
 
 	/** The step setup is at, while the project is set up: a clone it waits for says how far it is ("Cloning acme/web (42%)"). */
@@ -569,6 +592,37 @@ export class Containers {
 		return place ? projectHref(place.org, place.ws, row.slug) : "/app";
 	}
 
+	// ---- direct checkouts --------------------------------------------------------------
+
+	/** The open project holding a workspace's clone directly (`workspace_repo.direct_container_id`); a closed or deleted holder holds nothing. */
+	async directHolder(workspaceId: string, repoId: string): Promise<{ id: string; title: string; slug: string } | null> {
+		const [held] = await this.deps.db
+			.select({ id: container.id, title: container.title, slug: container.slug, closedAt: container.closedAt, deletedAt: container.deletedAt })
+			.from(workspaceRepo)
+			.innerJoin(container, eq(container.id, workspaceRepo.directContainerId))
+			.where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, repoId)));
+		return held && !held.closedAt && !held.deletedAt ? { id: held.id, title: held.title, slug: held.slug } : null;
+	}
+
+	/** Takes a clone for a project: true when it is now this project's (it was free, held by it already, or held by one that is gone). */
+	async claimDirect(workspaceId: string, repoId: string, containerId: string): Promise<boolean> {
+		const holder = await this.directHolder(workspaceId, repoId);
+		if (holder && holder.id !== containerId) return false;
+		const [current] = await this.deps.db.select({ id: workspaceRepo.directContainerId }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, repoId)));
+		// Compare-and-set on what was read, so two projects taking a free clone at once cannot both have it.
+		const taken = await this.deps.db
+			.update(workspaceRepo)
+			.set({ directContainerId: containerId })
+			.where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.repoId, repoId), current?.id ? eq(workspaceRepo.directContainerId, current.id) : isNull(workspaceRepo.directContainerId)))
+			.returning({ id: workspaceRepo.repoId });
+		return taken.length > 0;
+	}
+
+	/** A project lets go of every clone it holds directly (closing, deleting, or a failed create). */
+	async releaseDirect(containerId: string): Promise<void> {
+		await this.deps.db.update(workspaceRepo).set({ directContainerId: null }).where(eq(workspaceRepo.directContainerId, containerId));
+	}
+
 	// ---- creating ----------------------------------------------------------------------
 
 	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>, opts: { /** spec.md starts as the instructions, the draft people see before the project starts (`yard project create`). */ instructionsAsSpec?: boolean; /** The caller made each `base` on GitHub itself just now (a goal's base branches): not checked again. */ basesMade?: boolean; /** Asked from a box (`yard project create`, `yard goal project add`): GitHub is read with the installation's token only, never the person's (`repos.boxReadToken`). */ fromBox?: boolean } = {}): Promise<ContainerRow> {
@@ -580,7 +634,10 @@ export class Containers {
 		if (start) await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 
 		const mounted = await db.select({ repo, status: workspaceRepo.status, error: workspaceRepo.error, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
-		type Chosen = { repoId: string; mode: "worktree" | "readonly"; row: (typeof mounted)[number]["repo"]; from: string; pull?: Awaited<ReturnType<typeof getPull>>; branch?: string };
+		type Chosen = { repoId: string; mode: "worktree" | "readonly" | "direct"; row: (typeof mounted)[number]["repo"]; from: string; pull?: Awaited<ReturnType<typeof getPull>>; branch?: string };
+		// "Checkout": the project's own choice, else the workspace's. It is kept on the project, so a later change of the setting leaves it as it is.
+		const checkoutMode = body.checkoutMode ?? ws.checkoutMode;
+		const directBranch = body.directBranch ?? "workspace";
 		const chosen: Chosen[] = [];
 		for (const r of body.repos) {
 			const found = mounted.find((m) => m.repo.id === r.repoId);
@@ -653,6 +710,17 @@ export class Containers {
 			if (!found || found.status === "error") continue;
 			chosen.push({ repoId, mode: found.readOnly ? "readonly" : "worktree", row: found.repo, from: found.branch ?? found.repo.defaultBranch });
 		}
+		// Direct mode: a writable checkout that starts from the workspace branch is the repository's own checkout instead of a
+		// worktree. One on a pull request, an existing branch or another base still gets a worktree: the clone stays on the
+		// workspace branch. One project holds a clone at a time; a second is refused with the holder's name.
+		if (checkoutMode === "direct") {
+			for (const r of chosen) {
+				if (r.mode !== "worktree" || r.pull || r.branch || r.from !== (mounted.find((m) => m.repo.id === r.row.id)?.branch ?? r.row.defaultBranch)) continue;
+				const holder = await this.directHolder(ws.id, r.row.id);
+				if (holder) throw new RequestError(409, "repo_held_direct", `${r.row.slug} is checked out directly by “${holder.title}”. Use a worktree for this project, or wait.`);
+				r.mode = "direct";
+			}
+		}
 
 		// What a person wrote, then what each linked prototype still asks for (its folder is copied into the project by the runner).
 		const instructions = [body.instructions?.trim() ?? "", ...briefs].filter(Boolean).join("\n\n").slice(0, 20_000);
@@ -665,7 +733,7 @@ export class Containers {
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
+			.values({ workspaceId: ws.id, slug, title, instructions, parentId, flow: body.flow, checkoutMode, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, sourceDocId: body.docId ?? null, linkedItems: (body.linkedItems ?? []).filter((item, at, all) => all.findIndex((other) => other.kind === item.kind && other.id === item.id) === at), specBlockId: spec ? body.specBlockId! : null })
 			.returning();
 		if (chosen.length) {
 			await db.insert(containerRepo).values(
@@ -673,15 +741,30 @@ export class Containers {
 					containerId: row!.id,
 					repoId: r.row.id,
 					mode: r.mode,
+					...(r.mode === "direct" ? { directBranch } : {}),
 					// A pull request's own branch, or an existing one asked for, so pushing updates it; else the project's `<slug>`
 					// (renamed once it has an AI name). The runner checks an existing branch out tracking `origin`, with its commits.
-					branch: r.mode === "worktree" ? (r.pull?.branch ?? r.branch ?? containerBranch(slug)) : r.from,
+					// Direct mode works on the workspace branch itself, or on `ctr/<slug>` made in the same checkout.
+					branch: r.mode === "worktree" || (r.mode === "direct" && directBranch === "new") ? (r.pull?.branch ?? r.branch ?? containerBranch(slug)) : r.from,
 					base: `origin/${r.from}`,
 					...(r.pull ? { prNumber: r.pull.number, prUrl: r.pull.url, prState: "open" as const } : {}),
 				})),
 			);
 		}
+		// The clones it checks out directly are its own from now on. Another project that took one since the check above wins.
+		for (const r of chosen.filter((c) => c.mode === "direct")) {
+			if (await this.claimDirect(ws.id, r.row.id, row!.id)) continue;
+			const holder = await this.directHolder(ws.id, r.row.id);
+			await this.releaseDirect(row!.id);
+			await db.delete(container).where(eq(container.id, row!.id));
+			throw new RequestError(409, "repo_held_direct", `${r.row.slug} is checked out directly by “${holder?.title ?? "another project"}”. Use a worktree for this project, or wait.`);
+		}
 		await chats.ensure(ws.id, row!.id, creator.id);
+		// Started from a doc: the project links to it (`started_from`), with the passage it was started from.
+		if (body.docId) {
+			const key = `project:${row!.id}`;
+			await syncLinks(db, { workspaceId: ws.id, originKey: `${key}#started_from`, fromKey: key, targets: [{ key: `doc:${body.docId}`, relation: "started_from", quote: body.fromQuote?.trim() || null }], userId: creator.id });
+		}
 
 		const saved = await this.set(row!.id, { links: linkable, context: resolved.plan.manifest });
 		// From now on the block mirrors the project: its spec and its status are the project's.
@@ -1007,8 +1090,7 @@ export class Containers {
 		const { db, rooms, chats } = this.deps;
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row?.unstarted || row.status === "creating" || row.closedAt || !row.createdBy) return;
-		// A goal's project starts when its plan is approved: editing the plan is not approving it.
-		if (row.goalId) return;
+
 		const spec = await rooms.read(docIds.container(workspaceId, slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
 		if (!spec.trim()) return;
 		// spec.md still as it was seeded from the instructions (`yard project create`): an edit elsewhere on the canvas starts nothing.
@@ -1748,7 +1830,7 @@ export class Containers {
 			() => {},
 		);
 		const locked = await this.readOnlyRepos(ws.id);
-		const trees = () => this.repoRows(row.id).then((rows) => rows.filter(({ link, repo: r }) => link.mode === "worktree" && link.stats && !link.stats.removed && !locked.has(r.id)));
+		const trees = () => this.repoRows(row.id).then((rows) => rows.filter(({ link, repo: r }) => (link.mode === "worktree" || (link.mode === "direct" && link.directBranch === "new")) && link.stats && !link.stats.removed && !locked.has(r.id)));
 		const unpushed = async () => (await trees()).some(({ link }) => link.stats!.dirty > 0 || (link.stats!.commits > 0 && !(link.stats!.pushed && link.stats!.unpushed === 0)));
 		// Auto-push is on and there is work to push, but it cannot happen now: said in the chat, never skipped silently.
 		const notPushed = async (why: string) => {
@@ -1906,7 +1988,7 @@ export class Containers {
 		if (row.convertedAt || !ws.runnerId || !links.isOnline(ws.runnerId) || row.status === "creating" || ws.status === "error") return row;
 		const adopted = !row.closedAt && (await this.adoptWorktrees(row, ws, ws.runnerId));
 		const rows = await this.repoRows(row.id);
-		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
+		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree" || r.link.mode === "direct").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
 		let additions = 0;
 		let deletions = 0;
 		const pushes: ChatGitEvent[] = [];
@@ -2186,7 +2268,8 @@ export class Containers {
 		const fresh = await this.refresh(row);
 		const locked = await this.readOnlyRepos(ws.id);
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
-			if (link.mode !== "worktree" || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
+			// A direct checkout on the workspace branch is pushed only by Push to main (`pushDirect`), never with the rest.
+			if ((link.mode !== "worktree" && link.mode !== "direct") || onWorkspaceBranch(link) || !link.stats || link.stats.commits === 0 || (link.stats.pushed && link.stats.unpushed === 0)) continue;
 			// Read-only in this workspace: its commits stay where they are.
 			if (locked.has(r.id)) continue;
 			this.notePush(row.id, r.id, actor.name);
@@ -2196,6 +2279,57 @@ export class Containers {
 		}
 		await this.syncPrs(fresh, actor.id, { retryMs: 1500 }).catch(() => {});
 		return this.refresh(fresh);
+	}
+
+	/**
+	 * Push to main: a direct checkout's workspace branch, pushed to origin by a person. Yard never pushes it by itself.
+	 * With "Merging to main" in the workspace's Ask before it needs `confirm` (409 `ask_before` without); a push the
+	 * remote refuses (branch protection, newer commits there) is 409 `push_refused`.
+	 */
+	async pushDirect(row: ContainerRow, actor: UserRef, repoSlug: string, confirm: boolean): Promise<ContainerRow> {
+		const { links, githubUsers } = this.deps;
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const found = (await this.repoRows(row.id)).find(({ link, repo: r }) => r.slug === repoSlug && link.dir === "");
+		if (!found) throw new RequestError(404, "repo_not_found", "This project has no checkout of that repository.");
+		const { link, repo: r } = found;
+		if (!onWorkspaceBranch(link)) throw new RequestError(409, "not_direct", `${r.slug} is not checked out directly on the workspace branch: push it with the project's other branches.`);
+		if ((await this.readOnlyRepos(ws.id)).has(r.id)) throw readOnlyError(r.fullName);
+		if (!confirm && ws.askBefore.some((a) => a.kind === "merge")) throw new RequestError(409, "ask_before", `This workspace asks before merging to main. Confirm to push ${link.branch} of ${r.fullName}.`);
+		const { token } = await githubUsers.actor(actor);
+		this.notePush(row.id, r.id, actor.name);
+		try {
+			await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token }, url: r.cloneUrl, branch: link.branch }, { timeoutMs: 10 * 60_000 });
+		} catch (err) {
+			if (err instanceof RequestError && err.code === "git_failed" && pushRefused(err.message)) throw new RequestError(409, "push_refused", `${r.fullName} refused the push to ${link.branch}. Move these commits to a branch and open a pull request.`, { detail: err.message.slice(0, 500) });
+			throw err;
+		}
+		return this.refresh(row);
+	}
+
+	/**
+	 * A direct checkout becomes a worktree: the runner moves its commits to the project's own branch
+	 * (`containerBranch`, or the branch it was on with `direct_branch = new`) in a new worktree and puts the clone back on the workspace branch; the project then holds the clone no
+	 * more. 409 `checkout_dirty` while the clone has uncommitted changes, `not_direct` for a checkout that is not
+	 * direct. There is no way back to direct: a worktree's branch stays its own.
+	 */
+	async switchToWorktree(row: ContainerRow, repoSlug: string): Promise<ContainerRow> {
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const found = (await this.repoRows(row.id)).find(({ link, repo: r }) => r.slug === repoSlug && link.dir === "");
+		if (!found) throw new RequestError(404, "repo_not_found", "This project has no checkout of that repository.");
+		const { link, repo: r } = found;
+		if (link.mode !== "direct") throw new RequestError(409, "not_direct", `${r.slug} is not the repository's own checkout in this project: a worktree cannot be switched to a direct checkout.`);
+		const branch = link.directBranch === "new" ? link.branch : containerBranch(row.slug);
+		try {
+			await this.deps.links.call(runnerId, "container.switchToWorktree", { workspaceId: ws.id, slug: row.slug, repo: r.slug, branch, base: link.base }, { timeoutMs: 15 * 60_000 });
+		} catch (err) {
+			if (err instanceof RequestError && (err.code === "checkout_dirty" || err.code === "branch_exists" || err.code === "repo_held")) throw new RequestError(409, err.code, err.message);
+			throw err;
+		}
+		await this.deps.db.update(containerRepo).set({ mode: "worktree", directBranch: null, branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+		await this.deps.db.update(workspaceRepo).set({ directContainerId: null }).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, r.id), eq(workspaceRepo.directContainerId, row.id)));
+		return this.refresh(row);
 	}
 
 	/** Opens a pull request, as the caller, for every pushed branch that has none. */
@@ -2755,7 +2889,8 @@ export class Containers {
 		const repos = rows.map((r) => {
 			const onParent = stacked(r) && (r.link.stats?.commits ?? 0) > 0;
 			if (onParent) follows.set(r.link.repoId, { linkId: r.link.id, sha: r.link.stats?.head ?? null });
-			return { repoId: r.link.repoId, mode: r.link.mode, ...(onParent ? { base: r.link.branch } : {}) };
+			// A sub-project never shares its parent's direct checkout: it gets a worktree of its own.
+			return { repoId: r.link.repoId, mode: r.link.mode === "direct" ? ("worktree" as const) : r.link.mode, ...(onParent ? { base: r.link.branch } : {}) };
 		});
 		// One worktree per repository: a follow-up worktree of the parent's is not given twice.
 		return { repos: repos.filter((r, at) => repos.findIndex((o) => o.repoId === r.repoId) === at), follows };
@@ -2811,6 +2946,8 @@ export class Containers {
 		await this.returnSpec(row, ws, runnerId, false);
 		const rows = await this.repoRows(row.id);
 		await links.call(runnerId, "container.close", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && !!link.stats?.pushed })) }, { timeoutMs: 5 * 60_000 });
+		// The runner let go of its direct checkouts (and locked them again): another project may take them now.
+		await this.releaseDirect(row.id);
 		row = await this.withoutFrame(row);
 		rooms.drop(docIds.container(ws.id, row.slug));
 		for (const { link, repo: r } of rows) if (link.mode === "worktree" && link.stats) await this.deps.db.update(containerRepo).set({ stats: { ...link.stats, removed: true } }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id), eq(containerRepo.dir, link.dir)));
@@ -2961,6 +3098,12 @@ export class Containers {
 			const other = await this.branchHolder(ws.id, r.id, link.branch, row.id);
 			if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” works on ${link.branch} of ${r.fullName} now. A branch can be checked out in one project only: close that project first, then reopen this one.`);
 		}
+		// Its direct checkouts are its own again, unless another project holds one now.
+		for (const { link, repo: r } of rows) {
+			if (link.mode !== "direct" || (await this.claimDirect(ws.id, r.id, row.id))) continue;
+			const holder = await this.directHolder(ws.id, r.id);
+			throw new RequestError(409, "repo_held_direct", `${r.slug} is checked out directly by “${holder?.title ?? "another project"}”. Close that project first, or wait.`);
+		}
 		for (const { repo: r } of rows) await this.deps.repos.sync(ws, r, actor.id);
 		await links.call(runnerId, "container.reopen", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })) }, { timeoutMs: 15 * 60_000 });
 		for (const { link, repo: r } of rows) {
@@ -3007,6 +3150,7 @@ export class Containers {
 				.catch((err) => console.error(JSON.stringify({ tag: "container_remove_failed", containerId: row.id, error: String(err) })));
 			if (row.blockId) await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => deleteBlocks(doc, [row.blockId!])).catch(() => {});
 		}
+		await this.releaseDirect(row.id);
 		rooms.drop(docIds.container(ws.id, row.slug));
 		// Its sub-projects are not deleted with it: they move up to its parent, in the same transaction as the delete.
 		let lifted: string[] = [];

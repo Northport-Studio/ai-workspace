@@ -230,7 +230,7 @@
 			<MenuItem icon="chat" hint="Answers only" checked={false} onselect={() => {}}>Ask</MenuItem>
 			<MenuItem icon="layers" checked onselect={() => {}}>Project</MenuItem>
 			<MenuItem icon="monitor" hint="Mocks screens" checked={false} onselect={() => {}}>Prototype</MenuItem>
-			<MenuItem icon="target" hint="Keeps going" checked={false} onselect={() => {}}>Goal</MenuItem>
+
 		</div>
 	{/snippet}
 </Demo>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardCard, BoardColumn, ReportPanel, type BoardCardItem, type ReportPanelTab } from "@yard/shared/ui";
+	import { BoardCard, BoardColumn, PlanChangeCard, ReportPanel, type BoardCardItem, type ReportPanelTab } from "@yard/shared/ui";
 
 	let { kind = "card", sample = "Plan", readOnly = false, accent = true, empty = false, reportState = "read" }: { kind?: string; sample?: string; readOnly?: boolean; accent?: boolean; empty?: boolean; reportState?: "read" | "loading" | "none" | "error" } = $props();
 
@@ -13,6 +13,10 @@
 		"No account": { id: "n", label: "No account", icon: "alert", tone: "warn", title: "Retry budget across the SDK", body: "Nobody has an agent account available for this project.", movable: true, actions: [{ id: "connect", label: "Connect an account" }, { id: "try", label: "Try again" }, { id: "not", label: "Not now", quiet: true }] },
 	};
 	let tab = $state<ReportPanelTab>("report");
+	let undone = $state(false);
+	$effect.pre(() => {
+		undone = sample === "Undone";
+	});
 	const html = "<h3>What changed</h3><p>The grid fetched every thumbnail before showing anything. It now loads what is on screen.</p>";
 </script>
 
@@ -29,6 +33,18 @@
 				<BoardCard card={{ ...CARDS.Done!, id: "m2", title: "Workspace shell", body: "Oct 29" }} onopen={() => {}} />
 			{/if}
 		</BoardColumn>
+	</div>
+{:else if kind === "plan-change"}
+	<div class="w-full max-w-[340px]">
+		<PlanChangeCard
+			lines={[
+				{ op: "+", text: "Project: Threads beside a channel (3 criteria)" },
+				{ op: "+", text: "Decision: a thread is a channel with a parent message" },
+				{ op: "~", text: "Voice rooms start about half a day later" },
+			]}
+			{undone}
+			onundo={() => (undone = true)}
+		/>
 	</div>
 {:else}
 	<div class="flex h-[600px] w-full max-w-[500px]">

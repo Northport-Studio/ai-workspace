@@ -1,4 +1,4 @@
-import type { GoalAlwaysAsk } from "@yard/shared/contract";
+import type { AskBefore } from "@yard/shared/contract";
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -39,11 +39,13 @@ export const workspace = pgTable(
 		delegateMaxDepth: integer("delegate_max_depth").notNull().default(1),
 		/** "Ask before": what agents stop and ask about on every project (a goal's own list adds to it). With `merge`, nothing merges a project but a person. */
 		askBefore: jsonb("ask_before")
-			.$type<GoalAlwaysAsk[]>()
+			.$type<AskBefore[]>()
 			.notNull()
 			.default(sql`'[{"kind":"delete-data","label":"Deleting data"},{"kind":"secrets","label":"New secrets"},{"kind":"merge","label":"Merging to main"}]'::jsonb`),
 		/** "Who reviews": a `workspace_agent` of this workspace that reads each changed diff (no foreign key: that table refers to this one). Null: nobody. */
 		reviewerAgentId: text("reviewer_agent_id"),
+		/** "Checkout": what a new project gets for each repository. `direct`: the repository's own checkout in `repos/<repo>`, no worktree. */
+		checkoutMode: text("checkout_mode", { enum: ["worktree", "direct"] }).notNull().default("worktree"),
 		useGpu: boolean("use_gpu").notNull().default(false),
 		/** "Docker inside containers": the boxes reach a Docker sidecar of this workspace's own (Sysbox, on runners that have it). */
 		useDocker: boolean("use_docker").notNull().default(false),

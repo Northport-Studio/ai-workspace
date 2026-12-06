@@ -18,7 +18,8 @@ import { undoDeletes, type DeletePart } from "#lib/state/undo-delete.svelte.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
 
 export type FileKind = "doc" | "prototype" | "sheet" | "repo" | "research" | "upload";
-export type FileFilter = "all" | "doc" | "prototype" | "sheet" | "repo" | "upload";
+/** `message`: files sent in my conversations, which the page lists under Messages (not rows of this list). */
+export type FileFilter = "all" | "doc" | "prototype" | "sheet" | "repo" | "upload" | "message";
 
 /** One row of the list. */
 export interface FileRow {
@@ -49,6 +50,7 @@ export const FILTERS: { id: FileFilter; label: string }[] = [
 	{ id: "sheet", label: "Sheets" },
 	{ id: "repo", label: "Repositories" },
 	{ id: "upload", label: "Uploads" },
+	{ id: "message", label: "Messages" },
 ];
 /** The list shows this many rows before "Show all". */
 export const FIRST_ROWS = 25;
@@ -117,6 +119,20 @@ export class FilesList {
 		return this.#session.canEdit;
 	}
 
+	get workspaceId(): string | undefined {
+		return this.#session.workspace?.id;
+	}
+
+	/** The reader, who may delete their own comments. */
+	get me(): string {
+		return this.#session.user.id;
+	}
+
+	/** Says what went wrong, as the rest of the page does. */
+	readonly toast = (text: string): void => this.#session.toast(text, "error");
+	/** A note that something worked ("Link copied"). */
+	readonly notify = (text: string): void => this.#session.toast(text);
+
 	get base(): string {
 		return `/${this.#session.orgSlug}/w/${this.#session.workspace?.slug ?? this.#session.slug}`;
 	}
@@ -150,7 +166,7 @@ export class FilesList {
 
 	/** How many of each kind: the filter chips say it. */
 	readonly counts = $derived.by(() => {
-		const counts: Record<FileFilter, number> = { all: 0, doc: 0, prototype: 0, sheet: 0, repo: 0, upload: 0 };
+		const counts: Record<FileFilter, number> = { all: 0, doc: 0, prototype: 0, sheet: 0, repo: 0, upload: 0, message: 0 };
 		for (const row of this.rows) {
 			if (row.nav?.archived) continue;
 			counts.all++;
@@ -413,7 +429,11 @@ export class FilesList {
 
 	/** An upload's own commands. */
 	download(row: FileRow): void {
-		if (row.path) this.#files?.download(WORKSPACE, row.path);
+		if (row.path) this.downloadPath(row.path);
+	}
+	/** A file of the workspace by its path: an upload row, or a file search found. */
+	downloadPath(path: string): void {
+		this.#files?.download(WORKSPACE, path);
 	}
 	copyPath(row: FileRow): void {
 		if (row.path) void this.#files?.copyPath(WORKSPACE, row.path);
@@ -432,7 +452,7 @@ export class FilesList {
 	}
 
 	// ── Making ──────────────────────────────────────────────────────────
-	/** "New file": what the workspace can make (doc, sheet, prototype, goal), as the sidebar's New resource menu has it. */
+	/** "New file": what the workspace can make (doc, sheet, prototype), as the sidebar's New resource menu has it. */
 	get makes(): { id: string; label: string; icon: IconName; onselect: () => void }[] {
 		return this.#sidebar()?.newResource ?? [];
 	}

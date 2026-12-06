@@ -27,6 +27,13 @@ export function entityOfReference(ref: Reference, scope: ReferenceScope = {}): E
 		case "project":
 		case "canvas":
 		case "research":
+		case "task":
+		case "cycle":
+		case "calendar-entry":
+		case "conversation":
+		case "conversation-message":
+		case "person":
+		case "date":
 			return withLabel({ kind: ref.kind, id: ref.target });
 		case "prototype":
 		case "block":
@@ -82,4 +89,26 @@ export function referencesOfMarkdown(markdown: string, scope: ReferenceScope = {
 		return true;
 	});
 	return [...out.values()];
+}
+
+/**
+ * The passages a message quotes from docs: a `> quote` block followed by a reference to the doc it came from (what
+ * "Quote in chat" writes). Each doc's entity key with the quote, folded to one line, so the link can say which passage
+ * of the doc is being discussed.
+ */
+export function quotedPassagesOf(markdown: string): Map<string, string> {
+	const out = new Map<string, string>();
+	if (!markdown.includes(">")) return out;
+	const pattern = /((?:^[ \t]*>.*(?:\n|$))+)\s*(\[\[doc:[^\]\n]+\]\]\([^)\n]*\))/gm;
+	for (const match of markdown.matchAll(pattern)) {
+		const quote = match[1]!
+			.split("\n")
+			.map((line) => line.replace(/^[ \t]*>\s?/, ""))
+			.join(" ")
+			.replace(/\s+/g, " ")
+			.trim();
+		const ref = referencesOfMarkdown(match[2]!)[0];
+		if (quote && ref && !out.has(entityKey(ref))) out.set(entityKey(ref), quote.slice(0, 300));
+	}
+	return out;
 }

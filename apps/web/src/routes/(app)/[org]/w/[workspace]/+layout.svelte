@@ -5,7 +5,9 @@
 	import { isOrgAdmin } from "@yard/shared";
 	import { slugify } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, OfflineBanner, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Drawer, Icon, Menu, MenuItem, OfflineBanner, PaneGrid, PaneTabs, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, contextMenuAt, type MenuPoint, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { isSplitFrame, PaneLayout, postSplitAt, SPLIT_FRAME, splitMessage } from "#lib/workspace/layout.svelte.ts";
+	import { paneOfTab, type PaneNode } from "#lib/workspace/layout.ts";
 	import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 	import { runnersPillOf } from "#lib/workspace/top-bar.ts";
 	import { api } from "#lib/api.ts";
@@ -65,6 +67,10 @@
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
 	import { placeTabs, projectTabs, viewSwitch } from "#lib/workspace/views.svelte.ts";
+	import { conversationLabel, messagesFor } from "#lib/messages/messages.svelte.ts";
+	import { conversationDock } from "#lib/messages/dock.svelte.ts";
+	import DockedConversation from "#lib/messages/DockedConversation.svelte";
+	import { followable, unreadFor } from "#lib/workspace/unread.svelte.ts";
 
 	let { children } = $props();
 
@@ -327,6 +333,7 @@
 		hotkeys.register([
 			{ keys: ["Mod+\\", "Mod+B"], label: "Show or hide the sidebar", group: "Workspace", run: () => void (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },
 			{ keys: KEYS.compose, label: "New project", group: "Workspace", whileTyping: true, when: () => !!session?.work, run: () => newProject(session!.work!.dock === "closed" ? seed() : []) },
+			{ keys: KEYS.pinTab, label: "Pin or unpin the tab", group: "Workspace", when: () => !!tabs?.active, run: () => tabs?.pin(tabs.active, !tabs.tabs.find((tab) => tab.key === tabs?.active)?.pinned) },
 		]),
 	);
 	// Anything that starts work anywhere (a row's menu, the palette, a page's button) lands in Home's start box: the draft comes along.
@@ -399,9 +406,58 @@
 	});
 	provideSidebar(() => sidebar);
 	/** A page opened in a pane: only the page, and what is clicked in it opens in that pane. */
-	const embedded = isPaneFrame();
-	$effect(() => (embedded ? followPaneFrame(() => viewBase) : undefined));
+	/** A page in a split pane that is not the focused one (`layout.svelte.ts`): only the page and its chat. */
+	const splitFrame = isSplitFrame();
+	const embedded = isPaneFrame() || splitFrame;
+	$effect(() => (embedded && !splitFrame ? followPaneFrame(() => viewBase) : undefined));
 	const tabs = $derived(workspaceId && !embedded ? untrack(() => new OpenTabs(auth.user!.id, workspaceId!)) : null);
+	// The person's conversations: a conversation's tab takes its name, and a dot while it has unread messages.
+	const conversationList = $derived(workspaceId && auth.user ? messagesFor(workspaceId, auth.user.id) : null);
+	$effect(() => conversationList?.start());
+	// A conversation docked in the side panel, beside any page but the Inbox (`dock.svelte.ts`).
+	$effect(() => {
+		if (conversationList && !embedded) conversationDock.bind(conversationList);
+	});
+	const docked = $derived(conversationDock.id && conversationList ? conversationList.byId(conversationDock.id) : undefined);
+	const dockShown = $derived(!!conversationDock.view && !embedded && place !== "inbox");
+	$effect(() => {
+		const leaving = conversationDock.leaving;
+		if (!leaving) return;
+		untrack(() => {
+			conversationDock.leaving = null;
+			closeTab(`conversation:${leaving}`);
+		});
+	});
+	function undock(): void {
+		const id = conversationDock.id;
+		if (!id) return;
+		conversationDock.close();
+		void goto(`${viewBase}/inbox?c=${id}`);
+	}
+	// What the person follows (docs, tasks, cycles, projects): a tab of one with something new has the same dot, and the
+	// tab on screen is read while it is (`unread.svelte.ts`).
+	const followed = $derived(workspaceId && auth.user ? unreadFor(workspaceId, auth.user.id) : null);
+	$effect(() => followed?.start());
+	/** A tab's key as an entity key: project tabs are keyed by slug. */
+	const followedKey = (key: string): string | null => {
+		if (!key.startsWith("project:")) return followable(key) ? key : null;
+		const slug = key.slice("project:".length);
+		const found = session?.containers.find((c) => c.slug === slug);
+		return found ? `project:${found.id}` : null;
+	};
+	const tabUnread = (key: string) => {
+		if (!key.startsWith("conversation:")) {
+			const entity = followedKey(key);
+			return entity && followed?.state(entity)?.unread ? true : undefined;
+		}
+		const found = conversationList?.byId(key.slice("conversation:".length));
+		return found && !found.muted && found.unread > 0 ? true : undefined;
+	};
+	$effect(() => {
+		const key = tabs?.active ? followedKey(tabs.active) : null;
+		const state = followed;
+		if (key && state) return untrack(() => state.open(key));
+	});
 	$effect(() => {
 		if (session) session.openTabs = tabs;
 	});
@@ -434,6 +490,73 @@
 	$effect(() => {
 		if (workEl && tabs) return tabs.follow(workEl, () => viewBase);
 	});
+	// Split panes: each pane its own tabs; the focused one shows the page on screen, the others theirs in a frame.
+	const panes = $derived(
+		tabs && workspaceId
+			? untrack(() => new PaneLayout(auth.user!.id, workspaceId!, { tabs, base: () => viewBase, go, phone: () => viewport.phone, projectSlug: (id) => session?.containers.find((c) => c.id === id || c.slug === id)?.slug ?? null }))
+			: null,
+	);
+	$effect(() => {
+		const system = panes;
+		const list = tabs;
+		if (!system || !list) return;
+		void list.tabs;
+		void list.active;
+		untrack(() => system.follow());
+	});
+	$effect(() => {
+		const system = panes;
+		if (!system) return;
+		const message = (event: MessageEvent) => {
+			const said = splitMessage(event);
+			if (!said) return;
+			const frame = [...document.querySelectorAll<HTMLIFrameElement>(`iframe[name="${SPLIT_FRAME}"]`)].find((at) => at.contentWindow === event.source);
+			const paneId = frame?.closest("[data-pane]")?.getAttribute("data-pane");
+			if (paneId) system.frameAt(paneId, said.href);
+		};
+		window.addEventListener("message", message);
+		const leave = () => system.flush();
+		window.addEventListener("pagehide", leave);
+		return () => {
+			window.removeEventListener("message", message);
+			window.removeEventListener("pagehide", leave);
+			system.flush();
+		};
+	});
+	// In a split pane's frame: where its page went, so its tab follows.
+	$effect(() => {
+		if (!splitFrame || !page.url.pathname.startsWith(viewBase)) return;
+		const href = relative(page.url);
+		if (href !== "/") postSplitAt(href);
+	});
+	/** The pane whose strip has the Menu, Home and +: the first; the one at the top right has who is here and Runners. */
+	const firstPane = $derived(panes?.panes[0]?.id ?? null);
+	const topRightPane = $derived.by(() => {
+		let node: PaneNode | null = panes?.tree ?? null;
+		while (node?.kind === "split") node = node.axis === "x" ? node.children[node.children.length - 1]! : node.children[0]!;
+		return node?.id ?? null;
+	});
+	/** A pane's strip: Home in the first; links only in the focused pane, where the router shows them. */
+	function paneItems(paneId: string): TabsItem[] {
+		const leaf = panes?.panes.find((pane) => pane.id === paneId);
+		if (!leaf) return [];
+		const focused = paneId === panes?.focused;
+		const byKey = new Map((tabs?.tabs ?? []).map((tab) => [tab.key, tab]));
+		return [
+			...(paneId === firstPane ? [{ value: "home", label: "Home", icon: "home" as const, href: focused ? viewBase : undefined }] : []),
+			...leaf.tabs.flatMap((key) => {
+				const tab = byKey.get(key);
+				return tab ? [{ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: !tab.pinned, pinned: tab.pinned, preview: tab.preview, unread: tabUnread(tab.key), href: focused ? `${viewBase}${tab.href}` : undefined }] : [];
+			}),
+		];
+	}
+	/** A press on a pane's strip that is not the focused one's: a press on its tab on screen (or on no tab) focuses it. */
+	function pressPane(paneId: string, event: PointerEvent) {
+		if (!panes || paneId === panes.focused) return;
+		const leaf = panes.panes.find((pane) => pane.id === paneId);
+		const tab = (event.target as Element | null)?.closest("[data-tab]")?.getAttribute("data-tab") ?? null;
+		if (!tab || tab === (leaf?.active ?? "home")) panes.focus(paneId);
+	}
 	// A tab says what its thing is called now.
 	$effect(() => {
 		const list = tabs;
@@ -444,8 +567,9 @@
 		const sheets = current.sheets;
 		const projects = current.containers;
 		const closed = current.containerState?.closed ?? [];
-		const goals = current.goals?.items ?? [];
+
 		const prototypes = current.sheets?.library.prototypes;
+		const conversations = conversationList?.conversations;
 		const sources = workspaceId ? sourcesOf(workspaceId) : null;
 		void sources?.repos.length;
 		const seen = list.tabs.map((tab) => tab.key).join();
@@ -464,12 +588,12 @@
 					const found = id === "main" ? null : sheets?.byId(id);
 					const title = id === "main" ? "Canvas" : found?.name;
 					if (title) list.rename(tab.key, title, { kind: "canvas", id, label: title });
-				} else if (kind === "goal") {
-					const found = goals.find((g) => g.id === id || g.slug === id);
-					if (found) list.rename(tab.key, found.title || "Goal", { kind: "goal", id: found.id, label: found.title || "Goal" });
 				} else if (kind === "prototype") {
 					const title = prototypes?.find((p) => p.id === id)?.title;
 					if (title) list.rename(tab.key, title, { kind: "prototype", id, label: title });
+				} else if (kind === "conversation") {
+					const found = conversations?.find((c) => c.id === id);
+					if (found) list.rename(tab.key, conversationLabel(found), { kind: "conversation", id, label: conversationLabel(found) });
 				} else if (kind === "repo-file") {
 					const [slug, ...parts] = id.split(":");
 					const path = parts.join(":");
@@ -484,13 +608,31 @@
 		return current && workspaceId ? untrack(() => new DragSystem(current, () => sidebar, () => viewBase, async (href) => go(href))) : null;
 	});
 	$effect(() => drag?.use());
+	$effect(() => {
+		const system = panes;
+		if (drag) drag.panes = system ? (ask) => system.drop(ask) : null;
+	});
 	// The pages under this layout are made once per layout: what they read of the drag follows it.
 	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
 	const tabItems = $derived<TabsItem[]>([
 		// Home is always the first tab: its icon, never closed.
 		{ value: "home", label: "Home", icon: "home" as const, href: viewBase },
-		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: true, preview: tab.preview, href: `${viewBase}${tab.href}` })),
+		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: !tab.pinned, pinned: tab.pinned, preview: tab.preview, unread: tabUnread(tab.key), href: `${viewBase}${tab.href}` })),
 	]);
+	/** A tab's menu (a right-click): Pin or Unpin, Close, Close others. */
+	let tabMenu = $state.raw<{ key: string; anchor: HTMLElement; point?: MenuPoint } | null>(null);
+	function openTabMenu(key: string, event: MouseEvent) {
+		if (key === "home") return;
+		const at = contextMenuAt(event);
+		if (!at) return;
+		tabMenu = { key, anchor: event.currentTarget as HTMLElement, point: at.point };
+	}
+	function closeOtherTabs(key: string) {
+		const home = panes?.shown ? paneOfTab(panes.tree, key) : null;
+		if (home) return panes!.closeOthers(home.id, key);
+		const next = tabs?.closeOthers(key);
+		if (next?.go) void goto(next.href ? `${viewBase}${next.href}` : viewBase);
+	}
 	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
 	function cardOf(key: string) {
 		const tab = tabs?.tabs.find((other) => other.key === key);
@@ -507,15 +649,15 @@
 				const found = current?.sheets?.library.docs.find((doc) => doc.id === id);
 				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${slugify(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
 			},
-			goal: (id) => {
-				const found = (current?.goals?.items ?? []).find((goal) => goal.id === id || goal.slug === id);
-				return found ? { state: found.state } : null;
-			},
 			feedbackNew: () => current?.feedbackNew,
 		});
 	}
 	const tabValue = $derived(place === "home" ? "home" : (tabs?.active ?? ""));
 	function closeTab(key: string) {
+		if (panes?.shown) {
+			panes.closeTab(key);
+			return;
+		}
 		const next = tabs?.close(key);
 		if (next?.go) void goto(next.href ? `${viewBase}${next.href}` : viewBase);
 	}
@@ -609,24 +751,40 @@
 				{#if !embedded && !settingUp && !drawerMode && layout.sidebarOpen && sidebar}{@render sidebarHost("beside")}{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col" data-work-area>
-					{#if !settingUp && !embedded}
-						<!-- The tabs: Menu (the sidebar as a drawer, on a narrow window or a phone, or hidden by ⌘B), Home, the open pages, +. -->
-						<div class="flex flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
-							{#if drawerMode || !layout.sidebarOpen}
-								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-small font-medium text-fg hover:bg-surface-hover", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout.drawer = true) : layout.setSidebar(true))}>
+					{#snippet sidebarButton()}
+							{#if drawerMode || !layout!.sidebarOpen}
+								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-small font-medium text-fg hover:bg-surface-hover", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout!.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout!.drawer = true) : layout!.setSidebar(true))}>
 									<Icon name="menu" size={viewport.phone ? 20 : 16} />{#if !viewport.phone}Menu{/if}
 									{#if sidebar?.needsYou}<span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
 								</button>
 							{/if}
-							<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
+					{/snippet}
+					{#snippet tabMenuHost()}
+							{#if tabMenu}
+								{@const open = tabs?.tabs.find((tab) => tab.key === tabMenu?.key)}
+								{@const inPane = open && panes ? paneOfTab(panes.tree, open.key) : null}
+								{@const canSplit = !!inPane && inPane.tabs.length > 1 && !viewport.phone && (panes?.panes.length ?? 0) < 8}
+								{#if open}
+									<Menu anchor={tabMenu.anchor} point={tabMenu.point} placement="bottom-start" width={220} label={`Tab ${open.label}`} data={{ "data-tab-menu": open.key }} onclose={() => (tabMenu = null)}>
+										<MenuItem onselect={() => tabs?.pin(open.key, !open.pinned)}>{#snippet leading()}<Icon name="pin" size={16} class="flex-none text-fg-muted" />{/snippet}{open.pinned ? "Unpin tab" : "Pin tab"}</MenuItem>
+										{#if !open.pinned}<MenuItem onselect={() => closeTab(open.key)}>{#snippet leading()}<Icon name="close" size={16} class="flex-none text-fg-muted" />{/snippet}Close</MenuItem>{/if}
+										<MenuItem onselect={() => closeOtherTabs(open.key)}>Close others</MenuItem>
+										{#if canSplit && inPane}
+											<MenuItem icon="columns" onselect={() => panes?.splitWith(inPane.id, "right", { key: open.key })}>Split right</MenuItem>
+											<MenuItem icon="rows" onselect={() => panes?.splitWith(inPane.id, "bottom", { key: open.key })}>Split down</MenuItem>
+										{/if}
+									</Menu>
+								{/if}
+							{/if}
+					{/snippet}
+					{#snippet stripEnd()}
 							{#if here.length > 1 && !viewport.phone}
 								<span class="flex flex-none items-center px-2" data-presence><PresenceStack people={here} oninvite={() => (shareOpen = true)} open={presenceOpen} ontoggle={(open) => (presenceOpen = open)} /></span>
 							{/if}
 							<!-- The Runners pill: in the same place as on the organisation's pages, the top right. -->
 							<span class="flex flex-none items-center px-2" data-tabs-runners><RunnersPill {...runnersPillOf(nav.runners.runners, runnersPanelUrl(page.url.href, true), page.url.searchParams.has(RUNNERS_PARAM))} compact /></span>
-						</div>
-					{/if}
-
+					{/snippet}
+					{#snippet banners()}
 					{#if cloning.length && !offline}
 						<button type="button" class="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 border-b border-line bg-surface px-4 py-1 text-left text-small text-fg-muted hover:bg-surface-hover" data-cloning-strip onclick={() => void openSettings("repositories")}>
 							<Spinner size={12} />
@@ -637,20 +795,65 @@
 						</button>
 					{/if}
 					{#if offline}
-						<div data-offline-banner><OfflineBanner runnerName={workspace.runner?.name ?? "of this workspace"} storage={workspace.storageConnected} /></div>
+						<div data-offline-banner><OfflineBanner runnerName={workspace!.runner?.name ?? "of this workspace"} storage={workspace!.storageConnected} /></div>
 					{/if}
-					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
-						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden", session.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
+					{/snippet}
+					{#snippet work(paneId: string)}
+					<div class="flex min-h-0 min-w-0 flex-1 flex-row" data-work-row>
+					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame data-pane-body data-pane={paneId}>
+						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:pane/size]", session!.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
 							{#if setup}
-								<WorkspaceSetupState view={setup} retrying={session.retrying} resetting={session.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
+								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
 								{@render children()}
 							{/if}
 						</div>
-						{#if !embedded && !settingUp && !libraryOn && (pageHasChat || session.chatPin || layout.chatAsked)}
-							<PageChat {session} {layout} {rowWidth} {frameWidth} {frameHeight} floating={chatFloats} docked={chatDocked} has={pageHasChat || !!session.chatPin} place={chatPlace} pin={session.chatPin} prompt={place === "project" ? "Ask the project agent" : "Ask, or tell the agent what to do"} />
+						<!-- A split pane's frame keeps its page's chat: a project opened in a pane has its chat there. -->
+						{#if (!embedded || splitFrame) && !settingUp && !libraryOn && (pageHasChat || session!.chatPin || layout!.chatAsked)}
+							<PageChat session={session!} layout={layout!} {rowWidth} {frameWidth} {frameHeight} floating={chatFloats} docked={chatDocked} has={pageHasChat || !!session!.chatPin} place={chatPlace} pin={session!.chatPin} prompt={place === "project" ? "Ask the project agent" : "Ask, or tell the agent what to do"} />
 						{/if}
 					</div>
+					{#if dockShown}
+						<DockedConversation dock={conversationDock} label={docked ? conversationLabel(docked) : "Conversation"} phone={viewport.phone} onopentab={undock} />
+					{/if}
+					</div>
+					{/snippet}
+
+					{#if !settingUp && !embedded && panes?.shown}
+						{@const system = panes}
+						{@render banners()}
+						<PaneGrid tree={system.tree} dragging={!!drag?.dragging} onresize={(split, index, share) => system.resize(split, index, share)} onresizeend={() => system.flush()}>
+							{#snippet pane(id)}
+								{@const leaf = system.panes.find((at) => at.id === id)}
+								{@const focused = id === system.focused}
+								<PaneTabs pane={id} {focused} canSplit={system.canSplit(id)} canClose onsplit={(side) => system.splitActive(id, side)} onclosepane={() => system.close(id)} onreset={() => system.reset()} onfocus={(event) => pressPane(id, event)}>
+									{#if id === firstPane}{@render sidebarButton()}{/if}
+									<Tabs items={paneItems(id)} value={focused ? tabValue : (leaf?.active ?? "home")} variant="strip" label="Tabs of this pane" class="min-w-0 flex-1 border-b-0" onchange={focused ? undefined : (key) => (key === "home" ? system.focus(id, null) : system.show(id, key))} onclose={closeTab} onmove={(from, to) => system.moveTo(from, id, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={id === firstPane && session?.canEdit ? () => newProject() : undefined} data-pane-tabs={id} />
+									{#snippet end()}{#if id === topRightPane}{@render stripEnd()}{/if}{/snippet}
+								</PaneTabs>
+								{#if focused}
+									{@render work(id)}
+								{:else}
+									{@const label = tabs?.tabs.find((tab) => tab.key === leaf?.active)?.label ?? "Home"}
+									<div class="relative flex min-h-0 min-w-0 flex-1 bg-bg" data-pane-body>
+										<iframe name={SPLIT_FRAME} title={label} src={leaf ? system.srcOf(leaf) : viewBase} class={["size-full border-0", (drag?.dragging || system.resizing) && "pointer-events-none"]} data-split-frame={id}></iframe>
+									</div>
+								{/if}
+							{/snippet}
+						</PaneGrid>
+					{:else}
+						{#if !settingUp && !embedded}
+							<!-- The tabs: Menu (the sidebar as a drawer, on a narrow window or a phone, or hidden by ⌘B), Home, the open pages, +. -->
+							<div class="flex flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
+								{@render sidebarButton()}
+								<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
+								{@render stripEnd()}
+							</div>
+						{/if}
+						{@render banners()}
+						{@render work(panes?.focused ?? "p1")}
+					{/if}
+					{@render tabMenuHost()}
 					{#if !settingUp && !embedded}
 						{#if layout.panel && (layout.panel === "git" || canTerminal)}
 							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />

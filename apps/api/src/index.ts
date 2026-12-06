@@ -3,7 +3,6 @@ import { LONG_REQUEST } from "@yard/shared/client";
 import { LINK_MAX_FRAME_BYTES } from "@yard/shared/protocol";
 import { createApp } from "./app.ts";
 import { convertOldChats } from "./lib/chat/chat-conversion.ts";
-import { backfillGoals } from "./lib/goals/backfill.ts";
 import { createDb, resolveDatabaseUrl, type DbHandle } from "./db/client.ts";
 import { createDeps, type AppDeps } from "./deps.ts";
 import { loadEnv, type Env } from "./env.ts";
@@ -12,6 +11,7 @@ import { runnerLinkRoute } from "./ws/runner-link.ts";
 import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
+import { startSearchBackfill } from "./lib/search-index.ts";
 
 
 export interface BootOptions {
@@ -42,14 +42,11 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	// left running in the box is still followed. The projects then read as their chats do, in this order.
 	// First, every chat with no place of its own becomes a project, so nothing below carries one on as it was.
 	await convertOldChats(deps);
-	// Before the driver below starts: a goal's stages become its list of projects.
-	await backfillGoals(deps);
 	await deps.chats.recover();
 	await deps.containers.recover();
 	// After the recovery above: an item left resolving by the restart is looked at again.
 	await deps.mergeQueue.start();
-	// Goals carry on between turns: after the recovery above, so a turn cut off by the restart is not woken twice.
-	await deps.chats.goals.driver.start();
+	// Goals were removed: their rows stay in the database unread, and nothing drives them any more.
 	// Buckets from before the registry become registry entries; every workspace is pinned to the one holding its files.
 	await deps.storage.importLegacy();
 	await deps.storageMoves.resume();
@@ -61,6 +58,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	if (env.NODE_ENV !== "test") deps.monitors.start();
 	if (env.NODE_ENV !== "test") deps.actions.start();
 	if (env.NODE_ENV !== "test") deps.status.start();
+	// What was there before search: docs, uploads, projects and comments are indexed once.
+	if (env.NODE_ENV !== "test") startSearchBackfill(deps, (name, job) => deps.cluster.leader(name, job));
 
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
 	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
@@ -106,7 +105,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		async stop() {
 			deps.containers.shutdown();
 			deps.mergeQueue.shutdown();
-			deps.chats.goals.driver.shutdown();
+
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();

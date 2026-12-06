@@ -70,6 +70,23 @@ export const ServerEventName = z.enum([
 	"conflict.resolved",
 	/** A comment thread was started, answered, edited, resolved or reopened: the `CommentThread` as it is now. */
 	"comment.thread",
+	/** On a workspace's channel: links of these things changed (`entity_link`), `{ keys }`; the Linked panels showing them read again. */
+	"link.changed",
+	/** On each member's own channel: a conversation was created, renamed, archived or its members changed, the `Conversation` as that member sees it. */
+	"conversation.changed",
+	/** On each member's own channel: a message was posted, edited, deleted, pinned or reacted to, a `ConversationMessage`. */
+	"conversation.message",
+	/** On the reader's own channel: they read up to `{ conversationId, seq }` (their other tabs clear the unread count). */
+	"conversation.read",
+	/**
+	 * Something followed changed (`{ workspaceId, keys }`): on the workspace channel when a doc, task, cycle or project
+	 * changed, on a person's own when they read, subscribed or unsubscribed. The unread dots read `…/unread` again.
+	 */
+	"unread.changed",
+	/** On the workspace channel: a cycle, goal or task changed, `{ cycleId?, taskId? }`; plan views reload. */
+	"plan.changed",
+	/** A calendar entry changed: `{ entryId }`, on the workspace channel when it is shared, else on its owner's own; calendar views reload. */
+	"calendar.changed",
 	/**
 	 * A sheet of the workspace canvas was added, renamed, moved, deleted or had its access changed: `{ workspaceId }`.
 	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.

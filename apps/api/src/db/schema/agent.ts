@@ -152,6 +152,8 @@ export const container = pgTable(
 		instructions: text("instructions").notNull(),
 		/** `spec`: the agent writes spec.md and waits for Work. `direct`: it starts working as soon as the project is set up. */
 		flow: text("flow", { enum: ["spec", "direct"] }).notNull().default("spec"),
+		/** The checkout chosen when it was made. Null: follow the workspace's `checkout_mode`. */
+		checkoutMode: text("checkout_mode", { enum: ["worktree", "direct"] }),
 		status: text("status", { enum: ["creating", "draft", "ready", "done"] }).notNull().default("creating"),
 		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		error: text("error"),
@@ -295,7 +297,10 @@ export const containerRepo = pgTable(
 		repoId: text("repo_id")
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
-		mode: text("mode", { enum: ["worktree", "readonly"] }).notNull(),
+		/** `direct`: the project works in `repos/<repo>` itself, no worktree (`workspace_repo.direct_container_id` holds it). */
+		mode: text("mode", { enum: ["worktree", "readonly", "direct"] }).notNull(),
+		/** Direct only: `workspace` works on the workspace branch; `new` made `ctr/<slug>` in the same checkout. */
+		directBranch: text("direct_branch", { enum: ["new", "workspace"] }),
 		branch: text("branch").notNull(),
 		/** What the branch started from, e.g. `origin/main`. */
 		base: text("base").notNull(),
@@ -513,9 +518,12 @@ export const chat = pgTable(
 		 * What the chat is about, set when it is made for one canvas (`canvas`, with `sheetId` the canvas), or for a doc kept
 		 * in a document of its own (`doc`, with `sheetId` that document's sheet, one kept apart: the chat goes with it).
 		 * Null: read from the columns above (`chatScopeOf`): a project's, a block's, an investigation's, a doc's, else the
-		 * workspace's.
+		 * workspace's. `conversation`: a person's agent asked in a direct message or a channel (`conversationId`); a project's
+		 * conversation uses the person's chat of that project instead.
 		 */
-		scope: text("scope", { enum: ["canvas", "doc"] }),
+		scope: text("scope", { enum: ["canvas", "doc", "conversation"] }),
+		/** `scope = conversation`: the conversation the agent was asked in. No foreign key (the schemas import each other the other way). */
+		conversationId: text("conversation_id"),
 		/** `terminal`: the agent runs as its own CLI in a terminal session (`turnId` is that session's). */
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background", "terminal"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */

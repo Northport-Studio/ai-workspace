@@ -111,11 +111,11 @@
 </script>
 
 {#if columns}
-	<!-- A table row: the box, the grip and the ⋯ are for the pointer; the row itself takes the keys (Enter, Space or X, the arrows). -->
+	<!-- A table row (a row of a grid, its name, cells and end each a cell, so the name's link and the ⋯ can sit in it): the box and the grip are for the pointer; the row itself takes the keys (Enter, Space or X, the arrows). -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
 		bind:this={rowEl}
-		role="option"
+		role="row"
 		aria-selected={selected}
 		tabindex={tabbable ? 0 : -1}
 		draggable={ondragstart ? true : undefined}
@@ -151,7 +151,7 @@
 				</span>
 			</span>
 		{/if}
-		<span class="flex min-w-0 flex-col">
+		<span role="gridcell" class="flex min-w-0 flex-col">
 			{#if name}
 				{@render name(item)}
 			{:else}
@@ -162,8 +162,8 @@
 			{/if}
 			{#if sub}<span class="min-w-0 text-small text-fg-muted sm:hidden">{@render sub(item)}</span>{/if}
 		</span>
-		{#if cells}<span class="contents max-sm:hidden">{@render cells(item)}</span>{/if}
-		<span class={["flex min-w-0 items-center justify-end gap-1 text-right text-fg-muted", sub && "max-sm:self-start max-sm:pt-1.5"]}>
+		{#if cells}<span role="gridcell" class="contents max-sm:hidden">{@render cells(item)}</span>{/if}
+		<span role="gridcell" class={["flex min-w-0 items-center justify-end gap-1 text-right text-fg-muted", sub && "max-sm:self-start max-sm:pt-1.5"]}>
 			{#if end}<span class="truncate" data-list-end>{end}</span>{/if}
 			{#if onmenu}
 				<!-- At the right edge, in the gutter every row and the head keep for it, while the row is hovered or focused (a phone keeps it beside the cell). -->

@@ -288,7 +288,7 @@ describe("canvas tools", () => {
 			const field = boardRequest(alex);
 			const submit = () => field.locator("[data-composer-submit]").innerText().then((t) => t.replace(/\s*⌘↵\s*$/, "").trim());
 			expect((await field.locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!))).sort()).toEqual([`block:${brief}`, `block:${thread}`].sort());
-			expect(await modeList(field)).toEqual(["ask:false", "work:true", "prototype:false", "goal:false"]);
+			expect(await modeList(field)).toEqual(["ask:false", "work:true", "prototype:false"]);
 			expect(await submit()).toBe("New project");
 			for (const [kind, word] of [["spec", "Start with a spec"], ["prototype", "Build prototype"], ["investigate", "Research project"], ["work", "New project"]] as const) {
 				await workMode(field, kind);

@@ -250,8 +250,7 @@ into the branch a new branch starts from when you picked one ("The pull request
 goes into `release/2.4`, the branch it starts from."), otherwise into `main`,
 the main branch. A branch still to be picked holds the project until it is: the
 line under the composer says "Pick the branch for …, or go back to a new
-branch." With **Goal** chosen there is no "new branch from another one": a goal
-builds on the workspace's branch or on an existing one.
+branch."
 
 A fourth choice, **Read-only reference**, makes no branch at all: the project
 gets a copy of the repository to read, at `main` or at a branch you pick from the
@@ -278,6 +277,30 @@ parent works on from the parent's branch, pushed first, its pull request going
 into it. It follows that branch: rebased when the parent's branch moves (never
 while its own agent works; a conflict goes to its agent), and moved onto the
 main branch, with its pull request, once the parent's merges.
+
+## Working in the repository's own checkout
+
+By default every project gets a worktree of its own: a separate copy of the files on a `ctr/<project>` branch.
+For a big repository (a 2 GB game, say), or a team that works on one thing at a time, checking those files out
+again for every project costs time and disk. **Settings → Projects → Checkout** chooses what a new project gets:
+
+- **Worktree** (the default): a new worktree per project, as above.
+- **The repository's own checkout**: the project works in `repos/<repo>` itself. No files are copied.
+
+When you start a project, its options show the checkout, preset to the workspace's. The project keeps its choice
+when the workspace setting changes later.
+
+In the repository's own checkout a project works on the workspace branch (usually `main`), or on a new branch
+`ctr/<project>` made in the same checkout. Its prompt and `yard worktree list` name the real path and branch.
+
+- **One project at a time.** Only one open project can hold a repository's checkout. Starting a second one asks
+  you to use a worktree for it, or to wait until the first project is closed or archived.
+- **Nothing is reset.** While a project holds the checkout, Yard's fetches never reset it or touch work that is
+  not committed.
+- **No push by itself.** On the workspace branch Yard never pushes for the project. The project's Changes tab
+  lists the commits that are not pushed yet, and a person pushes them. When "Merging to main" is in the
+  workspace's Ask before list, Yard asks first. On a new branch, pushing and pull requests work as they do for
+  worktrees.
 
 ## Read-only repositories
 
@@ -426,7 +449,7 @@ read-only access as an agent, never your own connection: `git fetch` and
 `gh pr view` work, and `yard git push` pushes the project's branches as you,
 through Yard. The token is only in that process's environment, never in a
 file. What an agent asks Yard to do on GitHub (fetch, add a checkout, create a
-project or a goal's branch) uses the GitHub App, never your connection.
+project) uses the GitHub App, never your connection.
 
 A project's Changes tab also lets you change which repositories it has. A
 read-only checkout has **Make writable**, which puts it on the project's

@@ -3,7 +3,7 @@
  * list offers when Merging to main is off it.
  */
 import { AGENT_CATALOG } from "@yard/shared/contract";
-import type { GoalAlwaysAskItem } from "@yard/shared/ui";
+import type { AskBeforeItem } from "@yard/shared/ui";
 
 /** The workspace's agents as the picker names them: "Codex, GPT-6.1", the agent's own model when it has one. */
 export function reviewerChoices(agents: readonly { id: string; provider: string; name: string; model: string | null; enabled: boolean }[]): { value: string; label: string }[] {
@@ -18,4 +18,4 @@ export function reviewerChoices(agents: readonly { id: string; provider: string;
 }
 
 /** Offered back once removed: with it, nothing merges a project but a person's Merge. */
-export const ASK_BEFORE_OFFER: GoalAlwaysAskItem = { kind: "merge", label: "Merging to main" };
+export const ASK_BEFORE_OFFER: AskBeforeItem = { kind: "merge", label: "Merging to main" };

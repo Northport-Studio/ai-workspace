@@ -29,26 +29,26 @@ describe("ask before and who reviews", () => {
 		"Ask before starts with deleting data, new secrets and merging to main; a chip is removed, one added, merging offered back",
 		journey("ask-before", pages, async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}?settings=agents`, { waitUntil: "domcontentloaded" });
-			const list = alex.locator("[data-ask-before]");
-			await list.locator("[data-goal-ask]").first().waitFor(T);
-			expect(await list.locator("[data-goal-ask]").allInnerTexts()).toEqual(["Deleting data", "New secrets", "Merging to main"]);
+			const list = alex.locator("[data-ask-before-list]");
+			await list.locator("[data-ask-before]").first().waitFor(T);
+			expect(await list.locator("[data-ask-before]").allInnerTexts()).toEqual(["Deleting data", "New secrets", "Merging to main"]);
 			// The rows of round 38, in order.
 			const titles = await alex.locator("[data-settings-panel='agents'] h3, [data-settings-panel='agents'] [data-section-title]").allInnerTexts();
 			expect(titles.slice(0, 4).map((t) => t.trim())).toEqual(["Who builds", "Who reviews", "Accounts", "Ask before"]);
 
 			await list.getByRole("button", { name: "Remove New secrets" }).click();
 			await until("New secrets is off the list", settings, (r) => !r.settings.askBefore.some((a) => a.kind === "secrets"));
-			await list.locator("[data-goal-ask-add]").click();
-			await list.locator("[data-goal-ask-input]").fill("Sending email to customers");
+			await list.locator("[data-ask-before-add]").click();
+			await list.locator("[data-ask-before-input]").fill("Sending email to customers");
 			await alex.keyboard.press("Enter");
 			await until("the custom one is saved", settings, (r) => r.settings.askBefore.some((a) => a.kind === "custom" && a.label === "Sending email to customers"));
 
 			// Without Merging to main a finished project could be merged without a person: it is offered back.
 			await list.getByRole("button", { name: "Remove Merging to main" }).click();
 			await until("merging is off", settings, (r) => !r.settings.askBefore.some((a) => a.kind === "merge"));
-			await list.locator("[data-goal-ask-offer='merge']").click();
+			await list.locator("[data-ask-before-offer='merge']").click();
 			await until("merging is back", settings, (r) => r.settings.askBefore.some((a) => a.kind === "merge"));
-			await list.locator("[data-goal-ask-offer]").waitFor({ state: "detached", ...T });
+			await list.locator("[data-ask-before-offer]").waitFor({ state: "detached", ...T });
 			await alex.locator("[data-dialog='workspace-settings']").getByText("Changes save as you make them.").waitFor(T);
 			await keepShot(alex, "ask-before");
 		}),

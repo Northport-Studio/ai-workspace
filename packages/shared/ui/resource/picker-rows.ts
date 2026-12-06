@@ -6,9 +6,9 @@ import type { IconName } from "../icons.ts";
 import type { PickerItem } from "./Picker.svelte";
 
 /** What a reference points at, for its icon. */
-export type ReferenceKind = "image" | "file" | "link" | "note" | "context" | "code" | "repo" | "block" | "doc" | "project" | "prototype" | "canvas" | "research" | "branch" | "pr" | "issue";
+export type ReferenceKind = "image" | "file" | "link" | "note" | "context" | "code" | "repo" | "block" | "doc" | "project" | "prototype" | "canvas" | "research" | "branch" | "pr" | "issue" | "task" | "cycle" | "calendar-entry" | "conversation" | "conversation-message" | "person" | "date";
 
-export const REFERENCE_ICON: Record<ReferenceKind, IconName> = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "code", repo: "repo", block: "note", doc: "file-text", project: "folder", prototype: "square-dashed", canvas: "grid", research: "search", branch: "branch", pr: "pull-request", issue: "issue" };
+export const REFERENCE_ICON: Record<ReferenceKind, IconName> = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "code", repo: "repo", block: "note", doc: "file-text", project: "folder", prototype: "square-dashed", canvas: "grid", research: "search", branch: "branch", pr: "pull-request", issue: "issue", task: "check-circle", cycle: "refresh", "calendar-entry": "clock", conversation: "chat", "conversation-message": "chat", person: "user", date: "clock" };
 
 export interface ReferenceOptionRow {
 	id: string;

@@ -92,8 +92,10 @@ export class ProjectPage {
 	readonly canEdit = $derived(this.session.canEdit);
 	readonly offline = $derived(!this.session.runnerOnline);
 	readonly phone = $derived(viewport.phone);
-	/** No room for the chat beside the work (below 900px): the header's Chat opens it over the work. */
-	readonly narrow = $derived(viewport.width < NARROW_BELOW);
+	/** The page's width as drawn (0 until it is): a split pane is narrower than the window. */
+	width = $state(0);
+	/** No room for the chat beside the work (below 900px of the pane it is in): the header's Chat opens it over the work. */
+	readonly narrow = $derived((this.width || viewport.width) < NARROW_BELOW);
 
 
 	// ── Finding the project ───────────────────────────────────────────

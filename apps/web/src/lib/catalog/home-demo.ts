@@ -1,6 +1,6 @@
 /**
  * Demo data for Home's screenshots: projects that wait on the person (two questions, a spec to review, one ready to
- * review), one working, and a goal waiting for a decision, as the workspace's container and goal lists answer them
+ * review) and one working, as the workspace's container list answers them
  * (the capture stack seeds only one project, a draft). Plain data, so bun scripts can import it.
  */
 
@@ -61,50 +61,8 @@ export const DEMO_HOME_CONTAINERS = [
 	project(5, "Dark mode for settings", "ready", "running", "claude"),
 ];
 
-const goal = {
-	id: "gol_home",
-	workspaceId: "ws_demo",
-	slug: "build-my-own-discord",
-	title: "Build my own Discord",
-	statement: "the chat app runs for 100 users",
-	autonomy: "ask",
-	alwaysAsk: [],
-	state: "waiting",
-	pausedAt: null,
-	pausedBy: null,
-	chatId: null,
-	docId: null,
-	repos: [],
-	health: null,
-	healthText: null,
-	healthAt: null,
-	reviewCap: 8,
-	concurrency: 2,
-	context: [],
-	boardDocOn: false,
-	createdBy: { id: "usr_demo", name: "Alex Kim" },
-	createdAt: at(0),
-	updatedAt: at(97),
-	closedAt: null,
-	changes: [],
-	usage: { agentMs: 0, costUsd: 18, turns: 40 },
-	criteria: { met: 3, total: 6 },
-	projects: { total: 9, running: 1, review: 1, done: 3 },
-	openQuestion: "Grow to 100k users without a rewrite?",
-	needsYou: true,
-	appChanges: 0,
-	decisions: null,
-	waiting: [],
-	lastCheck: null,
-	iteration: null,
-	iterations: [],
-	waitingFor: "question",
-	stalls: 0,
-};
-
 /** The workspace's lists for Home's shots. */
 export const DEMO_HOME_MOCKS = [
 	{ path: "^/v1/workspaces/[^/]+/containers$", query: "closed=true", body: { containers: [] } },
 	{ path: "^/v1/workspaces/[^/]+/containers$", query: "", body: { containers: DEMO_HOME_CONTAINERS } },
-	{ path: "^/v1/workspaces/[^/]+/goals$", body: { goals: [goal], closedDocIds: [] } },
 ];

@@ -93,8 +93,7 @@ open the page at that file. On a project's page Files is the project's
   restored where they were, for everyone; uploads and sheets are only deleted
   once Undo is no longer offered (when the toast goes, you leave the workspace
   or close the tab), so other people still see them for those seconds. The
-  same goes for **Delete** on several rows selected in the sidebar (goals still
-  ask first), and for **Remove from sheet** on a sheet's selection bar, unless
+  same goes for **Delete** on several rows selected in the sidebar, and for **Remove from sheet** on a sheet's selection bar, unless
   a selected block stands for a monitor.
 - Drag a file row (of the workspace or of a repository) to use it
   elsewhere:

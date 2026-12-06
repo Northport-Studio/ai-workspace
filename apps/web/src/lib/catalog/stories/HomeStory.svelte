@@ -43,7 +43,7 @@
 	const NEEDS: HomeListRow[] = [
 		{ key: "a", icon: "layers", label: "Bulk select for assets", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Claude Code", action: { label: "Answer", onclick: () => (note = "answer") } },
 		{ key: "b", icon: "layers", label: "Rename buckets to spaces", href: "#", status: { label: "Spec waits for review", tone: "warn" }, who: "Claude Code", action: { label: "Review spec", onclick: () => (note = "review spec") } },
-		{ key: "c", icon: "target", label: "Build my own Discord", href: "#", status: { label: "Goal waits for a decision", tone: "warn" }, who: "Goal", action: { label: "Answer", onclick: () => (note = "answer goal") } },
+
 		{ key: "h", icon: "note", label: "Pricing page copy", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Doc", action: { label: "Answer", onclick: () => (note = "answer doc") } },
 		{ key: "d", icon: "layers", label: "Search across sheets", href: "#", status: { label: "Ready to review", tone: "ok" }, who: "Codex", action: { label: "Review", onclick: () => (note = "review") } },
 	];
@@ -100,7 +100,7 @@
 			onattach={(files) => (note = `attach ${files.length}`)}
 			onremoveattachment={() => {}}
 			{mode}
-			modes={["ask", "work", "prototype", "goal"]}
+			modes={["ask", "work", "prototype"]}
 			onmode={(m) => (mode = m)}
 			specFirst={spec}
 			onspecfirst={(on) => (spec = on)}

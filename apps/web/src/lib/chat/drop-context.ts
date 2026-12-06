@@ -1,3 +1,4 @@
+import { DEFAULT_RANGE } from "@yard/shared/entity";
 import type { WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { homePath } from "#lib/code/roots.ts";
@@ -34,7 +35,11 @@ export function dropIntoChat(chat: ChatController, refs: WorkRef[], room?: Pick<
 			if (path) chat.addPaths([{ name: ref.label || path.split("/").pop() || path, path }]);
 			else refused.push(ref);
 		} else if (ref.kind === "repo") chat.addDropped([{ kind: "repo", id: ref.repoId ?? ref.id, label: label(ref), ...linked }]);
-		else if (ref.kind === "action") {
+		// A conversation: its messages, the last 50 until a range is chosen (the composer opens the picker). Dropped again, it is chosen again.
+		else if (ref.kind === "conversation") {
+			if (chat.dropped.some((have) => have.id === ref.id)) chat.setDroppedRange(ref.id, ref.range ?? DEFAULT_RANGE, chat.dropped.find((have) => have.id === ref.id)?.size ?? 0);
+			else chat.addDropped([{ kind: "conversation", id: ref.id, label: ref.label || "Conversation", range: ref.range ?? DEFAULT_RANGE }]);
+		} else if (ref.kind === "action") {
 			// An action dropped into a chat: its chip goes with the next message, and the chat's agent may call it as a tool from now on.
 			chat.addDropped([{ kind: "action", id: ref.id, label: label(ref) }]);
 			if (chat.id) void giveAction(ref.id, chat.id);

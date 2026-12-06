@@ -15,6 +15,8 @@
 	import { exportNote } from "#lib/files/export-markdown.ts";
 	import { blockContextChip, type LibraryState } from "./library.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";
+	import type { SelectionActions } from "#lib/editor/selection-actions.ts";
+	import type { DiscussedPassage } from "#lib/editor/discussed-passages.ts";
 
 	interface Props {
 		library: LibraryState;
@@ -47,9 +49,15 @@
 		band?: Snippet;
 		/** "Changes by agents…" in the doc's menu. */
 		onagentchanges?: () => void;
+		/** Below the page: the doc's Linked panel. */
+		footer?: Snippet;
+		/** Comment, Task and Start a project on a selection in the doc. */
+		selectionActions?: SelectionActions | null;
+		/** Passages conversations discuss, marked in the text. */
+		discussed?: readonly DiscussedPassage[] | null;
 	}
 
-	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges }: Props = $props();
+	let { library, docState, people, saved, start, onstartwork, picked, phone = false, chats, chatHidden = null, linked = [], onshare, oninvite, shared = false, band, onagentchanges, footer, selectionActions = null, discussed = null }: Props = $props();
 
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
@@ -146,7 +154,7 @@
 
 <section class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" aria-label={meta?.title || "Untitled"} data-doc-page={meta?.id}>
 	<!-- The page head: the doc's name (written in place), "Doc, saved", and what to do with it. -->
-	<div class={["flex flex-none items-center border-b border-line bg-bg", phone ? "min-h-12 gap-1 py-1 pl-4 pr-1" : "min-h-14 gap-3 px-6 py-2"]} bind:clientWidth={barWidth} data-doc-bar>
+	<div class={["flex flex-none items-center border-b border-line bg-bg", phone ? "min-h-12 gap-1 py-1 pl-4 pr-1" : "min-h-14 gap-3 px-6 py-2 pane-compact:min-h-12 pane-compact:gap-2 pane-compact:px-3 pane-compact:py-1"]} bind:clientWidth={barWidth} data-doc-bar>
 		<h1 class="sr-only" data-doc-crumb>{meta?.title || "Untitled"}</h1>
 		<span class="flex min-w-0 flex-1 items-center gap-3">
 			{#if meta}
@@ -169,7 +177,7 @@
 					}}
 				/>
 			{/if}
-			{#if !phone}<span class="flex-none whitespace-nowrap text-small text-fg-muted" role="status" data-doc-saved>Doc, {saved.toLowerCase()}</span>{/if}
+			{#if !phone}<span class="flex-none whitespace-nowrap text-small text-fg-muted pane-compact:sr-only" role="status" data-doc-saved>Doc, {saved.toLowerCase()}</span>{/if}
 			{#if shared && meta}
 				<button type="button" class="grid size-6 flex-none place-items-center rounded-control border border-line bg-transparent p-0 text-fg-muted hover:bg-surface-hover disabled:hover:bg-transparent" data-tip="Public link: anyone with the link can view this doc" aria-label="Public link" disabled={!onshare} data-doc-public-chip onclick={onshare}><Icon name="globe" size={14} /></button>
 			{/if}
@@ -178,24 +186,24 @@
 			<span class="flex-none text-small font-medium text-accent-text" data-picked-count>{picked.count} picked</span>
 			<Button variant="ghost" size="sm" onclick={picked.onclear}><span data-picked-clear>Clear</span></Button>
 		{/if}
-		{#if !phone && people.length}<AvatarStack {people} />{/if}
-		{#if onshare && meta}<span class="flex-none max-sm:hidden" data-doc-share><Button onclick={onshare}><Icon name="users" size={16} />Share</Button></span>{/if}
+		{#if !phone && people.length}<span class="flex flex-none pane-compact:hidden"><AvatarStack {people} /></span>{/if}
+		{#if onshare && meta}<span class="flex-none max-sm:hidden pane-compact:hidden" data-doc-share><Button onclick={onshare}><Icon name="users" size={16} />Share</Button></span>{/if}
 		{#if onstartwork && !library.readOnly && meta}
 			<!-- Not the accent: the sidebar's New is the page's way in, and this one only starts it from the doc. -->
 			{#if phone}
 				<IconButton label="Start a project from this" size={44} data-doc-start-work data-start-work onclick={onstartwork}><Icon name="layers" size={18} /></IconButton>
 			{:else}
-				<span class="flex-none" data-doc-start-work data-start-work><Button onclick={onstartwork}><Icon name="layers" size={16} />{tight ? "Project" : "Start a project from this"}</Button></span>
+				<span class="flex-none" data-doc-start-work data-start-work><Button onclick={onstartwork}><Icon name="layers" size={16} /><span class="pane-compact:sr-only">{tight ? "Project" : "Start a project from this"}</span></Button></span>
 			{/if}
 		{/if}
 		{#if chatHidden && !phone}
-			<span class="flex-none" data-doc-show-chat><Button title="Show the chat (⌘.)" onclick={chatHidden.onshow}><Icon name="chat" size={16} />Chat<span class="font-normal text-fg-muted">{chatHidden.count}</span></Button></span>
+			<span class="flex-none" data-doc-show-chat><Button title="Show the chat (⌘.)" onclick={chatHidden.onshow}><Icon name="chat" size={16} /><span class="pane-compact:sr-only">Chat</span><span class="font-normal text-fg-muted">{chatHidden.count}</span></Button></span>
 		{/if}
 		<IconButton label="More doc actions" variant={phone ? "bare" : "outline"} size={phone ? 44 : 36} haspopup="menu" expanded={!!menu} onclick={(event) => (menu = menu ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={16} /></IconButton>
 	</div>
 	{#if meta && !isPaneFrame()}
 		<!-- The doc's context: what it refers to, so what an agent reads when work starts from it. Add mentions more at its end. -->
-		<!-- The one context row (a project's, a goal's, a sheet's): each chip's × takes it out of the doc's text. -->
+		<!-- The one context row (a project's, a sheet's): each chip's × takes it out of the doc's text. -->
 		<ProjectContextBar
 			chips={contextChips}
 			data={{ "data-doc-context": contextChips.length }}
@@ -283,6 +291,8 @@
 							page={docState.page}
 							references={docState.references}
 							files={docState.files}
+							{selectionActions}
+							{discussed}
 						/>
 					</div>
 				{/key}
@@ -297,6 +307,7 @@
 					}}
 					ondrop={(event) => void pageEditor?.dropAtEnd(event)}
 				></div>
+				{#if footer}<div class={phone ? "" : "pl-[50px]"} data-doc-footer>{@render footer()}</div>{/if}
 			</div>
 		{/if}
 	</div>

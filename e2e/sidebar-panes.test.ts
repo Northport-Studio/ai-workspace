@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey } from "./helpers.ts";
+import { journey, userId } from "./helpers.ts";
 
 /**
- * The sidebar of places (round 38): New, then Home, Projects, Goals, Files and Search; Active (the open projects with
+ * The sidebar of places (round 38): New, then Home, Projects, Files and Search; Active (the open projects with
  * their state in a word, Show N more / Show less past the first eight), Pinned folded to its count (and kept folded or open across a reload),
  * Resources (a folder each for Docs, Prototypes, Sheets and Repos, folded until opened, rows draggable), Runs;
  * Workspace settings and More in workspace at its foot, which reaches every place the old panes and More reached.
@@ -30,11 +30,11 @@ describe("the sidebar", () => {
 		"the places in order, Active with the open project and its state word, Runs; no panes",
 		journey("sidebar-places", () => [alex], async () => {
 			const ids = await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav]").evaluateAll((all) => all.map((el) => el.getAttribute("data-sidebar-nav")));
-			expect(ids).toEqual(["home", "projects", "goals", "files", "search"]);
+			expect(ids).toEqual(["home", "inbox", "calendar", "plan", "projects", "files", "search"]);
 			expect(await place(alex, "home").getAttribute("aria-current")).toBe("page");
 			expect(await sidebar(alex).locator("[data-sidebar-pane], [data-pane-fold]").count()).toBe(0);
 			const sections = await sidebar(alex).locator("[data-nav-kind-section]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-kind-section")));
-			expect(sections).toEqual(["active", "pinned", "docs", "prototypes", "canvases", "repos", "runs"]);
+			expect(sections).toEqual(["active", "messages", "pinned", "docs", "prototypes", "canvases", "repos", "runs"]);
 			const project = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-nav-doc='${e2e.seeded.container!.id}']`);
 			await project.waitFor(T);
 			expect((await project.locator("[data-nav-note]").innerText()).trim()).toMatch(/^(asks|failed|working|ready|review|draft|stopped)$/);
@@ -44,6 +44,12 @@ describe("the sidebar", () => {
 			await alex.locator("[data-view='projects']").waitFor(T);
 			expect(await place(alex, "projects").getAttribute("aria-current")).toBe("page");
 			for (const id of ["monitors", "apps"]) await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}']`).waitFor(T);
+			await place(alex, "inbox").click();
+			await alex.locator("[data-view='inbox']").waitFor(T);
+			await place(alex, "calendar").click();
+			await alex.locator("[data-calendar]").waitFor(T);
+			await place(alex, "plan").click();
+			await alex.waitForURL(/\/plan/, T);
 			await place(alex, "files").click();
 			await alex.locator("[data-view='files']").waitFor(T);
 			await place(alex, "search").click();
@@ -184,6 +190,43 @@ describe("the sidebar", () => {
 			await alex.goto(`${e2e.baseUrl}${new URL(alex.url()).pathname.replace(/\/insights$/, "")}/uploads`);
 			await until("it went to Files", () => Promise.resolve(alex.url()), (url) => /\/files\?dir=uploads$/.test(url));
 		}),
+	);
+
+	test(
+		"with messages, an entry today and a cycle: Inbox counts unread, Calendar says N today, Plan names the cycle, Messages lists unread conversations bold first",
+		journey("sidebar-suite", () => [alex], async () => {
+			const ws = e2e.seeded.workspace!.id;
+			const hannah = await userId(e2e, "hannah");
+			const conversation = (json: Record<string, unknown>) => e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/conversations`, { json });
+			const frontend = await conversation({ kind: "channel", name: "frontend", members: [hannah] });
+			const backend = await conversation({ kind: "channel", name: "backend", members: [hannah] });
+			const dm = await conversation({ kind: "dm", members: [hannah] });
+			for (const c of [frontend, backend, dm]) await e2e.api("hannah", `/v1/conversations/${c.id}/messages`, { json: { body: "The export queue is up for review" } });
+			const now = new Date();
+			const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+			const plus = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+			await e2e.api("alex", `/v1/workspaces/${ws}/cycles`, { json: { name: "Cycle 14", startsOn: day(plus(-7)), endsOn: day(plus(13)) } });
+			const at = (h: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), h).toISOString();
+			await e2e.api("alex", `/v1/workspaces/${ws}/calendar/entries`, { json: { title: "Design review", startsAt: at(10), endsAt: at(11) } });
+
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			const count = (id: string) => place(alex, id).locator("[data-nav-count]");
+			await until("Inbox counts the unread", async () => (await count("inbox").count()) && (await count("inbox").innerText()), (text) => text === "3");
+			await until("Calendar says 1 today", async () => (await count("calendar").count()) && (await count("calendar").innerText()), (text) => text === "1 today");
+			await until("Plan names the cycle", async () => (await count("plan").count()) && (await count("plan").innerText()), (text) => text === "Cycle 14");
+			const rows = sidebar(alex).locator("[data-nav-kind-section='messages'] [data-nav-doc]");
+			await until("three conversations", () => rows.count(), (n) => n === 3);
+			const titles = (await rows.allInnerTexts()).map((t) => t.trim().split("\n")[0]);
+			expect(titles.some((t) => t?.includes("frontend"))).toBe(true);
+			expect(titles.some((t) => t?.includes("backend"))).toBe(true);
+			for (const { id } of [frontend, backend, dm]) {
+				const row = sidebar(alex).locator(`[data-nav-kind-section='messages'] [data-nav-doc='conversation:${id}']`);
+				expect(await row.getAttribute("data-unread")).toBe("true");
+				expect(await row.locator("[data-nav-unread]").count()).toBe(1);
+			}
+			await alex.screenshot({ path: "../.yard/screenshots/sidebar-suite.png" });
+		}),
+		120_000,
 	);
 });
 

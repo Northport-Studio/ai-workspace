@@ -147,13 +147,13 @@ The top of the **Agents** tab has four rows, and changes save as you make them:
   at a time per project, a turn that leaves the diff as it was is not reviewed
   again, and nothing ever waits on a review.
 - **Accounts**: the accounts agents run on here.
-- **Ask before**: what agents stop and ask about on every project, in the
-  same words as a goal's **Always asks**. A new workspace starts with
+- **Ask before**: what agents stop and ask about on every project. A new
+  workspace starts with
   **Deleting data**, **New secrets** and **Merging to main**; **+ Add** types
   your own, and **×** removes one. Every project's agent is told the list with
-  every turn (a goal's own list adds to it). With **Merging to main** on it, a
-  finished project waits for a person's **Merge**: a goal on **Autopilot**
-  does not queue it for merge, and the API refuses a merge nobody pressed.
+  every turn. With **Merging to main** on it, a finished project waits for a
+  person's **Merge**: Yard does not queue it for merge by itself, and the API
+  refuses a merge nobody pressed.
   Editors change these two rows; the limits below stay the owners'.
 
 ## Models and effort

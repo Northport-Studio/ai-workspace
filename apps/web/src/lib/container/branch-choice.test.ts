@@ -53,19 +53,19 @@ describe("BranchChoices", () => {
 		expect(choices.into("repo_a", "main")).toBe("main");
 	});
 
-	test("a kind that is not offered (a goal's) reads as a new branch, and comes back when it is again", () => {
-		let goal = false;
-		const choices = make(() => (goal ? ["new", "existing"] : ["new", "from", "existing"]));
+	test("a kind that is not offered reads as a new branch, and comes back when it is again", () => {
+		let narrow = false;
+		const choices = make(() => (narrow ? ["new", "existing"] : ["new", "from", "existing"]));
 		choices.set("repo_a", { kind: "from", branch: "" });
 		choices.set("repo_b", { kind: "existing", branch: "fix/login" });
 		expect(choices.kinds).toEqual(["new", "from", "existing"]);
-		goal = true;
+		narrow = true;
 		expect(choices.kinds).toEqual(["new", "existing"]);
 		expect(choices.of("repo_a")).toEqual({ kind: "new" });
 		expect(choices.body("repo_a")).toEqual({});
 		expect(choices.unfinished).toEqual([]);
 		expect(choices.body("repo_b")).toEqual({ branch: "fix/login" });
-		goal = false;
+		narrow = false;
 		expect(choices.of("repo_a")).toEqual({ kind: "from", branch: "" });
 	});
 

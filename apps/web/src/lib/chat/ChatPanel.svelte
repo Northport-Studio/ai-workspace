@@ -5,7 +5,7 @@
 	 * commands, the rings and the terminal; what differs by `doc` is its head (a doc's chats by tab) and where a message
 	 * goes before its chat exists.
 	 */
-	import { auth, contextDefaults, errorText, getOrgState, preferences, viewport, type AgentProvider, type WorkspaceSession } from "./panel-env.ts";
+	import { auth, contextDefaults, getOrgState, preferences, viewport, type AgentProvider, type WorkspaceSession } from "./panel-env.ts";
 	import type { ChatPin } from "#lib/workspace/chat-pin.ts";
 	import { selectionRefs } from "#lib/workspace/context-ref.ts";
 	import { onMount, untrack } from "svelte";
@@ -13,7 +13,7 @@
 	import { page } from "$app/state";
 	import { openAccount } from "#lib/account/tabs.ts";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, Button, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, PlanChangeCard, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, Button, ChatForkConfirm, ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, ChatTerminalBanner, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Menu, MenuItem, Popover, Spinner, Status, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 	import { agentName, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -122,9 +122,7 @@
 	});
 	/** A block's log ("Open its log" on a stat or a prototype): a room of its own, shown over the chats here until its back arrow. */
 	const log = $derived(doc || session.chatScope ? null : session.blockLog);
-	/** On a goal's page: the goal whose agent this is, and the plan changes its turns made (shown under their message). */
-	const goalOfLog = $derived(log?.kind === "goal" ? (session.goals?.byId(log.blockId) ?? null) : null);
-	const goalChanges = $derived((goalOfLog?.changes ?? []).filter((c) => c.kind === "plan" && c.chatMessageId && c.diff.length));
+
 	const tabList = $derived([
 		...tabs.room.map((entry) => {
 			const owner = entry.owner?.name ?? "Someone";
@@ -617,7 +615,7 @@
 			docs: (doc ? doc.library.docs : session.library?.library.docs) ?? [],
 			blocks: !doc && session.canvasBlocks ? { entries: session.canvasBlocks, sheetId: session.chatLocation?.page === "canvas" ? (session.sheetId ?? null) : null, sheetName: session.chatLocation?.page === "canvas" && session.sheet?.name ? session.sheet.name : "Canvas" } : null,
 			canvases: (session.sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ id: sheet.id, name: sheet.name }] : [])),
-			goals: session.goals?.items ?? [],
+
 			projects: session.containers.filter((c) => !c.closedAt).map((c) => ({ id: c.id, title: c.title, links: c.links, repoIds: c.repos.map((repo) => repo.repoId) })),
 		}),
 	);
@@ -952,12 +950,7 @@
 				{#each editPlaces.under.get(message.id) ?? [] as batch (batch.id)}
 					<div class="mt-2" data-doc-edit-batch={batch.id}>{@render editCard(batch)}</div>
 				{/each}
-				<!-- A goal's agent changed the plan in this turn: the change, with Undo. -->
-				{#each goalChanges.filter((c) => c.chatMessageId === message.id) as change (change.id)}
-					<div class="mt-2" data-goal-plan-change={change.id}>
-						<PlanChangeCard title={change.summary === "First plan" ? "The plan" : "Plan change"} note={change.summary === "First plan" ? "Written from the decisions so far." : undefined} lines={change.diff} undone={!!change.undoneAt} onundo={canAct && goalOfLog ? () => void session.goals?.undo(goalOfLog.id, change.id).catch((err) => session.toast(errorText(err), "error")) : undefined} />
-					</div>
-				{/each}
+
 			{/snippet}
 			{#snippet notice()}
 				{#each editPlaces.end as batch (batch.id)}

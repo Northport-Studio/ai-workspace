@@ -54,7 +54,7 @@
 		githubPlace?: LinkPlace;
 		/** The cards under an agent message that offers something (`actions`): suggest it, connect what is missing. */
 		actions?: Snippet<[ChatMessageDto]>;
-		/** Under an agent message, after its actions: what its turn changed (a goal's plan change). */
+		/** Under an agent message, after its actions: what its turn changed (a doc edit batch). */
 		after?: Snippet<[ChatMessageDto]>;
 		/** Under a reply that filed things into the library (`message.filed`): the "Filed by the filing rules" card. */
 		filed?: Snippet<[ChatMessageDto]>;

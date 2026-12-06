@@ -8,6 +8,12 @@ import type { ResourcesState } from "./resources.svelte.ts";
 const DAY = 24 * 3600_000;
 
 /** How long closed projects are kept: a few days up to the most the API takes (30), or until someone deletes them. */
+/** Workspace settings → Projects → Checkout. */
+export const CHECKOUT_CHOICES = [
+	{ value: "worktree", label: "Worktree" },
+	{ value: "direct", label: "The repository's own checkout" },
+];
+
 export const RETENTION_CHOICES = [
 	{ value: "1", label: "Delete after 1 day" },
 	{ value: "3", label: "Delete after 3 days" },
@@ -28,6 +34,8 @@ export class ProjectsSettings {
 	purgeError = $state<string | null>(null);
 	/** The retention picked is being saved. */
 	savingRetention = $state(false);
+	/** The checkout picked is being saved. */
+	savingCheckout = $state(false);
 
 	constructor(
 		private readonly session: WorkspaceSession,
@@ -53,6 +61,26 @@ export class ProjectsSettings {
 
 	isBusy(id: string): boolean {
 		return !!this.session.containerState?.isBusy(id);
+	}
+
+	/** What a new project gets for each repository: a worktree (the default), or the repository's own checkout. */
+	get checkoutMode(): "worktree" | "direct" {
+		return this.session.workspace?.checkoutMode ?? "worktree";
+	}
+
+	/** Saved at once (owners only). Projects made before keep the checkout they were made with. */
+	async setCheckout(value: string): Promise<void> {
+		const mode = value === "direct" ? "direct" : "worktree";
+		if (mode === this.checkoutMode) return;
+		this.savingCheckout = true;
+		try {
+			await this.session.update({ checkoutMode: mode });
+			this.session.toast(mode === "direct" ? "New projects work in the repository's own checkout" : "New projects get a worktree");
+		} catch (err) {
+			this.session.toast(errorText(err), "error");
+		} finally {
+			this.savingCheckout = false;
+		}
 	}
 
 	/** Days a closed project is kept before it is deleted for good; null keeps them. */

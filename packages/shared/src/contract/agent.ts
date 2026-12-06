@@ -6,7 +6,7 @@ import { AppName, AppSecretProposal, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
 import { SealedSecretCopy } from "./vault.ts";
-import { VerificationDepth } from "./workspace.ts";
+import { CheckoutMode, VerificationDepth } from "./workspace.ts";
 import { CONTEXT_LIMIT, ContextEntity, ContextManifestEntry, ContextPath } from "./context.ts";
 import { Need } from "../needs.ts";
 
@@ -1077,7 +1077,10 @@ export const ContainerRepo = z
 		repoId: z.string(),
 		slug: z.string(),
 		fullName: z.string(),
-		mode: z.enum(["worktree", "readonly"]),
+		/** `direct`: the repository's own checkout in `repos/<repo>` (no worktree), held by this project while it is open. */
+		mode: z.enum(["worktree", "readonly", "direct"]),
+		/** Direct only: `workspace` works on the workspace branch (nothing is pushed by itself), `new` on the project's branch made in the same checkout. */
+		directBranch: z.enum(["new", "workspace"]).nullable().optional(),
 		/** `<slug>` for worktrees (`ctr/<slug>` for projects made before). */
 		branch: z.string(),
 		base: z.string(),
@@ -1428,6 +1431,8 @@ export const Container = z
 		title: z.string(),
 		instructions: z.string(),
 		flow: ContainerFlow,
+		/** The checkout chosen when it was made; null follows the workspace's. */
+		checkoutMode: CheckoutMode.nullable().optional(),
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
@@ -1527,6 +1532,10 @@ export const CreateContainerBody = z
 		start: z.boolean().default(true),
 		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
 		flow: ContainerFlow.default("spec"),
+		/** How its repositories are checked out; the workspace's `checkoutMode` when not given, and kept on the project. */
+		checkoutMode: CheckoutMode.optional(),
+		/** Direct mode: work on the workspace branch (the default) or on a new `ctr/<slug>` made in the same checkout. */
+		directBranch: z.enum(["new", "workspace"]).optional(),
 		title: z.string().trim().min(1).max(80).optional(),
 		/** Make it a sub-project of this project of the same workspace (at most three levels deep). */
 		parentId: z.string().max(40).optional(),
@@ -1537,6 +1546,8 @@ export const CreateContainerBody = z
 		blocks: z.array(BlockRef).max(100).optional(),
 		/** The doc the work was started from: the project keeps it (`sourceDocId`), and the doc shows the project as linked work. */
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
+		/** The passage of `docId` it was started from (a selection): the project's `started_from` link to the doc keeps it. */
+		fromQuote: z.string().max(300).optional(),
 		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. */
 		linkedItems: z.array(ProjectLink).max(100).optional(),
 		/** Things given as context (a doc, a block of any tab, a prototype, a file): resolved with everything they depend on, linked and copied into the project. */
@@ -1660,6 +1671,8 @@ export const MergeTargetBranch = z
 	.refine((name) => !name.includes("..") && !name.includes("//") && !name.endsWith("/") && !name.endsWith(".") && !name.endsWith(".lock") && !name.split("/").some((part) => part.startsWith(".")), "That is not a valid branch name.")
 	.meta({ id: "MergeTargetBranch" });
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
+/** Push to main: `confirm` is the person's yes when the workspace asks before merging to main. */
+export const PushDirectBody = z.object({ confirm: z.boolean().default(false) }).meta({ id: "PushDirectBody" });
 
 export const MergeQueueItem = z
 	.object({

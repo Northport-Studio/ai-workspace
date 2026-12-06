@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -623,6 +623,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/reopen": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/chat-log-block": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/repos/{repo}/push-direct": { policy: "ws.edit", body: { confirm: true } },
+	"POST /v1/containers/{id}/repos/{repo}/switch-to-worktree": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/prs": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/merge": { policy: "ws.edit", body: {} },
 	"GET /v1/workspaces/{ws}/merge-queue": { policy: "ws.view" },
@@ -653,6 +655,66 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/links": { policy: "ws.view", query: "ref=doc:doc_none" },
+	"GET /v1/workspaces/{ws}/unread": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/subscriptions/{key}": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/subscriptions/{key}": { policy: "ws.view" },
+	"DELETE /v1/workspaces/{ws}/subscriptions/{key}": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/subscriptions/{key}/seen": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/search": { policy: "ws.view", query: "q=brief" },
+	"GET /v1/workspaces/{ws}/cycles": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/cycles": { policy: "ws.edit", body: { name: "Cycle 2", startsOn: "2026-01-05", endsOn: "2026-01-30" } },
+	"POST /v1/workspaces/{ws}/cycles/import": { policy: "ws.edit", body: { name: "Imported", startsOn: "2026-01-05", endsOn: "2026-01-30", text: "area,goal\nFrontend,Ship it" } },
+	"GET /v1/cycles/{id}": { policy: "ws.view" },
+	"PATCH /v1/cycles/{id}": { policy: "ws.edit", body: { name: "Cycle 1b" } },
+	"POST /v1/cycles/{id}/goals": { policy: "ws.edit", body: { area: "Backend", title: "Faster" } },
+	"POST /v1/cycles/{id}/goals/order": { policy: "ws.edit", body: { ids: ["cgl_none"] }, skipAllowed: true },
+	"PATCH /v1/cycle-goals/{id}": { policy: "ws.edit", body: { title: "Faster still" } },
+	"DELETE /v1/cycle-goals/{id}": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/tasks": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/tasks": { policy: "ws.edit", body: { title: "Write it down" } },
+	"GET /v1/workspaces/{ws}/tasks/{number}": { policy: "ws.view" },
+	"GET /v1/tasks/{id}": { policy: "ws.view" },
+	"PATCH /v1/tasks/{id}": { policy: "ws.edit", body: { status: "doing" } },
+	"DELETE /v1/tasks/{id}": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/calendar": { policy: "ws.view", query: "from=2026-12-01&to=2026-12-31" },
+	"POST /v1/workspaces/{ws}/calendar/entries": { policy: "ws.view", body: { title: "Dentist", startsAt: "2026-12-16T09:00:00Z", endsAt: "2026-12-16T10:00:00Z" } },
+	"GET /v1/calendar-entries/{id}": { policy: "mine" },
+	"PATCH /v1/calendar-entries/{id}": { policy: "mine", body: { title: "Moved" } },
+	"DELETE /v1/calendar-entries/{id}": { policy: "mine", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/conversations": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/conversations": { policy: "ws.view", body: { kind: "channel", name: "design" } },
+	"GET /v1/workspaces/{ws}/inbox": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/message-files": { policy: "ws.view" },
+	"GET /v1/containers/{id}/conversation": { policy: "ws.view" },
+	"GET /v1/conversations/{id}": { policy: "mine" },
+	"GET /v1/conversations/{id}/messages": { policy: "mine" },
+	"POST /v1/conversations/{id}/messages": { policy: "mine", body: { body: "Hello" } },
+	"POST /v1/conversations/{id}/read": { policy: "mine", body: { seq: 1 } },
+	"POST /v1/conversations/{id}/members": {
+		policy: "mine",
+		get body() {
+			return { members: [people.viewer.id] };
+		},
+	},
+	"GET /v1/conversation-messages/{id}": { policy: "mine" },
+	"PATCH /v1/conversation-messages/{id}": { policy: "mine", body: { pinned: true } },
+	"POST /v1/conversation-messages/{id}/reactions": { policy: "mine", body: { emoji: "👍" } },
+	"DELETE /v1/conversation-messages/{id}": { policy: "mine" },
+	// Proposals: through their card's conversation (here the member's own channel). Deciding is the project owner's.
+	"PATCH /v1/agent-proposals/{id}": { policy: "mine", body: { payload: { title: "History page", description: "x", repos: [], context: [], reviewers: [], agent: "Claude" } } },
+	"POST /v1/agent-proposals/{id}/confirm": { policy: "mine", skipAllowed: true },
+	"POST /v1/agent-proposals/{id}/cancel": { policy: "mine", skipAllowed: true },
+	"POST /v1/agent-proposals/{id}/decide": { policy: "mine", body: { decision: "approve", choice: "once" }, skipAllowed: true },
+	"POST /v1/agent-proposals/{id}/undo": { policy: "mine", skipAllowed: true },
+	"GET /v1/containers/{id}/approval-rules": { policy: "ws.view" },
+	"DELETE /v1/approval-rules/{id}": { policy: "mine", skipAllowed: true },
+	"GET /v1/containers/{id}/summaries": { policy: "ws.view" },
+	"PUT /v1/chats/{id}/summary": { policy: "mine", body: { summary: "What I found" } },
+	"DELETE /v1/chats/{id}/summary": { policy: "mine" },
+	"POST /v1/chats/{id}/summary/draft": { policy: "mine", skipAllowed: true },
+	"POST /v1/workspaces/{ws}/links": { policy: "ws.edit", body: { to: "doc:doc_a", thing: "file:uploads/b.pdf" } },
+	"DELETE /v1/links/{id}": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/comments": { policy: "ws.edit", body: { anchor: { kind: "block", blockId: "blk_none" }, body: "Looks good" } },
 	"POST /v1/comment-threads/{id}/comments": { policy: "ws.edit", body: { body: "Agreed" } },
 	"POST /v1/comment-threads/{id}/resolve": { policy: "ws.edit" },
@@ -844,29 +906,6 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/investigations": { policy: "ws.edit", body: { question: "Why are thumbnails regenerated on every deploy?" } },
 	"GET /v1/workspaces/{ws}/investigations": { policy: "ws.view" },
 	"POST /v1/investigations/{id}/continue": { policy: "ws.edit", body: { as: "work", suggestion: "Cache the thumbnails" } },
-	// Goals: a sentence an agent carries to the end, its plan and its stages.
-	"POST /v1/workspaces/{ws}/goals": { policy: "ws.edit", body: { statement: "Build my own Discord" } },
-	"GET /v1/workspaces/{ws}/goals": { policy: "ws.view" },
-	"GET /v1/goals/{id}": { policy: "ws.view" },
-	"PATCH /v1/goals/{id}": { policy: "ws.edit", body: { autonomy: "autopilot" } },
-	"POST /v1/goals/{id}/pause": { policy: "ws.edit" },
-	"POST /v1/goals/{id}/resume": { policy: "ws.edit" },
-	"PUT /v1/goals/{id}/budget": { policy: "ws.edit", body: { budgetCents: 5_000 } },
-	"POST /v1/goals/{id}/close": { policy: "ws.edit" },
-	"DELETE /v1/goals/{id}": { policy: "ws.edit", skipAllowed: true },
-	"POST /v1/goals/{id}/changes/{change}/undo": { policy: "ws.edit" },
-	"POST /v1/goals/{id}/decide-all": { policy: "ws.edit" },
-	"POST /v1/goals/{id}/design/keep": { policy: "ws.edit" },
-	"POST /v1/goals/{id}/retry": { policy: "ws.edit" },
-	"POST /v1/goals/{id}/stages/{stage}/merge": { policy: "ws.edit" },
-	"GET /v1/goals/{id}/apps": { policy: "ws.view" },
-	"POST /v1/goals/{id}/stages/{stage}/run": { policy: "ws.edit" },
-	"POST /v1/goals/{id}/stages/{stage}/feedback": { policy: "ws.edit", body: { text: "Threads should open beside the channel." } },
-	"POST /v1/goals/{id}/stages/{stage}/rollback": { policy: "ws.edit" },
-	"GET /v1/goals/{id}/board": { policy: "ws.view" },
-	"POST /v1/goals/{id}/projects/{project}/approve": { policy: "ws.edit" },
-	"POST /v1/goals/{id}/projects/{project}/not-now": { policy: "ws.edit" },
-	"PUT /v1/goals/{id}/projects/{project}/position": { policy: "ws.edit", body: { position: 0 } },
 	// A running sign-in's CLI as a terminal: its person's own (no sign-in runs here, so the allowed call is a 409).
 	"POST /v1/agent-accounts/{id}/login/terminal": { policy: "mine" },
 };
@@ -880,7 +919,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -913,7 +952,8 @@ beforeAll(async () => {
 	const [wag] = await db.insert(workspaceAgent).values({ workspaceId: ws!.id, provider: "claude", name: "Claude Code", position: 0 }).returning();
 	const [crw] = await db.insert(crewRule).values({ workspaceId: ws!.id, name: "Default", agentIds: [wag!.id], isDefault: true, position: 0 }).returning();
 	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
-	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id }).returning();
+	// The member's own chat of the project: its summary is theirs alone to share (everyone else: 404).
+	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id, userId: people.member.id }).returning();
 	const [edit] = await db.insert(docEdit).values({ workspaceId: ws!.id, docId: "doc_none", chatId: ch!.id, batchId: "turn_authz:doc_none", before: "a", after: "b" }).returning();
 	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
@@ -924,6 +964,19 @@ beforeAll(async () => {
 	const account = (await (await people.member.post("/v1/agent-accounts", { provider: "codex" })).json()) as { id: string };
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
+	// A channel of the member alone: everyone else is told it does not exist.
+	const [cnv] = await db.insert(conversation).values({ workspaceId: ws!.id, kind: "channel", name: "member-only", createdBy: people.member.id }).returning();
+	await db.insert(conversationMember).values({ conversationId: cnv!.id, userId: people.member.id });
+	const [cvm] = await db.insert(conversationMessage).values({ conversationId: cnv!.id, seq: 1, userId: people.member.id, body: "First" }).returning();
+	// The member's agent's proposal in that channel, and the member's approval rule on the project.
+	const [prp] = await db.insert(agentProposal).values({ workspaceId: ws!.id, messageId: cvm!.id, kind: "project", askedBy: people.member.id, payload: { title: "History", description: "x", repos: [], context: [], reviewers: [], agent: "Claude" } }).returning();
+	const [apr] = await db.insert(approvalRule).values({ containerId: ctr!.id, ownerId: people.member.id, forUserId: owner.id, scope: "project" }).returning();
+	const [cyc] = await db.insert(cycle).values({ workspaceId: ws!.id, name: "Cycle 1", startsOn: "2026-01-05", endsOn: "2026-01-30", createdBy: owner.id }).returning();
+	const [cgl] = await db.insert(cycleGoal).values({ cycleId: cyc!.id, area: "Frontend", title: "Ship it", position: 0 }).returning();
+	const [tsk] = await db.insert(task).values({ workspaceId: ws!.id, number: 1, title: "First task", position: 0, createdBy: owner.id }).returning();
+	// The member's private calendar entry: everyone else is told it does not exist.
+	const [cal] = await db.insert(calendarEntry).values({ workspaceId: ws!.id, ownerId: people.member.id, title: "Dentist", startsAt: new Date("2026-12-16T09:00:00Z"), endsAt: new Date("2026-12-16T10:00:00Z") }).returning();
+	const [attachedLink] = await db.insert(entityLink).values({ workspaceId: ws!.id, fromKey: "doc:doc_a", fromKind: "doc", toKey: "file:uploads/a.pdf", toKind: "file", relation: "attached", originKey: "doc:doc_a", createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
 	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
 	const [menv] = await db.insert(monitorEnvironment).values({ orgId: org.id, workspaceId: ws!.id, name: "production", isDefault: true }).returning();
@@ -1000,6 +1053,17 @@ beforeAll(async () => {
 		"id@buckets": "bkt_none",
 		label: "web-none0000",
 		"id@comment-threads": thread!.id,
+		"id@links": attachedLink!.id,
+		"id@conversations": cnv!.id,
+		"id@conversation-messages": cvm!.id,
+		"id@agent-proposals": prp!.id,
+		"id@approval-rules": apr!.id,
+		"id@cycles": cyc!.id,
+		"id@cycle-goals": cgl!.id,
+		"id@tasks": tsk!.id,
+		key: `task:${tsk!.id}`,
+		"id@calendar-entries": cal!.id,
+		number: "1",
 		"id@comments": note!.id,
 		"id@sheets": sheet!.id,
 		"id@environments": menv!.id,

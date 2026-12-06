@@ -8,3 +8,4 @@ export * from "./paths.ts";
 export * from "./resolve.ts";
 export * from "./markdown-refs.ts";
 export * from "./adapters.ts";
+export * from "./conversation-range.ts";

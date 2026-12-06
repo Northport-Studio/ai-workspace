@@ -86,6 +86,8 @@ export const workspaceRepo = pgTable(
 		syncedBy: text("synced_by").references(() => user.id, { onDelete: "set null" }),
 		/** A reference repository: never checked out as a worktree, written to or pushed from this workspace. */
 		readOnly: boolean("read_only").notNull().default(false),
+		/** The one project (`container`) holding this clone directly. No foreign key (that table refers to this one's); cleared when it closes. */
+		directContainerId: text("direct_container_id"),
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.workspaceId, t.repoId] })],

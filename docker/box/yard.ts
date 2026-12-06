@@ -84,6 +84,18 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  resolve a thread once you addressed it; --note answers in it first, as
                                                  you. People see it resolved by you in the Changes tab
   yard comments reply <cth_…> "<text>"           answer in a thread without resolving it (a question, or why not)
+  yard task list [--all]                         the tasks this project works on (started from it or linked to it;
+                                                 every task in the workspace's box): open ones, --all: done too
+  yard task show <T-42>                          one task: its notes, cycle, week, due date, comments and what is attached
+  yard task update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"]
+                                                 move a task on; --note comments on it as you
+  yard task comment <T-42> "<text>"              comment on a task (people see it on the Plan page)
+  yard conversation read <cnv_…> [--before <n>] [--thread <msg_…>] [--limit 50]
+                                                 older messages of the conversation you were @-asked in (only ones
+                                                 the person who asked is in); your answer's "Read:" line names them
+  yard proposal project|change --file <json>     propose a project (or a change to someone else's project) in that
+                                                 conversation; nothing happens until a person confirms it
+  yard proposal update <prp_…> --file <json>     new fields for a waiting proposal (all of them); the card shows a diff
   yard doc edit <doc> --after <file|-> [--before <file>]
                                                  edit a doc: --before's text becomes --after's (it may be copied
                                                  from the doc's file, title line included). Applied at once when the
@@ -317,7 +329,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -1501,6 +1513,78 @@ if (group === "comments" || group === "comment") {
 	fail(usage);
 }
 
+if (group === "task" || group === "tasks") {
+	const usage = 'usage: yard task list [--all] | show <T-42> | update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"] | comment <T-42> "<text>"';
+	const line = (t: any) => [t.ref, t.status, t.assignee ?? "—", [t.cycle, t.plannedOn && `week of ${t.plannedOn}`, t.dueOn && `due ${t.dueOn}`].filter(Boolean).join(" · ") || "backlog", t.title];
+	const print = (t: any) => {
+		console.log(`${t.ref}  ${t.title}`);
+		console.log(`  ${t.status} · ${t.assignee ?? "no one"} · ${[t.cycle ?? "backlog", t.plannedOn && `week of ${t.plannedOn}`, t.dueOn && `due ${t.dueOn}`].filter(Boolean).join(" · ")}`);
+		if (t.body) console.log(`\n${t.body}`);
+		if (t.comments?.length) console.log("");
+		for (const c of t.comments ?? []) console.log(`  ${c.author}${c.agent ? " (agent)" : ""}, ${ago(c.at)}: ${c.text.replace(/\n/g, "\n    ")}`);
+		if (t.attached?.length) {
+			console.log("\nAttached");
+			for (const thing of t.attached) {
+				console.log(`  ${thing.kind}: ${thing.title}`);
+				for (const f of thing.files) {
+					const lines = f.lines ? `#L${f.lines.from}${f.lines.to ? `-${f.lines.to}` : ""}` : "";
+					console.log(`    ${f.repo ? `${f.repo}/` : ""}${f.path}${lines}`);
+					const excerpt = f.repo && f.lines ? excerptOf(join(taskDir(), f.repo, f.path), f.lines) : null;
+					if (excerpt) console.log(excerpt.replace(/^/gm, "      "));
+				}
+			}
+		}
+		console.log(t.url);
+	};
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "task.list", ...(own.includes("--all") ? { all: true } : {}) }), (d) => (d.tasks.length ? table([["TASK", "STATUS", "ASSIGNEE", "WHEN", "TITLE"], ...d.tasks.map(line)]) : console.log(`No ${own.includes("--all") ? "" : "open "}tasks for ${d.scope}.`)));
+	}
+	if (!target) fail(usage);
+	if (command === "show") done(await ask({ op: "task.show", task: target }), print);
+	if (command === "update") {
+		const status = flag("--status");
+		const note = flag("--note");
+		if ((!status && !note?.trim()) || (own.includes("--note") && !note?.trim())) fail(usage);
+		done(await ask({ op: "task.update", task: target, ...(status ? { status } : {}), ...(note?.trim() ? { note } : {}) }), print);
+	}
+	if (command === "comment") {
+		const text = positional[3];
+		if (!text?.trim() || positional.length > 4) fail(usage);
+		done(await ask({ op: "task.comment", task: target, text }), print);
+	}
+	fail(usage);
+}
+
+if (group === "conversation" || group === "conversations") {
+	const usage = "usage: yard conversation read <conversation id> [--before <seq>] [--thread <message id>] [--limit 50]";
+	if (command !== "read" || !target) fail(usage);
+	const before = flag("--before");
+	const thread = flag("--thread");
+	const limit = flag("--limit");
+	if ((before && !/^\d+$/.test(before)) || (limit && !/^\d+$/.test(limit))) fail(usage);
+	done(await ask({ op: "conversation.read", conversation: target, ...(before ? { before: Number(before) } : {}), ...(thread ? { thread } : {}), ...(limit ? { limit: Number(limit) } : {}) }), (d) => {
+		for (const l of d.lines) console.log(l);
+		if (!d.lines.length) console.log("No messages there.");
+		else if (d.more) console.log(`(older ones: --before ${String(d.lines[0]).match(/#(\d+)/)?.[1] ?? ""})`);
+	});
+}
+
+if (group === "proposal" || group === "proposals") {
+	const usage = "usage: yard proposal project --file <json> | change --file <json> | update <proposal id> --file <json>";
+	const file = flag("--file");
+	if (!file) fail(usage);
+	let payload: unknown;
+	try {
+		payload = JSON.parse(readFileSync(file === "-" ? 0 : file, "utf8"));
+	} catch (err) {
+		fail(`Could not read ${file} as JSON: ${(err as Error).message}`);
+	}
+	const shown = (d: any) => console.log(`Proposal ${d.id}: ${d.state === "applied" ? "applied at once by one of the owner's approval rules (they can undo it)" : "posted; it waits for a person to confirm it"}`);
+	if (command === "project" || command === "change") done(await ask({ op: "proposal.create", kind: command, payload }), shown);
+	if (command === "update" && target && target !== file) done(await ask({ op: "proposal.update", id: target, payload }), shown);
+	fail(usage);
+}
+
 if (group === "canvas" || group === "canvases") {
 	const usage = 'usage: yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]';
 	if (command !== "create" || !target || positional.length > 3) fail(usage);
@@ -1694,6 +1778,21 @@ if (group === "app" || group === "apps") {
 		done(await ask({ op: "apps.ticket", ...scoped, url: target }), (d) => console.log(`x-yard-ticket: ${d.ticket}`));
 	}
 	fail("usage: yard app list | start | stop | restart | reset | logs | links | db | config | ticket");
+}
+
+/** Some lines of a file in a checkout of the task directory, numbered; null when it is not there. At most 80 lines. */
+function excerptOf(path: string, lines: { from: number; to?: number }): string | null {
+	try {
+		const all = readFileSync(path, "utf8").split("\n");
+		const to = Math.min(lines.to ?? lines.from, lines.from + 79, all.length);
+		if (lines.from < 1 || lines.from > all.length) return null;
+		return all
+			.slice(lines.from - 1, to)
+			.map((line, i) => `${String(lines.from + i).padStart(5)}  ${line}`)
+			.join("\n");
+	} catch {
+		return null;
+	}
 }
 
 /** The task directory: the project's own directory this command runs in (or under), else where it runs. */

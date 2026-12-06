@@ -333,8 +333,8 @@
 		<p class="m-0 p-3 text-small text-fg-muted">The feed, reading {turnSelected ?? "t2"}</p>
 	</div>
 {:else if p.kind === "ChatHead"}
-	{@const scope = (p.scope ?? "project") as "project" | "doc" | "prototype" | "canvas" | "goal"}
-	{@const band = { project: { name: "Fix invite emails", path: ["useyard.app", "Work", "Fix invite emails"] }, doc: { name: "Pricing notes", path: ["useyard.app", "Docs", "Pricing notes"] }, prototype: { name: "Onboarding flow", path: ["useyard.app", "Dev canvas", "Onboarding flow"] }, canvas: { name: "Dev", path: ["useyard.app", "Canvases", "Dev"] }, goal: { name: "Launch the team plan", path: ["useyard.app", "Goals", "Launch the team plan"] } }[scope]}
+	{@const scope = (p.scope ?? "project") as "project" | "doc" | "prototype" | "canvas"}
+	{@const band = { project: { name: "Fix invite emails", path: ["useyard.app", "Work", "Fix invite emails"] }, doc: { name: "Pricing notes", path: ["useyard.app", "Docs", "Pricing notes"] }, prototype: { name: "Onboarding flow", path: ["useyard.app", "Dev canvas", "Onboarding flow"] }, canvas: { name: "Dev", path: ["useyard.app", "Canvases", "Dev"] } }[scope]}
 	<div class="w-[380px] self-start overflow-hidden rounded-panel border border-line">
 		<ChatHead kind={scope} name={band.name} path={band.path.map((label) => ({ label }))} onback={scope === "prototype" ? () => {} : undefined}>
 			{#snippet actions()}<IconButton label="More chat actions" onclick={() => {}}><Icon name="dots" size={20} /></IconButton><IconButton label="Collapse the chat" onclick={() => {}}><Icon name="panel-right" size={16} /></IconButton>{/snippet}

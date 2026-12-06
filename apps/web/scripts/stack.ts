@@ -67,7 +67,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			YARD_TEST_ENDPOINTS: "1",
 			YARD_ENABLE_FAKE_AGENT: "1",
 			// Goals carry on between turns as they do in production (e2e/goals.test.ts follows one to its first stage).
-			GOAL_DRIVER: "on",
+
 
 			GITHUB_API_URL: github.url,
 			GITHUB_WEB_URL: github.url,

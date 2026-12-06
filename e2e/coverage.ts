@@ -173,6 +173,16 @@ export const RULES: readonly Rule[] = [
 		run: ["sidebar-steady", "frame", "mobile"],
 	},
 	{
+		why: "split panes: the layout, the line between panes, drops on a pane's edge or strip, Reset layout",
+		paths: ["apps/web/src/lib/workspace/layout.{ts,svelte.ts}", "packages/shared/ui/app/{PaneGrid,PaneTabs,PaneDropZone}.svelte"],
+		run: ["panes", "mobile", "pane-sizes"],
+	},
+	{
+		why: "sub-projects: a report's follow-ups made into sub-projects, nested under their parent",
+		paths: ["apps/web/src/lib/container/{ReportCard.svelte,project-report.svelte.ts}", "apps/web/src/lib/project/ProjectMenu.svelte"],
+		run: ["sub-projects", "project-page"],
+	},
+	{
 		why: "Resources, a repository's file in a tab, what a selection offers, and the one drag behaviour",
 		paths: ["apps/web/src/lib/workspace/drag.svelte.ts", "apps/web/src/lib/workspace/DragLayer.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/code/repo-file.svelte.ts", "apps/web/src/lib/code/RepoFilePage.svelte", "apps/web/src/routes/(app)/*/w/*/repos/*/file/**", "packages/shared/ui/resource/**", "packages/shared/ui/dnd/**"],
 		run: ["drag", "frame", "home"],
@@ -419,7 +429,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/retention.ts",
 			"apps/api/src/lib/s3-presign.ts",
 		],
-		run: ["org", "auth", "frame", "workspace", "connections", "chat"],
+		run: ["pane-sizes", "org", "auth", "frame", "workspace", "connections", "chat"],
 	},
 
 	// --- inside a workspace ------------------------------------------------------------------------------------
@@ -440,7 +450,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },
 	{ why: "what opens in place over a pane", paths: ["apps/web/src/lib/workspace/pane.svelte.ts", "apps/web/src/lib/workspace/pane-ref.ts", "apps/web/src/lib/workspace/PaneHost.svelte", "apps/web/src/lib/workspace/PaneContent.svelte", "packages/shared/ui/resource/PaneOverlay.svelte", "apps/web/src/lib/state/commit-diff.svelte.ts"], run: ["pane-overlay", "project-work"] },
-	{ why: "a project's page: its system, tabs, next step and Changes", paths: ["apps/web/src/lib/project/**", "packages/shared/ui/container/{NextStepBar,RepoCard,RepoCards,BranchesPanel,ProofChecks,ProjectHeader,CommitPicker,CommitBox}.svelte", "apps/web/src/routes/(app)/[org]/w/[workspace]/c/[container]/**", "apps/web/src/lib/code/git.svelte.ts"], run: ["project-work", "project-page", "spec-flow", "code", "merge-queue", "conflicts", "spec-pictures", "screens-review"] },
+	{ why: "a project's page: its system, tabs, next step and Changes", paths: ["apps/web/src/lib/project/**", "packages/shared/ui/container/{NextStepBar,RepoCard,RepoCards,BranchesPanel,ProofChecks,ProjectHeader,CommitPicker,CommitBox}.svelte", "apps/web/src/routes/(app)/[org]/w/[workspace]/c/[container]/**", "apps/web/src/lib/code/git.svelte.ts"], run: ["pane-sizes", "project-work", "project-page", "spec-flow", "code", "merge-queue", "conflicts", "spec-pictures", "screens-review"] },
 	{
 		why: "reviewing a project's diff: comments on lines, Send to the agent, Revert this change",
 		paths: ["apps/web/src/lib/project/{ProjectChanges.svelte,diff-review.svelte.ts}", "apps/web/src/lib/code/{DiffFile.svelte,diff.ts,git.svelte.ts}", "packages/shared/ui/container/DiffLines.svelte", "packages/shared/ui/comments/DiffThread.svelte", "apps/api/src/v1/{comments,fs}.ts", "apps/runner/src/git/{hunk,ops}.ts"],
@@ -455,7 +465,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "code views and git",
 		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/{CodeLines,FileBlock,JsonTree}.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
-		run: ["code", "files", "spec-flow", "groups", "workspace"],
+		run: ["pane-sizes", "code", "files", "spec-flow", "groups", "workspace"],
 	},
 	{
 		why: "the review digest of a project in Review: the runner's analysis, its API and read ticks, the brief, the ledger and the plain diff",
@@ -463,7 +473,7 @@ export const RULES: readonly Rule[] = [
 		run: ["review-digest", "project-page"],
 	},
 	{
-		why: "several rows of a sidebar section selected at once (goals, docs, prototypes, canvases, pinned, repositories) and the selection bar's actions",
+		why: "several rows of a sidebar section selected at once (docs, prototypes, canvases, pinned, repositories) and the selection bar's actions",
 		paths: ["apps/web/src/lib/workspace/nav-bulk.svelte.ts", "packages/shared/ui/controls/SelectionBar.svelte", "apps/web/src/lib/workspace/selection.svelte.ts", "apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/WorkspaceNav.svelte"],
 		run: ["drops", "sidebar-select", "merge-queue"],
 	},
@@ -517,9 +527,8 @@ export const RULES: readonly Rule[] = [
 		run: ["home", "investigations", "stats", "canvas-tools", "prototypes", "keyboard", "mobile", "workspace", "redesign-criteria"],
 	},
 	{
-		why: "goals: Goal mode in the composer, the goal's page and tabs, its agent's chat, goal.md's Decisions blocks and section marks, the goal block",
+		why: "what is left of goals (removed): the nav rows and the removed goal block a canvas still shows",
 		paths: [
-			"apps/api/src/v1/goals.ts",
 			"apps/api/src/lib/goals/**",
 			"apps/web/src/lib/goals/**",
 			"apps/web/src/lib/state/goals.svelte.ts",
@@ -527,16 +536,14 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/workspace/nav-bulk.svelte.ts",
 			"packages/shared/ui/app/NavItemMenu.svelte",
 			"apps/web/src/routes/(app)/*/w/*/g/**",
-			"apps/web/src/lib/editor/section-marks.ts",
 			"apps/web/src/lib/canvas/goal-placement.svelte.ts",
 			"apps/web/src/lib/canvas/blocks/Goal.svelte",
 			"packages/shared/src/contract/goal.ts",
-			"packages/shared/ui/app/{PlanChangeCard,AppConfigDiff,GoalSteps,GoalBudgetForm}.svelte",
+			"packages/shared/ui/app/{PlanChangeCard,AppConfigDiff}.svelte",
 			"packages/shared/ui/board/**",
-			"packages/shared/ui/app/composer/{GoalAlwaysAsk,GoalAutonomy}.svelte",
 			"packages/shared/ui/canvas/{GoalBlock,DecisionsBlock}.svelte",
 		],
-		run: ["goals", "home", "docs"],
+		run: ["home", "docs"],
 	},
 	{
 		why: "investigations: the question, its tab and its own chat, the bar over the tab, going on from one, and a failing check's Investigate",
@@ -611,24 +618,50 @@ export const RULES: readonly Rule[] = [
 		],
 		run: ["prototypes", "redesign-criteria"],
 	},
+	{
+		why: "the workspace suite: Use in… on a message's file, Start a project from a doc's selection, a cycle's weeks on Plan, the calendar",
+		paths: [
+			"apps/web/src/routes/(app)/*/w/*/{plan,calendar,inbox}/**",
+			"apps/web/src/lib/{plan,calendar,messages}/**",
+			"apps/web/src/lib/library/StartProjectDialog.svelte",
+			"apps/web/src/lib/editor/selection-actions.ts",
+			"packages/shared/ui/controls/UseInMenu.svelte",
+			"apps/api/src/v1/{cycles,tasks}.ts",
+			"packages/shared/src/contract/plan.ts",
+		],
+		run: ["pane-sizes", "suite-journeys", "sidebar-panes"],
+	},
+	{
+		why: "a conversation docked beside a page: Dock beside, Quote in chat and the doc's discussed passages, a chat's range chosen in the conversation, the sheet at 390px",
+		paths: [
+			"apps/web/src/lib/messages/{dock.svelte.ts,DockedConversation.svelte,doc-discussions.svelte.ts}",
+			"apps/web/src/lib/editor/discussed-passages.ts",
+			"apps/web/src/lib/chat/conversation-pick.svelte.ts",
+			"packages/shared/ui/app/composer/ConversationRange.svelte",
+			"apps/web/src/lib/library/{DocShell,DocPage}.svelte",
+		],
+		run: ["chat-dock"],
+	},
 	// --- the workspace's docs ---------------------------------------------------------------------------------------
 	{ why: "the uploads/ folder (the Uploads page redirects there), Move to… and the filing rules", paths: ["packages/shared/ui/app/{UploadsTable,FilingRulesDialog,FiledCard}.svelte", "apps/web/src/routes/(app)/*/w/*/uploads/**"], run: ["uploads", "sidebar-panes"] },
 	{ why: "a prototype as a page of its own", paths: ["apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeHeader,PrototypeProgress,PrototypeScreenCard,PrototypeScreenView,ScreenComments}.svelte", "apps/web/src/routes/(app)/*/w/*/prototypes/**"], run: ["prototype-page", "prototypes"] },
 	{ why: "an old board address (`/b/<board>/…`), redirected to the workspace's page", paths: ["apps/web/src/routes/(app)/*/w/*/b/**"], run: ["docs", "prototype-page"] },
 	{ why: "what can be referred to, pinned to the sidebar and dragged: entity refs, sidebar pins, drag and drop", paths: ["packages/shared/src/entity/**", "packages/shared/ui/dnd/**", "apps/web/src/lib/state/pins.ts", "apps/web/src/lib/state/pins.svelte.ts"], run: ["drops", "home", "pins-agree", "chat", "doc-chats", "canvas-tools", "frame", "docs"] },
 	{ why: "the canvases of a workspace and the monitors proposed onto them", paths: ["apps/api/src/lib/canvases.ts", "apps/api/src/v1/monitor-proposals.ts"], run: ["sheets", "canvas", "monitor-drafts"] },
-	{ why: "the repositories page and a repository's page (its overview, lists, files)", paths: ["apps/web/src/routes/(app)/*/w/*/repos/**"], run: ["connections", "groups", "repo-overview"] },
+	{ why: "the repositories page and a repository's page (its overview, lists, files)", paths: ["apps/web/src/routes/(app)/*/w/*/repos/**"], run: ["pane-sizes", "connections", "groups", "repo-overview"] },
+	{ why: "unread state and subscriptions: bold rows with a dot and an @ count in the sidebar and on tabs, Subscribe in a Linked panel, read on open", paths: ["apps/web/src/lib/workspace/{unread.svelte,unread-section}.ts", "apps/api/src/v1/subscriptions.ts", "apps/api/src/lib/subscriptions.ts", "packages/shared/src/contract/subscription.ts", "packages/shared/ui/links/LinkedPanel.svelte"], run: ["unread", "sidebar-panes"] },
 	{ why: "the sidebar's panes and rows, what is dragged from them and every chat's list", paths: ["packages/shared/ui/app/Sidebar.svelte", "apps/web/src/lib/workspace/sidebar.svelte.ts"], run: ["sidebar-rail", "sidebar-panes", "sidebar-select", "files-drag", "chat-list", "context-box"] },
+	{ why: "copy and paste of things (a row's Ctrl C, its menu's Copy, the phone's action sheet) and every paste target that takes them as their drop", paths: ["packages/shared/ui/dnd/clipboard.ts", "packages/shared/ui/app/ActionSheet.svelte", "apps/web/src/lib/workspace/hold-sheet.svelte.ts", "apps/web/src/lib/workspace/nav-items.svelte.ts", "packages/shared/ui/app/NavItemMenu.svelte", "packages/shared/ui/app/Sidebar.svelte", "packages/shared/ui/app/Composer.svelte", "packages/shared/ui/app/composer/CommentField.svelte"], run: ["copy-paste", "sidebar-select", "drops"] },
 	{ why: "the context box above New project: gathering, its menu, its grip and the group it makes in a doc", paths: ["packages/shared/ui/app/ContextTray.svelte", "apps/web/src/lib/workspace/context-tray.svelte.ts", "apps/web/src/lib/editor/RefGroupView.svelte"], run: ["context-box", "sidebar-panes"] },
 	{ why: "the workspace overview (Home): its counts, Pinned and the resource cards", paths: ["apps/web/src/lib/workspace/overview.svelte.ts", "packages/shared/ui/app/{PinnedGrid,OverviewTiles,ResourceCards}.svelte"], run: ["home", "context-box", "repo-overview", "pins-agree"] },
 	{ why: "adding to the context from a project's Context tab and an edit proposal", paths: ["packages/shared/ui/draft/**", "apps/web/src/lib/project/{ProjectContext.svelte,attachment-rows.ts}"], run: ["drafts", "context-box"] },
-	{ why: "a doc's header and the edits agents make or propose to it: their cards, Accept all, the doc's choice and its list of changes, cards of replies in a doc's chat", paths: ["apps/web/src/lib/chat/doc-edits.svelte.ts", "packages/shared/ui/draft/EditProposalCard.svelte", "apps/web/src/lib/library/{DocPage,DocShell,DocAgentChangesDialog}.svelte", "apps/web/src/lib/chat/{MessageActions,NextStepCards}.svelte", "apps/api/src/lib/doc-edits.ts"], run: ["doc-edits", "doc-share"] },
+	{ why: "a doc's header and the edits agents make or propose to it: their cards, Accept all, the doc's choice and its list of changes, cards of replies in a doc's chat", paths: ["apps/web/src/lib/chat/doc-edits.svelte.ts", "packages/shared/ui/draft/EditProposalCard.svelte", "apps/web/src/lib/library/{DocPage,DocShell,DocAgentChangesDialog}.svelte", "apps/web/src/lib/chat/{MessageActions,NextStepCards}.svelte", "apps/api/src/lib/doc-edits.ts"], run: ["pane-sizes", "doc-edits", "doc-share"] },
 	{ why: "the Screens tab: one screen or all, pins, areas, words, Refine and Implement", paths: ["apps/web/src/lib/project/ProjectScreens.svelte", "apps/web/src/lib/prototypes/**", "packages/shared/ui/canvas/{PrototypeScreenView,ZoomImage}.svelte", "packages/shared/ui/draft/ImplementDialog.svelte"], run: ["screens-review", "spec-pictures"] },
 	{ why: "agents, accounts and rules: the Agents settings tab, a project's Crew tab, the prompt to bind an account", paths: ["apps/web/src/lib/crew/**", "apps/web/src/lib/settings/AgentsSettingsTab.svelte", "apps/web/src/lib/project/ProjectCrew.svelte", "packages/shared/ui/resource/RuleCard.svelte"], run: ["crew", "agents-review"] },
 	{
 		why: "the workspace's Ask before and Who reviews (Agents settings), what agents are told and what merges, and the reviewer's line comments on a project's diff",
-		paths: ["apps/web/src/lib/crew/reviewer.ts", "packages/shared/ui/app/composer/GoalAlwaysAsk.svelte", "packages/shared/ui/container/ReviewerStatus.svelte", "apps/api/src/lib/diff-reviewer.ts", "apps/api/src/v1/crew.ts"],
-		run: ["agents-review", "crew", "diff-review", "merge-queue", "goals"],
+		paths: ["apps/web/src/lib/crew/reviewer.ts", "packages/shared/ui/app/composer/AskBeforeField.svelte", "packages/shared/ui/container/ReviewerStatus.svelte", "apps/api/src/lib/diff-reviewer.ts", "apps/api/src/v1/crew.ts"],
+		run: ["agents-review", "crew", "diff-review", "merge-queue"],
 	},
 	{ why: "cards of agents working together: messages, second opinions, steps and findings", paths: ["apps/web/src/lib/chat/{AgentMessageCard,SecondOpinionCard,StepsCard,FindingsTable}*", "packages/shared/ui/app/{AgentMessageCard,SecondOpinionCard,StepsCard,FindingsTable}.svelte", "apps/web/src/lib/chat/together.svelte.ts"], run: ["crew"] },
 	{ why: "the chats of the docs, per doc: the chat column beside a doc (⌘. hides it), its tabs and history", paths: ["apps/web/src/lib/library/{doc-chats.svelte.ts,DocChatsHead.svelte}"], run: ["doc-chats", "composer", "work-dock", "doc-page"] },
@@ -656,7 +689,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "the workspace's docs: their overview, the doc page and the blocks placed in a doc",
 		paths: ["apps/web/src/lib/library/**", "apps/api/src/lib/docs-merge.ts", "apps/web/src/lib/editor/{page-views.svelte.ts,EmbedView.svelte,CardsView.svelte}", "packages/shared/ui/canvas/DocEmbed.svelte", "packages/shared/src/canvas/docs.ts", "apps/runner/src/doc/{docs-files.ts,migrate-docs.ts}"],
-		run: ["docs", "composer", "doc-chats", "uploads", "prototype-page", "work-dock", "doc-page", "canvas-embed", "doc-code-picker"],
+		run: ["pane-sizes", "docs", "composer", "doc-chats", "uploads", "prototype-page", "work-dock", "doc-page", "canvas-embed", "doc-code-picker"],
 	},
 	{
 		why: "sharing a doc with a view-only public link (docs/public/features/sharing-and-roles.md): Share… in the doc's menu, its dialog, the Public link chip and the globe on its row, and the page the link opens",
@@ -701,7 +734,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/naming.ts",
 			"apps/runner/src/container/**",
 		],
-		run: PROJECT,
+		run: [...PROJECT, "pane-sizes"],
 	},
 	{
 		why: "the Files panel beside the sidebar (the bare /files too), the hover preview and the file dialog",
@@ -711,7 +744,7 @@ export const RULES: readonly Rule[] = [
 			"packages/shared/ui/files/FilesPanel.svelte",
 			"packages/shared/ui/app/{FileDialog,FilePeek}.svelte",
 		],
-		run: ["files", "docs", "doc-chats", "uploads", "mobile", "prototype-page"],
+		run: ["pane-sizes", "files", "docs", "doc-chats", "uploads", "mobile", "prototype-page"],
 	},
 	{
 		why: "files beside the canvas and their previews",

@@ -112,7 +112,7 @@
 					{@const updated = relativeTime(at)}
 					<li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-line px-4 py-1.5 last:border-b-0 hover:bg-bg-subtle sm:grid-cols-[minmax(0,1fr)_240px_200px_auto] max-sm:py-3" data-needs-you-row={row.data?.["data-home-row"] ?? row.key}>
 						<a href={row.href} class="flex min-w-0 items-center gap-2 text-body font-medium text-fg no-underline hover:underline" title={row.action ? `${row.action.label}: ${row.label}` : row.label}>
-							<Icon name={row.icon ?? "layers"} size={16} class="flex-none" label={row.icon === "target" ? "Goal" : "Project"} />
+							<Icon name={row.icon ?? "layers"} size={16} class="flex-none" label="Project" />
 							<span class="min-w-0 sm:truncate">{row.label}</span>
 						</a>
 						<span class="col-start-1 truncate text-small text-fg-muted sm:col-start-auto" title={updated ? `${workspace.name}, updated ${updated}` : workspace.name} data-needs-you-updated={at}>{workspace.name}{updated ? `, updated ${updated}` : ""}</span>

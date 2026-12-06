@@ -135,6 +135,7 @@ export class Workspaces {
 			useDocker: row.useDocker,
 			useKvm: row.useKvm,
 			deleteWorktreesWhenDone: row.deleteWorktreesWhenDone,
+			checkoutMode: row.checkoutMode,
 			closedProjectRetentionDays: row.closedProjectRetentionDays,
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,

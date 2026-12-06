@@ -1,4 +1,4 @@
-import { canEditWorkspace, canvasHref, compareVersions, memorySize, RequestError } from "@yard/shared";
+import { canEditWorkspace, canvasHref, compareVersions, feedbackHref, memorySize, RequestError } from "@yard/shared";
 import { ContextPath, CreateContainerBody, PublishPortBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
@@ -22,10 +22,11 @@ import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
-import { goalBoxOp, isGoalOp } from "./goals/box-ops.ts";
+
 import { qrText } from "./apps/qr-text.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
 import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
+import { isTaskOp, taskBoxOp } from "./tasks-box.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
 export const MIN_BOX_MEMORY_VERSION = "0.16.0";
@@ -238,7 +239,14 @@ export class BoxCli {
 
 		if (isCommentsOp(request)) return commentsBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 
-		if (isGoalOp(request)) return goalBoxOp(this.deps, { workspaceId: ws.id, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
+		if (isTaskOp(request)) return taskBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
+
+		// Agents asked in a conversation (`@claude`): read more of it, or propose instead of acting.
+		if (request.op === "conversation.read") return this.deps.conversationAgents.read({ workspaceId: ws.id, userId: claims.userId, kind: claims.kind, ref: claims.ref }, request);
+		if (request.op === "proposal.create") return this.deps.conversationAgents.propose({ workspaceId: ws.id, userId: claims.userId, kind: claims.kind, ref: claims.ref }, request);
+		if (request.op === "proposal.update") return this.deps.conversationAgents.update({ workspaceId: ws.id, userId: claims.userId, kind: claims.kind, ref: claims.ref }, request);
+
+		if (request.op.startsWith("goal.")) throw new RequestError(410, "goals_removed", "Goals were removed from Yard.");
 
 		// Remote runs (docs/runner.md → Remote runs): always about the box's own project, as the person it acts for.
 		if (request.op === "needs.set" || request.op === "needs.show" || request.op.startsWith("remote.")) {
@@ -907,7 +915,7 @@ export class BoxCli {
 					workspace: ws.slug,
 					workspaceName: ws.name,
 					/** Where a person sets up or publishes the form: the Feedback page, whose Settings hold it. */
-					settingsUrl: webUrl(`/${owner?.slug ?? ""}/w/${ws.slug}/feedback`),
+					settingsUrl: webUrl(feedbackHref(owner?.slug ?? "", ws.slug)),
 					canEdit: canEditWorkspace(access.role),
 					variable: FEEDBACK_URL_VARIABLE,
 					form: form && { published: form.published, title: form.title, slug: form.slug, email: form.email, publicUrl: form.publicUrl, submitUrl: form.submitUrl },

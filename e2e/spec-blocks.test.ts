@@ -73,7 +73,7 @@ describe("spec blocks", () => {
 			await field.waitFor(T);
 			expect((await alex.locator("[data-board-request] [data-selection-count]").innerText()).trim()).toBe("2 selected");
 			expect(await field.locator("[data-composer-chip]").count()).toBe(2);
-			expect((await modeList(field)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype", "goal"]);
+			expect((await modeList(field)).map((item) => item.split(":")[0])).toEqual(["ask", "work", "prototype"]);
 			expect(await field.locator("[data-composer-spec-first]").getAttribute("data-composer-spec-first")).toBe("off");
 			expect(await field.locator("[data-composer-submit]").innerText()).toMatch(/^New project/);
 			// "Create spec" is not offered on a selection any more ("Create a spec first" in the composer makes the project at once):

@@ -580,7 +580,6 @@ export class PrototypePageState {
 			docs: this.library?.docs ?? [],
 			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: this.canvas.titleOf(block) })), sheetId: sheet.id, sheetName: sheet.name },
 			canvases: [],
-			goals: [],
 			projects: [],
 		});
 		return { place: "In this workspace", items: found.items, onpick: (id) => this.attachRefs([found.refOf(id)].filter((ref): ref is WorkRef => !!ref), to) };

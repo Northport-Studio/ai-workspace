@@ -43,8 +43,7 @@ deploys**. Say this in the release notes too.
 
 Still open from the rebuild:
 
-- Goal board: decisions answered Yes or No go to the goal's agent as a chat message.
-- `goal_stage` and the old goal columns are dropped in a later release.
+- Goals were removed: the `goal`, `goal_change`, `goal_iteration` and `goal_stage` tables and the `container.goal*` columns are dropped by a later migration a person approves.
 - Journeys still written for the old frame: `redesign-criteria`, parts of `home`, `investigations`, `doc-code-picker` (setup), `spec-flow` (selection count in the work composer), `settings` (the `data-sidebar-foot='settings'` and `header` steps).
 - Capture the migrated `Picker` and `Card` sites at 1440×900 and 390×844 and compare them with the design reference.
 - `AppTopBar` stays on organisation and admin pages until those are redesigned.
@@ -280,7 +279,7 @@ The workspace's reviewer and its Ask before list are on the Agents tab ([agents.
 - The reviewer runs on the account of the person whose turn changed the diff; without an account of theirs for that agent the review fails (shown on Changes). A workspace or team account to fall back on is not built.
 - A change made while a review runs is reviewed only after the next turn that changes the diff; a newer diff does not stop or restart the running review.
 - The review reads the diff against the base (Branch), all repositories at once; it is not told the spec or the turn's summary, and the comments it left on earlier diffs are not given to it, so it may repeat itself.
-- "Merging to main" is enforced where Yard merges by itself (a goal's Autopilot, the merge queue asked by no person); an agent with its own GitHub credentials in a box is told not to merge, nothing more. Other Ask before items are told to agents, not enforced.
+- "Merging to main" is enforced where Yard merges by itself (the merge queue asked by no person); an agent with its own GitHub credentials in a box is told not to merge, nothing more. Other Ask before items are told to agents, not enforced.
 - The reviewer's comments notify nobody; the project's chat line is the only signal outside the Changes tab.
 
 ### Merge conflicts, the rest
@@ -316,9 +315,23 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - Canvases in docs: the row says when a canvas last changed only when its stored copy (`GET …/snapshot?sheet=`) reached storage; without storage it counts the blocks from the live document and says nothing of when. The doc's chat column draws only an investigation's "Suggested next step" cards, not the other cards an agent's reply can carry (spec, configure, feedback). A canvas embed in a project's spec.md keeps "Open it from the sidebar". When an agent edits a doc's file and Yard places something in the same doc a moment later, the runner merges the two; edits of the same lines still let the file win.
 - The work composer, "Build prototype": the prototype block is made by the browser on the open tab (the first tab of the first board from Home), so only context blocks of that tab are joined to it; blocks picked from other tabs, files attached to the request and the model chosen in the composer do not reach it. Making it through the API, as an investigation's "Build prototype" does (`POST /v1/investigations/{id}/continue`), would carry them.
 - The work composer asks for text: there is no "work from the context only" as the Write spec dialog has.
-- Item menus: a right-click opens the ⋯ menu of sidebar rows, overview cards, projects, apps, stats and feedback entries (`contextMenuAt` in `packages/shared/ui/controls/context-menu.ts`). Still open: a prototype and an investigation cannot be archived, only deleted or left as they are, while a doc can; the page-level ⋯ menus (a monitor's, a goal's, a project's) and the file tree still open beside their button or row, not at the pointer.
+- Item menus: a right-click opens the ⋯ menu of sidebar rows, overview cards, projects, apps, stats and feedback entries (`contextMenuAt` in `packages/shared/ui/controls/context-menu.ts`). Still open: a prototype and an investigation cannot be archived, only deleted or left as they are, while a doc can; the page-level ⋯ menus (a monitor's, a project's) and the file tree still open beside their button or row, not at the pointer.
 - `CreateSpecDialog` is gone: a project from a pull request or branch, the agent's spec card in a chat and "Write spec" on a spec block all fill the work composer, which carries the pull request, the branch and the spec block (`WorkDraft.origin`).
 - Comments on a canvas block or a spec live in the database, not in the block's metadata file, so an agent given the block does not read its threads or what they attach (a prototype's screen comments it does). Write the open threads, with their attachments, into the block's context as a file Yard generates, as it does for a stat.
+
+### Unread and subscriptions, the rest
+
+What a person follows is listed by `GET /v1/workspaces/{ws}/unread` (`apps/api/src/lib/subscriptions.ts`). That covers:
+
+- docs, tasks and cycles they made, were mentioned in or subscribed to;
+- projects they own or contributed to (wrote in the project's chat, or have an approval rule on).
+
+Such rows are bold with a dot while unread, with an `@` count for mentions. They are muted once read, in the sidebar and on tabs. An Unread section under Messages lists unread tasks, cycles and docs that no other row shows. Opening a thing marks it read for that person. Subscribe and Unsubscribe are in its Linked panel. Still open:
+
+- **Folded folders.** A doc inside the folded Docs folder counts as shown, so it is bold only once the folder is unfolded. The folder itself carries no dot or count.
+- **No catch-up view.** Nothing besides the sidebar and tabs says what changed: there is no "since you last looked" diff, and Inbox, email and push do not list followed things.
+- **Project activity.** For a project, only its chat and its state settling (asks, ready, done, failed) count as news; commits and spec edits do not.
+- **Old activity.** Activity before this change was not backfilled. A doc's first edit after the deploy counts as old news (epoch), so it does not light up for everyone.
 
 ### Prototypes, the rest
 
@@ -424,28 +437,6 @@ The sidebar of places, Home with the work composer, the context picker, investig
 - **The admin inbox's kinds.** The workspace page, the Send feedback dialog and the hosted form call the `other` kind Feedback and open on it. Decide whether the admin inbox's own lists should too.
 - **The admin journey's made-from text.** `e2e/feedback.test.ts` (`feedback-admin`) expects the admin inbox's
   prototype link to read "Prototype"; it reads "Prototype: <title> by <name>, just now" (fails on main too).
-
-### Goals, the rest
-
-- **Stage branches.** A stage's project works on the usual `ctr/<slug>` branch (from its title, "Stage 2: Text chat"),
-  not `stage-<n>/<slug>`: `CreateContainerBody` has no way to name a new branch.
-- **"Run this stage" from a tag.** It makes a project with the stage's tag as its base; the runner makes worktrees
-  from `origin/<base>`, which a tag is not. Prove it on a real repository, or fetch the tag into a branch first.
-- **Pausing waits in memory.** A pause waits for the stage's next progress step by looking at it every 5 seconds in
-  the API process; an API restart while it waits forgets it (the goal stays paused, the stage's turn runs on).
-- **Design review.** Preview screens get a comment box each and Refine sends them to the goal's chat; pins on a
-  screen, comment states and "kept" are the prototype review's and are not reused yet.
-- **App proposals.** `AppProposalCard` in the chat does not show its change as an `AppConfigDiff` yet, and a goal's
-  "needs a value" notification is not settled once the secret gets one.
-- **Activity.** Built from the goal's changes, stages, health and pause; phase moves and approvals are not recorded
-  as events of their own.
-- **Cost** is shown in US dollars, as `agent_usage` keeps it; turns whose CLI reports no cost count as zero.
-- **Budget.** Spend is counted when a turn ends, so a goal can pass its budget by the turns at work when it is
-  reached, and each project at work still finishes its step (at most 10 minutes) before it stops. A message a person
-  writes to a goal paused by its budget, or to one of its projects, still runs a turn. The scripted agent reports no
-  cost, so the budget-reached band is covered by the API test and the `goal-budget-reached` capture, not a journey.
-  A budget cannot be set in the composer when the goal is made, only on its page.
-- **The goal block** is not listed under a board's "On this tab".
 
 ### Checked edits for agents, the rest
 
@@ -891,7 +882,7 @@ each with the command to run.
 ### Round of 2026-11-11 — Undo after a bulk delete
 
 - **Built:** no confirm for Delete on the Files list's bar (desktop and phone), the sidebar's selection (docs, prototypes, sheets) and a sheet's Remove from sheet; the toast offers Undo for 10 s (held while pointed at or focused), ⌘Z/Ctrl+Z while it shows (`apps/web/src/lib/state/undo-delete.svelte.ts`). Docs, prototypes and blocks are restored in their shared document; sheets and uploads are a delayed commit (no restore without a migration or runner work: a sheet's delete drops its row and archives its files, an upload's is `rm`), so other viewers still see them for the 10 s, and a tab killed without `pagehide` leaves them undeleted.
-- **Still open:** a real restore for sheets (soft delete with `deleted_at` + an unarchive on the runner) and uploads (a trash folder the runner empties); goals keep their confirm (their delete takes goal.md, a block and a chat); a project's Close keeps its confirm (it does not delete); a single file deleted from the Files tree's row menu still asks. By hand: ⌘Z on a Mac, a screen reader announcing the toast, and the sidebar Uploads tree hiding an upload while its delete waits (only the Files list hides it now).
+- **Still open:** a real restore for sheets (soft delete with `deleted_at` + an unarchive on the runner) and uploads (a trash folder the runner empties); a project's Close keeps its confirm (it does not delete); a single file deleted from the Files tree's row menu still asks. By hand: ⌘Z on a Mac, a screen reader announcing the toast, and the sidebar Uploads tree hiding an upload while its delete waits (only the Files list hides it now).
 
 ### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
 

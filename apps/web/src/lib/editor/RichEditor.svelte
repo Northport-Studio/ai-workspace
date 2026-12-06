@@ -226,6 +226,7 @@
 	import { Editor, Extension } from "@tiptap/core";
 	import Collaboration, { isChangeOrigin } from "@tiptap/extension-collaboration";
 	import CollaborationCaret from "@tiptap/extension-collaboration-caret";
+	import { yUndoPluginKey } from "@tiptap/y-tiptap";
 	import { Slice, type Node as PmNode, type Schema } from "@tiptap/pm/model";
 	import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 	import { Transform } from "@tiptap/pm/transform";
@@ -273,8 +274,9 @@
 	import { schemaViews } from "./schema-views.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
+	import { cardPlace, quoteOf, type SelectionActions } from "./selection-actions.ts";
 	import { ProposedEdits, setProposedEdits, type ProposedEdit } from "./proposed-edits.ts";
-	import { SectionMarks, setSectionMarks, type SectionMark } from "./section-marks.ts";
+	import { DiscussedPassages, setDiscussedPassages, type DiscussedPassage } from "./discussed-passages.ts";
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
@@ -282,8 +284,9 @@
 	import { blockIdChips } from "./block-ids.ts";
 	import { fileDrop } from "./file-drop.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
+	import { dayLabel, readDay } from "#lib/calendar/days.ts";
 	import { cardsAround, cardsPosOf, pageNodes, pageViews, placedKeys, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
-	import { baseType, CONTEXT_ITEM, docNodeOf, dragKinds, itemOfWorkRef, readDrop, refsOfContext, type DocNodeDraft, type DragItem } from "@yard/shared/ui";
+	import { baseType, carriesItems, CONTEXT_ITEM, docNodeOf, dragKinds, itemOfWorkRef, readDrop, refsOfContext, type DocNodeDraft, type DragItem } from "@yard/shared/ui";
 
 	interface Props {
 		/** The collaborative text this editor shows and edits. */
@@ -333,8 +336,10 @@
 		proposedEdits?: readonly ProposedEdit[];
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
-		/** A goal's goal.md: the sections its agent added from a message, marked with an Undo (`section-marks.ts`). */
-		sections?: readonly SectionMark[] | null;
+		/** Comment, Task and Start a project in the selection menu (a doc). A thing made is put as a card under the selection. */
+		selectionActions?: SelectionActions | null;
+		/** Passages a conversation quoted: marked, with a pill that opens it there (`discussed-passages.ts`). */
+		discussed?: readonly DiscussedPassage[] | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
 		onactivate?: () => void;
 		/** Files are being dragged over this editor, which will take them. */
@@ -343,7 +348,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, sections = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, selectionActions = null, discussed = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -370,6 +375,46 @@
 	let bubble = $state.raw<{ left: number; top: number } | null>(null);
 	let marks = $state.raw({ bold: false, italic: false, code: false, link: false });
 	let linkOpen = $state(false);
+	/** A selection action is making its thing: its buttons wait. */
+	let selectionBusy = $state(false);
+
+	/**
+	 * A selection action: Comment is handed the quote; Task and Start a project make their thing, and its card goes on its
+	 * own line under the block the selection ended in, in one transaction, so one Undo takes the card away but not the thing.
+	 */
+	async function selectionAction(kind: "comment" | "quote" | "task" | "project"): Promise<void> {
+		const instance = editor;
+		const actions = selectionActions;
+		if (!instance || !actions || selectionBusy) return;
+		const { from, to } = instance.state.selection;
+		const quote = quoteOf(instance.state.doc.textBetween(from, to, "\n", " "));
+		if (!quote) return;
+		if (kind === "comment") return actions.comment?.(quote);
+		if (kind === "quote") {
+			bubble = null;
+			return actions.quote?.(quote);
+		}
+		const make = actions[kind];
+		if (!make) return;
+		selectionBusy = true;
+		bubble = null;
+		let ref: Awaited<ReturnType<typeof make>>;
+		try {
+			ref = await make(quote);
+		} finally {
+			selectionBusy = false;
+		}
+		if (!ref || instance.isDestroyed || !instance.isEditable) return;
+		const card = referenceNode(instance.schema, ref);
+		if (!card) return;
+		// Under the block the selection ended in (`cardPlace` keeps it inside a doc that shrank while a dialog was open).
+		const at = cardPlace(instance.state.doc, to);
+		// Its own Undo step: typing just before must not be merged into it, so one Undo takes only the card away.
+		yUndoPluginKey.getState(instance.state)?.undoManager?.stopCapturing();
+		const tr = instance.state.tr.insert(at, card);
+		instance.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at + card.nodeSize, tr.doc.content.size)))).scrollIntoView());
+		instance.view.focus();
+	}
 	let linkValue = $state("");
 
 	/**
@@ -651,6 +696,17 @@
 					props: {
 						handlePaste: (view, event) => {
 							const data = event.clipboardData;
+							// A thing copied in the app (a row, a tab, a block) lands after the caret's block as its drop would.
+							if (data && page && canWrite && carriesItems(data)) {
+								const block = blockAround(view.state.doc, view.state.selection.from);
+								const gap = block ? gapAfter(view.state.doc, block.pos) : view.state.doc.content.size;
+								const ids = blockIdsOf(data);
+								if (ids.length) page.place?.(ids, indexAt(gap));
+								if (takeReferences(data, gap) || ids.length) {
+									event.preventDefault();
+									return true;
+								}
+							}
 							const list = [...(data?.files ?? [])];
 							// Text copied from an office document comes with a picture of itself; the text is what was meant.
 							if (!data || list.length === 0 || !(canAttach || page?.files) || data.getData("text/plain") || data.getData("text/html")) return false;
@@ -754,7 +810,11 @@
 		if (!open || !references) return [];
 		const query = open.query.trim().toLowerCase();
 		const all = references.options("any");
-		return query ? all.filter((option) => option.title.toLowerCase().includes(query)) : all;
+		const matches = query ? all.filter((option) => option.title.toLowerCase().includes(query)) : all;
+		// "@16 Dec", "@tomorrow", "@2026-12-16": the day first, linking to the calendar (`[[date:…]]`).
+		const day = query ? readDay(open.query) : null;
+		const date: ReferenceOption[] = day ? [{ id: `date:${day}`, kind: "date", title: dayLabel(day), meta: day, group: "Date", ref: { kind: "date", target: day, title: dayLabel(day) } }] : [];
+		return [...date, ...matches];
 	});
 
 	// Escape with the "/" menu or the "@" list open closes only that. A window the editor sits in (an expanded note) listens
@@ -810,7 +870,7 @@
 		atBusy = option.id;
 		let ref: Reference;
 		try {
-			ref = await host.pick(option);
+			ref = option.kind === "date" ? option.ref : await host.pick(option);
 		} catch (err) {
 			host.failed?.(err);
 			return;
@@ -943,7 +1003,7 @@
 						caretPlaceholder(() => (page ? placeholder : null)),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
 						...(untrack(() => proposedEdits) ? [ProposedEdits] : []),
-						...(untrack(() => sections) ? [SectionMarks] : []),
+						...(untrack(() => discussed) ? [DiscussedPassages] : []),
 						...(live
 							? [
 									CollaborationCaret.configure({
@@ -1008,18 +1068,18 @@
 		if (instance && edits && !instance.isDestroyed) untrack(() => setProposedEdits(instance.view, edits));
 	});
 
+	// The passages conversations discuss, as their links change.
+	$effect(() => {
+		const instance = editor;
+		const passages = discussed;
+		if (instance && passages && !instance.isDestroyed) untrack(() => setDiscussedPassages(instance.view, passages));
+	});
+
 	// The project's open criteria, as they change: drawn beside their checkboxes.
 	$effect(() => {
 		const instance = editor;
 		const open = criteria;
 		if (instance && open && !instance.isDestroyed) untrack(() => setCriteriaNotes(instance.view, open));
-	});
-
-	// A goal's sections its agent added, as they change: marked with an Undo.
-	$effect(() => {
-		const instance = editor;
-		const marks = sections;
-		if (instance && marks && !instance.isDestroyed) untrack(() => setSectionMarks(instance.view, marks));
 	});
 
 	// The right to write can go while a block is held (the runner went offline): the block is let go.
@@ -2318,67 +2378,26 @@
 			<button type="button" aria-pressed={marks.italic} class={cx(BUTTON, "italic", marks.italic ? "bg-surface-active" : "bg-transparent")} onclick={() => toggle("italic")}>Italic</button>
 			<button type="button" aria-pressed={marks.code} class={cx(BUTTON, "font-mono", marks.code ? "bg-surface-active" : "bg-transparent")} onclick={() => toggle("code")}>Code</button>
 			<button type="button" aria-pressed={marks.link} class={cx(BUTTON, marks.link ? "bg-surface-active" : "bg-transparent")} onclick={linkPressed}>{marks.link ? "Unlink" : "Link"}</button>
+			{#if selectionActions}
+				<span aria-hidden="true" class="mx-[2px] h-5 w-px bg-line"></span>
+				{#if selectionActions.comment}
+					<button type="button" data-selection-comment class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("comment")}>Comment</button>
+				{/if}
+				{#if selectionActions.quote}
+					<button type="button" data-selection-quote class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("quote")}>Quote in chat</button>
+				{/if}
+				{#if selectionActions.task}
+					<button type="button" data-selection-task class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("task")}>Task</button>
+				{/if}
+				{#if selectionActions.project}
+					<button type="button" data-selection-project class={cx(BUTTON, "bg-transparent")} disabled={selectionBusy} onclick={() => void selectionAction("project")}>Start a project</button>
+				{/if}
+			{/if}
 		{/if}
 	</div>
 {/if}
 
 <style>
-	/* A section of goal.md the goal agent added from a message: a tinted band down its left, and the note under its heading. */
-	/* The tint also fills the gap above each block (the shifted copies), so the section reads as one band. */
-	:global(.goal-added) {
-		position: relative;
-		background: var(--accent-subtle);
-		box-shadow:
-			-24px 0 0 var(--accent-subtle),
-			0 -24px 0 var(--accent-subtle),
-			-24px -24px 0 var(--accent-subtle);
-	}
-	:global(.goal-added::before) {
-		content: "";
-		position: absolute;
-		top: -24px;
-		bottom: 0;
-		left: -48px;
-		width: 4px;
-		background: var(--accent-text);
-	}
-	:global(.goal-added-head) {
-		padding-top: 12px;
-		box-shadow: -24px 0 0 var(--accent-subtle);
-	}
-	:global(.goal-added-head::before) {
-		top: 0;
-	}
-	:global(.goal-added-note) {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding-bottom: 4px;
-		background: var(--accent-subtle);
-		box-shadow: -24px 0 0 var(--accent-subtle);
-		position: relative;
-		color: var(--accent-text);
-		font-size: var(--text-small);
-		user-select: none;
-	}
-	:global(.goal-added-note::before) {
-		content: "";
-		position: absolute;
-		inset-block: 0;
-		left: -48px;
-		width: 4px;
-		background: var(--accent-text);
-	}
-	:global(.goal-added-note button) {
-		border: none;
-		background: transparent;
-		padding: 0;
-		color: inherit;
-		font: inherit;
-		text-decoration: underline;
-		cursor: pointer;
-	}
-
 	/* In the spec (18px reading text) the placeholder reads at the same size as the text it stands for. */
 	:global([data-spec-editor]) .rich-placeholder {
 		font-size: var(--text-reading);
@@ -2453,6 +2472,28 @@
 		border-radius: var(--radius-control);
 		background: var(--accent-subtle);
 		box-shadow: 0 0 0 3px var(--accent-subtle);
+	}
+
+	/* A passage a conversation discusses: its block has an accent bar on the left, and its pill after the text. */
+	:global(.paper-doc .discussed-block) {
+		border-left: 3px solid var(--accent);
+		padding-left: 12px;
+	}
+	:global(.paper-doc .discussed-pill) {
+		margin-left: 6px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: var(--surface);
+		padding: 0 8px;
+		font-size: var(--text-xs, 0.75rem);
+		line-height: 1.5rem;
+		color: var(--fg);
+		vertical-align: baseline;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	:global(.paper-doc .discussed-pill:hover) {
+		background: var(--surface-hover);
 	}
 
 	/* The block being written in has the focus ring, with room between it and the text. */

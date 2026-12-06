@@ -7,7 +7,7 @@
 	 * stop and ask about on every project). Changes save as they are made.
 	 */
 	import { AGENT_CATALOG, capabilitiesOf } from "@yard/shared/contract";
-	import { AgentLogo, Button, GoalAlwaysAsk, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
+	import { AgentLogo, Button, AskBeforeField, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
 	import { reviewerChoices, ASK_BEFORE_OFFER } from "#lib/crew/reviewer.ts";
 	import { CrewState, type WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
@@ -110,7 +110,7 @@
 <SettingsSection layout="field" title="Ask before" description="Agents stop and ask before these, on every project.">
 	<div data-ask-before>
 		{#if crew.settings}
-			<GoalAlwaysAsk plain title={null} label="Ask before" placeholder="Ask before…" offer={ASK_BEFORE_OFFER} items={crew.settings.askBefore} disabled={!canEdit || crew.busy} onchange={(items) => void crew.updateSettings({ askBefore: items })} />
+			<AskBeforeField plain title={null} label="Ask before" placeholder="Ask before…" offer={ASK_BEFORE_OFFER} items={crew.settings.askBefore} disabled={!canEdit || crew.busy} onchange={(items) => void crew.updateSettings({ askBefore: items })} />
 		{:else}
 			<span class="text-small text-fg-muted">Loading…</span>
 		{/if}

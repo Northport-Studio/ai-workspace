@@ -14,6 +14,13 @@ import { registerRemoteRunRoutes } from "./remote-runs.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerBucketRoutes } from "./buckets.ts";
 import { registerCommentRoutes } from "./comments.ts";
+import { registerLinkRoutes } from "./links.ts";
+import { registerSubscriptionRoutes } from "./subscriptions.ts";
+import { registerSearchRoutes } from "./search.ts";
+import { registerConversationRoutes } from "./conversations.ts";
+import { registerCycleRoutes } from "./cycles.ts";
+import { registerTaskRoutes } from "./tasks.ts";
+import { registerCalendarRoutes } from "./calendar.ts";
 import { registerApiKeyRoutes } from "./api-keys.ts";
 import { registerCliLoginRoutes } from "./cli-login.ts";
 import { registerDirectRoutes } from "./direct.ts";
@@ -47,7 +54,7 @@ import { registerScreenRoutes } from "./screens.ts";
 import { registerSheetRoutes } from "./sheets.ts";
 import { registerDocShareRoutes } from "./doc-shares.ts";
 import { registerInvestigationRoutes } from "./investigations.ts";
-import { registerGoalRoutes } from "./goals.ts";
+
 import { registerStorageRoutes } from "./storage.ts";
 import { registerTestSupportRoutes } from "./test-support.ts";
 import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
@@ -88,7 +95,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerSheetRoutes(v1, deps);
 	registerDocShareRoutes(v1, deps);
 	registerInvestigationRoutes(v1, deps);
-	registerGoalRoutes(v1, deps);
+
 	registerGithubRoutes(v1, deps);
 	registerGithubSigninRoutes(v1, deps);
 	registerRepoRoutes(v1, deps);
@@ -123,6 +130,13 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerConflictRoutes(v1, deps);
 	registerDocEditRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
+	registerLinkRoutes(v1, deps);
+	registerSubscriptionRoutes(v1, deps);
+	registerSearchRoutes(v1, deps);
+	registerConversationRoutes(v1, deps);
+	registerCycleRoutes(v1, deps);
+	registerTaskRoutes(v1, deps);
+	registerCalendarRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);
 	registerFeedbackInboxRoutes(v1, deps);

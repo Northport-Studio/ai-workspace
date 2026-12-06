@@ -16,14 +16,14 @@ import { blockHome, pinKey, refOfPin, resolvePins, type PinTarget, type Resolved
 import { preferences } from "#lib/state/preferences.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { registerNavDropTargets } from "./drop-targets.ts";
-import { goalDocIds } from "./goal-docs.ts";
+
 import { investigationHref, investigationOf } from "./investigations.ts";
 import { dropRefusal, type AttachTarget } from "./nav-attach.ts";
 import { placeInOrder, sortByOrder } from "./row-order.ts";
 import { counting, NavBulk, type BulkSection } from "./nav-bulk.svelte.ts";
 import { dragSet } from "./drag-set.ts";
 import { prototypeProjects } from "#lib/prototypes/projects.ts";
-import { goalRow, NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
+import { NavItemActions, projectRow, prototypeHref, prototypeRows } from "./nav-items.svelte.ts";
 import { FOLDER_LABEL, HIDEABLE, NavTree, type NavItemId } from "./nav-tree.svelte.ts";
 import { queueEntries } from "#lib/container/merge-queue.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
@@ -137,6 +137,10 @@ export class SidebarState {
 
 	get #sharedDocs() {
 		return sharedDocsOf(this.#session.workspace!.id);
+	}
+	/** The workspace's projects, as a picker lists them. */
+	get projects(): { id: string; title: string }[] {
+		return this.#session.containers.map((container) => ({ id: container.id, title: container.title }));
 	}
 	get #sources() {
 		return sourcesOf(this.#session.workspace!.id);
@@ -373,13 +377,6 @@ export class SidebarState {
 	/** Pins whose target is archived or gone. */
 	readonly missingPins = $derived(this.resolvedPins.missing);
 
-	// ── Goals ───────────────────────────────────────────────────────────
-	readonly goalRows = $derived.by<NavDoc[]>(() => {
-		const base = this.#base();
-		const path = page.url.pathname;
-		const open = path.startsWith(`${base}/g/`) ? decodeURIComponent(path.slice(base.length + 3).split("/")[0] ?? "") : null;
-		return (this.#session.goals?.items ?? []).map((goal) => goalRow(base, goal, goal.id === open || goal.slug === open));
-	});
 
 	/** Docs, prototypes, research and sheets whose chat asks the person something: Active and Home's Needs you list them. */
 	readonly #asked = $derived.by(() => {
@@ -389,16 +386,10 @@ export class SidebarState {
 	});
 	readonly asking = $derived<AskingItem[]>(this.#asked.map(({ row, kind }) => ({ kind, id: row.id, title: row.title, href: row.href })));
 
-	/** What waits for you beyond the projects: goals, things whose chat asks something, conflicts. */
+	/** What waits for you beyond the projects: things whose chat asks something, conflicts. */
 	readonly #waiting = $derived.by<NavDoc[]>(() => {
 		const session = this.#session;
-		const waiting: { row: NavDoc; kind: string; why: string }[] = [];
-		for (const goal of session.goals?.items ?? []) {
-			const row = this.goalRows.find((entry) => entry.id === goal.id);
-			if (row && goal.needsYou) waiting.push({ row, kind: "Goal", why: goal.openQuestion ?? "waits for you" });
-		}
-		waiting.push(...this.#asked.map(({ row, word }) => ({ row, kind: word, why: "waits for an answer" })));
-		const rows = needsYouRows(waiting);
+		const rows = needsYouRows(this.#asked.map(({ row, word }) => ({ row, kind: word, why: "waits for an answer" })));
 		const conflicts = session.conflicts?.count ?? 0;
 		if (conflicts > 0) rows.push({ id: "conflicts", title: `${conflicts} conflict${conflicts === 1 ? "" : "s"}`, href: session.conflictsHref(), icon: "alert", kind: "view", detail: "Two changes to one file", dot: "danger" });
 		return rows;
@@ -410,12 +401,10 @@ export class SidebarState {
 	// ── The list ────────────────────────────────────────────────────────
 	/** Every resource of a kind (the Files place counts them; Home reads them). */
 	readonly kinds = $derived.by(() => {
-		const session = this.#session;
 		const { docs, prototypes, research, canvases } = this.sections;
-		const goalDocs = goalDocIds(session.goals?.ownDocs);
 		const mark = (rows: NavDoc[], kind: string) => rows.map((row) => (this.#pinnedKeys.has(`${kind}:${row.id}`) ? { ...row, pinned: true } : row));
 		return {
-			docs: mark(docs.filter((doc) => !goalDocs.has(doc.id)), "doc"),
+			docs: mark(docs, "doc"),
 			prototypes: mark(prototypes, "prototype"),
 			canvases,
 			repos: this.repoRows,
@@ -525,7 +514,7 @@ export class SidebarState {
 		const open = this.#projectEntries;
 		const ordered = this.#activeTree;
 		const current = open.find((entry) => entry.row.current)?.container.id ?? null;
-		// Two open projects can share a name (each goal has its own "Foundation"): their tooltips say which is which.
+		// Two open projects can share a name: their tooltips say which is which.
 		const { shown, toggle } = cutActive(ordered, this.tree.activeAll, (node) => holds(node, current));
 		const names = new Map<string, number>();
 		for (const node of shown) names.set(node.item.entry.row.title, (names.get(node.item.entry.row.title) ?? 0) + 1);
@@ -555,7 +544,7 @@ export class SidebarState {
 			};
 		};
 		const listed: NavDoc[] = shown.map((node) => rowOf(node, 0));
-		// What else waits for you (a goal, a doc or prototype whose chat asks, conflicts) goes right after the projects
+		// What else waits for you (a doc or prototype whose chat asks, conflicts) goes right after the projects
 		// that ask, each with its word, so everything the ☰ badge counts is listed; the tooltip says what it is.
 		const asks = shown.filter((node) => urgentRank(node, activeRank) === 0).length;
 		const waiting = this.#waiting.map((row): NavDoc => ({ ...row, detail: undefined, dot: undefined, tip: `${row.title}: ${row.detail ?? ""}`, ...(row.id === "conflicts" ? { status: { label: "Conflict", tone: "danger" as const } } : { status: NEEDS_INPUT, note: { label: "asks" } }) }));
@@ -679,7 +668,7 @@ export class SidebarState {
 			...(session.canEdit && session.sheets?.loaded ? [{ id: "doc", label: "New doc", icon: "file-text" as const, onselect: () => void newDoc(session, base) }] : []),
 			...(canvasMade ? [{ id: "canvas", label: "New sheet", icon: "grid" as const, onselect: () => void this.newCanvas() }] : []),
 			...(canStart ? [{ id: "prototype", label: "New prototype", icon: "square-dashed" as const, onselect: () => session.work?.start({ mode: "prototype" }) }] : []),
-			...(canStart ? [{ id: "goal", label: "Set a goal", icon: "target" as const, onselect: () => session.work?.start({ mode: "goal" }) }] : []),
+
 		];
 	});
 
@@ -786,7 +775,7 @@ export class SidebarState {
 		this.tree.reveal(found?.[0] ?? null, found?.[1] ?? null);
 	}
 
-	draggable = (item: NavDoc): boolean => (!!item.menu || !!item.ref) && !this.goalRows.some((goal) => goal.id === item.id) && !UNDRAGGABLE.has(item.kind ?? "doc");
+	draggable = (item: NavDoc): boolean => (!!item.menu || !!item.ref) && !UNDRAGGABLE.has(item.kind ?? "doc");
 	/** What a drag of a row carries: with two or more selected in its section, every selected row of its kind. */
 	dragSet(item: NavDoc, section: NavKindSection["id"] | null): NavDoc[] {
 		const projects = !section || section === "projects" || item.kind === "project";

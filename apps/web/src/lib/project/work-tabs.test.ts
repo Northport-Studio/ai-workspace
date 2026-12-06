@@ -15,16 +15,16 @@ describe("the work tabs", () => {
 	});
 
 	test("appear for what exists", () => {
-		expect(workTabIds(none)).toEqual(["files", "apps", "crew"]);
-		expect(workTabIds({ ...none, worktrees: 1, context: 2, plan: true, prototypes: 1, sheets: 1 })).toEqual(["overview", "changes", "context", "plan", "screens", "sheet", "files", "apps", "crew"]);
-		expect(workTabIds({ ...none })).toEqual(["files", "apps", "crew"]);
+		expect(workTabIds(none)).toEqual(["files", "apps", "talk", "crew"]);
+		expect(workTabIds({ ...none, worktrees: 1, context: 2, plan: true, prototypes: 1, sheets: 1 })).toEqual(["overview", "changes", "context", "plan", "screens", "sheet", "files", "apps", "talk", "crew"]);
+		expect(workTabIds({ ...none })).toEqual(["files", "apps", "talk", "crew"]);
 	});
 
 	test("Overview leads whatever there is to sum up; Changes is only for a worktree", () => {
-		expect(workTabIds({ ...none, proof: true })).toEqual(["overview", "files", "apps", "crew"]);
+		expect(workTabIds({ ...none, proof: true })).toEqual(["overview", "files", "apps", "talk", "crew"]);
 		expect(workTabIds({ ...none, plan: true }).slice(0, 2)).toEqual(["overview", "plan"]);
 		expect(workTabIds({ ...none, worktrees: 1 }).slice(0, 2)).toEqual(["overview", "changes"]);
-		expect(workTabIds({ ...none, context: 1 })).toEqual(["context", "files", "apps", "crew"]);
+		expect(workTabIds({ ...none, context: 1 })).toEqual(["context", "files", "apps", "talk", "crew"]);
 	});
 
 	test("a spec to review opens on Plan, anything to sum up on Overview, else Changes, else the first tab of the row", () => {
@@ -39,8 +39,8 @@ describe("the work tabs", () => {
 
 	test("Overview leads the row; Context and Crew leave it, and come back on it while one is open", () => {
 		const ids = workTabIds({ ...none, worktrees: 1, context: 2, plan: true });
-		expect(rowTabIds(ids, "changes")).toEqual(["overview", "plan", "changes", "files", "apps"]);
-		expect(rowTabIds(ids, "crew")).toEqual(["overview", "plan", "changes", "files", "apps", "crew"]);
+		expect(rowTabIds(ids, "changes")).toEqual(["overview", "plan", "changes", "files", "apps", "talk"]);
+		expect(rowTabIds(ids, "crew")).toEqual(["overview", "plan", "changes", "files", "apps", "talk", "crew"]);
 		expect(rowTabIds(["files", "apps", "crew"], "screens")).toEqual(["files", "apps", "screens"]);
 		expect(rowTabIds(["files", "apps", "crew"], "files")).toEqual(["files", "apps"]);
 	});

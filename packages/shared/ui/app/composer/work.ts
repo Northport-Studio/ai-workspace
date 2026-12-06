@@ -5,17 +5,18 @@
 import { chipOf } from "../../dnd/convert.ts";
 import { baseType, blockTypeOf, readDrop, setItemDrag, type DragItem } from "../../dnd/item.ts";
 import type { FlatRef } from "../../../src/entity/adapters.ts";
+import { parseRange, rangeKey } from "../../../src/entity/conversation-range.ts";
 import type { IconName } from "../../icons.ts";
 
-/** What sending starts: an answer in a chat, a project, a goal, a prototype, an investigation, or a prototype's next round. */
-export type WorkMode = "ask" | "work" | "goal" | "prototype" | "investigate" | "refine";
+/** What sending starts: an answer in a chat, a project, a prototype, an investigation, or a prototype's next round. */
+export type WorkMode = "ask" | "work" | "prototype" | "investigate" | "refine";
 
 /** Each mode, with `hint`: what it does in a word or two, at the end of its row in the mode menu. */
 export const WORK_MODES: { value: WorkMode; label: string; icon: IconName; hint?: string }[] = [
 	{ value: "ask", label: "Ask", icon: "chat", hint: "Answers only" },
 	{ value: "work", label: "Project", icon: "layers", hint: "Changes code" },
 	{ value: "prototype", label: "Prototype", icon: "monitor", hint: "Mocks screens" },
-	{ value: "goal", label: "Goal", icon: "target", hint: "Keeps going" },
+
 	{ value: "investigate", label: "Research project", icon: "search" },
 	{ value: "refine", label: "Refine", icon: "refresh" },
 ];
@@ -27,8 +28,7 @@ export function workAction(mode: WorkMode, specFirst: boolean): string {
 			return "Ask";
 		case "work":
 			return specFirst ? "Start with a spec" : "New project";
-		case "goal":
-			return "Set the goal";
+
 		case "prototype":
 			return "Build prototype";
 		case "investigate":
@@ -83,7 +83,7 @@ export const PREF_ALSO = [
  * an `EntityRef` (`entityOfFlat` / `flatOfEntity`) with the words it is shown with.
  */
 export interface WorkRef extends FlatRef {
-	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal" | "action";
+	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal" | "action" | "conversation";
 	label: string;
 	ref?: WorkRepoRef;
 }
@@ -95,11 +95,15 @@ export interface WorkRepoRef {
 	number?: number;
 }
 
-/** The one key of a ref among the chips: `doc:<id>`; a branch or pull request of a repository adds `@<ref>`. */
-export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & { ref?: WorkRepoRef }): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
+/**
+ * The one key of a ref among the chips: `doc:<id>`; a branch or pull request of a repository adds `@<ref>`, a
+ * conversation narrowed to some of its messages `~<range>`.
+ */
+export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & Pick<FlatRef, "range"> & { ref?: WorkRepoRef }): string =>
+	`${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}${ref.range ? `~${rangeKey(ref.range)}` : ""}`;
 
 const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-issue": "issue", "repo-commit": "commit" };
-const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal", "action"]);
+const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal", "action", "conversation"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */
 export const itemOfWorkRef = (ref: WorkRef): DragItem => ({
@@ -107,7 +111,7 @@ export const itemOfWorkRef = (ref: WorkRef): DragItem => ({
 	id: ref.kind === "repo" && ref.ref ? ref.ref.name : ref.id,
 	label: ref.label,
 	source: { sheetId: ref.sheetId, repoId: ref.repoId ?? (ref.kind === "repo" ? ref.id : undefined), path: ref.path },
-	...(ref.ref ? { data: { ref: ref.ref } } : {}),
+	...(ref.ref ? { data: { ref: ref.ref } } : ref.range ? { data: { range: ref.range } } : {}),
 });
 
 /** The chip an item stands for, or null for what is not work (text, an address, an upload). */
@@ -124,9 +128,12 @@ export function workRefOfItem(item: DragItem): WorkRef | null {
 	// An upload is a file of the workspace.
 	if (kind === "upload") return { kind: "file", id: item.id, label: item.label || item.id, path: item.source.path ?? item.id };
 	if (!REF_KINDS.has(kind)) return null;
-	const data = (item.data ?? {}) as { ref?: WorkRepoRef };
+	const data = (item.data ?? {}) as { ref?: WorkRepoRef; range?: unknown };
+	// A conversation (a tab, a row) or a part of one (a selection of its messages, in `data.range`).
+	const range = kind === "conversation" ? parseRange(data.range) : null;
 	return {
 		...(kind === "repo" && data.ref ? { ref: data.ref } : {}),
+		...(range ? { range } : {}),
 		kind: kind as WorkRef["kind"],
 		id: item.id,
 		label: item.label || "Untitled",

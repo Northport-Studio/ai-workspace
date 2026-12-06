@@ -44,6 +44,13 @@
 		tip?: string;
 		/** A small status dot at the right: waiting for an answer (warn), a healthy monitor (ok). */
 		dot?: StatusTone;
+		/**
+		 * Something new in it for you (a thing you follow, a conversation): its title bold with a dot at the right. False:
+		 * followed and read, its title muted. Left out: not followed, drawn as usual.
+		 */
+		unread?: boolean;
+		/** Mentions of you in it since you last opened it: an `@` count at the right. */
+		mentions?: number;
 		/** How many chats it has, at the right. */
 		chats?: number;
 		/** Still being worked on: a spinner at the right, and its title greyed in italics. */
@@ -100,7 +107,7 @@
 	export interface NavKindSection {
 		/** No heading: its rows only. */
 		headless?: boolean;
-		id: "workspace" | "active" | "runs" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library";
+		id: "workspace" | "active" | "runs" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library" | "messages";
 		label: string;
 		/** Its rows. */
 		items: NavDoc[];
@@ -256,6 +263,12 @@
 		onrowmove?: (section: NavKindSection["id"], dragged: NavDoc, target: NavDoc, after: boolean) => void;
 		/** A row was clicked with ⌘/Ctrl or Shift, or held on a touch screen: the host selects it in the section it is listed in. The click then goes nowhere. */
 		onitemselect?: (item: NavDoc, how: NavSelectHow, section: NavKindSection["id"] | null) => void;
+		/** Ctrl/Cmd+C with a row focused (and no text selected): the host puts what it stands for on the clipboard (`event.clipboardData`) and cancels the event. */
+		onitemcopy?: (item: NavDoc, event: ClipboardEvent, section: NavKindSection["id"] | null) => void;
+		/** A row with a menu held on a touch screen (outside a selection by touch): the host opens its action sheet. Without it, holding selects. */
+		onitemhold?: (item: NavDoc, section: NavKindSection["id"] | null) => void;
+		/** The row held now (its sheet is open): drawn lifted. */
+		held?: string | null;
 		/** The section whose rows are being picked by touch: a plain tap on one of its rows selects it or takes it out instead of opening it. */
 		selecting?: NavKindSection["id"] | null;
 		/** The kinds of rows, or the sections, whose rows can be selected several at once. */
@@ -294,6 +307,9 @@
 		onrowmove,
 		onnavigate,
 		onitemselect,
+		onitemcopy,
+		onitemhold,
+		held = null,
 		selectable = [],
 		selecting = null,
 		onclose,
@@ -384,12 +400,15 @@
 	function pressDown(event: PointerEvent, doc: NavDoc, section: NavKindSection["id"] | null) {
 		pressed = null;
 		pressEnd();
-		if (event.pointerType !== "touch" || !canSelect(doc, section)) return;
+		// Held: its action sheet, unless rows of its section are being picked (then it joins them).
+		const sheet = !!onitemhold && !!doc.menu && !(section && selecting === section && canSelect(doc, section));
+		if (event.pointerType !== "touch" || (!sheet && !canSelect(doc, section))) return;
 		const timer = setTimeout(() => {
 			press = null;
 			pressed = doc.id;
 			navigator.vibrate?.(10);
-			onitemselect?.(doc, "pick", section);
+			if (sheet) onitemhold?.(doc, section);
+			else onitemselect?.(doc, "pick", section);
 		}, PRESS_MS);
 		press = { id: doc.id, x: event.clientX, y: event.clientY, timer };
 	}
@@ -673,7 +692,9 @@
 			pinnedIndex !== null && pinAt === pinnedIndex && "shadow-[0_-2px_0_0_var(--color-focus)]",
 			pinnedIndex !== null && pinAt === pinnedIndex + 1 && pinAt === pinnedCount && "shadow-[0_2px_0_0_var(--color-focus)]",
 			moveAt?.id === doc.id && (moveAt.after ? "shadow-[0_2px_0_0_var(--color-focus)]" : "shadow-[0_-2px_0_0_var(--color-focus)]"),
+			held === doc.id && "relative z-10 scale-[1.02] bg-surface shadow-overlay transition-transform duration-150",
 		]}
+		oncopy={onitemcopy && ((event) => renamingDoc !== doc.id && document.getSelection()?.isCollapsed !== false && onitemcopy(doc, event, section))}
 		ondragover={(event) => overRow(event, doc, pinnedIndex, event.currentTarget, section)}
 		ondragleave={(event) => leaveRow(event, doc)}
 		ondrop={(event) => dropOnRow(event, doc, pinnedIndex, section)}
@@ -685,8 +706,10 @@
 		data-drop={over ? "attach" : moveAt?.id === doc.id ? (moveAt.after ? "move-after" : "move-before") : undefined}
 		data-nav-doc={doc.id} data-nav-kind={kind} data-current={doc.current ? "" : undefined} data-archived={doc.archived ? "" : undefined} data-untitled={doc.untitled ? "" : undefined} data-tick={kind === "doc" && doc.menu ? (doc.ticked ? "on" : "off") : undefined}
 		data-selected={doc.selected ? "" : undefined}
+		data-held={held === doc.id ? "" : undefined}
 		data-pinned={doc.pinned ? "" : undefined}
 		data-related={doc.related ? "" : undefined}
+		data-unread={doc.unread === undefined ? undefined : doc.unread ? "true" : "false"}
 	>
 		{#if renamingDoc === doc.id}
 			<!-- svelte-ignore a11y_autofocus -->
@@ -720,7 +743,7 @@
 			{/if}
 			<a
 				href={doc.href}
-				class={["flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-control pr-2 text-small no-underline", over || !doc.current ? "text-fg" : "text-accent-contrast", canSelect(doc, section) && "select-none [-webkit-touch-callout:none]"]}
+				class={["flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-control pr-2 text-small no-underline", over || !doc.current ? "text-fg" : "text-accent-contrast", (canSelect(doc, section) || (onitemhold && doc.menu)) && "select-none [-webkit-touch-callout:none]"]}
 				style:padding-left="{doc.onfold ? 2 : indent}px"
 				aria-current={doc.current ? "page" : undefined}
 				draggable={onitemdrag ? "true" : undefined}
@@ -744,11 +767,11 @@
 				{/if}
 				{#if doc.detail}
 					<span class="flex min-w-0 flex-1 flex-col py-1.5">
-						<span class={["truncate font-medium", doc.untitled && "italic"]} title={doc.tip ?? doc.title}>{doc.title}</span>
+						<span class={["truncate", doc.unread ? "font-semibold" : "font-medium", doc.untitled && "italic", doc.unread === false && !doc.current && "text-fg-muted"]} title={doc.tip ?? doc.title}>{doc.title}</span>
 						<span class={["truncate font-normal", aside(doc.current)]} data-nav-detail>{doc.detail}</span>
 					</span>
 				{:else}
-					<span class={["min-w-0 flex-1 truncate", doc.mono && "font-mono", (doc.untitled || doc.running) && "italic", doc.running && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.tip ?? doc.title}>{doc.title}</span>
+					<span class={["min-w-0 flex-1 truncate", doc.mono && "font-mono", doc.unread && "font-semibold", (doc.untitled || doc.running) && "italic", (doc.running || doc.unread === false) && (doc.current ? "opacity-70" : "text-fg-muted")]} title={doc.tip ?? doc.title}>{doc.title}</span>
 				{/if}
 				{#if over}
 					<span class="flex flex-none items-center gap-1 text-small font-medium text-fg" data-nav-drop-hint><Icon name="plus" size={14} />Add</span>
@@ -761,7 +784,9 @@
 					{#if doc.running && !doc.status}<Spinner size={10} tone={doc.current ? "current" : "accent"} class="flex-none" />{/if}
 					{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
 					{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-small font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><span class="truncate font-mono">{doc.branch}</span></span>{/if}
-					{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>{/if}
+					{#if doc.mentions}<span class={["flex-none text-small font-semibold", aside(doc.current, "text-info-text")]} title="{doc.mentions} {doc.mentions === 1 ? 'mention' : 'mentions'} of you" data-nav-mentions={doc.mentions}>@{doc.mentions}</span>{/if}
+					{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>
+					{:else if doc.unread}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-info"]} role="img" aria-label="Unread" data-nav-unread></span>{/if}
 					{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 					{#if doc.unfolds && !doc.onfold}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
 				{/if}

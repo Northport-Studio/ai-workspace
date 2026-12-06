@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Icon, IconButton, Logo, NavItemMenu, Sidebar, type NavDoc, type NavItemMenuArgs, type NavItemTarget, type NavKindSection, type NavPlace } from "@yard/shared/ui";
 
-	let { pinsOpen = false, failing = true, drawer = false, viewer = false, selected = false }: { pinsOpen?: boolean; failing?: boolean; drawer?: boolean; viewer?: boolean; selected?: boolean } = $props();
+	let { pinsOpen = false, failing = true, drawer = false, viewer = false, selected = false, unread = false }: { pinsOpen?: boolean; failing?: boolean; drawer?: boolean; viewer?: boolean; selected?: boolean; unread?: boolean } = $props();
 
 	let current = $state("c1");
 	let navNote = $state("nothing yet");
@@ -18,12 +18,13 @@
 	/** Picked with ⌘/Ctrl-click for a bulk action: the open project and one more, each with its check. */
 	const picked = $derived(selected ? new Set([current, "c4"]) : new Set<string>());
 	const row = (id: string, title: string, icon: NavDoc["icon"], extra: Partial<NavDoc> = {}): NavDoc => ({ id, title, href: `#${id}`, icon, current: current === id, selected: extra.kind === "project" && picked.has(id), menu: true, ...extra });
-	const project = (id: string, title: string, word: string, status: NavDoc["status"]) => row(id, title, "layers", { kind: "project", status, note: { label: word } });
+	/** What is new for you: unread rows bold with a dot (and an `@` count), read ones muted. */
+	const news: Record<string, Partial<NavDoc>> = { c2: { unread: true }, c3: { unread: false }, c5: { unread: true, mentions: 2 }, m1: { unread: true, count: 3 }, m2: { unread: false } };
+	const project = (id: string, title: string, word: string, status: NavDoc["status"]) => row(id, title, "layers", { kind: "project", status, note: { label: word }, ...(unread ? news[id] : {}) });
 
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: "#home", current: current === "home" },
 		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", count: 24, current: current === "projects" },
-		{ id: "goals", label: "Goals", icon: "target", onselect: () => (navNote = "goals"), count: 2, menu: { open: false } },
 		{ id: "files", label: "Files", icon: "folder", href: "#files", count: 42, current: current === "files" },
 		{ id: "search", label: "Search", icon: "search", onselect: () => (navNote = "search"), keys: "⌘K" },
 	]);
@@ -41,6 +42,12 @@
 			],
 			more: { label: activeAll ? "Show less" : "Show 2 more", expanded: activeAll, onselect: () => (activeAll = !activeAll) },
 		},
+		...(unread
+			? [
+					{ id: "messages", label: "Messages", items: [row("m1", "#design", "hash", { menu: false, ...news.m1 }), row("m2", "Mia Chen", "user", { menu: false, ...news.m2 })] } satisfies NavKindSection,
+					{ id: "unread", label: "Unread", items: [row("t1", "T-12 Checkout copy", "check-circle", { menu: false, unread: true, mentions: 1 }), row("y1", "Cycle 14", "refresh", { menu: false, unread: true })] } satisfies NavKindSection,
+				]
+			: []),
 		{ id: "pinned", label: "Pinned", total: 3, folded: pinsFolded, pins: true, items: [row("d1", "Main spec", "file-text", { pinned: true }), row("p1", "Bulk bar prototype", "monitor", { kind: "prototype", pinned: true }), row("r1", "atlas", "repo", { kind: "repo", pinned: true, branch: "main" })] },
 		{
 			id: "runs",

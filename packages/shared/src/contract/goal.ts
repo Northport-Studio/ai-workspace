@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 import { AgentChoice, BlockRef, ChatContextCanvas, ChatContextDoc } from "./agent.ts";
 import { AppSpec, ResolvedApp } from "./apps.ts";
+import { AskBefore } from "./ask-before.ts";
 
 /**
  * A goal: one sentence ("Build my own Discord") that an agent carries to the end. It interviews the person into a
@@ -24,15 +25,9 @@ export type GoalState = z.infer<typeof GoalState>;
 export const GoalHealth = z.enum(["on-track", "at-risk", "off-track"]);
 export type GoalHealth = z.infer<typeof GoalHealth>;
 
-/** What the agent always asks about, also on autopilot. `amount`: the monthly spend for `spend`. */
-export const GoalAlwaysAsk = z
-	.object({
-		kind: z.enum(["apps", "secrets", "delete-data", "spend", "merge", "custom"]),
-		label: z.string().trim().min(1).max(80),
-		amount: z.number().int().positive().max(1_000_000).optional(),
-	})
-	.meta({ id: "GoalAlwaysAsk" });
-export type GoalAlwaysAsk = z.infer<typeof GoalAlwaysAsk>;
+/** A goal's "Always asks": the same items as the workspace's Ask before. Kept to type the unread goal tables. */
+export const GoalAlwaysAsk = AskBefore;
+export type GoalAlwaysAsk = AskBefore;
 
 /** What a new goal always asks about unless the person changes it. */
 export const DEFAULT_ALWAYS_ASK: GoalAlwaysAsk[] = [
@@ -45,26 +40,6 @@ export const DEFAULT_ALWAYS_ASK: GoalAlwaysAsk[] = [
 /** Offered under "Always asks", not on by default: with it, a finished project waits for the person's Merge, also on autopilot. */
 export const MERGE_ALWAYS_ASK: GoalAlwaysAsk = { kind: "merge", label: "Merging a project into the base branch" };
 
-/**
- * A workspace's "Ask before" (workspace settings → Agents): what agents stop and ask about on every project, in the
- * same words as a goal's "Always asks". A goal's own list adds to it. With `merge` on it, a finished project waits for
- * a person's Merge: nothing merges it by itself, a goal's autopilot included.
- */
-export const DEFAULT_ASK_BEFORE: GoalAlwaysAsk[] = [
-	{ kind: "delete-data", label: "Deleting data" },
-	{ kind: "secrets", label: "New secrets" },
-	{ kind: "merge", label: "Merging to main" },
-];
-
-/** The workspace's and a goal's lists together, each kind or custom label once, the workspace's first. */
-export function joinAsks(workspace: readonly GoalAlwaysAsk[], goal: readonly GoalAlwaysAsk[] = []): GoalAlwaysAsk[] {
-	const out: GoalAlwaysAsk[] = [];
-	for (const item of [...workspace, ...goal]) {
-		const same = out.some((one) => (item.kind === "custom" ? one.kind === "custom" && one.label.toLowerCase() === item.label.toLowerCase() : one.kind === item.kind));
-		if (!same) out.push(item);
-	}
-	return out;
-}
 
 /**
  * Why the driver wakes a goal, or why an iteration of it started: its first turn, the driver carrying it on

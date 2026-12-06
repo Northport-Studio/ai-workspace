@@ -56,7 +56,7 @@ takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing
   sheets/<sheet-id>/                another sheet of the workspace canvas, laid out like ~
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
-  goals/<slug>/                     a goal agent's own files
+  goals/<slug>/                     legacy: a removed goal agent's files, kept unread
   actions/                          the workspace's actions, a git repo: one folder per action
     <slug>/action.yaml              (its manifest) and its scripts; .toolbox/ holds install scripts
   files/                            folders actions, projects and agents share (files/builds/, …)
@@ -248,8 +248,8 @@ context dialog (`ContextDialog`) lists its categories from the registry. Every
 composer sends what it holds the same way: `sendContext` (web,
 `lib/chat/send-context.ts`) turns its chips and files into `context` (things)
 and `contextPaths` (files), and the API folds the older per-kind fields in
-with `placeFieldsOf` (`lib/chat/entities/of-body.ts`) — chats, investigations,
-goals and project creation alike. Files attached to a message or a comment go
+with `placeFieldsOf` (`lib/chat/entities/of-body.ts`) — chats, investigations
+and project creation alike. Files attached to a message or a comment go
 through the one upload loop (`uploadAttachment`, `ComposerAttachments`,
 `CommentAttachments`); a comment keeps its attachments (files, docs, blocks) as
 references, so the agent reads them as files like anything else.
@@ -260,6 +260,33 @@ The web app is built from four layers (decision 25): an **entity** is one ref sh
 (`packages/shared/src/entity`); a **capability** is data on its kind; a **system** in `*.svelte.ts`
 holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
 takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
+
+## Links, search, messages, plan and calendar
+
+Everything a team makes is an entity (`doc:<id>`, `task:<id>`, `cycle:<id>`, `calendar-entry:<id>`,
+`conversation:<id>`, `conversation-message:<id>`, `person:<id>`, `date:<yyyy-mm-dd>`, files, projects, pull
+requests), and four Postgres tables relate them across features:
+
+| Table | What it holds | Written by | Read by |
+| --- | --- | --- | --- |
+| `entity_link` (`db/schema/link.ts`) | One link between two things, with the `relation` (`mentions`, `references`, `attached`, `started_from`) and the `origin_key` where it was made | `lib/links.ts` `replaceLinks` per origin: doc saves (`lib/doc-links.ts`, once writing pauses), comments, messages, tasks, calendar entries; `POST /links` (Attach) | `GET /links?ref=` (the Linked panel), filtered by what the caller may open |
+| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the workspace), a weighted `tsvector` and trigram titles | `lib/search-index.ts`: docs from the API's replica, comments, messages, tasks, cycles and goals, calendar entries, projects, uploads; a backfill for what existed | `GET /search`, which the palette, the Search page and Files share |
+| `conversation*` (`db/schema/conversation.ts`) | Direct messages, channels and a project's shared conversation; messages with `seq`, threads, reactions, read position per member | `v1/conversations.ts`, `lib/conversations.ts` | members only (a project conversation: the workspace); events `conversation.*` go to members |
+| `cycle`, `cycle_goal`, `task` (`db/schema/plan.ts`), `calendar_entry` (`db/schema/calendar.ts`) | The plan and each person's calendar | `v1/{cycles,tasks,calendar}.ts` | the Plan and Calendar places; `yard task` in a box; the calendar adds cycle key dates and my tasks' due dates without storing them |
+
+Rules: a link or a search row is never shown to someone who may not open its other end (private calendar entries,
+conversations they are not in, sheets they cannot open). An origin replaces only its own rows, so removing a
+mention removes its link; `attached` rows go only through Detach. The API never reads workspace files for search:
+text of uploads comes through the runner, like `fs.grep`. Message files are uploads under
+`uploads/messages/<conversation id>/`, so they are on disk in the home like every upload.
+
+**Checkout mode.** A project's repository is a worktree (`container_repo.mode = worktree`, the default) or, with
+`workspace.checkout_mode` / `container.checkout_mode` set to `direct`, the primary clone itself: `<slug>/<repo>`
+is a link to `repos/<repo>`, on the workspace branch or a `ctr/<slug>` branch made in the same checkout
+(`direct_branch`). One open project holds a clone at a time (`workspace_repo.direct_container_id`,
+`directHolder` in `lib/containers.ts`); the runner unlocks the clone while it is held and locks it again on
+release, and `ensurePrimary` only fetches a held clone, never resets it. Yard never pushes a direct checkout on
+the workspace branch by itself.
 
 ## Agents and projects
 
@@ -313,21 +340,7 @@ the tab follow. `POST /v1/investigations/{id}/continue` makes a project (or
 a prototype block on the tab) with every block of the tab as context.
 Deleting the tab closes its chat.
 
-A **goal** is a sentence an agent carries to the end, and a list of ordinary projects (`goal`,
-`goal_change`, `goal_iteration` in `apps/api/src/db/schema/goal.ts`; `container.goalId`). Its decision
-document, goal.md, is an ordinary doc, and `countDecisions` reads its readiness. Its agent is a block
-chat whose block id is the goal's id (`isGoalChat`), with mode `goal` (`goalSection` in
-`lib/chat/prompt.ts`), running in the workspace's box. It moves the goal with `yard goal …`
-(`lib/goals/box-ops.ts`), and adds draft projects with their plan as spec through `yard goal project
-add`. `lib/goals/driver.ts` wakes it when the goal is set, answered or resumed, or a project finishes
-or gets stuck, starts approved projects up to `concurrency`, stops at `reviewCap`, and keeps the stall
-limit and spend check. A goal's `budget_cents` is held by `Goals.enforceBudget` before every driver step and every
-approval: at the budget (the cost `Goals.usage` sums) the goal pauses with `paused_reason = 'budget'`, Resume answers 409
-until `PUT /v1/goals/{id}/budget` raises it, and raising it resumes the goal. `lib/goals/model.ts` says which board column a project is in. A project runs on
-the account of whoever approved it, else the goal's creator; with neither it becomes a review card.
-Its pull requests go into the goal's branch for that repository, created if missing. The web's board
-is `apps/web/src/lib/goals` (`GoalBoardSystem`) with stateless `BoardColumn`, `BoardCard`, `ReportPanel`.
-`goal_stage` is kept unread after the backfill (`lib/goals/backfill.ts`) so the data can be recovered.
+Goals were removed; their tables (`goal`, `goal_change`, `goal_iteration`, `goal_stage`) and `container.goal*` columns are kept unread until a migration a person approves drops them.
 
 A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
 document, listed under Canvases in the sidebar and opened as a page of its own
@@ -379,7 +392,6 @@ Where the code is:
 | Agent accounts, sign-in | `lib/agents.ts`, `v1/agent-accounts.ts` | `agent/login/*`, `agent/creds.ts` |
 | Chat turns | `lib/chat/{engine,prompt,context,context-host}.ts`, `v1/chats.ts` | `agent/turn.ts`, `agent/adapters/*` |
 | Investigations | `lib/chat/investigations.ts`, `v1/investigations.ts` | none of its own: a chat turn in `sheets/<id>/` |
-| Goals | `lib/goals/*`, `v1/goals.ts` | none of its own: chat turns in the workspace box, `yard goal` through `box.call` |
 | Projects | `lib/containers.ts`, `v1/containers.ts` | `container/lifecycle.ts` |
 | GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
 | Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/yard-shot.ts` |

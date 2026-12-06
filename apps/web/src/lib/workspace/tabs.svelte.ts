@@ -1,6 +1,6 @@
 /**
  * The open tabs above the work: per person and workspace, in this browser. A tab is what the address on screen stands
- * for (a project, a doc, a canvas, a goal, a file, a page under More), with where it was left: its address, how far each
+ * for (a project, a doc, a canvas, a file, a page under More), with where it was left: its address, how far each
  * scrolling part was scrolled, the text selected and what was written in its composer and not sent. Going to an address
  * opens its tab or comes back to it; reopening a tab, or reloading, puts all of that back. Home has no tab.
  *
@@ -35,6 +35,20 @@ export interface OpenTab {
 	draft?: string;
 	/** Only passed through: the next new place takes its spot. */
 	preview?: boolean;
+	/** Kept left of the others, with a pin for a close button: nothing closes it until it is unpinned. */
+	pinned?: boolean;
+}
+
+/** Pinned tabs first, each group in its own order. */
+export function pinnedFirst(tabs: OpenTab[]): OpenTab[] {
+	return [...tabs.filter((tab) => tab.pinned), ...tabs.filter((tab) => !tab.pinned)];
+}
+
+/** At most `MAX_TABS`: the oldest unpinned ones go first, pinned ones never. */
+function capped(tabs: OpenTab[]): OpenTab[] {
+	let over = tabs.length - MAX_TABS;
+	if (over <= 0) return tabs;
+	return tabs.filter((tab) => tab.pinned || over-- <= 0);
 }
 
 const MAX_TABS = 40;
@@ -51,6 +65,9 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 	prototypes: { label: "Prototypes", icon: "square-dashed" },
 	canvases: { label: "Canvases", icon: "grid" },
 	files: { label: "Files", icon: "folder" },
+	inbox: { label: "Inbox", icon: "inbox" },
+	plan: { label: "Plan", icon: "sliders" },
+	calendar: { label: "Calendar", icon: "calendar" },
 };
 
 /** Tabs from before the terminal became a panel under the work. */
@@ -69,11 +86,16 @@ export function tabOf(href: string): Omit<OpenTab, "href"> | null {
 	if (first === "c" && second) return { key: `project:${second}`, ref: { kind: "project", id: second, label: second }, label: second };
 	if (first === "docs") return second && second !== "new" ? { key: `doc:${second}`, ref: { kind: "doc", id: second, label: "Doc" }, label: "Doc" } : null;
 	if (first === "canvases" && second) return { key: `canvas:${second}`, ref: { kind: "canvas", id: second, label: "Canvas" }, label: "Canvas" };
-	if (first === "g" && second) return { key: `goal:${second}`, ref: { kind: "goal", id: second, label: "Goal" }, label: "Goal" };
+
 	if (first === "prototypes" && second) return { key: `prototype:${second}`, ref: { kind: "prototype", id: second, label: "Prototype" }, label: "Prototype" };
 	if (first === "files") {
 		const path = url.searchParams.get("path");
 		if (path) return { key: `file:${path}`, ref: { kind: "file", id: path, label: path.split("/").pop() ?? path }, label: path.split("/").pop() ?? path };
+	}
+	// A conversation (a channel or a direct message) is a tab of its own, apart from the Inbox.
+	if (first === "inbox" && url.searchParams.get("c")) {
+		const id = url.searchParams.get("c")!;
+		return { key: `conversation:${id}`, ref: { kind: "conversation", id, label: "Conversation" }, icon: "chat", label: "Conversation" };
 	}
 	const page = PAGES[first];
 	return page ? { key: `page:${first}`, icon: page.icon, label: page.label } : null;
@@ -136,6 +158,8 @@ export class OpenTabs {
 	#holdingSelection = false;
 	/** To stay as soon as it opens: pressed twice before its address came on screen, or just made. */
 	#keepOnOpen: string | null = null;
+	/** Which preview tab a new address may take over (split panes: only one in the focused pane). Unset: any. */
+	previewWhere: ((key: string) => boolean) | null = null;
 
 	constructor(userId: string, workspaceId: string) {
 		this.#key = `yard:tabs:${userId}:${workspaceId}`;
@@ -146,7 +170,7 @@ export class OpenTabs {
 			// Storage is blocked: tabs last as long as the page.
 		}
 		const stored = readTabs(raw);
-		this.tabs = stored.tabs;
+		this.tabs = pinnedFirst(stored.tabs.map((tab) => (tab.pinned === true ? { ...tab, preview: undefined } : { ...tab, pinned: undefined })));
 	}
 
 	#save(): void {
@@ -188,8 +212,8 @@ export class OpenTabs {
 			this.tabs = this.tabs.map((tab) => (tab.key === found.key ? { ...tab, href, ...(keep ? { preview: undefined } : {}) } : tab));
 		} else {
 			const opened: OpenTab = { ...found, href, ...(keep ? {} : { preview: true }) };
-			const preview = this.tabs.findIndex((tab) => tab.preview);
-			this.tabs = keep || preview < 0 ? [...this.tabs, opened].slice(-MAX_TABS) : this.tabs.map((tab, at) => (at === preview ? opened : tab));
+			const preview = this.tabs.findIndex((tab) => tab.preview && (this.previewWhere?.(tab.key) ?? true));
+			this.tabs = keep || preview < 0 ? capped([...this.tabs, opened]) : this.tabs.map((tab, at) => (at === preview ? opened : tab));
 		}
 		this.#save();
 	}
@@ -209,8 +233,22 @@ export class OpenTabs {
 	queue(href: string): void {
 		const found = tabOf(href);
 		if (!found || this.tabs.some((tab) => tab.key === found.key)) return;
-		this.tabs = [...this.tabs, { ...found, href }].slice(-MAX_TABS);
+		this.tabs = capped([...this.tabs, { ...found, href }]);
 		this.#save();
+	}
+
+	/**
+	 * An address shown somewhere other than the main page (a split pane): its tab opens and stays, or takes this
+	 * address, without becoming the one on screen. The tab's key, or null when the address is not a tab.
+	 */
+	track(href: string): string | null {
+		const found = tabOf(href);
+		if (!found) return null;
+		const known = this.tabs.find((tab) => tab.key === found.key);
+		if (known && known.href === href) return found.key;
+		this.tabs = known ? this.tabs.map((tab) => (tab.key === found.key ? { ...tab, href } : tab)) : capped([...this.tabs, { ...found, href }]);
+		this.#save();
+		return found.key;
 	}
 
 	/** Something was just made from the page on screen, and opens next: both stay. */
@@ -232,10 +270,28 @@ export class OpenTabs {
 		if (tab && (tab.label !== label || (ref && tab.ref?.id !== ref.id))) this.#patch(key, { label, ...(ref ? { ref } : {}) });
 	}
 
-	/** Closes a tab; on screen, the address to go to next (its neighbour, else Home: null). */
+	/** Pins a tab (it stays, left of the others) or unpins it (it can be closed again). */
+	pin(key: string | null, on: boolean): void {
+		const tab = key ? this.tabs.find((other) => other.key === key) : undefined;
+		if (!tab || !!tab.pinned === on) return;
+		this.tabs = pinnedFirst(this.tabs.map((other) => (other.key === key ? { ...other, pinned: on || undefined, preview: undefined } : other)));
+		this.#save();
+	}
+
+	/** Closes every tab but `key` and the pinned ones; on screen, where to go next as `close` says. */
+	closeOthers(key: string): { go: boolean; href: string | null } {
+		const kept = this.tabs.find((tab) => tab.key === key);
+		const go = !!this.active && this.active !== key && !this.tabs.find((tab) => tab.key === this.active)?.pinned;
+		this.tabs = this.tabs.filter((tab) => tab.key === key || tab.pinned);
+		if (go) this.active = kept?.key ?? null;
+		this.#save();
+		return { go, href: kept?.href ?? null };
+	}
+
+	/** Closes a tab; on screen, the address to go to next (its neighbour, else Home: null). A pinned tab stays. */
 	close(key: string): { go: boolean; href: string | null } {
 		const at = this.tabs.findIndex((tab) => tab.key === key);
-		if (at < 0) return { go: false, href: null };
+		if (at < 0 || this.tabs[at]!.pinned) return { go: false, href: null };
 		const next = this.tabs[at + 1] ?? this.tabs[at - 1] ?? null;
 		this.tabs = this.tabs.filter((tab) => tab.key !== key);
 		const go = this.active === key;
@@ -251,7 +307,7 @@ export class OpenTabs {
 		if (start < 0 || end < 0 || start === end) return;
 		const next = [...this.tabs];
 		next.splice(end, 0, ...next.splice(start, 1));
-		this.tabs = next;
+		this.tabs = pinnedFirst(next);
 		this.keep(from);
 		this.#save();
 	}

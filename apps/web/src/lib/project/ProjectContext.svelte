@@ -5,6 +5,9 @@
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
+	import type { LinkedRow } from "@yard/shared/ui";
+	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
+	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 
 	interface Props {
 		project: ProjectPage;
@@ -19,6 +22,34 @@
 	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11";
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	let fileInput = $state<HTMLInputElement | null>(null);
+
+	// The project's links: the doc it was started from (with the passage), what it mentions, what mentions it.
+	let linked = $state<EntityLinked | null>(null);
+	$effect(() => {
+		const wsId = project.session.workspace?.id;
+		const id = container.id;
+		if (!wsId) return;
+		const titleOf = (key: string): string | undefined => {
+			const [kind, ...rest] = key.split(":");
+			const ref = rest.join(":");
+			if (kind === "doc") return project.session.sheets?.library.docs.find((doc) => doc.id === ref)?.title || "Untitled";
+			if (kind === "project") return project.linkedTitle({ kind: "project", id: ref });
+			return undefined;
+		};
+		const state = new EntityLinked(wsId, `project:${id}`, { label: () => container.title, titles: titleOf, toast: (text) => project.session.toast(text, "error") });
+		linked = state;
+		const stop = state.start();
+		return () => {
+			stop();
+			if (linked === state) linked = null;
+		};
+	});
+	function openLinked(row: LinkedRow) {
+		const [kind, ...rest] = row.key.split(":");
+		const id = rest.join(":");
+		const href = kind === "doc" || kind === "project" ? project.linkedHref({ kind, id }) : null;
+		if (href && !project.workPane.openHref(href, row.title)) void goto(href);
+	}
 	// Since then is read each time the tab shows.
 	$effect(() => void project.readSince());
 	const live = $derived(!project.offline && !container.convertedAt);
@@ -173,6 +204,11 @@
 					<p class="m-0 px-4 py-3 text-body text-fg-muted" data-worktrees-state="empty">No repository is attached: the agent works in this project's own files.{canEdit ? " Add one to give it code to read or change." : ""}</p>
 				{/if}
 			{/each}
+		</Card>
+	{/if}
+	{#if linked}
+		<Card title="Linked">
+			<EntityLinkedPanel state={linked} title={container.title} {canEdit} me={project.session.user.id} onopen={openLinked} />
 		</Card>
 	{/if}
 </div>

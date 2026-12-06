@@ -59,11 +59,11 @@ const percent = (c: string): string => `%${c.charCodeAt(0).toString(16).toUpperC
 // ── References: `[[kind:target]](label)`, see `schema.ts` ───────────────────
 
 // The target ends at the `]](` that closes it, not at the first `]`: a path written as it is may hold brackets (`routes/(app)/[org]/+page.svelte`).
-const REFERENCE_OPEN = /^\[\[([a-z]+):(\S+?)\]\]\(/;
+const REFERENCE_OPEN = /^\[\[([a-z]+(?:-[a-z]+)*):(\S+?)\]\]\(/;
 /** The kinds whose target is a path: only those may hold a `]`. */
 const PATH_KINDS: readonly string[] = ["image", "file", "code"];
 /** What looks like the start of a reference, whatever is in it. */
-const REFERENCE_SHAPE = /^\[\[[A-Za-z]+:(?:[^\]\n]*\]\]|\S*?\]\](?=\())/;
+const REFERENCE_SHAPE = /^\[\[[A-Za-z]+(?:-[A-Za-z]+)*:(?:[^\]\n]*\]\]|\S*?\]\](?=\())/;
 
 /** The reference `source` starts with, and how many characters it takes; null when what is there is not one (it then stays text). */
 export function readReference(source: string): { ref: Reference; length: number } | null {

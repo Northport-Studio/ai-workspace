@@ -26,6 +26,22 @@
 		@slot;
 	}
 }
+/*
+ * Pane sizes (spec Phase 9 item 8). The workspace's content frame is a size container named `pane`, so a view lays
+ * itself out by the pane it is in, not by the window: a split pane, a pane's frame and a phone alike.
+ * `pane-compact:` is a narrow or short pane, where a resource's head folds to one line; `pane-short:` is a short
+ * pane, where rows that are not the work step aside.
+ */
+@custom-variant pane-compact {
+	@container pane (width < 40rem) or (height < 32rem) {
+		@slot;
+	}
+}
+@custom-variant pane-short {
+	@container pane (height < 32rem) {
+		@slot;
+	}
+}
 @layer base {
 	html,
 	body {

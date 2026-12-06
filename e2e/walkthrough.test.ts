@@ -118,7 +118,7 @@ describe("every feature has a place in the new frame", () => {
 	);
 
 	test(
-		"the table's other rows: bell, faces, pins, a project's tabs, chat switcher, fork, goals, and the pages outside the workspace",
+		"the table's other rows: bell, faces, pins, a project's tabs, chat switcher, fork, and the pages outside the workspace",
 		journey("walkthrough-rows", () => [page], async () => {
 			page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
 			const p = page;
@@ -164,10 +164,6 @@ describe("every feature has a place in the new frame", () => {
 			await p.getByRole("menu").first().waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Goals: the list's address, and a goal's board.
-			const goal = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/goals`, { json: { title: "Walk the table", statement: "A goal for the walkthrough." } });
-			await go(`${base}/g/${goal.id}`);
-			await p.locator(`[data-goal-page='${goal.id}']`).waitFor(T);
 
 			// Library, canvases and the rest of the sidebar's places have their addresses in the test above; the pages outside the workspace stay.
 			for (const path of [e2e.path("/:org"), e2e.path("/:org?runners"), "/account", "/docs", "/admin"]) await go(path);

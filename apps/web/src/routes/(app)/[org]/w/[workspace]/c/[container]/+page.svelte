@@ -63,8 +63,8 @@
 
 {#snippet actions()}
 	{@const app = project.openApp}
-	<!-- A stopped app's disabled Open app stays off a phone's header: its reason is on the App tab. -->
-	<span class={["flex flex-none", !app.href && "max-sm:hidden"]} data-project-open-app={app.href ? "" : "off"} data-tip={app.reason ?? undefined}>
+	<!-- A stopped app's disabled Open app stays off a phone's header: its reason is on the App tab. A narrow or short pane's one-line head leaves it to the App tab. -->
+	<span class={["flex flex-none pane-compact:hidden", !app.href && "max-sm:hidden"]} data-project-open-app={app.href ? "" : "off"} data-tip={app.reason ?? undefined}>
 		<Button variant="secondary" href={app.href ?? undefined} external disabled={!app.href} label={app.reason ? `Open app: ${app.reason}` : undefined}><Icon name="play" size={16} />Open app</Button>
 	</span>
 	{#if !(project.tab === "screens" && project.canImplement)}<ProjectNextStep {project} />{/if}
@@ -83,7 +83,7 @@
 	<PaneHost pane={project.chatPane}><ChatPanel {session} {place} pin={session.chatPin} fixed onminimise={() => {}} /></PaneHost>
 {/snippet}
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={project.width} data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
 	{#if container}
 		<PageWithChat {session} project inline pane={project.chatPane} head={chatHead} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
 			<ProjectHeader parents={project.parents} title={container.title} status={project.headStatus} people={project.faces} agents={project.agents} chat={project.narrow ? { open: project.pane === "chat", waiting: !!project.question, ontoggle: () => (project.pane = project.pane === "chat" ? "work" : "chat") } : undefined} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} {actions} {menu} />

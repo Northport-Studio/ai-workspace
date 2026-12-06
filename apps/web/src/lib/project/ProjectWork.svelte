@@ -14,6 +14,9 @@
 	import ProjectContext from "./ProjectContext.svelte";
 	import ProjectChanges from "./ProjectChanges.svelte";
 	import ProjectCrew from "./ProjectCrew.svelte";
+	import ProjectApprovals from "./ProjectApprovals.svelte";
+	import ProjectConversation from "./ProjectConversation.svelte";
+	import { ApprovalRules } from "./project-conversation.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 
 	import ProjectOverview from "./ProjectOverview.svelte";
@@ -30,6 +33,11 @@
 	const tab = $derived(project.tab);
 	const root = $derived(project.root);
 	const fills = $derived(tab === "files" || (tab === "apps" && !project.phone));
+	/** The Crew tab's approval rules: mine, on a project I own. */
+	const approvals = $derived(new ApprovalRules(container.id));
+	$effect(() => {
+		if (tab === "crew") approvals.load();
+	});
 </script>
 
 <PaneHost pane={project.workPane}>
@@ -81,8 +89,11 @@
 					<PortsPanel previews={projectPreviews(container.id)} runnerOnline={!project.offline} publishHrefs={project.publishHrefs} />
 				{/key}
 			</div>
+		{:else if tab === "talk"}
+			<ProjectConversation session={project.session} containerId={container.id} />
 		{:else if tab === "crew"}
 			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} canOwn={project.session.isOwner} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
+			<div class="mt-6"><ProjectApprovals {approvals} /></div>
 		{/if}
 	</div>
 

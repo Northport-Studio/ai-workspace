@@ -408,12 +408,13 @@ describe("the yard command in a box", () => {
 		expect(branches.branches).toContain("feat/pushed-elsewhere");
 		expect(branches.details.find((b) => b.name === "feat/pushed-elsewhere")).toMatchObject({ subject: "Pushed elsewhere", commit: pushed.slice(0, 7) });
 
-		// Refused: the workspace's own branch, a branch that is not there, a read-only checkout, and a branch with a pull request number too.
+		// Refused: the workspace's own branch, a branch that is not there, and a branch with a pull request number too.
+		// A read-only checkout of the branch is allowed: it only reads, detached at that branch.
 		const create = (repo: Record<string, unknown>) => alex.request(`/v1/workspaces/${wsA}/containers`, { json: { title: "Review the pushed branch", start: false, repos: [{ repoId: atlasId, ...repo }] } });
 		const code = async (res: Response) => ((await res.json()) as { code: string }).code;
 		expect(await code(await create({ branch: "main" }))).toBe("branch_checked_out");
 		expect(await code(await create({ branch: "feat/not-there" }))).toBe("branch_not_found");
-		expect(await code(await create({ branch: "feat/pushed-elsewhere", mode: "readonly" }))).toBe("branch_needs_worktree");
+		expect((await create({ branch: "feat/pushed-elsewhere", mode: "readonly" })).ok).toBe(true);
 		expect((await create({ branch: "feat/pushed-elsewhere", pull: 7 })).status).toBe(400);
 
 		// Empty and not started, on the branch as it is: its commits are in the worktree, which tracks it.
@@ -726,13 +727,20 @@ describe("the yard command in a box", () => {
 	}, 60_000);
 
 	test("a session only works in the workspace and project it was handed out for", async () => {
-		// Workspace A's project session, dropped into workspace B's box: B is not A.
+		// A session naming another box's project is not this box's to answer: the relay leaves it for that box, unsent.
+		const leftAlone = async (spec: BoxSpec, body: unknown) => {
+			const name = `t${++seq}`;
+			writeFileSync(join(spec.runDir, "cli", `${name}.json`), JSON.stringify(body));
+			await Bun.sleep(1500);
+			return !existsSync(join(spec.runDir, "cli", `${name}.result.json`)) && existsSync(join(spec.runDir, "cli", `${name}.json`));
+		};
+		// Workspace A's sessions, dropped into workspace B's box: B is not A.
 		const boxB = boxOf(wsB, null);
-		expect(await ask(boxB, { session: session(alex.id, wsA, project.slug), request: { op: "repos.list" } })).toMatchObject({ ok: false, code: "not_found" });
+		expect(await leftAlone(boxB, { session: session(alex.id, wsA, project.slug), request: { op: "repos.list" } })).toBe(true);
 		expect(await ask(boxB, { session: session(alex.id, wsA, null), request: { op: "projects.list" } })).toMatchObject({ ok: false, code: "not_found" });
 		// A project's session in another project's box, or in the workspace's box.
-		expect(await ask(boxOf(wsA, other.slug), { session: session(alex.id, wsA, project.slug), request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
-		expect(await ask(boxOf(wsA, null), { session: session(alex.id, wsA, project.slug), request: { op: "whoami" } })).toMatchObject({ ok: false, code: "not_found" });
+		expect(await leftAlone(boxOf(wsA, other.slug), { session: session(alex.id, wsA, project.slug), request: { op: "whoami" } })).toBe(true);
+		expect(await leftAlone(boxOf(wsA, null), { session: session(alex.id, wsA, project.slug), request: { op: "whoami" } })).toBe(true);
 		// In a project's box, naming another project is refused.
 		const box = boxOf(wsA, project.slug);
 		expect(await ask(box, { session: session(alex.id, wsA, project.slug), request: { op: "worktrees.add", repo: "atlas", project: other.slug } })).toMatchObject({ ok: false, code: "forbidden" });

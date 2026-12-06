@@ -92,6 +92,11 @@ export async function resolveContext(given: readonly (EntityRef | Given)[], host
 		};
 		for (const file of (await kind.files?.(read, host)) ?? []) add(file);
 		const generated = await kind.generate?.(read, host);
+		// A conversation is only what is written for it: nothing written (one the person is not in) is not there for them.
+		if (read.kind === "conversation" && kind.generate && !generated) {
+			leave(ref, "missing", via);
+			continue;
+		}
 		if (generated) {
 			const path = generated.path.startsWith(`${GENERATED_DIR}/`) ? generated.path : `${GENERATED_DIR}/${generated.path}`;
 			if (!plan.generated.some((g) => g.path === path)) plan.generated.push({ path, text: generated.text });

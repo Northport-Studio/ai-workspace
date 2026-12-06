@@ -8,7 +8,7 @@ import { RunnersState } from "#lib/state/runners.svelte.ts";
 import { BucketsState } from "#lib/state/buckets.svelte.ts";
 import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
-import type { GoalDto } from "#lib/state/goals.svelte.ts";
+
 import type { HomeListRow } from "@yard/shared/ui";
 import { needsYouEntries, sortNeedsYou, waitsOnYou } from "./home-lists.ts";
 
@@ -21,7 +21,7 @@ const matches = (query: string, ...text: (string | null | undefined)[]) => {
 	return !q || text.some((t) => t?.toLowerCase().includes(q));
 };
 
-/** Something of some workspace that waits for someone, as Home lists it: a question, a spec or a goal to decide, a review. */
+/** Something of some workspace that waits for someone, as Home lists it: a question, a spec to decide, a review. */
 export interface NeedsYouRow {
 	workspace: WorkspaceDto;
 	/** Home's row for it (`home-lists.ts`): its icon, name, link, state and one action. */
@@ -46,8 +46,7 @@ export class WorkspaceNav {
 	createError = $state<string | null>(null);
 	/** Open projects of every workspace, read when the "All workspaces" menu or the home page needs them. */
 	projects = $state.raw<Record<string, ContainerDto[]>>({});
-	/** Open goals of every workspace, read with the projects: a goal waiting for a decision needs you too. */
-	goals = $state.raw<Record<string, GoalDto[]>>({});
+
 	projectsLoaded = $state(false);
 	/** The organisation hovered in the switcher: its workspaces show at the right until the panel closes. Null shows this organisation's. */
 	preview = $state<{ id: string; slug: string } | null>(null);
@@ -95,28 +94,23 @@ export class WorkspaceNav {
 		this.queries[menu] = query;
 	}
 
-	/** Reads the open projects and goals of every ready workspace (the existing per-workspace lists), for "Needs you". */
+	/** Reads the open projects of every ready workspace (the existing per-workspace lists), for "Needs you". */
 	async loadProjects(): Promise<void> {
 		const ready = this.workspaces.workspaces.filter((ws) => ws.status === "ready").slice(0, 30);
 		const entries = await Promise.all(
 			ready.map(async (ws) => {
-				const [containers, goals] = await Promise.all([
+				const containers =
 					ws.containerCount > 0
-						? unwrap(api.GET("/v1/workspaces/{ws}/containers", { params: { path: { ws: ws.id } } })).then(
+						? await unwrap(api.GET("/v1/workspaces/{ws}/containers", { params: { path: { ws: ws.id } } })).then(
 								(read) => read.containers as ContainerDto[],
 								() => this.projects[ws.id] ?? [],
 							)
-						: Promise.resolve([] as ContainerDto[]),
-					unwrap(api.GET("/v1/workspaces/{ws}/goals", { params: { path: { ws: ws.id } } })).then(
-						(read) => read.goals,
-						() => this.goals[ws.id] ?? [],
-					),
-				]);
-				return { id: ws.id, containers, goals };
+						: [];
+				return { id: ws.id, containers };
 			}),
 		);
 		this.projects = Object.fromEntries(entries.map((e) => [e.id, e.containers]));
-		this.goals = Object.fromEntries(entries.map((e) => [e.id, e.goals]));
+
 		this.projectsLoaded = true;
 	}
 
@@ -124,9 +118,7 @@ export class WorkspaceNav {
 	#needsYouOf(ws: WorkspaceDto): NeedsYouRow[] {
 		const base = `/${this.orgSlug()}/w/${ws.slug}`;
 		// Each row is a link here: its action's button goes to `row.href`.
-		// A goal's address as `goalHref` (nav-items) makes it, without that module's editor weight on the organisation's page.
-		const goal = (id: string) => `${base}/g/${encodeURIComponent(id)}`;
-		return needsYouEntries(this.projects[ws.id] ?? [], this.goals[ws.id] ?? [], { project: (slug) => `${base}/c/${slug}`, goal }, () => {}).map(({ at, ...row }) => ({ workspace: ws, row, at }));
+		return needsYouEntries(this.projects[ws.id] ?? [], { project: (slug) => `${base}/c/${slug}` }, () => {}).map(({ at, ...row }) => ({ workspace: ws, row, at }));
 	}
 
 	/** Everything that waits for someone across the organisation's workspaces: the same rows as each workspace's Home. */

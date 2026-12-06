@@ -25,6 +25,10 @@
  * accent-filled button, primaries 44px tall, no arrows or capitals in labels), and fails on any finding; each target
  * is captured in both themes, so both are audited. Every run fails on text below 14px.
  *
+ * A target with `pane` is captured as a split pane of that size shows it, instead of at the two viewports: its steps
+ * run in the desktop window, then the page they reached is drawn alone, as a pane's frame draws it, in a window the
+ * pane's size (`<target>.pane.<theme>.png`; `--viewport pane` takes only these).
+ *
  * Set CHROMIUM_PATH to use a system Chromium instead of Playwright's download.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -113,11 +117,16 @@ interface Shot {
 }
 const shots: Shot[] = [];
 
+/** The name a split pane's frame has (`SPLIT_FRAME` in `lib/workspace/layout.svelte.ts`): the page draws only itself and its chat. */
+const SPLIT_FRAME = "yard-split";
+
 for (const target of targets) {
-	for (const viewport of VIEWPORTS) {
+	const viewports = target.pane ? [{ id: "pane", width: target.pane[0], height: target.pane[1] }] : VIEWPORTS;
+	for (const viewport of viewports) {
 	for (const theme of THEMES) {
-		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (themeFilter && theme !== themeFilter)) continue;
-		const size = narrow && viewport.id === "desktop" ? { width: 768, height: 1024 } : { width: viewport.width, height: viewport.height };
+		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && !target.pane && target.only !== viewport.id) || (target.theme && target.theme !== theme) || (themeFilter && theme !== themeFilter)) continue;
+		// A pane's steps are taken in the desktop window, where the sidebar and the tabs are.
+		const size = target.pane ? { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height } : narrow && viewport.id === "desktop" ? { width: 768, height: 1024 } : { width: viewport.width, height: viewport.height };
 		const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
@@ -175,7 +184,19 @@ for (const target of targets) {
 			const one = async (step: Step): Promise<void> => {
 
 				if (step.store) {
-					await page.evaluate(([key, value]) => localStorage.setItem(key, value), step.store);
+					// A `*` in the key is this person and workspace, as the open tabs' key has them (`yard:layout:*`).
+					// Set as the next page starts: the page going away saves what it holds (its tabs, its layout) on top.
+					const [wanted, value] = step.store;
+					const own = wanted.includes("*") ? await page.evaluate(() => Object.keys(localStorage).find((at) => at.startsWith("yard:tabs:"))?.slice("yard:tabs:".length) ?? null) : null;
+					const key = own ? wanted.replace("*", own) : wanted;
+					await page.evaluate(([key, value]) => localStorage.setItem(key, value), [key, value] as const);
+					// Once: a later reload keeps what the page did since.
+					const mark = `capture:store:${Math.random()}`;
+					await page.addInitScript(([key, value, mark]) => {
+						if (window !== window.top || sessionStorage.getItem(mark)) return;
+						sessionStorage.setItem(mark, "1");
+						localStorage.setItem(key, value);
+					}, [key, value, mark] as const);
 					await page.reload({ waitUntil: "networkidle" });
 				}
 				if (step.click) await page.click(step.click.replace("{viewport}", shot));
@@ -201,11 +222,42 @@ for (const target of targets) {
 				}
 				if (step.press) await page.keyboard.press(step.press);
 				if (step.hover) await page.hover(step.hover);
+				// A drag from one element (its own dragstart fills the payload) held over another, not dropped: what the target
+				// says before the drop. Headless Chromium starts no HTML drag from mouse moves, so the events are dispatched.
+				// The optional third value is where on the target, as shares of its width and height (else its middle).
+				if (step.dragHold) {
+					const [from, to, offset] = step.dragHold;
+					await page.waitForSelector(to);
+					await page.locator(from).first().evaluate((node, [to, offset]) => {
+						const data = new DataTransfer();
+						node.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: data }));
+						const target = document.querySelector(to as string)!;
+						const box = target.getBoundingClientRect();
+						const [x, y] = (offset as [number, number] | undefined) ?? [0.5, 0.5];
+						const at = { clientX: box.left + box.width * x, clientY: box.top + box.height * y };
+						for (const kind of ["dragenter", "dragover"]) target.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data, ...at }));
+					}, [to, offset] as const);
+				}
+				// The app's own drag payload (`application/x-yard-item`), dragged over a target (`dragOver`) or dropped on it (`drop`).
+				for (const [selector, items, kinds] of [step.dragOver && [step.dragOver[0], step.dragOver[1], ["dragstart", "dragenter", "dragover"]], step.drop && [step.drop[0], step.drop[1], ["dragstart", "dragenter", "dragover", "drop", "dragend"]]].filter(Boolean) as [string, unknown[], string[]][]) {
+					await page.locator(selector).first().evaluate((node, [items, kinds]) => {
+						const data = new DataTransfer();
+						data.setData("application/x-yard-item", JSON.stringify(items));
+						for (const kind of kinds as string[]) node.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: data }));
+					}, [items, kinds] as const);
+				}
 				if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", shot).replace("{fixture}", fixture?.url ?? ""));
 				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: step.long ? 90_000 : 15_000 });
 				if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
 			};
 			await run(target.steps ?? []);
+			// The page the steps reached, as a pane of that size draws it: a frame's name outlives the reload.
+			if (target.pane) {
+				await page.evaluate((name) => (window.name = name), SPLIT_FRAME);
+				await page.setViewportSize({ width: viewport.width, height: viewport.height });
+				await page.reload({ waitUntil: "networkidle" });
+				await run(target.paneSteps ?? []);
+			}
 			await page.waitForSelector(target.waitFor, { timeout: target.marketing ? 120_000 : 15_000 });
 		} catch (err) {
 			const file = `${target.id}.${viewport.id}.${theme}.png`;

@@ -396,10 +396,10 @@ export default [
 		argTypes: {
 			branchKind: { control: "select", options: ["new", "from", "existing", "readonly"], label: "Kind" },
 			defaultBranch: { control: "text" },
-			cards: { control: "select", options: ["none", "four", "goal", "ask"], label: "Cards with tags" },
+			cards: { control: "select", options: ["none", "four", "ask"], label: "Cards with tags" },
 		},
 		args: { kind: "ProjectBranchChoice", branchKind: "existing", defaultBranch: "main", cards: "none" },
-		presets: { Existing: {}, "New branch": { branchKind: "new" }, "From another": { branchKind: "from" }, Cards: { cards: "four", branchKind: "from" }, "Read-only reference": { cards: "four", branchKind: "readonly" }, "Goal cards": { cards: "goal" }, "Ask: branch to read": { cards: "ask", branchKind: "readonly" } },
+		presets: { Existing: {}, "New branch": { branchKind: "new" }, "From another": { branchKind: "from" }, Cards: { cards: "four", branchKind: "from" }, "Read-only reference": { cards: "four", branchKind: "readonly" }, "Ask: branch to read": { cards: "ask", branchKind: "readonly" } },
 	}),
 	defineStory({
 		component: "WorktreeChecklist",

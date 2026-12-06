@@ -5,7 +5,7 @@
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { untrack } from "svelte";
-import type { AccountPanelLink, ContextOrg, IconName, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
+import type { AccountPanelLink, ContextOrg, IconName, NavKindSection, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
 import { FOLDER_ICON, FOLDER_LABEL, HIDEABLE } from "./nav-tree.svelte.ts";
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
@@ -22,6 +22,11 @@ import type { WorkspaceNav } from "./nav.svelte.ts";
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
+import { messagesFor } from "#lib/messages/messages.svelte.ts";
+import { messagesSection } from "./messages-section.ts";
+import { withUnread } from "./unread-section.ts";
+import { unreadFor } from "./unread.svelte.ts";
+import { PlacesNotes } from "./places-notes.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
 
@@ -174,23 +179,23 @@ export function sidebarHost(props: () => SidebarHostProps) {
 			.map((entry) => ({ ...entry, hidden: sidebar.tree.isHidden(entry.id) })),
 	);
 
-	// ── Goals ───────────────────────────────────────────────────────────
-	let goalsAnchor = $state<HTMLElement | null>(null);
-	/** One goal opens; several (or none, to set one) are a menu. */
-	function goalsRow(anchor: HTMLElement) {
-		const goals = sidebar.goalRows;
-		if (goals.length === 1) return onnavigate(goals[0]!.href);
-		goalsAnchor = goalsAnchor ? null : anchor;
-	}
-	const goalsWaiting = $derived((session.goals?.items ?? []).filter((goal) => goal.needsYou).length);
-	const goalsRunning = $derived((session.goals?.items ?? []).filter((goal) => goal.state === "running" || goal.state === "waiting").length);
-	const onGoal = $derived(sidebar.goalRows.some((row) => row.current));
-
 	// ── The places ──────────────────────────────────────────────────────
+	// Inbox counts unread messages live, from the person's own channel.
+	const messages = $derived(workspace && auth.user ? messagesFor(workspace.id, auth.user.id) : null);
+	$effect(() => messages?.start());
+	// Calendar's "2 today" and Plan's current cycle, read once per workspace.
+	const notes = $derived(workspace ? new PlacesNotes(workspace.id) : null);
+	$effect(() => void notes?.load());
+	// What is new in the docs, tasks, cycles and projects the person follows: bold rows with a dot, and an Unread section.
+	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
+	$effect(() => unread?.start());
+	const messagesList = $derived(messages?.loaded ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
+		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
+		{ id: "calendar", label: "Calendar", icon: "calendar", href: `${base}/calendar`, count: notes?.todayCount ? `${notes.todayCount} today` : undefined, current: place === "calendar", data: { "data-sidebar-calendar": "" } },
+		{ id: "plan", label: "Plan", icon: "sliders", href: `${base}/plan`, count: notes?.cycleName ?? undefined, current: place === "plan", data: { "data-sidebar-plan": "" } },
 		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, count: session.containers.length, current: place === "projects" },
-		{ id: "goals", label: "Goals", icon: "target", onselect: goalsRow, count: goalsRunning ? `${goalsRunning} running` : sidebar.goalRows.length, data: { "data-goals-row": "", "data-goals-running": String(goalsRunning) }, current: onGoal, ...(goalsWaiting ? { dot: { tone: "warn" as const, label: `${goalsWaiting} need you` } } : {}), ...(sidebar.goalRows.length === 1 ? {} : { menu: { open: !!goalsAnchor } }) },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, count: sidebar.fileCount, current: place === "files" },
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 	]);
@@ -210,6 +215,10 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		appearance,
 		auth,
 		get places() { return places; },
+		/** The Messages section, above the sidebar's own sections, once conversations are loaded. */
+		get messagesList() { return messagesList; },
+		/** The sidebar's sections with what is new for the person marked, and their Unread section. */
+		withUnread: (sections: NavKindSection[]) => (unread?.loaded ? withUnread(sections, unread.items, base, page.url.searchParams.get("ref")) : sections),
 		get user() { return auth.user; },
 		get phone() { return phone; },
 		get canEdit() { return canEdit; },
@@ -231,15 +240,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get customizing() { return customizing; },
 		set customizing(value) { customizing = value; },
 		get customizable() { return customizable; },
-		get goalsAnchor() { return goalsAnchor; },
-		set goalsAnchor(value) { goalsAnchor = value; },
-		get goalsWaiting() { return goalsWaiting; },
-		get onGoal() { return onGoal; },
 		orgActions: () => nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")),
 		previewOrg: (id: string) => void nav.previewOrg(auth.orgs.find((a) => a.id === id) ?? null),
 		openSettings: (tab: Parameters<typeof openSettings>[0]) => void openSettings(tab),
 		openProfile: () => void openAccount("profile"),
 		context,
-		moreRow, goalsRow, signOut,
+		moreRow, signOut,
 	};
 }

@@ -1,11 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
 import { CommentThread, EditCommentBody, Ok, ReplyBody, StartThreadBody } from "@yard/shared/contract";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { comment, commentThread, container, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { addComment, announceThread, setThreadResolved, tellAboutComment, threadDto, type ThreadRow } from "../lib/comments.ts";
+import { visibleKeys } from "../lib/links.ts";
+import { commentRemoved, commentWritten } from "../lib/search-index.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, type WorkspaceScope } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -15,7 +17,7 @@ const WsParam = z.object({ ws: z.string() });
 const IdParam = z.object({ id: z.string() });
 const Thread = jsonRes(CommentThread);
 
-const list = createRoute({ method: "get", path: "/workspaces/{ws}/comments", tags, summary: "Comment threads on the workspace canvas, or on a project's canvas and spec", request: { params: WsParam, query: z.object({ container: z.string().optional() }) }, responses: { 200: jsonRes(z.object({ threads: z.array(CommentThread) })), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/workspaces/{ws}/comments", tags, summary: "Comment threads on the workspace canvas, or on a project's canvas and spec", request: { params: WsParam, query: z.object({ container: z.string().optional(), ref: z.string().max(600).optional().openapi({ description: "Only the threads on this entity key (`task:tsk_…`, `doc:doc_…`)" }) }) }, responses: { 200: jsonRes(z.object({ threads: z.array(CommentThread) })), ...errorResponses } });
 const start = createRoute({ method: "post", path: "/workspaces/{ws}/comments", tags, summary: "Start a comment thread on a block or a passage", request: { params: WsParam, body: jsonBody(StartThreadBody) }, responses: { 200: Thread, ...errorResponses } });
 const reply = createRoute({ method: "post", path: "/comment-threads/{id}/comments", tags, summary: "Answer in a comment thread", request: { params: IdParam, body: jsonBody(ReplyBody) }, responses: { 200: Thread, ...errorResponses } });
 const resolve = createRoute({ method: "post", path: "/comment-threads/{id}/resolve", tags, summary: "Mark a thread resolved", request: { params: IdParam }, responses: { 200: Thread, ...errorResponses } });
@@ -64,7 +66,18 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		const slug = c.req.valid("query").container;
+		const { container: slug, ref } = c.req.valid("query");
+		if (ref) {
+			// A private thing's threads are as private as it is.
+			if (!(await visibleKeys(db, scope.workspace.id, scope.auth.user.id, [ref])).has(ref)) return c.json({ threads: [] }, 200);
+			const onRef = await db
+				.select()
+				.from(commentThread)
+				.where(and(eq(commentThread.workspaceId, scope.workspace.id), sql`(${commentThread.anchor}->>'kind' = 'entity' and ${commentThread.anchor}->>'ref' = ${ref}) or (${commentThread.anchor}->>'kind' = 'text' and 'doc:' || (${commentThread.anchor}->>'docId') = ${ref})`))
+				.orderBy(desc(commentThread.createdAt))
+				.limit(500);
+			return c.json({ threads: await Promise.all(onRef.map(toDto)) }, 200);
+		}
 		let containerId: string | null = null;
 		if (slug) {
 			const [ctr] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, scope.workspace.id), eq(container.slug, slug)));
@@ -93,7 +106,8 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 			containerId = ctr.id;
 		}
 		const [row] = await db.insert(commentThread).values({ workspaceId: scope.workspace.id, containerId, anchor: body.anchor, createdBy: scope.auth.user.id }).returning();
-		await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body, attachments: body.attachments });
+		const [first] = await db.insert(comment).values({ threadId: row!.id, userId: scope.auth.user.id, body: body.body, attachments: body.attachments }).returning({ id: comment.id });
+		await commentWritten(db, { thread: row!, commentId: first!.id, body: body.body, userId: scope.auth.user.id });
 		await tell(scope, row!, scope.auth.user.id, body.body, false);
 		return c.json(await announce(row!), 200);
 	});
@@ -127,6 +141,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		const { found, scope, mine } = await ownComment(c, c.req.valid("param").id);
 		if (!mine || !canEditWorkspace(scope.role)) throw new RequestError(403, "forbidden", "Only its author can change a comment.");
 		await db.update(comment).set({ body: c.req.valid("json").body, editedAt: new Date() }).where(eq(comment.id, found.c.id));
+		await commentWritten(db, { thread: found.t, commentId: found.c.id, body: c.req.valid("json").body, userId: scope.auth.user.id });
 		return c.json(await announce(found.t), 200);
 	});
 
@@ -134,6 +149,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		const { found, scope, mine } = await ownComment(c, c.req.valid("param").id);
 		if (!(mine && canEditWorkspace(scope.role)) && scope.role !== "owner") throw new RequestError(403, "forbidden", "Only its author or a workspace owner can delete a comment.");
 		await db.update(comment).set({ deletedAt: new Date() }).where(eq(comment.id, found.c.id));
+		await commentRemoved(db, found.t.workspaceId, found.c.id);
 		// A thread with nothing left in it goes.
 		const left = await db.select({ id: comment.id }).from(comment).where(and(eq(comment.threadId, found.t.id), isNull(comment.deletedAt)));
 		if (left.length === 0) {

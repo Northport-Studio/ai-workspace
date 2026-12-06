@@ -67,7 +67,7 @@ Right-click one of the selected projects, or press its **⋯**, and the same
 actions open there, under how many are selected, with **Deselect** (that
 project only) and **Clear selection** last. A project outside the selection
 keeps its own menu. The other sections of the sidebar (docs, canvases,
-prototypes, goals, pinned) do the same with their own actions.
+prototypes, pinned) do the same with their own actions.
 
 On a phone, the sidebar is a drawer, behind **☰**.
 
@@ -189,9 +189,6 @@ meanwhile, and the agent starts working in the worktrees as soon as it is
 ready, from your words and the chips in the composer's context. There is no spec to review; the Spec card shows the
 request instead, and you can still write a spec there to steer it.
 Questions, **Stop** and **Done** work as for any project.
-
-A [goal](goals.md) is a list of projects of this kind: each has its plan as
-its spec, and its page is the one described here.
 
 ## What a project is
 
@@ -330,7 +327,7 @@ Clicking a reference in a project's chat or work opens it over that part of the 
 and the view underneath with its scroll and what you typed, stay as they were, and no tab opens.
 
 - **What opens this way:** a doc, a file at its line, a picture or upload, the report, a sheet, a
-  prototype, another project's summary, a monitor, a commit's diff and a goal. Anything else goes to its
+  prototype, another project's summary, a monitor, and a commit's diff. Anything else goes to its
   own page.
 - **It nests:** a link in what you opened opens on top of it, and the bar at the top shows the way back.
 - **Back:** the back arrow or `Esc` goes back one step; a name in the bar goes back to that one; **×**
@@ -895,8 +892,7 @@ with the [merge queue](#merge-queue) when someone queues a project.
 The merge queue merges finished projects one at a time, in the order they
 were queued, on the server: it carries on with every page closed. While the
 workspace's **Ask before** has **Merging to main** ([Agents
-settings](agents.md#review)), only a person queues a project: a goal on
-Autopilot does not, and its agents are told merging is yours.
+settings](agents.md#review)), only a person queues a project, and agents are told merging is yours.
 
 - **Queue several at once.** On the Projects page, **⌘-click** (Ctrl-click on
   Windows and Linux) rows to pick them, or **Shift-click** to pick every row

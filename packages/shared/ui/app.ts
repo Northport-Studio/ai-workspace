@@ -25,6 +25,7 @@ export { default as ComposerSuggest } from "./app/ComposerSuggest.svelte";
 export { default as ModelPill } from "./app/ModelPill.svelte";
 export { default as AgentMenu } from "./app/composer/AgentMenu.svelte";
 export { default as ComposerPicker } from "./app/composer/ComposerPicker.svelte";
+export { default as ConversationRange, type RangeOption } from "./app/composer/ConversationRange.svelte";
 export { default as QueuedMessages } from "./app/QueuedMessages.svelte";
 export { applySuggestion, currentCommand, currentMention, filterFiles, filterRefs, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./app/composer-assist.ts";
 export { default as DictationButton } from "./app/DictationButton.svelte";
@@ -34,6 +35,7 @@ export { default as ImageLightbox, type LightboxImage } from "./app/ImageLightbo
 export { default as GithubPeek } from "./app/GithubPeek.svelte";
 export { default as Drawer } from "./app/Drawer.svelte";
 export { default as Sheet } from "./app/Sheet.svelte";
+export { default as ActionSheet, type ActionSheetItem } from "./app/ActionSheet.svelte";
 export { default as GitPanelRow } from "./app/GitPanelRow.svelte";
 export { default as HealthCard, roundTripText, roundTripTone, usedOfText, type HealthHost, type HealthTab, type HealthTone } from "./app/HealthCard.svelte";
 export { default as HistoryList, type HistoryCommit } from "./app/HistoryList.svelte";
@@ -93,10 +95,7 @@ export { default as SidebarCustomizeDialog, type SidebarCustomizeItem } from "./
 export { default as RunnerUpdateDialog } from "./app/RunnerUpdateDialog.svelte";
 export type { FileReference } from "./app/FilePeek.svelte";
 export { default as FileDialog, type FileDialogFacts, type FileDialogMenuItem, type FileDialogUse } from "./app/FileDialog.svelte";
-export { default as GoalAlwaysAsk, spendLabel, type GoalAlwaysAskItem } from "./app/composer/GoalAlwaysAsk.svelte";
-export { default as GoalAutonomy, type GoalAutonomyValue } from "./app/composer/GoalAutonomy.svelte";
-export { default as GoalSteps } from "./app/GoalSteps.svelte";
-export { default as GoalBudgetForm } from "./app/GoalBudgetForm.svelte";
+export { default as AskBeforeField, spendLabel, type AskBeforeItem } from "./app/composer/AskBeforeField.svelte";
 export { default as PlanChangeCard } from "./app/PlanChangeCard.svelte";
 export { default as AppConfigDiff, type AppConfigDiffItem, type AppConfigDiffLine } from "./app/AppConfigDiff.svelte";
 export { default as AgentMessageCard } from "./app/AgentMessageCard.svelte";
@@ -107,3 +106,7 @@ export { githubPillHtml, githubPillIcon, GITHUB_PILL_ICONS, type GithubPillKind,
 export { default as FooterBar } from "./app/FooterBar.svelte";
 export { default as FooterButton } from "./app/FooterButton.svelte";
 export { default as BottomPanel } from "./app/BottomPanel.svelte";
+export { default as PaneGrid, type PaneGridLeaf, type PaneGridNode, type PaneGridSplit } from "./app/PaneGrid.svelte";
+export { default as PaneTabs } from "./app/PaneTabs.svelte";
+export { default as PaneDropZone } from "./app/PaneDropZone.svelte";
+export { default as ProposalCard, APPROVE_CHOICES, type ProposalApproveChoice, type ProposalCardData } from "./app/ProposalCard.svelte";

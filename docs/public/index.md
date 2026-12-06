@@ -69,7 +69,7 @@ answers a question in a doc of its own.
   [comments](features/comments.md), [API keys](features/api-keys.md),
   [storage](features/storage.md), [feedback](features/feedback.md),
   [a workspace's feedback](features/feedback-inbox.md),
-  [research projects](features/investigations.md), [goals](features/goals.md),
+  [research projects](features/investigations.md),
   [prototypes](features/prototypes.md), [monitors](features/monitors.md),
   [stats and Insights](features/stats.md) and [apps](features/apps.md).
 - **Tutorials:** [canvas basics](tutorials/canvas-basics.md), [your first

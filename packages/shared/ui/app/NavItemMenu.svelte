@@ -38,7 +38,7 @@
 	 * "Open in new tab" for the row's `href`.
 	 *
 	 * The commands keep one order for every kind, the order other item menus follow too: open, context, then
-	 * Select · Pin · Copy link · Rename · Duplicate, then Pause · Archive (or Close) · Delete… last, in red.
+	 * Select · Pin · Copy · Copy link · Rename · Duplicate, then Pause · Archive (or Close) · Delete… last, in red.
 	 */
 	import { portal } from "../anchor.ts";
 	import { cx } from "../cx.ts";
@@ -85,6 +85,8 @@
 		pinned?: boolean;
 		onpin?: () => void;
 		oncopylink?: () => void;
+		/** Copies the thing itself (pasted in a chat or doc it is that thing; elsewhere its link). */
+		oncopy?: () => void;
 		onrename?: () => void;
 		/** In the selection of several rows now: the entry says "Deselect". Absent `onselect`: no entry. */
 		selected?: boolean;
@@ -104,7 +106,7 @@
 		ondelete?: () => void;
 	}
 
-	let { anchor, point, kind, title, icon, place, edited, references, summary, facts = [], onclose, href, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, onrename, selected = false, onselect, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
+	let { anchor, point, kind, title, icon, place, edited, references, summary, facts = [], onclose, href, onstartwork, onnewchat, onopenbeside, onaddtocomposer, onmention, targets = [], onreference, attachTargets = [], onattach, pinned = false, onpin, oncopylink, oncopy, onrename, selected = false, onselect, onduplicate, ticked = false, ontick, paused = false, onpause, archiveLabel = "Archive", onarchive, ondelete }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	let sub = $state<HTMLDivElement>();
@@ -128,7 +130,7 @@
 		return groups;
 	});
 	const hasContext = $derived(!!(onaddtocomposer || onmention || (onreference && targets.length) || (onattach && attachTargets.length)));
-	const hasOwn = $derived(!!(href || onselect || onpin || oncopylink || onrename || onduplicate || ontick));
+	const hasOwn = $derived(!!(href || onselect || onpin || oncopylink || oncopy || onrename || onduplicate || ontick));
 
 	$effect(() => {
 		if (!panel) return;
@@ -278,7 +280,8 @@
 		{/if}
 		{#if onselect}{@render row(selected ? "Deselect" : "Select", "check", onselect, undefined, "select")}{/if}
 		{#if onpin}{@render row(pinned ? "Unpin" : "Pin to the sidebar", "pin", onpin, undefined, "pin")}{/if}
-		{#if oncopylink}{@render row("Copy link", "copy", oncopylink, undefined, "copy-link")}{/if}
+		{#if oncopy}{@render row("Copy", "copy", oncopy, undefined, "copy")}{/if}
+		{#if oncopylink}{@render row("Copy link", "link", oncopylink, undefined, "copy-link")}{/if}
 		{#if onrename}{@render row("Rename", "pencil", onrename, undefined, "rename")}{/if}
 		{#if onduplicate}{@render row("Duplicate", "file", onduplicate, undefined, "duplicate")}{/if}
 		{#if ontick}{@render row(ticked ? "Untick the whole doc" : "Tick the whole doc", "check", ontick, undefined, "tick")}{/if}

@@ -1,6 +1,6 @@
 /**
  * The command palette of an open workspace (⌘K / Ctrl+K, the sidebar's search icon): one search over its projects,
- * docs, sheets, goals, prototypes, the chats of its projects, the blocks of its canvas, the settings pages and the quick
+ * docs, sheets, prototypes, the chats of its projects, the blocks of its canvas, the settings pages and the quick
  * actions. It searches only what this tab already has. The workspace layout owns one and
  * draws it with the shared `CommandPalette`.
  */
@@ -16,19 +16,21 @@ import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import { mainCanvasHref, tabHref } from "#lib/workspace/places.ts";
-import { goalDocIds } from "#lib/workspace/goal-docs.ts";
-import { goalHref, prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 import { projectNeed } from "#lib/workspace/home-lists.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import { filesOnScreen } from "#lib/files/files-list.svelte.ts";
 import { formatKeys } from "#lib/hotkey-match.ts";
 import type { IconName } from "@yard/shared/ui";
 import { flatten, rank, type PaletteCommand, type PaletteSection } from "./rank.ts";
+import { resultHref, resultKind, ServerSearch } from "#lib/search/search.svelte.ts";
 
 /** The icon of a row whose command names none: what its section lists. */
-const SECTION_ICON: Record<string, IconName> = { Projects: "layers", Goals: "target", Docs: "file", Prototypes: "monitor", Sheets: "sheet", Chats: "chat", Blocks: "note", Settings: "gear", Actions: "plus", Workspaces: "grid" };
-/** ⌘↵ / Ctrl+↵ in the palette: start a project about what is typed. */
+const SECTION_ICON: Record<string, IconName> = { Projects: "layers", Docs: "file", Prototypes: "monitor", Sheets: "sheet", Chats: "chat", Blocks: "note", Settings: "gear", Actions: "plus", Workspaces: "grid" };
+/** ⌘↵ / Ctrl+↵ in the palette: search everything for what is typed, on the Search page. */
 export const ACT_KEYS = "Mod+Enter";
+/** At most this many of the server's results show in the palette; the Search page has the rest. */
+const SERVER_ROWS = 8;
 /** The quick actions' own icons: where they go or what they make. */
 const ACTION_ICON: Record<string, IconName> = {
 	"new-note": "note",
@@ -76,31 +78,59 @@ export class CommandPalette {
 	/** The row the selection is on, in the order the rows are shown. */
 	selected = $state(0);
 
-	constructor(private readonly context: PaletteContext) {}
+	/** The server's results for what is typed: they arrive after the palette's own and go under them. */
+	readonly server: ServerSearch;
+
+	constructor(private readonly context: PaletteContext) {
+		this.server = new ServerSearch(() => context.session()?.workspace?.id);
+	}
 
 	readonly commands: PaletteCommand[] = $derived.by(() => this.#build().map((command) => (command.icon ? command : { ...command, icon: ACTION_ICON[command.id.replace(/^action:/, "")] ?? SECTION_ICON[command.section] })));
-	/** Something is typed and a project can be started here: ⌘↵ starts one about it, and the last action says so. */
-	readonly canAct: boolean = $derived.by(() => {
+	/** Something is typed in a workspace: ⌘↵ searches everything for it on the Search page. */
+	readonly canAct: boolean = $derived.by(() => this.query.trim() !== "" && !!this.context.session()?.workspace);
+	/** A project can be started about what is typed: the last action says so. */
+	readonly #canStart: boolean = $derived.by(() => {
 		const session = this.context.session();
 		return this.query.trim() !== "" && !!session?.canEdit && !!session.work;
 	});
+	/** The server's results not already among the palette's own rows. */
+	readonly #everywhere: PaletteCommand[] = $derived.by(() => {
+		const session = this.context.session();
+		const workspace = session?.workspace;
+		if (!session || !workspace || !this.query.trim()) return [];
+		const local = new Set(this.commands.map((command) => command.id));
+		const base = `/${this.context.orgSlug()}/w/${workspace.slug}`;
+		const slugOf = (id: string) => session.containers.find((container) => container.id === id)?.slug;
+		return this.server.results
+			.filter((result) => !local.has(result.ref))
+			.slice(0, SERVER_ROWS)
+			.map((result) => {
+				const kind = resultKind(result);
+				return { id: `found:${result.ref}`, section: "Everywhere", title: result.title || "Untitled", hint: result.snippet?.replace(/[«»]/g, "") ?? kind.label, icon: kind.icon, run: () => void goto(resultHref(result, base, slugOf)) };
+			});
+	});
 	readonly sections: PaletteSection[] = $derived.by(() => {
-		const ranked = rank(this.commands, this.query);
-		if (!this.canAct) return ranked;
-		const start: PaletteCommand = { id: "action:start-about", section: "Actions", title: `Start a project about ${this.query.trim()}`, icon: "plus", shortcut: formatKeys(ACT_KEYS), run: () => this.#startAbout() };
-		const actions = ranked.find((section) => section.section === "Actions");
-		return actions ? ranked.map((section) => (section === actions ? { ...section, items: [...section.items, start] } : section)) : [...ranked, { section: "Actions", items: [start] }];
+		let ranked = rank(this.commands, this.query);
+		if (this.#everywhere.length) ranked = [...ranked, { section: "Everywhere", items: this.#everywhere }];
+		if (this.canAct) {
+			const all: PaletteCommand = { id: "action:search-everything", section: "Actions", title: `Search everything for ${this.query.trim()}`, icon: "search", shortcut: formatKeys(ACT_KEYS), run: () => this.#searchEverything() };
+			ranked = withAction(ranked, all);
+		}
+		if (!this.#canStart) return ranked;
+		return withAction(ranked, { id: "action:start-about", section: "Actions", title: `Start a project about ${this.query.trim()}`, icon: "plus", run: () => this.#startAbout() });
 	});
 	readonly rows: PaletteCommand[] = $derived(flatten(this.sections));
 
 	show(): void {
 		this.query = "";
+		this.server.set("");
 		this.selected = 0;
 		this.open = true;
 	}
 
 	close(): void {
 		this.open = false;
+		this.server.stop();
 	}
 
 	toggle(): void {
@@ -111,6 +141,7 @@ export class CommandPalette {
 	search(query: string): void {
 		this.query = query;
 		this.selected = 0;
+		if (this.context.session()?.workspace) this.server.set(query);
 	}
 
 	/** Moves the selection by `delta` rows, round the ends. */
@@ -128,11 +159,16 @@ export class CommandPalette {
 		command.run();
 	}
 
-	/** ⌘↵: a new project, its composer holding what was typed. */
+	/** ⌘↵: the Search page, for what was typed. */
 	act(): void {
 		if (!this.canAct) return;
 		this.close();
-		this.#startAbout();
+		this.#searchEverything();
+	}
+
+	#searchEverything(): void {
+		const workspace = this.context.session()?.workspace;
+		if (workspace) void goto(`/${this.context.orgSlug()}/w/${workspace.slug}/search?q=${encodeURIComponent(this.query.trim())}`);
 	}
 
 	#startAbout(): void {
@@ -156,14 +192,10 @@ export class CommandPalette {
 			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "Closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
-		// ── Goals, docs, prototypes, sheets ────────────────────────────
-		for (const goal of session.goals?.items ?? []) {
-			commands.push({ id: `goal:${goal.id}`, section: "Goals", title: goal.title || "Untitled goal", hint: "Goal", keywords: "goal", run: () => void goto(goalHref(base, goal.id)) });
-		}
+		// ── Docs, prototypes, sheets ───────────────────────────────────
 		const library = session.sheets?.library;
-		const goalDocs = goalDocIds(session.goals?.ownDocs);
 		for (const doc of library?.docs ?? []) {
-			if (!doc.archived && !goalDocs.has(doc.id)) commands.push({ id: `doc:${doc.id}`, section: "Docs", title: doc.title || "Untitled", hint: "Doc", keywords: "doc document page", run: () => void goto(libraryHref(base, doc.sheetId, { doc: doc.id })) });
+			if (!doc.archived) commands.push({ id: `doc:${doc.id}`, section: "Docs", title: doc.title || "Untitled", hint: "Doc", keywords: "doc document page", run: () => void goto(libraryHref(base, doc.sheetId, { doc: doc.id })) });
 		}
 		for (const row of library?.prototypes ?? []) {
 			if (!row.archived) commands.push({ id: `prototype:${row.id}`, section: "Prototypes", title: row.title, hint: "Prototype", keywords: "prototype screens design", run: () => void goto(prototypeHref(base, row.sheetId, row.id)) });
@@ -264,6 +296,12 @@ export class CommandPalette {
 	#createSpec(session: WorkspaceSession): void {
 		session.work?.start({ mode: "work", specFirst: true, refs: selectionRefs(session) });
 	}
+}
+
+/** `sections` with `action` last among its actions. */
+function withAction(sections: PaletteSection[], action: PaletteCommand): PaletteSection[] {
+	const actions = sections.find((section) => section.section === "Actions");
+	return actions ? sections.map((section) => (section === actions ? { ...section, items: [...section.items, action] } : section)) : [...sections, { section: "Actions", items: [action] }];
 }
 
 /** What a block is found by, or null for one without a title of its own (an empty note, a placeholder). */

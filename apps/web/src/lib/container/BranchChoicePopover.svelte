@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
 	 * Where a new project starts in one repository: a new branch (from the workspace's, or another), an existing
-	 * one worked on as it is, or a read-only reference. The kinds offered are `choices.kinds` (a goal: no "new branch
-	 * from another"; Ask and Investigate only read, so the popover is "Which branch to read"). The footer says where the
+	 * one worked on as it is, or a read-only reference. The kinds offered are `choices.kinds` (Ask and Investigate only
+	 * read, so the popover is "Which branch to read"). The footer says where the
 	 * pull request goes: into the picked base for "from", else into the workspace's branch, and none for read-only. Hung from a repository's chip in the work composer, or its row in the create dialog,
 	 * while `choices.open` names it.
 	 */

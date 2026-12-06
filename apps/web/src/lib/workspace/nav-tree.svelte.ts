@@ -10,7 +10,7 @@ export type NavGroup = NavKindSection["id"];
 
 /** The folds of Resources' folders; the key before them (`yard:sidebar-tree`) held the folds of the old kind sections. */
 const KEY = "yard:sidebar-folders";
-const KINDS: readonly NavGroup[] = ["goals", "docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
+const KINDS: readonly NavGroup[] = ["docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
 /** Folded until the person unfolds them: every folder of Resources but Recent, and the Library's rows under a canvas's outline. */
 const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "canvases", "repos", "research", "library"];
 const HIDDEN_KEY = "yard:sidebar-hidden";

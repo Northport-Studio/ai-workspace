@@ -53,6 +53,14 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "action", label: "Action", icon: "zap", accepts: NOTHING, becomes: linked },
 	{ kind: "goal", inPlace: "goal", label: "Goal", icon: "target", accepts: NOTHING, expandable: true, becomes: linked },
 	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
+	// The plan, the calendar and messages: anything can be attached to a task, a cycle or a calendar entry.
+	{ kind: "task", label: "Task", icon: "check-circle", accepts: ALL_OBJECTS, becomes: linked },
+	{ kind: "cycle", label: "Cycle", icon: "refresh", accepts: ALL_OBJECTS, expandable: true, becomes: linked },
+	{ kind: "calendar-entry", label: "Calendar entry", icon: "clock", accepts: ALL_OBJECTS, becomes: linked },
+	{ kind: "conversation", label: "Conversation", icon: "chat", accepts: ALL_OBJECTS, becomes: linked },
+	{ kind: "conversation-message", label: "Message", icon: "comment", accepts: NOTHING, keptAs: ["copy", "link"], becomes: linked },
+	{ kind: "person", label: "Person", icon: "user", accepts: NOTHING, becomes: linked },
+	{ kind: "date", label: "Date", icon: "clock", accepts: NOTHING, openable: false, becomes: linked },
 ];
 
 /**

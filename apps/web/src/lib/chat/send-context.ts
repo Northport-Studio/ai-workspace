@@ -1,6 +1,6 @@
 /**
  * What a request gives as context, as the API takes it: things (`context`, `EntityRef`s) and workspace files
- * (`contextPaths`). Every surface that sends (a chat, the work composer, a prototype's or a goal's chat, an
+ * (`contextPaths`). Every surface that sends (a chat, the work composer, a prototype's chat, an
  * investigation, a project) builds it here, so the same chips give the same context wherever they are sent from.
  */
 import { CONTEXT_LIMIT, contextEntityOf, type ContextEntity } from "@yard/shared/contract";

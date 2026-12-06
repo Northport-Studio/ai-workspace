@@ -25,6 +25,7 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 		sheet: facts.sheets > 0,
 		files: true,
 		apps: true,
+		talk: true,
 		crew: true,
 	};
 	return PROJECT_VIEWS.filter((id) => has[id]);
@@ -38,7 +39,7 @@ export const MORE_VIEWS: ProjectViewId[] = ["context", "crew"];
 /** Their names in the project menu: "Context" there is the full list behind the context row. */
 export const MORE_VIEW_LABEL: Record<string, string> = { context: "All context", crew: "Crew" };
 /** The row's order: the summary, what was asked for, what changed, what was made, then the files and the app. */
-const ROW_ORDER: ProjectViewId[] = ["overview", "plan", "changes", "screens", "sheet", "files", "apps"];
+const ROW_ORDER: ProjectViewId[] = ["overview", "plan", "changes", "screens", "sheet", "files", "apps", "talk"];
 
 /** The tabs on the row: Overview and the project's own work (Plan, Changes, Screens, Sheet, Files, App), and the view open from the menu. */
 export function rowTabIds(ids: ProjectViewId[], current: ProjectViewId): ProjectViewId[] {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { contextItem, refsOfContext, refsOfItem, type WorkRef } from "./work.ts";
+import { contextItem, itemOfWorkRef, refKey, refsOfContext, refsOfItem, type WorkRef } from "./work.ts";
 
 describe("context item", () => {
 	const refs: WorkRef[] = [
@@ -19,5 +19,28 @@ describe("context item", () => {
 		expect(refsOfContext(item).map((ref) => ref.id)).toEqual(["r1"]);
 		expect(refsOfContext({ type: "doc", id: "d1", label: "Doc", source: {} })).toEqual([]);
 		expect(refsOfItem({ type: "doc", id: "d1", label: "Doc", source: {} }).map((ref) => ref.id)).toEqual(["d1"]);
+	});
+});
+
+describe("conversation refs", () => {
+	const conversation = { type: "conversation", id: "cnv_1", label: "#design", source: {} };
+
+	test("a conversation dragged in is a ref, its range kept from the item", () => {
+		expect(refsOfItem(conversation)).toEqual([{ kind: "conversation", id: "cnv_1", label: "#design" }]);
+		const part = { ...conversation, data: { range: { kind: "selected", seqs: [4, 2] } } };
+		expect(refsOfItem(part)[0]?.range).toEqual({ kind: "selected", seqs: [4, 2] });
+		expect(refsOfItem({ ...conversation, data: { range: { kind: "nope" } } })[0]?.range).toBeUndefined();
+	});
+
+	test("the key is stable for one conversation and range, and differs per range", () => {
+		const a = refKey({ kind: "conversation", id: "cnv_1", range: { kind: "selected", seqs: [2, 4] } });
+		expect(refKey({ kind: "conversation", id: "cnv_1", range: { kind: "selected", seqs: [4, 2] } })).toBe(a);
+		expect(refKey({ kind: "conversation", id: "cnv_1", range: { kind: "recent", count: 50 } })).not.toBe(a);
+		expect(refKey({ kind: "conversation", id: "cnv_1" })).toBe("conversation:cnv_1");
+	});
+
+	test("a ref with a range drags with it", () => {
+		const ref: WorkRef = { kind: "conversation", id: "cnv_1", label: "#design", range: { kind: "today" } };
+		expect(refsOfItem(itemOfWorkRef(ref))).toEqual([ref]);
 	});
 });

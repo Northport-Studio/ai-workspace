@@ -12,10 +12,11 @@ import { DEMO_VAULT, DEMO_VAULT_STUCK } from "./vault-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
 import { DEMO_ACTIONS_MOCKS } from "./actions-demo.ts";
 import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
+import { PANE_TARGETS } from "./pane-targets.ts";
 import { DEMO_APP_ENV, DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 /** One step of a shot. `unless`: these steps, only when nothing matches the selector (made by an earlier shot already). `long`: a `waitFor` for the scripted agent, which takes a while. */
-export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
+export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; dragOver?: [selector: string, items: unknown[]]; dragHold?: [from: string, to: string, at?: [x: number, y: number]]; drop?: [selector: string, items: unknown[]]; fill?: [selector: string, value: string]; waitFor?: string; gone?: string ; unless?: [selector: string, steps: Step[]]; long?: boolean };
 
 export interface CaptureTarget {
 	id: string;
@@ -38,6 +39,15 @@ export interface CaptureTarget {
 	steps?: Step[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
+	/**
+	 * Captured as a split pane of this size (`[width, height]`, its tab strip aside) shows the page the steps reached,
+	 * in place of the two viewports (`capture.ts`).
+	 */
+	pane?: [width: number, height: number];
+	/** With `pane`: steps taken in the pane once it is drawn (open what only shows once pressed). */
+	paneSteps?: Step[];
+	/** Captured in this theme only: the steps change the stack's data, so a second pass would start from another state. */
+	theme?: "light" | "dark";
 	/** A touch screen (`hover: none`): controls only touch shows, such as a project row's ⓘ. */
 	touch?: boolean;
 	/**
@@ -81,6 +91,16 @@ const QUEUE_PAUSED_MOCKS: Mocks = [QUEUE_MOCKS[0]!, { ...QUEUE_MOCKS[1]!, body: 
 const STAT_MOCKS: Mocks = [{ path: "^/v1/workspaces/[^/]+/insights/sources$", method: "GET", body: { sources: [{ id: "isrc_atlasproduction0000000000", workspaceId: "ws", name: "atlas-production", display: "db.northport.dev:5432/atlas", sslMode: "require", allowSelfSigned: false, tables: [], introspectedAt: null, stats: 2, createdAt: "2026-10-01T09:00:00.000Z" }] } }];
 /** The sidebar open: the shots of its rows on a desktop set it first (kept by the browser, so the page loads again). */
 const SIDEBAR_OPEN: Steps[number] = { store: ["yard:frame", JSON.stringify({ sidebarOpen: true })] };
+/** What a message's `@` list reads that the demo stack does not have: open tasks, a pull request, a file, a doc's text. */
+const MESSAGE_AT_MOCKS: Mocks = [
+	{ path: "^/v1/workspaces/[^/]+/tasks$", method: "GET", body: { tasks: [{ id: "tsk_demo42", ref: "T-42", number: 42, title: "Export queue stalls when a file is over 2 GB", status: "doing" }, { id: "tsk_demo43", ref: "T-43", number: 43, title: "Retry failed uploads", status: "todo" }] } },
+	{ path: "^/v1/tasks/tsk_demo42$", method: "GET", body: { id: "tsk_demo42", ref: "T-42", number: 42, title: "Export queue stalls when a file is over 2 GB", status: "doing", assignee: { id: "usr_mia", name: "Mia Chen" }, dueOn: "2026-12-16" } },
+	{ path: "^/v1/workspaces/[^/]+/repos$", method: "GET", body: { repos: [{ repo: { id: "repo_atlas", slug: "atlas", fullName: "northport/atlas" }, branch: "main", readOnly: false }] } },
+	{ path: "^/v1/workspaces/[^/]+/repos/repo_atlas/pulls$", method: "GET", body: { pulls: [{ number: 445, title: "Stream exports in chunks", url: "https://github.com/northport/atlas/pull/445", branch: "export-chunks", base: "main", author: "alex", draft: false }] } },
+	{ path: "^/v1/workspaces/[^/]+/fs/files$", query: "scope=workspace", method: "GET", body: { files: ["uploads/export-report.csv", "uploads/q4-budget.xlsx", "notes/launch.md"], truncated: false } },
+	{ path: "^/v1/workspaces/[^/]+/fs/file$", query: "path=docs", method: "GET", body: { path: "docs/x.md", content: "# Guide\n\n## Exports\n\nThe export runs every night and mails the report.\n\n## Imports\n\nCSV only.", binary: false, size: 90, truncated: false } },
+	{ path: "^/v1/workspaces/[^/]+/file$", query: "export-report", method: "GET", body: "date,rows\n2026-12-03,1200\n" },
+];
 /** Two Done projects and one still being worked on, picked with Ctrl-click. */
 const QUEUE_PICK: Steps = [
 	{ waitFor: "[data-view='projects'] [data-container-row='export-to-csv']" },
@@ -1790,97 +1810,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	{ id: "container-tab-plan-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-plan-tab] [data-plan-switch]", needsStack: true, as: "alex" },
-	// Home with the composer in Goal mode: Always asks over the modes, the autonomy at their right, "Set the goal", the line
-	// under the composer and "What happens next" under it.
-	{
-		id: "workspace-home-goal",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-view='home'] [data-goal-steps]",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group of about 40 people first."] },
-		],
-	},
-	// Goal mode's autonomy menu: Ask me before deciding or Autopilot, each with its hint.
-	{
-		id: "workspace-home-goal-autonomy",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-autonomy-option='autopilot']",
-		needsStack: true,
-		as: "alex",
-		only: "desktop",
-		steps: [{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" }, { clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] }, { click: "[data-view='home'] [data-goal-autonomy]" }],
-	},
-	// A goal set from Home, on its board: its plans and question under For you to review, with the cap shown.
-	{
-		id: "goal-board",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-board-card-kind='Question']",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
-		],
-	},
-	// A plan put off goes to Next up; approved, a card starts, and it opens beside the board.
-	{
-		id: "goal-report",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-report-panel] [data-report-title]",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
-			{ click: "[data-board-column='forYou'] [data-board-action='not-now'] button >> nth=0" },
-			{ waitFor: "[data-board-column='nextUp'] [data-board-action='bring-back']" },
-			{ click: "[data-board-column='forYou'] [data-board-action='approve-plan'] button >> nth=0" },
-						{ click: "[data-board-column='nextUp'] [data-board-card-open] >> nth=0" },
-		],
-	},
-	// The goal's Doc: goal.md with its readiness bar and decisions.
-	{
-		id: "goal-doc",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-doc] h2",
-		needsStack: true,
-		as: "alex",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
-			{ click: "[data-goal-page] [data-tab='doc'] [role='tab']" },
-		],
-	},
-	// The goal's Settings: context, how it runs, repositories and base branches, apps.
-	{
-		id: "goal-settings",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-goal-apps][data-goal-apps-loaded='true']",
-		needsStack: true,
-		as: "alex", 
-		only: "desktop",
-		steps: [
-			{ fill: ["[data-view='home'] [data-composer-text]", "/goal"] }, { press: "Enter" }, { waitFor: "[data-view='home'] [data-composer-modes]" },
-			{ clickOr: ["[role='menu'] [data-composer-mode='goal']", "[data-view='home'] [data-composer-modes]", "[role='menu'] [data-composer-mode='goal']"] },
-			{ fill: ["[data-view='home'] [data-composer-text]", "Build my own Discord: servers, text channels and voice rooms for my gaming group ({viewport})."] },
-			{ click: "[data-view='home'] [data-composer-submit]" },
-			{ waitFor: "[data-board-column='forYou'] [data-board-action='approve-plan']" },
-			{ click: "[data-goal-page] [data-tab='settings'] [role='tab']" },
-		],
-	},
 	// The one top bar's Settings menu, opening on the page's own scope; the runner pill's card with its load and the other runners.
 	{ id: "org-settings-menu", only: "desktop", path: "/:org", waitFor: "[data-nav-panel='settings'] [data-settings-entries='org']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "[data-top-nav] [data-settings-menu]" }] },
 	// A canvas tab's chat: a box floating at the bottom right, over the canvas, which keeps the whole row (an investigation's tab, as it opens).
@@ -1951,19 +1880,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		only: "mobile",
 		steps: [{ waitFor: "[data-project-header]" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-project-form='project']", long: true }, { click: "[data-project-chat-toggle] button" }],
 	},
-	// The goal (round 38): its header, Context row, Steer composer and four columns; stalled on a question (Resume off,
-	// the band, the decision standing out); met (Done when holds, what shipped). The goal and its board are stand-ins.
-	{ id: "goal-page", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("running") },
-	{ id: "goal-stalled", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-stalled]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("stalled"), steps: [{ waitFor: "[data-board-card-kind='Decision']" }] },
-	{ id: "goal-met", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-met]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("met"), steps: [{ waitFor: "[data-board-card]" }] },
-	{ id: "goal-context-phone", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-context-list]", needsStack: true, as: "alex", only: "mobile", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-context-sum]" }] },
 	// The public pages (round 38): the landing page's phone Menu open; the docs' Menu (sidebar, site links, Sign in) on a
 	// narrow window, and the docs search open on a word, its results grouped by section.
 	{ id: "home-menu", path: "/", waitFor: "#hero", only: "mobile", steps: [{ click: "[data-site-menu]" }, { waitFor: "[data-site-menu-panel]" }] },
 	{ id: "docs-menu", path: "/docs", waitFor: "article h1", only: "mobile", steps: [{ click: "[data-docs-menu]" }, { waitFor: "[data-docs-menu-panel]" }] },
 	{ id: "docs-search", path: "/docs", waitFor: "article h1", only: "desktop", steps: [{ click: "[data-docs-search]" }, { fill: ["[role='dialog'] input", "runner"] }] },
 	// Home (round 38): the one composer, Needs you and Recent files; the composer's + menu, its agent menu, its modes
-	// and its Start options; a new, empty workspace (Start here). The projects and the goal are stand-ins.
+	// and its Start options; a new, empty workspace (Start here). The projects are stand-ins.
 	{ id: "home-r38", path: "/:org/w/:workspace", home: true, waitFor: "[data-home-section='needs-you'] [data-home-row]", needsStack: true, as: "alex", mocks: DEMO_HOME_MOCKS, steps: [{ waitFor: "[data-home-section='recent'] [data-home-row]" }] },
 	// The sidebar's Resources with Docs unfolded, and Customize sidebar open from More in workspace.
 	{ id: "sidebar-customize", path: "/:org/w/:workspace", home: true, waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", only: "desktop", steps: [{ click: "[data-nav-section-fold='docs'][aria-expanded='false']" }, { click: "[data-sidebar-more]" }, { click: "[data-more-item='customize']" }, { waitFor: "[data-customize-row='docs']" }] },
@@ -1980,7 +1903,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		mocks: [
 			{ path: "^/v1/workspaces/[^/]+/containers$", body: { containers: [] } },
-			{ path: "^/v1/workspaces/[^/]+/goals$", body: { goals: [], closedDocIds: [] } },
 			{ path: "^/v1/workspaces/[^/]+/library$", body: { docs: [], prototypes: [] } },
 		],
 	},
@@ -2018,7 +1940,311 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "shell-sidebar-resources", path: "/:org/w/:workspace", only: "desktop", waitFor: "[data-selection-rows] [data-selection-bar]", needsStack: true, as: "alex", mocks: SIDEBAR_RESOURCES_MOCKS(), steps: [SIDEBAR_OPEN, { clickIfPresent: "[data-nav-section-fold='docs'][aria-expanded='false']" }, { clickIfPresent: "[data-nav-section-fold='prototypes'][aria-expanded='false']" }, { click: "[data-nav-archived='docs']" }, { ctrlClick: "[data-nav-kind-section='docs'] [data-nav-doc='doc_l1'] a" }, { ctrlClick: "[data-nav-kind-section='docs'] [data-nav-doc='doc_l2'] a" }] },
 	{ id: "shell-sidebar-repos-menu", path: "/:org/w/:workspace", only: "desktop", waitFor: "[data-nav-folder-menu-open='repos']", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN, { clickIfPresent: "[data-nav-section-fold='repos'][aria-expanded='false']" }, { click: "[data-nav-folder-menu='repos'] button" }] },
 	{ id: "palette-selection", path: "/:org/w/:workspace/files", waitFor: "[data-command-palette] [data-palette-item='action:selection-project']", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { click: "[data-file-list-row='doc:doc_l1'] [data-list-check]" }, { click: "[data-file-list-row='doc:doc_l2'] [data-list-check]" }, { press: "Control+k" }, { waitFor: "[data-command-palette] input" }] },
-	{ id: "files-empty-search", path: "/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },
+	// One list for Search and Files: Search's rows in the Files table, with the row actions Files rows have.
+	{ id: "search-results", path: "/:org/w/:workspace/search?q=asset", waitFor: "[data-search-list] [data-search-result], [data-search-empty='']", needsStack: true, as: "alex" },
+	{ id: "search-row-menu", path: "/:org/w/:workspace/search?q=asset", waitFor: "[data-search-list] [data-search-result]", needsStack: true, as: "alex", only: "desktop", steps: [{ click: "[data-search-result] [data-list-menu] >> nth=0" }, { waitFor: "[data-result-action='copy-link']" }] },
+	{ id: "files-found-inside", path: "/:org/w/:workspace/files", waitFor: "[data-files-list]", needsStack: true, as: "alex", steps: [{ fill: ["[data-files-find] input, input[data-files-find]", "asset"] }, { waitFor: "[data-files-content] [data-search-list], [data-files-content] [data-search-empty='']" }] },
+	{ id: "search-files", path: "/:org/w/:workspace/search?kinds=files", waitFor: "[data-files-list='search'] [data-files-filter='message']", needsStack: true, as: "alex" },
+	{ id: "files-messages", path: "/:org/w/:workspace/files", waitFor: "[data-files-filter='message']", needsStack: true, as: "alex", steps: [{ click: "[data-files-filter='message']" }, { waitFor: "[data-files-messages], [data-files-empty='messages']" }] },
+	// Start a project from a doc selection, end to end: the dialog makes the project and its card lands under the selection.
+	{
+		id: "doc-start-project",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-doc-body] [data-reference-card]",
+		needsStack: true,
+		as: "alex",
+		docs: true,
+		only: "desktop",
+		theme: "light",
+		steps: [
+			...BOARD_OPEN,
+			{ click: "[data-doc-body] .paper-doc" },
+			{ press: "Control+End" },
+			...[..."Bulk select assets"].map((key): Step => ({ press: key === " " ? "Space" : key })),
+			{ press: "Shift+Home" },
+			{ waitFor: "[data-selection-project]" },
+			{ click: "[data-selection-project]" },
+			{ waitFor: "[data-start-project-dialog]" },
+			{ click: "[data-start-project-submit]" },
+			{ gone: "[data-start-project-dialog]", long: true },
+		],
+	},
+	// A channel is a tab of its own: what was written and not sent is still there when the person comes back to its tab.
+	{
+		id: "conversation-tab-draft",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-tab-kind='conversation'][data-tab-active]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "launch"] },
+			{ click: "[data-new-conversation-start]" },
+			{ waitFor: "[data-message-composer]" },
+			{ fill: ["[data-message-composer]", "Draft: the launch checklist for Friday"] },
+			{ click: "[data-sidebar-plan]" },
+			{ gone: "[data-message-composer]" },
+			{ click: "[data-tab-kind='conversation']" },
+			{ waitFor: "[data-message-composer]" },
+		],
+	},
+	// A conversation's tab, not on screen, with messages the person has not read: a dot after its name.
+	{
+		id: "conversation-tab-unread",
+		path: "/:org/w/:workspace/inbox?c=cnv_capture2",
+		waitFor: "[data-tab-kind='conversation'] [data-tab-unread]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		mocks: [
+			{ path: "^/v1/workspaces/[^/]+/conversations$", method: "GET", body: [
+				{ id: "cnv_capture1", workspaceId: "ws", kind: "channel", name: "frontend", containerId: null, members: [], lastSeq: 4, lastReadSeq: 4, unread: 0, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+				{ id: "cnv_capture2", workspaceId: "ws", kind: "channel", name: "backend", containerId: null, members: [], lastSeq: 7, lastReadSeq: 4, unread: 3, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+			] },
+			{ path: "^/v1/conversations/cnv_capture2$", method: "GET", body: { id: "cnv_capture2", workspaceId: "ws", kind: "channel", name: "backend", containerId: null, members: [], lastSeq: 7, lastReadSeq: 4, unread: 3, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" } },
+			{ path: "^/v1/conversations/cnv_capture2/messages$", method: "GET", body: { messages: [], more: false } },
+			{ path: "^/v1/conversations/cnv_capture2/read$", method: "POST", body: { ok: true } },
+		],
+		steps: [
+			{ waitFor: "[data-tab-kind='conversation']" },
+			// Pressed again while on screen: it stays, rather than being a preview the next place takes.
+			{ click: "[data-tab-kind='conversation']" },
+			{ click: "[data-sidebar-plan]" },
+			{ gone: "[data-message-composer]" },
+			// Loaded again: the list comes back with the 3 unread messages.
+			{ store: ["yard:capture", "1"] },
+		],
+	},
+	{
+		// A reaction from the hover bar, then a reply in the thread's side panel that also goes to the channel.
+		id: "message-thread",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-side-panel='thread'] [data-thread-composer]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "pricing"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "The checkout page needs the new prices before Friday"] },
+			{ press: "Enter" },
+			{ hover: "[data-message]" },
+			{ click: "[data-message] [data-action='react']" },
+			{ click: "button[aria-label='React with 🎉']" },
+			{ waitFor: "[data-reaction='🎉'][aria-pressed='true']" },
+			{ hover: "[data-message]" },
+			{ click: "[data-message] [data-action='reply']" },
+			{ click: "[data-also-in-channel]" },
+			{ fill: ["[data-thread-composer]", "On it, I will update them tomorrow"] },
+			{ press: "Enter" },
+			{ waitFor: "[data-side-panel='thread'] article ~ article" },
+			{ hover: "[data-side-panel='thread'] article" },
+		],
+	},
+	{
+		// Make a task of a message, then its Comment: the side panel shows the task under "Links here", and a comment field.
+		id: "message-comment",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-side-panel='message'] [data-entity-linked]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "backlog"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Export queue stalls when a file is over 2 GB"] },
+			{ press: "Enter" },
+			{ hover: "[data-message]" },
+			{ click: "[data-message] [data-action='task']" },
+			{ hover: "[data-message]" },
+			{ click: "[data-message] [data-action='comment']" },
+			{ waitFor: "[data-side-panel='message'] [data-entity-linked]" },
+		],
+	},
+	// A message that references a task and a pull request: chips in its text (a hover card on the task's) and a live
+	// card for each under it, read from the task and from GitHub (both answered here).
+	{
+		id: "message-cards",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-message-cards] [data-reference-card='pr'] [data-reference-state]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: [
+			{ path: "^/v1/tasks/tsk_demo42$", method: "GET", body: { id: "tsk_demo42", ref: "T-42", number: 42, title: "Export queue stalls when a file is over 2 GB", status: "doing", assignee: { id: "usr_mia", name: "Mia Chen" }, dueOn: "2026-12-16" } },
+			{ path: "^/v1/workspaces/[^/]+/repos$", method: "GET", body: { repos: [{ repo: { id: "repo_atlas", slug: "atlas", fullName: "northport/atlas" }, branch: "main", readOnly: false }] } },
+			{ path: "^/v1/workspaces/[^/]+/repos/repo_atlas/pulls$", method: "GET", body: { pulls: [] } },
+			{ path: "^/v1/workspaces/[^/]+/github/peek$", method: "GET", body: { kind: "pull", url: "https://github.com/northport/atlas/pull/445", fullName: "northport/atlas", number: 445, title: "Stream exports in chunks", state: "open", draft: false, author: "alex", headRef: "export-chunks", baseRef: "main", additions: 120, deletions: 30, comments: 3, updatedAt: "2026-12-03T10:00:00Z" } },
+		],
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Picking up [[task:tsk_demo42]](T-42 Export queue stalls) — the fix is in https://github.com/northport/atlas/pull/445"] },
+			{ press: "Enter" },
+			{ waitFor: "[data-message-cards] [data-reference-card='task'] [data-reference-state]" },
+			{ hover: "[data-message-body] [data-mention]" },
+			{ waitFor: "[data-mention-peek-heading], [data-mention-peek-loading], [data-mention-peek-error]" },
+		],
+	},
+	// `@` in a message's composer: people, docs and their sections, tasks, projects, pull requests, files and dates in one
+	// list; Enter writes the picked one into the text (a chip and a card once sent), Shift Enter attaches a file.
+	{
+		id: "message-at-list",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-composer-suggest] [data-suggest-ref^='task:']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Picking up @ex"] },
+			{ waitFor: "[data-composer-suggest] [data-suggest-ref^='task:']" },
+		],
+	},
+	{
+		id: "message-at-attach",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "footer span:has-text('export-report.csv')",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Picking up @T-42"] },
+			{ waitFor: "[data-composer-suggest] [data-suggest-ref^='task:']" },
+			{ press: "Enter" },
+			{ press: "Enter" },
+			{ waitFor: "[data-message-cards] [data-reference-card='task'] [data-reference-state]" },
+			{ fill: ["[data-message-composer]", "The report: @export-report"] },
+			{ waitFor: "[data-composer-suggest-hint]" },
+			{ press: "Shift+Enter" },
+			{ waitFor: "footer span:has-text('export-report.csv')" },
+		],
+	},
+	// Dropping on a conversation: a task and a workspace file dropped on the messages are sent at once (a chip, a card and a
+	// copy of the file); a project dropped on the composer joins the draft; a drag held over the messages says what a drop does.
+	{
+		id: "message-drop",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-drop-hint='send']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ waitFor: "[data-message-composer]" },
+			{ drop: ["[data-drop-pane]", [{ type: "task", id: "tsk_demo42", label: "T-42 Export queue stalls when a file is over 2 GB", source: {} }, { type: "file", id: "uploads/export-report.csv", label: "export-report.csv", source: { path: "uploads/export-report.csv" } }]] },
+			{ waitFor: "[data-message-cards] [data-reference-card='task'] [data-reference-state]" },
+			{ waitFor: "[data-message-file$='export-report.csv']" },
+			{ drop: ["[data-drop-composer]", [{ type: "project", id: "ctr_demo", label: "Export to CSV", source: {} }]] },
+			{ dragOver: ["[data-drop-pane]", [{ type: "doc", id: "doc_abc123", label: "Launch plan", source: { sheetId: null } }]] },
+		],
+	},
+	// A message's file dragged onto a project's row in the sidebar: the row says what the drop does before it happens.
+	{
+		id: "message-file-to-project",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "span[role='status']:has-text('Drop to attach to')",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ waitFor: "[data-message-composer]" },
+			{ drop: ["[data-drop-pane]", [{ type: "file", id: "uploads/export-report.csv", label: "export-report.csv", source: { path: "uploads/export-report.csv" } }]] },
+			{ waitFor: "[data-message-file$='export-report.csv']" },
+			{ dragHold: ["[data-message-file$='export-report.csv'] a", "[data-sidebar-section='active'] [data-nav-kind='project']"] },
+		],
+	},
+	// A tab dragged out of its strip onto a project's composer: it is added as context and stays where it is.
+	{
+		id: "tab-to-composer",
+		path: "/:org/w/:workspace/files?path=uploads/export-report.csv",
+		waitFor: "text=Add as context. The tab stays where it is.",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		steps: [
+			{ waitFor: "[data-tab-strip] [data-tab-kind='file']" },
+			{ click: "[data-tab-strip] [data-tab-kind='file']" },
+			{ click: "[data-sidebar-section='active'] [data-nav-kind='project']" },
+			{ waitFor: "[data-chat-composer-area] [data-field='box']" },
+			{ dragHold: ["[data-tab-strip] [data-tab-kind='file']", "[data-chat-composer-area] [data-field='box']"] },
+		],
+	},
+	// A conversation's header: Messages, Files, Linked and Pinned. Files opens in the side panel (title and Close, no
+	// tabs of its own) with kind filters, grid or list, bulk Use in / Attach / Send, and where the picked file is used.
+	{
+		id: "conversation-files",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-file-preview] [data-file-shared]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Notes for the export run are at https://docs.northport.dev/exports"] },
+			{ press: "Enter" },
+			{ drop: ["[data-drop-pane]", [{ type: "file", id: "uploads/export-report.csv", label: "export-report.csv", source: { path: "uploads/export-report.csv" } }]] },
+			{ waitFor: "[data-message-file$='export-report.csv']" },
+			{ click: "[data-conversation-tab='files']" },
+			{ waitFor: "[data-side-panel='files'] [data-conversation-file='doc']" },
+			{ click: "[data-conversation-file='doc'] [data-file-pick]" },
+			{ click: "[data-conversation-file='doc'] button" },
+		],
+	},
+	{
+		id: "conversation-files-list",
+		path: "/:org/w/:workspace/inbox",
+		waitFor: "[data-conversation-files='list'] [data-conversation-file='link']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: MESSAGE_AT_MOCKS,
+		steps: [
+			{ click: "[aria-label='New channel']" },
+			{ fill: ["input[aria-label='Channel name']", "exports"] },
+			{ click: "[data-new-conversation-start]" },
+			{ fill: ["[data-message-composer]", "Notes for the export run are at https://docs.northport.dev/exports"] },
+			{ press: "Enter" },
+			{ drop: ["[data-drop-pane]", [{ type: "file", id: "uploads/export-report.csv", label: "export-report.csv", source: { path: "uploads/export-report.csv" } }]] },
+			{ waitFor: "[data-message-file$='export-report.csv']" },
+			{ click: "[data-conversation-tab='files']" },
+			{ click: "[data-file-layout='list']" },
+			{ click: "[data-file-filter='link']" },
+		],
+	},
+	{ id: "files-empty-search", path:"/:org/w/:workspace/files", waitFor: "[data-files-clear-search]", needsStack: true, as: "alex", mocks: LISTS_FILES_MOCKS(), steps: [{ waitFor: "[data-files-list] [data-file-list-row='doc:doc_l2']" }, { fill: ["[data-files-find] input, input[data-files-find]", "invoices"] }] },
 	// Work fixes (round 38 audit): the project page once the scripted agent has finished its turn (no turn going on), so
 	// the chat opens on its last whole message under "Show N earlier messages", with the tool row and the Changes tab's count;
 	// then the same with the chat opened on a phone.
@@ -2040,11 +2266,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		only: "mobile",
 		steps: [{ waitFor: "[data-project-header]" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-project-form='project']", long: true }, { click: "[data-project-chat-toggle] button" }, { waitFor: "[data-chat-feed]:not(:has([data-chat-live])) [data-chat-activity]", long: true }],
 	},
-	// A goal's budget (round 38): paused at $50 of $50 with Raise to $80 and Stop here; the Budget popover from the header
-	// (from the menu on a phone). The goal and its board are stand-ins.
-	{ id: "goal-budget-reached", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-budget-reached]", needsStack: true, as: "alex", mocks: GOAL_MOCKS("budget"), steps: [{ waitFor: "[data-board-card]" }] },
-	{ id: "goal-budget-popover", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "desktop", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-budget-button] button" }, { waitFor: "[data-goal-budget-form]" }] },
-	{ id: "goal-budget-popover-phone", path: "/:org/w/:workspace/g/gol_demo", waitFor: "[data-goal-page] [data-board-card]", needsStack: true, as: "alex", only: "mobile", mocks: GOAL_MOCKS("running"), steps: [{ click: "[data-goal-header] [aria-label='More goal actions']" }, { click: "[role='menu'] [role='menuitem']:has-text('Budget')" }, { waitFor: "[data-goal-budget-form]" }] },
 	// Feedback: an entry deleted from its More menu, collapsed to a removed row with Undo in its place (the delete waits
 	// for the Undo to run out, so nothing is sent while the shot is taken).
 	{
@@ -2152,43 +2373,210 @@ function APPS_MOCKS(apps: unknown): Mocks {
 ];
 }
 
-/** A goal and its board as the API gives them, at work, stalled on a question, met, or paused at its $50 budget: "Build my own Discord". */
-function GOAL_MOCKS(kind: "running" | "stalled" | "met" | "budget"): Mocks {
-	const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-	const progressAt = kind === "stalled" ? 42 : 4;
-	const project = (id: string, title: string, over: Record<string, unknown> = {}) => ({ kind: "project", id, slug: id, title, status: "ready", agentState: "idle", position: 0, research: false, reason: null, blocked: null, blockedReason: null, deferred: false, approvedBy: null, latestScreenshot: null, criteria: { done: 0, total: 4 }, ...over });
-	const done = [project("ctr_accounts", "Accounts", { status: "done" }), project("ctr_shell", "Workspace shell", { status: "done" }), project("ctr_signin", "Sign-in", { status: "done" })];
-	const columns =
-		kind === "met"
-			? { forYou: [], nextUp: [], working: [], done: [...done, project("ctr_text", "Text chat", { status: "done" }), project("ctr_voice", "Voice rooms", { status: "done" }), project("ctr_presence", "Presence", { status: "done" })] }
-			: {
-					forYou: [project("ctr_foundation", "Foundation", { status: "draft", reason: "plan" }), { kind: "decision", id: "dec_scale", section: "Scale", key: "Grow to 100k users without a rewrite?", value: "Asked in the chat at 9:12", why: "" }, project("ctr_text", "Text chat", { reason: "ready" })],
-					nextUp: [project("ctr_voice", "Voice rooms", { approvedBy: { id: "usr_alex", name: "Alex Kim" } }), project("ctr_search", "Search", { deferred: true })],
-					working: [project("ctr_presence", "Presence", { agentState: kind === "running" ? "running" : "idle", criteria: { done: 2, total: 4 } })],
-					done,
-				};
-	const goal = {
-		id: "gol_demo", workspaceId: "ws_demo", slug: "build-my-own-discord", title: "Build my own Discord", statement: "the chat app runs for 100 users", autonomy: "ask", alwaysAsk: [],
-		state: kind === "met" ? "done" : kind === "stalled" ? "waiting" : kind === "budget" ? "paused" : "running", pausedAt: kind === "budget" ? ago(4) : null, pausedBy: null, chatId: null, docId: null, repos: [], health: null, healthText: null, healthAt: null,
-		reviewCap: 8, concurrency: 2, budgetCents: 5_000, pausedReason: kind === "budget" ? "budget" : null,
-		context: [
-			{ ref: { kind: "doc", id: "doc_mainspec", label: "Main spec" }, keptAs: "live" },
-			{ ref: { kind: "block", id: "blk_wireframes", label: "Chat wireframes", blockType: "prototype" }, keptAs: "live" },
-			{ ref: { kind: "repo", id: "rep_atlas", label: "atlas", repo: { repoId: "rep_atlas", ref: { type: "branch", name: "main" } } }, keptAs: "live" },
-			{ ref: { kind: "upload", id: "uploads/flow-sketch.png", label: "flow-sketch.png" }, keptAs: "copy" },
+/** A conversation's latest messages, for the range picker over a chat composer it is dropped on. */
+const CONVERSATION_RANGE_MOCKS: Mocks = [
+	{
+		path: "^/v1/conversations/cnv_onboarding/messages$",
+		method: "GET",
+		body: {
+			more: false,
+			messages: [
+				["Mia Chen", "Kicking off the onboarding redesign: the brief is in Docs", 2, "2026-12-02T10:04:00Z"],
+				["Alex Kim", "First pass at the welcome screen, three options", 5, "2026-12-03T09:30:00Z"],
+				["Sam Ruiz", "Option B reads best on a phone", 0, "2026-12-03T16:12:00Z"],
+				["Mia Chen", "Going with B. The copy still needs a pass", 3, "2026-12-04T09:02:00Z"],
+				["Alex Kim", "Copy pass done, see the doc", 0, "2026-12-04T11:40:00Z"],
+				["Sam Ruiz", "Shipping behind the flag on Monday", 1, "2026-12-04T14:18:00Z"],
+			].map(([name, body, replies, createdAt], at) => ({ id: `msg_onb${at}`, conversationId: "cnv_onboarding", seq: at * 3 + 1, author: { id: `usr_${at}`, name }, body, attachments: [], threadRootId: null, alsoInChannel: false, replies, reactions: [], byAgent: false, agent: null, proposal: null, pinnedAt: null, editedAt: null, deletedAt: null, createdAt })),
+		},
+	},
+];
+
+/** A conversation dropped on a project's chat composer: which of its messages go in, chosen above the box. */
+const CONVERSATION_DROP: Step[] = [
+	{ waitFor: "[data-sidebar-section='active'] [data-nav-kind='project']" },
+	{ click: "[data-sidebar-section='active'] [data-nav-kind='project']" },
+	{ waitFor: "[data-chat-composer-area] [data-field='box']" },
+	{ drop: ["[data-chat-composer-area] [data-field='box']", [{ type: "conversation", id: "cnv_onboarding", label: "#onboarding", source: {} }]] },
+	{ waitFor: "[data-conversation-range] [data-range-size]:not([data-range-size='0'])" },
+];
+CAPTURE_TARGETS.push(
+	// Dropped: the picker is open with its six choices, on the last 50 (here, all six messages and their replies).
+	{ id: "conversation-range", path: "/:org/w/:workspace", waitFor: "[data-conversation-range='recent']", needsStack: true, as: "alex", only: "desktop", theme: "light", mocks: CONVERSATION_RANGE_MOCKS, steps: CONVERSATION_DROP },
+	// One thread chosen and added: the chip says the conversation and its size; clicking it opens the picker again.
+	{
+		id: "conversation-chip",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-composer-chip='cnv_onboarding'][data-composer-chip-choose]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: CONVERSATION_RANGE_MOCKS,
+		steps: [...CONVERSATION_DROP, { click: "[data-range-choice='thread']" }, { click: "[data-range-add]" }, { gone: "[data-conversation-range]" }],
+	},
+	// The chip clicked: the picker opens again on what was chosen, its button now Update.
+	{
+		id: "conversation-chip-reopen",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-conversation-range='thread'] [data-range-add]:text-is('Update')",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		mocks: CONVERSATION_RANGE_MOCKS,
+		steps: [...CONVERSATION_DROP, { click: "[data-range-choice='thread']" }, { click: "[data-range-add]" }, { gone: "[data-conversation-range]" }, { click: "[data-composer-chip='cnv_onboarding'] [tabindex='0']" }],
+	},
+);
+
+/** Plan, a project and Files opened and kept as tabs: what the split-pane targets start from. */
+const SPLIT_TABS: Step[] = [
+	{ waitFor: "[data-sidebar-nav='plan']" },
+	{ click: "[data-sidebar-nav='plan']" },
+	{ waitFor: "[data-tab-strip] [data-tab='page:plan']" },
+	{ click: "[data-tab-strip] [data-tab='page:plan']" },
+	{ click: "[data-sidebar-section='active'] [data-nav-kind='project']" },
+	{ waitFor: "[data-tab-strip] [data-tab^='project:']" },
+	{ click: "[data-tab-strip] [data-tab^='project:']" },
+	{ click: "[data-sidebar-nav='files']" },
+	{ waitFor: "[data-tab-strip] [data-tab='page:files']" },
+	{ click: "[data-tab-strip] [data-tab='page:files']" },
+];
+/** The project's tab split off to the right: two panes, the project and its chat in the new one. */
+const SPLIT_TWO: Step[] = [
+	...SPLIT_TABS,
+	{ rightClick: "[data-tab-strip] [data-tab^='project:']" },
+	{ click: "[data-tab-menu] [role='menuitem']:has-text('Split right')" },
+	{ waitFor: "[data-pane-grid] [data-pane-line]" },
+];
+CAPTURE_TARGETS.push(
+	// A tab held near the right edge of the page: "Open … in a new column on the right" over the half it would take.
+	{ id: "split-edge-drop", path: "/:org/w/:workspace", waitFor: "[data-pane-drop='edge']", needsStack: true, as: "alex", only: "desktop", theme: "light", steps: [...SPLIT_TABS, { dragHold: ["[data-tab-strip] [data-tab^='project:']", "[data-content-frame]", [0.97, 0.5]] }] },
+	// Three panes: Files, the project with its chat on the right, and Plan below Files; lines between them resize.
+	{
+		id: "split-layout",
+		path: "/:org/w/:workspace",
+		waitFor: "iframe[name='yard-split']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		theme: "light",
+		steps: [
+			...SPLIT_TWO,
+			{ click: "[data-tab-strip] [data-tab='page:files']" },
+			{ rightClick: "[data-tab-strip] [data-tab='page:plan']" },
+			{ click: "[data-tab-menu] [role='menuitem']:has-text('Split down')" },
+			{ waitFor: "[data-pane-split][data-axis='y']" },
+			// The project's pane focused: it is the one drawn in this page, at the window's width, its chat beside its work.
+			{ click: "[data-tab-strip] [data-tab^='project:']" },
+			{ waitFor: "[data-pane-strip][data-pane-focused] [data-tab^='project:']" },
+			{ waitFor: "[data-chat-composer-area]" },
 		],
-		boardDocOn: false, createdBy: { id: "usr_alex", name: "Alex Kim" }, createdAt: ago(432 + progressAt), updatedAt: ago(progressAt), closedAt: null, changes: [],
-		usage: { agentMs: 25_920_000, costUsd: kind === "met" ? 41 : kind === "budget" ? 50 : 18, turns: 40 },
-		criteria: { met: kind === "met" ? 6 : 3, total: 6 },
-		projects: { total: kind === "met" ? 6 : 9, running: kind === "running" ? 1 : 0, review: 1, done: kind === "met" ? 6 : kind === "budget" ? 6 : 3 },
-		openQuestion: kind === "stalled" ? "Grow to 100k users without a rewrite?" : null, needsYou: kind !== "met", appChanges: 0, decisions: null, waiting: [], lastCheck: null,
-		iteration: null,
-		iterations: [{ id: "itr_1", index: 7, reason: "project-finished", detail: null, phase: "build", summary: null, startedAt: ago(progressAt + 6), endedAt: ago(progressAt), outcome: "progress", running: false }],
-		waitingFor: kind === "met" ? "met" : kind === "stalled" ? "question" : null, stalls: 0,
-	};
-	return [
-		{ path: "^/v1/goals/gol_demo$", body: goal },
-		{ path: "^/v1/goals/gol_demo/board$", body: { goalId: "gol_demo", columns, reviewCap: 8, reviewCount: 3, concurrency: 2, running: kind === "running" ? 1 : 0 } },
-		{ path: "^/v1/workspaces/[^/]+/goals$", body: { goals: [goal], closedDocIds: [] } },
-	];
-}
+	},
+	// A tab held on the line between two panes: a "+" and "Open … in a new pane here".
+	{ id: "split-between", path: "/:org/w/:workspace", waitFor: "[data-pane-drop='between']", needsStack: true, as: "alex", only: "desktop", theme: "light", steps: [...SPLIT_TWO, { dragHold: ["[data-tab-strip] [data-tab='page:plan']", "[data-pane-line]"] }] },
+	// On a phone a saved three-pane layout shows as one strip holding every pane's tabs.
+	{
+		id: "split-phone",
+		path: "/:org/w/:workspace/plan",
+		waitFor: "[data-tab-strip] [data-tab='page:inbox']",
+		needsStack: true,
+		as: "alex",
+		only: "mobile",
+		theme: "light",
+		steps: [
+			{ store: ["yard:tabs:*", JSON.stringify({ tabs: [{ key: "page:plan", href: "/plan", label: "Plan" }, { key: "page:files", href: "/files", label: "Files" }, { key: "page:inbox", href: "/inbox", label: "Inbox" }], active: "page:plan" })] },
+			{ store: ["yard:layout:*", JSON.stringify({ focused: "p1", tree: { kind: "split", id: "s1", axis: "x", sizes: [0.5, 0.5], children: [{ kind: "pane", id: "p1", tabs: ["page:plan"], active: "page:plan" }, { kind: "split", id: "s2", axis: "y", sizes: [0.5, 0.5], children: [{ kind: "pane", id: "p2", tabs: ["page:files"], active: "page:files" }, { kind: "pane", id: "p3", tabs: ["page:inbox"], active: "page:inbox" }] }] } })] },
+			{ waitFor: "[data-tab-strip] [data-tab='page:files']" },
+			// No pane grid; Files, from the second pane, is a tab of the one strip with Plan and Inbox either side.
+			{ gone: "[data-pane-grid]" },
+			{ click: "[data-tab-strip] [data-tab='page:files']" },
+			{ waitFor: "[data-tab-strip] [data-tab='page:files'][data-tab-active]" },
+		],
+	},
+);
+
+CAPTURE_TARGETS.push(
+	// An agent's proposal cards: a project waiting for Start project, what a change in its thread did, a started one, and a suggested change with the owner's four Approve choices and Undo.
+	{ id: "proposal-cards", path: "/design-system?c=ProposalCard", waitFor: "[data-proposal]", only: "desktop", theme: "light" },
+);
+
+CAPTURE_TARGETS.push(
+	// Every proposal card state at once: changed in its thread, started, cancelled, the owner's Approve menu, applied by a rule with Undo.
+	{ id: "proposal-card-states", path: "/design-system?c=ProposalCard", waitFor: "[data-proposal]", only: "desktop", theme: "light", steps: [{ click: "button:has-text('All states')" }, { waitFor: "[data-proposal-state='applied']" }] },
+);
+
+CAPTURE_TARGETS.push(
+	// A project's Chat tab: the one conversation everyone on the project writes in, and the summaries people shared of their agent sessions.
+	{ id: "project-chat-tab", path: "/:org/w/:workspace/c/:container?tab=talk", waitFor: "[data-project-conversation] [data-project-summaries]", needsStack: true, as: "alex", only: "desktop", theme: "light" },
+	// The Crew tab's approval rules: whose suggested changes go through without asking, with Remove.
+	{ id: "project-approval-rules", path: "/:org/w/:workspace/c/:container?tab=crew", waitFor: "[data-approval-rules]", needsStack: true, as: "alex", only: "desktop", theme: "light" },
+);
+
+/** Inbox rows from Hannah and Sam (the seeded stack has nobody writing to Alex), a few hours old whenever the shot is taken. */
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+const INBOX_MOCKS: CaptureTarget["mocks"] = [
+	{ path: "^/v1/workspaces/[^/]+/inbox$", method: "GET", body: { items: [
+		{ kind: "mention", ref: "conversation-message:msg_inbox1", place: { key: "conversation:cnv_inbox1", title: "frontend" }, by: { id: "usr_hannah", name: "Hannah Lee", image: null }, text: "@Alex can you check the bulk select bar on a phone before Friday?", unread: true, at: hoursAgo(1) },
+		{ kind: "message", ref: "conversation-message:msg_inbox2", place: { key: "conversation:cnv_inbox2", title: "Sam Ortiz" }, by: { id: "usr_sam", name: "Sam Ortiz", image: null }, text: "The support thread has three more people asking for Undo after a move", unread: true, at: hoursAgo(3) },
+		{ kind: "comment", ref: "comment:cmt_inbox1", place: { key: "doc:doc_inbox1", title: "Launch plan" }, by: { id: "usr_hannah", name: "Hannah Lee", image: null }, text: "Moved the code freeze to the Thursday, it fits the release train better", unread: false, at: hoursAgo(26) },
+	] } },
+	{ path: "^/v1/workspaces/[^/]+/conversations$", method: "GET", body: [
+		{ id: "cnv_inbox1", workspaceId: "ws", kind: "channel", name: "frontend", containerId: null, members: [], lastSeq: 4, lastReadSeq: 3, unread: 1, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+		{ id: "cnv_inbox3", workspaceId: "ws", kind: "channel", name: "releases", containerId: null, members: [], lastSeq: 2, lastReadSeq: 2, unread: 0, muted: false, lastMessageAt: null, createdAt: "2026-12-01T09:00:00Z" },
+	] },
+];
+
+CAPTURE_TARGETS.push(
+	// The workspace's own pages at both sizes: Inbox, Plan (a cycle with tasks, made once through the page) and Calendar (an entry, made the same way; the cycle's key dates show on it).
+	{ id: "workspace-inbox", path: "/:org/w/:workspace/inbox", waitFor: "[data-view='inbox'] [data-inbox-item='mention']", needsStack: true, as: "alex", mocks: INBOX_MOCKS },
+	{
+		id: "workspace-plan",
+		path: "/:org/w/:workspace/plan",
+		waitFor: "[data-plan-weeks] [data-plan-task]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-plan-page]" },
+			{
+				unless: ["[data-plan-dates]", [
+					{ click: "[data-plan-new-cycle]" },
+					{ fill: ["[data-plan-make='cycle'] input[placeholder='Cycle 12']", "Cycle 12"] },
+					{ click: "[data-plan-make='cycle'] button[type='submit']" },
+					{ waitFor: "[data-plan-weeks]" },
+					{ fill: ["[data-plan-unplanned] input", "Undo after a move"] },
+					{ press: "Enter" },
+					{ waitFor: "[data-plan-unplanned] [data-plan-task]" },
+					{ fill: ["[data-plan-week][data-current] input", "Bulk select bar on the asset grid"] },
+					{ press: "Enter" },
+					{ waitFor: "[data-plan-week][data-current] [data-plan-task]" },
+					// Typing scrolled the weeks sideways: to the board and back draws them from the first week again.
+					{ click: "[data-plan-page] button:has-text('Board')" },
+					{ waitFor: "[data-plan-board]" },
+					{ click: "[data-plan-page] button:has-text('Weeks')" },
+				]],
+			},
+		],
+	},
+	{
+		id: "workspace-calendar",
+		path: "/:org/w/:workspace/calendar",
+		waitFor: "[data-calendar-week] [data-calendar-entry]",
+		needsStack: true,
+		as: "alex",
+		steps: [
+			{ waitFor: "[data-calendar-week]" },
+			{
+				unless: ["[data-calendar-entry]", [
+					{ click: "[data-calendar-new]" },
+					{ fill: ["[data-calendar-form] input >> nth=0", "Design review: bulk select"] },
+					{ click: "[data-calendar-form] button[type='submit']" },
+					{ gone: "[data-calendar-form]" },
+				]],
+			},
+		],
+	},
+);
+
+// Each resource in a narrow split pane.
+CAPTURE_TARGETS.push(...PANE_TARGETS);

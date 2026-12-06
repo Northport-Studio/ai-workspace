@@ -440,13 +440,6 @@ The agent fills in the env it finds in the code and its env examples:
 
 Confirming again does not replace a secret that already has a value.
 
-A [goal](goals.md)'s agents propose apps the same way, as its projects need
-them. The goal's **Settings** list what they propose as a diff against what
-the repository runs now (**A** for a new app, **M** for a changed one), with
-**Apply** and **Reject**; it never reads a secret's value. On Autopilot, with
-app changes not on its "always asks" list, the goal saves them itself, except
-one that needs a secret only you can type: that waits, and you get a
-notification.
 
 In a project, the agent can run the project's apps with the `yard` command
 in its box: `yard app list`, `start`, `stop`, `restart`, `reset`, `logs`,

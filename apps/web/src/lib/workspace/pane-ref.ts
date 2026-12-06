@@ -22,7 +22,7 @@ export function refOfHref(address: string, base: string, here: string | null, or
 	if (place === "docs" && id) return { kind: "doc", id };
 	if (place === "canvases" && id) return { kind: "canvas", id };
 	if (place === "prototypes" && id) return { kind: "prototype", id };
-	if (place === "g" && id) return { kind: "goal", id };
+
 	if (place === "monitors" && id && more && !parts[3] && MONITORS.has(id)) return { kind: "monitor", id: more };
 	if (place === "files" && path) return fileRef(path, null, params);
 	if (place === "c" && id) {

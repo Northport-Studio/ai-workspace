@@ -42,6 +42,7 @@ import type { AccessChange } from "./lib/access-changed.ts";
 import { BoxCli } from "./lib/box-cli.ts";
 import { Crew } from "./lib/crew.ts";
 import { Delegation } from "./lib/chat/delegation.ts";
+import { ConversationAgents } from "./lib/conversation-agents.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
 import { RemoteRuns } from "./lib/remote-runs.ts";
@@ -139,6 +140,7 @@ export interface AppDeps {
 	boxSessions: BoxSessions;
 	crew: Crew;
 	delegation: Delegation;
+	conversationAgents: ConversationAgents;
 	/** Called when a terminal is closed through the API. */
 	terminalClosed: ((record: TerminalRecord) => void)[];
 	/** Someone's access to a workspace (or to everything, without one) changed: their terminals and preview sockets are checked again. */
@@ -196,6 +198,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		chats: null as never,
 		crew: null as never,
 		delegation: null as never,
+		conversationAgents: null as never,
 		containers: null as never,
 		mergeQueue: null as never,
 		conflicts: null as never,
@@ -267,6 +270,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.crew = new Crew(deps);
 	deps.chats = new ChatEngine(deps);
 	deps.delegation = new Delegation(deps);
+	deps.conversationAgents = new ConversationAgents(deps);
 	deps.containers = new Containers(deps);
 	deps.testRuns = new TestRuns(deps);
 	deps.testRuns.install();
@@ -275,6 +279,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.mergeQueue.install();
 	deps.chats.install();
 	deps.delegation.install();
+	deps.conversationAgents.install();
 	deps.hosting = new Hosting(deps);
 	deps.hosting.install();
 	deps.apps = new Apps(deps, masterKey);

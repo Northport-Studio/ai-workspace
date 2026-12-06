@@ -133,12 +133,13 @@
 {#if header}
 	<!--
 		In the header: its words, its one button, the rest behind the chevron. The words wrap under the header on a phone;
+		in a narrow or short pane they are said, not shown, so the head stays one line (its title still has them);
 		while the agent works they are a line of their own under the status on any screen.
 	-->
 	{@const words = blocked ?? (shown?.reason || note || full)}
 	<span class={["min-w-0 flex-[0_1_auto] items-center gap-2", quiet ? "contents" : "flex max-sm:contents"]} data-next-floating data-next-header data-next-step {...data}>
 		{#if words}
-			<span class={["min-w-0 truncate text-small", quiet ? "order-last basis-full max-sm:whitespace-normal" : "max-w-[320px] max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:whitespace-normal", failing || tone === "danger" ? "text-danger-text" : "text-fg-muted"]} title={words === full ? words : [words, full].filter(Boolean).join(". ")} data-next-text data-next-progress={quiet || undefined} data-working-failing={failing || undefined}>{#if working}<Spinner size={12} />{" "}{/if}{words}</span>
+			<span class={["min-w-0 truncate text-small pane-compact:sr-only", quiet ? "order-last basis-full max-sm:whitespace-normal" : "max-w-[320px] max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:whitespace-normal", failing || tone === "danger" ? "text-danger-text" : "text-fg-muted"]} title={words === full ? words : [words, full].filter(Boolean).join(". ")} data-next-text data-next-progress={quiet || undefined} data-working-failing={failing || undefined}>{#if working}<Spinner size={12} />{" "}{/if}{words}</span>
 		{/if}
 		{#if where}<span class="sr-only" data-next-where>{where}</span>{/if}
 		<span class="relative flex flex-none items-stretch gap-1">

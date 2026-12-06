@@ -130,10 +130,9 @@ integration keys or app and monitor secrets.
   meets `askpass.sh`, but a proxy with a TLS override set in that instant is
   not covered yet.
 - What a box asks Yard to do on GitHub (`yard worktree fetch`, `yard worktree
-  add`, `yard project create`, `yard goal project add`) uses the
+  add`, `yard project create`) uses the
   organization's installation token, never the person's own: read-only to
-  clone and fetch, contents write on one repository to make a goal's base
-  branch (`github_needs_person` without an installation).
+  clone and fetch (`github_needs_person` without an installation).
 - Installation tokens are minted for their use only: read-only contents of
   one repository to clone and fetch, of the mounted ones for a turn, and
   contents write on the one repository the history mirror pushes to.
@@ -320,7 +319,7 @@ as downloads, so an uploaded HTML or SVG file cannot run script on the API's
 origin.
 
 The web host sends `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'`
-(`deploy/Caddyfile.web`). A pane shows doc, sheet, prototype, goal and monitor
+(`deploy/Caddyfile.web`). A pane shows doc, sheet, prototype and monitor
 pages in a frame of the app itself, so the app must be able to frame its own
 pages; no other site can, which keeps clickjacking out. The API, public doc
 shares, status pages and the feedback form still refuse every frame.

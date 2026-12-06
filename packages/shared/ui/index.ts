@@ -9,6 +9,7 @@ export * from "./files.ts";
 export * from "./settings.ts";
 export * from "./conflicts.ts";
 export * from "./comments.ts";
+export * from "./links.ts";
 export * from "./monitors.ts";
 export * from "./sizing.ts";
 export * from "./status.ts";

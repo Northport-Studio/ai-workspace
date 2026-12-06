@@ -14,7 +14,7 @@ import type { ReferenceKind } from "@yard/shared/ui";
 import { displayUrl, fileKind, formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { referenceTo } from "#lib/canvas/note-dnd.ts";
 import { rangeText } from "#lib/code/roots.ts";
-import type { EditorReferences, ReferenceOption, ReferenceScope, ReferenceShown } from "#lib/editor/references.svelte.ts";
+import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/references.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 
 export interface SpecReferenceHost {
@@ -169,6 +169,8 @@ export class SpecReferences implements EditorReferences {
 				const label = ref.kind === "pr" ? "Pull request" : ref.kind === "issue" ? "Issue" : "Branch";
 				return known ? { kind: ref.kind, title, label, meta } : { kind: ref.kind, title, label, meta: `${meta}, not attached to this project`, missing: true };
 			}
+			default:
+				return plainReference(ref, null);
 		}
 	}
 

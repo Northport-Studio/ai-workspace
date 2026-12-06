@@ -47,7 +47,7 @@ export { default as ListTableGroup } from "./canvas/ListTableGroup.svelte";
 export { default as SpecBlock } from "./canvas/SpecBlock.svelte";
 export { default as SpecPanel, type SpecLink } from "./canvas/SpecPanel.svelte";
 export { default as AddMenu, type AddTile } from "./canvas/AddMenu.svelte";
-export { default as GoalBlock, type GoalBlockData } from "./canvas/GoalBlock.svelte";
+export { default as GoalBlock } from "./canvas/GoalBlock.svelte";
 export { default as StatBlock, type StatAnswer, type StatProposal } from "./canvas/StatBlock.svelte";
 export { default as PrototypeBlock, type PrototypeTile } from "./canvas/PrototypeBlock.svelte";
 export { default as PrototypeRoundRail, type RailRound } from "./canvas/PrototypeRoundRail.svelte";

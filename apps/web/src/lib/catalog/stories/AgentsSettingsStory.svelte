@@ -1,11 +1,11 @@
 <script lang="ts">
 	/* Demo of workspace settings → Agents' Who reviews and Ask before rows, and the reviewer's line in a project's Changes. */
-	import { GoalAlwaysAsk, ReviewerStatus, Select, SettingsSection, type GoalAlwaysAskItem } from "@yard/shared/ui";
+	import { AskBeforeField, ReviewerStatus, Select, SettingsSection, type AskBeforeItem } from "@yard/shared/ui";
 	import { ASK_BEFORE_OFFER, reviewerChoices } from "#lib/crew/reviewer.ts";
 
 	let { kind = "AskBefore", sample = "Default", review = "reviewing", disabled = false }: { kind?: string; sample?: string; review?: string; disabled?: boolean } = $props();
 
-	const SAMPLES: Record<string, GoalAlwaysAskItem[]> = {
+	const SAMPLES: Record<string, AskBeforeItem[]> = {
 		Default: [
 			{ kind: "delete-data", label: "Deleting data" },
 			{ kind: "secrets", label: "New secrets" },
@@ -23,7 +23,7 @@
 		{ id: "wag_codex", provider: "codex", name: "Codex", model: null, enabled: true },
 	];
 
-	let items = $state<GoalAlwaysAskItem[]>([]);
+	let items = $state<AskBeforeItem[]>([]);
 	let reviewer = $state("wag_codex");
 	$effect.pre(() => {
 		items = SAMPLES[sample] ?? [];
@@ -40,7 +40,7 @@
 			<div class="max-w-[320px]"><Select label="Who reviews" hideLabel full size="sm" value={reviewer} options={reviewerChoices(agents)} {disabled} onchange={(value) => (reviewer = value)} /></div>
 		</SettingsSection>
 		<SettingsSection layout="field" title="Ask before" description="Agents stop and ask before these, on every project.">
-			<GoalAlwaysAsk plain title={null} label="Ask before" placeholder="Ask before…" offer={ASK_BEFORE_OFFER} {items} {disabled} onchange={(next) => (items = next)} />
+			<AskBeforeField plain title={null} label="Ask before" placeholder="Ask before…" offer={ASK_BEFORE_OFFER} {items} {disabled} onchange={(next) => (items = next)} />
 		</SettingsSection>
 	</div>
 {/if}

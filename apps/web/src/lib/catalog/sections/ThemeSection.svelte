@@ -176,7 +176,7 @@
 
 					<div class="relative flex min-w-0 flex-1 flex-col">
 						<div class="flex h-10 flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
-							<Tabs items={[{ value: "doc", label: "Bulk select", icon: "file-text", closable: true }, { value: "project", label: "Fix invite emails", icon: "branch", closable: true }]} value="doc" variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={noop} onadd={noop} />
+							<Tabs items={[{ value: "plan", label: "Plan", icon: "board", pinned: true }, { value: "doc", label: "Bulk select", icon: "file-text", closable: true }, { value: "project", label: "Fix invite emails", icon: "branch", closable: true }]} value="doc" variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={noop} onpin={noop} onadd={noop} />
 						</div>
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-content-frame>
 							<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-content>
