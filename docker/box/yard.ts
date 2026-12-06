@@ -1518,7 +1518,7 @@ if (group === "task" || group === "tasks") {
 	const line = (t: any) => [t.ref, t.status, t.assignee ?? "—", [t.cycle, t.plannedOn && `week of ${t.plannedOn}`, t.dueOn && `due ${t.dueOn}`].filter(Boolean).join(" · ") || "backlog", t.title];
 	const print = (t: any) => {
 		console.log(`${t.ref}  ${t.title}`);
-		console.log(`  ${t.status} · ${t.assignee ?? "no one"} · ${[t.cycle ?? "backlog", t.plannedOn && `week of ${t.plannedOn}`, t.dueOn && `due ${t.dueOn}`].filter(Boolean).join(" · ")}`);
+		console.log(`  ${t.status} · ${t.assignee ?? "no one"} · ${[t.cycle ?? "backlog", t.rolledFrom && `rolled over from ${t.rolledFrom}`, t.plannedOn && `week of ${t.plannedOn}`, t.dueOn && `due ${t.dueOn}`].filter(Boolean).join(" · ")}`);
 		if (t.body) console.log(`\n${t.body}`);
 		if (t.comments?.length) console.log("");
 		for (const c of t.comments ?? []) console.log(`  ${c.author}${c.agent ? " (agent)" : ""}, ${ago(c.at)}: ${c.text.replace(/\n/g, "\n    ")}`);

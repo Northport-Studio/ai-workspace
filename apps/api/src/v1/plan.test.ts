@@ -29,18 +29,21 @@ describe("plan: cycles, goals and tasks", () => {
 
 	const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
 
-	test("a cycle with the template key dates, edited later, with goals reordered and progress from its tasks", async () => {
+	test("a cycle with no phases until given some, edited later, with goals reordered and progress from its tasks", async () => {
 		const made = await json<CycleDto>(alex.post(`/v1/workspaces/${wsId}/cycles`, { name: "Cycle 12", startsOn: "2026-11-02", endsOn: "2026-11-27" }));
 		expect(made.kind).toBe("cycle");
-		expect(made.milestones.map((m) => m.label)).toEqual(["COB", "Onward", "Code freeze", "End"]);
-		expect(made.milestones.at(-1)!.on).toBe("2026-11-27");
+		expect(made).toMatchObject({ phases: [], scheduled: false, number: null, rolledIn: null });
 		expect(events.some((e) => e.name === "plan.changed")).toBe(true);
 
-		const renamed = await json<CycleDto>(alex.patch(`/v1/cycles/${made.id}`, { name: "Cycle 12 — checkout", endsOn: "2026-12-04", milestones: [{ label: "Code freeze", on: "2026-12-01" }] }));
+		const phases = [{ id: "a", kind: "phase", name: "Build", from: "2026-11-02", to: "2026-11-20" }, { id: "b", kind: "point", name: "Code freeze", from: "2026-12-01", at: "17:00" }];
+		const renamed = await json<CycleDto>(alex.patch(`/v1/cycles/${made.id}`, { name: "Cycle 12 — checkout", endsOn: "2026-12-04", phases }));
 		expect(renamed.name).toBe("Cycle 12 — checkout");
 		expect(renamed.endsOn).toBe("2026-12-04");
-		expect(renamed.milestones).toEqual([{ label: "Code freeze", on: "2026-12-01" }]);
+		expect(renamed.phases).toEqual(phases as CycleDto["phases"]);
 		expect((await alex.patch(`/v1/cycles/${made.id}`, { endsOn: "2026-10-01" })).status).toBe(400);
+		expect((await alex.patch(`/v1/cycles/${made.id}`, { phases: [{ id: "c", kind: "phase", name: "Back", from: "2026-11-10", to: "2026-11-05" }] })).status).toBe(400);
+		// Saving as the template needs a schedule.
+		expect((await alex.patch(`/v1/cycles/${made.id}`, { saveAsTemplate: true })).status).toBe(400);
 
 		await alex.post(`/v1/cycles/${made.id}/goals`, { area: "Frontend", title: "One-page checkout", driverId: mia.id, contributorIds: [alex.id], effort: 3, impact: 5 });
 		const two = await json<CycleDto>(alex.post(`/v1/cycles/${made.id}/goals`, { area: "Backend", title: "Faster payments" }));
@@ -131,7 +134,7 @@ describe("plan: cycles, goals and tasks", () => {
 		expect(made.goals.map((g) => [g.area, g.title])).toEqual([["Frontend", "One-page checkout"], ["Frontend", "Saved carts"], ["Backend", "Faster payments"]]);
 		expect(made.goals[0]).toMatchObject({ driver: { id: mia.id }, effort: 3, impact: 5 });
 		expect(made.goals[0]!.contributors.map((p) => p.id)).toEqual([alex.id]);
-		expect(made.milestones.map((m) => m.label)).toEqual(["COB", "Onward", "Code freeze", "End", "Demo day"]);
+		expect(made.phases).toEqual([{ id: "s1", kind: "point", name: "Demo day", from: "2027-02-19" }]);
 		expect((await alex.post(`/v1/workspaces/${wsId}/cycles/import`, { name: "Empty", startsOn: "2027-02-01", endsOn: "2027-02-26", text: "nothing here" })).status).toBe(400);
 	});
 });

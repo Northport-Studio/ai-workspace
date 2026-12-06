@@ -27,13 +27,15 @@ export const CalendarEntryDto = z
 	.meta({ id: "CalendarEntry" });
 export type CalendarEntryDto = z.infer<typeof CalendarEntryDto>;
 
-/** A date the calendar shows without storing it: a key date, a due date, or a mention of the day. */
+/** A date the calendar shows without storing it: a cycle's point or phase, a due date, or a mention of the day. */
 export const CalendarDate = z
 	.object({
 		on: Day,
-		/** `milestone`: a key date of a cycle or event. `due`: a task assigned to me. `mention`: a doc or message mentions the day. */
-		kind: z.enum(["milestone", "due", "mention"]),
+		/** `point`: a dated point of a cycle or event. `phase`: the first day of one of its phases. `due`: a task assigned to me. `mention`: a doc or message mentions the day. */
+		kind: z.enum(["point", "phase", "due", "mention"]),
 		label: z.string(),
+		/** A point's time, `HH:MM`. */
+		at: z.string().nullable().optional(),
 		/** What it comes from, as an entity key (`cycle:cyc_…`, `task:tsk_…`, `doc:…`, `conversation-message:…`). */
 		ref: z.string(),
 		/** The cycle, the task's number, or the doc's or conversation's name. */

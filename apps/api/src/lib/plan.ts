@@ -1,6 +1,6 @@
-import type { CycleDto, CycleGoalDto, Milestone, TaskDto } from "@yard/shared/contract";
+import type { CycleDto, CycleGoalDto, Phase, TaskDto } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
-import { and, eq, inArray, max, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { container, containerRepo, cycle, cycleGoal, task, user } from "../db/schema/index.ts";
 import { linksGone, syncLinks } from "./links.ts";
@@ -42,11 +42,38 @@ async function counts(db: Db, cycleIds: string[]): Promise<{ byCycle: Map<string
 	return { byCycle, byGoal };
 }
 
+type CycleRef = { id: string; name: string; number: number | null };
+async function cycleRefs(db: Db, ids: (string | null)[]): Promise<Map<string, CycleRef>> {
+	const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+	if (!wanted.length) return new Map();
+	const rows = await db.select({ id: cycle.id, name: cycle.name, number: cycle.number }).from(cycle).where(inArray(cycle.id, wanted));
+	return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** Per cycle: the tasks that rolled over into it and are still there, by the cycle they came from (the largest group). */
+async function rolledIn(db: Db, cycleIds: string[]): Promise<Map<string, { count: number; from: CycleRef }>> {
+	const out = new Map<string, { count: number; from: CycleRef }>();
+	if (!cycleIds.length) return out;
+	const rows = await db
+		.select({ cycleId: task.cycleId, fromId: task.rolledFromCycleId, n: sql<number>`count(*)::int` })
+		.from(task)
+		.where(and(inArray(task.cycleId, cycleIds), isNotNull(task.rolledFromCycleId)))
+		.groupBy(task.cycleId, task.rolledFromCycleId);
+	const refs = await cycleRefs(db, rows.map((row) => row.fromId));
+	for (const row of rows) {
+		const from = row.fromId ? refs.get(row.fromId) : undefined;
+		if (!row.cycleId || !from || (out.get(row.cycleId)?.count ?? 0) >= row.n) continue;
+		out.set(row.cycleId, { count: row.n, from });
+	}
+	return out;
+}
+
 export async function cycleDtos(db: Db, rows: CycleRow[]): Promise<CycleDto[]> {
 	if (!rows.length) return [];
 	const goals = await db.select().from(cycleGoal).where(inArray(cycleGoal.cycleId, rows.map((row) => row.id))).orderBy(cycleGoal.position);
 	const who = await people(db, goals.flatMap((goal) => [goal.driverId, ...goal.contributorIds, ...goal.informedIds]));
 	const { byCycle, byGoal } = await counts(db, rows.map((row) => row.id));
+	const rolled = await rolledIn(db, rows.map((row) => row.id));
 	const person = (id: string) => who.get(id) ?? { id, name: "Someone" };
 	const goalDto = (goal: GoalRow): CycleGoalDto => ({
 		id: goal.id,
@@ -66,9 +93,13 @@ export async function cycleDtos(db: Db, rows: CycleRow[]): Promise<CycleDto[]> {
 		workspaceId: row.workspaceId,
 		kind: row.kind,
 		name: row.name,
+		number: row.number,
+		scheduled: row.scheduled,
 		startsOn: row.startsOn,
 		endsOn: row.endsOn,
-		milestones: row.milestones,
+		phases: row.phases,
+		rolledOverAt: row.rolledOverAt?.toISOString() ?? null,
+		rolledIn: rolled.get(row.id) ?? null,
 		briefDocId: row.briefDocId,
 		goals: goals.filter((goal) => goal.cycleId === row.id).map(goalDto),
 		...(byCycle.get(row.id) ?? { done: 0, all: 0 }),
@@ -86,6 +117,7 @@ export async function taskDtos(db: Db, rows: TaskRow[]): Promise<TaskDto[]> {
 		? await db.select({ containerId: containerRepo.containerId, number: containerRepo.prNumber, url: containerRepo.prUrl, state: containerRepo.prState }).from(containerRepo).where(and(inArray(containerRepo.containerId, containerIds), sql`${containerRepo.prNumber} is not null`))
 		: [];
 	const person = (id: string) => who.get(id) ?? { id, name: "Someone" };
+	const froms = await cycleRefs(db, rows.map((row) => row.rolledFromCycleId));
 	return rows.map((row) => {
 		const project = projects.find((p) => p.id === row.containerId);
 		return {
@@ -103,6 +135,8 @@ export async function taskDtos(db: Db, rows: TaskRow[]): Promise<TaskDto[]> {
 			dueOn: row.dueOn,
 			effort: row.effort,
 			impact: row.impact,
+			rolledFrom: (row.rolledFromCycleId && froms.get(row.rolledFromCycleId)) || null,
+			rolledCount: row.rolledCount,
 			project: project
 				? { ...project, pulls: pulls.filter((pull) => pull.containerId === project.id && pull.number && pull.url && pull.state).map((pull) => ({ number: pull.number!, url: pull.url!, state: pull.state! })) }
 				: null,
@@ -136,12 +170,12 @@ export async function taskRemoved(db: Db, row: TaskRow): Promise<void> {
 	await unindex(db, row.workspaceId, `task:${row.id}`);
 }
 
-/** A cycle's search entry: its name, key dates and goals; and who follows it (its maker), and that it changed (by `userId`). */
+/** A cycle's search entry: its name, phases and goals; and who follows it (its maker), and that it changed (by `userId`). */
 export async function cycleWritten(db: Db, row: CycleRow, userId: string | null = null): Promise<void> {
 	await follow(db, { workspaceId: row.workspaceId, userId: row.createdBy, key: `cycle:${row.id}`, reason: "owner", seen: true });
 	await noteActivity(db, { workspaceId: row.workspaceId, key: `cycle:${row.id}`, by: userId });
 	const goals = await db.select().from(cycleGoal).where(eq(cycleGoal.cycleId, row.id));
-	const body = [`${row.startsOn} – ${row.endsOn}`, ...row.milestones.map((m) => `${m.label} ${m.on}`), ...goals.map((goal) => `${goal.area}: ${goal.title}`)].join("\n");
+	const body = [`${row.startsOn} – ${row.endsOn}`, ...row.phases.map((p) => `${p.name} ${p.from}${p.to ? ` – ${p.to}` : ""}`), ...goals.map((goal) => `${goal.area}: ${goal.title}`)].join("\n");
 	const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.createdBy));
 	await indexEntry(db, { workspaceId: row.workspaceId, key: `cycle:${row.id}`, kind: "cycle", title: row.name, body, by: author?.name ?? null, updatedAt: new Date() });
 	for (const goal of goals) await indexEntry(db, { workspaceId: row.workspaceId, key: `cycle-goal:${goal.id}`, kind: "cycle-goal", title: goal.title, body: `${goal.area} · ${row.name}`, by: author?.name ?? null, updatedAt: new Date() });
@@ -187,21 +221,21 @@ const names = (text: string | undefined): string[] => (text ?? "").split(/[,;/]/
 
 /**
  * Reads a pasted sprint sheet: a header row, then one goal per row. Columns are matched by name (area/team,
- * goal/title, driver/owner, contributors, informed, effort, impact); a column whose header is a key date's label
- * (COB, Onward, Code freeze, End…) gives that date from its first `YYYY-MM-DD` value.
+ * goal/title, driver/owner, contributors, informed, effort, impact); any other column (a key date: Code freeze,
+ * Demo…) becomes a point of the cycle on its first `YYYY-MM-DD` value.
  */
-export function parseSprintSheet(text: string): { goals: SheetGoal[]; milestones: Milestone[] } {
+export function parseSprintSheet(text: string): { goals: SheetGoal[]; points: Phase[] } {
 	const lines = text.split(/\r?\n/).filter((line) => line.trim());
-	if (!lines.length) return { goals: [], milestones: [] };
+	if (!lines.length) return { goals: [], points: [] };
 	const sep = lines[0]!.includes("\t") ? "\t" : ",";
 	const header = splitLine(lines[0]!, sep);
 	const rows = lines.slice(1).map((line) => splitLine(line, sep));
 	const goals: SheetGoal[] = [];
-	const milestones: Milestone[] = [];
+	const points: Phase[] = [];
 	header.forEach((name, column) => {
 		if (COLUMN[name.toLowerCase()]) return;
 		const on = rows.map((row) => row[column] ?? "").find((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
-		if (on && name) milestones.push({ label: name, on });
+		if (on && name) points.push({ id: `s${points.length + 1}`, kind: "point", name: name.slice(0, 60), from: on });
 	});
 	let area = "";
 	for (const row of rows) {
@@ -214,5 +248,5 @@ export function parseSprintSheet(text: string): { goals: SheetGoal[]; milestones
 		if (!title || !area) continue;
 		goals.push({ area, title, driver: get("driver") || null, contributors: names(get("contributors")), informed: names(get("informed")), effort: score(get("effort")), impact: score(get("impact")) });
 	}
-	return { goals, milestones };
+	return { goals, points };
 }

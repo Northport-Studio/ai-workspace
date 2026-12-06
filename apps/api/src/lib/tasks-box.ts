@@ -58,10 +58,10 @@ export async function taskBoxOp(deps: AppDeps, caller: Caller, request: TaskOp):
 
 	const names = async (rows: TaskRow[]) => {
 		const people = [...new Set(rows.map((row) => row.assigneeId).filter((id): id is string => !!id))];
-		const cycles = [...new Set(rows.map((row) => row.cycleId).filter((id): id is string => !!id))];
+		const cycles = [...new Set(rows.flatMap((row) => [row.cycleId, row.rolledFromCycleId]).filter((id): id is string => !!id))];
 		const who = people.length ? await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, people)) : [];
 		const when = cycles.length ? await db.select({ id: cycle.id, name: cycle.name }).from(cycle).where(inArray(cycle.id, cycles)) : [];
-		return (row: TaskRow) => ({ ref: taskRef(row.number), title: row.title, status: row.status, assignee: who.find((p) => p.id === row.assigneeId)?.name ?? null, cycle: when.find((c) => c.id === row.cycleId)?.name ?? null, plannedOn: row.plannedOn, dueOn: row.dueOn, url: urlOf(row) });
+		return (row: TaskRow) => ({ ref: taskRef(row.number), title: row.title, status: row.status, assignee: who.find((p) => p.id === row.assigneeId)?.name ?? null, cycle: when.find((c) => c.id === row.cycleId)?.name ?? null, rolledFrom: when.find((c) => c.id === row.rolledFromCycleId)?.name ?? null, plannedOn: row.plannedOn, dueOn: row.dueOn, url: urlOf(row) });
 	};
 
 	const threadOf = async (row: TaskRow) => {

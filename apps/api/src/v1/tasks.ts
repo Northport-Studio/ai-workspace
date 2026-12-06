@@ -134,11 +134,13 @@ export function registerTaskRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		await check(row.workspaceId, body, row);
 		// Leaving a cycle leaves its goal too.
-		const leavesGoal = body.cycleId !== undefined && body.cycleId !== row.cycleId && body.cycleGoalId === undefined;
+		const movesCycle = body.cycleId !== undefined && body.cycleId !== row.cycleId;
+		const leavesGoal = movesCycle && body.cycleGoalId === undefined;
 		const doneAt = body.status === undefined || body.status === row.status ? {} : { doneAt: body.status === "done" ? new Date() : null };
 		const [next] = await db
 			.update(task)
-			.set({ ...body, ...(leavesGoal ? { cycleGoalId: null } : {}), ...doneAt })
+			// Moved by a person: it no longer counts as rolled over (undo leaves it where it is).
+			.set({ ...body, ...(leavesGoal ? { cycleGoalId: null } : {}), ...(movesCycle ? { rolledFromCycleId: null } : {}), ...doneAt })
 			.where(eq(task.id, row.id))
 			.returning();
 		await taskWritten(db, next!, scope.auth.user.id);

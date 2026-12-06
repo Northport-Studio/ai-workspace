@@ -31758,6 +31758,293 @@
 					"at"
 				]
 			},
+			"PlanScheduleView": {
+				"type": "object",
+				"properties": {
+					"schedule": {
+						"$ref": "#/components/schemas/PlanSchedule"
+					},
+					"preview": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CyclePreview"
+						}
+					}
+				},
+				"required": [
+					"schedule",
+					"preview"
+				]
+			},
+			"PlanSchedule": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"rule": {
+						"$ref": "#/components/schemas/ScheduleRule"
+					},
+					"nameStyle": {
+						"$ref": "#/components/schemas/CycleNameStyle"
+					},
+					"unfinished": {
+						"$ref": "#/components/schemas/UnfinishedPolicy"
+					},
+					"phaseTemplate": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PhaseTemplate"
+						}
+					},
+					"nextNumber": {
+						"type": "integer"
+					},
+					"summary": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"rule",
+					"nameStyle",
+					"unfinished",
+					"phaseTemplate",
+					"nextNumber",
+					"summary",
+					"updatedAt"
+				]
+			},
+			"ScheduleRule": {
+				"type": "object",
+				"properties": {
+					"cadence": {
+						"type": "string",
+						"enum": [
+							"weekly",
+							"monthly_date",
+							"monthly_weekday"
+						]
+					},
+					"every": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 12,
+						"default": 1
+					},
+					"weekday": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 7,
+						"default": null
+					},
+					"monthDay": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 31,
+						"default": null
+					},
+					"nth": {
+						"anyOf": [
+							{
+								"type": "number",
+								"enum": [
+									1
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									2
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									3
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									4
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									-1
+								]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null
+					},
+					"anchorOn": {
+						"type": "string",
+						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+					}
+				},
+				"required": [
+					"cadence",
+					"anchorOn"
+				]
+			},
+			"CycleNameStyle": {
+				"type": "string",
+				"enum": [
+					"number",
+					"dates"
+				]
+			},
+			"UnfinishedPolicy": {
+				"type": "string",
+				"enum": [
+					"roll",
+					"backlog",
+					"keep"
+				]
+			},
+			"PhaseTemplate": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"phase",
+							"point"
+						]
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"fromDay": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 400
+					},
+					"toDay": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 400
+					},
+					"at": {
+						"type": "string",
+						"pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+					}
+				},
+				"required": [
+					"kind",
+					"name",
+					"fromDay"
+				]
+			},
+			"CyclePreview": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"startsOn": {
+						"type": "string",
+						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+					},
+					"endsOn": {
+						"type": "string",
+						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+					}
+				},
+				"required": [
+					"name",
+					"startsOn",
+					"endsOn"
+				]
+			},
+			"PlanScheduleBody": {
+				"type": "object",
+				"properties": {
+					"rule": {
+						"$ref": "#/components/schemas/ScheduleRule"
+					},
+					"nameStyle": {
+						"$ref": "#/components/schemas/CycleNameStyle"
+					},
+					"unfinished": {
+						"$ref": "#/components/schemas/UnfinishedPolicy"
+					},
+					"phaseTemplate": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PhaseTemplate"
+						},
+						"maxItems": 30,
+						"default": []
+					},
+					"nextNumber": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 100000
+					}
+				},
+				"required": [
+					"rule"
+				]
+			},
+			"CyclePreviewList": {
+				"type": "object",
+				"properties": {
+					"cycles": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CyclePreview"
+						}
+					},
+					"summary": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"cycles",
+					"summary"
+				]
+			},
+			"PreviewScheduleBody": {
+				"type": "object",
+				"properties": {
+					"rule": {
+						"$ref": "#/components/schemas/ScheduleRule"
+					},
+					"nameStyle": {
+						"$ref": "#/components/schemas/CycleNameStyle"
+					}
+				},
+				"required": [
+					"rule"
+				]
+			},
+			"UndoRolloverResult": {
+				"type": "object",
+				"properties": {
+					"moved": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"moved"
+				]
+			},
 			"CycleList": {
 				"type": "object",
 				"properties": {
@@ -31791,6 +32078,15 @@
 					"name": {
 						"type": "string"
 					},
+					"number": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"scheduled": {
+						"type": "boolean"
+					},
 					"startsOn": {
 						"type": "string",
 						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
@@ -31799,11 +32095,35 @@
 						"type": "string",
 						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
 					},
-					"milestones": {
+					"phases": {
 						"type": "array",
 						"items": {
-							"$ref": "#/components/schemas/Milestone"
+							"$ref": "#/components/schemas/Phase"
 						}
+					},
+					"rolledOverAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"rolledIn": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"count": {
+								"type": "integer"
+							},
+							"from": {
+								"$ref": "#/components/schemas/CycleRef"
+							}
+						},
+						"required": [
+							"count",
+							"from"
+						]
 					},
 					"briefDocId": {
 						"type": [
@@ -31838,9 +32158,13 @@
 					"workspaceId",
 					"kind",
 					"name",
+					"number",
+					"scheduled",
 					"startsOn",
 					"endsOn",
-					"milestones",
+					"phases",
+					"rolledOverAt",
+					"rolledIn",
 					"briefDocId",
 					"goals",
 					"done",
@@ -31849,22 +32173,66 @@
 					"createdAt"
 				]
 			},
-			"Milestone": {
+			"Phase": {
 				"type": "object",
 				"properties": {
-					"label": {
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 40
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"phase",
+							"point"
+						]
+					},
+					"name": {
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 60
 					},
-					"on": {
+					"from": {
 						"type": "string",
 						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+					},
+					"to": {
+						"type": "string",
+						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+					},
+					"at": {
+						"type": "string",
+						"pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
 					}
 				},
 				"required": [
-					"label",
-					"on"
+					"id",
+					"kind",
+					"name",
+					"from"
+				]
+			},
+			"CycleRef": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"number": {
+						"type": [
+							"integer",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"number"
 				]
 			},
 			"CycleGoal": {
@@ -32001,12 +32369,12 @@
 						"type": "string",
 						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
 					},
-					"milestones": {
+					"phases": {
 						"type": "array",
 						"items": {
-							"$ref": "#/components/schemas/Milestone"
+							"$ref": "#/components/schemas/Phase"
 						},
-						"maxItems": 20
+						"maxItems": 30
 					},
 					"briefDocId": {
 						"type": [
@@ -32074,12 +32442,15 @@
 						"type": "string",
 						"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
 					},
-					"milestones": {
+					"phases": {
 						"type": "array",
 						"items": {
-							"$ref": "#/components/schemas/Milestone"
+							"$ref": "#/components/schemas/Phase"
 						},
-						"maxItems": 20
+						"maxItems": 30
+					},
+					"saveAsTemplate": {
+						"type": "boolean"
 					},
 					"briefDocId": {
 						"type": [
@@ -32263,6 +32634,22 @@
 						"minimum": 1,
 						"maximum": 5
 					},
+					"rolledFrom": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CycleRef"
+							},
+							{
+								"type": [
+									"object",
+									"null"
+								]
+							}
+						]
+					},
+					"rolledCount": {
+						"type": "integer"
+					},
 					"project": {
 						"$ref": "#/components/schemas/TaskProject"
 					},
@@ -32309,6 +32696,8 @@
 					"dueOn",
 					"effort",
 					"impact",
+					"rolledFrom",
+					"rolledCount",
 					"project",
 					"position",
 					"createdBy",
@@ -32650,13 +33039,20 @@
 					"kind": {
 						"type": "string",
 						"enum": [
-							"milestone",
+							"point",
+							"phase",
 							"due",
 							"mention"
 						]
 					},
 					"label": {
 						"type": "string"
+					},
+					"at": {
+						"type": [
+							"string",
+							"null"
+						]
 					},
 					"ref": {
 						"type": "string"
@@ -103738,6 +104134,384 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/plan-schedule": {
+			"get": {
+				"tags": [
+					"plan"
+				],
+				"summary": "How the workspace's cycles repeat (null without a schedule), and the next three cycles",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PlanScheduleView"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"plan"
+				],
+				"summary": "Set how cycles repeat; the current cycle stays, cycles that have not started take the new dates",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PlanScheduleBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PlanScheduleView"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/plan-schedule/preview": {
+			"post": {
+				"tags": [
+					"plan"
+				],
+				"summary": "The next three cycles a schedule would make, without saving it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PreviewScheduleBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CyclePreviewList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/cycles/{id}/rollover/undo": {
+			"post": {
+				"tags": [
+					"plan"
+				],
+				"summary": "Put back the open tasks that rolled over from this cycle and were not moved since",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UndoRolloverResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/workspaces/{ws}/cycles": {
 			"get": {
 				"tags": [
@@ -103843,7 +104617,7 @@
 				"tags": [
 					"plan"
 				],
-				"summary": "Make a cycle or an event; key dates default to COB, Onward, Code freeze and End",
+				"summary": "Make a cycle or an event by hand; its phases default to the schedule's template",
 				"parameters": [
 					{
 						"schema": {
@@ -103943,7 +104717,7 @@
 				"tags": [
 					"plan"
 				],
-				"summary": "Make a cycle from a pasted sprint sheet (CSV or TSV): its goals per area and key dates",
+				"summary": "Make a cycle from a pasted sprint sheet (CSV or TSV): its goals per area, and its key dates as points",
 				"parameters": [
 					{
 						"schema": {
@@ -104131,7 +104905,7 @@
 				"tags": [
 					"plan"
 				],
-				"summary": "Change a cycle's name, dates, key dates or brief; archive it",
+				"summary": "Change a cycle's name, dates, phases or brief; save its phases as the template; archive it",
 				"parameters": [
 					{
 						"schema": {

@@ -51,6 +51,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await deps.storage.importLegacy();
 	await deps.storageMoves.resume();
 	if (env.NODE_ENV !== "test") deps.retention.start((name, job) => deps.cluster.leader(name, job));
+	if (env.NODE_ENV !== "test") deps.planJobs.start((name, job) => deps.cluster.leader(name, job));
 	if (env.NODE_ENV !== "test") deps.vaultMigration.start((name, job) => deps.cluster.leader(name, job));
 	if (env.NODE_ENV !== "test") deps.workspaces.startSetupSweep((name, job) => deps.cluster.leader(name, job));
 	if (env.NODE_ENV !== "test") deps.direct.startChecks();
@@ -109,6 +110,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();
+			deps.planJobs.stop();
 			deps.status.stop();
 
 			deps.hosting.stop();

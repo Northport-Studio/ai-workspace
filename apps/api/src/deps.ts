@@ -28,6 +28,7 @@ import { takeBackKey } from "./lib/feedback-take-back.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
+import { PlanJobs } from "./lib/plan-jobs.ts";
 import { RunnerDist } from "./lib/runner-dist.ts";
 import { Integrations } from "./lib/integrations.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
@@ -105,6 +106,7 @@ export interface AppDeps {
 	/** Changes to one file by two writers that could not be merged. */
 	conflicts: Conflicts;
 	retention: Retention;
+	planJobs: PlanJobs;
 	/** Compiled runner builds people download from the app. */
 	runnerDist: RunnerDist;
 	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
@@ -203,6 +205,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		mergeQueue: null as never,
 		conflicts: null as never,
 		retention: null as never,
+		planJobs: null as never,
 		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
 		repoUnmountGuards: [],
 		apps: null as never,
@@ -303,6 +306,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.conflicts = new Conflicts(deps);
 	deps.conflicts.install();
 	deps.retention = new Retention(deps);
+	deps.planJobs = new PlanJobs(deps);
 
 	return deps;
 }

@@ -86,7 +86,10 @@ export async function computedDates(db: Db, input: { workspaceId: string; userId
 			.from(cycle)
 			.where(and(eq(cycle.workspaceId, workspaceId), isNull(cycle.archivedAt), lte(cycle.startsOn, to), gte(cycle.endsOn, from)));
 		for (const row of cycles) {
-			for (const m of row.milestones) if (m.on >= from && m.on <= to) dates.push({ on: m.on, kind: "milestone", label: m.label, ref: `cycle:${row.id}`, detail: row.name });
+			for (const p of row.phases) {
+				if (p.from < from || p.from > to) continue;
+				dates.push({ on: p.from, kind: p.kind, label: p.kind === "phase" ? `${p.name} starts` : p.name, at: p.at ?? null, ref: `cycle:${row.id}`, detail: row.name });
+			}
 		}
 	}
 	if (scope !== "workspace") {
