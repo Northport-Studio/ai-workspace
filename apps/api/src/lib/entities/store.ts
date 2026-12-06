@@ -7,7 +7,7 @@
  */
 import { newId, notFound, RequestError } from "@yard/shared";
 import { type StoredComponent, type StoredEntity } from "@yard/shared/contract";
-import { componentType, entityKindOf, parseComponent, STORE_KIND_PATTERN, type EntityEventKind } from "@yard/shared/entity";
+import { componentType, entityContextMarkdown, entityKindOf, parseComponent, registerModKind, STORE_KIND_PATTERN, type EntityEventKind, type ModKindInput } from "@yard/shared/entity";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { entity, entityComponent, eventOutbox } from "../../db/schema/index.ts";
@@ -27,11 +27,18 @@ export type Writer = string;
 /** Kinds the store accepts beyond the registry: a mod's kinds, registered when the mod is turned on. */
 const storeKinds = new Map<string, { ownerMod: string }>();
 
-/** A mod's kind (`jira.issue`). Core kinds come from the entity registry (`kinds.ts`). */
-export function registerStoreKind(kind: string, ownerMod: string): () => void {
+/**
+ * A mod's kind (`jira.issue`). Core kinds come from the entity registry (`kinds.ts`). With a `label`, the kind is
+ * registered there too (`registerModKind`): search, Everything and drag as context know it with no other code.
+ */
+export function registerStoreKind(kind: string, ownerMod: string, describe?: Omit<ModKindInput, "kind">): () => void {
 	if (!STORE_KIND_PATTERN.test(kind)) throw new Error(`"${kind}" is not a kind`);
 	storeKinds.set(kind, { ownerMod });
-	return () => storeKinds.delete(kind);
+	const unregister = describe ? registerModKind({ kind, ...describe }) : () => {};
+	return () => {
+		storeKinds.delete(kind);
+		unregister();
+	};
 }
 
 /** The mod that owns a kind: `core` for the registry's, the mod's for its own; undefined when nobody registered it. */
@@ -123,6 +130,18 @@ export async function getEntity(db: Db, workspaceId: string, id: string, viewer:
 	const row = await entityRow(db, id);
 	if (!row || row.workspaceId !== workspaceId) throw notFound("entity_not_found");
 	return toDto(row, (await componentsOf(db, [row.id])).get(row.id) ?? [], viewer);
+}
+
+/**
+ * An entity's context file, as the person asking may see it: null when it is not in this workspace, is deleted, or
+ * its `Context` says it is not context.
+ */
+export async function entityContextFile(db: Db, workspaceId: string, id: string, viewer: Viewer): Promise<{ path: string; text: string } | null> {
+	const row = await entityRow(db, id);
+	if (!row || row.workspaceId !== workspaceId) return null;
+	const dto = toDto(row, (await componentsOf(db, [row.id])).get(row.id) ?? [], viewer);
+	if ((dto.components.Context?.data as { contextual?: boolean } | undefined)?.contextual === false) return null;
+	return { path: `entities/${row.kind}/${row.id.slice(row.kind.length + 1)}.md`, text: entityContextMarkdown(dto) };
 }
 
 export interface ListInput {

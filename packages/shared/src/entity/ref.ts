@@ -78,7 +78,8 @@ export function refOfEntityKey(key: string): EntityRef | null {
 	const colon = key.indexOf(":");
 	if (colon <= 0) return null;
 	const kind = key.slice(0, colon) as EntityKind;
-	if (!(ENTITY_KINDS as readonly string[]).includes(kind)) return null;
+	// A mod's kind (`jira.issue`) is a kind too: the registry knows it once the mod is on.
+	if (!(ENTITY_KINDS as readonly string[]).includes(kind) && !/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(kind)) return null;
 	let id = key.slice(colon + 1);
 	const at = KEY_REPO.exec(id);
 	let repo: EntityRepo | undefined;

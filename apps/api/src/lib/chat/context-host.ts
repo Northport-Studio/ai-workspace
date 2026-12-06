@@ -12,6 +12,7 @@ import type * as Y from "yjs";
 import type { Db } from "../../db/client.ts";
 import type { DocRooms } from "../../ws/doc-rooms.ts";
 import { canvasSheet } from "../../db/schema/index.ts";
+import { entityContextFile } from "../entities/store.ts";
 import { sheetPlace } from "../sheets.ts";
 import { attachedTo, taskContextFile } from "../task-context.ts";
 import { docSections } from "./context.ts";
@@ -174,6 +175,11 @@ export class DocsHost implements KindHost {
 		const snap = await this.sheet(ref.id);
 		if (!snap) return [];
 		return [...snap.blocks.values()].filter((b) => !b.parent && contextual(b) && !snap.archived.has(b.id)).map((b) => this.#here(snap, b.id)!);
+	}
+
+	async entity(ref: EntityRef): Promise<{ path: string; text: string } | null> {
+		const rows = this.#options.rows;
+		return rows ? entityContextFile(rows.db, rows.workspaceId, entityKey(ref), { userId: rows.userId }) : null;
 	}
 
 	async generate(ref: EntityRef): Promise<{ path: string; text: string } | null> {

@@ -4,9 +4,10 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { LinksDto, SearchResults, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
-import { defineComponent, forgetComponent, registerEntityKind, type EntityKind } from "@yard/shared/entity";
+import { defineComponent, entityKindOf, forgetComponent, refOfEntityKey, resolveContext } from "@yard/shared/entity";
 import { z } from "zod";
 import { container, eventOutbox, runner, task, workspace } from "../db/schema/index.ts";
+import { DocsHost } from "../lib/chat/context-host.ts";
 import { registerStoreKind } from "../lib/entities/store.ts";
 import { deliverOutbox, registerApiSystem } from "../lib/entities/systems.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -125,11 +126,20 @@ describe("entity store", () => {
 	});
 
 	test("a mod's new kind and component work in the store, search and lists with no other code", async () => {
-		registerEntityKind({ kind: "jira.issue" as EntityKind, label: "Jira issue", icon: "ticket" });
-		const undo = registerStoreKind("jira.issue", "jira");
-		const Priority = defineComponent({ type: "jira.Priority", ownerMod: "jira", indexed: ["level"], about: "Jira priority", schema: z.object({ level: z.enum(["low", "high"]) }) });
+		const undo = registerStoreKind("jira.issue", "jira", { label: "Jira issue", icon: "ticket" });
+		const Priority = defineComponent({ type: "jira.Priority", ownerMod: "jira", indexed: ["level"], about: "Jira priority", schema: z.object({ level: z.enum(["low", "high"]), reporter: z.string().optional() }) });
 		try {
-			const made = await json<StoredEntity>(alex.post(base, { kind: "jira.issue", components: { Title: { text: "PAY-12 Refund fails" }, Context: {}, "jira.Priority": { level: "high" } } }));
+			expect(entityKindOf("jira.issue")?.label).toBe("Jira issue");
+			const made = await json<StoredEntity>(alex.post(base, { kind: "jira.issue", components: { Title: { text: "PAY-12 Refund fails" }, Context: {}, "jira.Priority": { level: "high", reporter: "jo@customer.com" }, PersonalData: { fields: ["jira.Priority.reporter"] } } }));
+			// Dragged into a chat, it is a file written from its components, without the personal field.
+			const ref = refOfEntityKey(made.id)!;
+			expect(ref.kind as string).toBe("jira.issue");
+			const host = new DocsHost(() => null, { home: null, rows: { db: t.deps.db, workspaceId: wsId, userId: mia.id } });
+			const plan = await resolveContext([ref], host);
+			const file = plan.generated.find((g) => g.path.includes("entities/jira.issue/"));
+			expect(file?.text).toContain("# PAY-12 Refund fails");
+			expect(file?.text).toContain("jira.Priority.level: high");
+			expect(file?.text).not.toContain("jo@customer.com");
 			expect(made.ownerMod).toBe("jira");
 			expect(made.components.Context?.data).toEqual({ contextual: true, keptAs: ["link"] });
 			expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=Refund`))).results.map((r) => r.ref)).toEqual([made.id]);
