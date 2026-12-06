@@ -3,7 +3,7 @@ import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { container, containerRepo, cycle, cycleGoal, task, user } from "../db/schema/index.ts";
-import { dropLinksOf, syncLinks } from "./links.ts";
+import { linksGone, syncLinks } from "./links.ts";
 import { indexEntry, unindex } from "./search.ts";
 import { follow, noteActivity } from "./subscriptions.ts";
 
@@ -132,7 +132,7 @@ export async function taskWritten(db: Db, row: TaskRow, userId: string | null): 
 }
 
 export async function taskRemoved(db: Db, row: TaskRow): Promise<void> {
-	await dropLinksOf(db, row.workspaceId, `task:${row.id}`);
+	await linksGone(db, row.workspaceId, `task:${row.id}`);
 	await unindex(db, row.workspaceId, `task:${row.id}`);
 }
 

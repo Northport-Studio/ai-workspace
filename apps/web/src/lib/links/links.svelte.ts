@@ -53,9 +53,11 @@ export class LinkedState {
 		readonly titles: (key: string) => string | undefined = () => undefined,
 	) {}
 
-	readonly outgoing = $derived(this.links?.outgoing.map((l) => linkedRow(l, this.key, this.titles)) ?? []);
-	readonly incoming = $derived(this.links?.incoming.map((l) => linkedRow(l, this.key, this.titles)) ?? []);
-	readonly attached = $derived(this.links?.attached.map((l) => linkedRow(l, this.key, this.titles)) ?? []);
+	/** The page's own titles first (they are live), then the ones the server sent with the links. */
+	#titleOf = (other: string): string | undefined => this.titles(other) ?? this.links?.titles?.[other];
+	readonly outgoing = $derived(this.links?.outgoing.map((l) => linkedRow(l, this.key, this.#titleOf)) ?? []);
+	readonly incoming = $derived(this.links?.incoming.map((l) => linkedRow(l, this.key, this.#titleOf)) ?? []);
+	readonly attached = $derived(this.links?.attached.map((l) => linkedRow(l, this.key, this.#titleOf)) ?? []);
 
 	start(): () => void {
 		this.#off ??= hub.subscribe(`ws:${this.workspaceId}`, (event) => {

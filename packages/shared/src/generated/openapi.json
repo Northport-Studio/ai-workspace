@@ -30725,13 +30725,20 @@
 						"items": {
 							"$ref": "#/components/schemas/EntityLink"
 						}
+					},
+					"titles": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
 					}
 				},
 				"required": [
 					"key",
 					"outgoing",
 					"incoming",
-					"attached"
+					"attached",
+					"titles"
 				]
 			},
 			"EntityLink": {

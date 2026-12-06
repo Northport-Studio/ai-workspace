@@ -76363,6 +76363,9 @@ export interface components {
             outgoing: components["schemas"]["EntityLink"][];
             incoming: components["schemas"]["EntityLink"][];
             attached: components["schemas"]["EntityLink"][];
+            titles: {
+                [key: string]: string;
+            };
         };
         EntityLink: {
             id: string;

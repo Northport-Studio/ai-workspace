@@ -3,7 +3,7 @@ import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { calendarEntry, cycle, entityLink, searchDocument, task, user } from "../db/schema/index.ts";
-import { dropLinksOf, registerLinkGuard, syncLinks, visibleKeys } from "./links.ts";
+import { linksGone, registerLinkGuard, syncLinks, visibleKeys } from "./links.ts";
 import { taskRef } from "./plan.ts";
 import { indexEntry, unindex } from "./search.ts";
 
@@ -45,7 +45,7 @@ export async function entryWritten(db: Db, row: EntryRow): Promise<void> {
 }
 
 export async function entryRemoved(db: Db, row: EntryRow): Promise<void> {
-	await dropLinksOf(db, row.workspaceId, entryKey(row.id));
+	await linksGone(db, row.workspaceId, entryKey(row.id));
 	await unindex(db, row.workspaceId, entryKey(row.id));
 }
 

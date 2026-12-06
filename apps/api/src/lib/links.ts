@@ -2,7 +2,7 @@ import { isSubscribableKey, kindOfKey, type CommentAnchor, type EntityLinkDto, t
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { entityLink, user } from "../db/schema/index.ts";
+import { entityLink, searchDocument, user } from "../db/schema/index.ts";
 import { follow, noteActivity } from "./subscriptions.ts";
 
 type LinkRow = typeof entityLink.$inferSelect;
@@ -62,9 +62,17 @@ async function followFreshLinks(db: Db, input: { workspaceId: string; fromKey: s
 	for (const target of fresh) if (isSubscribableKey(target.key)) await noteActivity(db, { workspaceId: input.workspaceId, key: target.key, by: input.userId ?? null });
 }
 
-/** Removes everything an origin wrote (a deleted message, comment or doc). */
+/** Removes everything an origin wrote (a comment that lost its subject). */
 export async function dropLinksOf(db: Db, workspaceId: string, originKey: string): Promise<void> {
 	await db.delete(entityLink).where(and(eq(entityLink.workspaceId, workspaceId), eq(entityLink.originKey, originKey)));
+}
+
+/**
+ * A thing was deleted: every link it is on goes, what it wrote and what points at it, so no panel lists a dead end.
+ * A mention still in some text is written again when that text is next saved.
+ */
+export async function linksGone(db: Db, workspaceId: string, key: string): Promise<void> {
+	await db.delete(entityLink).where(and(eq(entityLink.workspaceId, workspaceId), or(eq(entityLink.originKey, key), eq(entityLink.fromKey, key), eq(entityLink.toKey, key))));
 }
 
 /**
@@ -127,16 +135,24 @@ export async function linksOf(db: Db, workspaceId: string, userId: string, key: 
 		ends.add(row.originKey);
 	}
 	const visible = await visibleKeys(db, workspaceId, userId, [...ends, key]);
-	if (!visible.has(key)) return { key, outgoing: [], incoming: [], attached: [] };
+	if (!visible.has(key)) return { key, outgoing: [], incoming: [], attached: [], titles: {} };
 	const shown = rows.filter((row) => visible.has(row.fromKey === key ? row.toKey : row.fromKey) && visible.has(row.originKey));
 	const authorIds = [...new Set(shown.map((row) => row.createdBy).filter((id): id is string => !!id))];
 	const names = new Map((authorIds.length ? await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, authorIds)) : []).map((u) => [u.id, u.name]));
+	const others = [...new Set(shown.map((row) => (row.fromKey === key ? row.toKey : row.fromKey)))];
+	const titled = others.length
+		? await db
+				.select({ key: searchDocument.entityKey, title: searchDocument.title })
+				.from(searchDocument)
+				.where(and(eq(searchDocument.workspaceId, workspaceId), inArray(searchDocument.entityKey, others)))
+		: [];
 	const dto = (row: LinkRow) => linkDto(row, names);
 	return {
 		key,
 		outgoing: shown.filter((row) => row.fromKey === key && row.relation !== "attached").map(dto),
 		incoming: shown.filter((row) => row.toKey === key && row.relation !== "attached").map(dto),
 		attached: shown.filter((row) => row.relation === "attached").map(dto),
+		titles: Object.fromEntries(titled.filter((row) => row.title).map((row) => [row.key, row.title])),
 	};
 }
 

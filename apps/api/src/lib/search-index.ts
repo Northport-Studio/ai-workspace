@@ -8,7 +8,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { comment, commentThread, container, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { docTextListeners } from "./doc-links.ts";
-import { dropLinksOf, subjectOfAnchor, syncCommentLinks } from "./links.ts";
+import { linksGone, subjectOfAnchor, syncCommentLinks } from "./links.ts";
 import { indexEntry, unindex } from "./search.ts";
 import { noteActivity } from "./subscriptions.ts";
 import type { Db } from "../db/client.ts";
@@ -35,7 +35,7 @@ export async function commentWritten(db: Db, input: { thread: typeof commentThre
 }
 
 export async function commentRemoved(db: Db, workspaceId: string, commentId: string): Promise<void> {
-	await dropLinksOf(db, workspaceId, `comment:${commentId}`);
+	await linksGone(db, workspaceId, `comment:${commentId}`);
 	await unindex(db, workspaceId, `comment:${commentId}`);
 }
 

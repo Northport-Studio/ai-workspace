@@ -102,7 +102,9 @@
 		const id = library.docId;
 		const wsId = session.workspace?.id;
 		if (!id || !wsId) return;
-		const docTitle = (key: string) => (key.startsWith("doc:") ? library.docs.find((d) => d.id === key.slice(4))?.title : undefined);
+		// Docs and blocks by what the page already holds; anything else by the titles the links come with.
+		const docTitle = (key: string) =>
+			key.startsWith("doc:") ? library.docs.find((d) => d.id === key.slice(4))?.title : key.startsWith("block:") ? session.blockIndex.titleOf(key.slice(6)) : undefined;
 		const state = new LinkedState(wsId, `doc:${id}`, docTitle);
 		linkedState = state;
 		const stop = state.start();

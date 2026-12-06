@@ -8,6 +8,7 @@ import { cycle, cycleGoal, orgMember, task, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { cycleDtos, cycleWritten, parseSprintSheet, type CycleRow } from "../lib/plan.ts";
+import { linksGone } from "../lib/links.ts";
 import { unindex } from "../lib/search.ts";
 import { requireWorkspace, workspaceAccess, type WorkspaceScope } from "../lib/workspace-scope.ts";
 
@@ -162,6 +163,7 @@ export function registerCycleRoutes(v1: App, deps: AppDeps): void {
 		const { goal, row } = await openGoal(c, c.req.valid("param").id);
 		await db.update(task).set({ cycleGoalId: null }).where(eq(task.cycleGoalId, goal.id));
 		await db.delete(cycleGoal).where(eq(cycleGoal.id, goal.id));
+		await linksGone(db, row.workspaceId, `cycle-goal:${goal.id}`);
 		await unindex(db, row.workspaceId, `cycle-goal:${goal.id}`);
 		deps.broker.publish(`ws:${row.workspaceId}`, "plan.changed", { cycleId: row.id });
 		return c.json({ ok: true as const }, 200);

@@ -20,7 +20,7 @@ import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, or, sql
 import type { z } from "zod";
 import type * as Y from "yjs";
 import { CreateContainerBody } from "@yard/shared/contract";
-import { syncLinks } from "./links.ts";
+import { linksGone, syncLinks } from "./links.ts";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { pullHead, pullsRepo, readOnlyError } from "./repos.ts";
@@ -471,7 +471,8 @@ export class Containers {
 		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 		// Search finds a project by its title; a tick changes nothing it reads.
-		if (!tick) void (deleted ? unindex(this.deps.db, row.workspaceId, `project:${row.id}`) : indexEntry(this.deps.db, { workspaceId: row.workspaceId, key: `project:${row.id}`, kind: "project", title: row.title, body: row.slug, updatedAt: row.updatedAt })).catch(() => {});
+		// A deleted project also leaves every link it was on.
+		if (!tick) void (deleted ? Promise.all([unindex(this.deps.db, row.workspaceId, `project:${row.id}`), linksGone(this.deps.db, row.workspaceId, `project:${row.id}`)]) : indexEntry(this.deps.db, { workspaceId: row.workspaceId, key: `project:${row.id}`, kind: "project", title: row.title, body: row.slug, updatedAt: row.updatedAt })).catch(() => {});
 		// The project settling into a state is news for its owner and contributors (their unread dots).
 		if (!tick && !deleted)
 			void noteProjectState(this.deps.db, row)

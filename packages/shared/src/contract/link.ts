@@ -36,6 +36,8 @@ export const LinksDto = z
 		incoming: z.array(EntityLinkDto),
 		/** "Attached": what was attached to it by hand (also listed nowhere else). */
 		attached: z.array(EntityLinkDto),
+		/** Titles of the listed other ends, by key, where the workspace knows one (from its search index). */
+		titles: z.record(z.string(), z.string()),
 	})
 	.meta({ id: "Links" });
 export type LinksDto = z.infer<typeof LinksDto>;

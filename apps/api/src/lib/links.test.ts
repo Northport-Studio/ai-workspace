@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { LinksDto } from "@yard/shared/contract";
 import { runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
-import { linksOf, registerLinkGuard, syncLinks } from "./links.ts";
+import { linksGone, linksOf, registerLinkGuard, syncLinks } from "./links.ts";
+import { indexEntry } from "./search.ts";
 
 describe("links between things", () => {
 	let t: TestApp;
@@ -70,5 +71,16 @@ describe("links between things", () => {
 		expect((await links("doc:doc_shared")).incoming.map((l) => l.from.key)).toEqual(["calendar-entry:cal_mine"]);
 		expect((await links("calendar-entry:cal_secret")).outgoing).toEqual([]);
 		expect((await linksOf(t.deps.db, wsId, alex.id, "calendar-entry:cal_mine")).outgoing).toHaveLength(1);
+	});
+
+	test("links come with the titles of their other ends, and a deleted thing leaves every link it was on", async () => {
+		await indexEntry(t.deps.db, { workspaceId: wsId, key: "project:ctr_gone", kind: "project", title: "Checkout redesign" });
+		await syncLinks(t.deps.db, { workspaceId: wsId, originKey: "doc:doc_plan", fromKey: "doc:doc_plan", targets: [{ key: "project:ctr_gone" }, { key: "task:tsk_untitled" }] });
+		await syncLinks(t.deps.db, { workspaceId: wsId, originKey: "project:ctr_gone", fromKey: "project:ctr_gone", targets: [{ key: "doc:doc_spec" }] });
+		const out = await links("doc:doc_plan");
+		expect(out.titles).toEqual({ "project:ctr_gone": "Checkout redesign" });
+		await linksGone(t.deps.db, wsId, "project:ctr_gone");
+		expect((await links("doc:doc_plan")).outgoing.map((l) => l.to.key)).toEqual(["task:tsk_untitled"]);
+		expect((await links("doc:doc_spec")).incoming).toEqual([]);
 	});
 });
