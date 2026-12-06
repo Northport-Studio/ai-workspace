@@ -49,7 +49,8 @@
 	const title = $derived(cal ? (cal.view === "week" ? `${dayLabel(days[0]!)} – ${dayLabel(days[6]!)}` : new Date(`${cal.day}T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })) : "Calendar");
 
 	const KIND: Record<CalendarDate["kind"], { icon: "target" | "check" | "file-text"; tone: string }> = {
-		milestone: { icon: "target", tone: "text-accent-text" },
+		point: { icon: "target", tone: "text-accent-text" },
+		phase: { icon: "target", tone: "text-accent-text" },
 		due: { icon: "check", tone: "text-warn-text" },
 		mention: { icon: "file-text", tone: "text-fg-muted" },
 	};
@@ -114,7 +115,7 @@
 {#snippet dateRow(d: CalendarDate)}
 	<a href={resultHref({ ref: d.ref }, base)} class="flex min-w-0 items-center gap-1 rounded px-1 text-small hover:bg-bg-hover" title={d.detail ?? undefined} data-calendar-date={d.kind}>
 		<Icon name={KIND[d.kind].icon} size={12} class={cx("shrink-0", KIND[d.kind].tone)} />
-		<span class="truncate">{d.kind === "milestone" ? `${d.label} · ${d.detail}` : d.kind === "due" ? `${d.detail} ${d.label}` : d.label}</span>
+		<span class="truncate">{d.kind === "point" || d.kind === "phase" ? `${d.at ? `${d.at} ` : ""}${d.label} · ${d.detail}` : d.kind === "due" ? `${d.detail} ${d.label}` : d.label}</span>
 	</a>
 {/snippet}
 

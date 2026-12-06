@@ -59,13 +59,24 @@ describe("calendar", () => {
 		expect((await json<CalendarDto>(mia.get(`/v1/workspaces/${wsId}/calendar?${range}`))).entries).toEqual([]);
 	});
 
-	test("key dates, my due dates and mentioned days show without being stored", async () => {
-		await alex.post(`/v1/workspaces/${wsId}/cycles`, { name: "Cycle 13", startsOn: "2026-12-07", endsOn: "2026-12-31" });
+	test("a cycle's points and phases, my due dates and mentioned days show without being stored", async () => {
+		await alex.post(`/v1/workspaces/${wsId}/cycles`, {
+			name: "Cycle 13",
+			startsOn: "2026-12-07",
+			endsOn: "2026-12-31",
+			phases: [
+				{ id: "a", kind: "phase", name: "Build", from: "2026-12-07", to: "2026-12-20" },
+				{ id: "b", kind: "point", name: "Demo", from: "2026-12-21", at: "15:00" },
+			],
+		});
 		const mine = await json<TaskDto>(alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Ship the menu", assigneeId: alex.id, dueOn: "2026-12-18" }));
 		await alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Prep", body: "Before [[date:2026-12-22]](Tue 22 Dec)" });
 
 		const forAlex = await json<CalendarDto>(alex.get(`/v1/workspaces/${wsId}/calendar?${range}`));
-		expect(forAlex.dates.filter((d) => d.kind === "milestone").map((d) => d.label)).toEqual(["COB", "Onward", "Code freeze", "End"]);
+		expect(forAlex.dates.filter((d) => d.kind === "phase" || d.kind === "point").map((d) => [d.kind, d.label, d.at])).toEqual([
+			["phase", "Build starts", null],
+			["point", "Demo", "15:00"],
+		]);
 		expect(forAlex.dates.find((d) => d.kind === "due")).toMatchObject({ on: "2026-12-18", label: "Ship the menu", ref: `task:${mine.id}`, detail: "T-1" });
 		expect(forAlex.dates.find((d) => d.kind === "mention")).toMatchObject({ on: "2026-12-22", label: "T-2 Prep" });
 		// Mia has no due dates of her own; "Mine" has no key dates.

@@ -62472,6 +62472,366 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/plan-schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the workspace's cycles repeat (null without a schedule), and the next three cycles */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanScheduleView"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        /** Set how cycles repeat; the current cycle stays, cycles that have not started take the new dates */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlanScheduleBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanScheduleView"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/plan-schedule/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The next three cycles a schedule would make, without saving it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PreviewScheduleBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CyclePreviewList"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cycles/{id}/rollover/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put back the open tasks that rolled over from this cycle and were not moved since */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UndoRolloverResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/cycles": {
         parameters: {
             query?: never;
@@ -62559,7 +62919,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Make a cycle or an event; key dates default to COB, Onward, Code freeze and End */
+        /** Make a cycle or an event by hand; its phases default to the schedule's template */
         post: {
             parameters: {
                 query?: never;
@@ -62655,7 +63015,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make a cycle from a pasted sprint sheet (CSV or TSV): its goals per area and key dates */
+        /** Make a cycle from a pasted sprint sheet (CSV or TSV): its goals per area, and its key dates as points */
         post: {
             parameters: {
                 query?: never;
@@ -62831,7 +63191,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change a cycle's name, dates, key dates or brief; archive it */
+        /** Change a cycle's name, dates, phases or brief; save its phases as the template; archive it */
         patch: {
             parameters: {
                 query?: never;
@@ -76601,6 +76961,68 @@ export interface components {
             unread: boolean;
             at: string;
         };
+        PlanScheduleView: {
+            schedule: components["schemas"]["PlanSchedule"];
+            preview: components["schemas"]["CyclePreview"][];
+        };
+        PlanSchedule: {
+            rule: components["schemas"]["ScheduleRule"];
+            nameStyle: components["schemas"]["CycleNameStyle"];
+            unfinished: components["schemas"]["UnfinishedPolicy"];
+            phaseTemplate: components["schemas"]["PhaseTemplate"][];
+            nextNumber: number;
+            summary: string;
+            updatedAt: string;
+        } | null;
+        ScheduleRule: {
+            /** @enum {string} */
+            cadence: "weekly" | "monthly_date" | "monthly_weekday";
+            /** @default 1 */
+            every: number;
+            /** @default null */
+            weekday: number | null;
+            /** @default null */
+            monthDay: number | null;
+            /** @default null */
+            nth: 1 | 2 | 3 | 4 | -1 | null;
+            anchorOn: string;
+        };
+        /** @enum {string} */
+        CycleNameStyle: "number" | "dates";
+        /** @enum {string} */
+        UnfinishedPolicy: "roll" | "backlog" | "keep";
+        PhaseTemplate: {
+            /** @enum {string} */
+            kind: "phase" | "point";
+            name: string;
+            fromDay: number;
+            toDay?: number;
+            at?: string;
+        };
+        CyclePreview: {
+            name: string;
+            startsOn: string;
+            endsOn: string;
+        };
+        PlanScheduleBody: {
+            rule: components["schemas"]["ScheduleRule"];
+            nameStyle?: components["schemas"]["CycleNameStyle"];
+            unfinished?: components["schemas"]["UnfinishedPolicy"];
+            /** @default [] */
+            phaseTemplate: components["schemas"]["PhaseTemplate"][];
+            nextNumber?: number;
+        };
+        CyclePreviewList: {
+            cycles: components["schemas"]["CyclePreview"][];
+            summary: string;
+        };
+        PreviewScheduleBody: {
+            rule: components["schemas"]["ScheduleRule"];
+            nameStyle?: components["schemas"]["CycleNameStyle"];
+        };
+        UndoRolloverResult: {
+            moved: number;
+        };
         CycleList: {
             cycles: components["schemas"]["Cycle"][];
         };
@@ -76610,9 +77032,16 @@ export interface components {
             /** @enum {string} */
             kind: "cycle" | "event";
             name: string;
+            number: number | null;
+            scheduled: boolean;
             startsOn: string;
             endsOn: string;
-            milestones: components["schemas"]["Milestone"][];
+            phases: components["schemas"]["Phase"][];
+            rolledOverAt: string | null;
+            rolledIn: {
+                count: number;
+                from: components["schemas"]["CycleRef"];
+            } | null;
             briefDocId: string | null;
             goals: components["schemas"]["CycleGoal"][];
             done: number;
@@ -76620,9 +77049,19 @@ export interface components {
             archivedAt: string | null;
             createdAt: string;
         };
-        Milestone: {
-            label: string;
-            on: string;
+        Phase: {
+            id: string;
+            /** @enum {string} */
+            kind: "phase" | "point";
+            name: string;
+            from: string;
+            to?: string;
+            at?: string;
+        };
+        CycleRef: {
+            id: string;
+            name: string;
+            number: number | null;
         };
         CycleGoal: {
             id: string;
@@ -76656,7 +77095,7 @@ export interface components {
             name: string;
             startsOn: string;
             endsOn: string;
-            milestones?: components["schemas"]["Milestone"][];
+            phases?: components["schemas"]["Phase"][];
             briefDocId?: string | null;
         };
         ImportCycleBody: {
@@ -76674,7 +77113,8 @@ export interface components {
             name?: string;
             startsOn?: string;
             endsOn?: string;
-            milestones?: components["schemas"]["Milestone"][];
+            phases?: components["schemas"]["Phase"][];
+            saveAsTemplate?: boolean;
             briefDocId?: string | null;
             archived?: boolean;
         };
@@ -76711,6 +77151,8 @@ export interface components {
             dueOn: string | null;
             effort: number | null;
             impact: number | null;
+            rolledFrom: components["schemas"]["CycleRef"] & (Record<string, never> | null);
+            rolledCount: number;
             project: components["schemas"]["TaskProject"];
             position: number;
             createdBy: {
@@ -76789,8 +77231,9 @@ export interface components {
         CalendarDate: {
             on: string;
             /** @enum {string} */
-            kind: "milestone" | "due" | "mention";
+            kind: "point" | "phase" | "due" | "mention";
             label: string;
+            at?: string | null;
             ref: string;
             detail: string | null;
         };

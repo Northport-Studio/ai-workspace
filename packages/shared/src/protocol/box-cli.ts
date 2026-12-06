@@ -409,6 +409,8 @@ export const BoxTask = z.object({
 	status: z.string(),
 	assignee: z.string().nullable(),
 	cycle: z.string().nullable(),
+	/** The cycle the task rolled over from, unfinished; null when it was planned here. */
+	rolledFrom: z.string().nullable(),
 	plannedOn: z.string().nullable(),
 	dueOn: z.string().nullable(),
 	body: z.string().nullable(),

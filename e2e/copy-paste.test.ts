@@ -135,8 +135,13 @@ describe("copy and paste of things", () => {
 			const cycle = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/cycles`, { json: { name: "Cycle 9", startsOn: day(plus(-3)), endsOn: day(plus(10)) } });
 			const task = await e2e.api<{ id: string; ref: string }>("alex", `/v1/workspaces/${ws}/tasks`, { json: { title: "Paste target", cycleId: cycle.id, plannedOn: day(now) } });
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/plan?ref=cycle:${cycle.id}`, { waitUntil: "domcontentloaded" });
-			await alex.locator(`[data-plan-task='${task.ref}'] > button`).click();
+			await alex.locator(`[data-plan-task='${task.ref}']`).locator("[data-plan-task-open]").click();
 			for (const key of [`task:${task.id}`, `cycle:${cycle.id}`]) {
+				// The cycle's Linked panel opens from its head, once the task's panel is closed.
+				if (key.startsWith("cycle:")) {
+					await alex.keyboard.press("Escape");
+					await alex.locator("[data-plan-linked]").click();
+				}
 				const panel = alex.locator(`[data-entity-linked='${key}'] [data-linked-drop]`);
 				await panel.waitFor(T);
 				await paste(panel, docCopy);

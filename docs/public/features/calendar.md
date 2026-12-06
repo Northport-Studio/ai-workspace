@@ -1,11 +1,11 @@
 ---
 title: Calendar
 slug: features/calendar
-description: Keep your own entries, share some with the workspace, and see cycle key dates, your tasks' due dates and the days docs and messages mention.
+description: Keep your own entries, share some with the workspace, and see the dates of cycles, your tasks' due dates and the days docs and messages mention.
 section: How-to
 group: Plan in docs
 order: 16
-updated: 2026-12-04
+updated: 2026-12-06
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/calendar/**
   - apps/web/src/lib/calendar/**
@@ -18,7 +18,7 @@ covers:
 **Calendar** in the sidebar shows a week or a month. On it you find:
 
 - **Your entries.** Add one with **Entry**, or by clicking a day. An entry is **private**: only you see it, in the calendar, in search and in links. Turn on **Share with workspace** and everyone in the workspace sees it, though only you can change it.
-- **Key dates** of cycles and events from [Plan](/docs/features/plan): COB, Onward, Code freeze, End, and any others.
+- **Dates of cycles and events** from [Plan](/docs/features/plan): the dates each team gives its cycles (a *Code freeze 17:00*, a *Demo*) and the start of each phase. None are built in.
 - **Due dates of your tasks**: tasks assigned to you that have a due date.
 - **Days that are mentioned.** Type `@` and a day in a doc (`@tomorrow`, `@2026-12-16`) to mention it. The day then lists that doc, and so does a message that mentions it. A running work log is just a doc whose headings mention days.
 

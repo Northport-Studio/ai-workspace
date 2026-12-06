@@ -2527,37 +2527,44 @@ const INBOX_MOCKS: CaptureTarget["mocks"] = [
 	] },
 ];
 
+/** Plan with a cycle and a task in it: cycles started from the empty page's schedule, unless an earlier shot did. */
+const PLAN_STEPS: Step[] = [
+	{ waitFor: "[data-plan-page] [data-plan-empty], [data-plan-page] [data-plan-timeline]" },
+	{
+		unless: ["[data-plan-task]", [
+			{ clickIfVisible: "[data-plan-start-cycles]" },
+			{ waitFor: "[data-plan-timeline]" },
+			{ click: "[data-plan-cycle][data-current] [data-plan-add-task]" },
+			{ fill: ["[data-plan-cycle][data-current] input", "Bulk select bar on the asset grid"] },
+			{ press: "Enter" },
+			{ waitFor: "[data-plan-cycle][data-current] [data-plan-task]" },
+		]],
+	},
+];
+/** A workspace with no cycles yet, for Plan's first page. */
+const PLAN_EMPTY_MOCKS: NonNullable<CaptureTarget["mocks"]> = [
+	{ path: "^/v1/workspaces/[^/]+/cycles$", method: "GET", body: { cycles: [] } },
+	{ path: "^/v1/workspaces/[^/]+/plan-schedule$", method: "GET", body: { schedule: null, preview: [] } },
+	{ path: "^/v1/workspaces/[^/]+/tasks$", method: "GET", body: { tasks: [] } },
+];
+
 CAPTURE_TARGETS.push(
-	// The workspace's own pages at both sizes: Inbox, Plan (a cycle with tasks, made once through the page) and Calendar (an entry, made the same way; the cycle's key dates show on it).
+	// The workspace's own pages at both sizes: Inbox, Plan (a cycle with tasks, made once through the page; then its board, backlog, a task, its phases, Cycle settings and the first page) and Calendar (an entry, made the same way; the cycle's phases show on it).
 	{ id: "workspace-inbox", path: "/:org/w/:workspace/inbox", waitFor: "[data-view='inbox'] [data-inbox-item='mention']", needsStack: true, as: "alex", mocks: INBOX_MOCKS },
 	{
 		id: "workspace-plan",
 		path: "/:org/w/:workspace/plan",
-		waitFor: "[data-plan-weeks] [data-plan-task]",
+		waitFor: "[data-plan-cycles] [data-plan-task]",
 		needsStack: true,
 		as: "alex",
-		steps: [
-			{ waitFor: "[data-plan-page]" },
-			{
-				unless: ["[data-plan-dates]", [
-					{ click: "[data-plan-new-cycle]" },
-					{ fill: ["[data-plan-make='cycle'] input[placeholder='Cycle 12']", "Cycle 12"] },
-					{ click: "[data-plan-make='cycle'] button[type='submit']" },
-					{ waitFor: "[data-plan-weeks]" },
-					{ fill: ["[data-plan-unplanned] input", "Undo after a move"] },
-					{ press: "Enter" },
-					{ waitFor: "[data-plan-unplanned] [data-plan-task]" },
-					{ fill: ["[data-plan-week][data-current] input", "Bulk select bar on the asset grid"] },
-					{ press: "Enter" },
-					{ waitFor: "[data-plan-week][data-current] [data-plan-task]" },
-					// Typing scrolled the weeks sideways: to the board and back draws them from the first week again.
-					{ click: "[data-plan-page] button:has-text('Board')" },
-					{ waitFor: "[data-plan-board]" },
-					{ click: "[data-plan-page] button:has-text('Weeks')" },
-				]],
-			},
-		],
+		steps: PLAN_STEPS,
 	},
+	{ id: "workspace-plan-board", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-board] [data-plan-task]", needsStack: true, as: "alex", steps: [...PLAN_STEPS, { click: "[data-plan-view] >> text=Board" }] },
+	{ id: "workspace-plan-backlog", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-backlog]", needsStack: true, as: "alex", only: "desktop", steps: [...PLAN_STEPS, { click: "[data-plan-backlog-toggle]" }] },
+	{ id: "workspace-plan-task", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-task-panel]", needsStack: true, as: "alex", steps: [...PLAN_STEPS, { click: "[data-plan-task-open] >> nth=0" }] },
+	{ id: "workspace-plan-phases", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-phases]", needsStack: true, as: "alex", steps: [...PLAN_STEPS, { click: "[data-plan-phases-open]" }] },
+	{ id: "workspace-plan-settings", path: "/:org/w/:workspace/plan/settings", waitFor: "[data-plan-settings-page] [data-plan-schedule-preview]", needsStack: true, as: "alex" },
+	{ id: "workspace-plan-empty", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-empty] [data-plan-schedule-preview]", needsStack: true, as: "alex", mocks: PLAN_EMPTY_MOCKS },
 	{
 		id: "workspace-calendar",
 		path: "/:org/w/:workspace/calendar",

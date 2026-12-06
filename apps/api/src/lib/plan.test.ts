@@ -9,7 +9,7 @@ describe("a pasted sprint sheet", () => {
 				{ area: "Frontend", title: "New Inbox", driver: "Mia Chen", contributors: ["Sam Ruiz", "Alex Kim"], informed: [], effort: 3, impact: 5 },
 				{ area: "Frontend", title: "Search page", driver: "Sam Ruiz", contributors: [], informed: ["Alex Kim"], effort: 2, impact: null },
 			],
-			milestones: [{ label: "Code freeze", on: "2026-12-17" }],
+			points: [{ id: "s1", kind: "point", name: "Code freeze", from: "2026-12-17" }],
 		});
 	});
 

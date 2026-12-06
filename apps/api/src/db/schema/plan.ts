@@ -1,19 +1,45 @@
-import { date, index, integer, jsonb, pgTable, smallint, text, uniqueIndex } from "drizzle-orm/pg-core";
+import type { Phase, PhaseTemplate } from "@yard/shared/contract";
+import { boolean, date, index, integer, jsonb, pgTable, smallint, text, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
 import { workspace } from "./workspace.ts";
 
-/** A named key date of a cycle or event: COB, Onward, Code freeze, End, or any other. */
-export interface Milestone {
-	label: string;
-	/** `YYYY-MM-DD`. */
-	on: string;
-}
+/**
+ * How a workspace's cycles repeat (`@yard/shared/plan` turns it into dates). At most one per workspace; without one,
+ * cycles are made by hand.
+ */
+export const planSchedule = pgTable("plan_schedule", {
+	workspaceId: text("workspace_id")
+		.primaryKey()
+		.references(() => workspace.id, { onDelete: "cascade" }),
+	cadence: text("cadence", { enum: ["weekly", "monthly_date", "monthly_weekday"] }).notNull(),
+	every: smallint("every").notNull().default(1),
+	/** 1–7, Monday is 1. */
+	weekday: smallint("weekday"),
+	monthDay: smallint("month_day"),
+	/** 1–4, or -1 for the last. */
+	nth: smallint("nth"),
+	anchorOn: date("anchor_on").notNull(),
+	nameStyle: text("name_style", { enum: ["number", "dates"] })
+		.notNull()
+		.default("number"),
+	nextNumber: integer("next_number").notNull().default(1),
+	unfinished: text("unfinished", { enum: ["roll", "backlog", "keep"] })
+		.notNull()
+		.default("roll"),
+	phaseTemplate: jsonb("phase_template").$type<PhaseTemplate[]>().notNull().default([]),
+	/** Who set it last: the maker of the cycles it creates. */
+	updatedBy: text("updated_by")
+		.notNull()
+		.references(() => user.id),
+	updatedAt: ts("updated_at").notNull().defaultNow(),
+});
 
 /**
- * Plan: cycles of weeks (or events: the same row with `kind = event`, for a launch or an offsite), goals per area
- * within a cycle, and tasks. A task has a short number per workspace (`T-42`) that mentions use.
+ * Plan: cycles (made by the schedule, or by hand; or events: the same row with `kind = event`, for a launch or an
+ * offsite), goals per area within a cycle, and tasks. A task has a short number per workspace (`T-42`) that
+ * mentions use.
  */
 export const cycle = pgTable(
 	"cycle",
@@ -26,9 +52,16 @@ export const cycle = pgTable(
 			.notNull()
 			.default("cycle"),
 		name: text("name").notNull(),
+		/** Scheduled cycles: 24 in "Cycle 24". */
+		number: integer("number"),
+		/** Made by the schedule: a change of schedule may redraw it while it has not started. */
+		scheduled: boolean("scheduled").notNull().default(false),
 		startsOn: date("starts_on").notNull(),
 		endsOn: date("ends_on").notNull(),
-		milestones: jsonb("milestones").$type<Milestone[]>().notNull().default([]),
+		/** Phases (ranges) and points (a day, maybe a time) the team defined. */
+		phases: jsonb("phases").$type<Phase[]>().notNull().default([]),
+		/** Its open tasks were moved on when it ended; keeps that from happening twice. */
+		rolledOverAt: ts("rolled_over_at"),
 		briefDocId: text("brief_doc_id"),
 		createdBy: text("created_by")
 			.notNull()
@@ -59,7 +92,7 @@ export const cycleGoal = pgTable(
 	(t) => [index("cycle_goal_cycle_idx").on(t.cycleId, t.position)],
 );
 
-/** A piece of work. Without a cycle it is in the Backlog; `planned_on` places it in a week of its cycle. */
+/** A piece of work. Without a cycle it is in the Backlog. `planned_on` (a week of its cycle) is no longer written. */
 export const task = pgTable(
 	"task",
 	{
@@ -82,6 +115,9 @@ export const task = pgTable(
 		effort: smallint("effort"),
 		impact: smallint("impact"),
 		containerId: text("container_id").references(() => container.id, { onDelete: "set null" }),
+		/** The cycle it rolled over from, until a person moves it. */
+		rolledFromCycleId: text("rolled_from_cycle_id").references((): AnyPgColumn => cycle.id, { onDelete: "set null" }),
+		rolledCount: smallint("rolled_count").notNull().default(0),
 		position: integer("position").notNull(),
 		createdBy: text("created_by")
 			.notNull()
