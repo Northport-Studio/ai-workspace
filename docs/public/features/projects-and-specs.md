@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-12-04
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -648,7 +648,7 @@ pull request, and it starts only when someone opens it. It is not a
   agents are idle); when it merges, they move onto the main branch with their
   pull requests. A parent whose branch is already merged gives a new
   sub-project the main branch, as any project.
-- **Where they show.** In the sidebar's **Active** list a parent shows its
+- **Where they show.** In the sidebar's **Projects** list a parent shows its
   sub-projects folded under it, with how many; its chevron unfolds them, and
   the project on screen is always shown. A parent is listed by whatever under it
   is most urgent: a sub-project that asks something puts it under **Needs you**.
