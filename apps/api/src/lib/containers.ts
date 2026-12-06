@@ -551,11 +551,18 @@ export class Containers {
 		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
 		// The detail belongs to the error it came with: a new error (or none) without one clears it.
 		if ("error" in values && !("errorDetail" in values)) values = { ...values, errorDetail: null };
+		const before = values.status ? (await this.deps.db.select({ status: container.status }).from(container).where(eq(container.id, id)))[0]?.status : undefined;
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
 		if (!options.quiet) this.announce(row);
+		if (values.status && before !== row.status) {
+			for (const hook of this.statusHooks) void hook(row, before ?? null).catch((err) => console.error(JSON.stringify({ tag: "project_status_hook_failed", containerId: row.id, error: String(err) })));
+		}
 		return row;
 	}
+
+	/** Called when a project's status changes (mods' `on: [project.ready]` actions, `lib/mods/project-events.ts`). Never awaited by the change. */
+	readonly statusHooks: ((row: ContainerRow, before: ContainerRow["status"] | null) => Promise<void>)[] = [];
 
 	/** The workspace's reviewer on the project's diff (`DiffReviewer`): stored and told to everyone with the project open. */
 	setReview(id: string, review: ContainerRow["review"]): Promise<ContainerRow> {
@@ -671,7 +678,9 @@ export class Containers {
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
 		// Blocks named with their tab (`blocks`, or given as things): those of this tab are given like `blockIds`, the others from their own tab.
-		const asked = placeFieldsOf({ contextBlockIds: body.blockIds, blocks: body.blocks, context: body.context });
+		// The stored thing it was started from (a `jira.issue`) is context like any other.
+		const fromContext = body.from ? [{ kind: body.from.kind as NonNullable<typeof body.context>[number]["kind"], id: body.from.id }] : [];
+		const asked = placeFieldsOf({ contextBlockIds: body.blockIds, blocks: body.blocks, context: body.context || fromContext.length ? [...(body.context ?? []), ...fromContext] : undefined });
 		const picked = byTab(place.sheetId, asked.contextBlockIds ?? [], asked.blocks);
 		for (const tab of picked.others) if (!(await sheetPlace(db, creator.id, ws.id, tab.sheetId))) throw new RequestError(404, "sheet_not_found", "One of the blocks is on a tab that is gone, or that you may not open.");
 		const docsHome = await docsPlace(db, creator.id, ws.id, place.sheetId);
@@ -764,6 +773,9 @@ export class Containers {
 		if (body.docId) {
 			const key = `project:${row!.id}`;
 			await syncLinks(db, { workspaceId: ws.id, originKey: `${key}#started_from`, fromKey: key, targets: [{ key: `doc:${body.docId}`, relation: "started_from", quote: body.fromQuote?.trim() || null }], userId: creator.id });
+		} else if (body.from) {
+			const key = `project:${row!.id}`;
+			await syncLinks(db, { workspaceId: ws.id, originKey: `${key}#started_from`, fromKey: key, targets: [{ key: `${body.from.kind}:${body.from.id}`, relation: "started_from" }], userId: creator.id });
 		}
 
 		const saved = await this.set(row!.id, { links: linkable, context: resolved.plan.manifest });

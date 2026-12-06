@@ -1,0 +1,19 @@
+steps:
+  - type: text
+    text: "Yard reads your Jira issues through Jira's webhook and moves an issue on with your own API token. An admin first runs **Set the Jira site** (⌘K) with the site, say `acme.atlassian.net`, and the id of the transition to use."
+  - type: link
+    url: https://id.atlassian.com/manage-profile/security/api-tokens
+    label: Make an API token
+  - type: secret
+    name: JIRA_EMAIL
+    label: Your Atlassian email
+  - type: secret
+    name: JIRA_TOKEN
+    label: The API token
+  - type: test
+    action: jira.me
+    label: Test the key
+  - type: webhook
+    system: jira.inbound
+    label: Jira's webhook
+    help: "In Jira: Settings → System → WebHooks → Create. Paste the address, paste the secret, and tick Issue created and Issue updated."

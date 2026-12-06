@@ -9076,6 +9076,336 @@
 					"fixes"
 				]
 			},
+			"ModRepo": {
+				"type": "object",
+				"properties": {
+					"repo": {
+						"type": "string"
+					},
+					"ref": {
+						"type": "string"
+					},
+					"sha": {
+						"type": "string"
+					},
+					"mods": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RepoMod"
+						}
+					}
+				},
+				"required": [
+					"repo",
+					"ref",
+					"sha",
+					"mods"
+				]
+			},
+			"RepoMod": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"version": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"needs": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"adds": {
+						"type": "object",
+						"properties": {
+							"entities": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"components": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"systems": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"actions": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"views": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"entities",
+							"components",
+							"systems",
+							"actions",
+							"views"
+						]
+					},
+					"missing": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"problems": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"message": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"message"
+							]
+						}
+					},
+					"runs": {
+						"type": "boolean"
+					},
+					"installed": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"path",
+					"id",
+					"name",
+					"version",
+					"description",
+					"needs",
+					"adds",
+					"missing",
+					"problems",
+					"runs",
+					"installed"
+				]
+			},
+			"InstalledFromRepo": {
+				"type": "object",
+				"properties": {
+					"installed": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"lock": {
+						"$ref": "#/components/schemas/ModLock"
+					}
+				},
+				"required": [
+					"installed",
+					"lock"
+				]
+			},
+			"ModLock": {
+				"type": "object",
+				"properties": {
+					"entries": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"repo": {
+									"type": "string"
+								},
+								"path": {
+									"type": "string"
+								},
+								"version": {
+									"type": "string"
+								},
+								"sha": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"name",
+								"repo",
+								"path",
+								"version",
+								"sha"
+							]
+						}
+					},
+					"text": {
+						"type": "string"
+					},
+					"written": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"entries",
+					"text",
+					"written"
+				]
+			},
+			"ModRepoSearch": {
+				"type": "object",
+				"properties": {
+					"repos": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"repo": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"stars": {
+									"type": "integer"
+								},
+								"updatedAt": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"org": {
+									"type": "boolean"
+								}
+							},
+							"required": [
+								"repo",
+								"description",
+								"stars",
+								"updatedAt",
+								"org"
+							]
+						}
+					}
+				},
+				"required": [
+					"repos"
+				]
+			},
+			"ModPublishPlan": {
+				"type": "object",
+				"properties": {
+					"version": {
+						"type": "string"
+					},
+					"bump": {
+						"type": "string",
+						"enum": [
+							"major",
+							"minor",
+							"patch"
+						]
+					},
+					"changelog": {
+						"type": "string"
+					},
+					"tag": {
+						"type": "string"
+					},
+					"problems": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"message": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"message"
+							]
+						}
+					},
+					"warnings": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"message": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"message"
+							]
+						}
+					}
+				},
+				"required": [
+					"version",
+					"bump",
+					"changelog",
+					"tag",
+					"problems",
+					"warnings"
+				]
+			},
+			"ModPublished": {
+				"type": "object",
+				"properties": {
+					"tag": {
+						"type": "string"
+					},
+					"sha": {
+						"type": "string"
+					},
+					"release": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"tag",
+					"sha",
+					"release"
+				]
+			},
 			"Investigation": {
 				"type": "object",
 				"properties": {
@@ -18254,6 +18584,24 @@
 					"fromQuote": {
 						"type": "string",
 						"maxLength": 300
+					},
+					"from": {
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+							},
+							"id": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
 					},
 					"linkedItems": {
 						"type": "array",
@@ -59621,6 +59969,104 @@
 						}
 					}
 				}
+			},
+			"delete": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Remove a mod installed from GitHub: its folder, history, cache and webhooks; the lock follows",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModLock"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/v1/workspaces/{ws}/mods/{mod}/enabled": {
@@ -61920,6 +62366,730 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ModReport"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mod-repos/inspect": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "What a GitHub repo offers: its mod folders, what each adds and needs, and what is missing here",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"repo": {
+										"type": "string",
+										"pattern": "^[\\w.-]{1,100}\\/[\\w.-]{1,100}$"
+									},
+									"ref": {
+										"type": "string",
+										"maxLength": 200
+									}
+								},
+								"required": [
+									"repo"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModRepo"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mod-repos/install": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Install some or all mods of a GitHub repo (and those of its mods they need) and write .yard/mods.lock",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"repo": {
+										"type": "string",
+										"pattern": "^[\\w.-]{1,100}\\/[\\w.-]{1,100}$"
+									},
+									"ref": {
+										"type": "string",
+										"maxLength": 200
+									},
+									"mods": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"maxLength": 200
+										},
+										"maxItems": 50
+									},
+									"for": {
+										"type": "string",
+										"enum": [
+											"org",
+											"project",
+											"me",
+											"workspace"
+										],
+										"default": "workspace"
+									},
+									"project": {
+										"type": "string"
+									},
+									"without": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"maxLength": 200
+										},
+										"maxItems": 50,
+										"default": []
+									}
+								},
+								"required": [
+									"repo"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InstalledFromRepo"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mod-repos/search": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Repos with the yard-mod topic, the org's own first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 200,
+							"default": ""
+						},
+						"required": false,
+						"name": "q",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModRepoSearch"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mod-repos/lock": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Write .yard/mods.lock again from the mods installed from GitHub, and show it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModLock"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/publish/plan": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "The version, changelog and checks a publish would use; nothing is sent",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"repo": {
+										"type": "string",
+										"pattern": "^[\\w.-]{1,100}\\/[\\w.-]{1,100}$"
+									},
+									"path": {
+										"type": "string",
+										"maxLength": 200
+									},
+									"create": {
+										"type": "boolean",
+										"default": false
+									},
+									"private": {
+										"type": "boolean",
+										"default": true
+									},
+									"version": {
+										"type": "string",
+										"pattern": "^\\d+\\.\\d+\\.\\d+$"
+									},
+									"changelog": {
+										"type": "string",
+										"maxLength": 10000
+									}
+								},
+								"required": [
+									"repo"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModPublishPlan"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/publish": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Publish a mod to GitHub: commit its folder, tag <id>-v<version> and make a release",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"repo": {
+										"type": "string",
+										"pattern": "^[\\w.-]{1,100}\\/[\\w.-]{1,100}$"
+									},
+									"path": {
+										"type": "string",
+										"maxLength": 200
+									},
+									"create": {
+										"type": "boolean",
+										"default": false
+									},
+									"private": {
+										"type": "boolean",
+										"default": true
+									},
+									"version": {
+										"type": "string",
+										"pattern": "^\\d+\\.\\d+\\.\\d+$"
+									},
+									"changelog": {
+										"type": "string",
+										"maxLength": 10000
+									}
+								},
+								"required": [
+									"repo"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModPublished"
 								}
 							}
 						}

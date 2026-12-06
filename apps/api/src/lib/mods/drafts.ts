@@ -100,6 +100,8 @@ export interface NewDraft {
 	baseRev?: number;
 	/** For a new mod or a copy: where its folder goes. */
 	home?: "org" | "workspace" | "user";
+	/** An update from GitHub (`github.ts`): approving it moves the mod's origin to this commit. */
+	origin?: { repo: string; path: string; ref: string; sha: string; files: ModFiles };
 }
 
 /** Opens a draft. Nothing changes until someone approves it. */
@@ -109,7 +111,7 @@ export async function createDraft(db: Db, place: ModPlace, input: NewDraft): Pro
 	const homeId = input.home === "org" ? place.orgId : input.home === "user" ? place.userId : input.home === "workspace" ? place.workspaceId : null;
 	const [row] = await db
 		.insert(modDraft)
-		.values({ orgId: place.orgId, modId: input.modId, workspaceId: place.workspaceId, summary: input.summary, by: input.by, baseRev: input.baseRev ?? entry?.rev ?? 0, changes: input.changes, home: input.home ?? null, homeId })
+		.values({ orgId: place.orgId, modId: input.modId, workspaceId: place.workspaceId, summary: input.summary, by: input.by, baseRev: input.baseRev ?? entry?.rev ?? 0, changes: input.changes, home: input.home ?? null, homeId, origin: input.origin ?? null })
 		.returning();
 	return row!;
 }
@@ -182,6 +184,13 @@ export async function decideDraft(db: Db, actor: ModActor, id: string, decision:
 				? { from: original.id, version: originalVersion, files: original.files }
 				: undefined;
 	await writeRevision(db, actor.orgId, row.modId, home, after, row.summary, row.by ?? actor.userId, copy);
+	if (row.origin) {
+		const { files, ...origin } = row.origin;
+		await db
+			.update(modSource)
+			.set({ origin, baseFiles: files, baseVersion: checked.manifest?.version ?? null })
+			.where(and(eq(modSource.orgId, actor.orgId), eq(modSource.modId, row.modId)));
+	}
 	const [saved] = await db.update(modDraft).set({ status: "approved", decidedBy: actor.userId, decidedAt: new Date() }).where(eq(modDraft.id, id)).returning();
 	return saved!;
 }

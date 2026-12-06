@@ -1,0 +1,41 @@
+{
+  "id": "jira",
+  "name": "Jira",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "ticket",
+  "description": "Jira issues in the workspace, kept fresh by Jira's webhook. Start a project from an issue; the issue moves on when the project is ready.",
+  "needs": ["network: *.atlassian.net", "secret: JIRA_EMAIL person", "secret: JIRA_TOKEN person"],
+  "entities": { "jira.issue": ["Title", "Link", "Status"] },
+  "kv": { "site": { "scope": "org" } },
+  "setup": "setup.yaml",
+  "systems": {
+    "jira.inbound": { "on": ["webhook"], "steps": "systems/inbound.yaml", "webhook": { "verify": "hmac-sha256", "header": "x-hub-signature" } }
+  },
+  "actions": {
+    "jira.site": {
+      "label": "Set the Jira site",
+      "description": "The site (acme.atlassian.net) and the transition id that moves an issue on when its project is ready.",
+      "params": {
+        "site": { "type": "text", "required": true, "description": "acme.atlassian.net" },
+        "transition": { "type": "text", "description": "The transition id issues move by when their project is ready" }
+      },
+      "steps": "actions/site.yaml",
+      "write": true,
+      "tool": false
+    },
+    "jira.me": {
+      "label": "Test the Jira key",
+      "description": "Who Jira says you are, with your key. Reads only.",
+      "steps": "actions/me.yaml"
+    },
+    "jira.move": {
+      "label": "Move the issue on",
+      "description": "Moves the issue a project was started from by the site's transition. Runs by itself when the project is ready.",
+      "for": "jira.issue",
+      "on": ["project.ready"],
+      "steps": "actions/move.yaml",
+      "write": true
+    }
+  }
+}

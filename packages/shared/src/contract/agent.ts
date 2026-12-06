@@ -1548,6 +1548,11 @@ export const CreateContainerBody = z
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
 		/** The passage of `docId` it was started from (a selection): the project's `started_from` link to the doc keeps it. */
 		fromQuote: z.string().max(300).optional(),
+		/**
+		 * A stored thing the work was started from (a mod's `jira.issue`): it is given as context, linked `started_from`,
+		 * and is `$from` for the mod actions that run on the project's events (`project.ready`, `project.done`).
+		 */
+		from: z.object({ kind: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/), id: z.string().min(1).max(64) }).optional(),
 		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. */
 		linkedItems: z.array(ProjectLink).max(100).optional(),
 		/** Things given as context (a doc, a block of any tab, a prototype, a file): resolved with everything they depend on, linked and copied into the project. */

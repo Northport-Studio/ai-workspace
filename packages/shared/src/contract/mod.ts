@@ -28,7 +28,17 @@ export const ModStep = z.discriminatedUnion("type", [
 	/** Entities from the store: the same query a view uses. */
 	z.object({ type: z.literal("query"), id: z.string().max(40).optional(), kind: z.string().max(120).optional(), where: z.record(z.string(), z.unknown()).optional(), limit: z.number().int().min(1).max(200).optional() }),
 	/** A new entity of one of the mod's kinds (or a core one it needs). */
-	z.object({ type: z.literal("create"), id: z.string().max(40).optional(), kind: z.string().max(120), components: z.record(z.string(), z.unknown()) }),
+	z.object({
+		type: z.literal("create"),
+		id: z.string().max(40).optional(),
+		kind: z.string().max(120),
+		components: z.record(z.string(), z.unknown()),
+		/**
+		 * Keep one per outside thing: an entity of the kind whose `Link` (service and externalId) is the same as the one
+		 * given is set instead of a second made. What a sync or a webhook uses.
+		 */
+		match: z.literal("Link").optional(),
+	}),
 	/** Set components of an entity. */
 	z.object({ type: z.literal("set"), id: z.string().max(40).optional(), entity: z.string().max(300), components: z.record(z.string(), z.unknown()) }),
 	z.object({ type: z.literal("delete"), id: z.string().max(40).optional(), entity: z.string().max(300) }),
@@ -337,6 +347,7 @@ export const CreateModWebhook = z.object({
 });
 /** A new webhook, or one with a new secret: the secret is shown this once. */
 export const ModWebhookCreated = z.object({ webhook: ModWebhookDto, secret: z.string().nullable() }).meta({ id: "ModWebhookCreated" });
+export type ModWebhookCreated = z.infer<typeof ModWebhookCreated>;
 
 export const ModWebhookEvent = z
 	.object({
@@ -457,3 +468,9 @@ export const ModPublishPlan = z
 	})
 	.meta({ id: "ModPublishPlan" });
 export const ModPublished = z.object({ tag: z.string(), sha: z.string(), release: z.string() }).meta({ id: "ModPublished" });
+export type ModRepoDto = z.infer<typeof ModRepoDto>;
+export type ModLockDto = z.infer<typeof ModLockDto>;
+export type InstalledFromRepo = z.infer<typeof InstalledFromRepo>;
+export type ModRepoSearch = z.infer<typeof ModRepoSearch>;
+export type ModPublishPlan = z.infer<typeof ModPublishPlan>;
+export type ModPublished = z.infer<typeof ModPublished>;

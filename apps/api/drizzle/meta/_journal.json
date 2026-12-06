@@ -953,6 +953,13 @@
       "when": 1796588374572,
       "tag": "0135_colossal_adam_warlock",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796589331251,
+      "tag": "0136_easy_spot",
+      "breakpoints": true
     }
   ]
 }

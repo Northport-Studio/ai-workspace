@@ -137,7 +137,23 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 				case "create": {
 					needWrite();
 					if (!mayWriteKind(entry, step.kind)) throw new StepFailure(`${entry.id} may only make its own kinds, not ${step.kind}`);
-					const row = await createEntity(db, { orgId: place.orgId, workspaceId: place.workspaceId, kind: step.kind, components: bindArgs(step.components, scope), by: writer, createdBy: input.by.startsWith("agent:") ? null : input.by });
+					const components = bindArgs(step.components, scope);
+					const link = step.match === "Link" ? (components.Link as { service?: unknown; externalId?: unknown } | undefined) : undefined;
+					if (step.match && (!link?.service || !link.externalId)) throw new StepFailure("match: Link needs a Link with service and externalId");
+					if (link) {
+						const where = [
+							{ type: "Link", field: "service", value: String(link.service) },
+							{ type: "Link", field: "externalId", value: String(link.externalId) },
+						];
+						const [found] = await listStoreEntities(db, { workspaceId: place.workspaceId, kind: step.kind, where, limit: 1 }, null);
+						if (found) {
+							for (const [type, data] of Object.entries(components)) await setComponent(db, place.workspaceId, found.id, { type, data, by: writer });
+							touched.push(found.id);
+							out = { id: found.id, kind: found.kind, matched: true };
+							break;
+						}
+					}
+					const row = await createEntity(db, { orgId: place.orgId, workspaceId: place.workspaceId, kind: step.kind, components, by: writer, createdBy: input.by.startsWith("agent:") ? null : input.by });
 					touched.push(row.id);
 					out = { id: row.id, kind: row.kind };
 					break;

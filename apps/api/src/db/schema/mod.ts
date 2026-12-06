@@ -101,6 +101,8 @@ export const modDraft = pgTable(
 		/** A new mod: where its folder goes. */
 		home: text("home", { enum: ["org", "workspace", "user"] }),
 		homeId: text("home_id"),
+		/** An update from GitHub: the commit it brings, and the files there (the next update's merge base). */
+		origin: jsonb("origin").$type<{ repo: string; path: string; ref: string; sha: string; files: Record<string, string> }>(),
 		feedback: text("feedback"),
 		decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),

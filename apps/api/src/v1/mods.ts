@@ -5,7 +5,16 @@ import {
 	CreateModDraft,
 	CreateModWebhook,
 	DecideModDraft,
+	InspectModRepo,
+	InstalledFromRepo,
+	InstallModsFromRepo,
 	KV_SCOPES,
+	ModLockDto,
+	ModPublished,
+	ModPublishPlan,
+	ModRepoDto,
+	ModRepoSearch,
+	PublishMod,
 	ModDetail,
 	ModDraftDto,
 	ModKvValue,
@@ -35,6 +44,8 @@ import type { AppDeps } from "../deps.ts";
 import { activeDto, activeMods, findMod, getKv, installsOf, isOn, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
+import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
+import { startProjectEvents } from "../lib/mods/project-events.ts";
 import { reportBroken } from "../lib/mods/report.ts";
 import { runModAction, runModSystem } from "../lib/mods/runner.ts";
 import { createWebhook, deleteWebhook, hasHookSecret, replayWebhookEvent, rotateWebhookSecret, webhookDto, webhookEvents, webhookRow, webhooksOf } from "../lib/mods/webhooks.ts";
@@ -70,6 +81,16 @@ const EventParam = HookParam.extend({ event: z.string().regex(/^\d{1,18}$/) });
 const SystemParam = ModParam.extend({ system: z.string().min(1).max(120) });
 const SecretScopeQuery = z.object({ scope: z.enum(["org", "person"]) });
 const Ok = z.object({ ok: z.boolean() });
+
+// Step 2: mods on GitHub.
+const RepoSearchQuery = z.object({ q: z.string().max(200).default("") });
+const inspectRepo = createRoute({ method: "post", path: "/workspaces/{ws}/mod-repos/inspect", tags, summary: "What a GitHub repo offers: its mod folders, what each adds and needs, and what is missing here", request: { params: WsParam, body: jsonBody(InspectModRepo) }, responses: { 200: jsonRes(ModRepoDto), ...errorResponses } });
+const installRepo = createRoute({ method: "post", path: "/workspaces/{ws}/mod-repos/install", tags, summary: "Install some or all mods of a GitHub repo (and those of its mods they need) and write .yard/mods.lock", request: { params: WsParam, body: jsonBody(InstallModsFromRepo) }, responses: { 200: jsonRes(InstalledFromRepo), ...errorResponses } });
+const searchRepos = createRoute({ method: "get", path: "/workspaces/{ws}/mod-repos/search", tags, summary: "Repos with the yard-mod topic, the org's own first", request: { params: WsParam, query: RepoSearchQuery }, responses: { 200: jsonRes(ModRepoSearch), ...errorResponses } });
+const lockGet = createRoute({ method: "post", path: "/workspaces/{ws}/mod-repos/lock", tags, summary: "Write .yard/mods.lock again from the mods installed from GitHub, and show it", request: { params: WsParam }, responses: { 200: jsonRes(ModLockDto), ...errorResponses } });
+const removeRoute = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}", tags, summary: "Remove a mod installed from GitHub: its folder, history, cache and webhooks; the lock follows", request: { params: ModParam }, responses: { 200: jsonRes(ModLockDto), ...errorResponses } });
+const publishPlanRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish/plan", tags, summary: "The version, changelog and checks a publish would use; nothing is sent", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublishPlan), ...errorResponses } });
+const publishRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish", tags, summary: "Publish a mod to GitHub: commit its folder, tag <id>-v<version> and make a release", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublished), ...errorResponses } });
 const setupGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/setup", tags, summary: "A mod's setup page: its steps, which secrets are set (never their values), its hosts and whether it is waiting out a rate limit", request: { params: ModParam }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Set a secret the mod lists, for the org (admins) or for me; sealed to the org's vault when it has one", request: { params: SecretParam, body: jsonBody(PutModSecret) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Remove a mod's secret, for the org (admins) or for me", request: { params: SecretParam, query: SecretScopeQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
@@ -89,6 +110,7 @@ const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv
  */
 export function registerModRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
+	startProjectEvents(deps);
 
 	/** The project id from `ctr_…` or `project:ctr_…`, checked to be in the workspace. */
 	async function projectIn(workspaceId: string, raw: string | undefined | null): Promise<string | null> {
@@ -201,6 +223,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		if (row.modId !== params.mod) throw new RequestError(404, "draft_not_found", "No such draft");
 		const body = c.req.valid("json");
 		const decided = await decideDraft(db, actor, row.id, body.decision, body.feedback);
+		if (decided.status === "approved" && decided.origin) await syncLock(deps, actor, actor.scope.workspace.runnerId);
 		changed(actor, row.modId);
 		return c.json(await draftDto(db, actor, decided), 200);
 	});
@@ -216,7 +239,8 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(update, async (c) => {
 		const params = c.req.valid("param");
 		const actor = await actorFor(c, params.ws, "edit");
-		const { draft: row, conflicts } = await draftUpdate(db, actor, params.mod, actor.userId);
+		const entry = await findMod(db, actor, params.mod);
+		const { draft: row, conflicts } = entry.source === "github" ? await updateFromRepo(deps, actor, entry) : await draftUpdate(db, actor, params.mod, actor.userId);
 		if (row) changed(actor, params.mod);
 		return c.json({ draft: row ? await draftDto(db, actor, row) : null, conflicts }, 200);
 	});
@@ -377,5 +401,51 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const actor = await actorFor(c, params.ws, "view");
 		const entry = await findMod(db, actor, params.mod);
 		return c.json(await reportBroken(deps, actor, entry, c.req.valid("json")), 200);
+	});
+
+	v1.openapi(inspectRepo, async (c) => {
+		const actor = await actorFor(c, c.req.valid("param").ws, "view");
+		const body = c.req.valid("json");
+		return c.json(await inspectModRepo(deps, actor, body.repo, body.ref), 200);
+	});
+
+	v1.openapi(installRepo, async (c) => {
+		const body = c.req.valid("json");
+		const actor = await actorFor(c, c.req.valid("param").ws, "view", body.for === "project" ? body.project : undefined);
+		const result = await installFromRepo(deps, actor, actor.scope.workspace.runnerId, body);
+		for (const id of result.installed) changed(actor, id);
+		return c.json(result, 200);
+	});
+
+	v1.openapi(searchRepos, async (c) => {
+		const actor = await actorFor(c, c.req.valid("param").ws, "view");
+		return c.json(await searchModRepos(deps, actor, c.req.valid("query").q), 200);
+	});
+
+	v1.openapi(lockGet, async (c) => {
+		const actor = await actorFor(c, c.req.valid("param").ws, "edit");
+		return c.json(await syncLock(deps, actor, actor.scope.workspace.runnerId), 200);
+	});
+
+	v1.openapi(removeRoute, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		const lock = await removeMod(deps, actor, actor.scope.workspace.runnerId, params.mod);
+		changed(actor, params.mod);
+		return c.json(lock, 200);
+	});
+
+	v1.openapi(publishPlanRoute, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		return c.json(publishPlan(await findMod(db, actor, params.mod), c.req.valid("json")), 200);
+	});
+
+	v1.openapi(publishRoute, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "edit");
+		const result = await publishMod(deps, actor, await findMod(db, actor, params.mod), c.req.valid("json"));
+		changed(actor, params.mod);
+		return c.json(result, 200);
 	});
 }

@@ -1,0 +1,8 @@
+steps:
+  - type: create
+    kind: jira.issue
+    match: Link
+    components:
+      Title: { text: "{{ $event.issue.key }} {{ $event.issue.fields.summary }}" }
+      Link: { service: jira, externalId: "{{ $event.issue.key }}", url: "{{ $event.issue.self }}" }
+      Status: { state: "{{ $event.issue.fields.status.statusCategory.key }}", label: "{{ $event.issue.fields.status.name }}" }
