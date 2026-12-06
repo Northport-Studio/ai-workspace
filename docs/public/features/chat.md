@@ -12,6 +12,7 @@ covers:
   - apps/web/src/lib/chat/ChatPanel.svelte
   - apps/web/src/lib/workspace/PageChat.svelte
   - apps/web/src/lib/workspace/PageWithChat.svelte
+  - apps/web/src/lib/project/chat-dock.ts
   - apps/web/src/lib/workspace/chat-pin.ts
   - apps/web/src/lib/library/DocChatsHead.svelte
   - packages/shared/ui/app/ChatHead.svelte
@@ -157,8 +158,12 @@ sheet over the page.
 ## Project chat and chats beside things
 
 There is no workspace chat. Anything you start from the workspace overview or the context box is a project, with
-its chat on the right of its page. A doc, a file, a sheet and a block each have a chat beside
-them, about that thing. Old chats with no place of their own became projects, folded under
+its chat docked at the bottom of its pane, under the work. Drag the chat's top edge to make it
+taller or shorter, and double-click the edge to go back to the default height. Click the **Chat** bar to fold it
+to one line, which keeps your draft. This browser remembers the height and whether the chat is folded. Closing the
+project's pane closes its chat with it. On a narrow window the chat and the work take turns. A doc, a file, a
+sheet and a block each have a chat beside them, about that thing. People and groups are not here: they open from
+the [chat button](inbox.md#chat-button). Old chats with no place of their own became projects, folded under
 **Earlier** until their next message.
 
 In a project's chat, a file, doc or other thing named in a reply opens over the chat, not in a new tab

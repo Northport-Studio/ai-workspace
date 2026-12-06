@@ -5,7 +5,7 @@ description: Direct messages and channels with the people in your workspace, unr
 section: How-to
 group: Plan in docs
 order: 14
-updated: 2026-12-04
+updated: 2026-12-06
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/inbox/**
   - apps/web/src/lib/messages/**
@@ -61,6 +61,22 @@ away. A change a rule let through still shows in the thread, with **Undo** for t
 A project's **Chat** tab is the one conversation everyone on the project writes in. Each person's agent works in
 their own session; only the owner's agent changes the project. **Share a summary…** there shares an editable summary
 of your agent session, which the other people's agents read as context.
+
+## The chat button {#chat-button}
+
+The round button at the bottom right of every workspace page counts your unread messages (muted conversations
+don't count). It opens a list of:
+
+- **Open projects**: the projects you have open as tabs. With the work split into panes, each one says which pane
+  it is in. A project's chat is at the bottom of its pane, so clicking a project focuses that pane, or opens the
+  project.
+- **People**: your direct messages, the unread ones first.
+- **Groups**: your channels.
+
+A person or a group opens as a chat box docked at the bottom right. Several sit side by side, with the newest
+next to the button. Up to four fit on a wide screen. The ones with no room, and any you minimise, become small
+tabs above the button. A box's header can minimise it, close it, or open the conversation as a tab in Inbox. This
+browser remembers which boxes were open, so they come back after a reload. `Esc` closes the list.
 
 ## The Inbox list
 

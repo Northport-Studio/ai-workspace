@@ -287,9 +287,9 @@ describe("the workspace frame", () => {
 			expect(small.x).toBeGreaterThanOrEqual(smallFrame.x + 11);
 			expect(small.x + small.width).toBeLessThanOrEqual(smallFrame.x + smallFrame.width - 11);
 			await alex.setViewportSize({ width: 1100, height: 900 });
-			// A project at this width: the chat is still a column at the left, beside the work.
+			// A project at this width: the chat is still docked at the bottom, under the work.
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-chat-side='left'][data-chat-docked]").waitFor(T);
+			await alex.locator("[data-chat-side='bottom'][data-chat-docked]").waitFor(T);
 			await alex.locator("[data-project-work]").waitFor(T);
 
 			// Back to how a new browser has them, for the tests that follow.

@@ -25,7 +25,7 @@
 </script>
 
 {#if count}
-	<div class="pointer-events-none fixed right-4 bottom-4 z-40 flex flex-col items-end gap-2 max-sm:bottom-20" data-tray>
+	<div class="pointer-events-none fixed right-20 bottom-4 z-40 flex flex-col items-end gap-2 max-sm:bottom-20" data-tray>
 		{#if tray.open}
 			<section class="pointer-events-auto flex max-h-[60vh] w-[320px] flex-col rounded-lg border border-line bg-bg shadow-overlay max-sm:w-[calc(100vw-32px)]" aria-label="Tray" data-tray-panel>
 				<header class="flex items-center justify-between gap-2 border-b border-line px-3 py-2">

@@ -49,6 +49,7 @@ import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabC
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 import { SubProjects } from "./sub-projects.svelte.ts";
+import { CHAT_BOTTOM, dockHeight, loadChatDock, saveChatDock, type ChatDockState } from "./chat-dock.ts";
 
 export interface RootChoice extends SelectOption {
 	root: CodeRoot;
@@ -165,6 +166,17 @@ export class ProjectPage {
 		}
 	};
 	columnWidth = (row: number) => Math.round(Math.min(Math.max(this.chatWidth ?? row * CHAT_COLUMN.share, CHAT_COLUMN.min), row * CHAT_COLUMN.max));
+	/** The chat docked at the bottom of the pane (plan 8): its height as dragged, and folded to one line. */
+	chatDock = $state<ChatDockState>(loadChatDock());
+	chatHeightIn = (body: number) => dockHeight(body, this.chatDock.height);
+	setChatHeight = (height: number | null) => {
+		this.chatDock = { ...this.chatDock, height: height === null ? null : Math.max(CHAT_BOTTOM.min, Math.round(height)) };
+		saveChatDock(this.chatDock);
+	};
+	toggleChatFold = (folded = !this.chatDock.folded) => {
+		this.chatDock = { ...this.chatDock, folded };
+		saveChatDock(this.chatDock);
+	};
 	/** The agent's open question, in a line, for the banner shown while the chat is closed. */
 	readonly question = $derived(this.session.chat?.openQuestions?.questions[0]?.question ?? null);
 	/** Who the project's agent is, as the chat and the header name it. */

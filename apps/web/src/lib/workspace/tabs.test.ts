@@ -14,6 +14,8 @@ describe("tabs", () => {
 		expect(tabOf("/docs/new")).toBeNull();
 		expect(tabOf("/files?path=src/a.ts")?.key).toBe("file:src/a.ts");
 		expect(tabOf("/monitors/flows/1")?.key).toBe("page:monitors");
+		// Everything is a tab, so a store entity dropped on a pane (Everything searched to it) has somewhere to go.
+		expect(tabOf("/everything?q=Revenue")?.key).toBe("page:everything");
 	});
 
 	test("a conversation is a tab of its own, apart from the Inbox", () => {

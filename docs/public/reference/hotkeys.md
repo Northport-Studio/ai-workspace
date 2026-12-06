@@ -35,6 +35,7 @@ and on the Files view. Inside a terminal or the code editor,
 | `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a doc's, a file's name, a person, a mod, a settings page or an action (Go to projects, Go to Everything, Go to monitors, Go to the canvas, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. Matches from the whole workspace (the text of docs, comments, uploads) arrive under **Everywhere** a moment after the palette's own. |
 | `⌘↵` (Mac) or `Ctrl+Enter` | In the command palette: open the chosen row in a new pane. |
+| `⌘+` / `⌘−` / `⌘0` (Mac) or `Ctrl` | Zoom the focused pane in, out, or back to 100 % (not the browser's zoom). Each pane keeps its zoom in this browser. Not on a phone. |
 | `⇥` | In the command palette: add the chosen row to the chat. |
 | `⌥↵` (Mac) or `Alt+Enter` | In the command palette: show what can be done with the chosen row. |
 | `/f`, `/docs`, `/people` … | In the command palette, before the words: only that kind (the chips' names). |

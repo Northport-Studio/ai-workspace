@@ -65,6 +65,7 @@ const PAGES: Record<string, { label: string; icon: IconName }> = {
 	prototypes: { label: "Prototypes", icon: "square-dashed" },
 	canvases: { label: "Canvases", icon: "grid" },
 	files: { label: "Files", icon: "folder" },
+	everything: { label: "Everything", icon: "folder" },
 	inbox: { label: "Inbox", icon: "inbox" },
 	plan: { label: "Plan", icon: "sliders" },
 	calendar: { label: "Calendar", icon: "calendar" },

@@ -11,6 +11,9 @@ covers:
   - apps/web/src/lib/state/setup.svelte.ts
   - apps/web/src/lib/workspace/nav.svelte.ts
   - apps/web/src/lib/workspace/AppTopBar.svelte
+  - apps/web/src/lib/workspace/layout.ts
+  - apps/web/src/lib/workspace/layout.svelte.ts
+  - packages/shared/ui/app/PaneTabs.svelte
   - apps/web/src/lib/settings/settings-menu.ts
   - apps/web/src/lib/workspace/places.ts
   - apps/web/src/lib/workspace/SidebarHost.svelte
@@ -95,6 +98,17 @@ where you left off** lists what waits for you, your open tabs and what you opene
 One sidebar and the open tabs above the work are the frame. A tab you only pass through, shown in
 italics, gives way to the next place you open. To keep it, click its row or tab again, double-click
 it, or write in it.
+
+The work can be split into up to four panes, each with its own tabs. Drag a tab to a pane's edge to split it. A
+pane's `⋯` menu can:
+
+- split the pane right or down, or move the tab to a new pane
+- zoom in, zoom out, or go back to 100 % (`⌘+`, `⌘−`, `⌘0` act on the focused pane)
+- reload the pane, or open it in a new window
+- close the other tabs, close the pane, or reset the layout
+
+A zoomed pane shows its zoom beside its tabs, and clicking it goes back to 100 %. This browser remembers each
+pane's zoom.
 
 - The **workspace switcher** and search (`⌘K`) are at the top. The switcher also shows the
   computer and its state.
