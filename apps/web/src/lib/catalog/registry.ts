@@ -39,6 +39,8 @@ import Resources from "./sections/Resources.svelte";
 import { covers as resourcesCovers } from "./sections/resources.covers.ts";
 import Actions from "./sections/Actions.svelte";
 import { covers as actionsCovers } from "./sections/actions.covers.ts";
+import Views from "./sections/Views.svelte";
+import { covers as viewsCovers } from "./sections/views.covers.ts";
 
 export interface CatalogSection {
 	id: string;
@@ -70,5 +72,6 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", component: Prototypes, covers: prototypesCovers },
 	{ id: "resources", title: "Resources", blurb: "What every page is built from: a reference as a chip or row (draggable by what its kind says), tabs, the picker, the card, agents and usage, the drop zone and the one set of view states.", component: Resources, covers: resourcesCovers },
 	{ id: "actions", title: "Actions", blurb: "A workspace's repeatable work: the rows of the Actions page, a workflow's steps, a run's timeline, an action's form fields, versions with their diffs, secrets, the toolbox and the cards an action leaves in a chat.", component: Actions, covers: actionsCovers },
+	{ id: "views", title: "Views", blurb: "What a mod or a feature declares instead of coding: layout, text, tables, boards, charts, status, forms and buttons that call actions, drawn from its data.", component: Views, covers: viewsCovers },
 	{ id: "themes", title: "Light and dark", blurb: "The workspace's doc view in both themes, built from the real components.", component: ThemeSection, covers: [] },
 ];

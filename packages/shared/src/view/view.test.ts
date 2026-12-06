@@ -1,0 +1,113 @@
+import { describe, expect, test } from "bun:test";
+import { actionReady, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_SANDBOX, fieldOf, formatValue, frameCsp, frameDocument, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
+
+const issue = (id: string, title: string, state: string, due: string | null, level = "low") => ({ id: `jira.issue:${id}`, kind: "jira.issue", components: { Title: { data: { text: title } }, Status: { data: { state } }, ...(due ? { Due: { data: { on: due } } } : {}), "jira.Priority": { data: { level } } } });
+const issues = [issue("a", "Refunds fail", "todo", "2026-12-20", "high"), issue("b", "Slow export", "doing", "2026-12-10"), issue("c", "Old bug", "done", null)];
+
+describe("expressions", () => {
+	test("paths, comparisons, logic and functions", () => {
+		const scope = { issues, $selection: [issues[0]], n: 3, name: "Mia" };
+		expect(run("len(issues) > 2 && $selection.length == 1", scope)).toBe(true);
+		expect(run("n * 2 + 1", scope)).toBe(7);
+		expect(run('n >= 3 ? "many" : "few"', scope)).toBe("many");
+		expect(run('count(pluck(issues, "kind"), null)', scope)).toBe(3);
+		expect(run("sum(rows, 'amount')", { rows: [{ amount: 2 }, { amount: "3" }] })).toBe(5);
+		expect(interpolate("Hi {{ name }}, {{ len(issues) }} open", scope)).toBe("Hi Mia, 3 open");
+	});
+
+	test("cannot reach outside the scope", () => {
+		expect(run("constructor", {})).toBeUndefined();
+		expect(run("x.__proto__", { x: {} })).toBeUndefined();
+		expect(run("toString()", {})).toBeUndefined();
+		expect(run("x.constructor.constructor", { x: {} })).toBeUndefined();
+		expect(run("1 +", {})).toBeUndefined();
+		expect(run("a; b", {})).toBeUndefined();
+	});
+
+	test("formats", () => {
+		expect(formatValue(1284.5, "money:EUR")).toBe("€1,284.50");
+		expect(formatValue(0.425, "percent")).toBe("42.5%");
+		expect(formatValue(1536, "bytes")).toBe("1.5 KB");
+		expect(formatValue("2026-12-05T12:00:00Z", "relative", new Date("2026-12-06T12:00:00Z"))).toBe("yesterday");
+	});
+});
+
+describe("views", () => {
+	test("the short form becomes the long form, checked", () => {
+		const view = normalizeView({
+			title: "Tasks from Jira",
+			slot: ["sidebar.section", "project.tab"],
+			data: { issues: { query: { kind: "jira.issue", where: { "Status.state": ["todo", "doing"] }, sort: "-Due.on" } } },
+			body: [{ toolbar: [{ button: { label: "Start a project", action: "core.project.create", with: { from: "$selection" }, needs: "selection" } }] }, { table: { rows: "issues", select: "multi", columns: [{ field: "Title.text", link: "entity" }, { field: "Status", as: "status" }] } }, { text: "{{ len(issues) }} open", when: "len(issues) > 0" }],
+		});
+		expect(view.slots).toEqual(["sidebar.section", "project.tab"]);
+		expect(view.body[0]).toMatchObject({ type: "toolbar", children: [{ type: "button", label: "Start a project" }] });
+		expect(view.body[2]).toEqual({ type: "text", text: "{{ len(issues) }} open", when: "len(issues) > 0" });
+	});
+
+	test("a mistake says where it is", () => {
+		const bad = (body: unknown[]) => checkView({ title: "x", slot: "home.card", body });
+		expect(bad([{ tabel: {} }])).toMatchObject({ ok: false, path: "body.0" });
+		expect(bad([{ table: { rows: "x", columns: [] } }])).toMatchObject({ ok: false, path: "body.0.table.columns" });
+		expect(bad([{ text: { text: "x", colour: "#f00" } }])).toMatchObject({ ok: false, path: "body.0.text" });
+		expect(bad([{ text: "hi", badge: "x" }])).toMatchObject({ ok: false });
+		expect(bad([{ divider: [{ text: "x" }] }])).toMatchObject({ ok: false, message: expect.stringContaining("holds no elements") });
+		expect(checkView({ title: "x", slot: "nowhere", body: [] })).toMatchObject({ ok: false, path: "slot" });
+	});
+});
+
+describe("bindings", () => {
+	test("fields of entities, a mod's component included", () => {
+		expect(fieldOf(issues[0], "Title.text")).toBe("Refunds fail");
+		expect(fieldOf(issues[0], "Status")).toEqual({ state: "todo" });
+		expect(fieldOf(issues[0], "jira.Priority.level")).toBe("high");
+		expect(fieldOf({ amount: 3 }, "amount")).toBe(3);
+	});
+
+	test("queries go to the server where they can and are finished here", () => {
+		const q = { kind: "jira.issue", where: { "Status.state": ["todo", "doing"], "jira.Priority.level": "$level" }, sort: "-Due.on" };
+		expect(queryParams(q, { $level: "high" }).toString()).toBe("kind=jira.issue&where=jira.Priority.level%3Ahigh&limit=100");
+		expect(applyQuery(issues, { where: { "Status.state": ["todo", "doing"] }, sort: "-Due.on" }).map((i) => i.id)).toEqual(["jira.issue:a", "jira.issue:b"]);
+		expect(applyQuery(issues, { sort: "Due.on" }).map((i) => i.id)).toEqual(["jira.issue:b", "jira.issue:a", "jira.issue:c"]);
+	});
+
+	test("a filter's picks narrow a query here; nothing picked filters nothing", () => {
+		const q = { kind: "jira.issue", where: { "Status.state": "$prefs.status" } };
+		expect(queryParams(q, { $prefs: { status: ["todo", "done"] } }).get("where")).toBeNull();
+		expect(queryParams(q, { $prefs: { status: "todo" } }).get("where")).toBe("Status.state:todo");
+		expect(applyQuery(issues, q, { $prefs: { status: ["todo", "done"] } }).map((i) => i.id)).toEqual(["jira.issue:a", "jira.issue:c"]);
+		expect(applyQuery(issues, q, { $prefs: { status: [] } })).toHaveLength(3);
+		expect(applyQuery(issues, q, {})).toHaveLength(3);
+	});
+
+	test("an action's arguments are bound, and it waits for what it needs", () => {
+		const scope = { $selection: [issues[0]], $project: { id: "ctr_1" }, title: "X" };
+		expect(bindArgs({ from: "$selection", project: "$project.id", name: "Fix {{ title }}", fixed: 3 }, scope)).toEqual({ from: [issues[0]], project: "ctr_1", name: "Fix X", fixed: 3 });
+		expect(bindValue("Open", scope)).toBe("Open");
+		expect(actionReady({ needs: "selection" }, scope)).toBe(true);
+		expect(actionReady({ needs: "selection" }, { $selection: [] })).toBe(false);
+		expect(mayCall("feedback", ["plan.task.create"], "plan.task.create")).toBe(true);
+		expect(mayCall("feedback", [], "jira.issue.create")).toBe(false);
+		expect(mayCall("feedback", [], "core.task.create")).toBe(true);
+		expect(mayCall("feedback", [], "open:$entity")).toBe(true);
+	});
+
+	test("chart data from rows", () => {
+		expect(chartData([{ day: "Mon", n: 2, m: "x" }, { day: "Tue", n: "5", m: 1 }], "day", ["n", "m"])).toEqual({ labels: ["Mon", "Tue"], series: [{ name: "n", values: [2, 5] }, { name: "m", values: [null, 1] }] });
+	});
+});
+
+describe("custom elements", () => {
+	test("run sandboxed: opaque origin, no network, only their own messages", () => {
+		expect(FRAME_SANDBOX).not.toContain("allow-same-origin");
+		expect(FRAME_SANDBOX).toBe("allow-scripts");
+		const csp = frameCsp("https://mods.yard.test");
+		expect(csp).toContain("connect-src 'none'");
+		expect(csp).toContain("default-src 'none'");
+		const doc = frameDocument({ scriptUrl: 'x.js" onload="alert(1)', assetOrigin: null, theme: "dark" });
+		expect(doc).not.toContain('onload="alert');
+		expect(readFrameMessage({ yard: 1, type: "call", action: "jira.move", with: { to: "done" } })).toEqual({ type: "call", action: "jira.move", with: { to: "done" } });
+		expect(readFrameMessage({ yard: 1, type: "eval", code: "x" })).toBeNull();
+		expect(readFrameMessage({ type: "call", action: "x" })).toBeNull();
+	});
+});

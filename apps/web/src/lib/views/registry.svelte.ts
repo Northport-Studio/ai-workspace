@@ -1,0 +1,74 @@
+/**
+ * The views the app knows, by the slot they fit, and the actions a view's buttons may call. Mods register theirs when
+ * they load (plan 3) and Yard's own features register theirs as built-in mods (plan 5); a slot only asks here.
+ * docs/public/mods/views.md.
+ */
+import { normalizeView, type ViewDef, type ViewSlot } from "@yard/shared/view";
+import { registerCoreActions } from "./core-actions.ts";
+
+export interface RegisteredView {
+	/** `<mod>/<view id>`: unique across mods. */
+	key: string;
+	/** The mod that declared it (`core` for Yard's own). */
+	mod: string;
+	view: ViewDef;
+}
+
+/** What an action does when a view's button calls it. */
+export interface ViewActionHandler {
+	/** "Create task": what the confirmation and the result toast call it. */
+	label: string;
+	/** It changes data or spends money: asks first, every time, unless the view's button already said `confirm`. */
+	writes: boolean;
+	run: (args: Record<string, unknown>, ctx: ViewActionContext) => Promise<unknown>;
+}
+
+/** Where an action runs: the workspace, and the slot's own entity and project when it has them. */
+export interface ViewActionContext {
+	workspaceId: string;
+	/** The mod whose view called it. */
+	caller: string;
+	entity: unknown;
+	project: unknown;
+}
+
+export class ViewRegistry {
+	#views = $state.raw<RegisteredView[]>([]);
+	readonly #actions = new Map<string, ViewActionHandler>();
+
+	/** Adds or replaces a mod's view; a broken one throws `ViewError` with where the mistake is. */
+	register(mod: string, raw: unknown, id?: string): RegisteredView {
+		const view = normalizeView(raw);
+		const key = `${mod}/${id ?? view.id ?? view.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+		const entry = { key, mod, view: { ...view, id: key } };
+		this.#views = [...this.#views.filter((v) => v.key !== key), entry];
+		return entry;
+	}
+
+	/** Takes every view and action of a mod away (it was turned off or removed). */
+	unregister(mod: string): void {
+		this.#views = this.#views.filter((v) => v.mod !== mod);
+		for (const name of [...this.#actions.keys()]) if (name.startsWith(`${mod}.`)) this.#actions.delete(name);
+	}
+
+	/** The views that fit a slot, in the order they were registered. */
+	forSlot(slot: ViewSlot): RegisteredView[] {
+		return this.#views.filter((v) => v.view.slots.includes(slot));
+	}
+
+	get views(): readonly RegisteredView[] {
+		return this.#views;
+	}
+
+	/** `<mod>.<name>` or `core.<name>`. */
+	registerAction(name: string, handler: ViewActionHandler): void {
+		this.#actions.set(name, handler);
+	}
+
+	action(name: string): ViewActionHandler | undefined {
+		return this.#actions.get(name);
+	}
+}
+
+export const viewRegistry = new ViewRegistry();
+registerCoreActions(viewRegistry);
