@@ -65,7 +65,7 @@ describe("runner load", () => {
 			await until(async () => (await chatOf(alex, chatId)).messages.some((m) => m.load?.state === "queued"), 10_000, "the load line");
 			const held = await chatOf(alex, chatId);
 			const line = held.messages.find((m) => m.load?.state === "queued")!;
-			expect(line.text).toBe("The runner is under heavy load (CPU 94%, memory 40%). Your message is queued (position 1) and will start automatically.");
+			expect(line.text).toBe("The computer is under heavy load (CPU 94%, memory 40%). Your message is queued (position 1) and will start automatically.");
 			expect(held.live).toMatchObject({ queuedPosition: 1, queuedReason: "load", load: { cpuPercent: 94, memPercent: 40 } });
 			const queue = await alex.json<RunnerQueue>(`/v1/workspaces/${wsId}/runner-queue`);
 			expect(queue.entries).toEqual([expect.objectContaining({ chatId, state: "queued", reason: "load", position: 1 })]);
@@ -79,7 +79,7 @@ describe("runner load", () => {
 			expect(lastAgent(after)!.text).toBe("through");
 			// The same line, rewritten: not a second one.
 			const lines = after.messages.filter((m) => m.load);
-			expect(lines.filter((m) => m.id === line.id)).toEqual([expect.objectContaining({ text: "Runner load is back to normal. Your message has started.", load: { state: "started" } })]);
+			expect(lines.filter((m) => m.id === line.id)).toEqual([expect.objectContaining({ text: "The computer's load is back to normal. Your message has started.", load: { state: "started" } })]);
 			expect(lines.filter((m) => m.load?.state === "queued")).toEqual([]);
 		} finally {
 			runner.test.runner.load.force({ cpuPercent: 0, memPercent: 0 });
@@ -106,7 +106,7 @@ describe("runner load", () => {
 		try {
 			runner.test.runner.load.force({ cpuPercent: 99, memPercent: 40 });
 			await until(async () => (await chatOf(alex, chatId)).messages.some((m) => m.load?.state === "paused"), 10_000, "the paused line");
-			expect((await chatOf(alex, chatId)).messages.find((m) => m.load?.state === "paused")!.text).toBe("The workspace was paused because the runner was overloaded. It will restart automatically.");
+			expect((await chatOf(alex, chatId)).messages.find((m) => m.load?.state === "paused")!.text).toBe("The workspace was paused because the computer was overloaded. It will restart automatically.");
 			runner.test.runner.load.force({ cpuPercent: 10, memPercent: 40 });
 			await until(async () => (await chatOf(alex, chatId)).messages.some((m) => m.load?.state === "restarted"), 10_000, "the restarted line");
 			expect((await chatOf(alex, chatId)).messages.at(-1)!.text).toBe("Workspace restarted.");
