@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -67,6 +67,13 @@ right. It follows changes on the runner as they happen. A file name in a chat
 reply, **Open in Files** on a file or image block, and a link with a file path
 open the page at that file. On a project's page Files is the project's
 **Files** tab (`4`).
+
+A file that is really something with a page of its own opens there: a doc's
+Markdown (`docs/…md`, or under `sheets/<id>/docs/`) opens the doc, and any
+file in a prototype's folder opens the prototype. To see the file itself,
+open it with `&raw` in its address; a bar over it names the doc or prototype
+and leads back to it. Uploads, what an agent wrote and a repository's files
+open in Files as before.
 
 - The tree has **Workspace files** (the workspace's docs,
   `prototypes/`, `research/`, `uploads/`, and a folder per canvas under

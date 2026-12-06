@@ -74,6 +74,11 @@ Each has its check, with the command to run, under "Needs a manual check"
 below (the number in brackets is how those checks refer to it).
 
 - **Resources, what Phase 2 leaves open.** A repository file tab reads only; editing stays in a project's Files tab. Rows outside the sidebar drag through `resourceDrag` and `DragHandle` on their own markup, not yet through `ResourceRow`.
+- **Sidebar rework, what it leaves open.** Sheets are rarely used: replace them with one canvas per workspace, with
+  tabs to paste into and to mention (`@canvas › tab`), and drop the Sheets folder. Actions sit in More until there is a
+  validated use case for them (or they go). Prototypes are hidden from Resources by default (they live in projects);
+  decide whether the Prototypes page stays. The Actions page has no tab of its own. Home's This week reads only what
+  `Container` carries (lines, criteria, created/closed times); time in review and agent hours need fields of their own.
 - **One sidebar, what it leaves open.** Pinned cards reorder by a drop of the card, with no keyboard way to move one; "Open all" on a group of references opens each in turn, so only the last stays on screen; the e2e stack's stand-in GitHub has no pull requests or issues, so dragging those rows is covered only through branches and pushes. Resources' folders: "Show all" in a long folder lasts until the page reloads, the folders have no arrow-key tree navigation (Tab and Enter only), and a row cannot be dragged from one folder into another (there are no sub-folders yet).
 - **Box driver abstraction, Docker driver and the box image** (29)
 - **Object storage: presigning, org bucket config, uploads and runner sync** (33)

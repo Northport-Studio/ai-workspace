@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-12-04
+updated: 2026-12-06
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -96,28 +96,30 @@ One sidebar and the open tabs above the work are the frame. A tab you only pass 
 italics, gives way to the next place you open. To keep it, click its row or tab again, double-click
 it, or write in it.
 
-- The **workspace switcher** and search (`⌘K`) are at the top. The switcher also shows the
-  runner and its state.
+- The **workspace switcher** is at the top, with a **Search** bar under it: click it (or press
+  `⌘K`) to open the command palette. The switcher also shows the runner and its state.
 - The **context box** above New project gathers what you drag into it from anywhere: docs,
   prototypes, repositories, pull requests, branches, issues, files. It shows while you drag, even
   empty. Its menu starts a project with it, attaches it to a project or doc, pins it all or clears
   it, and its grip drags all of it at once (into a doc it becomes one group of references).
-- **New** (`⌘J`) opens the composer on Home, with your context in it.
-- The places: **Home** (one composer, everything that needs you, and your recent files),
-  **Projects**, **Files** (every doc, prototype, sheet, repository and upload in one list)
-  and **Search** (`⌘K`).
-- Under them:
-  - **Active** lists the open projects, each with its state in a word (asks, working, ready, draft),
-    and **All N projects** under them.
-  - **Pinned** folds to its count; drag anything onto it to pin it.
-  - **Resources** has a folder each for **Docs**, **Prototypes**, **Sheets** and **Repos**, and
-    **Research** when there is some, each with its count. Click a folder to unfold its rows; its
-    **+** makes a new one (or connects a repository). Opening something unfolds its folder, and this
-    browser remembers which folders are open. Rows drag into the composer, onto **Pinned** or onto a
-    project. A repository shows the branch the workspace reads; clicking it opens its page.
-  - **Runs** has **Monitors** and **Apps**.
-- At the foot, **Workspace settings** and **More in workspace** (`⋯`), which holds Manage
-  repositories, Monitors, Insights, Apps, Feedback, History, making a doc or a sheet,
+- **New** (`⌘J`) opens the composer, with your context in it: on Home it focuses Home's own
+  composer; anywhere else it opens the same composer in a dialog over the page, so you stay where
+  you are. `Esc` closes it and keeps the draft.
+- The places: **Home** (one composer, the week in numbers and what was recently done), **Inbox**,
+  **Calendar**, **Plan** and **Files** (every doc, prototype, sheet, repository and upload in one
+  list; a doc's or prototype's file opens as the doc or prototype).
+- Under them, every heading folds, and this browser remembers which are folded:
+  - **Projects** lists the open projects, each with its state in a word (asks, working, ready,
+    draft), and counts how many are being worked on. Click the heading to open the Projects page.
+  - **Messages** for quick conversations with people, and **Pinned**, which folds to its count;
+    drag anything onto it to pin it.
+  - **Resources** shows **Docs**, and **Research** when there is some, each with its count. Click a
+    folder to unfold its rows; its **+** makes a new one. **Customize sidebar** → **Show all** brings
+    back **Prototypes**, **Sheets** and **Repos**. Rows drag into the composer, onto **Pinned** or
+    onto a project.
+  - **Runs** has **Monitors**: hover it for a card with every monitor's state.
+- At the foot, **Feedback**, **Workspace settings** and **More in workspace** (`⋯`), which holds
+  Manage repositories, Insights, Apps, Actions, History, making a doc or a sheet,
   **Customize sidebar**, People and Settings.
 - The **account row** has your menu, theme and notifications. The bell counts only what you have
   not seen: opening the page a notification points at (a project, a run, a monitor) marks it read,
