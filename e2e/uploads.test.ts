@@ -6,7 +6,7 @@ import { journey, openDoc, toast } from "./helpers.ts";
 /**
  * Uploads: everything uploaded, pasted or dropped lands in the workspace's `uploads/` folder first. The Uploads page
  * went: its address (and a board's old `b/<board>/uploads`) opens that folder on the Files page (`files?dir=uploads`),
- * and the Files page's Uploads lists the folder; files dropped on Home's Recent files go there too. A file there is placed in the doc it was dropped on, and is deleted
+ * and the Files page's Uploads lists the folder; files dropped on Home's Recently done go there too. A file there is placed in the doc it was dropped on, and is deleted
  * from its row's menu on the Files page.
  */
 let e2e: E2E;
@@ -39,7 +39,7 @@ afterAll(() => e2e?.stop());
 
 describe("uploads", () => {
 	test(
-		"files dropped on the doc or on Home's Recent files land in the uploads folder, which the old Uploads address opens and the Files page's Uploads lists; the doc shows them where they were dropped",
+		"files dropped on the doc or on Home's Recently done land in the uploads folder, which the old Uploads address opens and the Files page's Uploads lists; the doc shows them where they were dropped",
 		journey("uploads-move", () => [alex], async () => {
 			// Two files dropped on the doc: both are in uploads/, placed in the doc where they were dropped.
 			await alex.locator(DOC_READY).waitFor(T);
@@ -62,14 +62,14 @@ describe("uploads", () => {
 			const listedUpload = (name: string) => listed.locator(`[data-file-list-row^='upload:uploads/'][data-file-list-row$='${name}']`).first();
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/files`);
 			await until("the Files page counts the uploads", () => uploadsChip.innerText().catch(() => ""), (text) => /Uploads\s+[2-9]/.test(text));
-			// A file from the computer dropped on Home's Recent files goes into uploads/ too; All files lists it there.
+			// A file from the computer dropped on Home's Recently done goes into uploads/ too; All files lists it there.
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
-			const recent = alex.locator("[data-overview] [data-home-section='recent']");
+			const recent = alex.locator("[data-overview] [data-home-section='done']");
 			await recent.locator("[data-home-row]").first().waitFor(T);
 			await alex.evaluate(() => {
 				const dt = new DataTransfer();
 				dt.items.add(new File(["kick-off\n"], "kickoff-notes.txt", { type: "text/plain" }));
-				const target = document.querySelector("[data-overview] [data-home-section='recent']")!;
+				const target = document.querySelector("[data-overview] [data-home-section='done']")!;
 				for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
 			});
 			await toast(alex, /Uploaded .*kickoff-notes\.txt/).waitFor(T);

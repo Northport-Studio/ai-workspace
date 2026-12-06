@@ -9,13 +9,18 @@
 		href?: string;
 		/** The number in a state's colour when it asks for attention. */
 		tone?: StatusTone;
+		/** Said in place of the count when the number is not a count: "+1,204 −310", "2.5 days", "68%". */
+		value?: string;
+		/** A muted line under the label, on a tile: "in 3 projects this week". */
+		detail?: string;
 	}
 </script>
 
 <script lang="ts">
 	/*
-	 * The overview's counts, a tile each: a number and what it counts; a tile with an address is a link. `line` says
-	 * them in one quiet line of links instead ("2 need you · 1 working"), the counts of nothing left out. Stateless.
+	 * The overview's counts, a tile each: a number (or a value: "2.5 days") and what it counts, with a muted detail
+	 * under it; a tile with an address is a link. `line` says them in one quiet line of links instead
+	 * ("2 need you · 1 working"), the counts of nothing left out. Stateless.
 	 */
 	interface Props {
 		tiles: OverviewTile[];
@@ -42,9 +47,9 @@
 				<li class="flex items-center gap-2" data-overview-tile={tile.id}>
 					{#if index > 0}<span aria-hidden="true">·</span>{/if}
 					{#if tile.href}
-						<a href={tile.href} class={["no-underline hover:underline", tile.tone ? TONE[tile.tone] : "text-fg-muted hover:text-fg"]} onclick={(event) => go(event, tile.href!)}><b class="font-bold" data-overview-count>{tile.count}</b> {tile.label}</a>
+						<a href={tile.href} class={["no-underline hover:underline", tile.tone ? TONE[tile.tone] : "text-fg-muted hover:text-fg"]} onclick={(event) => go(event, tile.href!)}><b class="font-bold" data-overview-count>{tile.value ?? tile.count}</b> {tile.label}</a>
 					{:else}
-						<span><b class="font-bold" data-overview-count>{tile.count}</b> {tile.label}</span>
+						<span><b class="font-bold" data-overview-count>{tile.value ?? tile.count}</b> {tile.label}</span>
 					{/if}
 				</li>
 			{/each}
@@ -55,8 +60,9 @@
 	{#each tiles as tile (tile.id)}
 		<li class="min-w-0" data-overview-tile={tile.id}>
 			{#snippet body()}
-				<span class={["text-h2 font-bold", tile.count > 0 && tile.tone ? TONE[tile.tone] : "text-fg"]} data-overview-count>{tile.count}</span>
-				<span class="truncate text-small text-fg-muted">{tile.label}</span>
+				<span class={["truncate text-h2 font-bold tabular-nums", tile.count > 0 && tile.tone ? TONE[tile.tone] : "text-fg"]} data-overview-count>{tile.value ?? tile.count}</span>
+				<span class={["truncate text-small", tile.detail ? "text-fg" : "text-fg-muted"]}>{tile.label}</span>
+				{#if tile.detail}<span class="truncate text-small text-fg-muted" data-overview-detail>{tile.detail}</span>{/if}
 			{/snippet}
 			{#if tile.href}
 				<a href={tile.href} class={[TILE, "hover:border-line-strong"]} onclick={(event) => go(event, tile.href!)}>{@render body()}</a>

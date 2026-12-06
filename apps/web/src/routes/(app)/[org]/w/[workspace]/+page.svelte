@@ -1,16 +1,16 @@
 <script lang="ts">
 	/*
-	 * The workspace's Home: its name with its projects' counts, its people and settings, the one composer (the start box,
-	 * on the workspace's one draft) with the line saying what starting does, then Needs you (everything that waits on the
-	 * person, each with its one action) and Recent files (led by open tabs left unfinished). A new, empty workspace says where to start instead. A workspace's first
-	 * run with no agent signed in shows its rows above the composer. Pins live in the sidebar's Pinned (and on
-	 * /pinned). Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
+	 * The workspace's Home: its name with its projects' counts (what needs you, what works, what waits for a review, each
+	 * a link), its people and settings, the one composer (the start box, on the workspace's one draft), then a look back:
+	 * This week (lines changed, how long a project takes from start to done, criteria met, docs written) and Recently
+	 * done (projects closed or finished, docs written). What waits on the person is the sidebar's Projects and the
+	 * Inbox; files are on Files. A new, empty workspace says where to start instead. A workspace's first run with no
+	 * agent signed in shows its rows above the composer. Old links with `?doc=`, `?sheet=` or `?canvas=` go to their pages.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import type { EntityRef } from "@yard/shared/entity";
-	import { Button, FirstRun, HomeList, Icon, IconButton, OverviewTiles, type FirstRunRow, type HomeListRow, type IconName } from "@yard/shared/ui";
+	import { Button, FirstRun, HomeList, Icon, IconButton, OverviewTiles, type FirstRunRow, type HomeListRow } from "@yard/shared/ui";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { OverviewState } from "#lib/workspace/overview.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
@@ -19,16 +19,9 @@
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import { needsYouRows } from "#lib/workspace/home-lists.ts";
-	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
+	import { recentlyDone, weekStats } from "#lib/workspace/home-activity.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
-	import { preferences } from "#lib/state/preferences.svelte.ts";
-	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
-	import { MAIN_SHEET, tabHref } from "#lib/workspace/places.ts";
-	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
-	import { kindNote, pickUpRows } from "#lib/workspace/home-rows.ts";
-
-	import { relativeTime } from "#lib/workspace/time.ts";
+	import { MAIN_SHEET } from "#lib/workspace/places.ts";
 	import type { WorkMode } from "@yard/shared/ui";
 	import StartBox from "#lib/workspace/StartBox.svelte";
 	import BindPrompt from "#lib/crew/BindPrompt.svelte";
@@ -70,74 +63,13 @@
 	const loading = $derived(!session.containerState?.loaded);
 	const open = (href: string) => void goto(href);
 
-	// ── Needs you ───────────────────────────────────────────────────
-	// Projects, and the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active).
-	const needsYou = $derived(needsYouRows(session.containers, { project: (slug) => `${base}/c/${slug}` }, open, sidebar()?.asking ?? []));
-
-	// ── Recent files ────────────────────────────────────────────────
-	const KIND: Record<string, { word: string; icon: IconName }> = {
-		doc: { word: "Doc", icon: "note" },
-		prototype: { word: "Prototype", icon: "monitor" },
-		project: { word: "Project", icon: "layers" },
-		research: { word: "Research", icon: "search" },
-		canvas: { word: "Sheet", icon: "sheet" },
-		repo: { word: "Repository", icon: "repo" },
-		file: { word: "File", icon: "file" },
-	};
-	const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
-	/**
-	 * What this person opened lately in this workspace (their account's list, so never another person's), each one
-	 * still there; then, to fill the list, the workspace's newest docs, prototypes, sheets and repositories.
-	 */
-	const recent = $derived.by((): HomeListRow[] => {
-		const sheets = session.sheets;
-		if (!sheets?.loaded || !session.containerState?.loaded) return [];
-		const { library } = sheets;
-
-		const rows: HomeListRow[] = [];
-		const seen = new Set<string>();
-		let often = false;
-		const push = (kind: string, ref: EntityRef, label: string, href: string, when: string, who?: string) => {
-			const key = `${kind}:${ref.id}`;
-			if (seen.has(key)) return;
-			seen.add(key);
-			const known = kind === "file" && IMAGE.test(label) ? { word: "Image", icon: "image" as const } : (KIND[kind] ?? KIND.file!);
-			rows.push({ key, ref, icon: known.icon, label, href, kind: kindNote(known.word, often), who, when, data: { "data-home-row": ref.id } });
-		};
-		for (const item of listFor(preferences.value.recent ?? [], workspace.id)) {
-			const when = relativeTime(item.at);
-			// Opened often lately: "Doc · opened often", as listFor puts these first.
-			often = item.count >= FREQUENT_AT;
-			if (item.kind === "doc") {
-				const doc = library.docs.find((d) => d.id === item.id);
-				if (doc && !doc.archived) push("doc", { kind: "doc", id: item.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: item.id }), when);
-			} else if (item.kind === "prototype") {
-				const proto = library.prototypes.find((p) => p.id === item.id);
-				if (proto && !proto.archived) push("prototype", { kind: "prototype", id: item.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, item.id), when);
-			} else if (item.kind === "project") {
-				const container = session.containers.find((c) => c.id === item.id);
-				if (container) push("project", { kind: "project", id: container.slug, label: container.title }, container.title, `${base}/c/${container.slug}`, when, container.createdBy?.name);
-			} else if (item.kind === "research") {
-				const found = investigationsOf(sheets).find((i) => i.sheetId === item.id);
-				if (found) push("research", { kind: "canvas", id: found.sheetId, label: found.title }, found.title, investigationHref(base, found, sheets), when);
-			} else {
-				push("file", { kind: "file", id: item.id, label: item.title }, item.title, `${base}/files?path=${encodeURIComponent(item.id)}`, when);
-			}
-		}
-		often = false;
-		const newest = [...library.docs.filter((doc) => !doc.archived)].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
-		for (const doc of newest) push("doc", { kind: "doc", id: doc.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: doc.id }), relativeTime(doc.createdAt));
-		for (const proto of library.prototypes.filter((p) => !p.archived)) push("prototype", { kind: "prototype", id: proto.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, proto.id), "");
-		for (const sheet of sheets.canvases ?? []) if (sheet.id) push("canvas", { kind: "canvas", id: sheet.id, label: sheet.name || "Sheet" }, sheet.name || "Sheet", tabHref(base, sheet.id), relativeTime((sheet as { updatedAt?: string }).updatedAt));
-		for (const repo of sidebar()?.repoRows ?? []) push("repo", { kind: "repo", id: repo.id, label: repo.title }, repo.title, repo.href ?? `${base}/repos`, "");
-		// The open tabs left unfinished lead (unsent text, a selection), each saying how it was left; then 5 of the rest.
-		const tabs = (session.openTabs?.tabs ?? []).map((tab) => ({ key: tab.key, ref: tab.ref, label: tab.label, href: `${base}${tab.href}`, selected: tab.selection?.text, draft: tab.draft }));
-		return pickUpRows(tabs, rows, (tab) => {
-			const known = KIND[tab.ref.kind] ?? KIND.file!;
-			const label = rows.find((row) => row.ref?.kind === tab.ref.kind && row.ref.id === tab.ref.id)?.label ?? tab.label;
-			return { key: `tab:${tab.key}`, ref: tab.ref, icon: known.icon, label, href: tab.href, kind: known.word, when: "Open tab", data: { "data-home-row": tab.ref.id, "data-home-tab": tab.key } };
-		});
-	});
+	// ── A look back ─────────────────────────────────────────────────
+	// The open projects and the closed ones, and the docs: what the week did, and what was done lately.
+	const projects = $derived([...session.containers, ...(session.containerState?.closed ?? [])]);
+	const docs = $derived(session.sheets?.library.docs ?? []);
+	const libraryReady = $derived(!!session.sheets?.loaded && !loading);
+	const stats = $derived(libraryReady ? weekStats(projects, docs) : []);
+	const done = $derived<HomeListRow[]>(libraryReady ? recentlyDone(projects, docs, { project: (slug) => `${base}/c/${slug}`, doc: (id, sheetId) => libraryHref(base, sheetId, { doc: id }) }) : []);
 
 	// ── A new, empty workspace ──────────────────────────────────────
 	const empty = $derived(!loading && !!session.sheets?.loaded && session.containers.length === 0 && (session.sheets?.library.docs.length ?? 0) === 0 && (session.sheets?.library.prototypes.length ?? 0) === 0);
@@ -213,19 +145,18 @@
 			</section>
 		{/if}
 
-		<section class="flex flex-col gap-3" aria-labelledby="home-needs" data-home-section="needs-you">
-			<div class="flex items-baseline gap-3">
-				<h2 id="home-needs" class="m-0 flex-1 text-h3 font-bold">Needs you</h2>
-				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/projects">All projects</a>{/if}
-			</div>
-			<HomeList rows={needsYou} label="Needs you" loading={loading ? 3 : 0} empty="Nothing needs you. Questions and reviews from agents show here." onopen={(row) => row.href && open(row.href)} />
-		</section>
+		{#if !empty && stats.length}
+			<section class="flex flex-col gap-3" aria-labelledby="home-week" data-home-section="week">
+				<h2 id="home-week" class="m-0 text-h3 font-bold">This week</h2>
+				<OverviewTiles tiles={stats} onnavigate={open} />
+			</section>
+		{/if}
 
-		<!-- Files from the computer dropped on Recent files (or on its empty box) go into uploads/, as Upload does. -->
+		<!-- Files from the computer dropped on Recently done (or on the empty box) go into uploads/, as Upload does. -->
 		<section
-			class={["flex flex-col gap-3 rounded-panel", filesOver && recent.length && "outline-2 outline-offset-4 outline-dashed outline-focus"]}
-			aria-labelledby="home-recent"
-			data-home-section="recent"
+			class={["flex flex-col gap-3 rounded-panel", filesOver && !empty && "outline-2 outline-offset-4 outline-dashed outline-focus"]}
+			aria-labelledby="home-done"
+			data-home-section={empty ? "files" : "done"}
 			ondragover={(event) => {
 				if (!session.canEdit || !event.dataTransfer?.types.includes("Files")) return;
 				event.preventDefault();
@@ -241,11 +172,14 @@
 			}}
 		>
 			<div class="flex items-baseline gap-3">
-				<h2 id="home-recent" class="m-0 flex-1 text-h3 font-bold">{empty ? "Files" : "Recent files"}</h2>
-				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/files">All files</a>{/if}
+				<h2 id="home-done" class="m-0 flex-1 text-h3 font-bold">{empty ? "Files" : "Recently done"}</h2>
+				{#if !empty}
+					<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/projects">All projects</a>
+					<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/files">All files</a>
+				{/if}
 			</div>
-			{#if recent.length || loading}
-				<HomeList rows={recent} label="Recent files" loading={loading ? 5 : 0} onopen={(row) => row.href && open(row.href)} />
+			{#if !empty}
+				<HomeList rows={done} label="Recently done" loading={libraryReady ? 0 : 4} empty="Nothing finished in the last two weeks. Closed projects, work ready for review and new docs show here." onopen={(row) => row.href && open(row.href)} />
 			{:else}
 				<!-- Nothing yet: drop files here to upload them, or connect a repository. -->
 				<div
