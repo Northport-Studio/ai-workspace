@@ -421,7 +421,7 @@
 					</div>
 				{:else}
 					<div class="mt-1 flex items-center gap-2" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
-						<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/files?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
+						<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/everything?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
 						<UseInMenu {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
 					</div>
 				{/if}
@@ -481,7 +481,7 @@
 					<option value="">Send to…</option>
 					{#each sendTargets as target (target.id)}<option value={target.id}>{conversationLabel(target)}</option>{/each}
 				</select>
-				<a class="text-small text-accent-text hover:underline" href={`${base}/files?path=${encodeURIComponent(filesFolder)}`} data-file-open-files>Open in Files</a>
+				<a class="text-small text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(filesFolder)}`} data-file-open-files>Open in Files</a>
 				<Button size="xs" variant="ghost" onclick={() => (picked_files = [])}>Clear</Button>
 			</div>
 		{/if}
@@ -517,7 +517,7 @@
 			<section class="mt-3 rounded border border-line" data-file-preview>
 				<header class="flex items-center gap-2 border-b border-line px-3 py-2">
 					<span class="min-w-0 flex-1 truncate text-body font-medium">{preview.name}</span>
-					{#if preview.kind === "link"}<a class="text-small text-accent-text hover:underline" href={preview.path} target="_blank" rel="noopener">Open</a>{:else}<a class="text-small text-accent-text hover:underline" href={`${base}/files?path=${encodeURIComponent(preview.path)}`}>Open in Files</a>{/if}
+					{#if preview.kind === "link"}<a class="text-small text-accent-text hover:underline" href={preview.path} target="_blank" rel="noopener">Open</a>{:else}<a class="text-small text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(preview.path)}`}>Open in Files</a>{/if}
 				</header>
 				{#if preview.kind === "image"}<img class="max-h-56 w-full object-contain" src={fileUrl(preview.path)} alt={preview.name} />{/if}
 				<p class="px-3 pt-2 text-small text-fg-muted" data-file-shared>Shared by {preview.by.name} in {where} · {relativeTime(preview.at)} · <button type="button" class="text-accent-text hover:underline" onclick={() => side("m", preview.messageId)}>Show message</button></p>

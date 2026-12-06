@@ -40,6 +40,12 @@
 		onact={palette.canAct ? () => palette.act() : undefined}
 		actShortcut={formatKeys(ACT_KEYS)}
 		actLabel="search everything"
+		chips={palette.actionsFor ? undefined : palette.chips}
+		chip={palette.parsed.scope}
+		onchip={(id) => palette.setScope(id)}
+		onbeside={palette.chips.length ? (index) => palette.beside(index) : undefined}
+		onadd={palette.chips.length ? (index) => palette.addToChat(index) : undefined}
+		onactions={palette.chips.length ? (index) => palette.showActions(index) : undefined}
 		onshortcut={(event) => {
 			if (!matches(KEYS.palette, event)) return false;
 			palette.close();

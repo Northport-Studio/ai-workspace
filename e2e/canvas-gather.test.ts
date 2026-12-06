@@ -85,7 +85,7 @@ describe("a canvas gathers", () => {
 
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/uploads`, { waitUntil: "domcontentloaded" });
 			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
-			await alex.locator("[data-view='files'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='hero-shot.png']").first().waitFor(T);
+			await alex.locator("[data-view='everything'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='hero-shot.png']").first().waitFor(T);
 		}),
 		120_000,
 	);

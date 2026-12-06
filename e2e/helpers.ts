@@ -416,7 +416,7 @@ export async function pinnedSection(e2e: E2E, page: Page, pins: { kind: string; 
 }
 
 export async function filesList(page: Page): Promise<Locator> {
-	const list = page.locator("[data-view='files'] [data-files-list]").first();
+	const list = page.locator("[data-view='everything'] [data-files-list]").first();
 	if (!(await list.count())) {
 		// The sidebar's Files place (in the drawer on a narrow window or a phone).
 		await showProjects(page, "sidebar");
@@ -447,10 +447,10 @@ export async function navSection(page: Page, section: "docs" | "prototypes" | "p
  * `findInFiles`.
  */
 export async function openFilesPage(page: Page): Promise<Locator> {
-	const tree = page.locator("[data-view='files'] [data-workbench-tree]").first();
+	const tree = page.locator("[data-view='everything'] [data-workbench-tree]").first();
 	if (!(await tree.count())) {
 		await viaPalette(page, "Go to files");
-		await page.locator("[data-view='files'] [data-files-browse]").click({ timeout: 20_000 });
+		await page.locator("[data-view='everything'] [data-files-browse]").click({ timeout: 20_000 });
 	}
 	await tree.locator("[role='treeitem']").first().waitFor({ timeout: 20_000 });
 	return tree;
@@ -458,7 +458,7 @@ export async function openFilesPage(page: Page): Promise<Locator> {
 
 /** "Find a file" on the Files page: the hits of the workspace's own files for what is typed, as the list shows them. */
 export async function findInFiles(page: Page, query: string): Promise<Locator> {
-	const finder = page.locator("[data-view='files'] [data-file-finder]").first();
+	const finder = page.locator("[data-view='everything'] [data-file-finder]").first();
 	await finder.getByRole("combobox").fill(query);
 	const hits = finder.getByRole("group", { name: "Workspace files" }).getByRole("option");
 	await hits.first().waitFor({ timeout: 20_000 });

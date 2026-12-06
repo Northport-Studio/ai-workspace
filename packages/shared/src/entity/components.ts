@@ -165,10 +165,21 @@ export const Capabilities = defineComponent({
 	}),
 });
 
+/**
+ * What a folder of Everything groups (plan 7): links to things kept where they are, never moved. Each is an entity
+ * ref (`{ kind, id, label }`), so a doc, a file and a Jira issue can sit in one folder.
+ */
+export const Members = defineComponent({
+	type: "Members",
+	about: "The things a folder groups, linked and not moved: Everything's folders",
+	schema: z.object({ refs: z.array(z.object({ kind: z.string().min(1).max(120), id: z.string().min(1).max(1000), label: z.string().max(500).optional() })).max(1000) }),
+});
+
 export type TitleValue = z.infer<typeof Title.schema>;
+export type MembersValue = z.infer<typeof Members.schema>;
 export type TextValue = z.infer<typeof Text.schema>;
 export type StatusValue = z.infer<typeof Status.schema>;
 export type ContextValue = z.infer<typeof Context.schema>;
 
 /** The core types, in the order Inspect lists them. */
-export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities].map((def) => def.type);
+export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members].map((def) => def.type);

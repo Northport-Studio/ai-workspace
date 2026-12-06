@@ -25,7 +25,7 @@ const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspa
 /** The file the doc "Main" is kept in (`docs/<id prefix>-main.md`), from the workspace's index of docs. */
 const mainFile = async () => (JSON.parse((await file(".yard/docs.json")).content) as { title: string; file: string }[]).find((d) => d.title === "Main")!.file;
 /** The workspace's docs on the Files page's list (archived ones only when searched for). */
-const FILES_LIST = "[data-view='files'] [data-files-list]";
+const FILES_LIST = "[data-view='everything'] [data-files-list]";
 const docRows = () => alex.locator(`${FILES_LIST} [data-file-list-row^='doc:']`);
 const docTitles = () => docRows().evaluateAll((els) => els.map((el) => el.querySelector("[data-list-title]")?.textContent?.trim() ?? ""));
 /** A doc's row on the Files list, by its title. */

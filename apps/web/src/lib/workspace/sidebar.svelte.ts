@@ -336,7 +336,7 @@ export class SidebarState {
 					return found(row && { ...row, pinned: true, children: undefined }, !!session.containerState?.loaded);
 				}
 				case "file":
-					return pin.path ? { row: { id: `file:${pin.path}`, title: pin.label || pin.path.split("/").pop() || pin.path, href: `${base}/files?path=${encodeURIComponent(pin.path)}`, icon: "file", kind: "file", mono: true, pinned: true, menu: true, ref: refOfPin(pin) } } : { missing: "gone" };
+					return pin.path ? { row: { id: `file:${pin.path}`, title: pin.label || pin.path.split("/").pop() || pin.path, href: `${base}/everything?path=${encodeURIComponent(pin.path)}`, icon: "file", kind: "file", mono: true, pinned: true, menu: true, ref: refOfPin(pin) } } : { missing: "gone" };
 				case "block": {
 					const home = blockHome(pin, sheetsRead ? !!sheets?.byId(pin.sheetId ?? null) : undefined, this.#workspaceHasBlock(pin.id));
 					if (home === "pending" || "missing" in home) return home;
@@ -505,7 +505,7 @@ export class SidebarState {
 			const row = list?.find((one) => one.id === item.id);
 			if (row) return row.archived ? null : { ...row, id: `recent:${row.id}`, depth: undefined, children: undefined, selected: false };
 			if (list) return null;
-			return { id: `recent:${item.kind}:${item.id}`, title: item.title, href: `${base}/files?path=${encodeURIComponent(item.id)}`, icon: "file", kind: "file" };
+			return { id: `recent:${item.kind}:${item.id}`, title: item.title, href: `${base}/everything?path=${encodeURIComponent(item.id)}`, icon: "file", kind: "file" };
 		});
 	});
 

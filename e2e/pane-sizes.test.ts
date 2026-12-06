@@ -132,7 +132,7 @@ describe("pane sizes", () => {
 
 			// A file, in the workspace's files.
 			await inPane("/:org/w/:workspace/files?editor", "[data-file-workbench]");
-			await headFits("file", "[data-view='files'] [data-page-header='bar']", "[data-file-workbench]");
+			await headFits("file", "[data-view='everything'] [data-page-header='bar']", "[data-file-workbench]");
 
 			// A repository, and a conversation.
 			await inPane("/:org/w/:workspace/repos/atlas", "[data-repo-overview]");

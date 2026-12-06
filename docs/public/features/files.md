@@ -18,7 +18,7 @@ covers:
   - apps/web/src/lib/canvas/blocks/File.svelte
   - packages/shared/ui/canvas/FilePreview.svelte
   - apps/web/src/lib/chat/MarkdownPictures.svelte
-  - apps/web/src/routes/**/files/+page.svelte
+  - apps/web/src/routes/**/everything/+page.svelte
   - packages/shared/ui/app/FileDialog.svelte
   - packages/shared/ui/app/FilePeek.svelte
   - packages/shared/ui/canvas/FilePreview.svelte
@@ -61,9 +61,9 @@ back.
 
 ## The Files page {#files-page}
 
-**Files**, under **Home** at the top of the sidebar, opens the workspace's
-files on a page of their own: the tree on the left, the open file on the
-right. It follows changes on the computer as they happen. A file name in a chat
+**Browse folders** on [Everything](everything.md) (with the **Files** chip on)
+opens the workspace's files on a page of their own: the tree on the left, the
+open file on the right. It follows changes on the computer as they happen. A file name in a chat
 reply, **Open in Files** on a file or image block, and a link with a file path
 open the page at that file. On a project's page Files is the project's
 **Files** tab (`4`).

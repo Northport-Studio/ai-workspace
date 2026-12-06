@@ -185,7 +185,7 @@ describe("the doc page", () => {
 			// doc, went: its address opens that folder on the Files page).
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/uploads")}`);
 			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
-			await alex.locator("[data-view='files'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='use-me.md']").first().waitFor(T);
+			await alex.locator("[data-view='everything'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='use-me.md']").first().waitFor(T);
 			await alex.goBack();
 			await alex.waitForSelector(DOC_READY, T);
 		}),

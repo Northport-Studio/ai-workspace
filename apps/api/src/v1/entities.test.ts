@@ -74,6 +74,21 @@ describe("entity store", () => {
 		expect((await json<StoredEntity>(alex.get(`${base}/${made.id}`))).components.Status).toBeUndefined();
 	});
 
+	test("a folder links things of any kind by ref, without moving them", async () => {
+		const doc = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Launch notes" } } }));
+		const refs = [{ kind: "doc", id: doc.id, label: "Launch notes" }, { kind: "file", id: "repo:atlas:README.md", label: "README.md" }];
+		const folder = await json<StoredEntity>(alex.post(base, { kind: "folder", components: { Title: { text: "Launch" }, Members: { refs } } }));
+		expect(folder.id).toStartWith("folder:");
+		const listed = await json<StoredEntityList>(mia.get(`${base}?kind=folder`));
+		expect(listed.entities.map((e) => e.id)).toContain(folder.id);
+		const at = `${base}/${folder.id}/components/Members`;
+		const more = [...refs, { kind: "jira.issue", id: "jira.issue:ent_x" }];
+		expect((await json<StoredComponent>(mia.patch(at, { data: { refs: more }, version: 1 }))).version).toBe(2);
+		expect((await mia.patch(at, { data: { refs: [{ kind: "", id: "x" }] } })).status).toBe(400);
+		// The doc itself is where it was.
+		expect((await json<StoredEntity>(alex.get(`${base}/${doc.id}`))).components.Title?.data).toEqual({ text: "Launch notes" });
+	});
+
 	test("a component narrowed to some people is hidden from everyone else, in reads, filters and search", async () => {
 		const made = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Salary bands" } } }));
 		await alex.patch(`${base}/${made.id}/components/Tags`, { data: { tags: ["hr"] }, visibleTo: [alex.id] });

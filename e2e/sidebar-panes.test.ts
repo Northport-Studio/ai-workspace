@@ -51,7 +51,7 @@ describe("the sidebar", () => {
 			await place(alex, "plan").click();
 			await alex.waitForURL(/\/plan/, T);
 			await place(alex, "files").click();
-			await alex.locator("[data-view='files']").waitFor(T);
+			await alex.locator("[data-view='everything']").waitFor(T);
 			await place(alex, "search").click();
 			await alex.getByRole("dialog", { name: "Search and run" }).waitFor(T);
 			await alex.keyboard.press("Escape");

@@ -21,6 +21,7 @@
 	import { hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import TrayDock from "#lib/everything/TrayDock.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { BOTTOM_PANEL, CHAT_FLOAT, chatDocks, chatFloatWidth, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
@@ -221,7 +222,7 @@
 		untrack(() => current.blockIndex.sync());
 	});
 	// The mods on here fill the view slots (sidebar, project tab, doc block): one loader per workspace, read again for the open project.
-	let mods: ModLoader | null = null;
+	let mods = $state.raw<ModLoader | null>(null);
 	$effect(() => {
 		const id = workspace?.id;
 		if (!id) return;
@@ -408,6 +409,7 @@
 		canTerminal: () => canTerminal,
 		newWorkspace: () => nav.openNew(),
 		share: () => (shareOpen = true),
+		mods: () => mods?.mods ?? [],
 		signOut: async () => {
 			if (await auth.signOut()) await goto("/signin");
 		},
@@ -954,6 +956,7 @@
 				{/key}
 			{/if}
 			<PaletteHost {palette} />
+			<TrayDock {session} />
 		{/if}
 	{/key}
 </div>

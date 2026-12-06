@@ -809,7 +809,7 @@ export class WorkspaceFiles {
 	fileHref(root: CodeRoot, path?: string, dir = false): string {
 		const session = this.session;
 		const query = new URLSearchParams();
-		let base = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
+		let base = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/everything`;
 		if (root.scope === "container" || root.scope === "worktree") {
 			base = session.containerHref(root.container ?? "");
 			query.set("tab", "files");

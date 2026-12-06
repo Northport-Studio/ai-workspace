@@ -5,11 +5,14 @@
 	 * project by its grip, and has the sidebar's ⋯ menu. What is picked is acted on from the bar at the bottom.
 	 */
 	import { goto } from "$app/navigation";
-	import { BulkMenu, Button, cx, type ListItem, Icon, ListRow, ListTable, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, TextField } from "@yard/shared/ui";
+	import { BulkMenu, Button, ConfirmDialog, cx, type FileTreeNode, FileTree, type ListItem, Icon, ListRow, ListTable, Menu, MenuDivider, MenuItem, NavItemMenu, Select, SelectionBar, TextField } from "@yard/shared/ui";
+	import { modKindLabel } from "#lib/everything/everything-rows.svelte.ts";
+	import { modActionLabel } from "#lib/everything/selection.ts";
+	import { FILE_KINDS } from "#lib/everything/filters.ts";
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { actsOnSelection } from "#lib/workspace/selection-menu.ts";
-	import { FILTERS, FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
+	import { FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
 	import { untrack } from "svelte";
 	import type { SearchResult } from "@yard/shared/contract";
 	import ResultLinked from "#lib/search/ResultLinked.svelte";
@@ -28,9 +31,40 @@
 		onuploaded?: (path: string) => void;
 		/** Inside Search's "Files" filter: Search's own title and field stand in for the page's. */
 		embedded?: boolean;
+		/** The page's title: "Everything" when the list has more than files. */
+		title?: string;
+		/** ⌘/Ctrl-click on a row: it opens beside, in a pane of its own (a new tab until panes, plan 9). */
+		onopenbeside?: (row: FileRow) => void;
 	}
 
-	let { list, browseHref, onuploaded, embedded = false }: Props = $props();
+	let { list, browseHref, onuploaded, embedded = false, title = "Files", onopenbeside }: Props = $props();
+	const everything = $derived(!!list.entities);
+	const kindWord = (row: FileRow) => (row.entityKind ? modKindLabel(row.entityKind).replace(/s$/, "") : KIND_WORD[row.kind]);
+
+	// Files as a tree when the Files filter is on: a folder per kind, each file under it.
+	let closedGroups = $state<Set<string>>(new Set());
+	const GROUP_WORD: Record<string, string> = { upload: "Uploads", sheet: "Sheets", prototype: "Prototypes", repo: "Repositories", research: "Research" };
+	const treeNodes = $derived.by<FileTreeNode[]>(() => {
+		if (list.filter !== "files") return [];
+		const nodes: FileTreeNode[] = [];
+		for (const kind of FILE_KINDS) {
+			const rows = list.found.filter((row) => row.kind === kind);
+			if (!rows.length) continue;
+			const open = !closedGroups.has(kind);
+			nodes.push({ path: `group:${kind}`, name: GROUP_WORD[kind] ?? kind, depth: 0, dir: true, open, meta: String(rows.length) });
+			if (open) for (const row of rows) nodes.push({ path: row.key, name: row.title, depth: 1, dir: false, icon: row.icon });
+		}
+		return nodes;
+	});
+	function toggleGroup(path: string) {
+		const kind = path.slice("group:".length);
+		const next = new Set(closedGroups);
+		if (next.has(kind)) next.delete(kind);
+		else next.add(kind);
+		closedGroups = next;
+	}
+	const anyFilter = $derived(list.status !== "any" || list.person !== "any" || list.date !== "any" || list.project !== "any");
+	let newFolder = $state("");
 
 	// "Edited by" shows only when a listed file knows who: a column with nothing in it says nothing.
 	const withBy = $derived(list.found.some((row) => !!row.by));
@@ -46,7 +80,8 @@
 	const content = new ServerSearch(() => list.workspaceId);
 	$effect(() => {
 		const q = list.query;
-		untrack(() => content.set(q, ["doc", ...FILES_KINDS]));
+		// Everything looks inside every kind the server searches; the bare Files list inside docs and files.
+		untrack(() => content.set(q, everything ? [] : ["doc", ...FILES_KINDS]));
 	});
 	$effect(() => () => content.stop());
 	// Files sent in my conversations: under Messages, by name like the rest.
@@ -68,14 +103,17 @@
 	/** A row action of `resultActions`, the same as Search's, on a found row or an upload row. */
 	async function act(id: ResultActionId, result: Pick<SearchResult, "ref" | "title">, href?: string) {
 		const path = filePathOf(result);
-		if (id === "open") void goto(href ?? `${list.base}/files?path=${encodeURIComponent(path ?? "")}`);
+		if (id === "open") void goto(href ?? `${list.base}/everything?path=${encodeURIComponent(path ?? "")}`);
 		else if (id === "linked") linked = result;
 		else if (id === "download" && path) list.downloadPath(path);
 		else if (id === "copy-link") list.notify((await copyText(referenceOf(result))) ? "Link copied" : "Could not copy the link");
 	}
 
 	function rowClick(row: FileRow, event: MouseEvent) {
-		if (event.metaKey || event.ctrlKey || event.shiftKey) {
+		if ((event.metaKey || event.ctrlKey) && onopenbeside && !event.shiftKey && !list.picked.length) {
+			event.preventDefault();
+			onopenbeside(row);
+		} else if (event.metaKey || event.ctrlKey || event.shiftKey) {
 			event.preventDefault();
 			list.pick(row, event.shiftKey);
 		}
@@ -99,7 +137,7 @@
 
 {#snippet cells(item: ListItem)}
 	{@const row = byKey.get(item.id)!}
-	<span class="truncate text-fg-muted" data-file-kind>{KIND_WORD[row.kind]}</span>
+	<span class="truncate text-fg-muted" data-file-kind>{kindWord(row)}{#if row.status}<span class="text-fg-subtle"> · {row.status}</span>{/if}</span>
 	{#if withBy}<span class="truncate text-fg-muted">{row.by ?? ""}</span>{/if}
 {/snippet}
 
@@ -111,7 +149,7 @@
 
 <div class="flex flex-col gap-4" data-files-list={embedded ? "search" : ""}>
 	<div class={cx("flex flex-wrap items-center gap-2", embedded && "hidden")}>
-		<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold max-sm:text-h2" data-view-bar>Files</h1>
+		<h1 class="m-0 min-w-0 flex-1 text-h1 font-bold max-sm:text-h2" data-view-bar>{title}</h1>
 		{#if list.canEdit}
 			<Button variant="secondary" loading={list.uploading} onclick={() => picker?.click()} data-files-upload-button>{#if !list.uploading}<Icon name="upload" size={16} class="flex-none" />{/if}Upload</Button>
 			<input bind:this={picker} type="file" multiple hidden aria-hidden="true" tabindex="-1" onchange={(event) => void upload(event.currentTarget.files)} data-files-upload />
@@ -122,18 +160,56 @@
 	</div>
 
 	<div class="flex flex-wrap items-center gap-2">
-		<TextField type="search" size="sm" class={cx("w-[240px] max-sm:w-auto max-sm:flex-1", embedded && "hidden")} ariaLabel="Find a file" placeholder="Find a file" value={list.query} oninput={(value) => ((list.query = value), (list.showAll = false))} data={{ "data-files-find": "" }} />
+		<TextField type="search" size="sm" class={cx("w-[240px] max-sm:w-auto max-sm:flex-1", embedded && "hidden")} ariaLabel={everything ? "Find anything" : "Find a file"} placeholder={everything ? "Find anything" : "Find a file"} value={list.query} oninput={(value) => ((list.query = value), (list.showAll = false))} data={{ "data-files-find": "" }} />
 		<Button variant="secondary" size="sm" class="sm:hidden" onclick={() => list.selectAll()}>{list.allState === true ? "Select none" : "Select all"}</Button>
 		<!-- On a phone the chips scroll in their own row, cut hard at its edge (no fade: the contract forbids them). -->
 		<div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin]" role="group" aria-label="Kind">
-			{#each FILTERS as chip (chip.id)}
-				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{chip.id === "message" ? messageFiles.files.length : list.counts[chip.id]}</span></Button>
+			{#each list.filters as chip (chip.id)}
+				<Button variant="secondary" size="sm" class={cx("flex-none", list.filter !== chip.id && "border-gray-9 text-fg-muted")} pressed={list.filter === chip.id} onclick={() => ((list.filter = chip.id), (list.showAll = false))} data-files-filter={chip.id}>{chip.label} <span class="font-normal">{chip.id === "message" ? messageFiles.files.length : (list.counts[chip.id] ?? 0)}</span></Button>
 			{/each}
 		</div>
+		{#if everything}
+			<!-- Everything's other filters and its order: each a small select, "Any" when it does not narrow. -->
+			<div class="flex flex-wrap items-center gap-2 max-sm:basis-full" role="group" aria-label="Filters" data-everything-filters>
+				<Select size="sm" label="Status" hideLabel value={list.status} options={[{ value: "any", label: "Any status" }, ...list.facets.statuses.map((s) => ({ value: s, label: s }))]} onchange={(value) => (list.status = value)} />
+				<Select size="sm" label="Person" hideLabel value={list.person} options={[{ value: "any", label: "Anyone" }, ...list.facets.people.map((p) => ({ value: p, label: p }))]} onchange={(value) => (list.person = value)} />
+				<Select size="sm" label="Date" hideLabel value={list.date} options={[{ value: "any", label: "Any time" }, { value: "today", label: "Today" }, { value: "week", label: "This week" }, { value: "month", label: "This month" }]} onchange={(value) => (list.date = value as typeof list.date)} />
+				<Select size="sm" label="Project" hideLabel value={list.project} options={[{ value: "any", label: "Any project" }, ...list.facets.projects.map((p) => ({ value: p.id, label: p.title }))]} onchange={(value) => (list.project = value)} />
+				<Select size="sm" label="Sort" hideLabel value={list.order} options={[{ value: "recent", label: "Recent first" }, { value: "name", label: "By name" }, { value: "status", label: "By status" }]} onchange={(value) => (list.order = value as typeof list.order)} />
+				{#if anyFilter}<Button variant="ghost" size="sm" onclick={() => ((list.status = "any"), (list.person = "any"), (list.date = "any"), (list.project = "any"))} data-everything-clear-filters>Clear filters</Button>{/if}
+			</div>
+		{/if}
 		<a href={browseHref} class="ml-auto inline-flex h-8 items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg max-sm:order-last max-sm:ml-0 max-sm:h-11" data-files-browse><Icon name="folder" size={16} />Browse folders</a>
 	</div>
 
-	{#if list.filter === "message"}
+	{#if list.folder && list.entities}
+		{@const folder = list.entities.folders.find((f) => f.id === list.folder)}
+		<div class="flex items-center gap-2 text-body" data-everything-folder={list.folder}>
+			<Icon name="folder" size={16} class="flex-none text-fg-muted" />
+			<b class="min-w-0 truncate font-semibold text-fg">{folder?.title ?? "Folder"}</b>
+			<span class="text-small text-fg-muted">Links to things kept where they are</span>
+			<Button variant="ghost" size="sm" class="ml-auto" onclick={() => (list.folder = null)}>All of Everything</Button>
+		</div>
+	{/if}
+	{#if everything && list.filter === "files" && treeNodes.length}
+		<div class="rounded-panel border border-line bg-surface p-2" data-everything-tree>
+			<FileTree
+				icons
+				label="Files"
+				nodes={treeNodes}
+				selection={selected}
+				onselect={(path) => {
+					const row = byKey.get(path);
+					if (row) void goto(row.href);
+				}}
+				ontoggle={toggleGroup}
+				onpick={(node, mods) => {
+					const row = byKey.get(node.path);
+					if (row && (mods.toggle || mods.range)) list.pick(row, mods.range);
+				}}
+			/>
+		</div>
+	{:else if list.filter === "message"}
 		{#if !fromMessages.length}<p class="m-0 rounded-panel border border-line bg-surface px-6 py-8 text-body text-fg-muted" data-files-empty="messages">{list.query.trim() ? `No file sent in your conversations matches "${list.query.trim()}"` : "No files were sent in your conversations yet."}</p>{/if}
 	{:else if list.found.length}
 		<ListTable label="Files" columns={COLUMNS} heads={[{ label: "Name" }, { label: "Kind" }, ...(withBy ? [{ label: "Edited by" }] : []), { label: "Edited", end: true, sort: list.sort }]} checked={list.allState} onselectall={() => list.selectAll()} onsort={() => (list.sort = list.sort === "desc" ? "asc" : "desc")}>
@@ -236,7 +312,21 @@
 	</Menu>
 {/if}
 
-{#if list.picking}
+{#if list.picking?.id === "folder" && list.entities}
+	<Menu anchor={list.picking.anchor} placement="top-start" width={280} label="Add to a folder" onclose={() => (list.picking = null)}>
+		{#each list.entities.folders as folder (folder.id)}
+			<MenuItem onselect={() => void list.toFolder({ id: folder.id })}>
+				{#snippet leading()}<Icon name="folder" size={16} class="flex-none text-fg-muted" />{/snippet}
+				<span class="truncate" data-everything-folder-target={folder.id}>{folder.title}</span>
+			</MenuItem>
+		{/each}
+		{#if list.entities.folders.length}<MenuDivider />{/if}
+		<form class="flex items-center gap-2 px-2 py-1" onsubmit={(event) => (event.preventDefault(), newFolder.trim() && void list.toFolder({ title: newFolder }), (newFolder = ""))}>
+			<input class="h-8 min-w-0 flex-1 rounded-control border border-line bg-surface px-2 text-small text-fg" aria-label="New folder's name" placeholder="New folder…" bind:value={newFolder} onkeydown={(event) => event.stopPropagation()} data-everything-new-folder />
+			<Button type="submit" variant="secondary" size="sm" disabled={!newFolder.trim()}>Add</Button>
+		</form>
+	</Menu>
+{:else if list.picking && list.picking.id !== "folder"}
 	{@const id = list.picking.id}
 	<Menu anchor={list.picking.anchor} placement="top-start" width={280} label={id === "project" ? "Add to a project" : "Move to a project"} onclose={() => (list.picking = null)}>
 		{#each list.projects as project (project.id)}
@@ -246,6 +336,12 @@
 			</MenuItem>
 		{/each}
 	</Menu>
+{/if}
+
+{#if list.preview}
+	{@const preview = list.preview}
+	<!-- A mod's action over several things: what it will run on, then one run for all of them. -->
+	<ConfirmDialog title={`${modActionLabel(preview.action)} for ${preview.rows.length} ${preview.rows.length === 1 ? "thing" : "things"}?`} body={`It runs once, with all of them: ${preview.rows.slice(0, 6).map((row) => row.title).join(", ")}${preview.rows.length > 6 ? ` and ${preview.rows.length - 6} more` : ""}. The run shows on the mod's Runs tab.`} confirmLabel="Run" busy={list.running === `mod:${preview.action}`} onconfirm={() => void list.runPreview()} oncancel={() => (list.preview = null)} />
 {/if}
 
 {#if list.menu && menuRow}

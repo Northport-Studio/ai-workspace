@@ -1430,7 +1430,7 @@ export class WorkspaceSession {
 			query.set("root", own ? repo : `repo:${repo}`);
 			query.set("path", path);
 			if (line) query.set("line", String(line));
-			const base = own ? session.containerHref(container!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
+			const base = own ? session.containerHref(container!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/everything`;
 			return { href: `${base}?${query}`, worktree: !!own };
 		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),

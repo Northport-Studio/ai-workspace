@@ -237,6 +237,8 @@ export function ensureKinds(entry: ModEntry): void {
 
 // Every run of a mod's action is an entity of its own, shown on the mod's Runs tab.
 registerStoreKind("mod.run", "core", { label: "Mod run", icon: "play", contextual: false });
+// A folder of Everything: a name and the things it links (`Members`), which stay where they are.
+registerStoreKind("folder", "core", { label: "Folder", icon: "folder", contextual: false });
 
 /** For tests: forget the By Yard cache so a test can point `YARD_MODS_DIR` elsewhere. */
 export function resetModCaches(): void {

@@ -363,7 +363,7 @@ test(
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		await viaPalette(p, "Go to files");
-		await p.locator("[data-view='files']").waitFor(T);
+		await p.locator("[data-view='everything']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 		await go("insights");
 		await p.locator("[data-view='insights']").waitFor(T);

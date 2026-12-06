@@ -20,6 +20,7 @@ describe("placeOf", () => {
 		expect(placeOf(`${base}/prototypes/blk1`, base)).toBe("prototype");
 		expect(placeOf(`${base}/prototypes`, base)).toBe("prototypes");
 		expect(placeOf(`${base}/uploads`, base)).toBe("files");
+		expect(placeOf(`${base}/everything`, base)).toBe("files");
 		// The old addresses redirect, and read as the places they redirect to.
 		expect(placeOf(`${base}/b/board1/prototypes/blk1`, base)).toBe("prototype");
 		expect(placeOf(`${base}/b/board1/uploads`, base)).toBe("files");

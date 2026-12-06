@@ -205,7 +205,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
-		{ id: "everything", label: "Everything", icon: "folder", href: `${base}/files`, current: place === "files" || place === "search", data: { "data-sidebar-everything": "" } },
+		{ id: "everything", label: "Everything", icon: "folder", href: `${base}/everything`, current: place === "files" || place === "search", data: { "data-sidebar-everything": "" } },
 	]);
 
 	// ── The sections, in the person's order ─────────────────────────────

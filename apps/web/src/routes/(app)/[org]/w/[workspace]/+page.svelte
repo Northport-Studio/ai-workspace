@@ -121,7 +121,7 @@
 				const found = investigationsOf(sheets).find((i) => i.sheetId === item.id);
 				if (found) push("research", { kind: "canvas", id: found.sheetId, label: found.title }, found.title, investigationHref(base, found, sheets), when);
 			} else {
-				push("file", { kind: "file", id: item.id, label: item.title }, item.title, `${base}/files?path=${encodeURIComponent(item.id)}`, when);
+				push("file", { kind: "file", id: item.id, label: item.title }, item.title, `${base}/everything?path=${encodeURIComponent(item.id)}`, when);
 			}
 		}
 		often = false;
@@ -242,7 +242,7 @@
 		>
 			<div class="flex items-baseline gap-3">
 				<h2 id="home-recent" class="m-0 flex-1 text-h3 font-bold">{empty ? "Files" : "Recent files"}</h2>
-				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/files">All files</a>{/if}
+				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/everything?kind=files">All files</a>{/if}
 			</div>
 			{#if recent.length || loading}
 				<HomeList rows={recent} label="Recent files" loading={loading ? 5 : 0} onopen={(row) => row.href && open(row.href)} />

@@ -212,9 +212,9 @@ export class OverviewState {
 		const base = this.base();
 		const files = this.files ?? [];
 		const uploads = [...this.#uploaded.filter((path) => files.includes(path)), ...files.filter((file) => file.startsWith(UPLOADS) && !this.#uploaded.includes(file))];
-		const href = (path: string) => `${base}/files?path=${encodeURIComponent(path)}`;
+		const href = (path: string) => `${base}/everything?path=${encodeURIComponent(path)}`;
 		const rows: ResourceCardRow[] = [
-			{ key: UPLOADS, title: UPLOADS, detail: `Images and files people attached · ${uploads.length}`, icon: "folder", href: `${base}/files?dir=uploads` },
+			{ key: UPLOADS, title: UPLOADS, detail: `Images and files people attached · ${uploads.length}`, icon: "folder", href: `${base}/everything?dir=uploads` },
 			...uploads.slice(0, ROWS).map((path) => ({ key: path, title: path, icon: fileIcon(path), href: href(path), ref: { kind: "file" as const, id: path, label: path.split("/").pop() ?? path, path } })),
 		];
 		return {
@@ -223,7 +223,7 @@ export class OverviewState {
 			icon: "folder",
 			count: files.length,
 			rows: this.files === null ? [] : rows,
-			all: { href: `${base}/files` },
+			all: { href: `${base}/everything?kind=files` },
 			empty: this.files === null ? "Reading the files…" : "No files yet",
 			...(this.session.canEdit ? { drop: { label: `Drop to upload into ${UPLOADS}`, busy: this.uploading } } : {}),
 		};

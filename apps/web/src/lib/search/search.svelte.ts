@@ -24,7 +24,7 @@ export function resultHref(result: Pick<SearchResult, "ref">, base: string, proj
 		case "doc":
 			return libraryHref(base, null, { doc: id });
 		case "file":
-			return `${base}/files?path=${encodeURIComponent(id)}`;
+			return `${base}/everything?path=${encodeURIComponent(id)}`;
 		case "project": {
 			const slug = projectSlug(id);
 			return slug ? `${base}/c/${slug}` : `${base}/projects`;
@@ -41,7 +41,7 @@ export function resultHref(result: Pick<SearchResult, "ref">, base: string, proj
 		case "conversation":
 			return `${base}/inbox?ref=${encodeURIComponent(result.ref)}`;
 		default:
-			return `${base}/search?ref=${encodeURIComponent(result.ref)}`;
+			return `${base}/everything?ref=${encodeURIComponent(result.ref)}`;
 	}
 }
 

@@ -16,7 +16,7 @@ describe("what a link in a pane points at", () => {
 	});
 	test("a file, at its line, in a project or the workspace", () => {
 		expect(of(`${base}/c/mine?tab=files&path=src%2Fa.ts&line=12`)).toEqual({ kind: "file", id: "src/a.ts", scope: { containerId: "mine" }, repo: { repoId: "", path: "src/a.ts", lines: { from: 12 } } });
-		expect(of(`${base}/files?path=a.md`)).toEqual({ kind: "file", id: "a.md" });
+		expect(of(`${base}/everything?path=a.md`)).toEqual({ kind: "file", id: "a.md" });
 	});
 	test("a commit and a report, also of the project the pane is in", () => {
 		expect(of(`${base}/c/mine?tab=changes&commit=abc&repo=atlas`)).toEqual({ kind: "repo-commit", id: "abc", scope: { containerId: "mine" }, repo: { repoId: "atlas" } });

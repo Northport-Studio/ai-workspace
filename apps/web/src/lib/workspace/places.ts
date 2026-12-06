@@ -22,7 +22,8 @@ export function placeOf(pathname: string, base: string): WorkspacePlace {
 
 	if (first === "docs" && second) return "sheet";
 	if (first === "canvases" && second) return "sheet";
-	if (first === "uploads") return "files";
+	// Everything replaced the Files and Search pages: the place where the workspace's files and things are browsed.
+	if (first === "everything" || first === "uploads") return "files";
 	if (first === "prototypes" && second) return "prototype";
 	// The old `b/<board>/…` addresses (they redirect): kept apart from the places they redirect to.
 	if (first === "b") return third === "uploads" ? "files" : third === "prototypes" ? "prototype" : "other";

@@ -24,7 +24,7 @@ export function refOfHref(address: string, base: string, here: string | null, or
 	if (place === "prototypes" && id) return { kind: "prototype", id };
 
 	if (place === "monitors" && id && more && !parts[3] && MONITORS.has(id)) return { kind: "monitor", id: more };
-	if (place === "files" && path) return fileRef(path, null, params);
+	if ((place === "files" || place === "everything") && path) return fileRef(path, null, params);
 	if (place === "c" && id) {
 		if (path) return fileRef(path, id, params);
 		const commit = params.get("commit");

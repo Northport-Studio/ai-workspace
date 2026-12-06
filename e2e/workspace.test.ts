@@ -449,7 +449,7 @@ describe("the workspace frame", () => {
 				await sidebar.locator("[data-nav-kind-section='active']").waitFor(T);
 				// The files too.
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
-				await page.locator("[data-view='files']").waitFor(T);
+				await page.locator("[data-view='everything']").waitFor(T);
 				const files = await boxOf(sidebar);
 				expect({ x: files.x, width: files.width }).toEqual({ x: open.x, width: open.width });
 				// Hidden there, it is hidden on the board too, also after a reload; ☰ shows it again.

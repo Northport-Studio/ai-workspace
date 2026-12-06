@@ -354,7 +354,7 @@ export class NavItemActions {
 	#hrefOf(ref: WorkRef): string {
 		if (ref.kind === "prototype") return prototypeHref(this.base, ref.sheetId ?? null, ref.id);
 		if (ref.kind === "project") return this.session.containers.find((c) => c.id === ref.id) ? this.session.containerHref(this.session.containers.find((c) => c.id === ref.id)!.slug) : this.base;
-		if (ref.kind === "file") return `${this.base}/files`;
+		if (ref.kind === "file") return `${this.base}/everything?kind=files`;
 		if (ref.kind === "canvas") return tabHref(this.base, ref.id);
 		if (ref.kind === "research") {
 			const item = investigationOf(this.session.sheets?.byId(ref.id), this.session.sheets);

@@ -14,7 +14,7 @@ let alex: Page;
 
 const T = { timeout: 20_000 };
 const DOC_READY = "[data-doc-page] [data-doc-body] .paper-doc";
-const tree = () => alex.locator("[data-view='files'] [data-workbench-tree]").first();
+const tree = () => alex.locator("[data-view='everything'] [data-workbench-tree]").first();
 /** A row of the uploads folder on the Files page, by the file's name. */
 const uploadRow = (name: string) => tree().locator(`[data-file-row^='uploads/'][data-file-row$='${name}']`).first();
 
@@ -57,7 +57,7 @@ describe("uploads", () => {
 			await uploadRow("pricing-tiers.csv").waitFor(T);
 
 			// The Files page lists every upload: its Uploads filter counts them and shows them.
-			const listed = alex.locator("[data-view='files'] [data-files-list]");
+			const listed = alex.locator("[data-view='everything'] [data-files-list]");
 			const uploadsChip = listed.locator("[data-files-filter='upload']");
 			const listedUpload = (name: string) => listed.locator(`[data-file-list-row^='upload:uploads/'][data-file-list-row$='${name}']`).first();
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/files`);

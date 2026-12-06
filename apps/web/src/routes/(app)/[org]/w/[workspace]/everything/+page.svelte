@@ -1,12 +1,14 @@
 <script lang="ts">
 	/*
-	 * Files of the workspace: its own folder (boards, uploads, what the workspace agent writes), which is edited here,
-	 * and under it the repositories that are on its boards, which are read here. A repository file is changed in a
-	 * project, on its branch; an old link to a project's files goes there.
+	 * Everything (plan 7): the one place to browse anything, which replaced the Files and Search pages (their
+	 * addresses redirect here). The bare address lists every kind (`FilesList` with `EverythingEntities`: projects,
+	 * docs, files, chats, charts, tasks, folders and each mod's kinds), with filters by kind, status, person, date and
+	 * project, a search that also looks inside things, and a sort. `?kind=`, `?q=` and `?folder=` set them from a link.
+	 * A mod's `everything.view` views show above the list.
 	 *
-	 * The bare address is the list of every resource (`FilesList`: docs, prototypes, sheets, repositories, uploads).
-	 * "Browse folders" (`?editor`), a link to a file (`?path=`, `?dir=`, `?root=`) and the file dialog's "Open beside"
-	 * open the tree on the left and the viewer and editor on the right, like a project's Files tab.
+	 * The workspace's own files are edited here too: "Browse folders" (`?editor`), a link to a file (`?path=`,
+	 * `?dir=`, `?root=`) and the file dialog's "Open beside" open the tree on the left and the viewer and editor on the
+	 * right, like a project's Files tab. Repository files are read here; an old link to a project's files goes there.
 	 */
 	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import FilesList from "#lib/files/FilesList.svelte";
@@ -26,21 +28,41 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { recordVisit } from "#lib/workspace/recent.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
+	import { EverythingEntities } from "#lib/everything/everything-rows.svelte.ts";
+	import ViewSlot from "#lib/views/ViewSlot.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 
 	const shell = useShell();
 	const session = useSession();
 	const workspaceId = $derived(shell.workspace.id);
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 
-	$effect(() => untrack(() => shell.setView("files")));
+	$effect(() => untrack(() => shell.setView("everything")));
 	const root: CodeRoot = { scope: "workspace" };
 
 	const files = useFiles();
 	/** The tree and the editor, instead of the list: asked for, or a file or folder the address names. */
 	const browsing = $derived(["editor", "path", "dir", "root", "line"].some((key) => page.url.searchParams.has(key)));
 	const sidebar = useSidebar();
-	const list = untrack(() => new FilesListState(session, sidebar, files));
+	const entities = new EverythingEntities(() => session.workspace?.id);
+	const list = untrack(() => new FilesListState(session, sidebar, files, entities));
 	$effect(() => list.use());
+	$effect(() => entities.use());
+	// A link sets the filter, the search and the folder (`?kind=files&q=hero`, `?folder=folder:…`).
+	$effect(() => {
+		const params = page.url.searchParams;
+		const kind = params.get("kind");
+		const q = params.get("q");
+		const folder = params.get("folder");
+		const person = params.get("person");
+		untrack(() => {
+			if (kind) list.filter = kind as typeof list.filter;
+			if (person) list.person = person;
+			if (q !== null) list.query = q;
+			list.folder = folder;
+		});
+	});
+	const modViews = $derived(viewRegistry.forSlot("everything.view"));
 	$effect(() => {
 		void list.found;
 		untrack(() => list.sync());
@@ -216,18 +238,23 @@
 {/snippet}
 
 {#if !browsing}
-	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-view="files" data-files-view="list">
+	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-view="everything" data-files-view="list">
 		<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
-			<div class="w-full max-w-[1064px] px-6 pt-8 pb-28 max-sm:px-4 max-sm:pt-4">
-				<FilesList {list} browseHref={`${base}/files?editor`} />
+			<div class="flex w-full max-w-[1064px] flex-col gap-6 px-6 pt-8 pb-28 max-sm:px-4 max-sm:pt-4">
+				<FilesList {list} title="Everything" browseHref={`${base}/everything?editor`} onopenbeside={(row) => window.open(row.href, "_blank", "noopener")} />
+				{#if modViews.length && workspaceId}
+					<section class="flex flex-col gap-4" data-everything-views>
+						<ViewSlot {workspaceId} slot="everything.view" showTitle context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
+					</section>
+				{/if}
 			</div>
 		</div>
 	</div>
 {:else}
-	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files" data-files-view="browse">
+	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="everything" data-files-view="browse">
 		<PageHeader variant="bar" bold title="Files" description="The workspace's own files, and the repositories connected to it." titleData={{ "data-view-bar": "" }}>
 			{#snippet action()}
-				<a href={`${base}/files`} class="inline-flex h-9 flex-none items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-files-all>All files</a>
+				<a href={`${base}/everything?kind=files`} class="inline-flex h-9 flex-none items-center gap-2 rounded-control px-2 text-small font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg" data-files-all>All files</a>
 				<FileFinder class="w-[260px] flex-none max-sm:order-last max-sm:w-full pane-compact:order-none! pane-compact:w-auto! pane-compact:min-w-0 pane-compact:flex-[1_1_8rem]" query={repoFiles.query} groups={repoFiles.hits} loading={repoFiles.finding} onquery={(value) => repoFiles.find(value)} onfocus={() => repoFiles.prepare()} onpick={found} />
 				{#if files && shell.canEdit}
 					<Button variant="secondary" class="flex-none" loading={files.uploading} onclick={() => picker?.click()}>{#if !files.uploading}<Icon name="upload" size={16} class="flex-none text-fg-muted" />{/if}<span class="pane-compact:sr-only">Upload</span></Button>

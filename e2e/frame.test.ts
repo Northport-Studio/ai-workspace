@@ -632,7 +632,7 @@ describe("a steady frame", () => {
 				await page.locator("[data-view='monitors']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
 				await viaPalette(page, "Go to files");
-				await page.locator("[data-view='files']").waitFor(T);
+				await page.locator("[data-view='everything']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
 				await page.locator("[data-tab-strip] [data-tab='canvas:main'] a").click();
 				await page.waitForSelector(CANVAS_READY, T);
