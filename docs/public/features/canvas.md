@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -42,7 +42,8 @@ blocks that grows downwards: pasted text, files, repositories, other docs,
 prototypes, projects and research. Nothing is opened for you: the workspace
 opens on **Home**, and you pick a doc from the sidebar or from the **Docs**
 page. Work starts from one **composer**, which **Start work** (or `⌘J`, from
-anywhere in the workspace) opens over whatever you are looking at. The
+anywhere in the workspace) opens in a dialog over whatever you are looking at
+(on Home it focuses Home's own composer). The
 projects that come out of it are listed under **Work**. What you ask is
 answered in the **chats** on the right, each kept with the doc it was started
 on. Everyone in the workspace sees the same docs, live.
@@ -72,8 +73,8 @@ every item as a card with a search field and a **New …** button; a card has
 the same **⋯** menu as its sidebar row.
 
 Every row of a doc, prototype, project or research has a **⋯** menu, and a
-right-click on the same thing anywhere else (a row of Home's **Needs you** or
-**Recent files**, a tab, a chip) opens the same menu at the pointer. It
+right-click on the same thing anywhere else (a row of Home's **Recently
+done**, a tab, a chip) opens the same menu at the pointer. It
 starts with what the item is ("Doc · Launch · 3 references", "Project ·
 Launch · edited 2h ago") and what else there is to know about it: a doc's
 opening words and when it was created, a project's status, plan step,
@@ -96,7 +97,7 @@ or a project to add it as context. A project's row in the sidebar takes docs,
 prototypes, blocks, files and repositories; what it does not take (another
 project, for one) is refused, and a note says why.
 
-Projects in the sidebar's **Active** list are grouped by what they wait for.
+Projects in the sidebar's **Projects** list are grouped by what they wait for.
 Within a group, drag a project above or below another to put them in your
 own order; this browser remembers it. In the sidebar's **Pinned**, drag a row
 onto another to move it there.

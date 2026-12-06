@@ -26,6 +26,9 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { recordVisit } from "#lib/workspace/recent.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
+	import { viewOfPath, type FileView } from "#lib/files/file-views.ts";
+	import { libraryHref } from "#lib/library/screen.svelte.ts";
+	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 
 	const shell = useShell();
 	const session = useSession();
@@ -96,9 +99,38 @@
 		});
 	});
 
+	/**
+	 * A doc's or a prototype's file opens as the doc or the prototype: picked in the tree, found by name, or linked to
+	 * (a chat's file name). `&raw` in the address keeps the file itself open; the bar above the editor goes back.
+	 */
+	const viewOf = (path: string): FileView | null =>
+		session.sheets?.libraryLoaded ? viewOfPath(path, session.sheets.library, { doc: (id, sheet) => libraryHref(base, sheet, { doc: id }), prototype: (id, sheet) => prototypeHref(base, sheet, id) }) : null;
+	const raw = $derived(page.url.searchParams.has("raw"));
+	/** The workspace file open in the editor, as far as this page knows: the one asked for, or the one last picked. */
+	let shown = $state<string | null>(null);
+	$effect(() => {
+		const wanted = target;
+		untrack(() => (shown = wanted && !("dir" in wanted && wanted.dir) ? wanted.path : shown));
+	});
+	const shownView = $derived(shown ? viewOf(shown) : null);
+	// Linked to without `&raw`: go to the page the file is shown on, once the library says which it is.
+	$effect(() => {
+		const wanted = wantedFile;
+		if (!wanted || wanted.dir || wantedRepoFile || raw) return;
+		const view = viewOf(wanted.path);
+		if (view) untrack(() => void goto(view.href, { replaceState: true }));
+	});
+	/** Picked in the tree or the finder: a doc or a prototype opens on its page, anything else here. */
+	function picked(path: string): boolean {
+		const view = viewOf(path);
+		if (!view) return false;
+		void goto(view.href);
+		return true;
+	}
+
 	function found(id: string) {
 		const path = repoFiles.pick(id);
-		if (path) asked = { path };
+		if (path && !picked(path)) asked = { path };
 	}
 
 	let picker = $state<HTMLInputElement>();
@@ -235,7 +267,14 @@
 				{/if}
 			{/snippet}
 		</PageHeader>
-				<FileWorkbench
+		{#if shownView && !repoFiles.current}
+			<p class="m-0 flex flex-none items-center gap-2 border-b border-line bg-surface-hover px-4 py-1.5 text-small text-fg-muted" data-file-view={shownView.kind}>
+				<Icon name={shownView.kind === "doc" ? "file-text" : "monitor"} size={14} class="flex-none" />
+				<span class="min-w-0 truncate">This file is {shownView.label}.</span>
+				<a href={shownView.href} class="ml-auto flex-none font-medium text-accent-text no-underline hover:underline" data-file-view-open>Open {shownView.kind === "doc" ? "the doc" : "the prototype"}</a>
+			</p>
+		{/if}
+		<FileWorkbench
 			{workspaceId}
 			{root}
 			{target}
@@ -247,7 +286,8 @@
 			pane={repoFiles.current ? repoFile : null}
 			onpick={(path) => {
 				repoFiles.clear();
-				visit(path);
+				shown = path;
+				if (!picked(path)) visit(path);
 			}}
 			toast={(text, tone) => shell.toast(text, tone)}
 			ondirtychange={(value) => (dirty = value)}

@@ -184,6 +184,9 @@ describe("composer", () => {
 			expect(await chip.locator("[data-attachment-note]").innerText()).toBe("CSV · 29 B");
 			await chip.locator("[data-attachment-peek]").hover();
 			await until("the first lines show", () => alex.locator("[data-file-peek]").innerText().catch(() => ""), (body) => body.includes("respondent,score") && body.includes("ben,5"), 10_000);
+			// The peek closes once the pointer leaves it (in the dialog it can sit over the tiles).
+			await alex.mouse.move(2, 2);
+			await alex.locator("[data-file-peek]").waitFor({ state: "detached", ...T });
 			// Removing the picture drops its tile; the CSV goes with the message by its path.
 			await tile.getByRole("button", { name: "Remove mockup.png" }).click();
 			await tile.waitFor({ state: "detached", ...T });
@@ -326,6 +329,13 @@ describe("composer", () => {
 });
 
 describe("one composer, in every chat", () => {
+	// The New project dialog the tests above left open covers the page.
+	beforeAll(async () => {
+		if (await alex.locator("[data-start-dialog]").count()) {
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-start-dialog]").waitFor({ state: "detached", timeout: 10_000 });
+		}
+	});
 	/** A chat of the doc with an answer in it, and its composer. */
 	const box = () => alex.locator("[data-doc-chats] [data-chat-reply]");
 	const size = async (selector: string) => {

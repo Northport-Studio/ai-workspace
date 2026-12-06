@@ -61,6 +61,8 @@ const switcher = (page: Page) => page.locator("[data-sidebar='left'] [data-conte
 const panel = (page: Page) => page.locator("[data-nav-panel='context']");
 /** A row of the sidebar's More menu. */
 const more = async (page: Page, item: string) => {
+	// Monitors is a row of Runs, not of More.
+	if (item === "monitors") return page.locator("[data-sidebar='left'] [data-nav-kind-section='runs'] [data-nav-doc='monitors']").first().click();
 	await page.locator("[data-sidebar='left'] [data-sidebar-more]").click();
 	await page.locator(`[data-more-item='${item}']`).click();
 };
@@ -826,8 +828,8 @@ describe("a steady frame", () => {
 					// A page takes the focus off the board: the next key is pressed with nothing in a field.
 					await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 				}
-				// Monitors, Insights, Apps and Feedback open from More, each marked as the place.
-				for (const place of ["monitors", "insights", "apps", "feedback"] as const) {
+				// Insights and Apps open from More, each marked as the place; Monitors is a row of Runs and Feedback a row of the foot.
+				for (const place of ["insights", "apps"] as const) {
 					await more(page, place);
 					await page.locator(`[data-view='${place}']`).waitFor(T);
 					await page.locator(`[data-tab-strip] [data-tab='page:${place}'][data-tab-active]`).waitFor(T);
@@ -837,6 +839,11 @@ describe("a steady frame", () => {
 					expect(await viewTabs()).toEqual([]);
 					await frame();
 				}
+				await page.locator("[data-nav-kind-section='runs'] [data-nav-doc='monitors']").click();
+				await page.locator("[data-view='monitors']").waitFor(T);
+				await page.locator("[data-sidebar-foot='feedback']").click();
+				await page.locator("[data-view='feedback']").waitFor(T);
+				expect(await viewTabs()).toEqual([]);
 				// Files opens from the palette (its uploads/ folder is the overview's Files card).
 				await openFilesPage(page);
 				expect(await viewTabs()).toEqual([]);

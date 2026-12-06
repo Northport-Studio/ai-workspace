@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer in a doc of its o
 section: How-to
 group: Plan in docs
 order: 24
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts

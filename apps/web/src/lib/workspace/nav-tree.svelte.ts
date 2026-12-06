@@ -10,10 +10,13 @@ export type NavGroup = NavKindSection["id"];
 
 /** The folds of Resources' folders; the key before them (`yard:sidebar-tree`) held the folds of the old kind sections. */
 const KEY = "yard:sidebar-folders";
-const KINDS: readonly NavGroup[] = ["docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
+const KINDS: readonly NavGroup[] = ["active", "messages", "runs", "docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
 /** Folded until the person unfolds them: every folder of Resources but Recent, and the Library's rows under a canvas's outline. */
 const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "canvases", "repos", "research", "library"];
-const HIDDEN_KEY = "yard:sidebar-hidden";
+/** v2: Prototypes, Sheets and Repos start hidden (they live in projects now); Customize sidebar brings them back. */
+const HIDDEN_KEY = "yard:sidebar-hidden-v2";
+/** Hidden until the person shows them. */
+export const HIDDEN_FIRST: readonly NavItemId[] = ["prototypes", "canvases", "repos"];
 const ORDER_KEY = "yard:sidebar-order";
 /** The order the person dragged Active's projects into. */
 const PROJECT_ORDER_KEY = "yard:sidebar-project-order";
@@ -122,7 +125,7 @@ export class NavTree {
 		const projectOrder = read(this.#projectOrderKey);
 		if (Array.isArray(projectOrder)) this.projectOrder = projectOrder.filter((id): id is string => typeof id === "string").slice(0, 500);
 		const hidden = read(this.#hiddenKey);
-		if (Array.isArray(hidden)) this.hidden = new Set(hidden.filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId)));
+		this.hidden = new Set((Array.isArray(hidden) ? hidden : HIDDEN_FIRST).filter((id): id is NavItemId => HIDEABLE.includes(id as NavItemId)));
 		const stored = read(this.#key);
 		const kinds = stored && typeof stored === "object" ? (stored as Stored).kinds : undefined;
 		// Before the folders, Resources showed one kind by a chip: that kind's folder starts unfolded.

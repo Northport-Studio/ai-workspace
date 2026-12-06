@@ -4,10 +4,11 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, userId } from "./helpers.ts";
 
 /**
- * The sidebar of places (round 38): New, then Home, Projects, Files and Search; Active (the open projects with
- * their state in a word, Show N more / Show less past the first eight), Pinned folded to its count (and kept folded or open across a reload),
- * Resources (a folder each for Docs, Prototypes, Sheets and Repos, folded until opened, rows draggable), Runs;
- * Workspace settings and More in workspace at its foot, which reaches every place the old panes and More reached.
+ * The sidebar of places: the Search bar, New, then Home, Inbox, Calendar, Plan and Files; Projects (the open projects
+ * with their state in a word, Show N more / Show less past the first eight; its heading goes to the Projects page),
+ * Pinned folded to its count (and kept folded or open across a reload), Resources (Docs; Prototypes, Sheets and Repos
+ * are hidden until Customize sidebar shows them; folded until opened, rows draggable), Runs; Feedback, Workspace
+ * settings and More in workspace at its foot, which reaches every place the old panes and More reached.
  * `/uploads` is the uploads/ folder of Files.
  */
 let e2e: E2E;
@@ -30,20 +31,19 @@ describe("the sidebar", () => {
 		"the places in order, Active with the open project and its state word, Runs; no panes",
 		journey("sidebar-places", () => [alex], async () => {
 			const ids = await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav]").evaluateAll((all) => all.map((el) => el.getAttribute("data-sidebar-nav")));
-			expect(ids).toEqual(["home", "inbox", "calendar", "plan", "projects", "files", "search"]);
+			expect(ids).toEqual(["home", "inbox", "calendar", "plan", "files"]);
 			expect(await place(alex, "home").getAttribute("aria-current")).toBe("page");
 			expect(await sidebar(alex).locator("[data-sidebar-pane], [data-pane-fold]").count()).toBe(0);
 			const sections = await sidebar(alex).locator("[data-nav-kind-section]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-kind-section")));
-			expect(sections).toEqual(["active", "messages", "pinned", "docs", "prototypes", "canvases", "repos", "runs"]);
+			expect(sections).toEqual(["active", "messages", "pinned", "docs", "runs"]);
 			const project = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-nav-doc='${e2e.seeded.container!.id}']`);
 			await project.waitFor(T);
 			expect((await project.locator("[data-nav-note]").innerText()).trim()).toMatch(/^(asks|failed|working|ready|review|draft|stopped)$/);
-			// Few open projects: no Show more, and no link away to the Projects page; the Projects place goes there.
+			// Few open projects: no Show more; the Projects heading goes to the Projects page.
 			expect(await sidebar(alex).locator("[data-nav-section-more='active']").count()).toBe(0);
-			await place(alex, "projects").click();
+			await sidebar(alex).locator("[data-nav-section-link='active']").click();
 			await alex.locator("[data-view='projects']").waitFor(T);
-			expect(await place(alex, "projects").getAttribute("aria-current")).toBe("page");
-			for (const id of ["monitors", "apps"]) await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}']`).waitFor(T);
+			await sidebar(alex).locator("[data-nav-kind-section='runs'] [data-nav-doc='monitors']").waitFor(T);
 			await place(alex, "inbox").click();
 			await alex.locator("[data-view='inbox']").waitFor(T);
 			await place(alex, "calendar").click();
@@ -52,7 +52,7 @@ describe("the sidebar", () => {
 			await alex.waitForURL(/\/plan/, T);
 			await place(alex, "files").click();
 			await alex.locator("[data-view='files']").waitFor(T);
-			await place(alex, "search").click();
+			await sidebar(alex).locator("[data-sidebar-search]").click();
 			await alex.getByRole("dialog", { name: "Search and run" }).waitFor(T);
 			await alex.keyboard.press("Escape");
 			await place(alex, "home").click();
@@ -123,8 +123,16 @@ describe("the sidebar", () => {
 		journey("sidebar-resources", () => [alex], async () => {
 			const list = sidebar(alex).locator("[data-sidebar-list]");
 			expect((await list.locator("[data-nav-group='docs']").innerText()).trim()).toBe("Resources");
-			const folders = await list.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder")));
-			expect(folders).toEqual(["docs", "prototypes", "canvases", "repos"]);
+			const folders = () => list.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder")));
+			// Docs alone at first; Customize sidebar's Show all brings Prototypes, Sheets and Repos back.
+			expect(await folders()).toEqual(["docs"]);
+			await sidebar(alex).locator("[data-sidebar-more]").click();
+			await alex.locator("[data-more-item='customize']").click();
+			const customize = alex.getByRole("dialog", { name: "Customize sidebar" });
+			await customize.getByRole("button", { name: "Show all" }).click();
+			await until("every folder is shown", folders, (ids) => ids.join() === "docs,prototypes,canvases,repos");
+			await alex.keyboard.press("Escape");
+			await customize.waitFor({ state: "detached", ...T });
 			const docs = list.locator("[data-nav-section-fold='docs']");
 			expect(await docs.getAttribute("aria-expanded")).toBe("false");
 			expect(Number((await docs.locator("[data-nav-count]").innerText()).trim())).toBeGreaterThan(0);
@@ -173,7 +181,7 @@ describe("the sidebar", () => {
 	);
 
 	test(
-		"Workspace settings opens the settings; More in workspace reaches repositories, insights, feedback, history, people and settings, and makes a doc",
+		"Workspace settings opens the settings; Feedback is in the foot; More in workspace reaches repositories, insights, history, people and settings, and makes a doc",
 		journey("sidebar-foot", () => [alex], async () => {
 			await sidebar(alex).locator("[data-sidebar-foot='settings']").click();
 			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
@@ -184,7 +192,9 @@ describe("the sidebar", () => {
 			await more.click();
 			expect(await more.getAttribute("aria-expanded")).toBe("true");
 			const items = await alex.locator("[data-more-item]").evaluateAll((all) => all.map((el) => el.getAttribute("data-more-item")));
-			for (const id of ["repositories", "insights", "feedback", "history", "new-doc", "customize", "people", "settings"]) expect(items).toContain(id);
+			for (const id of ["repositories", "insights", "history", "new-doc", "customize", "people", "settings"]) expect(items).toContain(id);
+			// Feedback is a row of the foot now.
+			await sidebar(alex).locator("[data-sidebar-foot='feedback']").waitFor(T);
 			await alex.locator("[data-more-item='insights']").click();
 			await until("it went to Insights", () => Promise.resolve(alex.url()), (url) => /\/insights$/.test(url));
 			await alex.goto(`${e2e.baseUrl}${new URL(alex.url()).pathname.replace(/\/insights$/, "")}/uploads`);

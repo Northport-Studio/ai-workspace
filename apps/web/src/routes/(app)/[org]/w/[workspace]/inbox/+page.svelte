@@ -182,6 +182,17 @@
 		channelName = "";
 		await loadPeople();
 	}
+	// `?new=dm` (the sidebar's Messages "+") or `?new=channel`: starts that message, then leaves the address.
+	$effect(() => {
+		const kind = page.url.searchParams.get("new");
+		if (kind !== "dm" && kind !== "channel") return;
+		untrack(() => {
+			void startComposing(kind);
+			const url = new URL(page.url.href);
+			url.searchParams.delete("new");
+			void goto(url, { replaceState: true });
+		});
+	});
 	async function loadPeople() {
 		const org = session.workspace?.orgId;
 		if (org && !people.length) people = (await unwrap(api.GET("/v1/orgs/{org}/members", { params: { path: { org } } }))).members.filter((person) => person.userId !== me);

@@ -94,8 +94,9 @@ test(
 		// ☰, then a row of More: the drawer closes on the way.
 		const go = async (id: string) => {
 			if (!(await drawer.count())) await menu.tap();
-			// Monitors and Apps are rows of Runs; the other places are in More in workspace.
-			if (id === "monitors" || id === "apps") await drawer.locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}'] a`).tap();
+			// Monitors is a row of Runs and Feedback one of the foot; the other places are in More in workspace.
+			if (id === "monitors") await drawer.locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}'] a`).tap();
+			else if (id === "feedback") await drawer.locator("[data-sidebar-foot='feedback']").tap();
 			else {
 				await drawer.locator("[data-sidebar-more]").tap();
 				await p.locator(`[data-more-item='${id}']`).tap();
@@ -269,7 +270,7 @@ test(
 		await drawer.waitFor(T);
 		expect(await drawer.locator("[data-sidebar='left']").count()).toBe(1);
 		// Drawer rows are 40px; the switcher and the close button a finger's 44px.
-		for (const part of ["[data-context-switcher]", "[data-sidebar-nav='search']", "[data-new-project]", "[data-sidebar-nav='projects']", "[data-nav-section-fold='pinned']", "[data-sidebar-foot='settings']", "[data-sidebar-more]", "[data-account-menu]", "[data-notifications] button"]) {
+		for (const part of ["[data-context-switcher]", "[data-sidebar-search]", "[data-new-project]", "[data-nav-section-fold='active']", "[data-nav-section-fold='pinned']", "[data-sidebar-foot='feedback']", "[data-sidebar-foot='settings']", "[data-sidebar-more]", "[data-account-menu]", "[data-notifications] button"]) {
 			const box = await boxOf(drawer.locator(part).first());
 			expect({ part, finger: box.height >= 40, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, finger: true, inside: true });
 		}
@@ -340,7 +341,7 @@ test(
 		await menu.tap();
 		await drawer.locator("[data-sidebar-more]").tap();
 		const moreRows = await p.locator("[data-more-item]").evaluateAll((els) => els.map((el) => el.getAttribute("data-more-item")));
-		for (const id of ["repositories", "insights", "feedback", "history", "people", "settings"]) expect(moreRows).toContain(id);
+		for (const id of ["repositories", "apps", "actions", "insights", "history", "people", "settings"]) expect(moreRows).toContain(id);
 		for (const row of await p.getByRole("menu", { name: "More" }).getByRole("menuitem").all()) expect(Math.round((await boxOf(row)).height)).toBeGreaterThanOrEqual(40);
 		await p.keyboard.press("Escape");
 		await p.getByRole("menu", { name: "More" }).waitFor({ state: "detached", ...T });
@@ -412,7 +413,8 @@ test(
 		await strip.locator("[data-tab='canvas:main']:not([data-tab-preview])").waitFor(T);
 		for (const place of ["monitors", "insights", "apps", "feedback", "repositories"]) {
 			await strip.locator("[data-sidebar-open]").tap();
-			if (place === "monitors" || place === "apps") await drawer.locator(`[data-nav-kind-section='runs'] [data-nav-doc='${place}'] a`).tap();
+			if (place === "monitors") await drawer.locator(`[data-nav-kind-section='runs'] [data-nav-doc='${place}'] a`).tap();
+			else if (place === "feedback") await drawer.locator("[data-sidebar-foot='feedback']").tap();
 			else {
 				await drawer.locator("[data-sidebar-more]").tap();
 				await p.locator(`[data-more-item='${place}']`).tap();

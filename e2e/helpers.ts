@@ -134,18 +134,21 @@ export async function setRole(e2e: E2E, who: Who, role: "viewer" | "editor"): Pr
 	await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/share/members/${await userId(e2e, who)}`, { method: "PUT", json: { role } });
 }
 
+/** The start box New project (⌘J) and every "Start work" open: Home's own on Home, else the New project dialog over the page. */
+export const START_BOX = "[data-view='home'] [data-composer='start'], [data-start-dialog] [data-composer='start']";
+
 /**
- * "New project" in the sidebar: it goes to Home, where the start box asks what the project is for. Work that
- * starts from blocks on a board uses the board's own bar (`boardRequest`), which has the selection as its context.
+ * "New project" in the sidebar: the start box (Home's, or the dialog over any other page) asks what the project is
+ * for. Work that starts from blocks on a board uses the board's own bar (`boardRequest`), which has the selection as its context.
  */
 export async function newProject(page: Page): Promise<void> {
 	await showProjects(page, "sidebar");
 	await page.locator("[data-sidebar='left'] [data-new-project]").first().click();
-	await page.locator("[data-view='home'] [data-composer='start']").first().waitFor({ timeout: 20_000 });
+	await page.locator(START_BOX).first().waitFor({ timeout: 20_000 });
 }
 
-/** The work composer a project request lands in ("Write spec" on a spec block, a spec card, "New project from this"): Home's, the dock or the board's bar. */
-export const requestComposer = (page: Page) => page.locator("[data-view='home'] [data-composer='start'], [data-work-dock='open'] [data-composer='start'], [data-board-request] [data-composer='start']").first();
+/** The work composer a project request lands in ("Write spec" on a spec block, a spec card, "New project from this"): Home's, the New project dialog or the board's bar. */
+export const requestComposer = (page: Page) => page.locator(`${START_BOX}, [data-board-request] [data-composer='start']`).first();
 
 /** The work composer of the board's bar: shown while blocks are selected (or after "R"). */
 export const boardRequest = (page: Page) => page.locator("[data-board-request] [data-composer='start']");
@@ -250,10 +253,10 @@ export async function requestFromBoard(page: Page, kind: "work" | "spec" | "prot
 	await startFrom(boardRequest(page), kind, text);
 }
 
-/** Home's start box: where New project (⌘J) and every "Start work" land. */
-export const dock = (page: Page) => page.locator("[data-view='home'] [data-composer='start']");
+/** The start box: where New project (⌘J) and every "Start work" land (Home's, or the dialog over another page). */
+export const dock = (page: Page) => page.locator(START_BOX).first();
 
-/** New project with ⌘J (Control+J off a Mac): Home's start box opens with the draft, and takes the focus. */
+/** New project with ⌘J (Control+J off a Mac): the start box opens with the draft (a dialog off Home), and takes the focus. */
 export async function openDock(page: Page): Promise<Locator> {
 	await page.keyboard.press("ControlOrMeta+j");
 	const composer = dock(page);
@@ -503,6 +506,10 @@ export async function keepShot(page: Page, name: string): Promise<void> {
 /** A row of More in workspace (the ⋯ beside Workspace settings), by its id: "settings", "people", "insights", "feedback", "history", "repositories", "new-doc", "new-canvas", … */
 export async function moreItem(page: Page, id: string): Promise<Locator> {
 	await showProjects(page, "sidebar");
+	// Feedback is a row of the sidebar's foot.
+	if (id === "feedback") return page.locator("[data-sidebar='left'] [data-sidebar-foot='feedback']").first();
+	// Monitors is a row of Runs.
+	if (id === "monitors") return page.locator("[data-sidebar='left'] [data-nav-kind-section='runs'] [data-nav-doc='monitors']").first();
 	const item = page.locator(`[data-more-item='${id}']`);
 	if (!(await item.count())) await page.locator("[data-sidebar='left'] [data-sidebar-more]").first().click();
 	await item.waitFor({ timeout: 10_000 });

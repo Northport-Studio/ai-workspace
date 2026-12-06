@@ -16,8 +16,9 @@ import { addContext, navSection, boardRequest, byId, journey, moreItem, openCanv
  * project; each mode goes straight to its result without a dialog (a working project, a spec to review, a
  * prototype block, an investigation's doc). Its "+" opens "Context for this work", where rows are ticked by category,
  * narrowed to "Selected only" and dropped, and what is confirmed becomes the composer's chips. (The block picker is the
- * project chat's Attach › Blocks, in `project-page.test.ts`.) Under the composer: "Needs you"
- * and "In progress", with a running investigation, their actions and their empty states. On a canvas, a file attached
+ * project chat's Attach › Blocks, in `project-page.test.ts`.) Under the name, the projects' counts in a line of links
+ * ("1 need you · 1 working"); under the composer, This week and Recently done (the docs written lately among it, which
+ * drag and open their menu). On a canvas, a file attached
  * in the composer goes with the request and is not put on the canvas. In the sidebar, every project is a row of the Work
  * section that says where it stands, "Needs input" in the warning colour while it asks a question, and Monitors says
  * how many checks fail ("unconfigured" while no live check has passed).
@@ -254,7 +255,7 @@ describe("Home", () => {
 	);
 
 	test(
-		"Pick up and the sidebar's groups: a question to answer, work to review, a working project and a running investigation, each opening its place; then nothing running",
+		"Home's counts and the sidebar's groups: a question to answer, a working project and a running investigation, each opening its place; then nothing running",
 		journey("home-rows", () => [alex], async () => {
 			const start = (instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions, start: true, flow: "direct", blockIds: [], repos: [] } });
 			const asks = await start("Rename the export\n@@ask Which format? | CSV | JSON");
@@ -264,23 +265,18 @@ describe("Home", () => {
 			const running = await e2e.api<{ sheetId: string; docId: string }>("alex", `/v1/workspaces/${ws}/investigations`, { json: { question: "Why is the list slow?\n@@sleep 40000" } });
 			await until("the project's agent is at work", async () => (await containers()).find((c) => c.id === works.id)?.agentState ?? null, (state) => state === "running", 90_000);
 			await toHome(alex);
-			// Home's Needs you lists what waits; the sidebar's one list of projects says it: needs you in the warning colour, working with a turning icon.
-			const pickUp = alex.locator("[data-home-section='needs-you']");
+			// Home's line under its name counts what waits; the sidebar's one list of projects says it: needs you in the warning colour, working with a turning icon.
+			const line = alex.locator("[data-overview-head] [data-overview-tiles='line']");
 			const tree = await navSection(alex, "projects");
 			const inGroup = (group: "needs_you" | "working", id: string) => tree.locator(`[data-nav-doc='${id}'][data-nav-kind='project']:has(${group === "needs_you" ? "[data-nav-status='warn']" : "[data-nav-status] .animate-spin"})`);
 			// The agent's question.
-			const answer = pickUp.locator(`[data-home-row='${asks.slug}']`);
-			await answer.waitFor(T);
-			expect((await answer.locator("[data-home-list-state]").innerText()).trim()).toBe("Asks a question");
-			expect((await answer.getByRole("button").innerText()).trim()).toBe("Answer");
+			await line.locator("[data-overview-tile='needs_you'] [data-overview-count]").waitFor(T);
 			await inGroup("needs_you", asks.id).waitFor(T);
-			expect((await inGroup("needs_you", asks.id).locator("[data-nav-note]").innerText()).trim()).toBe("asks");
-			// Finished work waits for a review: the project made from Home earlier.
-			await until("something to review", () => pickUp.locator("[data-home-list-state]").allInnerTexts(), (notes) => notes.some((note) => note.trim() === "Ready to review"));
-			// The questions come first.
-			expect((await pickUp.locator("[data-home-list-state]").first().innerText()).trim()).toBe("Asks a question");
+			const answer = inGroup("needs_you", asks.id);
+			expect((await answer.locator("[data-nav-note]").innerText()).trim()).toBe("asks");
 			// What is under way: the project.
 			await inGroup("working", works.id).waitFor(T);
+			await line.locator("[data-overview-tile='working']").waitFor(T);
 			// The running investigation is a doc of its own, which opens.
 			const made = (await sheets()).find((sheet) => sheet.investigation?.docId === running.docId)!;
 			expect(made.investigation?.question).toContain("Why is the list slow?");
@@ -292,7 +288,7 @@ describe("Home", () => {
 			// Once nothing runs any more the icon stops turning; what needs you is still listed.
 			await toHome(alex);
 			await inGroup("working", works.id).waitFor({ state: "detached", timeout: 120_000 });
-			await answer.waitFor();
+			await inGroup("needs_you", asks.id).waitFor();
 		}),
 		300_000,
 	);
@@ -375,10 +371,10 @@ describe("Home", () => {
 	);
 
 	test(
-		"a doc dragged from Home's Recent files onto Context for this work lands as a chip in its foot",
+		"a doc dragged from Home's Recently done onto Context for this work lands as a chip in its foot",
 		journey("home-context-drag", () => [alex], async () => {
 			await toHome(alex);
-			const docRow = alex.locator("[data-home-section='recent'] [data-home-row]", { hasText: "Doc" }).first();
+			const docRow = alex.locator("[data-home-section='done'] [data-home-done='doc']").first();
 			await docRow.waitFor(T);
 			const docId = (await docRow.getAttribute("data-home-row"))!;
 			await addContext(field(alex));
@@ -400,7 +396,7 @@ describe("Home", () => {
 		"a right-click on a row of Home opens the thing's rich menu: what it is, Open in new tab, and Attach to… with your context, projects and docs",
 		journey("home-row-menu", () => [alex], async () => {
 			await toHome(alex);
-			const docRow = alex.locator("[data-home-section='recent'] [data-home-row]", { hasText: "Doc" }).first();
+			const docRow = alex.locator("[data-home-section='done'] [data-home-done='doc']").first();
 			await docRow.waitFor(T);
 			const docId = (await docRow.getAttribute("data-home-row"))!;
 			const title = (await docRow.locator("[data-home-list-name]").innerText()).trim();

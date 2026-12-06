@@ -20,8 +20,10 @@
 		image?: string;
 		/** The top of a doc, a question, a description. */
 		text?: string;
-		/** Label and value pairs: "Round 3", "Edited 2 hours ago". */
-		facts?: { label: string; value: string }[];
+		/** Label and value pairs: "Round 3", "Edited 2 hours ago"; with a tone, the value is a status (a monitor's "Failing"). */
+		facts?: { label: string; value: string; tone?: StatusTone }[];
+		/** Said when it lists nothing: "No monitors yet". */
+		empty?: string;
 		/** Quick links. */
 		links?: { label: string; href: string }[];
 	}
@@ -134,6 +136,10 @@
 		folder?: boolean;
 		/** A "+" at the right of its heading: what it makes ("New doc"). */
 		add?: { label: string; onselect: () => void };
+		/** Its heading's name is a link to the page of everything of its kind (Projects); the chevron still folds it. */
+		href?: string;
+		/** A few words at the right of its heading, with a tone, a spinner and a hover card: Projects' "2 working". */
+		aside?: { label: string; tone?: StatusTone; spin?: boolean; card?: NavCard };
 		/** A folder's ⋯ beside its "+": more ways to add, and where its kind is managed. `divider` draws a line above the item; `hint` is a quiet word at its right. */
 		menu?: { id: string; label: string; icon: IconName; hint?: string; divider?: boolean; onselect: () => void }[];
 	}
@@ -228,6 +234,8 @@
 		onnew?: () => void;
 		/** Above New: the context box (`ContextTray`). */
 		context?: Snippet;
+		/** The search bar under the switcher: it looks like a field and opens the command palette. */
+		search?: { label: string; keys?: string; onselect: () => void };
 		newKeys?: string;
 		/** Home, Projects, Goals, Files, Search. */
 		places: NavPlace[];
@@ -287,6 +295,7 @@
 		variant = "beside",
 		switcher,
 		context,
+		search,
 		onnew,
 		newKeys,
 		places,
@@ -664,9 +673,11 @@
 				<span class="line-clamp-2 text-body font-semibold">{card.title}</span>
 				{#if card.text}<span class="line-clamp-4 whitespace-pre-line text-fg-muted">{card.text}</span>{/if}
 				{#if card.facts?.length}
-					<dl class="m-0 flex flex-col gap-0.5">
-						{#each card.facts as fact (fact.label)}<div class="flex justify-between gap-3"><dt class="text-fg-muted">{fact.label}</dt><dd class="m-0 truncate text-right">{fact.value}</dd></div>{/each}
+					<dl class="m-0 flex flex-col gap-0.5" data-nav-card-facts>
+						{#each card.facts as fact, at (at)}<div class="flex justify-between gap-3"><dt class={["min-w-0 truncate", fact.tone ? "text-fg" : "text-fg-muted"]}>{fact.label}</dt><dd class="m-0 flex-none truncate text-right">{#if fact.tone}<Status variant="plain" tone={fact.tone} label={fact.value} />{:else}{fact.value}{/if}</dd></div>{/each}
 					</dl>
+				{:else if card.empty}
+					<span class="text-fg-muted">{card.empty}</span>
 				{/if}
 				{#if card.links?.length}
 					<div class="flex flex-wrap gap-x-3 text-accent-text">{#each card.links as link (link.label)}<span>{link.label}</span>{/each}</div>
@@ -844,6 +855,25 @@
 		{#if section.group}<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]} data-nav-group={section.id}>{section.group}</h3>{/if}
 		{#if section.headless}
 			<!-- Its rows only. -->
+		{:else if folds && section.href}
+			{@const link = section.href}
+			<!-- Its name goes to the page of everything of its kind; the rest of the heading folds it. -->
+			<div class={[ROW, row, "group/fold min-w-0 pr-0 hover:bg-surface-hover"]} data-nav-section-head={section.id}>
+				<a href={link} class="min-w-0 truncate text-small font-medium text-fg-muted no-underline hover:text-fg hover:underline" data-nav-section-link={section.id} onclick={(event) => go(event, link)}><h3 class="m-0 inline text-small font-medium">{section.label}</h3></a>
+				<button
+					type="button"
+					class={["flex min-w-0 flex-1 items-center justify-end gap-2 self-stretch border-none bg-transparent pr-2 text-small text-fg-muted", !onkindfold && "pointer-events-none"]}
+					aria-expanded={!section.folded}
+					aria-label={`${section.folded ? "Unfold" : "Fold"} ${section.label}`}
+					data-nav-section-fold={section.id}
+					onclick={() => onkindfold?.(section.id)}
+				>
+					{@render sectionAside(section)}
+					<span class="flex-none font-normal" data-nav-count>{section.total ?? section.items.length}</span>
+					<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={16} class="flex-none" />
+				</button>
+				{#if section.add}<span class="mr-1 flex flex-none" data-nav-folder-add={section.id}><IconButton label={section.add.label} size={roomy ? 44 : 24} onclick={section.add.onselect}><Icon name="plus" size={14} /></IconButton></span>{/if}
+			</div>
 		{:else if folds}
 			<div class="group/fold flex min-w-0 items-center" data-nav-folder={section.folder ? section.id : undefined} data-open={section.folder && !section.folded ? "" : undefined}>
 				<button
@@ -855,6 +885,7 @@
 				>
 					{#if section.folder}<Icon name={section.folded ? "folder" : "folder-open"} size={16} class="flex-none text-fg-muted" />{/if}
 					<svelte:element this={section.group || section.folder ? "h4" : "h3"} class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</svelte:element>
+					{@render sectionAside(section)}
 					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
 					<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={16} class="flex-none text-fg-muted" />
 				</button>
@@ -892,6 +923,22 @@
 	</section>
 {/snippet}
 
+{#snippet sectionAside(section: NavKindSection)}
+	{#if section.aside}
+		{@const aside = section.aside}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<span
+			class={["flex min-w-0 flex-none items-center gap-1 font-normal", TONE[aside.tone ?? "neutral"]]}
+			data-nav-section-aside={section.id}
+			onmouseenter={(event) => aside.card && showCard({ id: `section:${section.id}`, title: aside.card.title, href: "", icon: "layers", card: aside.card }, event.currentTarget)}
+			onmouseleave={hideCard}
+		>
+			{#if aside.spin}<Spinner size={10} tone="accent" class="flex-none" />{/if}
+			<span class="truncate">{aside.label}</span>
+		</span>
+	{/if}
+{/snippet}
+
 {#snippet placeInner(place: NavPlace)}
 	<Icon name={place.icon} size={16} class="flex-none" />
 	<span class="min-w-0 flex-1 truncate">{place.label}</span>
@@ -921,6 +968,14 @@
 		<div class="flex min-w-0 flex-1">{@render switcher()}</div>
 		{#if onclose}<span class="flex" data-sidebar-toggle><IconButton label="Close the sidebar" size={44} onclick={onclose}><Icon name="close" size={20} /></IconButton></span>{/if}
 	</div>
+	{#if search}
+		<!-- Looks like a field, opens the command palette. -->
+		<button type="button" class={["mx-2 mb-2 flex flex-none items-center gap-2 rounded-control border border-line-strong bg-surface px-2 text-left text-small text-fg-muted transition-colors duration-150 hover:border-fg-muted hover:text-fg", row]} aria-label={search.label} aria-keyshortcuts={search.keys ? search.keys.replace("⌘", "Meta+").replace(/^Ctrl /, "Control+") : undefined} data-sidebar-search data-top-search onclick={search.onselect}>
+			<Icon name="search" size={16} class="flex-none" />
+			<span class="min-w-0 flex-1 truncate">{search.label}</span>
+			{#if search.keys && !roomy}<kbd class="flex-none rounded-control border border-line bg-transparent px-1 font-sans text-small font-normal">{search.keys}</kbd>{/if}
+		</button>
+	{/if}
 	{#if context}{@render context()}{/if}
 	{#if onnew}
 		<button type="button" class={[ROW, row, "flex-none border border-line-strong bg-transparent font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"]} aria-keyshortcuts="Control+J Meta+J" data-new-project onclick={onnew}>

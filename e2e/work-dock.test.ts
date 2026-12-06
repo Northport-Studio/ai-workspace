@@ -4,7 +4,8 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { dock, journey, navSection, openDoc, openDock } from "./helpers.ts";
 
 /**
- * Starting a project from anywhere: ⌘J goes to Home's start box with what is on screen in its context, and the one draft
+ * Starting a project from anywhere: ⌘J opens Home's start box in a dialog over the page, with what is on screen in its
+ * context, and the one draft
  * stays while the person moves around the workspace: what was written is there when they come back, and starting makes
  * a project that opens in a tab of its own.
  */
@@ -22,11 +23,13 @@ afterAll(() => e2e?.stop());
 
 describe("starting a project", () => {
 	test(
-		"⌘J on a doc goes to the start box with the doc in its context",
+		"⌘J on a doc opens the start box over the doc, with the doc in its context",
 		journey("start-from-doc", () => [alex], async () => {
 			await openDoc(alex);
+			const at = new URL(alex.url()).pathname;
 			const composer = await openDock(alex);
-			await until("Home is on screen", () => new URL(alex.url()).pathname.split("/").length, (parts) => parts === 4);
+			await alex.locator("[data-start-dialog]").waitFor(T);
+			expect(new URL(alex.url()).pathname).toBe(at);
 			await until("the doc is in the context", chips, (now) => now.some((id) => id.startsWith("doc:")));
 			// Home's box says what it starts as.
 			expect(await composer.locator("[data-composer-modes]").count()).toBe(1);
@@ -37,6 +40,9 @@ describe("starting a project", () => {
 		"the draft stays while the person moves around",
 		journey("draft-stays", () => [alex], async () => {
 			await dock(alex).locator("[data-composer-text]").fill("Keep me while I look around");
+			// Closing the dialog keeps the draft.
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-start-dialog]").waitFor({ state: "detached", ...T });
 			await navSection(alex, "docs");
 			await openDoc(alex);
 			await openDock(alex);

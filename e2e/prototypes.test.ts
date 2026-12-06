@@ -147,15 +147,15 @@ describe("prototypes", () => {
 			await alex.keyboard.press("Escape");
 
 			const before = await containers();
-			// Write spec: no dialog; Home's composer, focused, with the prototype in the context and "Create a spec first" on.
+			// Write spec: no Write spec dialog; the start box over the page, focused, with the prototype in the context and "Create a spec first" on.
 			await review().locator("[data-prototype-header]").getByRole("button", { name: "More prototype actions" }).click();
 			await alex.getByRole("menuitem", { name: "Write spec" }).click();
-			const create = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
+			const create = alex.locator("[data-start-dialog] [data-composer='start']").first();
 			await create.waitFor(T);
 			expect(await alex.locator("[role='dialog'][aria-label='Write spec']").count()).toBe(0);
 			await create.locator(`[data-composer-chip='prototype:${proto}']`).waitFor(T);
 			await create.locator("[data-composer-spec-first='on']").waitFor(T);
-			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-overview-composer]")), (on) => on);
+			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-start-dialog]")), (on) => on);
 			await alex.locator("[data-sidebar='left'] [data-context-box]").locator(`[data-context-chip='prototype:${proto}']`).waitFor(T);
 			await create.locator("[data-composer-text]").fill("Build bulk select as the prototype shows");
 			await create.locator("[data-composer-submit]").click();

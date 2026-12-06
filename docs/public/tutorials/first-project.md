@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/NextStepBar.svelte

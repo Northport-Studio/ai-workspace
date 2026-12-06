@@ -261,7 +261,7 @@ export class WorkDraft {
 			});
 			// Refine is only there while a prototype's round is.
 			$effect(() => {
-				if (this.mode === "refine" && !this.place?.refine) untrack(() => (this.mode = "work"));
+				if (this.mode === "refine" && !this.#acting?.refine) untrack(() => (this.mode = "work"));
 			});
 			$effect(() => {
 				const on = () => {
@@ -307,9 +307,18 @@ export class WorkDraft {
 	// ── The page and the dock ────────────────────────────────────────────
 
 	/** A page lends itself while it is on screen; the returned function takes it back. */
+	/**
+	 * The place whose own ways of starting apply. The New project dialog over a page (the dock) starts what Home's box
+	 * starts: an Ask is a project, a prototype goes to the Prototypes page. The page's mentions still come first in `@`.
+	 */
+	get #acting(): WorkPlace | null {
+		return this.dock === "open" ? null : this.place;
+	}
+
 	usePlace(place: WorkPlace): () => void {
 		this.place = place;
-		if (place.refine && !this.text.trim()) this.mode = "refine";
+		// The New project dialog has no Refine: a page lending itself again under it leaves the mode picked there.
+		if (place.refine && !this.text.trim() && this.dock !== "open") this.mode = "refine";
 		return () => {
 			if (this.place === place) this.place = null;
 		};
@@ -630,7 +639,7 @@ export class WorkDraft {
 		if (this.#options.modes) return this.#options.modes;
 		// Research is an Ask: the mode menu has no Research of its own, though `/investigate` still opens an investigation.
 
-		return this.place?.refine ? ["ask", "work", "prototype", "investigate", "refine"] : ["ask", "work", "prototype", "investigate"];
+		return this.#acting?.refine ? ["ask", "work", "prototype", "investigate", "refine"] : ["ask", "work", "prototype", "investigate"];
 	}
 
 	get placeholder(): string {
@@ -817,7 +826,7 @@ export class WorkDraft {
 	}
 
 	async #route(message: WorkSend, feedback: WorkFeedback | null = this.feedback): Promise<boolean> {
-		const place = this.place;
+		const place = this.#acting;
 		switch (this.mode) {
 			case "ask":
 				if (place?.ask) return place.ask(message);
@@ -906,7 +915,8 @@ export class WorkDraft {
 		if (origin?.fromChat) session.specCreated(origin.fromChat, container);
 		// Awaited, so a page that reloads its entries once this resolves (the Feedback dialog) lists the project.
 		if (feedback) await this.#linkFeedback(feedback.ids, container.id);
-		if (this.place?.onproject) this.place.onproject(container);
+		const place = this.#acting;
+		if (place?.onproject) place.onproject(container);
 		else if (this.stay) {
 			session.toast(`Project "${container.title}" started.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
 		} else if (feedback && container.flow === "direct" && session.view === "feedback") {

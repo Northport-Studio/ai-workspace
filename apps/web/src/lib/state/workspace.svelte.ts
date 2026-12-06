@@ -14,7 +14,7 @@ import { roomOf, type ChatRoom } from "#lib/chat/chat-room.ts";
 import { dropIntoChat } from "#lib/chat/drop-context.ts";
 import { workspaceFileUrl } from "#lib/chat/composer-attachments.svelte.ts";
 import { sendContext, type SendContext } from "#lib/chat/send-context.ts";
-import type { WorkRef } from "@yard/shared/ui";
+import type { NavCard, WorkRef } from "@yard/shared/ui";
 import { SvelteMap } from "svelte/reactivity";
 import { requestAgentTerminal } from "#lib/terminal/list.svelte.ts";
 import { ChatAttention } from "#lib/chat/attention.svelte.ts";
@@ -264,8 +264,8 @@ export class WorkspaceSession {
 	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
 	 */
 	draftMonitors: (() => void) | null = () => monitorUi.draftMonitors({ sheetId: null });
-	/** What the sidebar's Monitors row says at its right: how many there are, or a few words ("6 to merge"). */
-	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
+	/** What the sidebar's Monitors row says at its right (how many there are, or a few words: "2 failing"), and its hover card: every monitor's state. */
+	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" }; card?: NavCard } | null>(null);
 	/** How many entries of the Feedback inbox are new, for the sidebar's Feedback row; undefined until read. */
 	feedbackNew = $state<number | undefined>(undefined);
 	/** The Feedback page's source and state, with how many entries each holds, while it is open: the sidebar's Feedback list. */

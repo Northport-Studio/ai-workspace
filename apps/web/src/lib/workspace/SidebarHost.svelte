@@ -69,6 +69,11 @@
 {/snippet}
 
 {#snippet foot()}
+	<!-- Feedback is a row of its own, with how many entries are new: easy to miss behind ⋯. -->
+	<a href="{props.base}/feedback" class={[FOOT_ROW, "no-underline", variant === "drawer" ? "min-h-10" : "min-h-8", props.place === "feedback" && "bg-surface-active"]} aria-current={props.place === "feedback" ? "page" : undefined} data-current={props.place === "feedback" ? "" : undefined} data-sidebar-foot="feedback" onclick={() => onclose?.()}>
+		<Icon name="feedback" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Feedback</span>
+		{#if session.feedbackNew}<span class="flex-none text-small font-normal text-info-text" data-sidebar-feedback-new>{session.feedbackNew} new</span>{/if}
+	</a>
 	<div class="flex items-center gap-1 pr-2">
 		<button type="button" class={[FOOT_ROW, "mr-0 min-w-0 flex-1", variant === "drawer" ? "min-h-10" : "min-h-8"]} data-sidebar-foot="settings" onclick={() => host.openSettings("general")}>
 			<Icon name="gear" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>
@@ -85,7 +90,6 @@
 				onclick={(event) => (host.moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}
 			>
 				<Icon name="dots" size={16} />
-				{#if session.feedbackNew}<span class="absolute right-1 top-1 size-2 rounded-full bg-info" aria-hidden="true"></span>{/if}
 			</button>
 		</span>
 	</div>
@@ -126,6 +130,7 @@
 	onnew={canEdit && session.work ? onnew : undefined}
 	newKeys={host.newKeys}
 	places={host.places}
+	search={host.search}
 	sections={host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list)}
 	{foot}
 	selection={selectionBar}
@@ -169,9 +174,10 @@
 
 {#if moreAnchor}
 	<Menu anchor={moreAnchor} placement="top-start" width={248} label="More" onclose={() => (host.moreAnchor = null)}>
-		{#each host.moreRows as group, at (at)}
+		{#each host.moreRows as group, at (group.label)}
 			{#if at > 0}<MenuDivider />{/if}
-			{#each group as row (row.id)}
+			<p class="m-0 px-3 pb-0.5 pt-1 text-small font-medium text-fg-muted" data-more-group={group.label}>{group.label}</p>
+			{#each group.rows as row (row.id)}
 				<MenuItem onselect={() => host.moreRow(row)}>
 					{#snippet leading()}<Icon name={row.icon} size={16} class="flex-none text-fg-muted" />{/snippet}
 					<span class="flex min-w-0 items-baseline gap-2" data-more-item={row.id} data-current={row.current ? "" : undefined}><span class="min-w-0 flex-1 truncate">{row.label}</span>{#if row.aside}<span class="flex-none text-small text-fg-muted">{row.aside}</span>{/if}</span>

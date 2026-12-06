@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot } from "./helpers.ts";
+import { journey, keepShot, START_BOX } from "./helpers.ts";
 
 /**
  * A project's Screens tab: one screen large or all of them, comments as a pin, a dragged area and selected words, all
@@ -139,11 +139,13 @@ describe("the Screens tab", () => {
 			await alex.goto(`${base}/prototypes/${quietId}`, { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-tab-strip] [data-tab-active]").waitFor(T);
 			await alex.getByRole("button", { name: "Implement" }).first().click();
-			const composer = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
+			const composer = alex.locator(START_BOX).first();
 			await composer.waitFor(T);
 			await composer.locator(`[data-composer-chip='prototype:${quietId}']`).waitFor(T);
 			await composer.locator("[data-composer-spec-first='off']").waitFor(T);
-			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-overview-composer]")), (on) => on);
+			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-start-dialog]")), (on) => on);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-start-dialog]").waitFor({ state: "detached", ...T });
 			const context = alex.locator("[data-sidebar='left'] [data-context-box]");
 			await context.locator(`[data-context-chip='prototype:${quietId}']`).waitFor(T);
 			// Emptied again: the context box's Clear.

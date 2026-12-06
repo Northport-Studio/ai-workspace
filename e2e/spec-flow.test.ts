@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
-import { nextButton, openNextStep, sidebarView, boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestComposer, requestFromBoard, setRole, specTab, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
+import { nextButton, openNextStep, sidebarView, boardRequest, boxOf, byId, CANVAS_READY, caretToEnd, closeProjectSpec, gotoProject, journey, newProject, openCanvas, openProjectSpec, projectForm, projectPage, requestComposer, requestFromBoard, setRole, specTab, START_BOX, startFrom, toast, toWorkspaceCanvas, workMode } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -1444,7 +1444,7 @@ describe("a spec from the instructions alone, and the chat that opens when the a
 	};
 	/** The bar a phone keeps the chat behind; it says what the agent is doing. */
 	const chatBar = (page: Page) => page.locator("[data-chat-window='minimised'] [data-chat-bar]");
-	const home = (page: Page) => page.locator("[data-view='home'] [data-composer='start']").first();
+	const home = (page: Page) => page.locator(START_BOX).first();
 	let slugC = "";
 	let created: Ctr;
 
@@ -1967,7 +1967,7 @@ describe("a project without a repository, and a project started from a finished 
 			await alex.waitForSelector("[data-view='container'][data-container-status='done']", T);
 			expect(await stage(alex, source.slug)).toBe("Done");
 			await newProject(alex);
-			await startFrom(alex.locator("[data-view='home'] [data-composer='start']").first(), "spec", "Sidebar project. Start fresh.");
+			await startFrom(alex.locator(START_BOX).first(), "spec", "Sidebar project. Start fresh.");
 			await alex.waitForURL(/\/c\/sidebar-project[^/?]*$/, T);
 			const fresh = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			await until("its draft", () => containerOf(fresh.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
