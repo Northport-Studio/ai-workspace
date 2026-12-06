@@ -110,6 +110,21 @@ below (the number in brackets is how those checks refer to it).
 
 ### Planned
 
+### Mods, the rest
+
+Mods step 1 (local and By Yard mods, drafts, views, `yard mod`) and step 2 (secrets, outside calls, signed webhooks, schedules, Report broken, mods from GitHub with `.yard/mods.lock`, publishing, project events, the Jira mod) are built: docs/public/mods/mods.md. Still open:
+
+- **Signing in to a service (OAuth).** `needs: oauth: …` is read but nothing signs in; the Jira mod uses an email and an API token.
+- **`script` and `ai` steps.** Not run, so a system cannot page through a service's list: the Jira mod syncs by webhook only (`create` with `match: Link` updates the issue it already has), and issues made before the webhook do not arrive.
+- **Jira's own webhook signature (`jira-jwt`).** The Jira mod checks the HMAC `X-Hub-Signature` that Jira's admin webhooks send; Connect apps' JWT is not checked.
+- **The Jira site has no setup field.** `setup.yaml` has no plain-text step, so the site and the transition are set with the **Set the Jira site** action from ⌘K. A `text input` setup step would put them on the setup page.
+- **Schedules for a person's own install.** Only org and workspace installs run on a schedule.
+- **Webhooks Yard sends out** (to a service, on a thing's change) are not built.
+- **Report broken** copies the report for an agent; it does not open an agent chat with it, and the report is not kept.
+- **Outside calls** go through the computer's own check of the hosts a mod lists; there is no egress proxy, so a mod's `script` steps (once they run) would need one.
+- **`.yard/mods.lock`** is written again from what is installed each time; a lock edited by hand to pin a version is not read back to install that version.
+- **Manual check: Jira for real.** With an Atlassian site: set up the Jira mod (email, token, **Test the key**), make the webhook and add it to Jira for issue events, change an issue (it arrives, and a second change updates it), start a project from it, and check the issue moves on in Jira once the project starts. Then expire the token and check **Report broken** opens the token's setup step.
+
 ### Runner drops during heavy work, the rest
 
 - Turns were cut off ("the runner lost its connection") while agents ran `svelte-check`, `bun run build:web` and Playwright journeys in their box. Since 0.37.2 each drop says why (`runner_link_closed` on the API, `runner_previous_exit` and `event_loop_stalled` on the runner, a chat line that names the cause), pongs no longer wait on stats or on reading a check's log, a `yard run` is no longer declared dead on one unreadable heartbeat, and the runner is the kernel's last pick when the machine runs out of memory. Still open: confirm the cause on a production runner from those logs once it happens again, and fix what they name; boxes made before 0.37.2 get `--oom-score-adj 500` only when they are made again.
