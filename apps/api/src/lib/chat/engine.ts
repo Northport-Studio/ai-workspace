@@ -33,6 +33,7 @@ import { readQuickStart } from "../quick-start.ts";
 import { activeMods, featuresOff, type ModPlace } from "../mods/catalog.ts";
 import { buildPrompt, type PromptActionTools, type PromptMods,type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
 import { requestedBy } from "../requested-by.ts";
+import { agentSlug } from "../crew.ts";
 import { familyOf, relationOf } from "../sub-projects.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
@@ -78,6 +79,8 @@ export const MIN_CLI_SESSION_VERSION = "0.35.0";
 export const MIN_TERMINAL_TURN_VERSION = "0.36.0";
 /** Runners from this version have `yard crew` in their boxes: the prompt offers it only then. */
 export const MIN_CREW_VERSION = "0.40.0";
+/** Runners from this version have `yard agent call|list` in their boxes: the prompt offers calling agents by name only then. */
+export const MIN_AGENT_CALL_VERSION = "0.59.0";
 /** A terminal session started for a turn, before anyone looks at it: the first viewer gives it its own size. */
 const TURN_TERMINAL_SIZE = { cols: 120, rows: 32 };
 /** What the chat says once the agent's terminal session ended. */
@@ -2596,15 +2599,19 @@ export class ChatEngine {
 	private async crewPrompt(workspaceId: string, containerId: string | null, agent: ResolvedAgent, runnerVersion: string | null): Promise<PromptCrew | undefined> {
 		const { crew } = this.deps;
 		const [agents, rules] = await Promise.all([crew.agents(workspaceId), crew.rules(workspaceId, containerId)]);
-		if (!rules.length) return undefined;
-		const nameOf = (id: string) => agents.find((a) => a.id === id && a.enabled)?.name;
+		const enabled = agents.filter((a) => a.enabled);
+		// One agent and no rules: nobody to hand work to, and nothing to say.
+		if (!rules.length && enabled.length < 2) return undefined;
+		const nameOf = (id: string) => enabled.find((a) => a.id === id)?.name;
 		const own = agents.find((a) => a.id === agent.agentId);
 		const rule = rules.find((r) => r.id === agent.ruleId);
 		return {
 			...(own ? { agent: { name: own.name, instructions: own.instructions } } : {}),
 			...(rule ? { rule: { name: rule.name, instructions: rule.instructions } } : {}),
 			rules: rules.map((r) => ({ name: r.name, mode: r.mode, isDefault: r.isDefault, agents: r.agentIds.flatMap((id) => nameOf(id) ?? []) })),
+			agents: enabled.map((a) => ({ name: agentSlug(a.name), cli: a.provider, lead: a.lead, tags: a.tags, firstFor: a.firstFor, computer: a.computer, self: a.id === agent.agentId })),
 			delegates: compareVersions(runnerVersion ?? "0.0.0", MIN_CREW_VERSION) >= 0,
+			calls: compareVersions(runnerVersion ?? "0.0.0", MIN_AGENT_CALL_VERSION) >= 0,
 		};
 	}
 

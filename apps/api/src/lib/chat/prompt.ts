@@ -186,8 +186,35 @@ export interface PromptCrew {
 	agent?: { name: string; instructions: string | null };
 	rule?: { name: string; instructions: string | null };
 	rules: { name: string; mode: "in_order" | "agent_picks"; isDefault: boolean; agents: string[] }[];
+	/** The workspace's agents that are on, with what the lead reads when it hands work on. */
+	agents?: PromptAgent[];
 	/** The runner's boxes have `yard crew`. */
 	delegates: boolean;
+	/** The runner's boxes have `yard agent call`. */
+	calls?: boolean;
+}
+
+/** An agent as the prompt lists it: never its notes, which are for people. */
+export interface PromptAgent {
+	/** Its slug, as `yard agent call` takes it. */
+	name: string;
+	cli: string;
+	lead: boolean;
+	tags: string[];
+	firstFor: string[];
+	computer: string | null;
+	/** The agent running this turn. */
+	self: boolean;
+}
+
+/** The workspace's agents, one line each: who gets which tasks first and where each one runs. */
+export function agentsTable(agents: PromptAgent[]): string[] {
+	return agents.map((a) => {
+		const bits = [a.cli, ...(a.lead ? ["the lead"] : []), ...(a.self ? ["you"] : []), ...(a.computer ? [`runs on ${a.computer}`] : [])];
+		const first = a.firstFor.length ? `; give it first: ${a.firstFor.join("; ")}` : "";
+		const tags = a.tags.length ? `; tags: ${a.tags.join(", ")}` : "";
+		return `- ${a.name} (${bits.join(", ")})${first}${tags}`;
+	});
 }
 
 /** The page kinds a message can be written on (`ChatPlace.page`). */
@@ -1045,7 +1072,11 @@ export function crewSection(crew: PromptCrew): string {
 	if (crew.agent?.instructions?.trim()) lines.push(`The workspace's instructions for you:\n\n<agent-instructions>\n${crew.agent.instructions.trim()}\n</agent-instructions>`, "");
 	if (crew.rule) lines.push(`You were picked by the rule “${crew.rule.name}”.`, "");
 	if (crew.rule?.instructions?.trim()) lines.push(`That rule's instructions:\n\n<rule-instructions>\n${crew.rule.instructions.trim()}\n</rule-instructions>`, "");
-	lines.push("The workspace's rules for who does what:", ...crew.rules.map((r) => `- ${r.name}${r.isDefault ? " (the default)" : ""}: ${r.agents.join(", ") || "no agent"}${r.mode === "agent_picks" ? " (you choose one of them with --agent)" : " (the first one free does it)"}`));
+	if (crew.agents && crew.agents.length > 1) {
+		lines.push("The workspace's agents. What each is given first is where it is best, not all it may do: pick by the task, not by habit.", ...agentsTable(crew.agents), "");
+		if (crew.calls) lines.push("To have one of them do a task, write the task to a file and run `yard agent call <agent> --task <file>`: it works in a child chat of this one, under its own name, and its end wakes you, so carry on with the rest meanwhile or add `--wait`. An agent that runs on a computer (Windows, a GPU) does its work there; when none is online the call says so, and you tell the person rather than doing it yourself. `--computer any` keeps it here. `yard agent list` shows them with their specs. Status and cancel are `yard crew status` and `yard crew cancel <child>`.", "");
+	}
+	if (crew.rules.length) lines.push("The workspace's rules for who does what:", ...crew.rules.map((r) => `- ${r.name}${r.isDefault ? " (the default)" : ""}: ${r.agents.join(", ") || "no agent"}${r.mode === "agent_picks" ? " (you choose one of them with --agent)" : " (the first one free does it)"}`));
 	if (crew.delegates) lines.push("", 'To hand part of the work to a rule, run `yard crew run "<rule>" "<task>"`. Never guess who should do it: name the rule. The child gets only the task you write, so write everything it needs in it. Flags: `--agent <name>` (only from that rule\'s list), `--role <role>`, `--wait` (wait for it; a time-out does not stop it, and its question ends the wait), `--key <key>` (a retry with the same key returns the same child). `yard crew status` lists your children, `yard crew cancel <child>` stops one. A child finishing wakes you, or starts a turn when yours has ended. You cannot change the rules. To ask another agent in this chat, `yard chat message agent:<name> (--file <path> | -) [--attach <path>]…`: its reply wakes you. To propose a plan for a person to edit and start, end your reply with a fenced block \`\`\`json chat-steps holding [{ "id", "title", "task", "rule" or "agent", "after": [ids of earlier steps] }]; steps with nothing to wait for run side by side. To report findings, a block \`\`\`json chat-findings holding [{ "finding", "by", "verdict": "confirmed" | "rejected" | "unsure", "path", "line" }].');
 	return lines.join("\n");
 }

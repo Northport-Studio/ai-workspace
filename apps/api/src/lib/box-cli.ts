@@ -509,6 +509,13 @@ export class BoxCli {
 				if (!me) throw notHere();
 				return this.deps.delegation.run(ws, access.role, me, claims.ref, claims.kind, request);
 			}
+			case "agent.call": {
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				return this.deps.delegation.call(ws, access.role, me, claims.ref, claims.kind, request);
+			}
+			case "agent.list":
+				return this.deps.delegation.list(ws);
 			case "crew.status":
 				return this.deps.delegation.status(claims.ref, claims.kind, request);
 			case "crew.cancel":

@@ -130,6 +130,38 @@ level deep; both are settings on the **Agents** tab. When the next turn runs on
 another agent or account, it is told what it has not seen, and the chat shows
 that as a line.
 
+### Specs, tags, first tasks and the lead {#lead}
+
+Each agent on the **Agents** tab also has:
+
+- a **spec**: how it works and what it is good at, sent with every turn it runs;
+- **Give it first**: tasks it gets before the others, one per line ("3D
+  models", "Windows builds"). The list is not exclusive: the lead still picks
+  by the task;
+- **tags** such as `3d`, `windows` or `review`;
+- **Runs on**: a computer's name, or what it needs (`windows`, `gpu`). Empty
+  means the workspace's own computer;
+- **notes** for people, which are never sent to an agent;
+- **The lead**: the agent that hands work on in a project. A workspace has one.
+  Making another agent the lead takes the role from the old one.
+
+The **Agents** row at the foot of the sidebar opens this tab. Rules made before
+these fields existed carry over once: each agent on a rule gets the rule's name
+as a tag, and the first line of the rule's instructions as a first task. A tag
+you remove stays removed.
+
+In a chat with two or more agents, the agent is told who the others are and what
+each gets first. It hands a task to one by name with
+[`yard agent call <agent> --task <file>`](../reference/cli.md#inside-a-yard-box).
+The task runs in a child chat of the same conversation, under that agent's name,
+and its end wakes the caller, just like `yard crew run`. If the agent runs on
+another computer, that computer becomes the project's remote computer, and the
+agent runs its builds there with `yard remote run`. If no computer that fits is
+online, the call fails with `no_computer` and names the one that is offline;
+the lead then asks you whether to wait or to have the work done on the
+workspace's computer (`--computer any`). `yard agent list` shows the agents and
+their specs.
+
 ### Who builds, who reviews, ask before {#review}
 
 The top of the **Agents** tab has four rows, and changes save as you make them:

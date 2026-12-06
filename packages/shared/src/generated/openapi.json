@@ -18341,6 +18341,33 @@
 					},
 					"position": {
 						"type": "integer"
+					},
+					"tags": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"firstFor": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"notes": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"computer": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lead": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -18352,7 +18379,12 @@
 					"effort",
 					"instructions",
 					"enabled",
-					"position"
+					"position",
+					"tags",
+					"firstFor",
+					"notes",
+					"computer",
+					"lead"
 				]
 			},
 			"CreateWorkspaceAgentBody": {
@@ -18396,6 +18428,42 @@
 					},
 					"enabled": {
 						"type": "boolean"
+					},
+					"tags": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"maxItems": 20
+					},
+					"firstFor": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 120
+						},
+						"maxItems": 30
+					},
+					"notes": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 5000
+					},
+					"computer": {
+						"type": [
+							"string",
+							"null"
+						],
+						"minLength": 1,
+						"maxLength": 80
+					},
+					"lead": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -18433,6 +18501,42 @@
 						"maxLength": 20000
 					},
 					"enabled": {
+						"type": "boolean"
+					},
+					"tags": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"maxItems": 20
+					},
+					"firstFor": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 120
+						},
+						"maxItems": 30
+					},
+					"notes": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 5000
+					},
+					"computer": {
+						"type": [
+							"string",
+							"null"
+						],
+						"minLength": 1,
+						"maxLength": 80
+					},
+					"lead": {
 						"type": "boolean"
 					}
 				}
@@ -75184,7 +75288,7 @@
 				"tags": [
 					"crew"
 				],
-				"summary": "Change a workspace's agent: its name, model, effort, instructions, or whether it is on",
+				"summary": "Change a workspace's agent: its name, model, effort, spec, tags, first tasks, notes, computer, whether it is the lead, or whether it is on. Making it the lead takes that from the one that was",
 				"parameters": [
 					{
 						"schema": {

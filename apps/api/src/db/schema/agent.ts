@@ -89,10 +89,22 @@ export const workspaceAgent = pgTable(
 		/** Null: the provider's default. */
 		model: text("model"),
 		effort: text("effort"),
-		/** Added to the prompt for every turn of this agent. */
+		/** Its spec: how it works and what it is good at, added to the prompt for every turn of this agent. */
 		instructions: text("instructions"),
 		enabled: boolean("enabled").notNull().default(true),
 		position: integer("position").notNull(),
+		/** `3d`, `windows`, `frontend`: what the lead reads when it hands work on. A crew rule it was on is one. */
+		tags: jsonb("tags").$type<string[]>().notNull().default([]),
+		/** Tasks it is given first, not exclusively (plan 10): "3D models", "Windows builds". */
+		firstFor: jsonb("first_for").$type<string[]>().notNull().default([]),
+		/** For people; never in a prompt. */
+		notes: text("notes"),
+		/** A computer it runs on: one's name, or what it needs (`windows`, `gpu`, `macos`). Null: the workspace's. */
+		computer: text("computer"),
+		/** The agent that hands work out in a project. */
+		lead: boolean("lead").notNull().default(false),
+		/** The crew rules already turned into tags and first tasks (`crew.migrateRules`), so it happens once. */
+		fromRules: jsonb("from_rules").$type<string[]>().notNull().default([]),
 	},
 	(t) => [index("workspace_agent_workspace_idx").on(t.workspaceId, t.position)],
 );

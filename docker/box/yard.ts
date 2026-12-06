@@ -14,6 +14,8 @@
  *   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
  *   yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard crew status [<child>] | cancel <child>
+ *   yard agent list
+ *   yard agent call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
  *   yard worktree list [--project <name>]
@@ -124,6 +126,13 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  Limits: the workspace's children at once and depth
   yard crew status [<child>]                     this chat's children: state and last reply
   yard crew cancel <child>                       stop one of them
+  yard agent list                                the workspace's agents: CLI, tags, tasks they get first, computer
+  yard agent call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]
+                                                 from an agent's turn: that agent does the task in a child chat of this
+                                                 one, under its name. An agent that needs a computer (Windows, a GPU)
+                                                 runs its commands there with yard remote run; when none is online the
+                                                 call says so. --computer any keeps it on this workspace's computer.
+                                                 Status and cancel are yard crew's; --wait as there
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
@@ -346,7 +355,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -1316,6 +1325,7 @@ if (group === "crew") {
 		for (const q of c.questions ?? []) console.log(`  asks: ${q.question}`);
 		if (c.reply && c.state !== "running") console.log(c.reply);
 	};
+	// `yard crew run` stays for one release beside `yard agent call` (plan 10), then goes.
 	if (command === "status") {
 		done(await ask({ op: "crew.status", ...(target ? { child: target } : {}) }), (d) => {
 			if (!d.children.length) return console.log("This chat has no children.");
@@ -1338,8 +1348,18 @@ if (group === "crew") {
 	}
 	if (!task?.trim()) fail(usage);
 	const started = await ask({ op: "crew.run", rule: target, task, ...(flag("--agent") ? { agent: flag("--agent") } : {}), ...(flag("--role") ? { role: flag("--role") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	await waitForChild(started);
+}
+
+/** A child just started: printed, or with `--wait` followed until it is no longer running (or `--timeout`). */
+async function waitForChild(started) {
+	const showChild = (c) => {
+		console.log(`${c.child}  ${c.state}  ${c.title}`);
+		for (const q of c.questions ?? []) console.log(`  asks: ${q.question}`);
+		if (c.reply && c.state !== "running") console.log(c.reply);
+	};
 	if (!own.includes("--wait") || !started.ok) {
-		done(started, (d) => console.log(`${d.existing ? "Already started" : "Started"} ${d.child}: ${d.title}. Its end wakes you; yard crew status shows it.`));
+		done(started, (d) => console.log(`${d.existing ? "Already started" : "Started"} ${d.child}: ${d.title}${d.computer ? ` (its commands run on ${d.computer})` : ""}. Its end wakes you; yard crew status shows it.`));
 	}
 	const seconds = Number(flag("--timeout") ?? 600);
 	if (!(seconds > 0)) fail(`--timeout takes seconds, not ${flag("--timeout")}`);
@@ -1355,6 +1375,33 @@ if (group === "crew") {
 		}
 		await Bun.sleep(2000);
 	}
+}
+
+if (group === "agent" || group === "agents") {
+	const usage = "usage: yard agent list | call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]";
+	if (command === "list") {
+		done(await ask({ op: "agent.list" }), (d) => {
+			for (const a of d.agents) {
+				console.log(`${a.name}${a.lead ? " (lead)" : ""}  ${a.cli}${a.model ? ` ${a.model}` : ""}${a.computer ? `  on ${a.computer}` : ""}`);
+				if (a.tags.length) console.log(`  tags: ${a.tags.join(", ")}`);
+				if (a.firstFor.length) console.log(`  give it first: ${a.firstFor.join("; ")}`);
+				const spec = (a.spec ?? "").split("\n").find((l) => l.trim());
+				if (spec) console.log(`  ${spec.trim()}`);
+			}
+		});
+	}
+	if (command !== "call" || !target) fail(usage);
+	const from = flag("--task") ?? (own.includes("-") ? "-" : undefined);
+	if (!from) fail(usage);
+	let task = "";
+	try {
+		task = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+	} catch (err) {
+		fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+	}
+	if (!task.trim()) fail(usage);
+	const started = await ask({ op: "agent.call", agent: target, task, ...(flag("--computer") ? { computer: flag("--computer") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	await waitForChild(started);
 }
 
 if (group === "doc" || group === "docs") {

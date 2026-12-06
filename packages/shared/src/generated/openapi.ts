@@ -34152,7 +34152,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change a workspace's agent: its name, model, effort, instructions, or whether it is on */
+        /** Change a workspace's agent: its name, model, effort, spec, tags, first tasks, notes, computer, whether it is the lead, or whether it is on. Making it the lead takes that from the one that was */
         patch: {
             parameters: {
                 query?: never;
@@ -77192,6 +77192,11 @@ export interface components {
             instructions: string | null;
             enabled: boolean;
             position: number;
+            tags: string[];
+            firstFor: string[];
+            notes: string | null;
+            computer: string | null;
+            lead: boolean;
         };
         CreateWorkspaceAgentBody: {
             /** @enum {string} */
@@ -77201,6 +77206,11 @@ export interface components {
             effort?: string | null;
             instructions?: string | null;
             enabled?: boolean;
+            tags?: string[];
+            firstFor?: string[];
+            notes?: string | null;
+            computer?: string | null;
+            lead?: boolean;
         };
         UpdateWorkspaceAgentBody: {
             name?: string;
@@ -77208,6 +77218,11 @@ export interface components {
             effort?: string | null;
             instructions?: string | null;
             enabled?: boolean;
+            tags?: string[];
+            firstFor?: string[];
+            notes?: string | null;
+            computer?: string | null;
+            lead?: boolean;
         };
         BoundAccountList: {
             accounts: components["schemas"]["BoundAccount"][];

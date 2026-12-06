@@ -36,7 +36,7 @@
 	const modSections = $derived<NavKindSection[]>(viewRegistry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
 	/** Every section before the person's order and hiding. */
 	const allSections = $derived([...host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list), ...modSections]);
-	/** The foot's rows above Workspace settings (plan 6): Mods and Computers; Agents joins them with plan 10. */
+	/** The foot's rows above Workspace settings (plan 6): Mods and Computers; Agents (plan 10) follows them and opens its settings tab. */
 	const footRows = $derived([
 		{ id: "mods", label: "Mods", icon: "puzzle" as const, href: `${props.base}/mods`, current: props.place === "mods" },
 		{ id: "computers", label: "Computers", icon: "monitor" as const, href: `${props.base}/computers`, current: props.place === "computers" },
@@ -86,6 +86,10 @@
 			<Icon name={row.icon} size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">{row.label}</span>
 		</a>
 	{/each}
+	<!-- Agents (plan 10): their specs, tags, first tasks, computers and the lead, in Workspace settings. -->
+	<button type="button" class={[FOOT_ROW, variant === "drawer" ? "min-h-10" : "min-h-8"]} data-sidebar-foot="agents" onclick={() => host.openSettings("agents")}>
+		<Icon name="users" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Agents</span>
+	</button>
 	<div class="flex items-center gap-1 pr-2">
 		<button type="button" class={[FOOT_ROW, "mr-0 min-w-0 flex-1", variant === "drawer" ? "min-h-10" : "min-h-8"]} data-sidebar-foot="settings" onclick={() => host.openSettings("general")}>
 			<Icon name="gear" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>

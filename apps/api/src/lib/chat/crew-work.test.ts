@@ -496,3 +496,103 @@ describe("proposed steps", () => {
 		expect(ruleId).toBeTruthy();
 	});
 });
+
+describe("yard agent (plan 10)", () => {
+	const runners = (list: { id: string; name: string; online: boolean; platform: string; spec?: string; state?: string }[]) => {
+		t.deps.remoteRuns.eligibleRunners = (async () => list.map((r) => ({ spec: "", state: "confirmed", outdated: false, ...r }))) as never;
+	};
+
+	test("the lead calls an agent by name: a child under its name, its end wakes the lead; list shows tags and first tasks", async () => {
+		await t.deps.db.update(workspaceAgent).set({ tags: ["review"], firstFor: ["Second opinions"] }).where(eq(workspaceAgent.id, codexAgent));
+		const id = await newChat();
+		const from = turns.length;
+		await say(id, "Build it, then have it reviewed");
+		const lead = await nextTurn(from);
+		const listed = await box(lead.turnId, { op: "agent.list" });
+		expect(listed).toMatchObject({ ok: true, data: { agents: expect.arrayContaining([expect.objectContaining({ name: "Codex", cli: "codex", tags: ["review"], firstFor: ["Second opinions"] })]) } });
+		const called = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Review the diff\nAll of it", computer: "any", key: "r1" });
+		expect(called).toMatchObject({ ok: true, data: { existing: false, agent: "Codex", computer: null, title: "Codex: Review the diff" } });
+		const child = await nextTurn(from, 1);
+		expect(child.provider).toBe("codex");
+		expect(child.prompt).toContain("Review the diff");
+		const again = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Review the diff", key: "r1" });
+		expect(again).toMatchObject({ ok: true, data: { existing: true } });
+		child.end("Reviewed: fine.");
+		await until(() => lead.written.some((w) => JSON.stringify(w).includes("Reviewed: fine.")), "the lead to be told");
+		lead.end();
+		await idle(id);
+		expect(await box(lead.turnId, { op: "agent.call", agent: "nobody", task: "x" })).toMatchObject({ ok: false });
+	});
+
+	test("an agent that needs a computer: none online is no_computer; one that fits becomes the project's remote computer", async () => {
+		await t.deps.db.update(workspaceAgent).set({ computer: "windows" }).where(eq(workspaceAgent.id, codexAgent));
+		try {
+			const id = await newChat();
+			const from = turns.length;
+			await say(id, "Ship the Windows build");
+			const lead = await nextTurn(from);
+			runners([{ id: "run_win", name: "win-01", online: false, platform: "windows x64" }, { id: "run_mac", name: "mac-01", online: true, platform: "darwin arm64" }]);
+			const refused = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" });
+			expect(refused).toMatchObject({ ok: false, code: "no_computer" });
+			expect((refused as { error: string }).error).toContain("win-01 fits but is offline");
+
+			const [{ orgId }] = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId))) as [{ orgId: string }];
+			const [win] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "win-01", tokenHash: "h-win-01", version: "0.59.0", capabilities: { ...caps, os: "windows" } }).returning();
+			runners([{ id: win!.id, name: "win-01", online: true, platform: "windows x64" }]);
+			const called = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" });
+			expect(called).toMatchObject({ ok: true, data: { computer: "win-01" } });
+			const child = await nextTurn(from, 1);
+			expect(child.prompt).toContain("yard remote run");
+			const [chatRow] = await t.deps.db.select().from(chat).where(eq(chat.id, id));
+			const [ctr] = await t.deps.db.select().from(container).where(eq(container.id, chatRow!.containerId!));
+			expect(ctr!.remoteRunnerId).toBe(win!.id);
+			child.end("Built.");
+			await until(() => lead.written.some((w) => JSON.stringify(w).includes("Built.")), "the lead to be told");
+			lead.end();
+			await idle(id);
+		} finally {
+			await t.deps.db.update(workspaceAgent).set({ computer: null }).where(eq(workspaceAgent.id, codexAgent));
+		}
+	});
+
+	test("the prompt lists the agents with what they get first, and offers yard agent call from 0.59.0", async () => {
+		t.deps.links.version = () => "0.59.0";
+		try {
+			const id = await newChat();
+			const from = turns.length;
+			await say(id, "Hello");
+			const turn = await nextTurn(from);
+			expect(turn.prompt).toContain("- codex (codex");
+			expect(turn.prompt).toContain("give it first: Second opinions");
+			expect(turn.prompt).toContain("yard agent call <agent> --task <file>");
+			turn.end();
+			await idle(id);
+		} finally {
+			t.deps.links.version = () => "0.40.0";
+		}
+	});
+
+	test("crew rules become tags and first tasks once; one lead per workspace", async () => {
+		const [rule] = await t.deps.db.insert(crewRule).values({ workspaceId: wsId, name: "3D models", instructions: "Blender work and renders.\nMore.", agentIds: [claudeAgent], isDefault: false, position: 5 }).returning();
+		try {
+			const read = async () => (await t.deps.crew.agents(wsId)).find((a) => a.id === claudeAgent)!;
+			const first = await read();
+			expect(first.tags).toContain("3d-models");
+			expect(first.firstFor).toContain("Blender work and renders.");
+			await t.deps.crew.agents(wsId);
+			expect((await read()).firstFor.filter((f) => f === "Blender work and renders.")).toHaveLength(1);
+			// A person removing a migrated tag keeps it removed.
+			await alex.patch(`/v1/workspace-agents/${claudeAgent}`, { tags: [] });
+			expect((await read()).tags).toEqual([]);
+
+			expect((await alex.patch(`/v1/workspace-agents/${claudeAgent}`, { lead: true })).status).toBe(200);
+			expect((await alex.patch(`/v1/workspace-agents/${codexAgent}`, { lead: true })).status).toBe(200);
+			const leads = (await t.deps.crew.agents(wsId)).filter((a) => a.lead).map((a) => a.id);
+			expect(leads).toEqual([codexAgent]);
+			expect((await t.deps.crew.lead(wsId))?.id).toBe(codexAgent);
+		} finally {
+			await t.deps.db.update(workspaceAgent).set({ lead: false }).where(eq(workspaceAgent.workspaceId, wsId));
+			await t.deps.db.delete(crewRule).where(eq(crewRule.id, rule!.id));
+		}
+	});
+});

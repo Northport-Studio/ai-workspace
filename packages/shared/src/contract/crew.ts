@@ -13,21 +13,34 @@ export const WorkspaceAgent = z
 		/** Null: the provider's default. */
 		model: z.string().nullable(),
 		effort: z.string().nullable(),
+		/** Its spec: how it works and what it is good at, added to its prompt. */
 		instructions: z.string().nullable(),
 		enabled: z.boolean(),
 		position: z.number().int(),
+		/** `3d`, `windows`, `frontend`. */
+		tags: z.array(z.string()),
+		/** Tasks it is given first, not exclusively. */
+		firstFor: z.array(z.string()),
+		/** For people; never in a prompt. */
+		notes: z.string().nullable(),
+		/** A computer it runs on: one's name, or what it needs (`windows`, `gpu`, `macos`). Null: the workspace's. */
+		computer: z.string().nullable(),
+		/** The agent that hands work out in a project. */
+		lead: z.boolean(),
 	})
 	.meta({ id: "WorkspaceAgent" });
 export type WorkspaceAgent = z.infer<typeof WorkspaceAgent>;
 
 const AgentName = z.string().trim().min(1).max(60);
 const Instructions = z.string().max(20_000).nullable();
+const Words = z.array(z.string().trim().min(1).max(120)).max(30);
+const AgentDetails = { tags: z.array(z.string().trim().min(1).max(40)).max(20), firstFor: Words, notes: z.string().max(5_000).nullable(), computer: z.string().trim().min(1).max(80).nullable(), lead: z.boolean() };
 
 export const CreateWorkspaceAgentBody = z
-	.object({ provider: AgentProvider, name: AgentName, model: z.string().max(80).nullable().optional(), effort: z.string().max(20).nullable().optional(), instructions: Instructions.optional(), enabled: z.boolean().optional() })
+	.object({ provider: AgentProvider, name: AgentName, model: z.string().max(80).nullable().optional(), effort: z.string().max(20).nullable().optional(), instructions: Instructions.optional(), enabled: z.boolean().optional(), ...z.object(AgentDetails).partial().shape })
 	.meta({ id: "CreateWorkspaceAgentBody" });
 export const UpdateWorkspaceAgentBody = z
-	.object({ name: AgentName, model: z.string().max(80).nullable(), effort: z.string().max(20).nullable(), instructions: Instructions, enabled: z.boolean() })
+	.object({ name: AgentName, model: z.string().max(80).nullable(), effort: z.string().max(20).nullable(), instructions: Instructions, enabled: z.boolean(), ...AgentDetails })
 	.partial()
 	.meta({ id: "UpdateWorkspaceAgentBody" });
 export const OrderBody = z.object({ ids: z.array(z.string().max(60)).max(200) }).meta({ id: "OrderBody" });

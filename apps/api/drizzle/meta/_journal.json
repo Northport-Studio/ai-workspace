@@ -960,6 +960,13 @@
       "when": 1796589331251,
       "tag": "0136_easy_spot",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1796591745407,
+      "tag": "0137_sudden_shiver_man",
+      "breakpoints": true
     }
   ]
 }

@@ -177,6 +177,14 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	/** `yard crew cancel <child>`: stops one of this chat's children. */
 	z.object({ op: z.literal("crew.cancel"), child: z.string().trim().min(1).max(60) }),
 	/**
+	 * `yard agent call <agent> --task <file> [--computer <name>]` (plan 10): a child chat where that agent does the task,
+	 * under its name; `--wait` reads `crew.status`. `computer`: one's name, what it needs (`windows`, `gpu`), or `any` for
+	 * the workspace's own. 409 `no_computer` when none that fits is online.
+	 */
+	z.object({ op: z.literal("agent.call"), agent: z.string().trim().min(1).max(80), task: z.string().trim().min(1).max(20_000), computer: z.string().trim().min(1).max(80).optional(), key: z.string().trim().min(1).max(120).optional() }),
+	/** `yard agent list`: the workspace's agents with their tags, first tasks and computers. */
+	z.object({ op: z.literal("agent.list") }),
+	/**
 	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
 	 * line naming this project. Nothing is posted in its chat and no turn starts.
 	 */
