@@ -407,6 +407,27 @@
 						},
 						"maxItems": 60
 					},
+					"sidebar": {
+						"type": "object",
+						"properties": {
+							"order": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 200
+								},
+								"maxItems": 60
+							},
+							"hidden": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 200
+								},
+								"maxItems": 60
+							}
+						}
+					},
 					"composer": {
 						"type": "object",
 						"properties": {
@@ -683,6 +704,27 @@
 							"$ref": "#/components/schemas/RecentItem"
 						},
 						"maxItems": 60
+					},
+					"sidebar": {
+						"type": "object",
+						"properties": {
+							"order": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 200
+								},
+								"maxItems": 60
+							},
+							"hidden": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 200
+								},
+								"maxItems": 60
+							}
+						}
 					},
 					"composer": {
 						"type": "object",

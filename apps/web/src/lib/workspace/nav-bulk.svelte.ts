@@ -16,7 +16,7 @@ import { undoDeletes, type DeletePart } from "#lib/state/undo-delete.svelte.ts";
 import { bulkRun, bulkSummary, bulkToast, countedLabel, type BulkFailure } from "./bulk-run.ts";
 
 /** A section whose rows are selected several at once here: every one but Work. */
-export type BulkSection = Exclude<NavKindSection["id"], "projects">;
+export type BulkSection = Exclude<NavKindSection["id"], "projects" | `view:${string}`>;
 export type NavBulkActionId = "work" | "pin" | "unpin" | "archive" | "restore" | "delete";
 
 /** What the bar needs to know of the person and the rows to offer an action. */

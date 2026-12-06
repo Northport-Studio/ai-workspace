@@ -6,7 +6,11 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { untrack } from "svelte";
 import type { AccountPanelLink, ContextOrg, IconName, NavKindSection, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
-import { FOLDER_ICON, FOLDER_LABEL, HIDEABLE } from "./nav-tree.svelte.ts";
+import { preferences } from "#lib/state/preferences.svelte.ts";
+import { arrangeSections, moveSection } from "./sidebar-sections.ts";
+
+/** Each section's icon in Customize sidebar; a mod's section has the puzzle. */
+const SECTION_ICON: Partial<Record<string, IconName>> = { recent: "history", active: "layers", messages: "inbox", unread: "bell" };
 import { accountUrl, openAccount } from "#lib/account/tabs.ts";
 import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -148,6 +152,13 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	type MoreRow = { id: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean };
 	const moreRows = $derived.by<MoreRow[][]>(() => (<MoreRow[][]>[
 		[
+			{ id: "calendar", label: "Calendar", icon: "calendar", href: `${base}/calendar`, aside: notes?.todayCount ? `${notes.todayCount} today` : undefined, current: place === "calendar" },
+			{ id: "plan", label: "Plan", icon: "sliders", href: `${base}/plan`, aside: notes?.cycleName ?? undefined, current: place === "plan" },
+			{ id: "pinned", label: "Pinned", icon: "pin", href: `${base}/pinned`, aside: sidebar.pinnedRows.length ? String(sidebar.pinnedRows.length) : undefined },
+			{ id: "actions", label: "Actions", icon: "zap", href: `${base}/actions`, current: place === "actions" },
+			{ id: "prototypes", label: "Prototypes", icon: "square-dashed", href: `${base}/prototypes`, current: place === "prototypes" },
+		],
+		[
 			{ id: "repositories", label: "Manage repositories", icon: "repo", href: `${base}/repos`, aside: workspace.repoCount ? String(workspace.repoCount) : undefined, current: place === "repos" },
 			{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, aside: session.monitorsNav?.note?.label, current: place === "monitors" },
 			{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
@@ -171,13 +182,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	}
 
 	// ── Customize sidebar ───────────────────────────────────────────────
-	// Which folders Resources shows, and in which order: More in workspace opens it, so hidden folders can always come back.
+	// Which sections show, and in which order: More in workspace opens it, so hidden sections can always come back.
 	let customizing = $state(false);
-	const customizable = $derived<SidebarCustomizeItem[]>(
-		sidebar.tree
-			.sorted(HIDEABLE.map((id) => ({ id, label: FOLDER_LABEL[id], icon: FOLDER_ICON[id] })))
-			.map((entry) => ({ ...entry, hidden: sidebar.tree.isHidden(entry.id) })),
-	);
+	/** The rows of Customize sidebar for these sections, in the person's order. */
+	const customizable = (sections: NavKindSection[]): SidebarCustomizeItem[] =>
+		arranged(sections).map((section) => ({ id: section.id, label: section.label, icon: SECTION_ICON[section.id] ?? "puzzle", hidden: (sidebarPrefs.hidden ?? []).includes(section.id) }));
 
 	// ── The places ──────────────────────────────────────────────────────
 	// Inbox counts unread messages live, from the person's own channel.
@@ -190,15 +199,37 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
 	$effect(() => unread?.start());
 	const messagesList = $derived(messages?.loaded ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
+	// Plan 6: the ⌘K field, then Home, Inbox and Everything. Projects is a section (its heading opens the list); Files and
+	// Search are Everything and ⌘K; Calendar, Plan, Pinned and the rest are under More.
 	const places = $derived<NavPlace[]>([
+		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
-		{ id: "calendar", label: "Calendar", icon: "calendar", href: `${base}/calendar`, count: notes?.todayCount ? `${notes.todayCount} today` : undefined, current: place === "calendar", data: { "data-sidebar-calendar": "" } },
-		{ id: "plan", label: "Plan", icon: "sliders", href: `${base}/plan`, count: notes?.cycleName ?? undefined, current: place === "plan", data: { "data-sidebar-plan": "" } },
-		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, count: session.containers.length, current: place === "projects" },
-		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, count: sidebar.fileCount, current: place === "files" },
-		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
+		{ id: "everything", label: "Everything", icon: "folder", href: `${base}/files`, current: place === "files" || place === "search", data: { "data-sidebar-everything": "" } },
 	]);
+
+	// ── The sections, in the person's order ─────────────────────────────
+	const sidebarPrefs = $derived(preferences.value.sidebar ?? {});
+	/** Every section, the person's order applied, hidden ones still in: Customize sidebar lists them all. */
+	function arranged(sections: NavKindSection[]): NavKindSection[] {
+		return arrangeSections(sections, sidebarPrefs.order ?? []);
+	}
+	function shownSections(sections: NavKindSection[]): NavKindSection[] {
+		const hidden = new Set(sidebarPrefs.hidden ?? []);
+		return arranged(sections).filter((section) => !hidden.has(section.id));
+	}
+	function moveSectionTo(ids: string[], id: string, by: -1 | 1): void {
+		preferences.update({ sidebar: { ...sidebarPrefs, order: moveSection(ids, id, by) } });
+	}
+	function hideSection(id: string, hidden: boolean): void {
+		const now = new Set(sidebarPrefs.hidden ?? []);
+		if (hidden) now.add(id);
+		else now.delete(id);
+		preferences.update({ sidebar: { ...sidebarPrefs, hidden: [...now] } });
+	}
+	function resetSections(): void {
+		preferences.update({ sidebar: { order: [], hidden: [] } });
+	}
 	$effect(() => {
 		sidebar.appsRunning = appsRunning;
 	});
@@ -239,7 +270,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get moreRows() { return moreRows; },
 		get customizing() { return customizing; },
 		set customizing(value) { customizing = value; },
-		get customizable() { return customizable; },
+		customizable,
+		shownSections,
+		moveSection: moveSectionTo,
+		hideSection,
+		resetSections,
 		orgActions: () => nav.orgActions(admin, orgSettingsUrl(page.url.href, "general")),
 		previewOrg: (id: string) => void nav.previewOrg(auth.orgs.find((a) => a.id === id) ?? null),
 		openSettings: (tab: Parameters<typeof openSettings>[0]) => void openSettings(tab),

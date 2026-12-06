@@ -71386,6 +71386,10 @@ export interface components {
                 [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
+            sidebar?: {
+                order?: string[];
+                hidden?: string[];
+            };
             composer?: {
                 pasteAsFileAt?: number | null;
             };
@@ -71454,6 +71458,10 @@ export interface components {
                 [key: string]: components["schemas"]["NavPin"][];
             };
             recent?: components["schemas"]["RecentItem"][];
+            sidebar?: {
+                order?: string[];
+                hidden?: string[];
+            };
             composer?: {
                 pasteAsFileAt?: number | null;
             };

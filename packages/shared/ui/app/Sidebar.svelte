@@ -107,8 +107,13 @@
 	export interface NavKindSection {
 		/** No heading: its rows only. */
 		headless?: boolean;
-		id: "workspace" | "active" | "runs" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library" | "messages";
+		/** A section a mod adds is `view:<mod>/<view>`. */
+		id: "workspace" | "active" | "runs" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library" | "messages" | `view:${string}`;
 		label: string;
+		/** Its heading opens this (Projects opens the projects list); folding is then the chevron beside it. */
+		href?: string;
+		/** Drawn instead of its rows: a mod's view (`sidebar.section`), given the section's id. */
+		body?: import("svelte").Snippet<[string]>;
 		/** Its rows. */
 		items: NavDoc[];
 		/** How many it holds, at the right of a folding heading. */
@@ -847,6 +852,16 @@
 		{#if section.group}<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]} data-nav-group={section.id}>{section.group}</h3>{/if}
 		{#if section.headless}
 			<!-- Its rows only. -->
+		{:else if section.href}
+			{@const href = section.href}
+			<!-- The heading goes to its page (Projects → the projects list); the chevron beside it folds. -->
+			<div class="group/fold flex min-w-0 items-center">
+				<a {href} class={[ROW, row, "min-w-0 flex-1 font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg"]} data-nav-section-link={section.id} onclick={(event) => go(event, href)}>
+					<h3 class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</h3>
+					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
+				</a>
+				{#if folds}<span class="mr-1 flex flex-none"><IconButton label={section.folded ? `Show ${section.label}` : `Fold ${section.label}`} size={roomy ? 44 : 24} toggle active={!section.folded} data-nav-section-fold={section.id} onclick={() => onkindfold?.(section.id)}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></IconButton></span>{/if}
+			</div>
 		{:else if folds}
 			<div class="group/fold flex min-w-0 items-center" data-nav-folder={section.folder ? section.id : undefined} data-open={section.folder && !section.folded ? "" : undefined}>
 				<button
@@ -867,7 +882,9 @@
 		{:else}
 			<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]}>{section.label}</h3>
 		{/if}
-		{#if !section.folded}
+		{#if !section.folded && section.body}
+			<div class="min-w-0 px-2" data-nav-section-body={section.id}>{@render section.body(section.id)}</div>
+		{:else if !section.folded}
 			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
 			{#if archived.length}
 				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-fg-muted hover:bg-surface-hover"]} style:padding-left="24px" aria-expanded={archivedShown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>

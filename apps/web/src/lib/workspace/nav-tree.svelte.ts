@@ -10,7 +10,7 @@ export type NavGroup = NavKindSection["id"];
 
 /** The folds of Resources' folders; the key before them (`yard:sidebar-tree`) held the folds of the old kind sections. */
 const KEY = "yard:sidebar-folders";
-const KINDS: readonly NavGroup[] = ["docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library"];
+const KINDS: readonly NavGroup[] = ["docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library", "active", "messages"];
 /** Folded until the person unfolds them: every folder of Resources but Recent, and the Library's rows under a canvas's outline. */
 const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "canvases", "repos", "research", "library"];
 const HIDDEN_KEY = "yard:sidebar-hidden";
@@ -129,7 +129,7 @@ export class NavTree {
 		const panes = read(this.#panesKey) as { chip?: unknown } | null;
 		const chip = typeof panes?.chip === "string" ? panes.chip : null;
 		const first = FOLDED_FIRST.filter((kind) => kind !== chip);
-		this.kinds = new Set((Array.isArray(kinds) ? kinds : first).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup)));
+		this.kinds = new Set((Array.isArray(kinds) ? kinds : first).filter((kind): kind is NavGroup => KINDS.includes(kind as NavGroup) || (typeof kind === "string" && kind.startsWith("view:"))));
 		const projects = stored && typeof stored === "object" ? (stored as Stored).projects : undefined;
 		if (Array.isArray(projects)) this.unfoldedProjects = new Set(projects.filter((id): id is string => typeof id === "string").slice(0, 200));
 	}
