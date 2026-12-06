@@ -262,6 +262,15 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard mod run <action> [--param k=v]…           run a mod's action; one that writes waits for a person
   yard mod draft <mod> [<dir>] --summary "<text>"
                                                  propose a mod's folder as a draft; a person approves it
+  yard mod add <owner/repo> [--ref <ref>] [--mod <path>]… [--for me|workspace|org]
+                                                 install a repo's mods (all, or those named) and what they
+                                                 need; .yard/mods.lock follows
+  yard mod update <mod>                          a GitHub mod's newer version, as a draft a person approves
+  yard mod remove <mod>                          remove a mod installed from GitHub
+  yard mod check <mod> [<dir>]                   the checks publishing runs, on a mod's folder
+  yard mod publish <mod> [--repo owner/name] [--path <folder>] [--version x.y.z] [--changelog "…"] [--yes]
+                                                 shows the version, changelog and checks; with --yes commits,
+                                                 tags <id>-v<version> and makes a release
 
   yard action list                               the actions you may call as tools here, with their parameters (in
                                                  the workspace's box also every action, in ~/actions/<slug>/)
@@ -337,7 +346,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -2513,7 +2522,71 @@ if (group === "insight" || group === "insights") {
 }
 
 if (group === "mod" || group === "mods") {
-	const usage = 'usage: yard mod list | show <mod> | run <action> [--param k=v]… | draft <mod> [<dir>] --summary "<what changed>"';
+	const usage =
+		'usage: yard mod list | show <mod> | run <action> [--param k=v]… | draft <mod> [<dir>] --summary "<what changed>"\n' +
+		"       | add <owner/repo> [--ref <ref>] [--mod <path>]… [--for me|workspace|org] | update <mod> | remove <mod>\n" +
+		'       | check <mod> [<dir>] | publish <mod> [--repo owner/name] [--path <folder>] [--version x.y.z] [--changelog "…"] [--yes]';
+	const readModDir = (dir: string): Record<string, string> => {
+		const files: Record<string, string> = {};
+		const walk = (at: string, rel: string) => {
+			for (const name of readdirSync(at, { withFileTypes: true })) {
+				if (name.name.startsWith(".") || name.name === "node_modules") continue;
+				const path = rel ? `${rel}/${name.name}` : name.name;
+				if (name.isDirectory()) walk(join(at, name.name), path);
+				else if (name.isFile()) files[path] = readFileSync(join(at, name.name), "utf8");
+			}
+		};
+		if (!existsSync(join(dir, "mod.json"))) fail(`${dir} has no mod.json`);
+		walk(dir, "");
+		return files;
+	};
+	const printLock = (lock: { entries: { name: string; version: string; repo: string; path: string }[]; written: boolean }) => {
+		console.log(lock.written ? ".yard/mods.lock is updated:" : "Not written to .yard/mods.lock (this workspace has no repo):");
+		for (const e of lock.entries) console.log(`  ${e.name} ${e.version} · ${e.repo}${e.path ? `/${e.path}` : ""}`);
+	};
+	if (command === "add") {
+		if (!target || !/^[\w.-]+\/[\w.-]+$/.test(target)) fail(usage);
+		const forWho = flag("--for") || "me";
+		if (!["me", "workspace", "org"].includes(forWho)) fail("--for is me, workspace or org");
+		const mods = flags("--mod");
+		done(await ask({ op: "mods.add", repo: target, ...(flag("--ref") ? { ref: flag("--ref") } : {}), ...(mods.length ? { mods } : {}), for: forWho }, 120_000), (d) => {
+			console.log(d.installed.length ? `Added ${d.installed.join(", ")} (for ${forWho}).` : "Nothing new to add.");
+			printLock(d.lock);
+		});
+	}
+	if (command === "update" && target) {
+		done(await ask({ op: "mods.update", mod: target }, 120_000), (d) => {
+			if (!d.draft) return console.log(`${target} is up to date.`);
+			console.log(`Draft ${d.draft.id}: the update to ${target}. A person approves it on the mod's page; it is not live yet.`);
+			if (d.conflicts.length) console.log(`  Changed here and upstream (the draft keeps upstream's): ${d.conflicts.join(", ")}`);
+		});
+	}
+	if (command === "remove" && target) {
+		done(await ask({ op: "mods.remove", mod: target }), (d) => {
+			console.log(`Removed ${d.removed}.`);
+			printLock(d.lock);
+		});
+	}
+	if (command === "check" && target) {
+		const files = readModDir(resolve(process.cwd(), positional[3] ?? "."));
+		done(await ask({ op: "mods.check", mod: target, files }), (d) => {
+			console.log(d.problems.length ? `${target}: ${d.problems.length} problem(s); it cannot be published yet.` : `${target} ${d.version ?? ""} passes the checks.`);
+			for (const p of d.problems) console.log(`  ✗ ${p.path}: ${p.message}`);
+			for (const p of d.warnings) console.log(`  ! ${p.path}: ${p.message}`);
+		});
+	}
+	if (command === "publish" && target) {
+		const yes = own.includes("--yes");
+		const request = { op: "mods.publish", mod: target, yes, ...(flag("--repo") ? { repo: flag("--repo") } : {}), ...(flag("--path") ? { path: flag("--path") } : {}), ...(flag("--version") ? { version: flag("--version") } : {}), ...(flag("--changelog") ? { changelog: flag("--changelog") } : {}) };
+		done(await ask(request, 120_000), (d) => {
+			if (d.published) return console.log(`Published ${d.published.tag} · ${d.published.release}`);
+			const p = d.plan;
+			console.log(`Would publish ${p.tag} to ${d.repo} (${p.bump}).\n${p.changelog}`);
+			for (const x of p.problems) console.log(`  ✗ ${x.path}: ${x.message}`);
+			for (const x of p.warnings) console.log(`  ! ${x.path}: ${x.message}`);
+			console.log(p.problems.length ? "Fix the problems first." : "Run again with --yes to publish.");
+		});
+	}
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "mods.list" }), (d) => {
 			if (!d.mods.length) return console.log("No mods are on here.");
@@ -2546,20 +2619,9 @@ if (group === "mod" || group === "mods") {
 		});
 	}
 	if (command === "draft" && target) {
-		const dir = resolve(process.cwd(), positional[3] ?? ".");
 		const summary = flag("--summary");
 		if (!summary) fail(usage);
-		const files: Record<string, string> = {};
-		const walk = (at: string, rel: string) => {
-			for (const name of readdirSync(at, { withFileTypes: true })) {
-				if (name.name.startsWith(".") || name.name === "node_modules") continue;
-				const path = rel ? `${rel}/${name.name}` : name.name;
-				if (name.isDirectory()) walk(join(at, name.name), path);
-				else if (name.isFile()) files[path] = readFileSync(join(at, name.name), "utf8");
-			}
-		};
-		if (!existsSync(join(dir, "mod.json"))) fail(`${dir} has no mod.json`);
-		walk(dir, "");
+		const files = readModDir(resolve(process.cwd(), positional[3] ?? "."));
 		done(await ask({ op: "mods.draft", mod: target, summary, files }), (d) => {
 			const dr = d.draft;
 			console.log(`Draft ${dr.id} for ${target}: ${Object.keys(dr.changes).length} file(s) changed. A person approves, refines or rejects it on the mod's page; it is not live yet.`);

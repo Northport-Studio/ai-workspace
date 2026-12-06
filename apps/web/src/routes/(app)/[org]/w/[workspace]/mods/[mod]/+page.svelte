@@ -7,7 +7,12 @@
 	import type { ModDetail, ModDraftDto } from "@yard/shared/contract";
 	import { Button, Icon, Status, Tag, TextArea, Toggle } from "@yard/shared/ui";
 	import { page } from "$app/state";
+	import { goto } from "$app/navigation";
 	import { api, unwrap } from "#lib/api.ts";
+	import ModSetup from "#lib/mods/ModSetup.svelte";
+	import ModWebhooks from "#lib/mods/ModWebhooks.svelte";
+	import PublishMod from "#lib/mods/PublishMod.svelte";
+	import ReportBroken from "#lib/mods/ReportBroken.svelte";
 	import { hub } from "#lib/realtime/hub.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -23,6 +28,10 @@
 	let refining = $state<string | null>(null);
 	let note = $state("");
 	let file = $state<string | null>(null);
+	let reporting = $state<{ run?: string; webhook?: string } | null>(null);
+	let publishing = $state(false);
+	let focusStep = $state<number | null>(null);
+	let hooksVersion = $state(0);
 
 	const open = $derived(mod?.drafts.filter((d) => d.status === "open" || d.status === "refining") ?? []);
 	const decided = $derived(mod?.drafts.filter((d) => d.status === "approved" || d.status === "rejected").slice(0, 10) ?? []);
@@ -65,6 +74,20 @@
 	const update = () => act("update", () => unwrap(api.POST("/v1/workspaces/{ws}/mods/{mod}/update", { params: { path: { ws: workspace.id, mod: modId } } })), "By Yard's newer version is a draft to review.");
 	const turn = (scope: "workspace" | "user", enabled: boolean) => act(`on:${scope}`, () => unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: workspace.id, mod: modId } }, body: { scope, enabled } })), `${mod?.name ?? "The mod"} is ${enabled ? "on" : "off"} ${scope === "user" ? "for you" : "here"}.`);
 
+	async function remove(): Promise<void> {
+		if (!mod || !confirm(`Remove ${mod.name}? Its files, history, cache and webhooks go; the things it made stay.`)) return;
+		busy = "remove";
+		try {
+			await unwrap(api.DELETE("/v1/workspaces/{ws}/mods/{mod}", { params: { path: { ws: workspace.id, mod: modId } } }));
+			toasts.show(`${mod.name} is removed; .yard/mods.lock follows.`);
+			await goto(`${base}/mods`);
+		} catch (err) {
+			toasts.show((err as Error).message || "That did not work.", "error");
+		} finally {
+			busy = null;
+		}
+	}
+
 	const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 	$effect(() =>
@@ -92,8 +115,13 @@
 				<h1 class="m-0 text-h1 font-bold max-sm:text-h2">{mod.name}</h1>
 				<span class="text-body text-fg-muted">{mod.version} · rev {mod.rev}</span>
 				<Tag>{mod.source === "byyard" ? "By Yard" : mod.copiedFrom ? `Copy of ${mod.copiedFrom.id} ${mod.copiedFrom.version}` : mod.home === "user" ? "Yours" : mod.home === "org" ? "Org" : "Workspace"}</Tag>
+				{#if mod.origin}<Tag>{mod.origin.repo}{mod.origin.path ? `/${mod.origin.path}` : ""} · {mod.origin.sha.slice(0, 7)}</Tag>{/if}
 				<span class="flex-1"></span>
+				<Button variant="ghost" size="sm" onclick={() => (reporting = {})}>Report broken</Button>
 				{#if mod.copiedFrom && mod.canEdit}<Button variant="secondary" size="sm" loading={busy === "update"} onclick={() => void update()}>Check for By Yard's update</Button>{/if}
+				{#if mod.origin && mod.canEdit}<Button variant="secondary" size="sm" loading={busy === "update"} onclick={() => void update()}>Check for updates</Button>{/if}
+				{#if mod.source !== "byyard" && mod.canEdit}<Button variant="secondary" size="sm" onclick={() => (publishing = true)}><Icon name="github" size={16} />Publish</Button>{/if}
+				{#if mod.origin && mod.canEdit}<Button variant="ghost" size="sm" loading={busy === "remove"} onclick={() => void remove()}>Remove</Button>{/if}
 			</header>
 			{#if mod.description}<p class="m-0 max-w-[68ch] text-body text-fg-muted">{mod.description}</p>{/if}
 			{#if mod.problems.length}
@@ -107,6 +135,9 @@
 				<label class="flex items-center gap-2"><span class="text-fg-muted">On for me</span><Toggle checked={mod.on} label="On for me" disabled={!!busy || mod.problems.length > 0} onchange={(on) => void turn("user", on)} /></label>
 				{#each mod.installs.filter((i) => i.scope === "project") as i (i.scopeId)}<Tag>{i.enabled ? "On" : "Off"} in project {i.scopeId}</Tag>{/each}
 			</section>
+
+			<ModSetup workspaceId={workspace.id} {modId} canEdit={mod.canEdit} {focusStep} onwebhooks={() => hooksVersion++} />
+			<ModWebhooks workspaceId={workspace.id} {modId} canEdit={mod.canEdit} version={hooksVersion} onreport={(webhook) => (reporting = { webhook })} />
 
 			<section class="flex flex-col gap-3" aria-labelledby="mod-drafts" data-mod-drafts>
 				<h2 id="mod-drafts" class="m-0 text-h3 font-semibold">Drafts {#if open.length}<span class="text-fg-muted">{open.length}</span>{/if}</h2>
@@ -180,3 +211,6 @@
 		{/if}
 	</div>
 </div>
+
+{#if reporting}<ReportBroken workspaceId={workspace.id} {modId} target={reporting} onclose={() => (reporting = null)} onstep={(n) => (focusStep = n)} />{/if}
+{#if publishing && mod}<PublishMod workspaceId={workspace.id} {mod} onclose={() => (publishing = false)} ondone={() => void load()} />{/if}

@@ -356,6 +356,16 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("mods.run"), action: z.string().max(120), params: z.record(z.string(), z.string().max(4000)).default({}) }),
 	z.object({ op: z.literal("mods.show"), mod: z.string().max(64) }),
 	z.object({ op: z.literal("mods.draft"), mod: z.string().max(64), summary: z.string().trim().min(1).max(500), files: z.record(z.string().max(200), z.string().max(256 * 1024).nullable()), home: z.enum(["org", "workspace", "user"]).optional() }),
+	/**
+	 * Mods on GitHub (plan 04): install some or all of a repo's mods (and those they need; `.yard/mods.lock` follows),
+	 * propose a newer version as a draft, remove one, check a folder as a publish would, and publish (only with `yes`:
+	 * without it, the plan). An install is for the person unless they say otherwise.
+	 */
+	z.object({ op: z.literal("mods.add"), repo: z.string().max(201), ref: z.string().max(200).optional(), mods: z.array(z.string().max(200)).max(50).optional(), for: z.enum(["me", "workspace", "org"]).default("me") }),
+	z.object({ op: z.literal("mods.update"), mod: z.string().max(64) }),
+	z.object({ op: z.literal("mods.remove"), mod: z.string().max(64) }),
+	z.object({ op: z.literal("mods.check"), mod: z.string().max(64), files: z.record(z.string().max(200), z.string().max(256 * 1024)) }),
+	z.object({ op: z.literal("mods.publish"), mod: z.string().max(64), repo: z.string().max(201).optional(), path: z.string().max(200).optional(), version: z.string().max(20).optional(), changelog: z.string().max(10_000).optional(), yes: z.boolean().default(false) }),
 	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
 	z.object({ op: z.literal("incidents.list") }),
 	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),

@@ -1,8 +1,12 @@
-import { canEditWorkspace, RequestError, type WorkspaceRole } from "@yard/shared";
+import { canEditWorkspace, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
+import { checkModFiles, publishChecks } from "@yard/shared/mod";
 import type { BoxCliOp } from "@yard/shared/protocol";
+import { and, eq } from "drizzle-orm";
+import { orgMember, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { activeDto, activeMods, findMod } from "./catalog.ts";
-import { createDraft, draftDto } from "./drafts.ts";
+import { activeDto, activeMods, findMod, parseModFile } from "./catalog.ts";
+import { createDraft, draftDto, type ModActor } from "./drafts.ts";
+import { installFromRepo, publishMod, publishPlan, removeMod, updateFromRepo } from "./github.ts";
 import { runModAction } from "./runner.ts";
 
 /**
@@ -49,5 +53,45 @@ export async function modBoxOp(deps: AppDeps, caller: Caller, request: ModOp): P
 			announce(request.mod);
 			return { draft: await draftDto(deps.db, place, row, entry) };
 		}
+		case "mods.check": {
+			const checked = checkModFiles(request.files, parseModFile, request.mod);
+			const { problems, warnings } = publishChecks(request.files, checked.manifest, checked.problems);
+			return { id: request.mod, version: checked.manifest?.version ?? null, problems, warnings };
+		}
 	}
+	// GitHub: as the person, with their org role.
+	const [member] = await deps.db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, caller.orgId), eq(orgMember.userId, caller.userId)));
+	const actor: ModActor = { ...place, orgRole: (member?.role ?? "member") as OrgRole, canEditWorkspace: canEditWorkspace(caller.role) };
+	const [ws] = await deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, caller.workspaceId));
+	const runnerId = ws?.runnerId ?? null;
+	switch (request.op) {
+		case "mods.add": {
+			const out = await installFromRepo(deps, actor, runnerId, { repo: request.repo, ...(request.ref ? { ref: request.ref } : {}), ...(request.mods ? { mods: request.mods } : {}), for: request.for, without: [] });
+			for (const id of out.installed) announce(id);
+			return out;
+		}
+		case "mods.update": {
+			const entry = await findMod(deps.db, place, request.mod);
+			if (entry.source !== "github") throw new RequestError(400, "not_from_github", `${request.mod} was not installed from GitHub; a By Yard copy updates on its page.`);
+			const out = await updateFromRepo(deps, actor, entry);
+			announce(request.mod);
+			return { draft: out.draft ? await draftDto(deps.db, place, out.draft, entry) : null, conflicts: out.conflicts };
+		}
+		case "mods.remove": {
+			const lock = await removeMod(deps, actor, runnerId, request.mod);
+			announce(request.mod);
+			return { removed: request.mod, lock };
+		}
+		case "mods.publish": {
+			const entry = await findMod(deps.db, place, request.mod);
+			const repo = request.repo ?? entry.origin?.repo;
+			if (!repo) throw new RequestError(400, "repo_required", "Name the repo: --repo owner/name");
+			const input = { repo, create: false, private: true, ...(request.path !== undefined ? { path: request.path } : entry.origin ? { path: entry.origin.path } : {}), ...(request.version ? { version: request.version } : {}), ...(request.changelog ? { changelog: request.changelog } : {}) };
+			if (!request.yes) return { plan: publishPlan(entry, input), repo };
+			const published = await publishMod(deps, actor, entry, input);
+			announce(request.mod);
+			return { published };
+		}
+	}
+	return null;
 }

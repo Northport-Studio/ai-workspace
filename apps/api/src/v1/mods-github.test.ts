@@ -57,6 +57,7 @@ describe("mods on GitHub", () => {
 	let t: TestApp;
 	let alex: TestUser;
 	let base: string;
+	let ids: { orgId: string; workspaceId: string };
 	const disk = new Map<string, string>();
 	const json = async <T>(res: Response | Promise<Response>) => {
 		const r = await res;
@@ -71,6 +72,7 @@ describe("mods on GitHub", () => {
 		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.58.0" }).returning();
 		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
 		base = `/v1/workspaces/${ws!.id}`;
+		ids = { orgId, workspaceId: ws!.id };
 		t.deps.links.isOnline = () => true;
 		t.deps.links.call = (async (_runner: string, method: string, params: { path: string; content?: string }) => {
 			if (method === "fs.read") {
@@ -160,5 +162,25 @@ describe("mods on GitHub", () => {
 		expect(lock.entries.map((e) => e.name)).toEqual(["cards", "handmade", "notes"]);
 		expect(parseLock(disk.get(".yard/mods.lock")!).map((e) => e.name)).toEqual(["cards", "handmade", "notes"]);
 		expect((await alex.get(`${base}/mods/boards`)).status).toBe(404);
+	});
+
+	test("yard mod add/update/check/publish/remove from a box", async () => {
+		const { modBoxOp } = await import("../lib/mods/box-ops.ts");
+		const caller = { ...ids, role: "editor" as const, userId: alex.id, container: null };
+		const added = (await modBoxOp(t.deps, caller, { op: "mods.add", repo: "northport/mods", mods: ["mods/timers"], for: "me" })) as z.infer<typeof InstalledFromRepo>;
+		expect(added.installed).toEqual(["timers"]);
+		expect(parseLock(disk.get(".yard/mods.lock")!).map((e) => e.name)).toContain("timers");
+		expect(((await modBoxOp(t.deps, caller, { op: "mods.update", mod: "timers" })) as { draft: unknown }).draft).toBeNull();
+		const checked = (await modBoxOp(t.deps, caller, { op: "mods.check", mod: "timers", files: { "mod.json": manifest("timers", "1.0.1"), "x.md": "token: ghp_abcdefghijklmnopqrstuvwxyz0123456789\n" } })) as { problems: { message: string }[] };
+		expect(checked.problems.map((p) => p.message).join()).toContain("a GitHub token");
+		// Without --yes: the plan, nothing sent.
+		calls.length = 0;
+		const planned = (await modBoxOp(t.deps, caller, { op: "mods.publish", mod: "timers", yes: false })) as { plan: z.infer<typeof ModPublishPlan>; repo: string };
+		expect(planned).toMatchObject({ repo: "northport/mods", plan: { tag: "timers-v1.0.1", problems: [] } });
+		expect(calls.some((c) => c.call.startsWith("POST"))).toBe(false);
+		const removed = (await modBoxOp(t.deps, caller, { op: "mods.remove", mod: "timers" })) as { lock: z.infer<typeof ModLockDto> };
+		expect(removed.lock.entries.map((e) => e.name)).not.toContain("timers");
+		// A reader installs nothing.
+		await expect(modBoxOp(t.deps, { ...caller, role: "viewer" }, { op: "mods.add", repo: "northport/mods", mods: ["mods/timers"], for: "workspace" })).rejects.toMatchObject({ status: 403 });
 	});
 });

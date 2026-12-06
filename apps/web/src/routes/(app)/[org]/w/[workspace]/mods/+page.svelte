@@ -8,6 +8,7 @@
 	import { Button, Icon, Segmented, Status, Tag, Toggle } from "@yard/shared/ui";
 	import { page } from "$app/state";
 	import { api, unwrap } from "#lib/api.ts";
+	import AddFromGitHub from "#lib/mods/AddFromGitHub.svelte";
 	import { hub } from "#lib/realtime/hub.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -28,6 +29,7 @@
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let surface = $state("all");
+	let adding = $state(false);
 
 	const shown = $derived(mods.filter((m) => surface === "all" || (surface === "agent" ? m.surfaces.some((s) => s.startsWith("agent.")) : m.surfaces.includes(surface))));
 	const mine = (m: ModSummary) => m.installs.find((i) => i.scope === "user");
@@ -74,6 +76,7 @@
 			<span class="text-body text-fg-muted">{mods.length}</span>
 			<span class="flex-1"></span>
 			<Button variant="ghost" size="sm" href="/docs/mods/mods">How mods work</Button>
+			{#if session.canEdit}<Button variant="secondary" size="sm" onclick={() => (adding = true)}><Icon name="github" size={16} />Add from GitHub</Button>{/if}
 		</div>
 		<p class="m-0 max-w-[68ch] text-body text-fg-muted">Mods add kinds of things, views, actions and agent rules. Changes to a mod, also an agent's, arrive as drafts: nothing is live before someone approves it. Turning a mod off hides it; its data stays.</p>
 		<div class="max-sm:overflow-x-auto"><Segmented items={SURFACES} value={surface} onchange={(v) => (surface = v)} role="tabs" size="sm" /></div>
@@ -95,6 +98,7 @@
 									<span class="font-semibold">{mod.name}</span>
 									<span class="text-small text-fg-muted">{mod.version}</span>
 									<Tag>{mod.source === "byyard" ? "By Yard" : mod.copiedFrom ? "Copy" : mod.home === "user" ? "Yours" : mod.home === "org" ? "Org" : "Workspace"}</Tag>
+									{#if mod.origin}<Tag>{mod.origin.repo}</Tag>{/if}
 									{#if mod.openDrafts}<Status tone="warn" label={`${mod.openDrafts} draft${mod.openDrafts === 1 ? "" : "s"}`} />{/if}
 									{#if mod.problems.length}<Status tone="danger" label={`${mod.problems.length} problem${mod.problems.length === 1 ? "" : "s"}`} />{/if}
 								</span>
@@ -117,3 +121,5 @@
 		{/if}
 	</div>
 </div>
+
+{#if adding}<AddFromGitHub workspaceId={workspace.id} onclose={() => (adding = false)} ondone={() => void load()} />{/if}
