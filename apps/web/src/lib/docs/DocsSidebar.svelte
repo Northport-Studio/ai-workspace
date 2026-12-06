@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { Icon } from "@yard/shared/ui";
 	import { docHref, type DocNavSection } from "./docs.ts";
 
 	interface Props {
 		nav: DocNavSection[];
-		/** The page being read, marked in the list. */
+		/** The page being read, marked in the list; its topic is open. */
 		current: string;
 		/** Tells the lists apart when the sidebar is on the page twice (the narrow window's Menu). */
 		idPrefix?: string;
@@ -12,14 +13,24 @@
 	}
 
 	let { nav, current, idPrefix = "docs-nav", onnavigate }: Props = $props();
+
+	const goals = $derived(nav.filter((topic) => !topic.lookup));
+	const lookups = $derived(nav.filter((topic) => topic.lookup));
 </script>
 
-<!-- Headed lists, one per section (How-to by task), the page being read a lichen fill. -->
-<nav aria-label="Docs" class="flex flex-col" data-docs-nav>
-	{#each nav as list, i (list.label)}
-		<h2 id="{idPrefix}-{i}" class={["m-0 mx-3 mb-1 text-small font-bold text-fg-muted", i > 0 && "mt-4"]}>{list.label}</h2>
-		<ul aria-labelledby="{idPrefix}-{i}" class="m-0 flex list-none flex-col gap-0.5 p-0">
-			{#each list.pages as page (page.slug)}
+{#snippet group(topic: DocNavSection)}
+	{@const here = topic.pages.some((page) => page.slug === current)}
+	<details open={here} class="group/topic" data-docs-topic={topic.id}>
+		<summary
+			id="{idPrefix}-{topic.id}"
+			class={["flex min-h-9 cursor-pointer list-none items-center gap-2.5 rounded-control px-3 py-1.5 text-body hover:bg-surface-hover [&::-webkit-details-marker]:hidden", topic.lookup ? "font-medium text-fg-muted" : "font-bold text-fg"]}
+		>
+			<Icon name={topic.icon} size={16} class="flex-none" />
+			<span class="min-w-0 flex-1">{topic.label}</span>
+			<Icon name="chevron-right" size={14} class="flex-none text-fg-muted transition-transform duration-150 group-open/topic:rotate-90" />
+		</summary>
+		<ul aria-labelledby="{idPrefix}-{topic.id}" class="m-0 mb-2 ml-5 flex list-none flex-col gap-0.5 border-l border-line p-0 pl-2">
+			{#each topic.pages as page (page.slug)}
 				{@const active = page.slug === current}
 				<li>
 					<a
@@ -33,5 +44,12 @@
 				</li>
 			{/each}
 		</ul>
-	{/each}
+	</details>
+{/snippet}
+
+<!-- A group per topic, the one with the page being read open and that page a lichen fill; the lookups under a line. -->
+<nav aria-label="Docs" class="flex flex-col gap-0.5" data-docs-nav>
+	{#each goals as topic (topic.id)}{@render group(topic)}{/each}
+	<hr class="my-3 border-0 border-t border-line" />
+	{#each lookups as topic (topic.id)}{@render group(topic)}{/each}
 </nav>

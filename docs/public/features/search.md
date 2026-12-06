@@ -11,13 +11,17 @@ covers:
   - apps/api/src/v1/search.ts
   - apps/api/src/lib/search.ts
   - apps/api/src/lib/search-index.ts
+  - apps/web/src/lib/hotkey-match.ts
+  - apps/web/src/lib/palette/palette.svelte.ts
 ---
 
 One search finds everything in a workspace: what is inside docs, not only their titles, plus tasks, cycles and their goals, messages, comments, projects and their pull requests, uploads and the files sent in messages, and calendar entries.
 
-## From anywhere: Ctrl K
+## From anywhere: ⌘K
 
-**Ctrl K** (⌘K on a Mac) opens the palette. It shows matches from what the page already has at once, then adds the workspace's results as they come in. Its chips, `/` prefixes and keys are in [Everything](everything.md#from-anywhere-k). **Search everything for …** opens [Everything](everything.md) with what you typed.
+**⌘K** on a Mac (**Ctrl K** on Windows and Linux) is search: it opens the palette, and pressing it again closes it. The search icon in the sidebar opens it too. It shows matches from what the page already has at once, then adds the workspace's results as they come in. Its chips, `/` prefixes and keys are in [Everything](everything.md#from-anywhere-k). **Search everything for …** opens [Everything](everything.md) with what you typed.
+
+**⌘J** (**Ctrl J**) is not search: it is **New**, the button at the top of the sidebar. It opens the composer to start a project. See [Hotkeys](../reference/hotkeys.md#workspace).
 
 ## Searching on Everything
 

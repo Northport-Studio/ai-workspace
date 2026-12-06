@@ -5,6 +5,9 @@
 import { goto } from "$app/navigation";
 import type { DocSearchEntry } from "./docs.ts";
 
+/** The context key the docs layout shares its search under (the hub's search field opens it). */
+export const DOCS_SEARCH = Symbol("docs-search");
+
 export interface DocSearchSection {
 	section: string;
 	items: { id: string; title: string; hint?: string; href: string }[];
@@ -39,7 +42,7 @@ export function searchDocs(index: DocSearchEntry[], query: string): DocSearchSec
 }
 
 /**
- * Results grouped by where they are listed in the sidebar (Start, a How-to task, Install), the group of the best result
+ * Results grouped by the sidebar topic they are listed under (Get started, Mods, Computers), the group of the best result
  * first. A page says what kind of page it is; a heading says which page it is on.
  */
 function bySection(entries: DocSearchEntry[]): DocSearchSection[] {

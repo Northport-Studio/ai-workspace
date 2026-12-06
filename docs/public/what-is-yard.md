@@ -1,6 +1,6 @@
 ---
 title: What Yard is
-slug: index
+slug: what-is-yard
 description: Yard is a shared workspace for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0

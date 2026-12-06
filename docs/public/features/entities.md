@@ -1,7 +1,7 @@
 ---
-title: Entities and components
+title: Entities, components, systems
 slug: features/entities
-description: Everything in a workspace is an entity with components — a Title, a Status, a Schedule — that search, links, lists and mods all read the same way.
+description: Everything in a workspace is an entity with components — a Title, a Status, a Schedule — that search, links, lists and mods all read the same way. Systems are what run when they change.
 section: How-to
 group: Connect and configure
 order: 6
@@ -12,6 +12,7 @@ covers:
   - packages/shared/src/contract/entity-store.ts
   - apps/api/src/lib/entities/**
   - apps/api/src/v1/entities.ts
+  - packages/shared/src/entity/mod-kinds.ts
 ---
 
 Docs, tasks, projects and whatever a mod adds are all **entities**. An entity
@@ -24,6 +25,29 @@ What an entity can do follows from its components, not its kind:
 - references in its `Text` (`[[task:…]]`) become [links](link-blocks.md) both ways;
 - with a `Status`, lists can filter on its state;
 - open tabs update when any of its components change.
+
+## Systems
+
+A **system** is what does the work in that list. It runs when something
+happens to an entity that has the components it reads:
+
+| System | Reads | Does |
+| --- | --- | --- |
+| Search | `Title`, `Text` | keeps the entity findable |
+| Links | `Text` | keeps links both ways |
+| Live updates | every component | updates open tabs |
+
+The events are: an entity is made or deleted, a component is set or removed,
+and an action runs. A system never looks at the kind. So a kind a mod adds
+gets search, links and live updates as soon as it has a `Title` or a `Text`.
+
+A [mod](../mods/mods.md) adds kinds by naming their components in its
+`mod.json`. A mod's own systems are steps that run when a service calls its
+webhook or on a schedule. See [Mod reference](../mods/reference.md#systems).
+
+> **Note**
+> A mod cannot add new component types yet. Its kinds use the components Yard
+> already has.
 
 ## Reading and filtering
 

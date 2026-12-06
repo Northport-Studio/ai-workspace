@@ -1,10 +1,10 @@
 ---
-title: Views
+title: View schema
 slug: mods/views
 description: Show a list, a chart, a form or a button anywhere in Yard by declaring it in a file. No front-end code, and it looks like the rest of Yard on a desktop and a phone.
 section: Reference
 group: Mods
-order: 3
+order: 4
 updated: 2026-12-06
 covers:
   - packages/shared/src/view/*.ts
@@ -15,7 +15,7 @@ covers:
   - apps/web/src/lib/editor/DocViewBlock.svelte
 ---
 
-# Views
+# View schema
 
 A **view** is what a mod shows: a Jira issue list in the sidebar, a payouts chart on a project, a button that starts a project from the issues you picked. You write it as a small YAML or JSON tree. Yard draws it with its own components and design tokens, in light and dark, at any width.
 

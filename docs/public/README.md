@@ -3,9 +3,16 @@
 The documentation people read at `/docs` on the website, as Markdown. The
 web app reads every `*.md` file under this folder except this one at build
 time (`apps/web/src/lib/docs/docs.ts`) and renders it into a static page:
-`index.md` at `/docs`, `features/canvas.md` at `/docs/features/canvas`. The
-API reference at `/docs/api` is generated from the API's OpenAPI document;
-`api.md` is its introduction.
+`features/canvas.md` at `/docs/features/canvas`. The API reference at
+`/docs/api` is generated from the API's OpenAPI document; `api.md` is its
+introduction.
+
+`/docs` itself is the hub: a search field, popular tasks, and a card per
+topic (Get started, Projects and agents, Context, Mods, Computers,
+Self-hosting, Reference and the rest) listing every page in it. The topics
+and their pages, in reading order, are `TOPICS` in
+`apps/web/src/lib/docs/topics.ts`; the sidebar is grouped the same way. A new
+page goes in a topic there, or the build stops and names it.
 
 ## Who the pages are for
 
@@ -23,7 +30,7 @@ goes to the Yard team", not what an instance admin sees.
 | `title` | The page heading, the sidebar entry and the window title. |
 | `slug` | The page's path under `docs/public` without `.md`; must match the file. |
 | `description` | One sentence for search engines and link previews. |
-| `section` | The sidebar section, in Diátaxis order: `Start`, `Tutorials`, `How-to`, `Reference` or `Install`. |
+| `section` | The kind of page, in Diátaxis terms: `Start`, `Tutorials`, `How-to`, `Reference` or `Install`. Search shows it; the sidebar groups by topic (`topics.ts`). |
 | `group` | How-to pages only: the task they help with, `Plan in docs`, `Run a project`, `Work together`, `Connect and configure` or `Examples and tips`. |
 | `order` | A whole number; pages in a section are listed by it. |
 | `updated` | `YYYY-MM-DD`: when the page was last checked against the code. |

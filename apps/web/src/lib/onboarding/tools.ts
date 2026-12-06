@@ -108,7 +108,7 @@ export function checkTask(tool: { group: string; name: string }): string {
 	return [
 		`We use ${tool.name} (${group.toLowerCase()}). Read its API docs and tell me whether a Yard mod for it is worth building.`,
 		"Answer in a few lines: what the mod would do here (what it shows, what it keeps fresh, what agents could do with it), which keys or secrets it needs and who would set them, and anything that would make it hard (OAuth only, no webhooks, rate limits).",
-		"Do not write anything yet. When I say yes, write the mod as a draft (`yard mod new`), which stays off until someone approves it.",
+		"Do not write anything yet. When I say yes, write the mod's files in a folder and send them as a draft (`yard mod draft <mod> <dir> --summary \"…\"`), which stays off until someone approves it.",
 	].join("\n\n");
 }
 

@@ -1,0 +1,90 @@
+---
+title: Keys, webhooks and setup
+slug: mods/setup
+description: Set up a mod that talks to another service. Save its keys, test them, make the webhook the service calls, and see which hosts the mod may reach.
+section: How-to
+group: Connect and configure
+order: 33
+updated: 2026-12-06
+covers:
+  - packages/shared/src/mod/needs.ts
+  - apps/api/src/lib/mods/outside.ts
+  - apps/api/src/lib/mods/webhooks.ts
+  - apps/web/src/lib/mods/ModSetup.svelte
+  - apps/web/src/lib/mods/ModWebhooks.svelte
+  - mods/jira/**
+---
+
+# Keys, webhooks and setup
+
+A mod that talks to another service has a **Setup** section on its page. Open **Mods** in the sidebar, then the mod. The steps are numbered. Do them in order.
+
+At the top, Setup shows how many keys are set, such as **1 of 2 keys set**. It also says which hosts the mod calls: "Calls out only to `*.atlassian.net`, from this workspace's computer."
+
+## Keys
+
+A key step has a box. Paste the key and press **Save**. Its tag says whose key it is:
+
+| Tag | Who sets it | Used for |
+| --- | --- | --- |
+| **Yours** | each person, for themselves | that person's runs |
+| **For the org** | org admins only | everyone's runs |
+| **Yours, or the org's** | each person | your key when you set one, the org's otherwise |
+
+After you save a key, it is never shown again, also not to you. The step says **Set** or **Not set**. To change a key, paste a new one and save. **Remove** deletes it.
+
+Keys never pass through Yard's API in the clear. They are filled in on the workspace's computer, when the mod calls the service.
+
+## Test
+
+A test step runs an action that only reads, such as "who am I" on the service. It shows **Works** and the answer, or the error. Test after you save the keys.
+
+## Webhooks
+
+A webhook step lets the service tell Yard when something changes.
+
+1. Press **Make the webhook**. You need edit access to the workspace.
+2. Copy the address and the secret. The secret is shown this once.
+3. Paste both into the service's webhook settings. The step's help text says where.
+
+The webhook then shows in the mod's **Webhooks** list, with:
+
+- how calls are checked, such as `hmac-sha256`, or **Unsigned**;
+- **Last call** and when, or how many calls were **refused**;
+- **Calls**: the calls Yard kept, with their state: `pending`, `done`, `failed` or `dead`. **Replay** sends a call through again.
+- **New secret**: makes a new secret, or saves the one the service gave you. It is shown once.
+- **Remove**: removes the webhook and the calls it kept. The service's calls then get 404.
+
+A call with a wrong signature gets 401 and counts as refused. A call that fails is tried again after 30 seconds, 2, 8 and 32 minutes. After 5 tries it is `dead`. Replay it when the cause is fixed.
+
+When a webhook keeps refusing calls, it has a **Report broken** button. See [Report broken](report-broken.md).
+
+## Which hosts a mod can reach
+
+A mod calls only the hosts it lists in its `mod.json`, such as `network: *.atlassian.net`. A call to any other host is refused. The calls go out from the workspace's computer, not from Yard's servers.
+
+A draft that adds a host or a key says **Asks for new access** on its own line. See [Change a mod, approve or reject](drafts.md).
+
+## When a service says slow down
+
+If the service answers "too many requests", the mod waits for as long as the service asks: at least a minute, at most a day. Setup shows **Waiting: rate limited until** a time.
+
+## Example: Jira
+
+The Jira mod's setup has these steps:
+
+1. Text: an admin first runs **Set the Jira site** from ⌘K, with the site (`acme.atlassian.net`) and the id of the transition to use.
+2. **Make an API token**: a link to Atlassian.
+3. **Your Atlassian email**: a key, yours.
+4. **The API token**: a key, yours.
+5. **Test the key**.
+6. **Jira's webhook**: make it, then in Jira go to Settings → System → WebHooks → Create. Paste the address and the secret, and tick Issue created and Issue updated.
+
+Issues then arrive as things you can open, search and start a project from. When the project is ready, the mod moves the issue on in Jira.
+
+## Write your own setup
+
+A mod's setup page comes from its `setup.yaml`. The steps are `text`, `link`, `secret`, `test` and `webhook`. See [Mod reference](reference.md#setup).
+
+> **Note**
+> Signing in to a service with OAuth is not available yet. A mod can list `oauth:` under `needs`, but there is no sign-in step.

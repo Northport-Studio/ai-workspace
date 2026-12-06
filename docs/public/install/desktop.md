@@ -176,15 +176,15 @@ unless you have a reason.
 
 ## Use your own Yard server {#server}
 
-The app works with the hosted Yard unless you choose otherwise. In **Help &
-logs → Server** (or **Advanced: use your own Yard server** on the sign-in
-screen) pick:
+The app works with the hosted Yard unless you choose otherwise. The line
+**Yard server: … · Change** shows which one, on the welcome screen, at the
+foot of the overview and in **Settings → Server**. Press **Change** and pick:
 
-- **Yard (useyard.app)**: the default.
-- **Another Yard server**: one you or your team run. Enter its API's address,
+- **Yard (official)**: useyard.app, the default.
+- **Your own Yard server**: one you or your team run. Enter its API's address,
   for example `https://api.yard.example.com`; the app checks that it answers
   before switching.
-- **A Yard server on this computer**: the app starts Yard's API, web app and
+- **Yard on this computer**: the app starts Yard's API, web app and
   database here (`yard server`) and keeps them running. Accounts and data stay
   on this computer, and only you can reach it, at `http://127.0.0.1:8080`.
   Create your account there when you sign in.

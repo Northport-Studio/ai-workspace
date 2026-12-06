@@ -1,0 +1,69 @@
+---
+title: Mods by Yard
+slug: mods/by-yard
+description: The mods that ship with Yard, what each one does, and what happens when you turn one off.
+section: Reference
+group: Mods
+order: 2
+updated: 2026-12-06
+covers:
+  - mods/*/mod.json
+  - packages/shared/src/mod/features.ts
+  - apps/web/src/lib/mods/FeatureOff.svelte
+---
+
+# Mods by Yard
+
+These mods ship with Yard. They are on in every workspace until you turn one off. Each line is the mod's own description.
+
+| Mod | What it does |
+| --- | --- |
+| Actions | Repeatable scripts, forms and workflows that run on a computer, as buttons, in ⌘K and as tools for agents. |
+| App hosting | Run your apps on a computer, with previews of each project and public addresses on your own domains. |
+| Canvas | Sheets of notes, specs, charts and prototypes laid out side by side. A project's own canvas stays either way. |
+| Checklist | A short checklist on a project, in the sidebar or in a doc. Agents can add and tick items too. |
+| Docs | The workspace's documents, filed in folders, with blocks, comments and views from other mods. |
+| Feedback | An inbox for what people send from your app or a hosted form, with a spec, work or a prototype one click away. |
+| Health checks | Flows, cron monitors and environments that check your apps, incidents when they fail, and public status pages. |
+| Insights | Charts and numbers from your databases, read-only. A query an agent writes waits for a person; a chart can be dropped into a doc, a chat or a project. |
+| Jira | Jira issues in the workspace, kept fresh by Jira's webhook. Start a project from an issue; the issue moves on when the project is ready. |
+| Messages | Direct messages, groups and channels with the people in the workspace. A project's chat with its agent stays either way. |
+| Plan | Tasks, cycles and the calendar. Turn it off to plan in Jira or Linear instead. |
+| Prototypes | Screens an agent builds to look at before the work: rounds, variants and a page to review them. |
+
+Jira needs setup before it does anything. See [Keys, webhooks and setup](setup.md).
+
+## Yard's own features
+
+All of these except Checklist and Jira are parts of Yard itself. Turning one off takes away that part:
+
+| Mod | What goes when it is off |
+| --- | --- |
+| Actions | The Actions page and `yard action` |
+| App hosting | The Apps page, `yard app` and previews |
+| Canvas | Canvases other than a project's own |
+| Docs | Doc pages |
+| Feedback | The Feedback inbox and `yard feedback` |
+| Health checks | Monitors, incidents and their `yard` commands |
+| Insights | The Insights page and `yard insight` |
+| Messages | Messages and `yard conversation` |
+| Plan | Plan, Calendar and `yard task` |
+| Prototypes | The Prototypes pages |
+
+The agent's rules for that part go too. Mods, Computers, Home, Inbox, Everything, projects and the agent itself cannot be turned off.
+
+## Turning one off
+
+Turn a mod off on the Mods page, with its **Workspace** or **Me** switch. See [What a mod is](mods.md#turning-a-mod-on).
+
+Turning a mod off hides it. It does not delete anything. Its rows leave the sidebar and ⌘K, and its views and actions go. The things it made stay, with all their data.
+
+An old link to a page of a feature that is off says so:
+
+> Plan is turned off here. Turn the Plan mod on in Mods to use it again; nothing it kept was removed.
+
+An agent that runs one of its commands is told the same. Turn the mod on again and everything is back.
+
+## Changing one
+
+You can change a By Yard mod, for example its rules. The change is a draft. When you approve it, the workspace gets its own copy, tagged **Copy**. The copy is still that feature. See [Change a mod, approve or reject](drafts.md).

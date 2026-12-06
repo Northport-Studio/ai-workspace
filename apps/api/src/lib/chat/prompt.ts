@@ -166,7 +166,7 @@ export function modsSection(input: PromptMods): string {
 		lines.push("");
 	}
 	for (const m of input.mods) if (m.rules?.trim()) lines.push(`## ${m.name}`, "", m.rules.trim(), "");
-	lines.push("To change a mod, propose a draft (`yard mod draft <mod> --from <dir> --summary \"…\"`): a person approves, refines or rejects it. Never claim a change to a mod is live.");
+	lines.push("To change a mod, propose a draft (`yard mod draft <mod> <dir> --summary \"…\"`): a person approves, refines or rejects it. Never claim a change to a mod is live.");
 	return lines.join("\n");
 }
 

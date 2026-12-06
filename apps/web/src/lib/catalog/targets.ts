@@ -273,6 +273,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "marketing-everything", marketing: "everything", path: "/:org/w/:workspace/everything", waitFor: "[data-view='everything']", needsStack: true, as: "alex", only: "desktop", steps: [{ gone: "[aria-live='polite'] > [role='status']" }] },
 	{ id: "marketing-mods", marketing: "mods", path: "/:org/w/:workspace/mods", waitFor: "[data-view='mods']", needsStack: true, as: "alex", only: "desktop", steps: [{ gone: "[aria-live='polite'] > [role='status']" }] },
 	{ id: "marketing-computers", marketing: "computers", path: "/:org/w/:workspace/computers", waitFor: "[data-view='computers']", needsStack: true, as: "alex", only: "desktop", steps: [{ gone: "[aria-live='polite'] > [role='status']" }] },
+	// The places of the new sidebar, at both sizes (a phone gets them one at a time).
+	{ id: "everything", path: "/:org/w/:workspace/everything", waitFor: "[data-view='everything']", needsStack: true, as: "alex" },
+	{ id: "mods", path: "/:org/w/:workspace/mods", waitFor: "[data-view='mods']", needsStack: true, as: "alex" },
+	{ id: "mod-page", path: "/:org/w/:workspace/mods/checklist", waitFor: "[data-view='mod'] h1", needsStack: true, as: "alex" },
+	{ id: "computers", path: "/:org/w/:workspace/computers", waitFor: "[data-view='computers']", needsStack: true, as: "alex" },
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
 	{ id: "design-system-resources", path: "/design-system?section=resources", waitFor: "main" },
 	{ id: "design-system-resource-row", path: "/design-system?c=ResourceRow&theme=both", waitFor: "main" },
@@ -292,7 +297,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Marketing and auth: static pages that need no API.
 	{ id: "home", path: "/", waitFor: "#hero" },
 	{ id: "privacy", path: "/privacy", waitFor: "article h1" },
-	{ id: "docs", path: "/docs", waitFor: "article h1" },
+	{ id: "docs", path: "/docs", waitFor: "#docs-hub" },
+	{ id: "docs-mods", path: "/docs/mods/mods", waitFor: "article h1" },
 	{ id: "docs-page", path: "/docs/features/canvas", waitFor: "article h1" },
 	{ id: "docs-tutorial", path: "/docs/tutorials/first-project", waitFor: "[data-demo]" },
 	{ id: "docs-api", path: "/docs/api", waitFor: "#schemas" },
@@ -1889,8 +1895,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// The public pages (round 38): the landing page's phone Menu open; the docs' Menu (sidebar, site links, Sign in) on a
 	// narrow window, and the docs search open on a word, its results grouped by section.
 	{ id: "home-menu", path: "/", waitFor: "#hero", only: "mobile", steps: [{ click: "[data-site-menu]" }, { waitFor: "[data-site-menu-panel]" }] },
-	{ id: "docs-menu", path: "/docs", waitFor: "article h1", only: "mobile", steps: [{ click: "[data-docs-menu]" }, { waitFor: "[data-docs-menu-panel]" }] },
-	{ id: "docs-search", path: "/docs", waitFor: "article h1", only: "desktop", steps: [{ click: "[data-docs-search]" }, { fill: ["[role='dialog'] input", "runner"] }] },
+	{ id: "docs-menu", path: "/docs/mods/mods", waitFor: "article h1", only: "mobile", steps: [{ click: "[data-docs-menu]" }, { waitFor: "[data-docs-menu-panel]" }] },
+	{ id: "docs-search", path: "/docs", waitFor: "#docs-hub", only: "desktop", steps: [{ click: "[data-docs-hub-search]" }, { fill: ["[role='dialog'] input", "computer"] }] },
 	// Home (round 38): the one composer, Needs you and Recent files; the composer's + menu, its agent menu, its modes
 	// and its Start options; a new, empty workspace (Start here). The projects are stand-ins.
 	{ id: "home-r38", path: "/:org/w/:workspace", home: true, waitFor: "[data-home-section='needs-you'] [data-home-row]", needsStack: true, as: "alex", mocks: DEMO_HOME_MOCKS, steps: [{ waitFor: "[data-home-section='recent'] [data-home-row]" }] },

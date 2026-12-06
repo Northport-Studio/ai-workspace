@@ -70,7 +70,7 @@ be changed later in **Settings**.
    agent** has an agent read the tool's API docs and say whether a mod is
    worth building, what it would do and what keys it needs. It writes
    nothing until you answer yes in its chat; then it writes the mod as a
-   [draft](mods/mods.md). This needs a computer and an AI, so it comes
+   [draft](mods/drafts.md). See [Make a mod with AI](mods/make-with-ai.md). This needs a computer and an AI, so it comes
    after them.
 6. **Set up mods**: each picked mod's own setup (for GitHub, installing the
    Yard GitHub App; for Jira, its site and key). Each can be skipped to
