@@ -267,11 +267,15 @@
 		type Reference,
 		type TextKind,
 		unlinkedKey,
+		viewBlockAttrs,
+		viewBlockOf,
 	} from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
 	import { cx, Icon, Popover, portal, Picker, referenceRows } from "@yard/shared/ui";
 	import { attachmentFor, attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { schemaViews } from "./schema-views.svelte.ts";
+	import { viewBlockViews } from "./view-blocks.svelte.ts";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
 	import { cardPlace, quoteOf, type SelectionActions } from "./selection-actions.ts";
@@ -432,7 +436,7 @@
 	// ── "/" at the start of an empty line: pick what the block becomes; after a word: a mention ──────
 
 	interface SlashOption {
-		id: TextKind | "divider" | "schema" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}`;
+		id: TextKind | "divider" | "schema" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}` | `view:${string}`;
 		label: string;
 		glyph: string;
 		/** A doc's Blocks: a line saying what it is. */
@@ -471,6 +475,8 @@
 		const query = slash?.query.trim().toLowerCase() ?? "";
 		const all: SlashOption[] = [
 			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const, ...(item.badge ? { badge: item.badge } : {}) })) : []),
+			// Mods' views for docs (the `doc.block` slot): each a block drawn live in the doc.
+			...(page && canReference ? viewRegistry.forSlot("doc.block").map((entry) => ({ id: `view:${entry.key}` as const, label: entry.view.title, glyph: "◧", description: `From the ${entry.mod} mod`, section: "Blocks" as const })) : []),
 			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
 			{ id: "divider", label: "Divider", glyph: "—" },
 			// A doc offers it under Blocks; a spec or a note, where plans write their tables, offers it here.
@@ -545,6 +551,14 @@
 		const tr = new Transform(doc);
 		tr.delete(open.pos + 1, open.pos + 1 + paragraph.content.size);
 		let pos = open.pos;
+		if (option.id.startsWith("view:")) {
+			const block = viewBlockOf({ view: option.id.slice(5), label: option.label });
+			if (!block) return;
+			const made = instance.schema.nodes.viewBlock!.create(viewBlockAttrs(block));
+			tr.replaceWith(open.pos, open.pos + 2, [made, instance.schema.nodes.paragraph!.create()]);
+			apply({ tr, pos: open.pos + made.nodeSize });
+			return;
+		}
 		if (option.id === "schema") {
 			const made = newSchema(instance.schema);
 			tr.replaceWith(open.pos, open.pos + 2, [made, instance.schema.nodes.paragraph!.create()]);
@@ -980,6 +994,7 @@
 						TableKeys,
 						attachmentViews(() => files, compact),
 						schemaViews(),
+						viewBlockViews(),
 						linkClicks(() => files),
 						githubLinkViews(() => files),
 						blockIdChips(() => references),
@@ -1779,6 +1794,16 @@
 					return node ? [node] : [];
 				});
 				if (rows.length) nodes.push(instance.schema.nodes.refgroup!.create({ title: "Context" }, rows));
+				continue;
+			}
+			// A store entity (a chart, a task, a mod's kind): drawn live in the doc, which becomes a place it is used.
+			if (baseType(item.type) === "entity") {
+				const kind = item.id.includes(":") ? item.id.slice(0, item.id.indexOf(":")) : "";
+				const block = viewBlockOf({ entity: item.id, kind, label: item.label });
+				if (block) {
+					nodes.push(instance.schema.nodes.viewBlock!.create(viewBlockAttrs(block)));
+					page?.entityPlaced?.(item.id, item.label);
+				} else refused.push(`${item.label || "This"} cannot be shown in a doc.`);
 				continue;
 			}
 			const draft = docNodeHere(item);

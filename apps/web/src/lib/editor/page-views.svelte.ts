@@ -61,6 +61,8 @@ export interface EditorPage {
 	canvasSeen?(sheetId: string, blocks: number): void;
 	/** What the chat a question came from is called. Read inside an effect. */
 	chatName?(chatId: string): string;
+	/** A store entity (a chart, a task, a mod's kind) was dropped in as a live view block: record the doc as a place it is used. */
+	entityPlaced?(key: string, label: string): void;
 	/** Why a dragged object cannot be referenced in this page (a doc in itself), or null. */
 	refuse?(item: DragItem): string | null;
 	/** The directory name references use for a repository. */

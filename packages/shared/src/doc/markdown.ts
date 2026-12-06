@@ -6,6 +6,7 @@ import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from
 import type * as Y from "yjs";
 import { decisionsAttrs, decisionsFence, decisionsOf, readDecisions } from "./decisions.ts";
 import { readSchema, schemaAttrs, schemaFence, schemaOf } from "./schema-block.ts";
+import { readViewBlock, viewBlockAttrs, viewBlockFence, viewBlockOf } from "./view-block.ts";
 import { questionAttrs, questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
 
@@ -316,6 +317,22 @@ md.core.ruler.push("schema_block", (state) => {
 	}
 });
 
+/** A fence named `view` that reads as a view block (`view-block.ts`) is one; anything else keeps it a code block. */
+md.core.ruler.push("view_block", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		const fence = tokens[i]!;
+		if (fence.type !== "fence" || fence.level !== 0 || fence.info.trim() !== "view") continue;
+		const block = readViewBlock(fence.content);
+		if (!block) continue;
+		const token = new state.Token("view_block", "", 0);
+		token.block = true;
+		token.map = fence.map;
+		token.meta = viewBlockAttrs(block);
+		tokens.splice(i, 1, token);
+	}
+});
+
 /** A table cell holds one paragraph; markdown-it puts the cell's text straight into it. */
 md.core.ruler.push("table_cells", (state) => {
 	const out: Token[] = [];
@@ -365,6 +382,7 @@ const parser = new MarkdownParser(docSchema, md, {
 	answered: { mark: "answered", getAttrs: (tok) => tok.meta },
 	decisions: { node: "decisions", getAttrs: (tok) => tok.meta },
 	schema_block: { node: "schemaBlock", getAttrs: (tok) => tok.meta },
+	view_block: { node: "viewBlock", getAttrs: (tok) => tok.meta },
 	mention: { node: "mention", getAttrs: (tok) => tok.meta },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
@@ -657,6 +675,12 @@ const serializer = new MarkdownSerializer(
 			const tables = schemaOf(node.attrs);
 			// Tables someone tampered with are kept, as a code block of their lines.
 			state.write(tables ? schemaFence(tables) : textFence(String(node.attrs.tables ?? "")));
+			state.closeBlock(node);
+		},
+		viewBlock: (state, node) => {
+			const block = viewBlockOf(node.attrs);
+			// A block someone tampered with is kept, as a code block of its label.
+			state.write(block ? viewBlockFence(block) : textFence(String(node.attrs.label || node.attrs.view || node.attrs.entity || "")));
 			state.closeBlock(node);
 		},
 		hardBreak: (state: MarkdownSerializerState, node, parent, index) => {

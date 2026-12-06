@@ -10,6 +10,9 @@ covers:
   - packages/shared/src/view/*.ts
   - packages/shared/ui/view/*
   - apps/web/src/lib/views/*
+  - packages/shared/src/doc/view-block.ts
+  - apps/web/src/lib/editor/view-blocks.svelte.ts
+  - apps/web/src/lib/editor/DocViewBlock.svelte
 ---
 
 # Views
@@ -45,6 +48,27 @@ body:
 ## Slots
 
 A view says which slots it fits with `slot`. The slots are `sidebar.section`, `pane.tab`, `project.tab`, `project.overview.card`, `home.card`, `doc.block`, `chat.card`, `canvas.block`, `entity.hover`, `settings.section` and `everything.view`. On a phone the same slots use the phone layout.
+
+### In a doc {#doc-block}
+
+A view with the `doc.block` slot is listed under **Blocks** when you type `/` in a doc. Picking it puts a view block in the doc that draws the view live, with its buttons. Drag a chart, a task or a mod's thing from Everything into a doc and it is drawn there too: a chart as a chart that follows its data, anything else as a card that opens it. The doc is added to the chart's **Used in**.
+
+In the doc's Markdown a view block is a fence named `view`:
+
+````markdown
+```view
+view: jira/issue-list
+```
+
+```view
+entity: chart:01J9Z…
+label: Revenue by week
+mode: snapshot
+at: 2026-12-06T10:00:00.000Z
+```
+````
+
+`view` is `<mod>/<view>`, and `entity` is a stored thing's key. Give one of them, not both. `mode: snapshot` draws a chart as it was at `at`. A view the person does not have on says so in place of the view.
 
 ## Data
 

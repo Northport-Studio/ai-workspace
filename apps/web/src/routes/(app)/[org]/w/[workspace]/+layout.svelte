@@ -10,6 +10,7 @@
 	import { MAX_PANES, paneOfTab, panesOf, type PaneNode } from "#lib/workspace/layout.ts";
 	import ChatDock from "#lib/messages/ChatDock.svelte";
 	import { chatBoxes } from "#lib/messages/chat-boxes.svelte.ts";
+	import { viewBlockHost } from "#lib/editor/view-block-host.svelte.ts";
 	import { chatList, type ChatListProject } from "#lib/messages/chat-list.ts";
 	import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 	import { runnersPillOf } from "#lib/workspace/top-bar.ts";
@@ -458,6 +459,14 @@
 	// The floating chat button and the people's and groups' boxes docked beside it (plan 8).
 	$effect(() => {
 		if (conversationList && !embedded) chatBoxes.bind(conversationList);
+	});
+	// Views and entities drawn inside docs (plan 9): which workspace they read, and where a click in them goes.
+	$effect(() => {
+		viewBlockHost.workspaceId = workspaceId;
+		viewBlockHost.open = (ref) => {
+			const href = typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" ? ref.href : null;
+			if (href) void go(href.startsWith("/") && !href.startsWith(viewBase) ? `${viewBase}${href}` : href);
+		};
 	});
 	function undock(): void {
 		const id = conversationDock.id;
