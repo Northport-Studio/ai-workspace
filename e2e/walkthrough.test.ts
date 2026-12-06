@@ -83,16 +83,21 @@ describe("every feature has a place in the new frame", () => {
 			// Every page under More opens, on a tab of its own.
 			for (const [id, url] of [
 				["repositories", /\/repos$/],
-				["monitors", /\/monitors/],
 				["insights", /\/insights/],
 				["apps", /\/apps/],
-				["feedback", /\/feedback/],
 			] as const) {
 				await sidebar.locator("[data-sidebar-more]").click();
 				await p.locator(`[data-more-item='${id}']`).click();
 				await p.waitForURL(url, T);
 				await notLost(p);
 			}
+			// Monitors is a row of Runs, Feedback a row of the foot.
+			await sidebar.locator("[data-nav-kind-section='runs'] [data-nav-doc='monitors']").first().click();
+			await p.waitForURL(/\/monitors/, T);
+			await notLost(p);
+			await sidebar.locator("[data-sidebar-foot='feedback']").click();
+			await p.waitForURL(/\/feedback/, T);
+			await notLost(p);
 			// People and Settings are dialogs.
 			await sidebar.locator("[data-sidebar-more]").click();
 			await p.locator("[data-more-item='people']").click();

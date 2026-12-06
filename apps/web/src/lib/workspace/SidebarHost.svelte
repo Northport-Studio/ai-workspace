@@ -70,7 +70,7 @@
 
 {#snippet foot()}
 	<!-- Feedback is a row of its own, with how many entries are new: easy to miss behind ⋯. -->
-	<a href="{props.base}/feedback" class={[FOOT_ROW, "no-underline", variant === "drawer" ? "min-h-10" : "min-h-8", props.place === "feedback" && "bg-surface-active"]} aria-current={props.place === "feedback" ? "page" : undefined} data-sidebar-foot="feedback" onclick={() => onclose?.()}>
+	<a href="{props.base}/feedback" class={[FOOT_ROW, "no-underline", variant === "drawer" ? "min-h-10" : "min-h-8", props.place === "feedback" && "bg-surface-active"]} aria-current={props.place === "feedback" ? "page" : undefined} data-current={props.place === "feedback" ? "" : undefined} data-sidebar-foot="feedback" onclick={() => onclose?.()}>
 		<Icon name="feedback" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Feedback</span>
 		{#if session.feedbackNew}<span class="flex-none text-small font-normal text-info-text" data-sidebar-feedback-new>{session.feedbackNew} new</span>{/if}
 	</a>

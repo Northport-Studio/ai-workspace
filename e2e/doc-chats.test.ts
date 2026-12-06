@@ -220,6 +220,9 @@ describe("chats per doc", () => {
 			const work = await openDock(alex);
 			await work.locator("[data-composer-model]").waitFor(T);
 			await keepShot(alex, "doc-composer-model");
+			// The dialog closes, and the draft stays for later.
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-start-dialog]").waitFor({ state: "detached", ...T });
 			await openDoc(alex, "Main");
 		}),
 	);

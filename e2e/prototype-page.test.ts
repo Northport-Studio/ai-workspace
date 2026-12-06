@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { answerPrototypeQuestions, navSection, journey, keepShot, openDock, openDoc, startFrom } from "./helpers.ts";
+import { answerPrototypeQuestions, navSection, journey, keepShot, openDock, openDoc, START_BOX, startFrom } from "./helpers.ts";
 
 /**
  * A prototype as a page of its own: made from the work composer's Prototype mode (⌘J on a doc, with "Add this doc"), it is listed under its
@@ -227,13 +227,13 @@ describe("prototype page", () => {
 			await alex.locator(`${PAGE} [data-screen-card]`).first().waitFor(T);
 			const id = (await alex.locator(PAGE).first().getAttribute("data-prototype-page"))!;
 			await (await moreCommand("spec")).click();
-			// No dialog: Home (the overview), its composer focused, the prototype a chip there and in the context box, "Create a spec first" on.
-			const create = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
+			// No Write spec dialog: the New project dialog, its composer focused, the prototype a chip there and in the context box, "Create a spec first" on.
+			const create = alex.locator(START_BOX).first();
 			await create.waitFor(T);
 			expect(await alex.locator("[role='dialog'][aria-label='Write spec'], [data-dialog='create-spec']").count()).toBe(0);
 			await create.locator(`[data-composer-chip='prototype:${id}']`).waitFor(T);
 			await create.locator("[data-composer-spec-first='on']").waitFor(T);
-			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-overview-composer]")), (on) => on);
+			await until("the composer has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-start-dialog]")), (on) => on);
 			await alex.locator(`[data-sidebar='left'] [data-context-box] [data-context-chip='prototype:${id}']`).waitFor(T);
 			await create.locator("[data-composer-text]").fill("Bulk select, from these screens.");
 			await create.locator("[data-composer-submit]").click();

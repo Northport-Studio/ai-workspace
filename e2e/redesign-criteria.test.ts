@@ -777,7 +777,8 @@ describe("redesign criteria: keyboard", () => {
 			// The sidebar: search, its places, Pinned, and its foot.
 			const sidebar = page.locator("[data-sidebar='left']").first();
 			await tabTo(page, sidebar.locator("[data-sidebar-search]"), "sidebar: search");
-			for (const place of ["home", "projects", "files"]) await tabTo(page, sidebar.locator(`[data-sidebar-places] [data-sidebar-nav='${place}']`), `sidebar: ${place}`);
+			for (const place of ["home", "files"]) await tabTo(page, sidebar.locator(`[data-sidebar-places] [data-sidebar-nav='${place}']`), `sidebar: ${place}`);
+			await tabTo(page, sidebar.locator("[data-nav-section-link='active']"), "sidebar: Projects");
 			await tabTo(page, sidebar.locator("[data-nav-section-fold='pinned']"), "sidebar: Pinned");
 			await tabTo(page, sidebar.locator("[data-sidebar-foot] button").first(), "sidebar: its foot");
 			// The board's top row: a tab, and "New tab".

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, pinnedSection, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, pinnedSection, showProjects, START_BOX } from "./helpers.ts";
 
 /**
  * The project a prototype is in, and Work as a place. A prototype in no project has the quiet strip over its head: Link
@@ -136,10 +136,12 @@ describe("the project a prototype is in", () => {
 			const strip = alex.locator(`[data-prototype-page='${quietId}'] [data-project-strip='none']`);
 			await strip.waitFor(T);
 			await strip.getByRole("button", { name: "New project" }).click();
-			// Home's composer, with the prototype as a chip there and in your context.
-			const composer = alex.locator("[data-view='home'] [data-overview-composer] [data-composer='start']").first();
+			// The New project dialog over the page, with the prototype as a chip there and in your context.
+			const composer = alex.locator(START_BOX).first();
 			await composer.waitFor(T);
 			await composer.locator(`[data-composer-chip='prototype:${quietId}']`).waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-start-dialog]").waitFor({ state: "detached", ...T });
 			const context = alex.locator("[data-sidebar='left'] [data-context-box]");
 			await context.locator(`[data-context-chip='prototype:${quietId}']`).waitFor(T);
 			await context.locator("[data-context-head]").click();

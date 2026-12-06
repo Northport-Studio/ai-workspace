@@ -23,7 +23,7 @@
 		if (!linked.picking) return [];
 		const side = sidebar();
 		const projects = kindItems("project", "Projects", side?.projects ?? []);
-		return attachItems(own, [...resourceItems(resourceMentions(side ? { kinds: side.kinds, folders: side.folders } : null)), ...projects], linked.key);
+		return attachItems(own, [...resourceItems(resourceMentions(side ? { kinds: side.kinds, folders: side.mentionFolders } : null)), ...projects], linked.key);
 	});
 </script>
 

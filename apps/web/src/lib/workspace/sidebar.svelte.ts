@@ -633,6 +633,12 @@ export class SidebarState {
 			.filter((id) => !this.tree.isHidden(id) && (id !== "research" || this.kinds.research.length > 0)),
 	);
 
+	/**
+	 * Every folder `@` and Attach offer, the shown ones first: a folder hidden from the sidebar (Prototypes, Sheets and
+	 * Repositories start hidden) still holds things a chat or a project can be given.
+	 */
+	readonly mentionFolders = $derived.by<NavItemId[]>(() => [...this.folders, ...this.tree.sorted(HIDEABLE.map((id) => ({ id }))).map(({ id }) => id).filter((id) => !this.folders.includes(id))]);
+
 	/** Resources: a folder per kind, in the person's order, under one quiet heading; Research only once there is any. */
 	#folders(): NavKindSection[] {
 		const kinds = this.kinds;

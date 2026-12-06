@@ -83,7 +83,8 @@ describe("the sidebar", () => {
 				await more(id).click();
 				await until(`${id} opens`, () => new URL(alex.url()).pathname, (now) => now.endsWith(path));
 				expect(await alex.locator("[data-workspace-state='missing']").count()).toBe(0);
-				if (id !== "prototypes") await alex.locator(`[data-tab-strip] [data-tab='page:${path.slice(1)}'][data-tab-active]`).waitFor(T);
+				// Prototypes and Actions open without a tab of their own.
+				if (id !== "prototypes" && id !== "actions") await alex.locator(`[data-tab-strip] [data-tab='page:${path.slice(1)}'][data-tab-active]`).waitFor(T);
 			}
 			await sidebar(alex).locator("[data-sidebar-more]").click();
 			await more("people").click();
@@ -174,11 +175,23 @@ describe("the sidebar", () => {
 	);
 
 	test(
-		"New goes to Home's start box; a viewer has no New",
+		"New opens the start box in a dialog over the page, and on Home focuses Home's; a viewer has no New",
 		journey("sidebar-new-project", () => [alex], async () => {
+			// Off Home: a dialog over the page, which stays.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/projects")}`);
+			await alex.locator("[data-view='projects']").waitFor(T);
 			await sidebar(alex).locator("[data-new-project]").click();
-			await alex.locator("[data-view='home'] [data-composer='start'] [data-composer-text]").waitFor(T);
-			await until("it has the focus", () => alex.evaluate(() => document.activeElement?.hasAttribute("data-composer-text")), (on) => on === true);
+			await alex.locator("[data-start-dialog] [data-composer='start'] [data-composer-text]").waitFor(T);
+			await until("the dialog's box has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-start-dialog]") && document.activeElement.hasAttribute("data-composer-text")), (on) => on === true);
+			expect(new URL(alex.url()).pathname).toMatch(/\/projects$/);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-start-dialog]").waitFor({ state: "detached", ...T });
+			// On Home: Home's own box takes the focus, no dialog.
+			await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav='home']").click();
+			await alex.locator("[data-view='home']").waitFor(T);
+			await sidebar(alex).locator("[data-new-project]").click();
+			await until("Home's box has the focus", () => alex.evaluate(() => !!document.activeElement?.closest("[data-view='home']") && document.activeElement.hasAttribute("data-composer-text")), (on) => on === true);
+			expect(await alex.locator("[data-start-dialog]").count()).toBe(0);
 			await setRole(e2e, "hannah", "viewer");
 			const viewer = await e2e.open("hannah", "/:org/w/:workspace", WIDE, { docs: true });
 			await viewer.locator("[data-sidebar-search]").first().waitFor(T);

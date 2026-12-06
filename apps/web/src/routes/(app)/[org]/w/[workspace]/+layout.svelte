@@ -38,7 +38,7 @@
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
-	import { homeHref, placeOf } from "#lib/workspace/places.ts";
+	import { placeOf } from "#lib/workspace/places.ts";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
 	import { RunningApps } from "#lib/apps/running.svelte.ts";
@@ -47,6 +47,7 @@
 	import PageChat from "#lib/workspace/PageChat.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
+	import StartDialog from "#lib/workspace/StartDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
@@ -336,13 +337,9 @@
 			{ keys: KEYS.pinTab, label: "Pin or unpin the tab", group: "Workspace", when: () => !!tabs?.active, run: () => tabs?.pin(tabs.active, !tabs.tabs.find((tab) => tab.key === tabs?.active)?.pinned) },
 		]),
 	);
-	// Anything that starts work anywhere (a row's menu, the palette, a page's button) lands in Home's start box: the draft comes along.
-	$effect(() => {
-		const draft = session?.work;
-		if (!draft || draft.dock !== "open") return;
-		// Home takes it from here, once its start box is there.
-		if (place !== "home") untrack(() => void goto(homeHref(viewBase)));
-	});
+	// Anything that starts work anywhere (a row's menu, the palette, a page's button) opens Home's start box in a dialog
+	// over the page (`StartDialog`); on Home, the page's own box takes the focus.
+	const startDialog = $derived(!!session?.work && session.work.dock === "open" && place !== "home");
 	/** Who is here, for the faces beside the tabs: the others first, then this person. */
 	const here = $derived<PresencePerson[]>(
 		session
@@ -463,7 +460,7 @@
 	});
 	$effect(() => {
 		const side = sidebar;
-		if (session) session.resources = side ? () => ({ kinds: side.kinds, folders: side.folders }) : null;
+		if (session) session.resources = side ? () => ({ kinds: side.kinds, folders: side.mentionFolders }) : null;
 	});
 	function go(href: string) {
 		if (layout) layout.drawer = false;
@@ -869,6 +866,9 @@
 				</Drawer>
 			{/if}
 			{#if drag}<DragLayer {drag} />{/if}
+			{#if startDialog && session?.work}
+				<StartDialog draft={session.work} />
+			{/if}
 			{#if shareOpen}
 				<ShareDialog {session} orgName={org.org?.name ?? orgSlug} onclose={() => (shareOpen = false)} />
 			{/if}

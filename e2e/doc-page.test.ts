@@ -24,6 +24,11 @@ const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${ws()}/c
 const chipIds = () => dock(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
 /** ⌘J goes to Home's start box; the draft stays there, and the doc is one row away. */
 const closeDock = async () => {
+	// Off Home the start box is a dialog over the page: Escape closes it, keeping the draft.
+	if (await alex.locator("[data-start-dialog]").count()) {
+		await alex.keyboard.press("Escape");
+		await alex.locator("[data-start-dialog]").waitFor({ state: "detached", ...T });
+	}
 	await openDoc(alex, "Main");
 };
 const reloadDoc = async () => {
@@ -233,6 +238,8 @@ describe("the doc page", () => {
 			await menu.waitFor({ state: "detached", ...T });
 
 			// On Home, with the start box on screen, the row adds to it.
+			await viaPalette(alex, "Go to Home");
+			await alex.locator("[data-view='home']").waitFor(T);
 			await openDock(alex);
 			menu = await open();
 			expect(await commands()).toContain("add-to-composer");
@@ -285,6 +292,9 @@ describe("the doc page", () => {
 			const main = (await libraryOf(e2e)).docs.find((doc) => doc.title === "Main")!;
 			const atlas = e2e.seeded.repos!.atlas!;
 			const pinned = await pinnedSection(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }, { kind: "repo", id: atlas.id, label: "atlas" }]);
+			// Home's start box, beside the sidebar (off Home it is a dialog over the page).
+			await viaPalette(alex, "Go to Home");
+			await alex.locator("[data-view='home']").waitFor(T);
 			await openDock(alex);
 			const zone = dock(alex);
 			const row = pinned.locator(`[data-nav-doc='${main.id}']`);
