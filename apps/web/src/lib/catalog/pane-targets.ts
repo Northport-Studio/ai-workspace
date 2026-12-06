@@ -16,25 +16,16 @@ const FIRST_DOC: Step[] = [
 	{ waitFor: "[data-doc-page] [data-doc-body] .paper-doc" },
 ];
 
-/** A cycle on Plan, made unless an earlier shot made it, with a task in its backlog. */
+/** A cycle on Plan, started from the empty page's schedule unless an earlier shot did, with a task in it. */
 const PLAN_CYCLE: Step[] = [
-	{ waitFor: "[data-plan-page] [data-plan-new-cycle]" },
-	{
-		unless: [
-			"[data-plan-dates]",
-			[
-				{ click: "[data-plan-new-cycle]" },
-				{ fill: ["[data-plan-make='cycle'] input[placeholder='Cycle 12']", "Cycle 12"] },
-				{ click: "[data-plan-make='cycle'] button[type='submit']" },
-				{ waitFor: "[data-plan-dates]" },
-			],
-		],
-	},
+	{ waitFor: "[data-plan-page] [data-plan-empty], [data-plan-page] [data-plan-timeline]" },
+	{ unless: ["[data-plan-timeline]", [{ click: "[data-plan-start-cycles]" }, { waitFor: "[data-plan-timeline]" }]] },
 	{
 		unless: [
 			"[data-plan-task]",
 			[
-				{ fill: ["[data-plan-unplanned] input", "Export queue stalls on big files"] },
+				{ click: "[data-plan-cycle][data-current] [data-plan-add-task]" },
+				{ fill: ["[data-plan-cycle][data-current] input", "Export queue stalls on big files"] },
 				{ press: "Enter" },
 				{ waitFor: "[data-plan-task]" },
 			],
@@ -61,8 +52,8 @@ export const PANE_TARGETS: CaptureTarget[] = [
 	pane({ id: "pane-project-plan", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-view='container'][data-project-view='plan'] [data-project-body]" }),
 	pane({ id: "pane-doc", path: "/:org/w/:workspace", waitFor: "[data-doc-page] [data-doc-body] .paper-doc", docs: true, steps: FIRST_DOC }),
 	pane({ id: "pane-sheet", path: "/:org/w/:workspace/canvases/main", waitFor: "[data-canvas] [data-bid]" }),
-	pane({ id: "pane-cycle", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-page] [data-plan-dates]", theme: "light", steps: PLAN_CYCLE }),
-	pane({ id: "pane-task", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-task-detail]", theme: "light", steps: PLAN_CYCLE, paneSteps: [{ waitFor: "[data-plan-task] > button" }, { click: "[data-plan-task] > button >> nth=0" }] }),
+	pane({ id: "pane-cycle", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-page] [data-plan-timeline]", theme: "light", steps: PLAN_CYCLE }),
+	pane({ id: "pane-task", path: "/:org/w/:workspace/plan", waitFor: "[data-plan-task-panel]", theme: "light", steps: PLAN_CYCLE, paneSteps: [{ waitFor: "[data-plan-task-open]" }, { click: "[data-plan-task-open] >> nth=0" }] }),
 	pane({ id: "pane-repo", path: "/:org/w/:workspace/repos/atlas", waitFor: "[data-repo-overview]" }),
 	pane({ id: "pane-repo-file", path: "/:org/w/:workspace/repos/atlas/file?path=README.md", waitFor: "[data-file-body]" }),
 	pane({ id: "pane-file", path: "/:org/w/:workspace/files?editor", waitFor: "[data-file-workbench] [data-workbench-md-view], [data-file-workbench] [data-code-editor][data-ready='true'] .view-line" }),

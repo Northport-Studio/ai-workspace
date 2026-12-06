@@ -116,19 +116,16 @@ describe("pane sizes", () => {
 			await headFits("doc", "[data-doc-bar]", "[data-doc-scroll]");
 
 			// A cycle, on Plan; then one of its tasks, opened.
-			await inPane("/:org/w/:workspace/plan", "[data-plan-dates]");
-			await headFits("cycle", "[data-plan-page] [data-page-header='bar']", "[data-plan-dates]");
-			await inPane(`/:org/w/:workspace/plan?task=${task.id}`, "[data-plan-task-detail]");
-			await headFits("task", "[data-plan-page] [data-page-header='bar']", "[data-plan-dates]");
-			// The task opens in its row, under the cycle: scrolled to, its top is in the pane, as wide as it, under the head.
-			await alex.locator("[data-content-frame][data-pane='p2'] [data-plan-task-detail]").evaluate((el) => el.scrollIntoView({ block: "start" }));
-			const d = await box("[data-content-frame][data-pane='p2'] [data-plan-task-detail]");
-			const frame = await box("[data-content-frame][data-pane='p2']");
-			const head = await box("[data-content-frame][data-pane='p2'] [data-plan-page] [data-page-header='bar']");
-			const shown = `task ${JSON.stringify(d)}, head ${JSON.stringify(head)}, frame ${JSON.stringify(frame)}`;
-			expect(d.x, shown).toBeGreaterThanOrEqual(frame.x - 1);
-			expect(d.x + d.width, shown).toBeLessThanOrEqual(frame.x + frame.width + 1);
-			expect(d.y, shown).toBeGreaterThanOrEqual(Math.max(frame.y, head.y + head.height) - 1);
+			await inPane(`/:org/w/:workspace/plan?cycle=${cycle.id}`, "[data-plan-timeline]");
+			await headFits("cycle", "[data-plan-page] [data-page-header='bar']", "[data-plan-timeline]");
+			// The task opens in a side panel over the page: all of it on screen.
+			await inPane(`/:org/w/:workspace/plan?cycle=${cycle.id}&task=${task.id}`, "[data-plan-timeline]");
+			const d = await box("[data-plan-task-panel]");
+			const screen = alex.viewportSize()!;
+			const shown = `task ${JSON.stringify(d)}, screen ${JSON.stringify(screen)}`;
+			expect(d.x, shown).toBeGreaterThanOrEqual(-1);
+			expect(d.x + d.width, shown).toBeLessThanOrEqual(screen.width + 1);
+			await alex.keyboard.press("Escape");
 
 			// A file, in the workspace's files.
 			await inPane("/:org/w/:workspace/files?editor", "[data-file-workbench]");

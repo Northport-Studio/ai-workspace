@@ -122,45 +122,46 @@ describe("the workspace suite", () => {
 	);
 
 	test(
-		"a cycle's weeks: a column a week, this week marked, key dates, tasks in their weeks, one moved to another week",
+		"a cycle on Plan: its own phases and dates on the bar, today marked, its tasks beside the next cycle's, one moved on from its panel",
 		journey("suite-cycle-weeks", () => [alex], async () => {
 			const today = new Date();
-			const monday = plus(today, -((today.getDay() + 6) % 7));
-			const startsOn = day(plus(monday, -7));
-			const endsOn = day(plus(monday, 13));
-			const cycle = await e2e.api<{ id: string; milestones: { label: string; on: string }[] }>("alex", `/v1/workspaces/${ws()}/cycles`, { json: { name: "Cycle 12", startsOn, endsOn } });
-			expect(cycle.milestones.map((m) => m.label)).toEqual(["COB", "Onward", "Code freeze", "End"]);
-			type Task = { id: string; ref: string; plannedOn: string | null; status: string };
+			const startsOn = day(plus(today, -7));
+			const endsOn = day(plus(today, 6));
+			const phases = [
+				{ id: "build", kind: "phase", name: "Build", from: startsOn, to: day(plus(today, 2)) },
+				{ id: "ship", kind: "phase", name: "Ship", from: day(plus(today, 3)), to: endsOn },
+				{ id: "freeze", kind: "point", name: "Code freeze", from: day(plus(today, 3)), at: "17:00" },
+			];
+			const cycles = `/v1/workspaces/${ws()}/cycles`;
+			const cycle = await e2e.api<{ id: string; phases: { name: string }[] }>("alex", cycles, { json: { name: "Cycle 12", startsOn, endsOn, phases } });
+			expect(cycle.phases.map((p) => p.name)).toEqual(["Build", "Ship", "Code freeze"]);
+			const after = await e2e.api<{ id: string }>("alex", cycles, { json: { name: "Cycle 13", startsOn: day(plus(today, 7)), endsOn: day(plus(today, 20)) } });
+			type Task = { id: string; ref: string; cycleId: string | null; status: string };
 			const task = (json: Record<string, unknown>) => e2e.api<Task>("alex", `/v1/workspaces/${ws()}/tasks`, { json: { cycleId: cycle.id, ...json } });
-			const now = await task({ title: "Bulk bar", plannedOn: day(monday) });
-			const next = await task({ title: "Move to folder", plannedOn: day(plus(monday, 7)) });
-			const done = await task({ title: "Selection model", plannedOn: startsOn, status: "done" });
+			const now = await task({ title: "Bulk bar" });
+			const done = await task({ title: "Selection model", status: "done" });
 
-			await alex.goto(at(`/plan?ref=cycle:${cycle.id}`), { waitUntil: "domcontentloaded" });
-			const weeks = alex.locator("[data-plan-weeks] [data-plan-week]");
-			await until("three week columns", () => weeks.count(), (n) => n === 3, 20_000);
-			expect(await weeks.evaluateAll((all) => all.map((el) => el.getAttribute("data-plan-week")))).toEqual([startsOn, day(monday), day(plus(monday, 7))]);
-			const week = (from: string) => alex.locator(`[data-plan-week='${from}']`);
-			expect(await alex.locator("[data-plan-week][data-current]").getAttribute("data-plan-week")).toBe(day(monday));
-			expect(await week(day(monday)).innerText()).toContain("This week");
-			const dates = await alex.locator("[data-plan-dates]").innerText();
-			for (const label of ["COB", "Code freeze", "End"]) expect(dates).toContain(label);
-			expect(await alex.locator("[data-plan-weeks] [data-plan-milestone]").count()).toBe(4);
-			await week(day(monday)).locator(`[data-plan-task='${now.ref}']`).waitFor(T);
-			await week(day(plus(monday, 7))).locator(`[data-plan-task='${next.ref}']`).waitFor(T);
-			const doneCard = week(startsOn).locator(`[data-plan-task='${done.ref}']`);
-			await doneCard.waitFor(T);
-			expect(await doneCard.locator("span.line-through").count()).toBe(1);
+			await alex.goto(at(`/plan?cycle=${cycle.id}&view=cycles`), { waitUntil: "domcontentloaded" });
+			const column = (name: string) => alex.locator(`[data-plan-cycle='${name}']`);
+			await column("Cycle 12").locator(`[data-plan-task='${now.ref}']`).waitFor(T);
+			await column("Cycle 13").waitFor(T);
+			expect(await column("Cycle 12").getAttribute("data-current")).not.toBeNull();
+			const bar = alex.locator("[data-plan-timeline]");
+			for (const name of ["Build", "Ship"]) await bar.locator(`[data-plan-phase='${name}']`).waitFor(T);
+			await bar.locator("[data-plan-point='Code freeze']").waitFor(T);
+			expect(await bar.innerText()).toContain("Today");
+			const doneCard = column("Cycle 12").locator(`[data-plan-task='${done.ref}']`);
+			expect(await doneCard.locator(".line-through").count()).toBe(1);
 
-			// Moved by its Week select: to next week.
-			await week(day(monday)).locator(`[data-plan-task='${now.ref}'] > button`).click();
-			const detail = alex.locator("[data-plan-task-detail]");
-			await detail.waitFor(T);
-			await detail.getByRole("combobox", { name: /^Week/ }).click();
-			await alex.getByRole("option", { name: /^Week 3 · / }).click();
-			await until("plannedOn moved to next week", () => e2e.api<Task>("alex", `/v1/tasks/${now.id}`), (t) => t.plannedOn === day(plus(monday, 7)), 20_000);
-			await week(day(plus(monday, 7))).locator(`[data-plan-task='${now.ref}']`).waitFor(T);
-			expect(await week(day(monday)).locator(`[data-plan-task='${now.ref}']`).count()).toBe(0);
+			// Moved on from its panel: to the next cycle.
+			await column("Cycle 12").locator(`[data-plan-task='${now.ref}']`).locator("[data-plan-task-open]").click();
+			const panel = alex.locator(`[data-plan-task-panel='${now.ref}']`);
+			await panel.waitFor(T);
+			await panel.locator("[data-plan-move-next]").click();
+			await until("moved to Cycle 13", () => e2e.api<Task>("alex", `/v1/tasks/${now.id}`), (t) => t.cycleId === after.id, 20_000);
+			await alex.keyboard.press("Escape");
+			await column("Cycle 13").locator(`[data-plan-task='${now.ref}']`).waitFor(T);
+			expect(await column("Cycle 12").locator(`[data-plan-task='${now.ref}']`).count()).toBe(0);
 			await shot(alex, "cycle-weeks");
 		}),
 		120_000,
