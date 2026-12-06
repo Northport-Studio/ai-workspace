@@ -71,6 +71,7 @@
 	import { conversationDock } from "#lib/messages/dock.svelte.ts";
 	import DockedConversation from "#lib/messages/DockedConversation.svelte";
 	import { followable, unreadFor } from "#lib/workspace/unread.svelte.ts";
+	import { ModLoader } from "#lib/views/mods.svelte.ts";
 
 	let { children } = $props();
 
@@ -218,6 +219,23 @@
 		void current.sheets?.items;
 		void current.runnerOnline;
 		untrack(() => current.blockIndex.sync());
+	});
+	// The mods on here fill the view slots (sidebar, project tab, doc block): one loader per workspace, read again for the open project.
+	let mods: ModLoader | null = null;
+	$effect(() => {
+		const id = workspace?.id;
+		if (!id) return;
+		const current = session;
+		const loader = untrack(() => new ModLoader(id, () => current?.openContainerDto?.id ?? null));
+		mods = loader;
+		return () => {
+			loader.destroy();
+			if (mods === loader) mods = null;
+		};
+	});
+	$effect(() => {
+		void session?.openContainerDto?.id;
+		untrack(() => void mods?.load());
 	});
 	let frameEl = $state<HTMLElement>();
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */

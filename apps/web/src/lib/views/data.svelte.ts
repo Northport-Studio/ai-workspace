@@ -18,6 +18,12 @@ export type DataActionRunner = (action: string, args: Record<string, unknown>) =
 
 const PREFS_KEY = (workspaceId: string, view: string) => `yard:view-prefs:${workspaceId}:${view}`;
 
+/** Where a view's picks are kept beyond this browser: a mod's per-member key–value cache. */
+export interface PrefsStore {
+	read: () => Promise<Record<string, unknown> | null>;
+	write: (prefs: Record<string, unknown>) => Promise<void>;
+}
+
 export class ViewData {
 	values = $state.raw<Record<string, unknown>>({});
 	loading = $state(true);
@@ -28,14 +34,25 @@ export class ViewData {
 	#off: (() => void) | null = null;
 	#reading = 0;
 	#timer: ReturnType<typeof setTimeout> | null = null;
+	#keep: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(
 		readonly workspaceId: string,
 		readonly view: ViewDef,
 		readonly context: () => ViewContext,
 		readonly runAction?: DataActionRunner,
+		readonly prefsStore?: PrefsStore,
 	) {
 		this.prefs = this.#readPrefs();
+		// The kept picks (another device, another visit) win over this browser's copy once they arrive.
+		void prefsStore
+			?.read()
+			.then((kept) => {
+				if (!kept || JSON.stringify(kept) === JSON.stringify(this.prefs)) return;
+				this.prefs = { ...this.prefs, ...kept };
+				this.#soon();
+			})
+			.catch(() => undefined);
 		const kinds = this.#kinds();
 		this.#off = hub.subscribe(
 			`ws:${workspaceId}`,
@@ -84,6 +101,11 @@ export class ViewData {
 			localStorage.setItem(PREFS_KEY(this.workspaceId, this.view.id ?? this.view.title), JSON.stringify(this.prefs));
 		} catch {
 			// Private windows: the pick lasts until the page closes.
+		}
+		if (this.prefsStore) {
+			if (this.#keep) clearTimeout(this.#keep);
+			const prefs = this.prefs;
+			this.#keep = setTimeout(() => void this.prefsStore!.write(prefs).catch(() => undefined), 400);
 		}
 		if (Object.values(this.view.data).some((src) => JSON.stringify(src).includes("prefs."))) this.#soon();
 	}

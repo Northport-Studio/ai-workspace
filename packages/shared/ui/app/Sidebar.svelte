@@ -237,6 +237,8 @@
 		foot: Snippet;
 		/** Over the foot: the bar of what is selected in the list. */
 		selection?: Snippet;
+		/** Under the sections: what mods put in the sidebar (the `sidebar.section` view slot). */
+		after?: Snippet;
 		/** A folding section's heading was pressed: fold it or unfold it. */
 		onkindfold?: (kind: NavKindSection["id"]) => void;
 		/** A row's ⋯ menu, drawn by the host (`NavItemMenu`) while it is open. */
@@ -291,6 +293,7 @@
 		newKeys,
 		places,
 		sections,
+		after,
 		foot,
 		selection,
 		onkindfold,
@@ -934,6 +937,7 @@
 	<!-- Beside the page the list scrolls between the places and the foot; in a drawer everything scrolls as one, the foot too. -->
 	<div class={["flex flex-col pb-2", roomy ? "flex-none" : "min-h-0 flex-1 overflow-y-auto overflow-x-hidden"]} data-nav-scroll data-sidebar-list>
 		{#each sections as section (section.id)}{@render kindSection(section)}{/each}
+		{#if after}<div class="flex flex-col gap-2 px-3 pt-2" data-sidebar-after>{@render after()}</div>{/if}
 		{#if roomy && selecting}<div class="h-40 flex-none" aria-hidden="true"></div>{/if}
 	</div>
 	{#if selection}{@render selection()}{/if}

@@ -1,0 +1,36 @@
+{
+  "id": "checklist",
+  "name": "Checklist",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "list-checks",
+  "description": "A short checklist on a project, in the sidebar or in a doc. Agents can add and tick items too.",
+  "entities": { "checklist.item": ["Title", "Status", "Context"] },
+  "actions": {
+    "checklist.add": {
+      "label": "Add a checklist item",
+      "description": "Adds an item to the checklist of the current project.",
+      "params": {
+        "title": { "type": "text", "required": true, "description": "What to do" },
+        "project": { "type": "text", "description": "The project id; the current project when left out" }
+      },
+      "steps": "actions/add.yaml",
+      "write": true
+    },
+    "checklist.toggle": {
+      "label": "Tick or untick an item",
+      "for": "checklist.item",
+      "params": { "item": { "type": "entity", "required": true }, "done": { "type": "bool", "required": true } },
+      "steps": "actions/toggle.yaml",
+      "write": true
+    },
+    "checklist.open": {
+      "label": "Open checklist items",
+      "description": "The items not yet done. Reads only.",
+      "steps": "actions/open.yaml"
+    }
+  },
+  "views": ["views/checklist.yaml"],
+  "rules": "rules.md",
+  "kv": { "ui.show": { "scope": "member" } }
+}

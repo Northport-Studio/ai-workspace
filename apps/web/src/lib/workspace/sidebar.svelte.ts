@@ -561,6 +561,7 @@ export class SidebarState {
 					{ id: "monitors", title: "Monitors", href: `${base}/monitors`, icon: "activity", kind: "monitor", current: place === "monitors", ...(monitors?.note ? { note: monitors.note } : monitors?.count ? { count: monitors.count } : {}) },
 					{ id: "apps", title: "Apps", href: `${base}/apps`, icon: "grid", kind: "app", current: place === "apps", ...(this.appsRunning ? { count: this.appsRunning } : {}) },
 					this.#actionsRow,
+					{ id: "mods", title: "Mods", href: `${base}/mods`, icon: "puzzle", kind: "mod", current: place === "mods" },
 				],
 			},
 		];

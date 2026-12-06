@@ -23,6 +23,7 @@
     "./doc": "./src/doc/index.ts",
     "./entity": "./src/entity/index.ts",
     "./view": "./src/view/index.ts",
+    "./mod": "./src/mod/index.ts",
     "./canvas": "./src/canvas/index.ts",
     "./realtime": "./src/realtime/index.ts",
     "./chat": "./src/chat/index.ts",

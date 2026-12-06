@@ -1,0 +1,119 @@
+<script lang="ts">
+	/*
+	 * Mods: every mod this workspace can see (By Yard's, the org's, the workspace's and the person's own), filtered by
+	 * where it shows (sidebar, project tab, doc block, agent), each with a switch for the workspace and for "just me".
+	 * A mod with drafts waiting says so; its page has the drafts, its files and its history. docs/public/mods/.
+	 */
+	import type { ModSummary } from "@yard/shared/contract";
+	import { Button, Icon, Segmented, Status, Tag, Toggle } from "@yard/shared/ui";
+	import { page } from "$app/state";
+	import { api, unwrap } from "#lib/api.ts";
+	import { hub } from "#lib/realtime/hub.ts";
+	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
+
+	const session = useSession();
+	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
+	const workspace = $derived(session.workspace!);
+
+	const SURFACES = [
+		{ value: "all", label: "All" },
+		{ value: "sidebar.section", label: "Sidebar" },
+		{ value: "project.tab", label: "Project tab" },
+		{ value: "doc.block", label: "Doc block" },
+		{ value: "agent", label: "Agents" },
+	];
+
+	let mods = $state.raw<ModSummary[]>([]);
+	let loading = $state(true);
+	let error = $state<string | null>(null);
+	let surface = $state("all");
+
+	const shown = $derived(mods.filter((m) => surface === "all" || (surface === "agent" ? m.surfaces.some((s) => s.startsWith("agent.")) : m.surfaces.includes(surface))));
+	const mine = (m: ModSummary) => m.installs.find((i) => i.scope === "user");
+	const forWorkspace = (m: ModSummary) => m.installs.find((i) => i.scope === "workspace");
+
+	async function load(): Promise<void> {
+		try {
+			mods = (await unwrap(api.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws: workspace.id }, query: {} } }))).mods;
+			error = null;
+		} catch (err) {
+			error = (err as Error).message || "Mods could not load.";
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function turn(mod: ModSummary, scope: "workspace" | "user", enabled: boolean): Promise<void> {
+		try {
+			const next = await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: workspace.id, mod: mod.id } }, body: { scope, enabled } }));
+			mods = mods.map((m) => (m.id === mod.id ? next : m));
+			toasts.show(`${mod.name} is ${enabled ? "on" : "off"} ${scope === "user" ? "for you" : "in this workspace"}${enabled ? "" : ". Its data stays"}.`);
+		} catch (err) {
+			toasts.show((err as Error).message || "That did not work.", "error");
+		}
+	}
+
+	$effect(() =>
+		hub.subscribe(`ws:${workspace.id}`, (event) => {
+			if (event.name === "mods.changed") void load();
+		}),
+	);
+	$effect(() => {
+		void workspace.id;
+		void load();
+	});
+</script>
+
+<svelte:head><title>Mods · {workspace.name} · Yard</title></svelte:head>
+
+<div class="min-h-0 min-w-0 flex-1 overflow-y-auto" data-view="mods" data-scroll>
+	<div class="mx-auto flex w-full max-w-[1064px] flex-col gap-6 px-6 pb-16 pt-8 max-sm:px-4 max-sm:pt-4">
+		<div class="flex flex-wrap items-center gap-3">
+			<h1 class="m-0 text-h1 font-bold max-sm:text-h2">Mods</h1>
+			<span class="text-body text-fg-muted">{mods.length}</span>
+			<span class="flex-1"></span>
+			<Button variant="ghost" size="sm" href="/docs/mods/mods">How mods work</Button>
+		</div>
+		<p class="m-0 max-w-[68ch] text-body text-fg-muted">Mods add kinds of things, views, actions and agent rules. Changes to a mod, also an agent's, arrive as drafts: nothing is live before someone approves it. Turning a mod off hides it; its data stays.</p>
+		<div class="max-sm:overflow-x-auto"><Segmented items={SURFACES} value={surface} onchange={(v) => (surface = v)} role="tabs" size="sm" /></div>
+
+		{#if loading}
+			<p class="m-0 text-body text-fg-muted">Loading mods…</p>
+		{:else if error}
+			<p class="m-0 text-body text-danger" role="alert">{error}</p>
+		{:else if !shown.length}
+			<p class="m-0 text-body text-fg-muted">No mod shows there yet.</p>
+		{:else}
+			<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-card border border-line p-0" data-mods-list>
+				{#each shown as mod (mod.id)}
+					<li class="flex items-start gap-4 px-4 py-3 max-sm:flex-col max-sm:gap-2" data-mod-row={mod.id}>
+						<a href={`${base}/mods/${mod.id}`} class="flex min-w-0 flex-1 items-start gap-3 text-fg no-underline">
+							<span class="mt-0.5 flex size-8 flex-none items-center justify-center rounded-control bg-surface text-fg-muted"><Icon name="puzzle" size={16} /></span>
+							<span class="flex min-w-0 flex-col gap-1">
+								<span class="flex flex-wrap items-center gap-2">
+									<span class="font-semibold">{mod.name}</span>
+									<span class="text-small text-fg-muted">{mod.version}</span>
+									<Tag>{mod.source === "byyard" ? "By Yard" : mod.copiedFrom ? "Copy" : mod.home === "user" ? "Yours" : mod.home === "org" ? "Org" : "Workspace"}</Tag>
+									{#if mod.openDrafts}<Status tone="warn" label={`${mod.openDrafts} draft${mod.openDrafts === 1 ? "" : "s"}`} />{/if}
+									{#if mod.problems.length}<Status tone="danger" label={`${mod.problems.length} problem${mod.problems.length === 1 ? "" : "s"}`} />{/if}
+								</span>
+								{#if mod.description}<span class="text-small text-fg-muted">{mod.description}</span>{/if}
+							</span>
+						</a>
+						<div class="flex flex-none items-center gap-4 text-small">
+							<label class="flex items-center gap-2" title="For everyone in this workspace">
+								<span class="text-fg-muted">Workspace</span>
+								<Toggle checked={forWorkspace(mod)?.enabled ?? (mod.on && !mine(mod))} label={`${mod.name} in this workspace`} disabled={!session.canEdit || mod.problems.length > 0} onchange={(on) => void turn(mod, "workspace", on)} />
+							</label>
+							<label class="flex items-center gap-2" title="Only for you, over the workspace's choice">
+								<span class="text-fg-muted">Me</span>
+								<Toggle checked={mod.on} label={`${mod.name} for me`} disabled={mod.problems.length > 0} onchange={(on) => void turn(mod, "user", on)} />
+							</label>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+</div>

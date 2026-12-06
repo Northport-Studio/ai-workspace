@@ -5,6 +5,14 @@ const issue = (id: string, title: string, state: string, due: string | null, lev
 const issues = [issue("a", "Refunds fail", "todo", "2026-12-20", "high"), issue("b", "Slow export", "doing", "2026-12-10"), issue("c", "Old bug", "done", null)];
 
 describe("expressions", () => {
+	test("paths read an entity's component data by type", () => {
+		const row = { id: "checklist.item:ent_1", kind: "checklist.item", components: { Status: { data: { state: "done" } }, Title: { data: { text: "Tests" } } } };
+		expect(run("$row.Status.state", { $row: row })).toBe("done");
+		expect(run("count(where(all, 'Status.state', 'done'))", { all: [row, { ...row, components: {} }] })).toBe(1);
+		expect(run("$row.id", { $row: row })).toBe("checklist.item:ent_1");
+		expect(run("$row.components.constructor", { $row: row })).toBeUndefined();
+	});
+
 	test("paths, comparisons, logic and functions", () => {
 		const scope = { issues, $selection: [issues[0]], n: 3, name: "Mia" };
 		expect(run("len(issues) > 2 && $selection.length == 1", scope)).toBe(true);

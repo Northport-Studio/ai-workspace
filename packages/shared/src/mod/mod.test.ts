@@ -1,0 +1,101 @@
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import type { ModFiles } from "../contract/mod.ts";
+import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, modSurfaces, newModNeeds } from "./index.ts";
+
+const parse = (_path: string, text: string) => Bun.YAML.parse(text);
+
+function readFolder(dir: string, prefix = ""): ModFiles {
+	const out: ModFiles = {};
+	for (const name of readdirSync(dir)) {
+		const full = join(dir, name);
+		if (statSync(full).isDirectory()) Object.assign(out, readFolder(full, `${prefix}${name}/`));
+		else out[`${prefix}${name}`] = readFileSync(full, "utf8");
+	}
+	return out;
+}
+
+const minimal = (extra: Record<string, unknown> = {}): ModFiles => ({
+	"mod.json": JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0", ...extra }),
+});
+
+describe("checkModFiles", () => {
+	test("the By Yard mods in the repo check clean", () => {
+		const root = join(import.meta.dir, "../../../../mods");
+		for (const id of readdirSync(root)) {
+			const checked = checkModFiles(readFolder(join(root, id)), parse, id);
+			expect(checked.problems).toEqual([]);
+			expect(checked.manifest?.id).toBe(id);
+		}
+	});
+
+	test("the checklist mod has its kind, actions, view, steps and rules", () => {
+		const checked = checkModFiles(readFolder(join(import.meta.dir, "../../../../mods/checklist")), parse, "checklist");
+		expect(Object.keys(checked.manifest?.entities ?? {})).toEqual(["checklist.item"]);
+		expect(checked.views.map((v) => v.view.id)).toEqual(["checklist"]);
+		expect(checked.steps["actions/add.yaml"]?.[0]?.type).toBe("create");
+		expect(checked.rules).toContain("checklist.toggle");
+		expect(modSurfaces(checked)).toEqual(["agent.rules", "agent.tools", "doc.block", "project.tab", "sidebar.section"]);
+	});
+
+	test("a manifest that does not parse or does not fit is a problem with a path", () => {
+		expect(checkModFiles({ "mod.json": "{" }, parse).problems[0]?.path).toBe("mod.json");
+		expect(checkModFiles({}, parse).problems[0]?.message).toContain("not in the mod");
+		const bad = checkModFiles(minimal({ extra: 1 }), parse);
+		expect(bad.manifest).toBeNull();
+		expect(bad.problems.length).toBeGreaterThan(0);
+	});
+
+	test("kinds and actions must carry the mod's prefix; the folder must match the id", () => {
+		const checked = checkModFiles({ ...minimal({ entities: { "other.thing": ["Title"] }, actions: { "other.go": { steps: "a.yaml" } } }), "a.yaml": "steps: []" }, parse, "demo2");
+		const messages = checked.problems.map((p) => p.message).join("\n");
+		expect(messages).toContain("other.thing must start with demo.");
+		expect(messages).toContain("other.go must start with demo.");
+		expect(messages).toContain("the folder is demo2");
+	});
+
+	test("files the manifest names must exist; calls to other mods need needs", () => {
+		const files = {
+			...minimal({ actions: { "demo.go": { steps: "go.yaml" } }, views: ["views/missing.yaml"], rules: "rules.md" }),
+			"go.yaml": "steps:\n  - type: call\n    action: jira.move\n  - type: script\n    run: scripts/x.ts\n",
+		};
+		const messages = checkModFiles(files, parse).problems.map((p) => `${p.path}: ${p.message}`);
+		expect(messages).toContain("views/missing.yaml: the manifest names this file, but it is not in the mod");
+		expect(messages).toContain("rules.md: the manifest names this file, but it is not in the mod");
+		expect(messages).toContain("go.yaml: calls jira.move, which the mod does not list under needs");
+		expect(messages).toContain("go.yaml: script scripts/x.ts is not in the mod");
+	});
+
+	test("a view that does not fit is a problem pointing into the file", () => {
+		const files = { ...minimal({ views: ["views/v.yaml"] }), "views/v.yaml": "title: V\nslot: [project.tab]\nbody:\n  - nope: {}\n" };
+		const problem = checkModFiles(files, parse).problems[0];
+		expect(problem?.path.startsWith("views/v.yaml")).toBe(true);
+	});
+});
+
+describe("changes and merges", () => {
+	test("modChanges lists only what changed; applyModChanges applies it", () => {
+		const before = { "a.md": "1", "b.md": "2" };
+		const after = { "a.md": "1", "b.md": "3", "c.md": "new", "a2.md": null };
+		expect(modChanges(before, after)).toEqual([
+			{ path: "b.md", before: "2", after: "3" },
+			{ path: "c.md", before: null, after: "new" },
+		]);
+		expect(applyModChanges(before, { "a.md": null, "c.md": "x" })).toEqual({ "b.md": "2", "c.md": "x" });
+	});
+
+	test("newModNeeds is what the new manifest asks for that the old did not", () => {
+		expect(newModNeeds({ needs: ["a"] }, { needs: ["a", "network: x.com"] })).toEqual(["network: x.com"]);
+		expect(newModNeeds(null, { needs: ["a"] })).toEqual(["a"]);
+	});
+
+	test("a By Yard update merges under the copy's changes and shows conflicts", () => {
+		const base = { "rules.md": "r1", "views/a.yaml": "a1", "old.md": "o" };
+		const ours = { "rules.md": "r-ours", "views/a.yaml": "a1", "old.md": "o", "mine.md": "m" };
+		const theirs = { "rules.md": "r-theirs", "views/a.yaml": "a2", "new.md": "n" };
+		const { files, conflicts } = mergeModUpdate(base, ours, theirs);
+		expect(files).toEqual({ "rules.md": "r-ours", "views/a.yaml": "a2", "mine.md": "m", "new.md": "n" });
+		expect(conflicts).toEqual([{ path: "rules.md", ours: "r-ours", theirs: "r-theirs" }]);
+	});
+});

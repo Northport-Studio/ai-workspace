@@ -30,7 +30,8 @@ import { Investigations } from "./investigations.ts";
 
 import { attachmentPaths, refreshLive } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
-import { buildPrompt, type PromptActionTools, type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
+import { activeMods, type ModPlace } from "../mods/catalog.ts";
+import { buildPrompt, type PromptActionTools, type PromptMods,type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
 import { requestedBy } from "../requested-by.ts";
 import { familyOf, relationOf } from "../sub-projects.ts";
 
@@ -2400,6 +2401,7 @@ export class ChatEngine {
 				...(item.contextLinks?.length ? { links: await this.linksOf(ws.id, item.contextLinks) } : {}),
 				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent, links.version(ws.runnerId)),
 				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
+				mods: await this.modsPrompt({ orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }),
 				// What the project's agent stops and asks about: the workspace's "Ask before".
 				...(ctr ? { askBefore: joinAsks(ws.askBefore) } : {}),
 			});
@@ -2560,6 +2562,24 @@ export class ChatEngine {
 	}
 
 	/** What the prompt says of who is running and of the workspace's rules. */
+	/** The mods on where this turn runs (for the person who sent it), for its prompt: their rules and tools. */
+	private async modsPrompt(place: ModPlace): Promise<PromptMods | undefined> {
+		try {
+			const on = await activeMods(this.deps.db, place);
+			if (!on.length) return undefined;
+			return {
+				mods: on.map((m) => ({ id: m.id, name: m.checked.manifest!.name, rules: m.checked.rules })),
+				tools: on.flatMap((m) =>
+					Object.entries(m.checked.manifest!.actions)
+						.filter(([, a]) => a.tool)
+						.map(([name, a]) => ({ name, description: a.description ?? a.label ?? "", write: a.write, params: Object.entries(a.params).map(([p, d]) => ({ name: p, type: d.type, required: d.required, ...(d.options ? { options: d.options } : {}) })) })),
+				),
+			};
+		} catch {
+			return undefined;
+		}
+	}
+
 	/** The workspace's actions this turn's agent may call, for its prompt; none when it has none and may make none. */
 	private async actionToolsPrompt(workspaceId: string, containerId: string | null, chatId: string): Promise<PromptActionTools | undefined> {
 		try {

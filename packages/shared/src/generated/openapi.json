@@ -7681,6 +7681,743 @@
 					"personal"
 				]
 			},
+			"ModList": {
+				"type": "object",
+				"properties": {
+					"mods": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModSummary"
+						}
+					}
+				},
+				"required": [
+					"mods"
+				]
+			},
+			"ModSummary": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"by": {
+						"type": "string"
+					},
+					"icon": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"version": {
+						"type": "string"
+					},
+					"source": {
+						"type": "string",
+						"enum": [
+							"byyard",
+							"local",
+							"github"
+						]
+					},
+					"home": {
+						"type": "string",
+						"enum": [
+							"byyard",
+							"org",
+							"workspace",
+							"user"
+						]
+					},
+					"on": {
+						"type": "boolean"
+					},
+					"installs": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"scope": {
+									"type": "string",
+									"enum": [
+										"org",
+										"workspace",
+										"project",
+										"user"
+									]
+								},
+								"scopeId": {
+									"type": "string"
+								},
+								"enabled": {
+									"type": "boolean"
+								},
+								"version": {
+									"type": "string"
+								},
+								"settings": {
+									"type": [
+										"object",
+										"null"
+									],
+									"additionalProperties": {}
+								}
+							},
+							"required": [
+								"scope",
+								"scopeId",
+								"enabled",
+								"version",
+								"settings"
+							]
+						}
+					},
+					"surfaces": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"copiedTo": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"copiedFrom": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"version": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"version"
+						]
+					},
+					"openDrafts": {
+						"type": "integer"
+					},
+					"problems": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"message": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"message"
+							]
+						}
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"by",
+					"icon",
+					"version",
+					"source",
+					"home",
+					"on",
+					"installs",
+					"surfaces",
+					"copiedTo",
+					"copiedFrom",
+					"openDrafts",
+					"problems"
+				]
+			},
+			"ActiveModList": {
+				"type": "object",
+				"properties": {
+					"mods": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActiveMod"
+						}
+					}
+				},
+				"required": [
+					"mods"
+				]
+			},
+			"ActiveMod": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"version": {
+						"type": "string"
+					},
+					"needs": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"kinds": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string"
+								},
+								"label": {
+									"type": "string"
+								},
+								"components": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"required": [
+								"kind",
+								"label",
+								"components"
+							]
+						}
+					},
+					"actions": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"label": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"for": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"write": {
+									"type": "boolean"
+								},
+								"tool": {
+									"type": "boolean"
+								},
+								"params": {
+									"type": "object",
+									"additionalProperties": {}
+								}
+							},
+							"required": [
+								"name",
+								"label",
+								"description",
+								"for",
+								"write",
+								"tool",
+								"params"
+							]
+						}
+					},
+					"views": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"view": {}
+							},
+							"required": [
+								"path"
+							]
+						}
+					},
+					"elements": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"version",
+					"needs",
+					"kinds",
+					"actions",
+					"views",
+					"elements"
+				]
+			},
+			"ModDetail": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"by": {
+						"type": "string"
+					},
+					"icon": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"version": {
+						"type": "string"
+					},
+					"source": {
+						"type": "string",
+						"enum": [
+							"byyard",
+							"local",
+							"github"
+						]
+					},
+					"home": {
+						"type": "string",
+						"enum": [
+							"byyard",
+							"org",
+							"workspace",
+							"user"
+						]
+					},
+					"on": {
+						"type": "boolean"
+					},
+					"installs": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"scope": {
+									"type": "string",
+									"enum": [
+										"org",
+										"workspace",
+										"project",
+										"user"
+									]
+								},
+								"scopeId": {
+									"type": "string"
+								},
+								"enabled": {
+									"type": "boolean"
+								},
+								"version": {
+									"type": "string"
+								},
+								"settings": {
+									"type": [
+										"object",
+										"null"
+									],
+									"additionalProperties": {}
+								}
+							},
+							"required": [
+								"scope",
+								"scopeId",
+								"enabled",
+								"version",
+								"settings"
+							]
+						}
+					},
+					"surfaces": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"copiedTo": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"copiedFrom": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"version": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"version"
+						]
+					},
+					"openDrafts": {
+						"type": "integer"
+					},
+					"problems": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"message": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"message"
+							]
+						}
+					},
+					"manifest": {
+						"type": [
+							"object",
+							"null"
+						],
+						"additionalProperties": {}
+					},
+					"files": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string",
+							"maxLength": 256000
+						}
+					},
+					"rev": {
+						"type": "integer"
+					},
+					"history": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModRevision"
+						}
+					},
+					"drafts": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModDraft"
+						}
+					},
+					"canEdit": {
+						"type": "boolean"
+					},
+					"canAdmin": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"by",
+					"icon",
+					"version",
+					"source",
+					"home",
+					"on",
+					"installs",
+					"surfaces",
+					"copiedTo",
+					"copiedFrom",
+					"openDrafts",
+					"problems",
+					"manifest",
+					"files",
+					"rev",
+					"history",
+					"drafts",
+					"canEdit",
+					"canAdmin"
+				]
+			},
+			"ModRevision": {
+				"type": "object",
+				"properties": {
+					"rev": {
+						"type": "integer"
+					},
+					"message": {
+						"type": "string"
+					},
+					"by": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"rev",
+					"message",
+					"by",
+					"createdAt"
+				]
+			},
+			"ModDraft": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"modId": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"open",
+							"refining",
+							"approved",
+							"rejected"
+						]
+					},
+					"summary": {
+						"type": "string"
+					},
+					"by": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"byName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"baseRev": {
+						"type": "integer"
+					},
+					"changes": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"before": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"after": {
+									"type": [
+										"string",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"path",
+								"before",
+								"after"
+							]
+						}
+					},
+					"newNeeds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"problems": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"message": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"message"
+							]
+						}
+					},
+					"feedback": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"decidedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"modId",
+					"status",
+					"summary",
+					"by",
+					"byName",
+					"baseRev",
+					"changes",
+					"newNeeds",
+					"problems",
+					"feedback",
+					"createdAt",
+					"decidedAt"
+				]
+			},
+			"ModRunResult": {
+				"type": "object",
+				"properties": {
+					"runId": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"done",
+							"failed",
+							"waiting"
+						]
+					},
+					"result": {},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"type": {
+									"type": "string"
+								},
+								"id": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"ms": {
+									"type": "number"
+								},
+								"ok": {
+									"type": "boolean"
+								},
+								"note": {
+									"type": [
+										"string",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"type",
+								"id",
+								"ms",
+								"ok",
+								"note"
+							]
+						}
+					},
+					"tokens": {
+						"type": "integer"
+					},
+					"ask": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"runId",
+					"status",
+					"error",
+					"steps",
+					"tokens",
+					"ask"
+				]
+			},
+			"ModKvValue": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"value": {},
+					"updatedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"key",
+					"updatedAt"
+				]
+			},
 			"Investigation": {
 				"type": "object",
 				"properties": {
@@ -57596,6 +58333,1495 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ComponentTypeList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Every mod the caller can see here, By Yard ones included, with whether each is on",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 80
+						},
+						"required": false,
+						"name": "project",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Start a new mod: a draft of its folder, on nowhere until someone approves it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "string",
+										"pattern": "^[a-z][a-z0-9-]{1,39}$"
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 60
+									},
+									"home": {
+										"type": "string",
+										"enum": [
+											"workspace",
+											"org",
+											"user"
+										],
+										"default": "workspace"
+									},
+									"files": {
+										"type": "object",
+										"additionalProperties": {
+											"type": "string",
+											"maxLength": 256000
+										}
+									},
+									"summary": {
+										"type": "string",
+										"maxLength": 300
+									}
+								},
+								"required": [
+									"id",
+									"name"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModDraft"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/active-mods": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "The mods that are on here (for the caller and the project given): their kinds, actions and views",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 80
+						},
+						"required": false,
+						"name": "project",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ActiveModList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "One mod with its files, history and drafts",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 80
+						},
+						"required": false,
+						"name": "project",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/enabled": {
+			"put": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Turn a mod on or off for me, a project, the workspace or the org",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"scope": {
+										"type": "string",
+										"enum": [
+											"org",
+											"workspace",
+											"project",
+											"user"
+										]
+									},
+									"scopeId": {
+										"type": "string"
+									},
+									"enabled": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"scope",
+									"enabled"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModSummary"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/drafts": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Propose a change to a mod's files; a By Yard mod changed this way becomes a copy",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"summary": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 300
+									},
+									"files": {
+										"type": "object",
+										"additionalProperties": {
+											"type": [
+												"string",
+												"null"
+											],
+											"maxLength": 256000
+										}
+									},
+									"baseRev": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"summary",
+									"files"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModDraft"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/drafts/{draft}/decision": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Approve, refine (send a note back) or reject a draft",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "draft",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"decision": {
+										"type": "string",
+										"enum": [
+											"approve",
+											"reject",
+											"refine"
+										]
+									},
+									"feedback": {
+										"type": "string",
+										"maxLength": 4000
+									}
+								},
+								"required": [
+									"decision"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModDraft"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/restore": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Put an earlier version of a mod back, as a new version",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"rev": {
+										"type": "integer",
+										"minimum": 1
+									}
+								},
+								"required": [
+									"rev"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/update": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "A copy of a By Yard mod: a draft with Yard's newer version merged under the copy's changes",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"draft": {
+											"allOf": [
+												{
+													"$ref": "#/components/schemas/ModDraft"
+												},
+												{
+													"type": [
+														"object",
+														"null"
+													]
+												}
+											]
+										},
+										"conflicts": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										}
+									},
+									"required": [
+										"draft",
+										"conflicts"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mod-actions/{action}/run": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Run a mod's action; one that writes must be approved by the person first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 200
+						},
+						"required": true,
+						"name": "action",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"with": {
+										"type": "object",
+										"additionalProperties": {},
+										"default": {}
+									},
+									"project": {
+										"type": "string"
+									},
+									"approved": {
+										"type": "boolean"
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModRunResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/kv/{key}": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "A value from a mod's key–value cache, for me, the project or the org",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"required": true,
+						"name": "key",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 80
+						},
+						"required": false,
+						"name": "project",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"member",
+								"project",
+								"org"
+							],
+							"default": "member"
+						},
+						"required": false,
+						"name": "scope",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModKvValue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Keep a value in a mod's key–value cache (null removes it)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"required": true,
+						"name": "key",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 80
+						},
+						"required": false,
+						"name": "project",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"member",
+								"project",
+								"org"
+							],
+							"default": "member"
+						},
+						"required": false,
+						"name": "scope",
+						"in": "query"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"value": {},
+									"project": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModKvValue"
 								}
 							}
 						}

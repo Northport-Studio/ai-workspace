@@ -44,6 +44,7 @@ import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
 import { DiffReview } from "./diff-review.svelte.ts";
+import { viewRegistry } from "#lib/views/registry.svelte.ts";
 import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
@@ -260,6 +261,7 @@ export class ProjectPage {
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,
 			sheets: this.sheetItems.length,
+			modViews: viewRegistry.forSlot("project.tab").length,
 		});
 	});
 	readonly tab = $derived.by((): ProjectViewId => {

@@ -1,0 +1,9 @@
+steps:
+  - type: create
+    id: item
+    kind: checklist.item
+    components:
+      Title: { text: "{{ title }}" }
+      Status: { state: todo, label: To do }
+  - type: return
+    value: { id: $item.id, title: $title }

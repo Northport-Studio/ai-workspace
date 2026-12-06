@@ -1,0 +1,108 @@
+/**
+ * The mods that are on where the person is (the workspace, and the project when one is open): their views go into the
+ * view registry under `<mod>/<view>`, and their actions become handlers that run on the API. Turning a mod off, or a
+ * draft being approved, sends `mods.changed` on the workspace channel and everything loads again. docs/public/mods/.
+ */
+import type { ActiveMod } from "@yard/shared/contract";
+import { api, unwrap } from "#lib/api.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { viewRegistry, type ViewRegistry } from "./registry.svelte.ts";
+
+const projectId = (project: unknown): string | undefined => {
+	if (!project) return undefined;
+	if (typeof project === "string") return project;
+	const id = (project as { id?: unknown }).id;
+	return typeof id === "string" ? id : undefined;
+};
+
+export class ModLoader {
+	mods = $state.raw<ActiveMod[]>([]);
+	error = $state<string | null>(null);
+	/** The mods whose views and actions this loader registered. */
+	#loaded = new Set<string>();
+	#off: (() => void) | null = null;
+	#reading = 0;
+
+	constructor(
+		readonly workspaceId: string,
+		readonly project: () => string | null = () => null,
+		readonly registry: ViewRegistry = viewRegistry,
+	) {
+		this.#off = hub.subscribe(
+			`ws:${workspaceId}`,
+			(event) => {
+				if (event.name === "mods.changed") void this.load();
+			},
+			{ onReady: () => void this.load() },
+		);
+		void this.load();
+	}
+
+	destroy(): void {
+		this.#off?.();
+		this.#off = null;
+		for (const mod of this.#loaded) this.registry.unregister(mod);
+		this.#loaded.clear();
+	}
+
+	async load(): Promise<void> {
+		const reading = ++this.#reading;
+		try {
+			const project = this.project() ?? undefined;
+			const read = await unwrap(api.GET("/v1/workspaces/{ws}/active-mods", { params: { path: { ws: this.workspaceId }, query: { project } } }));
+			if (reading !== this.#reading) return;
+			// The generated types make an `unknown` field optional; the API always sends each view's parsed file.
+			const mods = read.mods as ActiveMod[];
+			this.#apply(mods);
+			this.mods = mods;
+			this.error = null;
+		} catch (err) {
+			if (reading === this.#reading) this.error = (err as Error).message || "Mods could not load.";
+		}
+	}
+
+	#apply(mods: ActiveMod[]): void {
+		const on = new Set(mods.map((m) => m.id));
+		for (const mod of this.#loaded) if (!on.has(mod)) this.registry.unregister(mod);
+		for (const mod of mods) {
+			this.registry.unregister(mod.id);
+			for (const { path, view } of mod.views) {
+				try {
+					this.registry.register(mod.id, view, path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, ""));
+				} catch {
+					// The API checked it; a view the web's renderer refuses stays out, the Mods page names it.
+				}
+			}
+			for (const action of mod.actions) {
+				this.registry.registerAction(action.name, {
+					label: action.label,
+					writes: action.write,
+					// The view asked first when it writes (ViewActions), so the run is approved.
+					run: async (args, ctx) => {
+						const result = await unwrap(
+							api.POST("/v1/workspaces/{ws}/mod-actions/{action}/run", {
+								params: { path: { ws: ctx.workspaceId, action: action.name } },
+								body: { with: args, approved: action.write, project: projectId(ctx.project) },
+							}),
+						);
+						if (result.status === "failed") throw new Error(result.error ?? `${action.label} failed.`);
+						return result.result;
+					},
+				});
+			}
+			this.#loaded.add(mod.id);
+		}
+	}
+}
+
+/** The per-member preferences of a mod's view, kept in the mod's key–value cache so they follow the person. */
+export const prefsKey = (viewKey: string): string => `ui.prefs.${viewKey.split("/").slice(1).join("/") || viewKey}`;
+
+export async function readModPrefs(workspaceId: string, mod: string, viewKey: string): Promise<Record<string, unknown> | null> {
+	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member" } } }));
+	return found.value && typeof found.value === "object" ? (found.value as Record<string, unknown>) : null;
+}
+
+export async function writeModPrefs(workspaceId: string, mod: string, viewKey: string, prefs: Record<string, unknown>): Promise<void> {
+	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member" } }, body: { value: prefs } }));
+}

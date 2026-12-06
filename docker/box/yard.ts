@@ -255,6 +255,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  Feedback inbox: published or not, the address the app's server
                                                  posts to ($YARD_FEEDBACK_URL), and the fields it takes
 
+  yard mod list                                  the mods on here, their kinds and the actions you may call
+  yard mod show <mod>                            a mod's files and problems
+  yard mod run <action> [--param k=v]…           run a mod's action; one that writes waits for a person
+  yard mod draft <mod> [<dir>] --summary "<text>"
+                                                 propose a mod's folder as a draft; a person approves it
+
   yard action list                               the actions you may call as tools here, with their parameters (in
                                                  the workspace's box also every action, in ~/actions/<slug>/)
   yard action show <name>                        an action's parameters and steps
@@ -2501,6 +2507,63 @@ if (group === "insight" || group === "insights") {
 		done(await ask({ op: "insights.propose", sql: sqlText, title, ...(viz ? { viz } : {}), mapping }), (d) => console.log(`${d.card.proposal?.title ?? title} (${d.card.proposal?.viz ?? viz ?? ""}) · ${d.card.id}\n${d.note}`));
 	}
 	fail('usage: yard insight list | tables [--source <name>] [--refresh] | add "<question>" [--source <name>] | ask --sql "<query>" --title "<title>" [--viz …]');
+}
+
+if (group === "mod" || group === "mods") {
+	const usage = 'usage: yard mod list | show <mod> | run <action> [--param k=v]… | draft <mod> [<dir>] --summary "<what changed>"';
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "mods.list" }), (d) => {
+			if (!d.mods.length) return console.log("No mods are on here.");
+			for (const m of d.mods) {
+				console.log(`${m.name} (${m.id} ${m.version})${m.kinds.length ? ` · kinds: ${m.kinds.join(", ")}` : ""}`);
+				for (const a of m.actions) console.log(`  ${a.name}(${Object.entries(a.params).map(([k, p]) => `${k}${p.required ? "" : "?"}: ${p.type}`).join(", ")})${a.write ? " · asks first" : ""}${a.description ? ` · ${a.description}` : ""}`);
+			}
+		});
+	}
+	if (command === "show" && target) {
+		done(await ask({ op: "mods.show", mod: target }), (d) => {
+			console.log(`${d.id} · ${d.source === "byyard" ? "By Yard" : `local (${d.home})`} · rev ${d.rev}`);
+			for (const p of Object.keys(d.files).sort()) console.log(`  ${p}`);
+			for (const p of d.problems) console.log(`  ✗ ${p.path}: ${p.message}`);
+		});
+	}
+	if (command === "run" && target) {
+		const params = Object.fromEntries(
+			flags("--param").map((pair) => {
+				const at = pair.indexOf("=");
+				if (at < 1) fail(`--param ${pair}: write it as <name>=<value>`);
+				return [pair.slice(0, at), pair.slice(at + 1)];
+			}),
+		);
+		done(await ask({ op: "mods.run", action: target, params }), (d) => {
+			console.log(`${d.status.toUpperCase()} (${d.runId})${d.error ? ` · ${d.error}` : ""}`);
+			for (const s of d.steps) console.log(`  ${s.ok ? "✓" : "✗"} ${s.type}${s.id ? ` ${s.id}` : ""}${s.note ? ` · ${s.note}` : ""}`);
+			if (d.ask) console.log(`Waits for a person: ${d.ask}`);
+			if (d.result !== undefined && d.result !== null) console.log(JSON.stringify(d.result, null, 2));
+		});
+	}
+	if (command === "draft" && target) {
+		const dir = resolve(process.cwd(), positional[3] ?? ".");
+		const summary = flag("--summary");
+		if (!summary) fail(usage);
+		const files: Record<string, string> = {};
+		const walk = (at: string, rel: string) => {
+			for (const name of readdirSync(at, { withFileTypes: true })) {
+				if (name.name.startsWith(".") || name.name === "node_modules") continue;
+				const path = rel ? `${rel}/${name.name}` : name.name;
+				if (name.isDirectory()) walk(join(at, name.name), path);
+				else if (name.isFile()) files[path] = readFileSync(join(at, name.name), "utf8");
+			}
+		};
+		if (!existsSync(join(dir, "mod.json"))) fail(`${dir} has no mod.json`);
+		walk(dir, "");
+		done(await ask({ op: "mods.draft", mod: target, summary, files }), (d) => {
+			const dr = d.draft;
+			console.log(`Draft ${dr.id} for ${target}: ${Object.keys(dr.changes).length} file(s) changed. A person approves, refines or rejects it on the mod's page; it is not live yet.`);
+			for (const p of dr.problems ?? []) console.log(`  ✗ ${p.path}: ${p.message}`);
+		});
+	}
+	fail(usage);
 }
 
 if (group === "incident" || group === "incidents") {

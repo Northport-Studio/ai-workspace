@@ -99,6 +99,8 @@ export const ServerEventName = z.enum([
 	"doc_shares.changed",
 	/** On a workspace's channel: an entity of the store was made, changed or deleted, `{ workspaceId, entityId, kind, event, component }`. */
 	"entity.changed",
+	/** On a workspace's channel (and the org's for org mods): a mod was turned on or off, changed, or a draft of it opened or decided, `{ modId }`; reload the mods that are on. */
+	"mods.changed",
 	/**
 	 * On a project's channel: an app instance changed state, `{ containerId, repo, name, instance }` (an `AppInstance`,
 	 * null once reset). Also on the workspace's, with `workspaceId` and `environmentId` (null but for an environment's app).

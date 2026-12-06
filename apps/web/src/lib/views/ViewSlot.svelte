@@ -9,6 +9,7 @@
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { ViewActions } from "./actions.svelte.ts";
 	import { ViewData, type ViewContext } from "./data.svelte.ts";
+	import { readModPrefs, writeModPrefs } from "./mods.svelte.ts";
 	import { viewRegistry, type RegisteredView } from "./registry.svelte.ts";
 
 	interface Props {
@@ -40,7 +41,9 @@
 		if (found && found.data.view === entry.view) return found;
 		found?.data.destroy();
 		const actions = new ViewActions({ workspaceId, mod: entry.mod, needs: entry.view.needs, entity: () => context.entity, project: () => context.project, open, askAgent });
-		const data = new ViewData(workspaceId, entry.view, () => context, (name, args) => actions.read(name, args));
+		// A mod's view keeps the person's picks in the mod's cache, so they follow them; Yard's own keep them here.
+		const store = entry.mod === "core" ? undefined : { read: () => readModPrefs(workspaceId, entry.mod, entry.key), write: (prefs: Record<string, unknown>) => writeModPrefs(workspaceId, entry.mod, entry.key, prefs) };
+		const data = new ViewData(workspaceId, entry.view, () => context, (name, args) => actions.read(name, args), store);
 		found = { data, actions };
 		live.set(entry.key, found);
 		return found;

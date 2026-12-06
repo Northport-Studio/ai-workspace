@@ -12,6 +12,8 @@ export interface WorkFacts {
 	plan: boolean;
 	prototypes: number;
 	sheets: number;
+	/** Views mods that are on add to a project tab (`project.tab`): a Mods tab while there are any. */
+	modViews?: number;
 }
 
 export function workTabIds(facts: WorkFacts): ProjectViewId[] {
@@ -26,6 +28,7 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 		files: true,
 		apps: true,
 		talk: true,
+		mods: (facts.modViews ?? 0) > 0,
 		crew: true,
 	};
 	return PROJECT_VIEWS.filter((id) => has[id]);
@@ -39,7 +42,7 @@ export const MORE_VIEWS: ProjectViewId[] = ["context", "crew"];
 /** Their names in the project menu: "Context" there is the full list behind the context row. */
 export const MORE_VIEW_LABEL: Record<string, string> = { context: "All context", crew: "Crew" };
 /** The row's order: the summary, what was asked for, what changed, what was made, then the files and the app. */
-const ROW_ORDER: ProjectViewId[] = ["overview", "plan", "changes", "screens", "sheet", "files", "apps", "talk"];
+const ROW_ORDER: ProjectViewId[] = ["overview", "plan", "changes", "screens", "sheet", "files", "apps", "talk", "mods"];
 
 /** The tabs on the row: Overview and the project's own work (Plan, Changes, Screens, Sheet, Files, App), and the view open from the menu. */
 export function rowTabIds(ids: ProjectViewId[], current: ProjectViewId): ProjectViewId[] {

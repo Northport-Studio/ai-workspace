@@ -1,0 +1,191 @@
+/**
+ * Mods, step 1: By Yard mods on by default, actions run as steps and recorded, on or off per me / project /
+ * workspace / org (data stays), new mods and changes only through drafts, history restore, copies of By Yard mods,
+ * and the per-member key–value cache.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { ActiveMod, ModDetail, ModDraftDto, ModRunResult, ModSummary, StoredEntityList } from "@yard/shared/contract";
+import { container, runner, workspace } from "../db/schema/index.ts";
+import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+
+describe("mods", () => {
+	let t: TestApp;
+	let alex: TestUser;
+	let mia: TestUser;
+	let vic: TestUser;
+	let wsId: string;
+	let projectId: string;
+	let base: string;
+	const json = async <T>(res: Response | Promise<Response>) => {
+		const r = await res;
+		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
+		return (await r.json()) as T;
+	};
+	const run = (who: TestUser, action: string, body: Record<string, unknown>) => who.post(`${base}/mod-actions/${action}/run`, body);
+	const active = async (who: TestUser, project?: string) => (await json<{ mods: ActiveMod[] }>(who.get(`${base}/active-mods${project ? `?project=${project}` : ""}`))).mods;
+
+	beforeAll(async () => {
+		t = await createTestApp();
+		alex = await t.signUp("alex@northport.dev", "Alex Kim");
+		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
+		for (const [email, name] of [["mia@northport.dev", "Mia Chen"], ["vic@northport.dev", "Vic Viewer"]] as const) {
+			const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email, role: email.startsWith("vic") ? "viewer" : "member" })).json()) as { url: string };
+			const person = await t.signUp(email, name);
+			await person.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
+			if (email.startsWith("mia")) mia = person;
+			else vic = person;
+		}
+		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
+		wsId = ws!.id;
+		base = `/v1/workspaces/${wsId}`;
+		const [project] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "", status: "draft", agentState: "idle" }).returning();
+		projectId = project!.id;
+	});
+	afterAll(() => t.close());
+
+	test("By Yard mods are listed and on by default, with their views and actions", async () => {
+		const { mods } = await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`));
+		const checklist = mods.find((m) => m.id === "checklist")!;
+		expect(checklist).toMatchObject({ source: "byyard", home: "byyard", on: true, problems: [] });
+		expect(checklist.surfaces).toContain("project.tab");
+		const on = (await active(mia)).find((m) => m.id === "checklist")!;
+		expect(on.kinds.map((k) => k.kind)).toEqual(["checklist.item"]);
+		expect(on.actions.map((a) => a.name).sort()).toEqual(["checklist.add", "checklist.open", "checklist.toggle"]);
+		expect((on.views[0]!.view as { slots: string[] }).slots).toEqual(["project.tab", "sidebar.section", "doc.block"]);
+	});
+
+	test("an action that writes asks first, runs its steps and is recorded as a run", async () => {
+		const refused = await run(mia, "checklist.add", { with: { title: "Write the tests" } });
+		expect(refused.status).toBe(409);
+		expect((await run(vic, "checklist.add", { with: { title: "Nope" }, approved: true })).status).toBe(403);
+		expect((await json<ModRunResult>(run(mia, "checklist.add", { with: {}, approved: true }))).error).toContain("title is required");
+
+		const added = await json<ModRunResult>(run(mia, "checklist.add", { with: { title: "Write the tests" }, approved: true }));
+		expect(added.status).toBe("done");
+		expect(added.tokens).toBe(0);
+		const itemId = (added.result as { id: string }).id;
+		expect(itemId).toStartWith("checklist.item:ent_");
+
+		const open = await json<ModRunResult>(run(vic, "checklist.open", {}));
+		expect((open.result as { id: string }[]).map((e) => e.id)).toEqual([itemId]);
+
+		const toggled = await json<ModRunResult>(run(mia, "checklist.toggle", { with: { item: itemId, done: true }, approved: true }));
+		expect(toggled.status).toBe("done");
+		const items = await json<StoredEntityList>(mia.get(`${base}/entities?kind=checklist.item`));
+		expect(items.entities[0]!.components.Status?.data).toMatchObject({ state: "done", tone: "success" });
+		expect((await json<ModRunResult>(run(vic, "checklist.open", {}))).result).toEqual([]);
+
+		const runs = await json<StoredEntityList>(mia.get(`${base}/entities?kind=mod.run`));
+		expect(runs.entities.length).toBeGreaterThanOrEqual(4);
+		expect(String(runs.entities.at(-1)?.components.Text?.data && (runs.entities.at(-1)!.components.Text!.data as { markdown: string }).markdown)).toContain("0 tokens");
+	});
+
+	test("turned off for the workspace and on for one project: only that project has it, and the data stays", async () => {
+		expect((await vic.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false })).status).toBe(403);
+		const off = await json<ModSummary>(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false }));
+		expect(off.on).toBe(false);
+		expect((await active(mia)).some((m) => m.id === "checklist")).toBe(false);
+		expect((await run(mia, "checklist.open", {})).status).toBe(404);
+
+		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "project", scopeId: projectId, enabled: true }));
+		expect((await active(mia, projectId)).some((m) => m.id === "checklist")).toBe(true);
+		expect((await active(mia, `project:${projectId}`)).some((m) => m.id === "checklist")).toBe(true);
+		expect((await active(mia)).some((m) => m.id === "checklist")).toBe(false);
+
+		// Its entities are still there, and back in its views once it is on.
+		expect((await json<StoredEntityList>(mia.get(`${base}/entities?kind=checklist.item`))).entities).toHaveLength(1);
+
+		// "Me" decides over the project: Vic turned it off for himself only.
+		await json(vic.put(`${base}/mods/checklist/enabled`, { scope: "user", enabled: false }));
+		expect((await active(vic, projectId)).some((m) => m.id === "checklist")).toBe(false);
+		expect((await active(mia, projectId)).some((m) => m.id === "checklist")).toBe(true);
+		expect((await alex.put(`${base}/mods/checklist/enabled`, { scope: "org", enabled: true })).status).toBe(200);
+		expect((await mia.put(`${base}/mods/checklist/enabled`, { scope: "org", enabled: true })).status).toBe(403);
+		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: true }));
+	});
+
+	test("a new mod is a draft until approved; refine and reject keep it off; history restores", async () => {
+		const files = {
+			"mod.json": JSON.stringify({ id: "standup", name: "Standup", version: "0.1.0", rules: "rules.md", entities: { "standup.note": ["Title", "Text"] }, actions: { "standup.note": { steps: "actions/note.yaml", write: true, params: { text: { type: "text", required: true } } } } }),
+			"rules.md": "Keep standups to three lines.",
+			"actions/note.yaml": "steps:\n  - type: create\n    id: note\n    kind: standup.note\n    components:\n      Title: { text: \"{{ text }}\" }\n  - type: return\n    value: $note.id\n",
+		};
+		const draft = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "standup", name: "Standup", files, summary: "A standup mod" }));
+		expect(draft.status).toBe("open");
+		expect(draft.problems).toEqual([]);
+		expect(draft.changes.map((c) => c.path)).toEqual(["actions/note.yaml", "mod.json", "rules.md"]);
+		expect((await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`))).mods.some((m) => m.id === "standup")).toBe(false);
+
+		const decide = (who: TestUser, id: string, decision: string, feedback?: string) => who.post(`${base}/mods/standup/drafts/${id}/decision`, { decision, feedback });
+		expect((await decide(vic, draft.id, "approve")).status).toBe(403);
+		const refined = await json<ModDraftDto>(decide(mia, draft.id, "refine", "Five lines"));
+		expect(refined).toMatchObject({ status: "refining", feedback: "Five lines" });
+		const approved = await json<ModDraftDto>(decide(mia, draft.id, "approve"));
+		expect(approved.status).toBe("approved");
+		expect((await decide(mia, draft.id, "reject")).status).toBe(409);
+
+		const detail = await json<ModDetail>(mia.get(`${base}/mods/standup`));
+		expect(detail).toMatchObject({ source: "local", home: "workspace", on: true, rev: 1 });
+		expect(detail.history.map((h) => h.message)).toEqual(["A standup mod"]);
+		expect((await json<ModRunResult>(run(mia, "standup.note", { with: { text: "Shipped checkout" }, approved: true }))).result).toStartWith("standup.note:ent_");
+
+		// A change that asks for network access says so on its own line, and needs an org admin.
+		const manifest = JSON.parse(files["mod.json"]);
+		const wider = await json<ModDraftDto>(mia.post(`${base}/mods/standup/drafts`, { summary: "Post to Slack", files: { "mod.json": JSON.stringify({ ...manifest, version: "0.2.0", needs: ["network: hooks.slack.com"] }) } }));
+		expect(wider.newNeeds).toEqual(["network: hooks.slack.com"]);
+		expect((await decide(mia, wider.id, "approve")).status).toBe(403);
+		expect((await json<ModDraftDto>(decide(alex, wider.id, "approve"))).status).toBe("approved");
+
+		// A draft with problems is refused.
+		const broken = await json<ModDraftDto>(mia.post(`${base}/mods/standup/drafts`, { summary: "Oops", files: { "mod.json": "{" } }));
+		expect(broken.problems.length).toBeGreaterThan(0);
+		expect((await decide(mia, broken.id, "approve")).status).toBe(400);
+		const rejected = await json<ModDraftDto>(decide(mia, broken.id, "reject"));
+		expect(rejected.status).toBe("rejected");
+
+		const restored = await json<ModDetail>(mia.post(`${base}/mods/standup/restore`, { rev: 1 }));
+		expect(restored.rev).toBe(3);
+		expect(restored.version).toBe("0.1.0");
+		expect(restored.history.map((h) => h.message)).toEqual(["Restored version 1", "Post to Slack", "A standup mod"]);
+		expect((await mia.post(`${base}/mods`, { id: "standup", name: "Again" })).status).toBe(409);
+	});
+
+	test("the member's key–value cache is theirs, across visits and devices", async () => {
+		const at = `${base}/mods/checklist/kv/ui.filters`;
+		await json(vic.put(at, { value: { show: ["todo"] } }));
+		expect((await json<{ value: unknown }>(vic.get(at))).value).toEqual({ show: ["todo"] });
+		expect((await json<{ value: unknown }>(mia.get(at))).value).toBeNull();
+		expect((await vic.put(`${at}?scope=project`, { value: 1, project: projectId })).status).toBe(403);
+		expect((await mia.put(`${at}?scope=project`, { value: 1, project: projectId })).status).toBe(200);
+		expect((await vic.get(`${at}?scope=project&project=${projectId}`)).status).toBe(200);
+		expect((await vic.put(at, { value: "x".repeat(70_000) })).status).toBe(413);
+	});
+
+	test("changing a By Yard mod makes a copy here that keeps its data", async () => {
+		const original = await json<ModDetail>(mia.get(`${base}/mods/checklist`));
+		const draft = await json<ModDraftDto>(mia.post(`${base}/mods/checklist/drafts`, { summary: "Our own rules", files: { "rules.md": "Tick items as you go." } }));
+		// The copy lives in the workspace, so whoever may edit the workspace approves it; a viewer may not.
+		expect((await vic.post(`${base}/mods/checklist/drafts/${draft.id}/decision`, { decision: "approve" })).status).toBe(403);
+		await json(mia.post(`${base}/mods/checklist/drafts/${draft.id}/decision`, { decision: "approve" }));
+		const copy = await json<ModDetail>(mia.get(`${base}/mods/checklist`));
+		expect(copy).toMatchObject({ source: "local", copiedFrom: { id: "checklist", version: original.version } });
+		expect(copy.files["rules.md"]).toBe("Tick items as you go.");
+		expect((await json<ModRunResult>(run(mia, "checklist.open", {}))).status).toBe("done");
+		expect((await json<{ draft: unknown }>(mia.post(`${base}/mods/checklist/update`, {}))).draft).toBeNull();
+	});
+
+	test("an agent's box lists mods, runs read actions, cannot write without a person and proposes drafts", async () => {
+		const { modBoxOp } = await import("../lib/mods/box-ops.ts");
+		const { orgId } = (await t.deps.db.query.workspace.findFirst({ where: (w, { eq }) => eq(w.id, wsId) }))!;
+		const caller = { workspaceId: wsId, orgId, role: "editor" as const, userId: mia.id, container: null };
+		const listed = (await modBoxOp(t.deps, caller, { op: "mods.list" })) as { mods: { id: string; actions: { name: string; write: boolean }[] }[] };
+		expect(listed.mods.find((m) => m.id === "checklist")!.actions.find((a) => a.name === "checklist.add")!.write).toBe(true);
+		expect(((await modBoxOp(t.deps, caller, { op: "mods.run", action: "checklist.open", params: {} })) as ModRunResult).status).toBe("done");
+		await expect(modBoxOp(t.deps, caller, { op: "mods.run", action: "checklist.add", params: { title: "x" } })).rejects.toMatchObject({ status: 409 });
+		const { draft } = (await modBoxOp(t.deps, caller, { op: "mods.draft", mod: "agent-notes", summary: "A new mod", files: { "mod.json": JSON.stringify({ id: "agent-notes", name: "Agent notes", version: "0.1.0" }) } })) as { draft: ModDraftDto };
+		expect(draft.status).toBe("open");
+		expect((await active(mia)).some((m) => m.id === "agent-notes")).toBe(false);
+		await expect(modBoxOp(t.deps, { ...caller, role: "viewer" }, { op: "mods.draft", mod: "agent-notes", summary: "x", files: { "rules.md": "x" } })).rejects.toMatchObject({ status: 403 });
+	});
+});

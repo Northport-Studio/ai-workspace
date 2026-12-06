@@ -102,6 +102,8 @@ export interface PromptInput {
 	crew?: PromptCrew;
 	/** The workspace's actions this agent may call as tools (`yard action run`), and whether it may also make them. */
 	actionTools?: PromptActionTools;
+	/** The mods that are on here: their rules and the actions agents may call (`modsSection`). */
+	mods?: PromptMods;
 	/** A project turn: what its agent stops and asks about first, in the person's words (the workspace's "Ask before"). */
 	askBefore?: { kind: string; label: string }[];
 }
@@ -138,6 +140,31 @@ export function actionToolsSection(input: PromptActionTools): string {
 			"",
 		);
 	}
+	return lines.join("\n");
+}
+
+export interface PromptMods {
+	mods: { id: string; name: string; rules: string | null }[];
+	tools: { name: string; description: string; write: boolean; params: { name: string; type: string; required: boolean; options?: string[] }[] }[];
+}
+
+/**
+ * Mods that are on where this turn runs: each one's rules, as its author wrote them, and its actions as tools. A mod
+ * that is off is not named at all. Write actions run only once a person approves them.
+ */
+export function modsSection(input: PromptMods): string {
+	if (!input.mods.length) return "";
+	const lines = ["# Mods", "", `Mods on here: ${input.mods.map((m) => `${m.name} (${m.id})`).join(", ")}. A mod's data is entities of its kinds (\`yard entity list --kind <kind>\`).`, ""];
+	if (input.tools.length) {
+		lines.push("Their actions, which you call with `yard mod run <action> --param k=v` (or `POST /v1/workspaces/<ws>/mod-actions/<action>/run`). An action marked *asks first* changes data: it waits for a person to approve it, so say what it will do and that it waits.", "");
+		for (const t of input.tools) {
+			const params = t.params.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}`).join(", ");
+			lines.push(`- \`${t.name}(${params})\`${t.description ? `: ${t.description}` : ""}${t.write ? " (asks first)" : ""}`);
+		}
+		lines.push("");
+	}
+	for (const m of input.mods) if (m.rules?.trim()) lines.push(`## ${m.name}`, "", m.rules.trim(), "");
+	lines.push("To change a mod, propose a draft (`yard mod draft <mod> --from <dir> --summary \"…\"`): a person approves, refines or rejects it. Never claim a change to a mod is live.");
 	return lines.join("\n");
 }
 
@@ -1480,7 +1507,7 @@ export function buildPrompt(input: PromptInput): string {
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
 	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
-	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : [])];
+	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : []), ...(input.mods?.mods.length ? [modsSection(input.mods)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
 	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, FEEDBACK_CONNECT, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];

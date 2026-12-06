@@ -23,6 +23,14 @@ export class ExprError extends Error {}
 
 const BLOCKED = new Set(["__proto__", "prototype", "constructor"]);
 
+/** An entity's component data by type, so `$row.Status.state` reads `components.Status.data.state`. */
+function componentData(at: object, type: string): unknown {
+	const components = (at as { components?: unknown }).components;
+	if (!components || typeof components !== "object" || !/^[A-Z]/.test(type) || !Object.hasOwn(components, type)) return undefined;
+	const component = (components as Record<string, unknown>)[type];
+	return component && typeof component === "object" ? (component as { data?: unknown }).data : undefined;
+}
+
 /** A value at a dotted path: `issues.0.Title.text`, `$selection.length`. Unknown or blocked steps give undefined. */
 export function valueAt(scope: unknown, path: string | string[]): unknown {
 	const parts = Array.isArray(path) ? path : path.split(".").filter(Boolean);
@@ -32,6 +40,7 @@ export function valueAt(scope: unknown, path: string | string[]): unknown {
 		if (Array.isArray(at) && part === "length") at = at.length;
 		else if (typeof at === "string" && part === "length") at = at.length;
 		else if (typeof at === "object" && Object.hasOwn(at as object, part)) at = (at as Record<string, unknown>)[part];
+		else if (typeof at === "object" && componentData(at, part) !== undefined) at = componentData(at, part);
 		else return undefined;
 	}
 	return at;

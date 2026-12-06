@@ -866,6 +866,20 @@ describe("workspace actions in the prompt", () => {
 	});
 });
 
+describe("mods in the prompt", () => {
+	const mods = { mods: [{ id: "checklist", name: "Checklist", rules: "Tick items with checklist.toggle." }], tools: [{ name: "checklist.toggle", description: "Tick or untick an item", write: true, params: [{ name: "item", type: "entity", required: true }, { name: "done", type: "bool", required: false }] }] };
+	test("a mod that is on adds its rules and tools; writes ask first; none on adds nothing", () => {
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], repos: [], empty: true } };
+		const prompt = buildPrompt({ ...base, mods });
+		expect(prompt).toContain("# Mods");
+		expect(prompt).toContain("`checklist.toggle(item: entity, done?: bool)`: Tick or untick an item (asks first)");
+		expect(prompt).toContain("## Checklist\n\nTick items with checklist.toggle.");
+		expect(prompt).toContain("yard mod draft");
+		expect(buildPrompt({ ...base, mods: { mods: [], tools: [] } })).not.toContain("# Mods");
+		expect(buildPrompt(base)).not.toContain("# Mods");
+	});
+});
+
 describe("connecting an app to the workspace's feedback", () => {
 	const base = { mode: "implement" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "connect Yard feedback with this app", context: { refs: [], lines: [], repos: [], empty: true } };
 

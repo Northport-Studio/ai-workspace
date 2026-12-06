@@ -348,6 +348,14 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("actions.runs.show"), id: z.string().max(64) }),
 	z.object({ op: z.literal("actions.secret.ask"), name: z.string().regex(/^[A-Z_][A-Z0-9_]*$/).max(128), action: z.string().max(64).optional() }),
 	z.object({ op: z.literal("actions.tool.add"), name: z.string().regex(/^[a-z][a-z0-9_.-]*$/).max(64), version: z.string().max(100).optional(), script: z.string().min(1).max(64 * 1024), source: z.string().max(300).optional() }),
+	/**
+	 * `yard mod …` (docs/public/mods/): the mods on where the agent works, running their actions, and proposing a change
+	 * to a mod as a draft a person approves. The CLI reads the folder and sends its files; nothing is live until approved.
+	 */
+	z.object({ op: z.literal("mods.list") }),
+	z.object({ op: z.literal("mods.run"), action: z.string().max(120), params: z.record(z.string(), z.string().max(4000)).default({}) }),
+	z.object({ op: z.literal("mods.show"), mod: z.string().max(64) }),
+	z.object({ op: z.literal("mods.draft"), mod: z.string().max(64), summary: z.string().trim().min(1).max(500), files: z.record(z.string().max(200), z.string().max(256 * 1024).nullable()), home: z.enum(["org", "workspace", "user"]).optional() }),
 	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
 	z.object({ op: z.literal("incidents.list") }),
 	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),

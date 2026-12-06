@@ -12,6 +12,8 @@
 	import { sidebarHost, type SidebarHostProps } from "./sidebar-host.svelte.ts";
 	import { withMessages } from "./messages-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
+	import ViewSlot from "#lib/views/ViewSlot.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 
 	let props: SidebarHostProps = $props();
 	const host = sidebarHost(() => props);
@@ -111,6 +113,10 @@
 	</div>
 {/snippet}
 
+{#snippet modSections()}
+	<ViewSlot workspaceId={workspace.id} slot="sidebar.section" context={{ project: session.openContainerDto, me: session.user }} showTitle open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && onnavigate(ref.href)} />
+{/snippet}
+
 {#snippet selectionBar()}
 	{#if sidebar.picked.length}
 		<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-projects><SelectionBar label="Selected projects" count={sidebar.picked.length} actions={canEdit ? bulkActions(sidebar.picked) : []} running={sidebar.bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => sidebar.bulk.ask(id, sidebar.picked)} onclear={() => sidebar.selection.clear()} /></div>
@@ -128,6 +134,7 @@
 	places={host.places}
 	sections={host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list)}
 	{foot}
+	after={viewRegistry.forSlot("sidebar.section").length ? modSections : undefined}
 	selection={selectionBar}
 	onkindfold={(kind) => sidebar.fold(kind)}
 	{itemMenu}

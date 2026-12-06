@@ -19,6 +19,7 @@
 	import { ApprovalRules } from "./project-conversation.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 
+	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import ProjectOverview from "./ProjectOverview.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
 	import ProjectResources from "./ProjectResources.svelte";
@@ -91,6 +92,10 @@
 			</div>
 		{:else if tab === "talk"}
 			<ProjectConversation session={project.session} containerId={container.id} />
+		{:else if tab === "mods"}
+			<div class="flex flex-col gap-6 px-6 py-5 max-sm:px-4" data-project-mods>
+				<ViewSlot workspaceId={container.workspaceId} slot="project.tab" context={{ project: container, me: project.session.user }} showTitle open={(ref) => { if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href); }} />
+			</div>
 		{:else if tab === "crew"}
 			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} canOwn={project.session.isOwner} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />
 			<div class="mt-6"><ProjectApprovals {approvals} /></div>

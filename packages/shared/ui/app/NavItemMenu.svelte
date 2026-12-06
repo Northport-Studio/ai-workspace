@@ -2,7 +2,7 @@
 	import type { IconName } from "../icons.ts";
 
 	/** What a row of the sidebar's groups stands for. */
-	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "goal" | "monitor" | "app" | "insight" | "chat" | "view" | "action";
+	export type NavItemKind = "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "goal" | "monitor" | "app" | "insight" | "chat" | "view" | "action" | "mod";
 
 	/** Somewhere "Reference in…" can put the item: a doc, by its group ("Open now", "On Development"). */
 	export interface NavItemTarget {
@@ -22,7 +22,7 @@
 		value: string;
 	}
 
-	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research project", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal", monitor: "Monitor", app: "App", insight: "Insights", chat: "Chat", view: "View", action: "Action" };
+	export const NAV_ITEM_KIND: Record<NavItemKind, string> = { doc: "Doc", prototype: "Prototype", project: "Project", research: "Research project", canvas: "Canvas", block: "Block", file: "File", repo: "Repository", goal: "Goal", monitor: "Monitor", app: "App", insight: "Insights", chat: "Chat", view: "View", action: "Action", mod: "Mod" };
 </script>
 
 <script lang="ts">
