@@ -8,7 +8,7 @@
  * read the same outbox through the runner link (plan 4); web systems get `entity.changed` frames.
  */
 import { entityKey, referencesOfMarkdown, type EntityEvent, type SystemDef, systemWants } from "@yard/shared/entity";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { entity, entityComponent, eventOutbox } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
@@ -30,7 +30,7 @@ export function registerApiSystem(system: ApiSystem): () => void {
 export const apiSystems = (): ApiSystem[] => [...systems.values()];
 
 type OutboxRow = typeof eventOutbox.$inferSelect;
-const toEvent = (row: OutboxRow): EntityEvent => ({ id: row.id, workspaceId: row.workspaceId, entityId: row.entityId, entityKind: row.entityKind, kind: row.kind, component: row.component, payload: row.payload });
+const toEvent = (row: OutboxRow): EntityEvent => ({ id: row.id, workspaceId: row.workspaceId, entityId: row.entityId, entityKind: row.entityKind, kind: row.kind as EntityEvent["kind"], component: row.component, payload: row.payload });
 
 async function typesOf(db: Db, ids: string[]): Promise<Map<string, Set<string>>> {
 	const out = new Map<string, Set<string>>();
@@ -45,7 +45,8 @@ async function typesOf(db: Db, ids: string[]): Promise<Map<string, Set<string>>>
  * entities (a route delivers its own change before it answers, so the next read already sees it in search).
  */
 export async function deliverOutbox(ctx: ApiSystemContext, opts: { entityIds?: string[]; limit?: number } = {}): Promise<{ delivered: number; failed: number }> {
-	const conditions = [isNull(eventOutbox.deliveredAt), isNull(eventOutbox.deadAt)];
+	// A mod webhook's calls share the table but not the systems: `mods/webhooks.ts` runs them.
+	const conditions = [isNull(eventOutbox.deliveredAt), isNull(eventOutbox.deadAt), ne(eventOutbox.kind, "webhook.received")];
 	if (opts.entityIds?.length) conditions.push(inArray(eventOutbox.entityId, opts.entityIds));
 	const rows = await ctx.db
 		.select()

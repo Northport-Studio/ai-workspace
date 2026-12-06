@@ -20,8 +20,10 @@ export type ModHome = "byyard" | "org" | "workspace" | "user";
 
 export interface ModEntry {
 	id: string;
-	source: "byyard" | "local";
+	/** `github`: a local folder installed from a repo; it changes only by `update` (as a draft) or a copy's own drafts. */
+	source: "byyard" | "local" | "github";
 	home: ModHome;
+	origin: { repo: string; path: string; ref: string; sha: string } | null;
 	/** The workspace, user or org id of a local mod's home; null for By Yard. */
 	homeId: string | null;
 	files: ModFiles;
@@ -69,7 +71,7 @@ export function byYardMods(): Map<string, ModEntry> {
 	}
 	for (const id of ids.sort()) {
 		const files = readFolder(join(MODS_DIR, id));
-		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, files, rev: 0, checked: checkModFiles(files, parseModFile, id), copiedFrom: null, baseFiles: null });
+		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkModFiles(files, parseModFile, id), copiedFrom: null, baseFiles: null });
 	}
 	byYardCache = out;
 	for (const entry of out.values()) ensureKinds(entry);
@@ -82,9 +84,10 @@ export function localEntry(row: SourceRow): ModEntry {
 	const byYard = row.copiedFrom ? byYardMods().get(row.copiedFrom) : undefined;
 	return {
 		id: row.modId,
-		source: "local",
+		source: row.origin ? "github" : "local",
 		home: row.home,
 		homeId: row.homeId,
+		origin: row.origin ?? null,
 		files: row.files,
 		rev: row.rev,
 		checked: checkModFiles(row.files, parseModFile, row.modId),
@@ -181,6 +184,7 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 			version: manifest?.version ?? "0.0.0",
 			source: entry.source,
 			home: entry.home,
+			origin: entry.origin,
 			on: isOn(entry, all, place),
 			installs: relevant(all, entry.id, place).map(installDto),
 			surfaces: modSurfaces(entry.checked),

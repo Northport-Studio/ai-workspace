@@ -1,14 +1,43 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, RequestError } from "@yard/shared";
-import { ActiveModList, CreateModDraft, DecideModDraft, KV_SCOPES, ModDetail, ModDraftDto, ModKvValue, ModList, ModRunResult, ModSummary, NewMod, RunModAction, SetModEnabled, SetModKv } from "@yard/shared/contract";
+import {
+	ActiveModList,
+	CreateModDraft,
+	CreateModWebhook,
+	DecideModDraft,
+	KV_SCOPES,
+	ModDetail,
+	ModDraftDto,
+	ModKvValue,
+	ModList,
+	ModReportDto,
+	ModRunResult,
+	ModSetupDto,
+	ModSummary,
+	ModWebhookCreated,
+	ModWebhookEvents,
+	ModWebhookList,
+	NewMod,
+	PutModSecret,
+	ReportModBroken,
+	RotateModWebhook,
+	RunModAction,
+	RunModSystem,
+	SetModEnabled,
+	SetModKv,
+} from "@yard/shared/contract";
+import { networkHosts } from "@yard/shared/mod";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, findMod, getKv, installsOf, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, findMod, getKv, installsOf, isOn, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
-import { runModAction } from "../lib/mods/runner.ts";
+import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
+import { reportBroken } from "../lib/mods/report.ts";
+import { runModAction, runModSystem } from "../lib/mods/runner.ts";
+import { createWebhook, deleteWebhook, hasHookSecret, replayWebhookEvent, rotateWebhookSecret, webhookDto, webhookEvents, webhookRow, webhooksOf } from "../lib/mods/webhooks.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 
@@ -34,6 +63,24 @@ const restore = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}
 const update = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/update", tags, summary: "A copy of a By Yard mod: a draft with Yard's newer version merged under the copy's changes", request: { params: ModParam }, responses: { 200: jsonRes(UpdateResult), ...errorResponses } });
 const run = createRoute({ method: "post", path: "/workspaces/{ws}/mod-actions/{action}/run", tags, summary: "Run a mod's action; one that writes must be approved by the person first", request: { params: ActionParam, body: jsonBody(RunModAction) }, responses: { 200: jsonRes(ModRunResult), ...errorResponses } });
 const kvGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/kv/{key}", tags, summary: "A value from a mod's key–value cache, for me, the project or the org", request: { params: KvParam, query: KvQuery }, responses: { 200: jsonRes(ModKvValue), ...errorResponses } });
+// Step 2 (plan 04): setup, secrets, webhooks, systems, Report broken.
+const SecretParam = ModParam.extend({ name: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/) });
+const HookParam = ModParam.extend({ hook: z.string().min(3).max(80) });
+const EventParam = HookParam.extend({ event: z.string().regex(/^\d{1,18}$/) });
+const SystemParam = ModParam.extend({ system: z.string().min(1).max(120) });
+const SecretScopeQuery = z.object({ scope: z.enum(["org", "person"]) });
+const Ok = z.object({ ok: z.boolean() });
+const setupGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/setup", tags, summary: "A mod's setup page: its steps, which secrets are set (never their values), its hosts and whether it is waiting out a rate limit", request: { params: ModParam }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const secretPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Set a secret the mod lists, for the org (admins) or for me; sealed to the org's vault when it has one", request: { params: SecretParam, body: jsonBody(PutModSecret) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const secretDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Remove a mod's secret, for the org (admins) or for me", request: { params: SecretParam, query: SecretScopeQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const hookList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/webhooks", tags, summary: "A mod's webhooks: addresses, how each is checked, and refusals since the last good call", request: { params: ModParam }, responses: { 200: jsonRes(ModWebhookList), ...errorResponses } });
+const hookCreate = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/webhooks", tags, summary: "Make a webhook for one of the mod's systems; its secret is shown this once", request: { params: ModParam, body: jsonBody(CreateModWebhook) }, responses: { 200: jsonRes(ModWebhookCreated), ...errorResponses } });
+const hookRotate = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/webhooks/{hook}/rotate", tags, summary: "Give a webhook a new secret (or the service's, pasted); shown this once", request: { params: HookParam, body: jsonBody(RotateModWebhook) }, responses: { 200: jsonRes(ModWebhookCreated), ...errorResponses } });
+const hookDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/webhooks/{hook}", tags, summary: "Remove a webhook and the calls it kept", request: { params: HookParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const hookEvents = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events", tags, summary: "The calls a webhook kept, newest first, with how each went", request: { params: HookParam }, responses: { 200: jsonRes(ModWebhookEvents), ...errorResponses } });
+const hookReplay = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events/{event}/replay", tags, summary: "Run a kept call through its system again", request: { params: EventParam }, responses: { 200: jsonRes(ModWebhookEvents), ...errorResponses } });
+const systemRun = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/systems/{system}/run", tags, summary: "Run a mod's system now (Sync now), as me", request: { params: SystemParam, body: jsonBody(RunModSystem) }, responses: { 200: jsonRes(ModRunResult), ...errorResponses } });
+const report = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/report", tags, summary: "Report broken: Yard's first read of what went wrong, its fixes, and what the agent is given to look further", request: { params: ModParam, body: jsonBody(ReportModBroken) }, responses: { 200: jsonRes(ModReportDto), ...errorResponses } });
 const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv/{key}", tags, summary: "Keep a value in a mod's key–value cache (null removes it)", request: { params: KvParam, query: KvQuery, body: jsonBody(SetModKv) }, responses: { 200: jsonRes(ModKvValue), ...errorResponses } });
 
 /**
@@ -72,7 +119,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			manifest: (entry.checked.manifest as Record<string, unknown> | null) ?? null,
 			files: entry.files,
 			rev: entry.rev,
-			history: entry.source === "local" ? await historyOf(db, actor.orgId, modId) : [],
+			history: entry.source !== "byyard" ? await historyOf(db, actor.orgId, modId) : [],
 			drafts: await Promise.all(drafts.map((row) => draftDto(db, actor, row, entry))),
 			canEdit: actor.canEditWorkspace,
 			canAdmin: mayChange(actor, entry.home, entry.homeId),
@@ -204,5 +251,131 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const place = await kvPlace(c, params, { ...query, project: body.project ?? query.project }, true);
 		await setKv(db, place, params.key, body.value ?? null);
 		return c.json({ key: params.key, value: body.value ?? null, updatedAt: new Date().toISOString() }, 200);
+	});
+
+	// --- step 2 -------------------------------------------------------------------------------------------------
+
+	async function setupOf(actor: ModActor, modId: string): Promise<z.infer<typeof ModSetupDto>> {
+		const entry = await findMod(db, actor, modId);
+		const waiting = await getKv(db, { orgId: actor.orgId, modId: entry.id, scope: "org", userId: actor.userId }, RATE_LIMIT_KEY);
+		const until = typeof waiting?.value === "string" && new Date(waiting.value) > new Date() ? waiting.value : null;
+		return { steps: entry.checked.setup, secrets: await secretStatus(deps, actor, entry), networks: networkHosts(entry.checked.manifest?.needs ?? []), rateLimitedUntil: until, problems: entry.checked.problems };
+	}
+
+	/** An org secret or webhook is for org admins; a person's own needs only view rights. */
+	const mustAdmin = (actor: ModActor, what: string) => {
+		if (!isOrgAdmin(actor.orgRole)) throw new RequestError(403, "forbidden", `Only org admins can change ${what}.`);
+	};
+
+	v1.openapi(setupGet, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		return c.json(await setupOf(actor, params.mod), 200);
+	});
+
+	v1.openapi(secretPut, async (c) => {
+		const params = c.req.valid("param");
+		const body = c.req.valid("json");
+		const actor = await actorFor(c, params.ws, "view");
+		if (body.scope === "org") mustAdmin(actor, "the org's secrets");
+		const entry = await findMod(db, actor, params.mod);
+		await putModSecret(deps, actor, entry, params.name, body.scope, { sealed: body.sealed, value: body.value });
+		changed(actor, entry.id);
+		return c.json(await setupOf(actor, params.mod), 200);
+	});
+
+	v1.openapi(secretDelete, async (c) => {
+		const params = c.req.valid("param");
+		const { scope } = c.req.valid("query");
+		const actor = await actorFor(c, params.ws, "view");
+		if (scope === "org") mustAdmin(actor, "the org's secrets");
+		const entry = await findMod(db, actor, params.mod);
+		await deleteModSecret(deps, actor, entry, params.name, scope);
+		changed(actor, entry.id);
+		return c.json(await setupOf(actor, params.mod), 200);
+	});
+
+	/** The webhooks the caller sees: the org's and this workspace's, and their own. */
+	const visibleHooks = async (actor: ModActor, modId: string) =>
+		(await webhooksOf(db, actor.orgId, modId)).filter((h) => h.scope === "org" || (h.scope === "workspace" && h.workspaceId === actor.workspaceId) || (h.scope === "user" && h.createdBy === actor.userId));
+
+	/** A webhook the caller may change: an org one for admins, a workspace one for its editors, a person's own. */
+	async function hookFor(actor: ModActor & { canEditWorkspace: boolean }, modId: string, hookId: string) {
+		const row = await webhookRow(db, actor.orgId, modId, hookId);
+		if (row.scope === "workspace" && row.workspaceId !== actor.workspaceId) throw new RequestError(404, "webhook_not_found", "No such webhook");
+		if (row.scope === "user" && row.createdBy !== actor.userId) throw new RequestError(404, "webhook_not_found", "No such webhook");
+		if (row.scope === "org") mustAdmin(actor, "the org's webhooks");
+		if (row.scope === "workspace" && !actor.canEditWorkspace) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
+		return row;
+	}
+
+	v1.openapi(hookList, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		const entry = await findMod(db, actor, params.mod);
+		const rows = await visibleHooks(actor, entry.id);
+		return c.json({ webhooks: await Promise.all(rows.map(async (r) => webhookDto(deps.env, r, await hasHookSecret(deps, r.id)))) }, 200);
+	});
+
+	v1.openapi(hookCreate, async (c) => {
+		const params = c.req.valid("param");
+		const body = c.req.valid("json");
+		const actor = await actorFor(c, params.ws, body.scope === "user" ? "view" : "edit");
+		if (body.scope === "org") mustAdmin(actor, "the org's webhooks");
+		const entry = await findMod(db, actor, params.mod);
+		const system = entry.checked.manifest?.systems[body.system];
+		if (!system) throw new RequestError(404, "system_not_found", `${entry.id} has no system "${body.system}"`);
+		if (!system.on.includes("webhook")) throw new RequestError(400, "not_a_webhook_system", `${body.system} does not list on: [webhook]`);
+		const { row, secret } = await createWebhook(deps, { orgId: actor.orgId, workspaceId: actor.workspaceId, userId: actor.userId, modId: entry.id, system: body.system, scope: body.scope, verify: system.webhook?.verify ?? "hmac-sha256", header: system.webhook?.header ?? null, secret: body.secret });
+		changed(actor, entry.id);
+		return c.json({ webhook: webhookDto(deps.env, row, secret !== null), secret }, 200);
+	});
+
+	v1.openapi(hookRotate, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		const row = await hookFor(actor, params.mod, params.hook);
+		const secret = await rotateWebhookSecret(deps, row, c.req.valid("json").secret);
+		const fresh = await webhookRow(db, actor.orgId, params.mod, params.hook);
+		return c.json({ webhook: webhookDto(deps.env, fresh, true), secret }, 200);
+	});
+
+	v1.openapi(hookDelete, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		await deleteWebhook(deps, await hookFor(actor, params.mod, params.hook));
+		changed(actor, params.mod);
+		return c.json({ ok: true }, 200);
+	});
+
+	v1.openapi(hookEvents, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		const row = (await visibleHooks(actor, params.mod)).find((h) => h.id === params.hook);
+		if (!row) throw new RequestError(404, "webhook_not_found", "No such webhook");
+		return c.json({ events: await webhookEvents(db, row.id) }, 200);
+	});
+
+	v1.openapi(hookReplay, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		const row = await hookFor(actor, params.mod, params.hook);
+		await replayWebhookEvent(deps, row, Number(params.event));
+		return c.json({ events: await webhookEvents(db, row.id) }, 200);
+	});
+
+	v1.openapi(systemRun, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "edit", c.req.valid("json").project);
+		const entry = await findMod(db, actor, params.mod);
+		if (!isOn(entry, await installsOf(db, actor.orgId, entry.id), actor)) throw new RequestError(409, "mod_off", `${entry.id} is off here${entry.checked.problems.length ? " (it has problems)" : ""}`);
+		return c.json(await runModSystem(deps, { place: actor, by: actor.userId, entry, system: params.system, trigger: "manual", args: {} }), 200);
+	});
+
+	v1.openapi(report, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		const entry = await findMod(db, actor, params.mod);
+		return c.json(await reportBroken(deps, actor, entry, c.req.valid("json")), 200);
 	});
 }

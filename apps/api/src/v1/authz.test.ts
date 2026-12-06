@@ -739,6 +739,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.view" },
 	"DELETE /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.edit", skipAllowed: true },
 	"PATCH /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", body: { data: { tags: ["authz"] } } },
+	"POST /v1/workspaces/{ws}/entities/{entity}/embed": { policy: "ws.edit", body: { place: { key: "doc:authz", label: "Authz" }, as: "live" } },
 	"DELETE /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", skipAllowed: true },
 	"GET /v1/component-types": { policy: "user" },
 	"GET /v1/workspaces/{ws}/mods": { policy: "ws.view" },
@@ -753,6 +754,17 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/mod-actions/{action}/run": { policy: "ws.view", body: {} },
 	"GET /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view", body: { value: { status: ["todo"] } } },
+	"GET /v1/workspaces/{ws}/mods/{mod}/setup": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/mods/{mod}/secrets/{name}": { policy: "ws.view", body: { scope: "person", value: "authz-secret-value" } },
+	"DELETE /v1/workspaces/{ws}/mods/{mod}/secrets/{name}": { policy: "ws.view", query: "scope=person" },
+	"GET /v1/workspaces/{ws}/mods/{mod}/webhooks": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks": { policy: "ws.edit", body: { system: "inbound", scope: "workspace" } },
+	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/rotate": { policy: "ws.view", body: {} },
+	"DELETE /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events/{event}/replay": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/systems/{system}/run": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/mods/{mod}/report": { policy: "ws.view", body: {} },
 	"GET /v1/orgs/{org}/doc-shares": { policy: "org.admin" },
 	"POST /v1/workspaces/{ws}/migrate-docs": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/docs/name-suggestions": { policy: "ws.edit", body: { text: "Which editor do we pick for the docs: a comparison of three." } },
@@ -935,6 +947,7 @@ const SELF_AUTHENTICATING = [
 	"GET /v1/github/app/installed", // single-use signed state
 	"GET /v1/github/oauth/callback", // single-use signed state
 	"POST /v1/github/webhook", // HMAC signature
+	"POST /v1/hooks/{id}", // a mod webhook: its own signature (HMAC, Stripe, Jira JWT)
 	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
 ];
 
@@ -1145,6 +1158,10 @@ beforeAll(async () => {
 	ids["mod@mods"] = "authz";
 	ids["draft@drafts"] = (await t.deps.db.insert(modDraft).values({ orgId: ids.org!, modId: "authz", workspaceId: ids.ws!, summary: "Shorter rules", baseRev: 1, changes: { "rules.md": "Be very brief." } }).returning())[0]!.id;
 	ids["key@kv"] = "ui.filters";
+	ids["name@secrets"] = "AUTHZ_KEY";
+	ids["hook@webhooks"] = "hk_authz_missing";
+	ids["event@events"] = "1";
+	ids["system@systems"] = "inbound";
 	ids["action@mod-actions"] = "checklist.open";
 	ids["change@changes"] =(await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
@@ -1188,7 +1205,7 @@ describe("authorization matrix", () => {
 		expect(unlisted).toEqual([]);
 		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
 		expect(stale).toEqual([]);
-		expect(SELF_AUTHENTICATING).toHaveLength(4);
+		expect(SELF_AUTHENTICATING).toHaveLength(5);
 	});
 
 	test("people who must be refused are refused, with the status that gives nothing away", async () => {

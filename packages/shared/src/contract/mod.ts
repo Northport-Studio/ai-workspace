@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SealedSecret } from "./vault.ts";
 
 /**
  * Mods (docs/public/mods/): a folder with a `mod.json` that adds kinds, views, actions, systems and agent rules to a
@@ -18,6 +19,9 @@ const ModPath = z
 export const MOD_SCOPES = ["org", "workspace", "project", "user"] as const;
 export type ModScope = (typeof MOD_SCOPES)[number];
 export const KV_SCOPES = ["member", "project", "org"] as const;
+/** Project events a mod's action may run on (`on`). */
+export const PROJECT_EVENTS = ["project.ready", "project.done"] as const;
+export type ProjectEvent = (typeof PROJECT_EVENTS)[number];
 
 /** One step of an action or system (`actions/*.yaml`, `systems/*.yaml`). Strings are `{{ }}`-bound from the run's scope. */
 export const ModStep = z.discriminatedUnion("type", [
@@ -36,8 +40,24 @@ export const ModStep = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("ask"), id: z.string().max(40).optional(), text: z.string().max(500) }),
 	/** The answer of the action: what a view or an agent gets back. */
 	z.object({ type: z.literal("return"), id: z.string().max(40).optional(), value: z.unknown() }),
-	/** An outside call: only to hosts the mod lists under `needs` (`network: …`). Runs in step 2 (plan 4). */
-	z.object({ type: z.literal("http"), id: z.string().max(40).optional(), method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"), url: z.string().max(2000), headers: z.record(z.string(), z.string()).optional(), body: z.unknown().optional() }),
+	/**
+	 * An outside call, made by the workspace's computer: only to hosts the mod lists under `needs` (`network: …`).
+	 * `{{ secrets.NAME }}` is a secret the mod lists under `needs`; its value is put in on the computer, never here.
+	 * `auth` builds a Basic or Bearer header there from such values. A status of 400 or more fails the step, unless
+	 * it is listed under `ok`.
+	 */
+	z.object({
+		type: z.literal("http"),
+		id: z.string().max(40).optional(),
+		method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"),
+		url: z.string().max(2000),
+		headers: z.record(z.string(), z.string()).optional(),
+		body: z.unknown().optional(),
+		auth: z.union([z.object({ basic: z.object({ user: z.string().max(500), password: z.string().max(500) }) }), z.object({ bearer: z.string().max(500) })]).optional(),
+		ok: z.array(z.number().int().min(100).max(599)).max(20).optional(),
+		/** Seconds; at most 60. */
+		timeout: z.number().int().min(1).max(60).optional(),
+	}),
 	/** A Bun script from the mod's folder, run in the workspace's mods box: 0 tokens. */
 	z.object({ type: z.literal("script"), id: z.string().max(40).optional(), run: ModPath, with: z.record(z.string(), z.unknown()).optional() }),
 	/** One turn of an agent, only where a step says so; its tokens are counted on the run. */
@@ -59,15 +79,42 @@ export const ModActionDef = z.object({
 	write: z.boolean().default(false),
 	/** Agents may call it as a tool (`yard mod run`). Default: yes. */
 	tool: z.boolean().default(true),
+	/**
+	 * Project events it runs on by itself (`project.ready`, `project.done`), with `$project` and `$from` (the thing the
+	 * project was started from) in its scope. It runs as the person who started the project, approved by their start.
+	 */
+	on: z.array(z.enum(PROJECT_EVENTS)).max(4).default([]),
 });
 export type ModActionDef = z.infer<typeof ModActionDef>;
 
+export const WEBHOOK_VERIFY = ["hmac-sha256", "jira-jwt", "stripe-signature", "none"] as const;
+export type WebhookVerify = (typeof WEBHOOK_VERIFY)[number];
+
 export const ModSystemDef = z.object({
 	reads: z.array(z.string().max(120)).default([]),
-	/** `webhook`, `every 10 min`, `entity.changed:<kind>`. Triggers other than manual run in step 2. */
-	on: z.array(z.string().max(80)).default([]),
+	/** `webhook`, `every 10 min`, `manual`. A system always runs on demand (Sync now) too. */
+	on: z.array(z.string().regex(/^(webhook|manual|every \d{1,4} (min|h))$/, "webhook, manual, or every <n> min|h").max(80)).default([]),
 	steps: ModPath,
+	/** How a webhook to it is checked: `hmac-sha256` (the header it signs in), `jira-jwt`, `stripe-signature`; `none` only for a person's own install. */
+	webhook: z.object({ verify: z.enum(WEBHOOK_VERIFY).default("hmac-sha256"), header: z.string().max(80).optional() }).optional(),
 });
+export type ModSystemDef = z.infer<typeof ModSystemDef>;
+
+/** One step of a mod's setup page (`setup.yaml`). */
+export const ModSetupStep = z.discriminatedUnion("type", [
+	/** Markdown, with pictures from the mod's files. */
+	z.object({ type: z.literal("text"), text: z.string().max(4000), image: ModPath.optional() }),
+	/** Where to get a key: the service's page. */
+	z.object({ type: z.literal("link"), url: z.string().url().max(2000), label: z.string().max(80) }),
+	/** A box for a secret the mod lists under `needs`. */
+	z.object({ type: z.literal("secret"), name: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), label: z.string().max(80).optional(), help: z.string().max(500).optional() }),
+	/** Runs one of the mod's actions that only reads and shows its answer. */
+	z.object({ type: z.literal("test"), action: z.string().max(200), label: z.string().max(80).optional() }),
+	/** The webhook address of a system, to copy into the service, with its signing secret. */
+	z.object({ type: z.literal("webhook"), system: z.string().max(120), label: z.string().max(80).optional(), help: z.string().max(500).optional() }),
+]);
+export type ModSetupStep = z.infer<typeof ModSetupStep>;
+export const ModSetupFile = z.object({ steps: z.array(ModSetupStep).min(1).max(30) });
 
 export const ModManifest = z
 	.object({
@@ -90,8 +137,13 @@ export const ModManifest = z
 		settings: ModPath.optional(),
 		kv: z.record(z.string(), z.object({ scope: z.enum(KV_SCOPES).default("member") })).default({}),
 		setup: ModPath.optional(),
-		/** What it may do beyond its own data: `secrets: NAME`, `network: host`, `<mod>.<action>`, `core.<action>`. */
+		/**
+		 * What it may do beyond its own data: `secret: NAME [org|person|member-optional]`, `network: host` (or
+		 * `*.host`), `oauth: provider`, `mod: <id> [>=version]`, `<mod>.<action>`, `core.<action>` (`mod/needs.ts`).
+		 */
 		needs: z.array(z.string().max(200)).max(50).default([]),
+		/** Components of other kinds it may set (its own kinds it always may). */
+		writes: z.array(z.string().max(120)).max(30).default([]),
 	})
 	.strict();
 export type ModManifest = z.infer<typeof ModManifest>;
@@ -129,6 +181,8 @@ export const ModSummary = z
 		copiedTo: z.string().nullable(),
 		/** A copy: the By Yard mod it came from and the version it is based on. */
 		copiedFrom: z.object({ id: z.string(), version: z.string() }).nullable(),
+		/** Installed from GitHub: the repo, folder, ref and commit (a line of `.yard/mods.lock`). */
+		origin: z.object({ repo: z.string(), path: z.string(), ref: z.string(), sha: z.string() }).nullable(),
 		openDrafts: z.number().int(),
 		problems: z.array(ModProblem),
 	})
@@ -221,3 +275,185 @@ export const ModRunResult = z
 export type ModRunResult = z.infer<typeof ModRunResult>;
 export const ModKvValue = z.object({ key: z.string(), value: z.unknown(), updatedAt: z.string().nullable() }).meta({ id: "ModKvValue" });
 export const SetModKv = z.object({ value: z.unknown(), project: z.string().optional() });
+
+// --- step 2 (plan 04): secrets, webhooks, sync, Report broken, packages on GitHub --------------------------------
+
+export const MOD_SECRET_SCOPES = ["org", "person", "member-optional"] as const;
+export type ModSecretScope = (typeof MOD_SECRET_SCOPES)[number];
+
+/** A secret a mod lists under `needs`, and whether it is set: for the org, for the caller. Never its value. */
+export const ModSecretStatus = z
+	.object({
+		name: z.string(),
+		scope: z.enum(MOD_SECRET_SCOPES),
+		forOrg: z.boolean(),
+		forMe: z.boolean(),
+		/** Whether a run by the caller has a value: their own, or (org, member-optional) the org's. */
+		ready: z.boolean(),
+		/** The setup step (1-based) that asks for it. */
+		setupStep: z.number().int().nullable(),
+	})
+	.meta({ id: "ModSecretStatus" });
+export type ModSecretStatus = z.infer<typeof ModSecretStatus>;
+
+export const ModSetupDto = z
+	.object({
+		steps: z.array(ModSetupStep),
+		secrets: z.array(ModSecretStatus),
+		networks: z.array(z.string()),
+		/** `waiting, rate limited until …`: an ISO time, or null. */
+		rateLimitedUntil: z.string().nullable(),
+		problems: z.array(ModProblem),
+	})
+	.meta({ id: "ModSetup" });
+export type ModSetupDto = z.infer<typeof ModSetupDto>;
+
+export const PutModSecret = z.object({ scope: z.enum(["org", "person"]), sealed: SealedSecret.optional(), value: z.string().max(10_000).optional() });
+
+export const ModWebhookDto = z
+	.object({
+		id: z.string(),
+		system: z.string(),
+		/** The address to paste into the service. */
+		url: z.string(),
+		verify: z.enum(WEBHOOK_VERIFY),
+		header: z.string().nullable(),
+		hasSecret: z.boolean(),
+		/** Where it delivers: the install it belongs to. */
+		scope: z.enum(MOD_SCOPES),
+		lastAt: z.string().nullable(),
+		failCount: z.number().int(),
+		lastError: z.string().nullable(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "ModWebhook" });
+export type ModWebhookDto = z.infer<typeof ModWebhookDto>;
+
+export const CreateModWebhook = z.object({
+	system: z.string().max(120),
+	scope: z.enum(["org", "workspace", "user"]).default("workspace"),
+	/** A signing secret the service made (Stripe's `whsec_…`); Yard makes one when none is given. */
+	secret: z.string().min(8).max(500).optional(),
+});
+/** A new webhook, or one with a new secret: the secret is shown this once. */
+export const ModWebhookCreated = z.object({ webhook: ModWebhookDto, secret: z.string().nullable() }).meta({ id: "ModWebhookCreated" });
+
+export const ModWebhookEvent = z
+	.object({
+		id: z.string(),
+		at: z.string(),
+		status: z.enum(["pending", "done", "failed", "dead"]),
+		attempts: z.number().int(),
+		error: z.string().nullable(),
+		size: z.number().int(),
+		/** The first 2 kB, for the Webhooks tab. */
+		preview: z.string(),
+		runId: z.string().nullable(),
+	})
+	.meta({ id: "ModWebhookEvent" });
+export type ModWebhookEvent = z.infer<typeof ModWebhookEvent>;
+export const ModWebhookList = z.object({ webhooks: z.array(ModWebhookDto) }).meta({ id: "ModWebhookList" });
+export const RotateModWebhook = z.object({ secret: z.string().min(8).max(500).optional() });
+export const ModWebhookEvents = z.object({ events: z.array(ModWebhookEvent) }).meta({ id: "ModWebhookEvents" });
+
+export const RunModSystem = z.object({ project: z.string().optional() });
+
+export const ModFix = z.object({
+	kind: z.enum(["secret", "wait", "draft", "setup", "network", "webhook", "retry"]),
+	label: z.string(),
+	secret: z.string().nullable(),
+	setupStep: z.number().int().nullable(),
+});
+export type ModFix = z.infer<typeof ModFix>;
+
+export const ModDiagnosis = z
+	.object({
+		cause: z.enum(["missing_key", "expired_key", "rate_limited", "blocked_host", "outside_changed", "webhook_signature", "step_bug", "computer_offline", "unknown"]),
+		title: z.string(),
+		detail: z.string(),
+		fixes: z.array(ModFix),
+	})
+	.meta({ id: "ModDiagnosis" });
+export type ModDiagnosis = z.infer<typeof ModDiagnosis>;
+
+export const ReportModBroken = z.object({
+	/** A failed run (`mod.run` entity id), an entity the mod made, or a webhook: what was broken. */
+	run: z.string().max(80).optional(),
+	entity: z.string().max(300).optional(),
+	webhook: z.string().max(80).optional(),
+	note: z.string().max(2000).optional(),
+});
+export const ModReportDto = z
+	.object({
+		reportId: z.string(),
+		diagnosis: ModDiagnosis,
+		/** What the agent is given: steps, log, webhook history, files, last change. Never a secret's value. */
+		context: z.string(),
+		/** The first message of the agent chat it opens. */
+		prompt: z.string(),
+	})
+	.meta({ id: "ModReport" });
+export type ModReportDto = z.infer<typeof ModReportDto>;
+
+// GitHub
+
+const RepoName = z.string().regex(/^[\w.-]{1,100}\/[\w.-]{1,100}$/, "owner/repo");
+export const InspectModRepo = z.object({ repo: RepoName, ref: z.string().max(200).optional() });
+export const RepoModDto = z
+	.object({
+		/** The folder: "" for a repo that is one mod, `mods/<id>` for one of many. */
+		path: z.string(),
+		id: z.string(),
+		name: z.string(),
+		version: z.string(),
+		description: z.string(),
+		needs: z.array(z.string()),
+		adds: z.object({ entities: z.array(z.string()), components: z.array(z.string()), systems: z.array(z.string()), actions: z.array(z.string()), views: z.array(z.string()) }),
+		/** Needs it lacks here (`mod: insights >=2` not installed). */
+		missing: z.array(z.string()),
+		problems: z.array(ModProblem),
+		/** This Yard can run it (`yard` in its manifest). */
+		runs: z.boolean(),
+		installed: z.string().nullable(),
+	})
+	.meta({ id: "RepoMod" });
+export type RepoModDto = z.infer<typeof RepoModDto>;
+export const ModRepoDto = z.object({ repo: z.string(), ref: z.string(), sha: z.string(), mods: z.array(RepoModDto) }).meta({ id: "ModRepo" });
+
+export const InstallModsFromRepo = z.object({
+	repo: RepoName,
+	ref: z.string().max(200).optional(),
+	/** The folders to install (`path` of each); all when not given. */
+	mods: z.array(z.string().max(200)).max(50).optional(),
+	for: z.enum(["org", "project", "me", "workspace"]).default("workspace"),
+	project: z.string().optional(),
+	/** Needs the person unticked: the install leaves them out of the manifest. */
+	without: z.array(z.string().max(200)).max(50).default([]),
+});
+export const ModLockEntry = z.object({ name: z.string(), repo: z.string(), path: z.string(), version: z.string(), sha: z.string() });
+export type ModLockEntry = z.infer<typeof ModLockEntry>;
+export const ModLockDto = z.object({ entries: z.array(ModLockEntry), text: z.string(), written: z.boolean() }).meta({ id: "ModLock" });
+export const InstalledFromRepo = z.object({ installed: z.array(z.string()), lock: ModLockDto }).meta({ id: "InstalledFromRepo" });
+export const ModRepoSearch = z.object({ repos: z.array(z.object({ repo: z.string(), description: z.string(), stars: z.number().int(), updatedAt: z.string().nullable(), org: z.boolean() })) }).meta({ id: "ModRepoSearch" });
+
+export const PublishMod = z.object({
+	repo: RepoName,
+	/** Where in the repo: "" for its root, `mods/<id>` beside others. Default: `mods/<id>` unless the repo is new. */
+	path: z.string().max(200).optional(),
+	/** New repo: make it (needs the App on the owner). */
+	create: z.boolean().default(false),
+	private: z.boolean().default(true),
+	version: z.string().regex(/^\d+\.\d+\.\d+$/).optional(),
+	changelog: z.string().max(10_000).optional(),
+});
+export const ModPublishPlan = z
+	.object({
+		version: z.string(),
+		bump: z.enum(["major", "minor", "patch"]),
+		changelog: z.string(),
+		tag: z.string(),
+		problems: z.array(ModProblem),
+		warnings: z.array(ModProblem),
+	})
+	.meta({ id: "ModPublishPlan" });
+export const ModPublished = z.object({ tag: z.string(), sha: z.string(), release: z.string() }).meta({ id: "ModPublished" });

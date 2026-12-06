@@ -1,10 +1,12 @@
 /**
- * Runs a mod's action: its steps in order, each a few lines of YAML (plan 03, "Running in step 1"). Steps that only
- * touch Yard's own data run here at 0 tokens: `query`, `create`, `set`, `delete`, `kv`, `call`, `ask`, `return`.
- * `http`, `script` and `ai` run in the workspace's mods box, which comes with step 2 (plan 04); here they fail with
- * that reason, so a mod can be written for them already.
+ * Runs a mod's action or system: its steps in order, each a few lines of YAML (plan 03, "Running in step 1"; plan 04).
+ * Steps that only touch Yard's own data run here at 0 tokens: `query`, `create`, `set`, `delete`, `kv`, `call`, `ask`,
+ * `return`. `http` goes out from the workspace's computer, only to the hosts the mod lists, with its secrets filled
+ * in there (`outside.ts`). `script` and `ai` fail with a reason for now, so a mod can be written for them already.
  *
- * Every run is a `mod.run` entity with its steps, timing and outcome, shown on the mod's Runs tab.
+ * An action runs when someone (or an agent) runs it; a system runs on a webhook, on a schedule, on Sync now, and an
+ * action listed `on: [project.ready]` when a project gets there. Every run is a `mod.run` entity with its steps,
+ * timing and outcome, shown on the mod's Runs tab.
  */
 import { RequestError } from "@yard/shared";
 import type { ModRunResult, ModStep } from "@yard/shared/contract";
@@ -13,9 +15,12 @@ import type { AppDeps } from "../../deps.ts";
 import { createEntity, deleteEntity, entityRow, getEntity, listStoreEntities, setComponent } from "../entities/store.ts";
 import { deliverOutbox } from "../entities/systems.ts";
 import { activeMods, getKv, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
+import { HttpStepError, runHttpStep } from "./outside.ts";
 
 const MAX_DEPTH = 4;
 const MAX_STEPS = 50;
+
+export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults">;
 
 export interface RunInput {
 	place: ModPlace;
@@ -27,6 +32,16 @@ export interface RunInput {
 	approved?: boolean;
 	/** May the caller write in the workspace. */
 	canWrite: boolean;
+	/** More values the steps can read: `$event` (a webhook's body), `$project`, `$from`. */
+	scope?: Record<string, unknown>;
+}
+
+/** What runs: an action, or a system (which always may write: an admin turned the mod on). */
+interface Unit {
+	name: string;
+	steps: ModStep[];
+	write: boolean;
+	params: Record<string, { required?: boolean }>;
 }
 
 class StepFailure extends Error {}
@@ -55,6 +70,18 @@ export async function actionOwner(deps: Pick<AppDeps, "db">, place: ModPlace, ac
 	return entry;
 }
 
+const actionUnit = (entry: ModEntry, action: string): Unit => {
+	const def = entry.checked.manifest?.actions[action];
+	if (!def) throw new StepFailure(`${entry.id} has no action ${action}`);
+	return { name: action, steps: entry.checked.steps[def.steps] ?? [], write: def.write, params: def.params };
+};
+
+const systemUnit = (entry: ModEntry, system: string): Unit => {
+	const def = entry.checked.manifest?.systems[system];
+	if (!def) throw new RequestError(404, "system_not_found", `${entry.id} has no system ${system}`);
+	return { name: system, steps: entry.checked.steps[def.steps] ?? [], write: true, params: {} };
+};
+
 function whereFilters(where: Record<string, unknown> | undefined, scope: Scope): { type: string; field: string; value: string }[] {
 	const out: { type: string; field: string; value: string }[] = [];
 	for (const [path, raw] of Object.entries(where ?? {})) {
@@ -67,33 +94,39 @@ function whereFilters(where: Record<string, unknown> | undefined, scope: Scope):
 	return out;
 }
 
-/** May the mod write entities of this kind: its own, or ones it lists under needs (`core.entity.set`). */
+/** May the mod write entities of this kind: its own, or any with `core.entity.set` under needs. */
 function mayWriteKind(entry: ModEntry, kind: string): boolean {
 	return kind.startsWith(`${entry.id}.`) || (entry.checked.manifest?.needs ?? []).includes("core.entity.set");
 }
 
-async function runSteps(deps: Pick<AppDeps, "db" | "broker">, input: RunInput, entry: ModEntry, action: string, args: Record<string, unknown>, depth: number, log: ModRunResult["steps"], touched: string[]): Promise<{ status: ModRunResult["status"]; result: unknown; ask: string | null }> {
+/** May the mod set these components on an entity of another kind: each must be listed under `writes`. */
+function maySetOn(entry: ModEntry, kind: string, components: string[]): string | null {
+	if (mayWriteKind(entry, kind)) return null;
+	const writes = entry.checked.manifest?.writes ?? [];
+	const not = components.filter((c) => !writes.includes(c));
+	return not.length ? `${entry.id} may only change its own kinds, or the components it lists under writes; not ${not.join(", ")} on ${kind}` : null;
+}
+
+async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: Unit, args: Record<string, unknown>, depth: number, log: ModRunResult["steps"], touched: string[]): Promise<{ status: ModRunResult["status"]; result: unknown; ask: string | null }> {
 	const manifest = entry.checked.manifest!;
-	const def = manifest.actions[action];
-	if (!def) throw new StepFailure(`${entry.id} has no action ${action}`);
-	const steps = entry.checked.steps[def.steps] ?? [];
-	for (const [name, param] of Object.entries(def.params)) {
+	for (const [name, param] of Object.entries(unit.params)) {
 		if (param.required && (args[name] === undefined || args[name] === null || args[name] === "")) throw new StepFailure(`${name} is required`);
 	}
 	const { db } = deps;
 	const { place } = input;
-	const scope: Scope = { ...args, $args: args, $me: { id: input.by }, $project: place.projectId ? { id: place.projectId } : null };
+	const scope: Scope = { $project: place.projectId ? { id: place.projectId } : null, ...input.scope, ...args, $args: args, $me: { id: input.by } };
 	for (const [key, value] of Object.entries(args)) scope[`$${key}`] = value;
 	const writer = `mod:${entry.id}`;
 	const needWrite = () => {
-		if (!def.write) throw new StepFailure(`${action} is not marked write, so it cannot change data`);
+		if (!unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot change data`);
 		if (!input.canWrite) throw new StepFailure("You have view-only access to this workspace");
 	};
 
-	for (const step of steps.slice(0, MAX_STEPS)) {
+	for (const step of unit.steps.slice(0, MAX_STEPS)) {
 		const started = performance.now();
 		const record = (ok: boolean, note: string | null) => log.push({ type: step.type, id: step.id ?? null, ms: Math.round(performance.now() - started), ok, note });
 		let out: unknown;
+		let note = stepNote(step);
 		try {
 			switch (step.type) {
 				case "query": {
@@ -104,7 +137,7 @@ async function runSteps(deps: Pick<AppDeps, "db" | "broker">, input: RunInput, e
 				case "create": {
 					needWrite();
 					if (!mayWriteKind(entry, step.kind)) throw new StepFailure(`${entry.id} may only make its own kinds, not ${step.kind}`);
-					const row = await createEntity(db, { orgId: place.orgId, workspaceId: place.workspaceId, kind: step.kind, components: bindArgs(step.components, scope), by: writer, createdBy: input.by });
+					const row = await createEntity(db, { orgId: place.orgId, workspaceId: place.workspaceId, kind: step.kind, components: bindArgs(step.components, scope), by: writer, createdBy: input.by.startsWith("agent:") ? null : input.by });
 					touched.push(row.id);
 					out = { id: row.id, kind: row.kind };
 					break;
@@ -114,8 +147,10 @@ async function runSteps(deps: Pick<AppDeps, "db" | "broker">, input: RunInput, e
 					const id = String(bindValue(step.entity, scope) ?? "");
 					const row = await entityRow(db, id);
 					if (!row || row.workspaceId !== place.workspaceId) throw new StepFailure(`No entity ${id}`);
-					if (!mayWriteKind(entry, row.kind)) throw new StepFailure(`${entry.id} may only change its own kinds, not ${row.kind}`);
-					for (const [type, data] of Object.entries(bindArgs(step.components, scope))) await setComponent(db, place.workspaceId, id, { type, data, by: writer });
+					const components = bindArgs(step.components, scope);
+					const refused = maySetOn(entry, row.kind, Object.keys(components));
+					if (refused) throw new StepFailure(refused);
+					for (const [type, data] of Object.entries(components)) await setComponent(db, place.workspaceId, id, { type, data, by: writer });
 					touched.push(id);
 					out = await getEntity(db, place.workspaceId, id, { userId: input.by });
 					break;
@@ -147,7 +182,7 @@ async function runSteps(deps: Pick<AppDeps, "db" | "broker">, input: RunInput, e
 					const target = step.action;
 					if (!target.startsWith(`${entry.id}.`) && !manifest.needs.includes(target)) throw new StepFailure(`${entry.id} does not list ${target} under needs`);
 					const owner = await actionOwner(deps, place, target);
-					const inner = await runSteps(deps, input, owner, target, bindArgs(step.with, scope), depth + 1, log, touched);
+					const inner = await runSteps(deps, input, owner, actionUnit(owner, target), bindArgs(step.with, scope), depth + 1, log, touched);
 					if (inner.status !== "done") return inner;
 					out = inner.result;
 					break;
@@ -165,17 +200,22 @@ async function runSteps(deps: Pick<AppDeps, "db" | "broker">, input: RunInput, e
 					record(true, null);
 					return { status: "done", result: value, ask: null };
 				}
-				case "http":
+				case "http": {
+					const done = await runHttpStep(deps, place, input.by, entry, step, scope);
+					out = done.out;
+					note = done.note;
+					break;
+				}
 				case "script":
 				case "ai":
-					throw new StepFailure(`A ${step.type} step runs in the workspace's mods box, which comes with mods step 2`);
+					throw new StepFailure(`A ${step.type} step runs in the workspace's mods box, which is not here yet`);
 			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
-			record(false, message);
+			record(false, err instanceof HttpStepError && err.note ? err.note : message);
 			throw err instanceof StepFailure ? err : new StepFailure(message);
 		}
-		record(true, stepNote(step));
+		record(true, note);
 		if (step.id) {
 			scope[step.id] = out;
 			scope[`$${step.id}`] = out;
@@ -185,34 +225,32 @@ async function runSteps(deps: Pick<AppDeps, "db" | "broker">, input: RunInput, e
 	return { status: "done", result: scope.$last ?? null, ask: null };
 }
 
-/** Runs an action of a mod that is on at the place, and records the run. */
-export async function runModAction(deps: Pick<AppDeps, "db" | "broker">, input: RunInput): Promise<ModRunResult> {
-	const entry = await actionOwner(deps, input.place, input.action);
-	const def = entry.checked.manifest!.actions[input.action]!;
-	if (def.write && !input.canWrite) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
-	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label ?? input.action} changes data; ask the person first, then run it with approved`);
+/** Runs a unit and keeps the run as a `mod.run` entity. */
+async function runAndRecord(deps: RunDeps, input: RunInput, entry: ModEntry, unit: Unit, trigger: string | null): Promise<ModRunResult> {
 	const log: ModRunResult["steps"] = [];
 	const touched: string[] = [];
 	const started = Date.now();
 	let outcome: { status: ModRunResult["status"]; result: unknown; ask: string | null };
 	let error: string | null = null;
 	try {
-		outcome = await runSteps(deps, input, entry, input.action, input.args, 0, log, touched);
+		outcome = await runSteps(deps, input, entry, unit, input.args, 0, log, touched);
 	} catch (err) {
 		error = err instanceof Error ? err.message : String(err);
 		outcome = { status: "failed", result: null, ask: null };
 	}
 	const lines = log.map((s, i) => `| ${i + 1} | ${s.type}${s.id ? ` (${s.id})` : ""} | ${s.ok ? "ok" : "failed"} | ${s.ms} ms | ${(s.note ?? "").replace(/\|/g, "\\|").slice(0, 200)} |`);
-	const markdown = [`${input.action} by ${input.by}, ${Date.now() - started} ms, 0 tokens.`, "", "| # | Step | | Time | Note |", "| --- | --- | --- | --- | --- |", ...lines, ...(error ? ["", `Failed: ${error}`] : [])].join("\n");
+	const markdown = [`${unit.name}${trigger ? ` on ${trigger}` : ""} by ${input.by}, ${Date.now() - started} ms, 0 tokens.`, "", "| # | Step | | Time | Note |", "| --- | --- | --- | --- | --- |", ...lines, ...(error ? ["", `Failed: ${error}`] : [])].join("\n");
 	const run = await createEntity(deps.db, {
 		orgId: input.place.orgId,
 		workspaceId: input.place.workspaceId,
 		kind: "mod.run",
 		components: {
-			Title: { text: `${input.action}: ${outcome.status}` },
+			Title: { text: `${unit.name}: ${outcome.status}` },
 			Status: { state: outcome.status, label: outcome.status === "done" ? "Done" : outcome.status === "waiting" ? "Waiting" : "Failed", tone: outcome.status === "done" ? "success" : outcome.status === "waiting" ? "info" : "danger" },
 			Text: { markdown },
-			Tags: { tags: [entry.id, input.action] },
+			Tags: { tags: [entry.id, unit.name, ...(trigger ? [trigger] : [])] },
+			// The steps as data too, for Report broken.
+			RunLog: { steps: log.slice(0, 400).map((s) => ({ ...s, note: s.note?.slice(0, 2000) ?? null })), error: error?.slice(0, 4000) ?? null, trigger },
 			Context: { contextual: false, keptAs: ["link"] },
 		},
 		by: `mod:${entry.id}`,
@@ -220,4 +258,19 @@ export async function runModAction(deps: Pick<AppDeps, "db" | "broker">, input: 
 	});
 	await deliverOutbox(deps, { entityIds: [run.id, ...touched] });
 	return { runId: run.id, status: outcome.status, result: outcome.result ?? null, error, steps: log, tokens: 0, ask: outcome.ask };
+}
+
+/** Runs an action of a mod that is on at the place, and records the run. */
+export async function runModAction(deps: RunDeps, input: RunInput, trigger: string | null = null): Promise<ModRunResult> {
+	const entry = await actionOwner(deps, input.place, input.action);
+	const def = entry.checked.manifest!.actions[input.action]!;
+	if (def.write && !input.canWrite) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
+	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label ?? input.action} changes data; ask the person first, then run it with approved`);
+	return runAndRecord(deps, input, entry, actionUnit(entry, input.action), trigger);
+}
+
+/** Runs a system of a mod (a webhook's event, a schedule, Sync now) as `by`, and records the run. */
+export async function runModSystem(deps: RunDeps, input: Omit<RunInput, "action" | "approved" | "canWrite"> & { entry: ModEntry; system: string; trigger: string }): Promise<ModRunResult> {
+	const unit = systemUnit(input.entry, input.system);
+	return runAndRecord(deps, { ...input, action: input.system, approved: true, canWrite: true }, input.entry, unit, input.trigger);
 }

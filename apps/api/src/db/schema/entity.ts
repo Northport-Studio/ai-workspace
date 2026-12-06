@@ -68,7 +68,7 @@ export const eventOutbox = pgTable(
 		workspaceId: text("workspace_id"),
 		entityId: text("entity_id").notNull(),
 		entityKind: text("entity_kind").notNull(),
-		kind: text("kind", { enum: ["entity.created", "entity.deleted", "component.set", "component.removed", "action.run"] }).notNull(),
+		kind: text("kind", { enum: ["entity.created", "entity.deleted", "component.set", "component.removed", "action.run", "webhook.received"] }).notNull(),
 		component: text("component"),
 		/** The change, never a secret. */
 		payload: jsonb("payload"),

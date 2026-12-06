@@ -29,7 +29,7 @@ export function mayChange(actor: ModActor, home: ModEntry["home"], homeId: strin
 
 /** Where a draft of an existing mod will land: its home, or for a By Yard mod the workspace (a copy). */
 function draftHome(entry: ModEntry | null, draft: Pick<DraftRow, "home" | "homeId">, actor: ModPlace): { home: "org" | "workspace" | "user"; homeId: string } {
-	if (entry && entry.source === "local") return { home: entry.home as "org" | "workspace" | "user", homeId: entry.homeId! };
+	if (entry && entry.source !== "byyard") return { home: entry.home as "org" | "workspace" | "user", homeId: entry.homeId! };
 	const home = draft.home ?? "workspace";
 	return { home, homeId: draft.homeId ?? (home === "org" ? actor.orgId : home === "user" ? actor.userId : actor.workspaceId) };
 }
@@ -161,7 +161,7 @@ export async function decideDraft(db: Db, actor: ModActor, id: string, decision:
 	}
 
 	const before = entry?.files ?? {};
-	if (entry && entry.source === "local" && row.baseRev !== entry.rev) {
+	if (entry && entry.source !== "byyard" && row.baseRev !== entry.rev) {
 		const base = (await filesAt(db, actor.orgId, row.modId, row.baseRev)) ?? {};
 		const moved = Object.keys(row.changes).filter((path) => (base[path] ?? null) !== (before[path] ?? null));
 		if (moved.length > 0) throw new RequestError(409, "draft_stale", `Changed since this draft was made: ${moved.join(", ")}`);
@@ -190,7 +190,7 @@ export async function decideDraft(db: Db, actor: ModActor, id: string, decision:
 export async function restoreRevision(db: Db, actor: ModActor, modId: string, rev: number): Promise<number> {
 	const entry = await findMod(db, actor, modId);
 	if (!mayChange(actor, entry.home, entry.homeId)) throw new RequestError(403, "forbidden", "You may not change this mod.");
-	if (entry.source !== "local") throw new RequestError(409, "not_local", "Only a mod with a history can be restored");
+	if (entry.source === "byyard") throw new RequestError(409, "not_local", "Only a mod with a history can be restored");
 	const files = await filesAt(db, actor.orgId, modId, rev);
 	if (!files) throw new RequestError(404, "revision_not_found", `No version ${rev}`);
 	return writeRevision(db, actor.orgId, modId, { home: entry.home as "org" | "workspace" | "user", homeId: entry.homeId! }, files, `Restored version ${rev}`, actor.userId);

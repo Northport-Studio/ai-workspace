@@ -26,11 +26,41 @@ export const modSource = pgTable(
 		copiedFrom: text("copied_from"),
 		baseVersion: text("base_version"),
 		baseFiles: jsonb("base_files").$type<Record<string, string>>(),
+		/** Installed from GitHub (step 2): the repo, the folder in it, the ref asked for and the commit read. */
+		origin: jsonb("origin").$type<{ repo: string; path: string; ref: string; sha: string }>(),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
 	(t) => [primaryKey({ columns: [t.orgId, t.modId] })],
+);
+
+/**
+ * A mod system's inbound webhook (step 2): the address `/hooks/<id>` a service posts to, how its signature is
+ * checked, and how it has gone lately. The signing secret is in the secret store under `mod-hook:<id>`, never here.
+ */
+export const modWebhook = pgTable(
+	"mod_webhook",
+	{
+		/** Random and unguessable: it is the address. */
+		id: text("id").primaryKey(),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		modId: text("mod_id").notNull(),
+		system: text("system").notNull(),
+		/** Whose it is: the org, one workspace or one person. Runs act for whoever made it. */
+		scope: text("scope", { enum: ["org", "workspace", "user"] }).notNull(),
+		workspaceId: text("workspace_id"),
+		verify: text("verify", { enum: ["hmac-sha256", "jira-jwt", "stripe-signature", "none"] }).notNull(),
+		header: text("header"),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		lastAt: ts("last_at"),
+		failCount: integer("fail_count").notNull().default(0),
+		lastError: text("last_error"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("mod_webhook_mod_idx").on(t.orgId, t.modId)],
 );
 
 export const modRevision = pgTable(

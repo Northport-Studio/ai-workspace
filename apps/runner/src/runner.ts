@@ -15,6 +15,7 @@ import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { windowsDriverContext } from "./windows/resolve.ts";
 import { detectCapabilities } from "./capabilities.ts";
+import { modsHttp } from "./mods-http.ts";
 import { DOCKER_SIDECAR_IMAGE, DockerSidecars } from "./box/docker-sidecar.ts";
 import { HostSampler } from "./host-stats.ts";
 import { CgroupReader, combine, LoadMonitor } from "./load.ts";
@@ -1486,6 +1487,11 @@ export class Runner {
 			const env = { ...p.env, ...(await this.vault.openAll(p.sealedEnv)) };
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
+		});
+		// A mod's http step: secrets opened here just before the call, hosts checked on every hop (plan 04).
+		r.method("mods.http", async (p) => {
+			this.account(p.workspaceId);
+			return modsHttp({ open: (sealed, aad) => this.vault.open(sealed, aad) }, p);
 		});
 		r.method("actions.git", (p) => this.actions.git(p));
 		r.method("actions.prepare", (p) => this.actions.prepare(p));

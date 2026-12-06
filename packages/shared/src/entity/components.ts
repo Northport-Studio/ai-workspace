@@ -205,6 +205,17 @@ export const UsedIn = defineComponent({
 	}),
 });
 
+/** The steps of a mod's run as data (mods step 2): Report broken reads which step failed and why. */
+export const RunLog = defineComponent({
+	type: "RunLog",
+	about: "A mod run's steps, each ok or failed, with its note: what Report broken reads",
+	schema: z.object({
+		steps: z.array(z.object({ type: z.string().max(40), id: z.string().max(40).nullable(), ms: z.number(), ok: z.boolean(), note: z.string().max(2000).nullable() })).max(400),
+		error: z.string().max(4000).nullable(),
+		trigger: z.string().max(200).nullable(),
+	}),
+});
+
 export type TitleValue = z.infer<typeof Title.schema>;
 export type MembersValue = z.infer<typeof Members.schema>;
 export type TextValue = z.infer<typeof Text.schema>;
@@ -212,4 +223,4 @@ export type StatusValue = z.infer<typeof Status.schema>;
 export type ContextValue = z.infer<typeof Context.schema>;
 
 /** The core types, in the order Inspect lists them. */
-export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members, UsedIn].map((def) => def.type);
+export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members, UsedIn, RunLog].map((def) => def.type);

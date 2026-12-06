@@ -7928,6 +7928,32 @@
 							"version"
 						]
 					},
+					"origin": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"repo": {
+								"type": "string"
+							},
+							"path": {
+								"type": "string"
+							},
+							"ref": {
+								"type": "string"
+							},
+							"sha": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"repo",
+							"path",
+							"ref",
+							"sha"
+						]
+					},
 					"openDrafts": {
 						"type": "integer"
 					},
@@ -7964,6 +7990,7 @@
 					"surfaces",
 					"copiedTo",
 					"copiedFrom",
+					"origin",
 					"openDrafts",
 					"problems"
 				]
@@ -8214,6 +8241,32 @@
 							"version"
 						]
 					},
+					"origin": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"repo": {
+								"type": "string"
+							},
+							"path": {
+								"type": "string"
+							},
+							"ref": {
+								"type": "string"
+							},
+							"sha": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"repo",
+							"path",
+							"ref",
+							"sha"
+						]
+					},
 					"openDrafts": {
 						"type": "integer"
 					},
@@ -8285,6 +8338,7 @@
 					"surfaces",
 					"copiedTo",
 					"copiedFrom",
+					"origin",
 					"openDrafts",
 					"problems",
 					"manifest",
@@ -8535,6 +8589,491 @@
 				"required": [
 					"key",
 					"updatedAt"
+				]
+			},
+			"ModSetup": {
+				"type": "object",
+				"properties": {
+					"steps": {
+						"type": "array",
+						"items": {
+							"oneOf": [
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"enum": [
+												"text"
+											]
+										},
+										"text": {
+											"type": "string",
+											"maxLength": 4000
+										},
+										"image": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 200,
+											"pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.?(?:\\/|$))[A-Za-z0-9_./-]+$"
+										}
+									},
+									"required": [
+										"type",
+										"text"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"enum": [
+												"link"
+											]
+										},
+										"url": {
+											"type": "string",
+											"maxLength": 2000,
+											"format": "uri"
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 80
+										}
+									},
+									"required": [
+										"type",
+										"url",
+										"label"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"enum": [
+												"secret"
+											]
+										},
+										"name": {
+											"type": "string",
+											"pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 80
+										},
+										"help": {
+											"type": "string",
+											"maxLength": 500
+										}
+									},
+									"required": [
+										"type",
+										"name"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"enum": [
+												"test"
+											]
+										},
+										"action": {
+											"type": "string",
+											"maxLength": 200
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 80
+										}
+									},
+									"required": [
+										"type",
+										"action"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"enum": [
+												"webhook"
+											]
+										},
+										"system": {
+											"type": "string",
+											"maxLength": 120
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 80
+										},
+										"help": {
+											"type": "string",
+											"maxLength": 500
+										}
+									},
+									"required": [
+										"type",
+										"system"
+									]
+								}
+							]
+						}
+					},
+					"secrets": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModSecretStatus"
+						}
+					},
+					"networks": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"rateLimitedUntil": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"problems": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"message": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"message"
+							]
+						}
+					}
+				},
+				"required": [
+					"steps",
+					"secrets",
+					"networks",
+					"rateLimitedUntil",
+					"problems"
+				]
+			},
+			"ModSecretStatus": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"org",
+							"person",
+							"member-optional"
+						]
+					},
+					"forOrg": {
+						"type": "boolean"
+					},
+					"forMe": {
+						"type": "boolean"
+					},
+					"ready": {
+						"type": "boolean"
+					},
+					"setupStep": {
+						"type": [
+							"integer",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"name",
+					"scope",
+					"forOrg",
+					"forMe",
+					"ready",
+					"setupStep"
+				]
+			},
+			"ModWebhookList": {
+				"type": "object",
+				"properties": {
+					"webhooks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModWebhook"
+						}
+					}
+				},
+				"required": [
+					"webhooks"
+				]
+			},
+			"ModWebhook": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"system": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					},
+					"verify": {
+						"type": "string",
+						"enum": [
+							"hmac-sha256",
+							"jira-jwt",
+							"stripe-signature",
+							"none"
+						]
+					},
+					"header": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"hasSecret": {
+						"type": "boolean"
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"org",
+							"workspace",
+							"project",
+							"user"
+						]
+					},
+					"lastAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"failCount": {
+						"type": "integer"
+					},
+					"lastError": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"system",
+					"url",
+					"verify",
+					"header",
+					"hasSecret",
+					"scope",
+					"lastAt",
+					"failCount",
+					"lastError",
+					"createdAt"
+				]
+			},
+			"ModWebhookCreated": {
+				"type": "object",
+				"properties": {
+					"webhook": {
+						"$ref": "#/components/schemas/ModWebhook"
+					},
+					"secret": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"webhook",
+					"secret"
+				]
+			},
+			"ModWebhookEvents": {
+				"type": "object",
+				"properties": {
+					"events": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModWebhookEvent"
+						}
+					}
+				},
+				"required": [
+					"events"
+				]
+			},
+			"ModWebhookEvent": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"at": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"pending",
+							"done",
+							"failed",
+							"dead"
+						]
+					},
+					"attempts": {
+						"type": "integer"
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"size": {
+						"type": "integer"
+					},
+					"preview": {
+						"type": "string"
+					},
+					"runId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"at",
+					"status",
+					"attempts",
+					"error",
+					"size",
+					"preview",
+					"runId"
+				]
+			},
+			"ModReport": {
+				"type": "object",
+				"properties": {
+					"reportId": {
+						"type": "string"
+					},
+					"diagnosis": {
+						"$ref": "#/components/schemas/ModDiagnosis"
+					},
+					"context": {
+						"type": "string"
+					},
+					"prompt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"reportId",
+					"diagnosis",
+					"context",
+					"prompt"
+				]
+			},
+			"ModDiagnosis": {
+				"type": "object",
+				"properties": {
+					"cause": {
+						"type": "string",
+						"enum": [
+							"missing_key",
+							"expired_key",
+							"rate_limited",
+							"blocked_host",
+							"outside_changed",
+							"webhook_signature",
+							"step_bug",
+							"computer_offline",
+							"unknown"
+						]
+					},
+					"title": {
+						"type": "string"
+					},
+					"detail": {
+						"type": "string"
+					},
+					"fixes": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"kind": {
+									"type": "string",
+									"enum": [
+										"secret",
+										"wait",
+										"draft",
+										"setup",
+										"network",
+										"webhook",
+										"retry"
+									]
+								},
+								"label": {
+									"type": "string"
+								},
+								"secret": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"setupStep": {
+									"type": [
+										"integer",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"kind",
+								"label",
+								"secret",
+								"setupStep"
+							]
+						}
+					}
+				},
+				"required": [
+					"cause",
+					"title",
+					"detail",
+					"fixes"
 				]
 			},
 			"Investigation": {
@@ -60066,6 +60605,1321 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ModKvValue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/setup": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "A mod's setup page: its steps, which secrets are set (never their values), its hosts and whether it is waiting out a rate limit",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModSetup"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/secrets/{name}": {
+			"put": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Set a secret the mod lists, for the org (admins) or for me; sealed to the org's vault when it has one",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"scope": {
+										"type": "string",
+										"enum": [
+											"org",
+											"person"
+										]
+									},
+									"sealed": {
+										"$ref": "#/components/schemas/SealedSecret"
+									},
+									"value": {
+										"type": "string",
+										"maxLength": 10000
+									}
+								},
+								"required": [
+									"scope"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModSetup"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Remove a mod's secret, for the org (admins) or for me",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"org",
+								"person"
+							]
+						},
+						"required": true,
+						"name": "scope",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModSetup"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/webhooks": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "A mod's webhooks: addresses, how each is checked, and refusals since the last good call",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModWebhookList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Make a webhook for one of the mod's systems; its secret is shown this once",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"system": {
+										"type": "string",
+										"maxLength": 120
+									},
+									"scope": {
+										"type": "string",
+										"enum": [
+											"org",
+											"workspace",
+											"user"
+										],
+										"default": "workspace"
+									},
+									"secret": {
+										"type": "string",
+										"minLength": 8,
+										"maxLength": 500
+									}
+								},
+								"required": [
+									"system"
+								]
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModWebhookCreated"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/rotate": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Give a webhook a new secret (or the service's, pasted); shown this once",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 80
+						},
+						"required": true,
+						"name": "hook",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"secret": {
+										"type": "string",
+										"minLength": 8,
+										"maxLength": 500
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModWebhookCreated"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}": {
+			"delete": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Remove a webhook and the calls it kept",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 80
+						},
+						"required": true,
+						"name": "hook",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"ok": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"ok"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "The calls a webhook kept, newest first, with how each went",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 80
+						},
+						"required": true,
+						"name": "hook",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModWebhookEvents"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events/{event}/replay": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Run a kept call through its system again",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 80
+						},
+						"required": true,
+						"name": "hook",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"pattern": "^\\d{1,18}$"
+						},
+						"required": true,
+						"name": "event",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModWebhookEvents"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/systems/{system}/run": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Run a mod's system now (Sync now), as me",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 120
+						},
+						"required": true,
+						"name": "system",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"project": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModRunResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/report": {
+			"post": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Report broken: Yard's first read of what went wrong, its fixes, and what the agent is given to look further",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"run": {
+										"type": "string",
+										"maxLength": 80
+									},
+									"entity": {
+										"type": "string",
+										"maxLength": 300
+									},
+									"webhook": {
+										"type": "string",
+										"maxLength": 80
+									},
+									"note": {
+										"type": "string",
+										"maxLength": 2000
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModReport"
 								}
 							}
 						}
