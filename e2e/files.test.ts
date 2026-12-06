@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockAction } from "./harness.ts";
-import { blockWith, byId, CANVAS_READY, findInFiles, journey, openCanvas, selectionOf, toast, TOP, topCount } from "./helpers.ts";
+import { blockWith, byId, CANVAS_READY, findInFiles, journey, newDocFromSidebar, openCanvas, selectionOf, toast, TOP, topCount } from "./helpers.ts";
 
 /**
  * Files of a workspace and a project: the Files page (`/files`: the tree, and
@@ -729,6 +729,28 @@ describe("between a project and the workspace", () => {
 			await row("uploads/result.md").waitFor(T);
 		}),
 		90_000,
+	);
+
+	test(
+		"a doc's file opens as the doc: linked to, it goes to the doc's page; with &raw the file stays open and a bar leads to the doc",
+		journey("files-doc-opens-as-doc", pages, async () => {
+			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
+			await newDocFromSidebar(page);
+			await page.waitForURL(/\/docs\/doc_[a-z0-9]+/, T);
+			const id = new URL(page.url()).pathname.match(/\/docs\/(doc_[a-z0-9]+)/)![1]!;
+			const file = `docs/${id.slice("doc_".length, "doc_".length + 8)}-untitled.md`;
+
+			await page.goto(`${wsUrl}/files?path=${encodeURIComponent(file)}`, { waitUntil: "domcontentloaded" });
+			await page.waitForURL(new RegExp(`/docs/${id}`), { timeout: 20_000 });
+
+			await page.goto(`${wsUrl}/files?path=${encodeURIComponent(file)}&raw`, { waitUntil: "domcontentloaded" });
+			const bar = page.locator("[data-file-view='doc']");
+			await bar.waitFor({ timeout: 20_000 });
+			expect(page.url()).toContain("/files?");
+			await bar.locator("[data-file-view-open]").click();
+			await page.waitForURL(new RegExp(`/docs/${id}`), T);
+		}),
+		60_000,
 	);
 });
 
