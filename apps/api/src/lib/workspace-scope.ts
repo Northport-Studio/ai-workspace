@@ -178,6 +178,6 @@ export function requireLive(scope: Pick<WorkspaceScope, "workspace">, isOnline: 
 	const { workspace: ws } = scope;
 	if (ws.status === "archived") throw new RequestError(409, "workspace_archived", "This workspace is archived.");
 	if (ws.status !== "ready" || !ws.runnerId) throw new RequestError(409, "workspace_not_ready", "This workspace is not ready yet.");
-	if (!isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so it is read-only.");
+	if (!isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so it is read-only.");
 	return ws.runnerId;
 }

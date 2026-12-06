@@ -23,7 +23,7 @@ interface Held {
 
 /** The runner has no access to the vault a secret was sealed for: an org admin approves it on the Runners page. */
 export const vaultMissing = (vaultId: string | null) =>
-	new RpcError("vault_missing", `This runner has no vault access${vaultId ? ` (${vaultId})` : ""}. An org admin approves it on the Runners page.`);
+	new RpcError("vault_missing", `This computer has no vault access${vaultId ? ` (${vaultId})` : ""}. An org admin approves it on the Computers page.`);
 
 export class RunnerVault {
 	private key: Promise<EncryptionKey> | null = null;

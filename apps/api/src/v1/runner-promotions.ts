@@ -73,7 +73,7 @@ export function registerRunnerPromotionRoutes(v1: App, deps: AppDeps): void {
 	};
 	const withdraw = async (c: Context<AppEnv>, row: typeof runner.$inferSelect, actorId: string) => {
 		const p = await promotions.openFor(row.id);
-		if (!p) throw new RequestError(404, "promotion_not_found", "This runner has no open request.");
+		if (!p) throw new RequestError(404, "promotion_not_found", "This computer has no open request.");
 		await promotions.close(p, actorId, "withdrawn");
 		await audit(deps, c, { actorId, action: "runner.promotion_withdrawn", targetKind: "runner", targetId: row.id, payload: { promotionId: p.id } });
 	};

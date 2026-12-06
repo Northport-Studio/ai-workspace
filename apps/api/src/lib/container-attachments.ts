@@ -71,7 +71,7 @@ export async function detachFile(deps: Deps, project: ProjectRow, runnerId: stri
 /** The runner that can measure and copy attachments with an origin. */
 const MIN_ATTACHMENT_SYNC_VERSION = "0.42.0";
 const canSync = (deps: Deps, runnerId: string) => compareVersions(deps.links.version(runnerId) ?? "0.0.0", MIN_ATTACHMENT_SYNC_VERSION) >= 0;
-const needsRunner = () => new RequestError(409, "runner_outdated", "This needs a newer runner. Update the runner first.");
+const needsRunner = () => new RequestError(409, "runner_outdated", "This needs a newer computer. Update the computer first.");
 
 const fileName = (name: string) => name.replace(/[^\w.-]+/g, "-").slice(0, 200) || "file";
 

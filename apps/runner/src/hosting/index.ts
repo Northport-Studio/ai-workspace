@@ -809,7 +809,7 @@ export class Hosting {
 	}
 
 	private async openSealed(value: SealedValue): Promise<string> {
-		if (!this.o.open) throw new RpcError("vault_missing", "This runner has no vault access.");
+		if (!this.o.open) throw new RpcError("vault_missing", "This computer has no vault access.");
 		return this.o.open(value);
 	}
 

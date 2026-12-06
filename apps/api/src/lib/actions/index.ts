@@ -125,8 +125,8 @@ export class Actions {
 		const settings = await this.settings(workspaceId);
 		const [row] = await this.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
 		const runnerId = preferred && this.deps.links.isOnline(preferred) ? preferred : settings.runnerId && this.deps.links.isOnline(settings.runnerId) ? settings.runnerId : row?.runnerId;
-		if (!runnerId) throw new RequestError(409, "runner_offline", "This workspace has no runner, so actions cannot run.");
-		if (!this.deps.links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so actions cannot run.");
+		if (!runnerId) throw new RequestError(409, "runner_offline", "This workspace has no computer, so actions cannot run.");
+		if (!this.deps.links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "This workspace's computer is offline, so actions cannot run.");
 		const [r] = await this.deps.db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
 		const version = this.deps.links.version(runnerId) ?? r?.version;
 		if (version && compareVersions(version, ACTIONS_RUNNER_VERSION) < 0) throw outdated();
@@ -356,7 +356,7 @@ export class Actions {
 		const runnerId = await this.runnerOf(ws.id);
 		if (body.runnerId) {
 			const [r] = await this.deps.db.select({ orgId: runner.orgId }).from(runner).where(eq(runner.id, body.runnerId));
-			if (!r || r.orgId !== ws.orgId) throw new RequestError(404, "runner_not_found", "There is no such runner in this organization.");
+			if (!r || r.orgId !== ws.orgId) throw new RequestError(404, "runner_not_found", "There is no such computer in this organization.");
 		}
 		const [row] = await this.deps.db
 			.insert(action)
@@ -599,6 +599,6 @@ const EMPTY_TREE_REF = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 const versionRef = (v: VersionRow) => ({ id: v.id, number: v.number, commitSha: v.commitSha, summary: v.summary, createdAt: (v.appliedAt ?? v.createdAt).toISOString() });
 
-export const outdated = () => new RequestError(409, "runner_outdated", `This workspace's runner is too old to run actions: update the runner (${ACTIONS_RUNNER_VERSION} or newer).`);
+export const outdated = () => new RequestError(409, "runner_outdated", `This workspace's computer is too old to run actions: update the computer (${ACTIONS_RUNNER_VERSION} or newer).`);
 
 export type { ActionTrigger };

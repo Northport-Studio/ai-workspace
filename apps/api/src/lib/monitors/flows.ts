@@ -450,10 +450,10 @@ export class Flows {
 			workspaceId: row.workspaceId,
 			monitorKind: "runner",
 			monitorId: ws?.runnerId ?? "none",
-			monitorName: "Runner",
+			monitorName: "Computer",
 			event: "runner_offline",
-			title: "Monitors are not running: the runner is offline",
-			message: "This workspace's runner is offline, so its flows cannot run. Their runs are recorded as inconclusive, not as failures, until it is back.",
+			title: "Monitors are not running: the computer is offline",
+			message: "This workspace's computer is offline, so its flows cannot run. Their runs are recorded as inconclusive, not as failures, until it is back.",
 			href,
 		});
 	}
@@ -468,7 +468,7 @@ export class Flows {
 		if (!was) return;
 		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
 		const href = (await this.flowHref(row.workspaceId, row.id)).replace(/\/flows\/[^/]+$/, "");
-		await this.alerts.send({ orgId: row.orgId, workspaceId: row.workspaceId, monitorKind: "runner", monitorId: ws?.runnerId ?? "none", monitorName: "Runner", event: "runner_online", title: "The runner is back: monitors run again", message: "This workspace's runner is online again, and its flows are running on schedule.", href });
+		await this.alerts.send({ orgId: row.orgId, workspaceId: row.workspaceId, monitorKind: "runner", monitorId: ws?.runnerId ?? "none", monitorName: "Computer", event: "runner_online", title: "The computer is back: monitors run again", message: "This workspace's runner is online again, and its flows are running on schedule.", href });
 	}
 
 	/** One step on its own (the editor's "Run step"); nothing is stored. */
@@ -488,7 +488,7 @@ export class Flows {
 			timeoutMs + 15_000,
 		);
 		const step = result.steps[0];
-		if (!step) throw new RequestError(502, "monitor_failed", "The runner returned no result for the step.");
+		if (!step) throw new RequestError(502, "monitor_failed", "The computer returned no result for the step.");
 		return capStep(step);
 	}
 

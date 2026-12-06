@@ -44,7 +44,7 @@
 </script>
 
 <section class="flex flex-col gap-4" data-screen="logs">
-	<PageHeader title="Logs" description="What the runner wrote, newest last; keys and tokens are taken out.">
+	<PageHeader title="Logs" description="What Yard wrote on this computer, newest last; keys and tokens are taken out.">
 		{#snippet action()}
 			<span class="flex gap-2">
 				<Button variant="ghost" onclick={onrefresh}>Refresh</Button>
@@ -62,7 +62,7 @@
 		{#each shown as l, i (i)}
 			<p class="m-0 whitespace-pre-wrap break-all py-0.5"><span class="text-fg-muted">{l.time}</span> <span class={TONE[l.level] ?? "text-fg-muted"}>{l.level}</span> {l.text}</p>
 		{:else}
-			<p class="m-0 text-fg-muted">{lines.length ? "No warnings or errors in the last lines." : "Nothing logged yet. The runner writes here once it has started."}</p>
+			<p class="m-0 text-fg-muted">{lines.length ? "No warnings or errors in the last lines." : "Nothing logged yet. Yard writes here once it has started on this computer."}</p>
 		{/each}
 	</div>
 	<p class="m-0 text-small text-fg-muted">The same log as <code class="font-mono">yard runner service logs -f</code> in a terminal. Keys and tokens are taken out.</p>

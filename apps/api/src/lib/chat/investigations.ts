@@ -360,7 +360,7 @@ export class Investigations {
 		const { rooms, containers, db } = this.deps;
 		const question = sheet.question ?? sheet.name;
 		const place = await this.docPlace(sheet);
-		if (!place) throw new RequestError(404, "doc_not_found", "The investigation's doc is gone, or its runner is away.");
+		if (!place) throw new RequestError(404, "doc_not_found", "The investigation's doc is gone, or its computer is away.");
 		const read = await this.readDoc(sheet);
 		// The blocks the doc places are linked from the document that keeps it.
 		const tabId = place.storeSheetId;

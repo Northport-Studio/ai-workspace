@@ -837,7 +837,7 @@ export class MergeQueue {
 	private async conflictsNow(row: ContainerRow, stuck: { slug: string; base: string }, inProgress: boolean): Promise<string[]> {
 		const { db, links } = this.deps;
 		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
-		if (!ws?.runnerId) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+		if (!ws?.runnerId) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 		const root = { workspaceId: row.workspaceId, scope: "worktree" as const, container: row.slug, repo: stuck.slug };
 		if (inProgress) return (await links.call(ws.runnerId, "git.status", { root }, { timeoutMs: 60_000 })).conflicted;
 		return (await links.call(ws.runnerId, "git.conflictPreview", { root, base: stuck.base }, { timeoutMs: 60_000 })).files;

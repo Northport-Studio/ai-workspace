@@ -161,7 +161,7 @@ export class DockerSidecars {
 		const started = state.code === 0 ? await this.exec(["docker", "start", name]) : await this.exec(["docker", ...buildSidecarArgs(spec, this.image, this.owner)]);
 		if (started.code !== 0) {
 			const why = started.stderr.trim();
-			throw new RpcError("docker_sidecar_failed", /unknown or invalid runtime name|sysbox/i.test(why) ? "This runner has no Sysbox runtime, so Docker inside containers cannot run here. See docs/runner.md → Docker inside containers." : `could not start the workspace's Docker: ${why}`);
+			throw new RpcError("docker_sidecar_failed", /unknown or invalid runtime name|sysbox/i.test(why) ? "This computer has no Sysbox runtime, so Docker inside containers cannot run here. See docs/runner.md → Docker inside containers." : `could not start the workspace's Docker: ${why}`);
 		}
 		const until = Date.now() + this.readyMs;
 		while (Date.now() < until) {

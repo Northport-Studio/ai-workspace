@@ -278,7 +278,7 @@ export class Previews {
 		const ws = await this.deps.workspaces.where(row.workspaceId);
 		if (!ws?.runnerId || row.closedAt || !this.deps.links.isOnline(ws.runnerId)) return { running: false, ports: [] };
 		return this.deps.links.call(ws.runnerId, "preview.ports", { workspaceId: row.workspaceId, container: row.slug }, { timeoutMs: 20_000 }).catch((err) => {
-			if ((err as { code?: string }).code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's runner is too old for previews: update it (yard update on its machine).");
+			if ((err as { code?: string }).code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's computer is too old for previews: update it (yard update on its machine).");
 			throw err;
 		});
 	}
@@ -291,7 +291,7 @@ export class Previews {
 		const published = this.deps.publishedPorts;
 		const ws = await this.deps.workspaces.where(row.workspaceId);
 		const place = ws ? await published.place(ws, canEdit) : null;
-		const publishing = place?.options ?? { possible: false, reason: "no_hosting_runner" as const, message: "This project has no runner.", runner: null };
+		const publishing = place?.options ?? { possible: false, reason: "no_hosting_runner" as const, message: "This project has no computer.", runner: null };
 		const res = await this.listening(row);
 		const rows = await published.rows(row.id);
 		const live = rows.filter((r) => r.publishedAt);
@@ -345,10 +345,10 @@ export class Previews {
 			stream = await this.deps.links.openStream(ws.runnerId, "preview.open", { workspaceId: row.workspaceId, container: row.slug, port });
 		} catch (err) {
 			const code = (err as { code?: string }).code;
-			if (code === "runner_offline") return page("The runner is offline", "The machine this project runs on is not connected to Yard right now.", 502);
+			if (code === "runner_offline") return page("The computer is offline", "The machine this project runs on is not connected to Yard right now.", 502);
 			if (code === "runner_elsewhere") return page("Try again", "This preview is served by another Yard process right now. Reload the page.", 503);
-			if (code === "unknown_method") return page("Update the runner", "The machine this project runs on has a Yard runner too old for previews.", 502);
-			return page("The preview did not open", "The runner refused it. Try again in a moment.", 502);
+			if (code === "unknown_method") return page("Update the computer", "The computer this project runs on has a version of Yard too old for previews.", 502);
+			return page("The preview did not open", "The computer refused it. Try again in a moment.", 502);
 		}
 		const open: TunnelFrame = { type: "open", stream: S, host, method: req.method, path: `${url.pathname}${url.search}`, headers: this.forwardHeaders(req), remoteAddr: srv.requestIP(req)?.address ?? "" };
 		if (req.headers.get("upgrade")?.toLowerCase() === "websocket") return this.socket(req, srv, stream, { ...open, method: "GET", websocket: true }, { userId: claims.sub, workspaceId: row.workspaceId });

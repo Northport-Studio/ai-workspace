@@ -119,7 +119,7 @@ Usage:
                                                   gpu auto|off|"<name>" and display auto|on|off report the GPU and desktop
                                                   session by hand when detection misses them (direct mode)
   yard runner direct set --listen <host:port> [--cert <file> --key <file>]
-                                                  Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
+                                                  Serve browsers on this runner's own address (an org admin sets the URL on the Computers page)
   yard runner direct off                          Stop serving browsers directly
   yard runner hosting status | doctor             This runner's hosting (turned on in its settings in Yard): what it reports,
                                                   and DNS, the TXT record, Docker, ports and the edge tunnel checked
@@ -313,7 +313,7 @@ async function checkToken(config: RunnerConfig, apiUrl: string, token: string, o
 		if (link.refusal) return { ok: false, refused: true, reason: link.refusal };
 		// The API knows the token, but this runner is connected already (its service, still on the old settings).
 		if (link.duplicate) return { ok: true, runnerId: readOwner(options.ownerDir ?? config.dataDir)?.runnerId ?? (options.ownerDir ? null : readRuntimeStatus(config.dataDir)?.runnerId) ?? "connected elsewhere" };
-		if (link.pendingApproval) return { ok: false, refused: false, reason: "an admin has to approve this machine on the Runners page first" };
+		if (link.pendingApproval) return { ok: false, refused: false, reason: "an admin has to approve this machine on the Computers page first" };
 		return { ok: false, refused: false, reason: `could not reach ${apiUrl}` };
 	} finally {
 		link.stop();
@@ -2090,7 +2090,7 @@ function directCommand(config: RunnerConfig): number {
 	}
 	updatePersistedConfig(config.dataDir, { direct: { listen, ...(cert && key ? { cert: resolve(cert), key: resolve(key) } : {}) } });
 	say(`saved: listen on ${listen}${cert ? " with your certificate" : " (put an https proxy or tunnel in front)"}.`);
-	say("Restart the runner (yard runner service restart), then an org admin sets the https address on the Runners page → Settings.");
+	say("Restart Yard (yard runner service restart), then an org admin sets the https address on the Computers page → Settings.");
 	return 0;
 }
 

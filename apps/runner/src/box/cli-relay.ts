@@ -129,7 +129,7 @@ export class BoxCliRelay {
 		} catch (err) {
 			const code = (err as { code?: string }).code ?? "unavailable";
 			// The runner knew the command and Yard's server did not: the server is the older one.
-			if (code === "invalid_params") return { ok: false, code: "api_too_old", error: `Yard's server does not know this command yet (this runner, ${RUNNER_VERSION}, is newer). It works once the server is updated.` };
+			if (code === "invalid_params") return { ok: false, code: "api_too_old", error: `Yard's server does not know this command yet (this computer's Yard, ${RUNNER_VERSION}, is newer). It works once the server is updated.` };
 			return { ok: false, code, error: code === "link_closed" ? "The runner is not connected to Yard right now; try again in a moment." : (err as Error).message || "The request failed." };
 		}
 	}
@@ -163,5 +163,5 @@ export function newerThanRunner(json: unknown): BoxCliResult | null {
 	if (!request || typeof request.op !== "string") return null;
 	// A command it knows with a field it refuses is a bad request (`../repos`), not a newer command.
 	if (BoxCliOp.options.some((option) => option.shape.op.safeParse(request.op).success)) return null;
-	return { ok: false, code: "runner_too_old", error: `This command needs a newer runner (yours is ${RUNNER_VERSION}). Update the runner: Update on the Runners page, or yard update on its machine.` };
+	return { ok: false, code: "runner_too_old", error: `This command needs a newer Yard on this computer (yours is ${RUNNER_VERSION}). Update it: Update on the Computers page, or yard update on its machine.` };
 }

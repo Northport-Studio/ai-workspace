@@ -424,7 +424,7 @@ export class Agents {
 	/** Stores what a sign-in handed back: a new sign-in replaces whatever was there. Sealed (decision 22), or plain from a runner older than the vault. */
 	async saveCredentials(userId: string, accountId: string, bundle: string, sealed?: SealedBundle): Promise<void> {
 		if (sealed) return this.serial(accountId, () => this.storeSealed(userId, accountId, sealed.copies, sealed.digest));
-		if (this.deps.env.CUSTOMER_SECRETS_SEALED) throw new RequestError(409, "secret_not_sealed", "This runner is too old to seal the sign-in: update it, or sign in on another runner.");
+		if (this.deps.env.CUSTOMER_SECRETS_SEALED) throw new RequestError(409, "secret_not_sealed", "This computer is too old to seal the sign-in: update it, or sign in on another computer.");
 		await this.serial(accountId, async () => {
 			await this.deps.secrets.put("user", userId, secretName(accountId), bundle);
 			await this.deps.sealed.delete("user", userId, secretName(accountId));
@@ -486,7 +486,7 @@ export class Agents {
 					break;
 				}
 			}
-			if (!made) throw new RequestError(412, "vault_unavailable", "This agent account was signed in for another organization, and none of its runners is online to share it with this one. Start one of them, or sign in again here.");
+			if (!made) throw new RequestError(412, "vault_unavailable", "This agent account was signed in for another organization, and none of its computers is online to share it with this one. Start one of them, or sign in again here.");
 			copy = await sealed.put("user", userId, name, vault.id, made, { digest: others[0]?.digest ?? null });
 		}
 		const value = forRunner(copy);
@@ -636,10 +636,10 @@ export class Agents {
 		if (by.runnerId) {
 			if (!rows.some((r) => r.id === by.runnerId)) throw new RequestError(404, "runner_not_found");
 			const chosen = runners.find((r) => r.id === by.runnerId);
-			if (!chosen) throw new RequestError(409, "runner_offline", "That runner is offline.");
+			if (!chosen) throw new RequestError(409, "runner_offline", "That computer is offline.");
 			return { runner: chosen, runners };
 		}
-		if (!runners[0]) throw new RequestError(409, "no_runner_online", "Signing in needs a runner, and none of yours is online.");
+		if (!runners[0]) throw new RequestError(409, "no_runner_online", "Signing in needs a computer, and none of yours is online.");
 		const home = by.workspaceId ? await this.workspaceHome(userId, by.workspaceId) : null;
 		const homeRunner = runners.find((r) => r.id === home?.runnerId);
 		if (homeRunner) return { runner: homeRunner, runners };
@@ -746,7 +746,7 @@ export class Agents {
 				// The link dropped (the laptop slept, the network blinked, the runner reconnected). The CLI is still
 				// waiting on the runner: attach again as soon as it is back, rather than failing the sign-in.
 				console.warn(JSON.stringify({ tag: "agent_login_link_lost", accountId: session.accountId, runnerId: session.runnerId, reason: info.error }));
-				session.reconnect = setTimeout(() => this.end(session, { phase: "error", error: "The runner lost its connection during the sign-in and did not come back. Start again." }), LOGIN_RECONNECT_MS);
+				session.reconnect = setTimeout(() => this.end(session, { phase: "error", error: "The computer lost its connection during the sign-in and did not come back. Start again." }), LOGIN_RECONNECT_MS);
 				session.reconnect.unref?.();
 				if (this.deps.links.isOnline(session.runnerId)) void this.reattach(session);
 			});
@@ -833,9 +833,9 @@ export class Agents {
 		await this.owned(userId, accountId);
 		const session = this.logins.get(accountId);
 		if (!session || session.userId !== userId || this.final(session) || (!session.stream && !session.reconnect)) throw new RequestError(409, "login_not_running", "This sign-in is not running. Start again.");
-		if (!this.deps.links.isOnline(session.runnerId)) throw new RequestError(409, "runner_offline", "The runner this sign-in runs on is offline.");
+		if (!this.deps.links.isOnline(session.runnerId)) throw new RequestError(409, "runner_offline", "The computer this sign-in runs on is offline.");
 		// An older runner would start a shell in the sign-in sandbox for an id it does not know: it never gets asked.
-		if (!this.deps.links.capabilities(session.runnerId)?.loginTerminal) throw new RequestError(409, "runner_outdated", "The runner this sign-in runs on must be updated before its terminal can be opened.");
+		if (!this.deps.links.capabilities(session.runnerId)?.loginTerminal) throw new RequestError(409, "runner_outdated", "The computer this sign-in runs on must be updated before its terminal can be opened.");
 		const open = session.terminalId ? this.deps.terminals.get(session.terminalId) : undefined;
 		if (open) return { terminalId: open.id };
 		const record: TerminalRecord = { id: newId("trm"), workspaceId: LOGIN_SANDBOX, container: null, runnerId: session.runnerId, title: "Sign-in", userId, shared: false, login: { accountId, loginId: session.loginId } };

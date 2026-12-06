@@ -45,7 +45,7 @@ const MIN_FOLLOW_UP_VERSION = "0.43.0";
 export type ContainerRow = typeof container.$inferSelect;
 
 /** What a project cut off mid-setup by a restart says. It is set up again by itself once its runner is back. */
-const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the runner is back; Retry if it does not.";
+const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the computer is back; Retry if it does not.";
 /** The live line reaches the pages at most this often. */
 const ACTIVITY_MS = 1_000;
 /** A project created without starting starts once its spec.md has been left alone this long after an edit. */
@@ -264,11 +264,11 @@ export function setupErrorText(step: string, err: unknown): string {
 	const quoting = (text: string) => (said && !text.includes(said) ? `${text} (git said: ${said})` : text);
 	// Stopped by the runner's time limit: what a killed git printed last says nothing about why.
 	if (code === "git_timeout") return `${step}: ${message} A very large checkout can take that long; retry, and if it happens again send the Details.`;
-	if (code === "home_missing" || /files are missing on its runner/i.test(message)) return `${step}: this workspace's files are missing on its runner. Reset them from the workspace's page (Reset workspace files), then retry.`;
-	if (code === "runner_offline" || /runner is offline|runner disconnected/i.test(message)) return `${step}: the runner went offline. Retry once it is back.`;
-	if (code === "agent_not_connected" || /(claude|codex|cursor-agent)(\.exe)?['"]?: (command )?not found|no agent cli/i.test(message)) return `${step}: no agent CLI is installed on the runner's machine. Install Claude Code or Codex there (yard runner doctor --fix), then retry.`;
+	if (code === "home_missing" || /files are missing on its (runner|computer)/i.test(message)) return `${step}: this workspace's files are missing on its computer. Reset them from the workspace's page (Reset workspace files), then retry.`;
+	if (code === "runner_offline" || /(runner|computer) is offline|(runner|computer) disconnected/i.test(message)) return `${step}: the computer went offline. Retry once it is back.`;
+	if (code === "agent_not_connected" || /(claude|codex|cursor-agent)(\.exe)?['"]?: (command )?not found|no agent cli/i.test(message)) return `${step}: no agent CLI is installed on the computer. Install Claude Code or Codex there (yard runner doctor --fix), then retry.`;
 	// Git LFS failures by what git-lfs said (runner 0.55.0+): "install git-lfs" only when it is really missing.
-	if (code === "git_lfs_missing") return quoting(`${step}: git-lfs is not installed where the runner runs git${detail?.path ? " (its PATH is under Details)" : ""}. Install it on the runner's machine (with Git for Windows' Git LFS, or winget install --id GitHub.GitLFS -e, brew install git-lfs, apt install git-lfs), then retry.`);
+	if (code === "git_lfs_missing") return quoting(`${step}: git-lfs is not installed where Yard runs git on the computer${detail?.path ? " (its PATH is under Details)" : ""}. Install it on the computer (with Git for Windows' Git LFS, or winget install --id GitHub.GitLFS -e, brew install git-lfs, apt install git-lfs), then retry.`);
 	if (code === "git_lfs_auth") return quoting(`${step}: GitHub refused the Git LFS download for this repository. Check that Yard's GitHub access covers it, then retry.`);
 	if (code === "git_lfs_not_found") return quoting(`${step}: some Git LFS files of this repository are not on GitHub (they were pushed without their LFS objects). Push them from a machine that has them (git lfs push --all origin), then retry.`);
 	if (code === "git_lfs_other") return quoting(`${step}: Git LFS could not check out the files.`);
@@ -568,7 +568,7 @@ export class Containers {
 
 	/** The workspace's runner, or a 409 when it cannot be reached. */
 	private runnerOf(ws: WorkspaceRow): string {
-		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so it is read-only.");
+		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so it is read-only.");
 		return ws.runnerId;
 	}
 
@@ -850,7 +850,7 @@ export class Containers {
 		// Asked from a box: the installation's token only. The fetch goes to the stored URL, never to `origin`.
 		const token = fromBox ? await repos.boxReadToken(ws.orgId, r.fullName) : await repos.readToken(ws.orgId, actor.id, r.fullName);
 		const runnerId = this.runnerOf(ws);
-		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's runner is offline, so the branch cannot be checked. Try again once it is back.");
+		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's computer is offline, so the branch cannot be checked. Try again once it is back.");
 		const found = await links.call(runnerId, "repo.branches", { workspaceId: ws.id, slug: r.slug, auth: token ? { token, url: r.cloneUrl } : undefined }, { timeoutMs: 6 * 60_000 });
 		return found.branches.includes(branch);
 	}
@@ -1693,7 +1693,7 @@ export class Containers {
 		} catch (err) {
 			if (inserted.length) await db.delete(containerRepo).where(and(eq(containerRepo.containerId, row.id), inArray(containerRepo.repoId, inserted)));
 			for (const p of promoted) await db.update(containerRepo).set({ mode: "readonly", branch: p.branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, p.repoId)));
-			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_update_required", "This workspace's runner is too old to add repositories to a project; update it and try again.");
+			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_update_required", "This workspace's computer is too old to add repositories to a project; update it and try again.");
 			throw err;
 		}
 		for (const { link, repo: r } of existing.filter(({ repo: r }) => restored.includes(r.id))) {
@@ -1837,7 +1837,7 @@ export class Containers {
 			if (ws.autoPush && end.mode !== "spec-draft" && (await unpushed())) await say(`Nothing was pushed automatically: ${why}`);
 		};
 		if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) {
-			await notPushed("the workspace's runner is offline. Push from the Git panel once it is back.");
+			await notPushed("the workspace's computer is offline. Push from the Git panel once it is back.");
 			return;
 		}
 		const runnerId = ws.runnerId;
@@ -1948,7 +1948,7 @@ export class Containers {
 	async setLimits(row: ContainerRow, limits: { cpus: number | null; memoryMb: number | null; shmMb: number | null }): Promise<ContainerRow> {
 		if (row.limitCpus === limits.cpus && row.limitMemoryMb === limits.memoryMb && row.shmMb === limits.shmMb) return row;
 		const ws = await this.workspaceOf(row);
-		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer is offline, so this cannot be changed right now.");
 		const next = await this.set(row.id, { limitCpus: limits.cpus, limitMemoryMb: limits.memoryMb, shmMb: limits.shmMb });
 		await this.deps.links.call(ws.runnerId, "workspace.provision", await provisionInput(this.deps.db, ws), { timeoutMs: 180_000 });
 		this.announce(next);
@@ -3136,7 +3136,7 @@ export class Containers {
 			const losing = fresh.filter(({ link }) => link.mode === "worktree" && link.stats && (link.stats.dirty > 0 || link.stats.unpushed > 0) && link.prState !== "merged");
 			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.map((l) => l.repo.slug).join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or delete anyway.`);
 		}
-		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
+		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The computer is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
 
 		for (const chatRow of chatRows) await chats.close(chatRow.id);
 		await this.deps.monitors.drafts.settle(row, options.actorId ?? null, options.outputs, "delete");

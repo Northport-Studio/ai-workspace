@@ -177,7 +177,7 @@ export function linkFrame(message: LinkMessage): string {
 	if (fitsLinkFrame(text)) return text;
 	const what = message.type === "rpc.req" ? message.method : message.type === "event" ? message.name : null;
 	console.warn(JSON.stringify({ tag: "runner_frame_too_large", type: message.type, chars: text.length, limitBytes: LINK_MAX_FRAME_BYTES, ...(what ? { what } : {}) }));
-	throw new RunnerCallError("too_large", `This ${what ?? message.type} message is larger than the runner link carries (${LINK_MAX_FRAME_BYTES / 1024 / 1024} MB).`);
+	throw new RunnerCallError("too_large", `This ${what ?? message.type} message is larger than the link to the computer carries (${LINK_MAX_FRAME_BYTES / 1024 / 1024} MB).`);
 }
 
 /**
@@ -380,7 +380,7 @@ export class LinkRegistry {
 			if (p.runnerId !== runnerId) continue;
 			clearTimeout(p.timer);
 			this.pending.delete(id);
-			p.reject(new RunnerCallError("runner_offline", "The runner disconnected."));
+			p.reject(new RunnerCallError("runner_offline", "The computer disconnected."));
 		}
 		for (const [sid, stream] of this.streams) {
 			if (stream.runnerId !== runnerId) continue;
@@ -412,15 +412,15 @@ export class LinkRegistry {
 		if (holder && this.elsewhere) {
 			return this.elsewhere.call(holder, runnerId, method, params, timeoutMs).then(
 				(result) => ({ id, result }),
-				(err: { code?: string; message?: string }) => Promise.reject(new RunnerCallError(err.code ?? "runner_error", err.message ?? "The runner call failed.")),
+				(err: { code?: string; message?: string }) => Promise.reject(new RunnerCallError(err.code ?? "runner_error", err.message ?? "The call to the computer failed.")),
 			);
 		}
 		return new Promise((resolve, reject) => {
 			const conn = this.connections.get(runnerId);
-			if (!conn) return reject(new RunnerCallError("runner_offline", "The runner for this workspace is offline."));
+			if (!conn) return reject(new RunnerCallError("runner_offline", "The computer for this workspace is offline."));
 			const timer = setTimeout(() => {
 				this.pending.delete(id);
-				reject(new RunnerCallError("timeout", `The runner did not answer ${method} in time.`));
+				reject(new RunnerCallError("timeout", `The computer did not answer ${method} in time.`));
 			}, timeoutMs);
 			this.pending.set(id, { runnerId, resolve: (result) => resolve({ id, result }), reject, timer });
 			try {
@@ -443,15 +443,15 @@ export class LinkRegistry {
 	): Promise<MethodResult<typeof runnerMethods, M>> {
 		const { result } = await this.request(runnerId, method, params, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 		const parsed = runnerMethods[method].result.safeParse(result);
-		if (!parsed.success) throw new RunnerCallError("invalid_result", `The runner returned an unexpected result for ${method}.`);
+		if (!parsed.success) throw new RunnerCallError("invalid_result", `The computer returned an unexpected result for ${method}.`);
 		return parsed.data as MethodResult<typeof runnerMethods, M>;
 	}
 
 	/** Opens a bidirectional stream on a runner (terminal, agent turn, login). */
 	async openStream<S extends RunnerStream>(runnerId: string, method: S, params: z.input<(typeof runnerStreams)[S]>, options: { timeoutMs?: number } = {}): Promise<RunnerStreamHandle> {
 		const conn = this.connections.get(runnerId);
-		if (!conn && this.elsewhere?.holder(runnerId)) throw new RunnerCallError("runner_elsewhere", "This runner is connected to another API process; open this workspace again to be routed there.");
-		if (!conn) throw new RunnerCallError("runner_offline", "The runner for this workspace is offline.");
+		if (!conn && this.elsewhere?.holder(runnerId)) throw new RunnerCallError("runner_elsewhere", "This computer is connected to another API process; open this workspace again to be routed there.");
+		if (!conn) throw new RunnerCallError("runner_offline", "The computer for this workspace is offline.");
 		// The stream is registered under its id before the request leaves, so no early chunk is lost.
 		const sid = `a${this.nextId++}`;
 		const state: OpenStream = { runnerId, data: [], end: [], seq: 0, closed: false, early: [], ended: null };
@@ -508,7 +508,7 @@ export class LinkRegistry {
 				this.pending.delete(message.id);
 				clearTimeout(p.timer);
 				if (message.ok) p.resolve(message.result);
-				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The runner reported an error.", message.error?.detail));
+				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The computer reported an error.", message.error?.detail));
 				return;
 			}
 			case "rpc.req": {

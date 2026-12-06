@@ -6,5 +6,5 @@ export function removedBoxCall(params: unknown): { ok: false; code: "runner_too_
 	const op = (params as { request?: { op?: unknown } } | null)?.request?.op;
 	if (typeof op !== "string") return null;
 	const found = REMOVED_OPS.find(([pattern]) => pattern.test(op));
-	return found ? { ok: false, code: "runner_too_old", error: `${found[1]} This runner's yard command is older than Yard: update the runner (Update on the Runners page, or yard update on its machine).` } : null;
+	return found ? { ok: false, code: "runner_too_old", error: `${found[1]} This computer's yard command is older than Yard: update the computer (Update on the Computers page, or yard update on its machine).` } : null;
 }

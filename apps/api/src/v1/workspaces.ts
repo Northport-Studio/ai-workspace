@@ -99,7 +99,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgEditor(c, c.req.valid("param").org);
 		const body = c.req.valid("json");
 		const target = await workspaces.usableRunner(scope.org.id, body.runnerId, scope.auth.user.id);
-		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That runner is offline. Pick one that is online.");
+		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That computer is offline. Pick one that is online.");
 		const gpu = (links.capabilities(target.id)?.gpu.length ?? 0) > 0;
 		// The bucket is chosen once, here, and stays: changing the org's buckets later never moves this workspace.
 		let storageBucketId: string | null = null;
@@ -172,7 +172,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (runnerId && runnerId !== ws.runnerId) {
 			if (ws.status !== "ready") throw new RequestError(409, "workspace_not_ready", "Only a ready workspace can be moved.");
 			const target = await workspaces.usableRunner(ws.orgId, runnerId, scope.auth.user.id);
-			if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "The runner you picked is offline.");
+			if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "The computer you picked is offline.");
 			const announceMoving = (row: typeof ws) => {
 				const payload = { workspaceId: row.id, status: row.status, error: row.error, runnerId: row.runnerId };
 				deps.broker.publish(`org:${row.orgId}`, "workspace.status", payload);
@@ -196,11 +196,11 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 					409,
 					ws.runnerId ? "runner_offline" : "storage_required",
 					ws.runnerId
-						? "The current runner is offline and this organization has no storage bucket, so the only copy of this workspace is on that runner. Move it when the runner is back, or connect storage first."
-						: "This workspace has no runner to copy from, and the organization has no storage bucket to restore it from.",
+						? "The current computer is offline and this organization has no storage bucket, so the only copy of this workspace is on that computer. Move it when the computer is back, or connect storage first."
+						: "This workspace has no computer to copy from, and the organization has no storage bucket to restore it from.",
 				);
 			}
-			if (!ws.lastSyncedAt) throw new RequestError(409, "nothing_synced", "Nothing of this workspace has reached storage yet, so there is no copy to restore. Move it when its runner is back.");
+			if (!ws.lastSyncedAt) throw new RequestError(409, "nothing_synced", "Nothing of this workspace has reached storage yet, so there is no copy to restore. Move it when its computer is back.");
 			// Restored from the last synced copy; the old runner is told to let go of its own when it reconnects.
 			rooms.closeWorkspace(ws.id);
 			const moved = await workspaces.set(ws.id, { ...values, runnerId: target.id, status: "provisioning", error: null });
@@ -211,28 +211,28 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 
 		if (rest.useGpu !== undefined && rest.useGpu !== ws.useGpu) {
 			// The runner restarts this workspace's boxes with or without the GPU, so it has to be there to hear it.
-			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
-			if (rest.useGpu && !(links.capabilities(ws.runnerId)?.gpu.length ?? 0)) throw new RequestError(409, "no_gpu", "This workspace's runner has no GPU.");
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer is offline, so this cannot be changed right now.");
+			if (rest.useGpu && !(links.capabilities(ws.runnerId)?.gpu.length ?? 0)) throw new RequestError(409, "no_gpu", "This workspace's computer has no GPU.");
 			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu, docker: rest.useDocker ?? ws.useDocker, kvm: ws.useKvm }, { timeoutMs: 180_000 });
 		}
 
 		if (rest.useDocker !== undefined && rest.useDocker !== ws.useDocker) {
 			// Like the GPU: the runner restarts the boxes with or without the sidecar's socket, so it has to hear it.
-			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
-			if (rest.useDocker && !links.capabilities(ws.runnerId)?.sandboxedDocker) throw new RequestError(409, "no_sandboxed_docker", "This workspace's runner has no Sysbox runtime, so Docker cannot run inside its containers. See the runner docs: Docker inside containers.");
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer is offline, so this cannot be changed right now.");
+			if (rest.useDocker && !links.capabilities(ws.runnerId)?.sandboxedDocker) throw new RequestError(409, "no_sandboxed_docker", "This workspace's computer has no Sysbox runtime, so Docker cannot run inside its containers. See the computer docs: Docker inside containers.");
 			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker, kvm: ws.useKvm }, { timeoutMs: 180_000 });
 		}
 
 		if (rest.useKvm !== undefined && rest.useKvm !== ws.useKvm) {
 			// Like the GPU: a box gets (or loses) the device only when it is made, so the runner restarts them.
-			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
-			if (rest.useKvm && !links.capabilities(ws.runnerId)?.kvm) throw new RequestError(409, "no_kvm", "This workspace's runner has no hardware virtualisation (/dev/kvm).");
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer is offline, so this cannot be changed right now.");
+			if (rest.useKvm && !links.capabilities(ws.runnerId)?.kvm) throw new RequestError(409, "no_kvm", "This workspace's computer has no hardware virtualisation (/dev/kvm).");
 			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker ?? ws.useDocker, kvm: rest.useKvm }, { timeoutMs: 180_000 });
 		}
 
 		if (limitsChanged) {
 			// Same as the GPU: the runner applies it by restarting the workspace's boxes, so it has to hear it.
-			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer is offline, so this cannot be changed right now.");
 			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker ?? ws.useDocker, kvm: rest.useKvm ?? ws.useKvm, limits: { cpus: limits!.cpus, memoryMb: limits!.memoryMb, shmMb } }, { timeoutMs: 180_000 });
 		}
 
@@ -271,7 +271,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(retry, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		if (scope.workspace.status !== "error" && !setupStuck(scope.workspace)) throw new RequestError(409, "not_failed", "This workspace is not in a failed state.");
-		if (!scope.workspace.runnerId || !links.isOnline(scope.workspace.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline.");
+		if (!scope.workspace.runnerId || !links.isOnline(scope.workspace.runnerId)) throw new RequestError(409, "runner_offline", "The computer is offline.");
 		const row = await workspaces.set(scope.workspace.id, { status: "provisioning", error: null });
 		void workspaces.provision(row!);
 		return c.json(await workspaces.toDto(row!, scope.role), 200);
@@ -289,9 +289,9 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const ws = scope.workspace;
 		if (ws.status !== "archived") return c.json(await workspaces.toDto(ws, scope.role), 200);
 		const wanted = c.req.valid("json").runnerId ?? ws.runnerId;
-		if (!wanted) throw new RequestError(409, "runner_required", "Pick a runner to put this workspace back on.");
+		if (!wanted) throw new RequestError(409, "runner_required", "Pick a computer to put this workspace back on.");
 		const target = await workspaces.usableRunner(ws.orgId, wanted, scope.auth.user.id);
-		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That runner is offline. Pick another one, or try again when it is back.");
+		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That computer is offline. Pick another one, or try again when it is back.");
 		const row = await workspaces.set(ws.id, { runnerId: target.id, status: "provisioning", error: null });
 		deps.broker.publish(`org:${ws.orgId}`, "workspace.status", { workspaceId: ws.id, status: "provisioning" });
 		void workspaces.unarchive(row!, scope.auth.user.id);

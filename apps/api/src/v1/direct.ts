@@ -33,7 +33,7 @@ export function registerDirectRoutes(v1: App, deps: AppDeps): void {
 		}
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const [row] = await db.select({ url: runner.directUrl, status: runner.directStatus }).from(runner).where(eq(runner.id, runnerId));
-		if (!row?.url || row.status !== "ok") throw new RequestError(409, "direct_unavailable", "This workspace's runner has no address of its own; use the relay.");
+		if (!row?.url || row.status !== "ok") throw new RequestError(409, "direct_unavailable", "This workspace's computer has no address of its own; use the relay.");
 		const { ticket, expiresAt } = await deps.direct.issue({ runnerId, userId: scope.auth.user.id, workspaceId: scope.workspace.id, container: body.container ?? null, purpose: body.purpose, terminalId: body.terminalId });
 		return c.json({ url: row.url, ticket, expiresAt: expiresAt.toISOString() }, 200);
 	});

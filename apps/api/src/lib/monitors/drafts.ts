@@ -167,7 +167,7 @@ export class MonitorDrafts {
 	 */
 	async place(workspaceId: string, docId: string, items: { kind: MonitorKind; id: string; name: string }[]): Promise<void> {
 		const [ws] = await this.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
-		if (!ws?.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so the blocks cannot be placed.");
+		if (!ws?.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so the blocks cannot be placed.");
 		await placeMonitorBlocks(this.deps, ws.runnerId, docId, await this.placed(workspaceId, items));
 	}
 

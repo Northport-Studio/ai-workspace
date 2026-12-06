@@ -180,7 +180,7 @@ export function registerRunnerConnectRoutes(v1: App, deps: AppDeps): void {
 			const targets = orgIds.map((id) => {
 				const m = memberships.find((o) => o.id === id);
 				if (!m) throw notFound("org_not_found");
-				if (!isOrgAdmin(m.role)) throw new RequestError(403, "forbidden", `Only owners and admins of ${m.name} can make a machine its runner. Connect it as your own instead: your workspaces in ${m.name} can use it.`);
+				if (!isOrgAdmin(m.role)) throw new RequestError(403, "forbidden", `Only owners and admins of ${m.name} can make a machine its computer. Connect it as your own instead: your workspaces in ${m.name} can use it.`);
 				return m;
 			});
 			// Workspaces to allow it in: each one the caller may edit, resolved from the row, never from the request.
@@ -189,7 +189,7 @@ export function registerRunnerConnectRoutes(v1: App, deps: AppDeps): void {
 				for (const id of [...new Set(body.workspaceIds)]) {
 					const access = await workspaceAccess(db, auth.user.id, id);
 					if (!access) throw notFound("workspace_not_found");
-					if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", `You have view-only access to ${access.workspace.name}, so you cannot allow a runner there.`);
+					if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", `You have view-only access to ${access.workspace.name}, so you cannot allow a computer there.`);
 					allowIn.push({ id: access.workspace.id, orgId: access.workspace.orgId });
 				}
 			}

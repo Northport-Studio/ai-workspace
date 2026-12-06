@@ -483,10 +483,10 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		if (chats.queuedPosition(row.id) === null) return c.json({ started: false }, 200);
 		const [host] = scope.workspace.runnerId ? await db.select({ scope: runner.scope, version: runner.version }).from(runner).where(eq(runner.id, scope.workspace.runnerId)) : [];
 		// An organization's or a person's own machine is theirs to load. An official runner is shared by every organization: its limit holds.
-		if (host?.scope === "official" && !isInstanceAdmin(scope.auth)) throw new RequestError(403, "forbidden", "Turns on a shared runner start in order. Only an instance admin can start one ahead of the queue.");
-		if (host?.version && compareVersions(host.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${host.version}) is too old to start a waiting turn. Update it to ${MIN_CONCURRENCY_VERSION} or later.`);
+		if (host?.scope === "official" && !isInstanceAdmin(scope.auth)) throw new RequestError(403, "forbidden", "Turns on a shared computer start in order. Only an instance admin can start one ahead of the queue.");
+		if (host?.version && compareVersions(host.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This computer (${host.version}) is too old to start a waiting turn. Update it to ${MIN_CONCURRENCY_VERSION} or later.`);
 		// Waiting for the machine's load: starting it adds to that load, so the person confirms first.
-		if (chats.queuedReason(row.id) === "load" && c.req.valid("query").confirmLoad !== "true") throw new RequestError(409, "runner_overloaded", "The runner is overloaded. Starting now may slow down other workspaces.");
+		if (chats.queuedReason(row.id) === "load" && c.req.valid("query").confirmLoad !== "true") throw new RequestError(409, "runner_overloaded", "The computer is overloaded. Starting now may slow down other workspaces.");
 		return c.json({ started: chats.startNow(row.id) }, 200);
 	});
 

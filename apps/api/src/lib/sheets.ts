@@ -23,7 +23,7 @@ export const FIRST_TAB_TITLE = "Main";
 /** Refuses a runner too old to keep docs, with words people can act on. */
 export async function requireDocsRunner(db: Db, runnerId: string): Promise<void> {
 	const [host] = await db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
-	if (!host?.version || compareVersions(host.version, MIN_DOCS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's runner${host?.version ? ` (${host.version})` : ""} is too old for docs. Update it to ${MIN_DOCS_VERSION} or later.`);
+	if (!host?.version || compareVersions(host.version, MIN_DOCS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's computer${host?.version ? ` (${host.version})` : ""} is too old for docs. Update it to ${MIN_DOCS_VERSION} or later.`);
 }
 
 /** Suggested titles for a doc, from a model's reply: one per line, numbering, bullets and quotes taken off, each once, at most three. */
@@ -58,7 +58,7 @@ export const docNamesPrompt = (text: string): string =>
  */
 export async function sheetRoom(db: Db, workspaceId: string, runnerId: string): Promise<number> {
 	const [host] = await db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
-	if (!host?.version || compareVersions(host.version, MIN_SHEETS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's runner${host?.version ? ` (${host.version})` : ""} is too old for sheets. Update it to ${MIN_SHEETS_VERSION} or later.`);
+	if (!host?.version || compareVersions(host.version, MIN_SHEETS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's computer${host?.version ? ` (${host.version})` : ""} is too old for sheets. Update it to ${MIN_SHEETS_VERSION} or later.`);
 	// `~/sheets` is where sheets live: a project of that name from before sheets would be in the way.
 	const [clash] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, workspaceId), eq(container.slug, "sheets")));
 	if (clash) throw new RequestError(409, "sheets_dir_taken", "A project in this workspace is called “sheets”, which is where sheets are kept. Rename or delete that project first.");

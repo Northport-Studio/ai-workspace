@@ -182,7 +182,7 @@ describe("sign-in and lifetime", () => {
 		expect((await ports(hannah)).publishing).toMatchObject({ possible: false, reason: "no_hosting_runner" });
 		await t.deps.db.update(runner).set({ hostingEnabled: true, version: "0.38.0" }).where(eq(runner.id, runnerId));
 		t.deps.links.version = () => "0.38.0";
-		expect((await ports(hannah)).publishing).toMatchObject({ possible: false, reason: "runner_update", message: expect.stringContaining("Update the runner") });
+		expect((await ports(hannah)).publishing).toMatchObject({ possible: false, reason: "runner_update", message: expect.stringContaining("Update the computer") });
 		t.deps.links.version = () => "0.39.0";
 		listening = [];
 	});

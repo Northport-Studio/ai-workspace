@@ -79,7 +79,7 @@ export class Storage {
 	/** Signs requests: here with a plain key, on a runner with a sealed one. */
 	async presignMany(bucket: Bucket, requests: PresignInput[]): Promise<string[]> {
 		if (bucket.secretAccessKey !== undefined) return requests.map((r) => presign(bucket as BucketConfig, r));
-		if (!this.remoteSigner) throw new RequestError(409, "vault_unavailable", "Signing for this bucket needs one of the organization's runners.");
+		if (!this.remoteSigner) throw new RequestError(409, "vault_unavailable", "Signing for this bucket needs one of the organization's computers.");
 		const { sealed, orgId, secretAccessKey: _none, ...plain } = bucket;
 		const out: string[] = [];
 		for (let i = 0; i < requests.length; i += 500) out.push(...(await this.remoteSigner(orgId, plain, sealed, requests.slice(i, i + 500))));

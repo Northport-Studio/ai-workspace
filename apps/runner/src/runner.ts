@@ -1423,7 +1423,7 @@ export class Runner {
 			return boxProcesses(this.driver, spec);
 		});
 		r.method("box.kill", async (p) => {
-			if (this.driver.name !== "docker") throw new RpcError("unsupported", "This runner has no containers: its processes are the machine's own.");
+			if (this.driver.name !== "docker") throw new RpcError("unsupported", "This computer has no containers: its processes are the machine's own.");
 			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
 			if (!(await this.driver.running(spec.id))) throw new RpcError("not_found", "That container is not running.");
 			// Asked nicely first; a process that ignores it is ended a moment later.

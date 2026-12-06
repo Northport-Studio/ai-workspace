@@ -37,7 +37,7 @@ export async function askOnce(
 		throw new OneShotError(409, "agent_required", "Connect an agent account (Claude Code) under Account → Agents to ask questions.");
 	}
 	if (!NO_TOOLS[agent.provider]) throw new OneShotError(409, "agent_unsupported", "Questions are answered by Claude Code: connect a Claude Code account under Account → Agents (Codex and Cursor cannot answer without tools yet).");
-	if (!deps.links.isOnline(input.runnerId)) throw new OneShotError(409, "runner_offline", "This workspace's runner is offline.");
+	if (!deps.links.isOnline(input.runnerId)) throw new OneShotError(409, "runner_offline", "This workspace's computer is offline.");
 	const model = agent.provider === "fake" ? "fake" : agent.model;
 	const turnId = newId("evc");
 	try {

@@ -77,7 +77,7 @@ describe("a turn that cannot start", () => {
 	test("on a runner without vault access keeps vault_missing and the runner", async () => {
 		refusal = vaultMissing("de-threadripper-1");
 		const failed = await failedTurn("Give me screenshots");
-		expect(failed.error).toMatchObject({ code: "vault_missing", runnerId, auth: false, message: "Runner de-threadripper-1 has no vault access. An org admin approves it on the Runners page." });
+		expect(failed.error).toMatchObject({ code: "vault_missing", runnerId, auth: false, message: "Computer de-threadripper-1 has no vault access. An org admin approves it on the Computers page." });
 	});
 
 	test("on a runner too old to open sealed secrets keeps runner_outdated and the runner", async () => {

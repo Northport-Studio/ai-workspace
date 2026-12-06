@@ -12,7 +12,9 @@ import { liveSharesOf, revokeShares } from "./doc-share/shares.ts";
 import { requestedBy } from "./requested-by.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
-const MISSING_ON_RUNNER = "This workspace's files are not on runner";
+const MISSING_ON_RUNNER = "This workspace's files are not on the computer";
+/** What that error said before runners were called computers: stored errors may still start with it. */
+const MISSING_ON_RUNNER_OLD = "This workspace's files are not on runner";
 /** How long a workspace may stay in setup on an online runner before it is failed with a reason. */
 export const SETUP_TIMEOUT_MS = 10 * 60_000;
 /** After this long in setup, owners are offered Retry and Reset files (the page says it takes longer than usual). */
@@ -170,9 +172,9 @@ export class Workspaces {
 			.select()
 			.from(runner)
 			.where(and(eq(runner.id, runnerId), or(eq(runner.orgId, orgId), eq(runner.scope, "official"), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)))));
-		if (!row) throw new RequestError(404, "runner_not_found", "That runner is not available to this organization.");
+		if (!row) throw new RequestError(404, "runner_not_found", "That computer is not available to this organization.");
 		// A hosting-only runner (set so, or carried over from before hosting was part of runners) and the public edge take no workspaces.
-		if (!row.acceptsWorkspaces || row.hostingEdge) throw new RequestError(409, "runner_hosting_only", `${row.name} only hosts apps: it takes no workspaces. Choose another runner.`);
+		if (!row.acceptsWorkspaces || row.hostingEdge) throw new RequestError(409, "runner_hosting_only", `${row.name} only hosts apps: it takes no workspaces. Choose another computer.`);
 
 		return row;
 	}
@@ -306,8 +308,8 @@ export class Workspaces {
 			if (!row.runnerId || !links.isOnline(row.runnerId) || this.provisioning.has(row.id) || this.recovering.has(row.id) || this.archiving.has(row.id)) continue;
 			const [r] = await db.select({ name: runner.name }).from(runner).where(eq(runner.id, row.runnerId));
 			const status = await links.call(row.runnerId, "workspace.status", { workspaceId: row.id }).catch(() => null);
-			const why = status?.homeMissing ? " Its files are missing on the runner: reset the workspace's files to start them again, or check the runner's archive and trash folders." : "";
-			const updated = await this.set(row.id, { status: "error", error: `Setup did not finish on ${r?.name ?? "its runner"} within ${SETUP_TIMEOUT_MS / 60_000} minutes.${why}`.slice(0, 300) });
+			const why = status?.homeMissing ? " Its files are missing on the computer: reset the workspace's files to start them again, or check the computer's archive and trash folders." : "";
+			const updated = await this.set(row.id, { status: "error", error: `Setup did not finish on ${r?.name ?? "its computer"} within ${SETUP_TIMEOUT_MS / 60_000} minutes.${why}`.slice(0, 300) });
 			if (updated) this.announce(updated);
 			console.error(JSON.stringify({ tag: "workspace_setup_timed_out", workspaceId: row.id, runnerId: row.runnerId, homeMissing: !!status?.homeMissing }));
 			failed++;
@@ -330,7 +332,7 @@ export class Workspaces {
 	async resetFiles(row: WorkspaceRow, actorId: string): Promise<WorkspaceRow> {
 		const { db, links } = this.deps;
 		const runnerId = row.runnerId;
-		if (!runnerId || !links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline.");
+		if (!runnerId || !links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The computer is offline.");
 		const started = await this.set(row.id, { status: "provisioning", error: null });
 		if (started) this.announce(started);
 		this.provisioning.add(row.id);
@@ -339,7 +341,7 @@ export class Workspaces {
 			// Every repository is cloned again, and says so while it does.
 			await db.update(workspaceRepo).set({ status: "cloning", error: null, head: null }).where(eq(workspaceRepo.workspaceId, row.id));
 			await this.deps.rooms.resync(runnerId);
-			const notice = `Its files were started again${trashed ? " (the old ones are in the runner's trash for a day)" : ""}. Repositories are being cloned again.`;
+			const notice = `Its files were started again${trashed ? " (the old ones are in the computer's trash for a day)" : ""}. Repositories are being cloned again.`;
 			const updated = await this.set(row.id, { status: "ready", error: notice.slice(0, 300), archivedAt: null });
 			if (updated) this.announce(updated);
 			console.error(JSON.stringify({ tag: "workspace_files_reset", workspaceId: row.id, runnerId, trashed }));
@@ -348,7 +350,7 @@ export class Workspaces {
 			if (fresh) void this.deps.containers.rehydrate(fresh, actorId).catch((err) => console.error(JSON.stringify({ tag: "workspace_reset_rehydrate_failed", workspaceId: row.id, error: String(err) })));
 			return updated ?? row;
 		} catch (err) {
-			const message = (err as { code?: string }).code === "unknown_method" ? "The runner is too old to reset a workspace's files; update it." : err instanceof Error ? err.message : String(err);
+			const message = (err as { code?: string }).code === "unknown_method" ? "The computer is too old to reset a workspace's files; update it." : err instanceof Error ? err.message : String(err);
 			const updated = await this.set(row.id, { status: "error", error: `Resetting its files failed: ${message}`.slice(0, 300) });
 			if (updated) this.announce(updated);
 			throw new RequestError(409, "reset_failed", `Resetting its files failed: ${message}`);
@@ -383,14 +385,14 @@ export class Workspaces {
 			if (source === "present" && !settingUp) return;
 			let notice: string;
 			if (source === "archive") {
-				notice = "Its files went missing on the runner and were brought back from the runner's archive.";
+				notice = "Its files went missing on the computer and were brought back from the computer's archive.";
 			} else if (backupExpected) {
 				await links.call(runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
-				notice = `Its files went missing on the runner and were restored from storage (last synced ${row.lastSyncedAt!.toISOString()}). Repositories need to be synced again.`;
+				notice = `Its files went missing on the computer and were restored from storage (last synced ${row.lastSyncedAt!.toISOString()}). Repositories need to be synced again.`;
 			} else if (source === "present") {
 				notice = "";
 			} else {
-				notice = "Its files went missing on the runner and no copy was found, so it was started again empty. The canvas was kept.";
+				notice = "Its files went missing on the computer and no copy was found, so it was started again empty. The canvas was kept.";
 			}
 			// In setup: the provisioning the missing files cut short is finished now (the home is there again).
 			if (settingUp) await links.call(runnerId, "workspace.provision", await provisionInput(db, row), { timeoutMs: 180_000 });
@@ -400,7 +402,7 @@ export class Workspaces {
 			if (updated) this.announce(updated);
 		} catch (err) {
 			// An older runner has no `workspace.recover`: the workspace stays as it was, with the reason.
-			const message = (err as { code?: string }).code === "unknown_method" ? "The runner is too old to recover missing files; update it." : err instanceof Error ? err.message : String(err);
+			const message = (err as { code?: string }).code === "unknown_method" ? "The computer is too old to recover missing files; update it." : err instanceof Error ? err.message : String(err);
 			const updated = await this.set(row.id, { status: "error", error: `Recovering its files failed: ${message}`.slice(0, 300) });
 			if (updated) this.announce(updated);
 			console.error(JSON.stringify({ tag: "workspace_recover_failed", workspaceId: row.id, error: message }));
@@ -459,7 +461,7 @@ export class Workspaces {
 			// Still on its old runner, untouched, and writable again. A runner that is away has forgotten the freeze by the time it is back.
 			if (frozen) await this.freeze(sourceId, row.id, false).catch(() => {});
 			const tries = attempt > 1 ? ` (tried ${attempt} times)` : "";
-			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work${tries}; the workspace is still on its old runner. ${message}`.slice(0, 300) });
+			const updated = await this.set(row.id, { status: "ready", error: `Moving to ${target.name} did not work${tries}; the workspace is still on its old computer. ${message}`.slice(0, 300) });
 			if (updated) this.announce(updated);
 			await chats.resume([row.id]).catch(() => {});
 		}
@@ -509,7 +511,7 @@ export class Workspaces {
 					() => null,
 				);
 			const [before, after] = await Promise.all([worktrees(sourceId), worktrees(targetId)]);
-			if (before !== null && before !== after) throw new Error(`Project ${ctr.slug} did not come across whole: its worktrees are ${after ?? "unreadable"} on the new runner, ${before} on the old one.`);
+			if (before !== null && before !== after) throw new Error(`Project ${ctr.slug} did not come across whole: its worktrees are ${after ?? "unreadable"} on the new computer, ${before} on the old one.`);
 		}
 		console.log(JSON.stringify({ tag: "workspace_move_verified", workspaceId, from: sourceId, to: targetId, files: source.files, dirs: source.dirs, symlinks: source.symlinks, bytes: source.bytes, digest: source.digest }));
 	}
@@ -585,21 +587,21 @@ export class Workspaces {
 				const c = chunk as { type?: string; message?: string };
 				if (c.type === "data") into.write(chunk);
 				else if (c.type === "end") into.write({ type: "end" });
-				else if (c.type === "error") settle(new Error(c.message ?? "the current runner could not pack the workspace"));
+				else if (c.type === "error") settle(new Error(c.message ?? "the current computer could not pack the workspace"));
 			});
 			into.onData((chunk) => {
 				const c = chunk as { type?: string; message?: string; bytes?: number };
 				if (c.type === "ack") out.write(chunk);
 				else if (c.type === "done") settle(null, c.bytes ?? 0);
-				else if (c.type === "error") settle(new Error(c.message ?? "the new runner could not unpack the workspace"));
+				else if (c.type === "error") settle(new Error(c.message ?? "the new computer could not unpack the workspace"));
 			});
 			// A stream that ends without its last word means the runner went away.
 			out.onEnd((info) => {
-				if (info.error) settle(new CopyInterrupted("the current runner disconnected during the copy"));
+				if (info.error) settle(new CopyInterrupted("the current computer disconnected during the copy"));
 			});
 			into.onEnd((info) => {
 				// The final chunk and the end arrive together; let the chunk win.
-				setTimeout(() => settle(info.error ? new CopyInterrupted("the new runner disconnected during the copy") : new Error("the copy ended early")), 50);
+				setTimeout(() => settle(info.error ? new CopyInterrupted("the new computer disconnected during the copy") : new Error("the copy ended early")), 50);
 			});
 		});
 	}
@@ -666,7 +668,7 @@ export class Workspaces {
 				await this.provision(row, { restore: true, restoredBy: actorId });
 				return;
 			} else {
-				throw new Error("No copy of this workspace was found: the runner no longer has its archive and nothing was synced to storage.");
+				throw new Error("No copy of this workspace was found: the computer no longer has its archive and nothing was synced to storage.");
 			}
 			const updated = await this.set(row.id, { status: "ready", error: null, archivedAt: null });
 			if (updated) this.announce(updated);
@@ -687,7 +689,7 @@ export class Workspaces {
 			const ref = parseDocId(docId);
 			if (!ref) continue;
 			const saved = await links
-				.call(runnerId, "history.save", { ...ref, message: "Before changes made while the runner was away", author: { name: "Yard", email: "yard@localhost" } }, { timeoutMs: 60_000 })
+				.call(runnerId, "history.save", { ...ref, message: "Before changes made while the computer was away", author: { name: "Yard", email: "yard@localhost" } }, { timeoutMs: 60_000 })
 				.catch(() => ({ sha: null }));
 			// Nothing to commit means the runner's files already are that state: the current head is the point to go back to.
 			points.set(docId, saved.sha ?? (await links.call(runnerId, "history.status", ref).then((s) => s.head ?? null).catch(() => null)));
@@ -731,7 +733,7 @@ export class Workspaces {
 		// A runner may only get signed URLs for workspaces it hosts, and the API builds every key.
 		links.handle("storage.sign", async (runnerId, params) => {
 			const place = await this.where(params.workspaceId);
-			if (!place || place.runnerId !== runnerId) throw new RequestError(403, "forbidden", "This runner does not host that workspace.");
+			if (!place || place.runnerId !== runnerId) throw new RequestError(403, "forbidden", "This computer does not host that workspace.");
 			for (const item of params.items) if (item.path.includes("..") || item.path.startsWith("/")) throw new RequestError(400, "invalid_path");
 			if (!params.items.length) return { urls: [], configured: !!(await storage.resolve({ orgId: place.orgId, workspaceId: params.workspaceId })) };
 			// All at once: a bucket whose key is sealed is signed on a runner holding the vault, in one round trip.
@@ -815,7 +817,7 @@ export class Workspaces {
 					// provisioned again by itself (that would put an empty workspace over files that may still be on the machine).
 					const [r] = await db.select({ name: runner.name }).from(runner).where(eq(runner.id, runnerId));
 					console.error(JSON.stringify({ tag: "workspace_missing_on_runner", workspaceId: w.id, runnerId, note: "the runner has no account for this workspace; see docs/runner.md → Recovering a workspace" }));
-					const updated = await this.set(w.id, { status: "error", error: `${MISSING_ON_RUNNER} ${r?.name ?? runnerId}. Its data directory may have changed; see Runners → Recovering a workspace.` });
+					const updated = await this.set(w.id, { status: "error", error: `${MISSING_ON_RUNNER} ${r?.name ?? runnerId}. Its data directory may have changed; see Computers → Recovering a workspace.` });
 					if (updated) this.announce(updated);
 					continue;
 				}
@@ -824,7 +826,7 @@ export class Workspaces {
 				if (row) void this.recoverHome(row);
 			}
 			// Marked missing earlier and found again (the data directory was put back): ready again.
-			for (const w of hosted.filter((h) => h.status === "error" && h.error?.startsWith(MISSING_ON_RUNNER))) {
+			for (const w of hosted.filter((h) => h.status === "error" && (h.error?.startsWith(MISSING_ON_RUNNER) || h.error?.startsWith(MISSING_ON_RUNNER_OLD)))) {
 				const status = await links.call(runnerId, "workspace.status", { workspaceId: w.id }).catch(() => null);
 				if (!status?.provisioned || status.homeMissing) continue;
 				const updated = await this.set(w.id, { status: "ready", error: null });

@@ -62,7 +62,7 @@
 	const connectTask = $derived(desk.task?.kind === "connect" ? desk.task : null);
 	const running = $derived(r?.workspaces.filter((w) => w.busy.length > 0) ?? []);
 	const firstName = $derived(desk.account?.user.name ?? "");
-	const lead = $derived(!hasRunner ? "The yard command works as you. No workspaces run on this computer." : !r ? "The runner does not run right now: start it to take work." : r.control.paused ? "Paused: nothing new starts on this computer." : r.connected ? `Online. It runs work for ${runnerFor === "you" ? "you" : runnerFor} and waits for agents' commands.` : "The runner is not connected to the server.");
+	const lead = $derived(!hasRunner ? "The yard command works as you. No workspaces run on this computer." : !r ? "Yard does not run on this computer right now: start it to take work." : r.control.paused ? "Paused: nothing new starts on this computer." : r.connected ? `Online. It runs work for ${runnerFor === "you" ? "you" : runnerFor} and waits for agents' commands.` : "This computer is not connected to the server.");
 </script>
 
 <section class="flex flex-col gap-6" data-screen="computer">
@@ -82,7 +82,7 @@
 	{#if serviceFailed || tested || desk.connecting || desk.problem || engineProblem || pending || desk.updates.available || desk.updates.notice}
 		<div class="flex flex-col gap-3">
 			{#if serviceFailed}
-				<Banner tone="amber"><span data-service-failed>{serviceFailed.label === "Starting the runner" || serviceFailed.label === "Installing and starting the runner" ? "The runner did not start" : "The runner did not stop"}{serviceReason ? `: ${serviceReason.replace(/[.\s]+$/, "")}.` : "."} The Logs page shows what it said.</span></Banner>
+				<Banner tone="amber"><span data-service-failed>{serviceFailed.label === "Starting the runner" || serviceFailed.label === "Installing and starting the runner" ? "Yard did not start on this computer" : "Yard did not stop on this computer"}{serviceReason ? `: ${serviceReason.replace(/[.\s]+$/, "")}.` : "."} The Logs page shows what it said.</span></Banner>
 			{/if}
 			{#if desk.problem}<ProblemBanner problem={desk.problem} busy={busy} {onfix} />{/if}
 			{#if engineProblem}<ModeCard mode={desk.mode} platform={desk.platform} task={desk.task} engineProblem {onmode} />{/if}
@@ -135,7 +135,7 @@
 		<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-runner={hasRunner ? "on" : "off"}>
 			<div class="flex items-center gap-2">
 				<Icon name="server" size={16} class="text-fg-muted" />
-				<h2 class="m-0 flex-1 text-small font-semibold">{hasRunner ? `Runner for ${runnerFor}` : "Runner"}</h2>
+				<h2 class="m-0 flex-1 text-small font-semibold">{hasRunner ? `Computer for ${runnerFor}` : "Computer"}</h2>
 				{#if hasRunner}<Status label={runnerStatus.label} tone={runnerStatus.tone} variant="plain" />{:else}<Status label="Off" tone="neutral" variant="plain" />{/if}
 			</div>
 			{#if hasRunner}
@@ -180,7 +180,7 @@
 					{/each}
 				</div>
 			{:else}
-				<p class="m-0 rounded-panel border border-dashed border-line px-4 py-3 text-small text-fg-muted">{r ? "Nothing runs right now." : "Start the runner to see what runs on this computer."}</p>
+				<p class="m-0 rounded-panel border border-dashed border-line px-4 py-3 text-small text-fg-muted">{r ? "Nothing runs right now." : "Start Yard on this computer to see what runs here."}</p>
 			{/if}
 		</section>
 	{/if}
