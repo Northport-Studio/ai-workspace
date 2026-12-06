@@ -24,6 +24,8 @@ let slug: string;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const T = { timeout: 15_000 };
 const pages = () => [page];
+/** A page opened with the workspace's docs, for the journey about a doc's file. */
+let docs: Page | null = null;
 /** What the editor shows. Monaco draws spaces as no-break spaces. */
 const editorText = async () => (await page.locator(".monaco-editor .view-lines").innerText()).replace(/\u00a0/g, " ");
 
@@ -733,22 +735,26 @@ describe("between a project and the workspace", () => {
 
 	test(
 		"a doc's file opens as the doc: linked to, it goes to the doc's page; with &raw the file stays open and a bar leads to the doc",
-		journey("files-doc-opens-as-doc", pages, async () => {
-			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
-			await newDocFromSidebar(page);
-			await page.waitForURL(/\/docs\/doc_[a-z0-9]+/, T);
-			const id = new URL(page.url()).pathname.match(/\/docs\/(doc_[a-z0-9]+)/)![1]!;
+		journey("files-doc-opens-as-doc", () => (docs ? [docs] : [page]), async () => {
+			// A page that shows the workspace's docs (the others here drive the old canvas).
+			docs = await e2e.open("alex", "/:org/w/:workspace?home", { width: 1440, height: 900 }, { docs: true });
+			await docs.locator("[data-view='home']").waitFor({ timeout: 30_000 });
+			await newDocFromSidebar(docs);
+			await docs.waitForURL(/\/docs\/doc_[a-z0-9]+/, { timeout: 30_000 });
+			const id = new URL(docs.url()).pathname.match(/\/docs\/(doc_[a-z0-9]+)/)![1]!;
 			const file = `docs/${id.slice("doc_".length, "doc_".length + 8)}-untitled.md`;
 
-			await page.goto(`${wsUrl}/files?path=${encodeURIComponent(file)}`, { waitUntil: "domcontentloaded" });
-			await page.waitForURL(new RegExp(`/docs/${id}`), { timeout: 20_000 });
+			await docs.goto(`${wsUrl}/files?path=${encodeURIComponent(file)}`, { waitUntil: "domcontentloaded" });
+			await docs.waitForURL(new RegExp(`/docs/${id}`), { timeout: 20_000 });
 
-			await page.goto(`${wsUrl}/files?path=${encodeURIComponent(file)}&raw`, { waitUntil: "domcontentloaded" });
-			const bar = page.locator("[data-file-view='doc']");
+			await docs.goto(`${wsUrl}/files?path=${encodeURIComponent(file)}&raw`, { waitUntil: "domcontentloaded" });
+			const bar = docs.locator("[data-file-view='doc']");
 			await bar.waitFor({ timeout: 20_000 });
-			expect(page.url()).toContain("/files?");
+			expect(docs.url()).toContain("/files?");
 			await bar.locator("[data-file-view-open]").click();
-			await page.waitForURL(new RegExp(`/docs/${id}`), T);
+			await docs.waitForURL(new RegExp(`/docs/${id}`), T);
+			await docs.context().close();
+			docs = null;
 		}),
 		60_000,
 	);

@@ -317,7 +317,8 @@ export class WorkDraft {
 
 	usePlace(place: WorkPlace): () => void {
 		this.place = place;
-		if (place.refine && !this.text.trim()) this.mode = "refine";
+		// The New project dialog has no Refine: a page lending itself again under it leaves the mode picked there.
+		if (place.refine && !this.text.trim() && this.dock !== "open") this.mode = "refine";
 		return () => {
 			if (this.place === place) this.place = null;
 		};
