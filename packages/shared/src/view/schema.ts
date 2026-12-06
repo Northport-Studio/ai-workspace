@@ -103,7 +103,7 @@ const ELEMENT_PROPS: Record<string, z.ZodObject> = {
 	markdown: z.object({ text: z.string().max(40_000) }),
 	code: z.object({ text: z.string().max(40_000), language: z.string().max(40).optional() }),
 	kbd: z.object({ text: z.string().max(40) }),
-	table: z.object({ rows: looseString, columns: z.array(Column).min(1).max(20), select: z.enum(["none", "one", "multi"]).optional(), rowActions: z.array(z.union([z.string().max(200), ViewAction])).max(10).optional(), empty: looseString.optional(), sort: z.string().max(120).optional() }),
+	table: z.object({ rows: looseString, columns: z.array(Column).min(1).max(20), select: z.enum(["none", "one", "multi"]).optional(), rowActions: z.array(z.union([z.string().max(200), ViewAction])).max(10).optional(), empty: looseString.optional(), sort: z.string().max(120).optional(), mobile: z.object({ as: z.enum(["cards", "table"]).optional(), fields: z.array(z.string().max(200)).max(8).optional() }).optional() }),
 	list: z.object({ rows: looseString, title: z.string().max(200).optional(), subtitle: z.string().max(200).optional(), status: z.string().max(200).optional(), select: z.enum(["none", "one", "multi"]).optional(), empty: looseString.optional() }),
 	board: z.object({ rows: looseString, by: z.string().max(200), columns: z.array(z.string().max(80)).max(12), title: z.string().max(200).optional() }),
 	keyvalue: z.object({ items: z.array(z.object({ label: z.string().max(80), value: looseString, as: Column.shape.as })).max(40) }),

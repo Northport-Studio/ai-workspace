@@ -78,6 +78,10 @@ next to the button. Up to four fit on a wide screen. The ones with no room, and 
 tabs above the button. A box's header can minimise it, close it, or open the conversation as a tab in Inbox. This
 browser remembers which boxes were open, so they come back after a reload. `Esc` closes the list.
 
+A phone has no chat button or boxes. A bar along the bottom of the screen has **Home**, **Inbox**,
+**Everything**, **Chats** and **Search**, one tap from any page. **Chats** lists your conversations in Inbox, and
+one opens full screen.
+
 ## The Inbox list
 
 Open **Inbox** with no conversation selected to see what is for you, newest first:

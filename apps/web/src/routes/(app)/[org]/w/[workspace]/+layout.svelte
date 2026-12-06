@@ -57,6 +57,7 @@
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
+	import PhoneTabBar from "#lib/workspace/PhoneTabBar.svelte";
 	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
@@ -939,6 +940,9 @@
 							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
 						{/if}
 						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
+						{#if viewport.phone}
+							<PhoneTabBar base={viewBase} {place} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} unread={conversationList?.unread ?? 0} onsearch={() => palette.show()} />
+						{/if}
 					{/if}
 				</div>
 			</div>
@@ -1017,7 +1021,8 @@
 			{/if}
 			<PaletteHost {palette} />
 			<TrayDock {session} />
-			{#if !embedded && !settingUp && conversationList}
+			<!-- A phone has Chats in its bottom bar instead: a conversation opens full screen in Inbox. -->
+			{#if !embedded && !settingUp && conversationList && !viewport.phone}
 				<ChatDock boxes={chatBoxes} list={chats} phone={viewport.phone} onproject={openProjectChat} onopentab={(id) => (chatBoxes.close(id), void go(`${viewBase}/inbox?c=${id}`))} />
 			{/if}
 		{/if}

@@ -42,8 +42,9 @@
 </script>
 
 <!-- The same bar on organisation, workspace and admin pages; a bottom border separates it from the page under it. -->
+<!-- On a phone its switchers and the Computers pill are at least 44px, so a thumb can hit them. -->
 <!-- Its own width decides when the menus fold into "Menu" (48rem, the md breakpoint in the app), so a narrow bar never crowds them. -->
-<header class="frame-stone @container relative z-40 flex h-14 flex-none items-center border-b border-line gap-1 bg-bg px-2 text-fg sm:gap-2 sm:px-3" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
+<header class="frame-stone @container relative z-40 flex h-14 flex-none items-center border-b border-line gap-1 bg-bg px-2 text-fg sm:gap-2 sm:px-3 max-md:[&_[data-runners-pill]]:h-11 max-md:[&_[data-org-switcher]]:min-w-11 max-md:[&_[data-org-switcher]]:min-h-11 max-md:[&_[data-context-switcher]]:min-w-11 max-md:[&_[data-context-switcher]]:min-h-11" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
 	{@render lead?.()}
 	<Logo href={homeHref} markOnly size={24} label="Yard home" class="max-sm:hidden" />
 	<nav aria-label="Where you are" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">

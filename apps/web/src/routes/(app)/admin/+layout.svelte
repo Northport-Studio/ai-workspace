@@ -61,7 +61,8 @@
 {:else if admin.claim.isAdmin}
 	<div class="flex min-h-dvh flex-col bg-bg text-fg pad-safe">
 		<AppTopBar {nav} {orgSlug} org={null} admin={false} instanceAdmin onsearch={() => palette.show()} onfeedback={() => feedback.show({})} />
-		<div class="mx-auto box-content flex w-full max-w-[1100px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]" data-page="admin">
+		<!-- 1100px of content plus its padding; border-box, so a phone's 16px gutters stay inside the screen. -->
+		<div class="mx-auto flex w-full max-w-[1164px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]" data-page="admin">
 			<PageHeader title="Admin" description="This instance as a whole: counts and settings, never the contents of anyone's workspaces." />
 			{#if admin.error}<Banner tone="red">{admin.error}</Banner>{/if}
 			<SettingsLayout {items} label="Admin">

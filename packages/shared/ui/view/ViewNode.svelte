@@ -112,7 +112,7 @@
 	{:else if node.type === "row" || node.type === "toolbar"}
 		<div class={cx("flex min-w-0 items-center", node.type === "toolbar" || p.wrap !== false ? "flex-wrap" : "", GAP[p.gap ?? "sm"], p.align === "between" ? "justify-between" : p.align === "end" ? "justify-end" : p.align === "center" ? "justify-center" : "")} role={node.type === "toolbar" ? "toolbar" : undefined}>{@render kids(node.children)}</div>
 	{:else if node.type === "grid"}
-		<div class={cx("grid min-w-0", GAP[p.gap ?? "md"])} style={`grid-template-columns: repeat(auto-fit, minmax(min(100%, ${p.min ?? (p.columns ? `${Math.floor(100 / p.columns) - 4}%` : "14rem")}), 1fr))`}>{@render kids(node.children)}</div>
+		<div class={cx("grid min-w-0", GAP[p.gap ?? "md"])} style={`grid-template-columns: repeat(auto-fit, minmax(min(100%, ${p.min ?? (p.columns ? `max(${Math.floor(100 / p.columns) - 4}%, 8rem)` : "14rem")}), 1fr))`}>{@render kids(node.children)}</div>
 	{:else if node.type === "card"}
 		<div class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3">
 			{#if p.title}<div class="flex flex-col"><span class="text-body font-medium">{bindText(p.title, scope)}</span>{#if p.subtitle}<span class="text-small text-fg-muted">{bindText(p.subtitle, scope)}</span>{/if}</div>{/if}
@@ -154,7 +154,51 @@
 		{#if !rows.length}
 			<EmptyState>{bindText(p.empty ?? "Nothing here yet", scope)}</EmptyState>
 		{:else}
-			<div class="min-w-0 overflow-x-auto rounded-panel border border-line">
+			{@const cards = p.mobile?.as !== "table"}
+			{@const cardColumns = p.mobile?.fields?.length ? p.columns.filter((col: { field: string }) => p.mobile.fields.includes(col.field)) : p.columns}
+			{#snippet tableCell(row: unknown, col: { field: string; as?: string; link?: string })}
+				{#if col.as === "status"}
+					{@const st = statusOf(fieldOf(row, col.field))}
+					{#if st.label}<Status label={st.label} tone={st.tone} variant="plain" />{/if}
+				{:else if col.as === "person"}
+					{@const name = cell(row, col.field, "text")}
+					{#if name}<span class="inline-flex items-center gap-1.5"><Avatar {name} size={18} />{name}</span>{/if}
+				{:else if col.as === "badge"}
+					{#if cell(row, col.field, "text")}<Tag>{cell(row, col.field, "text")}</Tag>{/if}
+				{:else if col.link === "entity" && host.onopen}
+					<button type="button" class="text-left text-fg underline-offset-2 hover:underline" onclick={() => host.onopen?.(row)}>{cell(row, col.field, col.as)}</button>
+				{:else if col.link === "href"}
+					<a class="text-accent-text underline-offset-2 hover:underline" href={cell(row, col.field, "text")} rel="noopener noreferrer" target="_blank">{cell(row, col.field, "text")}</a>
+				{:else}
+					{cell(row, col.field, col.as)}
+				{/if}
+			{/snippet}
+			<!-- In a narrow pane (a phone), each row is a card: its first field as the title, the rest under it, unless the view keeps the table (`mobile: { as: table }`). -->
+			<div class="@container min-w-0">
+			{#if cards}
+				<ul class="m-0 hidden list-none flex-col gap-2 p-0 @max-[480px]:flex" data-view-cards>
+					{#each rows as row, i (rowId(row, i))}
+						{@const id = rowId(row, i)}
+						{@const [head, ...rest] = cardColumns}
+						<li class={cx("flex flex-col gap-1.5 rounded-panel border border-line p-3", selectedIn(p.rows).includes(id) ? "bg-accent-subtle" : "bg-surface")}>
+							<div class="flex min-h-11 items-center gap-2">
+								{#if mode !== "none"}<input class="size-5 flex-none" type={mode === "one" ? "radio" : "checkbox"} aria-label={`Select ${titleOf(row)}`} checked={selectedIn(p.rows).includes(id)} onchange={() => toggleRow(p.rows, id, mode)} />{/if}
+								<span class="min-w-0 flex-1 text-body font-medium">{#if head}{@render tableCell(row, head)}{/if}</span>
+							</div>
+							{#if rest.length}
+								<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-small">
+									{#each rest as col (col.field)}
+										<dt class="text-fg-muted">{col.label ?? humanize(col.field.split(".").at(-1) ?? col.field)}</dt>
+										<dd class="m-0 min-w-0 break-words">{@render tableCell(row, col)}</dd>
+									{/each}
+								</dl>
+							{/if}
+							{#if p.rowActions?.length}<div class="flex flex-wrap gap-1">{#each p.rowActions as ra, j (j)}{@render actionButton(ra, { $row: row, $selection: [row] }, "ghost")}{/each}</div>{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			<div class={cx("min-w-0 overflow-x-auto rounded-panel border border-line", cards && "@max-[480px]:hidden")}>
 				<table class="w-full text-small">
 					<thead class="bg-bg-subtle text-left text-fg-muted">
 						<tr>
@@ -169,23 +213,7 @@
 							<tr class={cx("border-t border-line", selectedIn(p.rows).includes(id) ? "bg-accent-subtle" : "hover:bg-surface-hover")}>
 								{#if mode !== "none"}<td class="px-2 py-1.5"><input type={mode === "one" ? "radio" : "checkbox"} aria-label={`Select ${titleOf(row)}`} checked={selectedIn(p.rows).includes(id)} onchange={() => toggleRow(p.rows, id, mode)} /></td>{/if}
 								{#each p.columns as col (col.field)}
-									<td class={cx("px-2 py-1.5", col.align === "end" ? "text-right tabular-nums" : "")}>
-										{#if col.as === "status"}
-											{@const st = statusOf(fieldOf(row, col.field))}
-											{#if st.label}<Status label={st.label} tone={st.tone} variant="plain" />{/if}
-										{:else if col.as === "person"}
-											{@const name = cell(row, col.field, "text")}
-											{#if name}<span class="inline-flex items-center gap-1.5"><Avatar {name} size={18} />{name}</span>{/if}
-										{:else if col.as === "badge"}
-											{#if cell(row, col.field, "text")}<Tag>{cell(row, col.field, "text")}</Tag>{/if}
-										{:else if col.link === "entity" && host.onopen}
-											<button type="button" class="text-left text-fg underline-offset-2 hover:underline" onclick={() => host.onopen?.(row)}>{cell(row, col.field, col.as)}</button>
-										{:else if col.link === "href"}
-											<a class="text-accent-text underline-offset-2 hover:underline" href={cell(row, col.field, "text")} rel="noopener noreferrer" target="_blank">{cell(row, col.field, "text")}</a>
-										{:else}
-											{cell(row, col.field, col.as)}
-										{/if}
-									</td>
+									<td class={cx("px-2 py-1.5", col.align === "end" ? "text-right tabular-nums" : "")}>{@render tableCell(row, col)}</td>
 								{/each}
 								{#if p.rowActions?.length}
 									<td class="px-2 py-1"><div class="flex justify-end gap-1">{#each p.rowActions as ra, j (j)}{@render actionButton(ra, { $row: row, $selection: [row] }, "ghost")}{/each}</div></td>
@@ -194,6 +222,7 @@
 						{/each}
 					</tbody>
 				</table>
+			</div>
 			</div>
 			{#if mode === "multi" && selectedIn(p.rows).length}<p class="text-small text-fg-muted" data-view-selection>{selectedIn(p.rows).length} selected</p>{/if}
 		{/if}

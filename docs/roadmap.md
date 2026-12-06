@@ -906,6 +906,15 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-12-06 — the docs hub, the phone's bottom bar, a mod's kind everywhere
+
+- **Push notifications for questions and approvals (mobile plan).** Not built: Web Push needs VAPID keys, a new secret, which was not added without asking. The manifest and icons are in place, so the app installs; add the keys, a service worker and a subscription endpoint, then send on an agent's question and a draft waiting for approval.
+- **The phone's bottom bar in a browser.** `e2e/mobile.test.ts` ("a phone's bar along the bottom") taps each of Home, Inbox, Everything, Chats and Search at 390×844; it passes with the rest of `e2e/mobile.test.ts` and `e2e/chat-dock.test.ts` (8 of 8). On a real phone, check the bar sits above the home indicator (`--safe-bottom`) and does not hide the chat field.
+- **A mod's kind dropped on a sidebar row.** Into a chat it works; onto a project, doc or prototype row it is refused, because those kinds' `accepts` lists (`packages/shared/src/entity/builtin.ts`) name only Yard's kinds. Decide whether a project takes any contextual kind.
+- **"The whole workspace" as default context in a workspace chat.** The setting is applied only to a project's chat (`engine.ts` around the default-context branch); `features/chat.md` and `features/account-preferences.md` describe it for every chat.
+- **Journeys still written for the old sidebar.** `sidebar-rail`, `sidebar-panes`, `sidebar-steady`, `walkthrough`, `drops` and `redesign-criteria` look for the Runs section (`[data-nav-kind-section='runs']`), the Pinned fold and a Projects place row, which the new sidebar dropped (Monitors, Apps and Pinned are in More now). `mobile` and `chat-dock` were brought up to date; point the others at More and Everything.
+- **Docs pages flagged by `bun run check:docs`.** 18 older pages cover code changed after their `updated` date; read each against its code and bump the date.
+
 ### Round of 2026-12-04 — Tauri desktop apps in the box
 
 - **A Tauri app in the rebuilt box image.** No Docker where this was built, so the image was not rebuilt. Rebuild it (`docker build -t yard-box:latest docker/box`) and, in a project box: `cargo --version` and `rustc --version` work as the workspace user; `pkg-config --modversion webkit2gtk-4.1 gtk+-3.0 libsoup-3.0 librsvg-2.0` prints four versions; `echo $CARGO_HOME` is `$HOME/.cargo`. Then in `apps/desktop`: `DISPLAY=$(yard-display) bunx @tauri-apps/cli@2 dev` opens the window and `yard-shot screen` shows it (try `WEBKIT_DISABLE_DMABUF_RENDERER=1` if it is blank). Note the image's new size in `apps/runner/src/deps/check.ts` (estimated there as about 5 GB).

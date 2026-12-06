@@ -154,6 +154,8 @@ describe("a conversation docked beside a page", () => {
 	test(
 		"the chat button lists open projects, people and groups; a group opens as a box bottom right that stays after a reload",
 		journey("chat-boxes", () => [alex], async () => {
+			// The conversation the tests above docked beside the page goes, so the project is wide enough for its chat at the bottom.
+			await alex.evaluate((key) => localStorage.removeItem(key), `yard.dock.${ws()}`);
 			await alex.goto(at(`/c/${e2e.seeded.container!.slug}`), { waitUntil: "domcontentloaded" });
 			await alex.locator("[data-chat-side='bottom'][data-chat-docked]").waitFor(T);
 			await alex.locator("[data-chat-button]").click(T);

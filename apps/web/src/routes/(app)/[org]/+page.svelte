@@ -98,7 +98,7 @@
 <svelte:head><title>Workspaces, {org.org?.name ?? "Yard"}</title></svelte:head>
 
 <div class="mx-auto flex w-full max-w-[1016px] flex-col gap-8" data-page="workspaces">
-	<header class="flex items-center justify-between gap-4">
+	<header class="flex flex-wrap items-center justify-between gap-4">
 		<h1 class="m-0 text-h1 font-bold">Workspaces</h1>
 		<Button variant="primary" onclick={openNew}><Icon name="plus" size={18} />New workspace</Button>
 	</header>
