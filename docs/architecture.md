@@ -261,6 +261,20 @@ The web app is built from four layers (decision 25): an **entity** is one ref sh
 holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
 takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
 
+### The entity store (decision 27)
+
+On the server, an entity is a row in `entity` with typed **components** in `component` (one row per
+type, jsonb checked against the type's zod schema from `packages/shared/src/entity/components.ts`,
+with a `version` for optimistic writes and an optional `visible_to` that narrows it to some people).
+Every write appends to `event_outbox` in the same transaction; **systems**
+(`apps/api/src/lib/entities/systems.ts`, `SystemDef` in `packages/shared/src/entity/systems.ts`) run
+for the events of entities that have the components they read: search indexes `Title`/`Text`, links
+follow references in `Text`, the relay sends `entity.changed`. Routes deliver their own entity's events
+before they answer; a leader-elected worker delivers the rest every 5 s, in order per entity, and marks
+an event dead after five failures. Kinds with a table of their own (projects, tasks) show through
+read-only adapters (`adapters.ts`) instead of being copied. Routes: `/v1/workspaces/{ws}/entities`
+and `/v1/component-types`.
+
 ## Links, search, messages, plan and calendar
 
 Everything a team makes is an entity (`doc:<id>`, `task:<id>`, `cycle:<id>`, `calendar-entry:<id>`,

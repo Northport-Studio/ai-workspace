@@ -13,6 +13,7 @@ import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersio
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createEntity } from "../lib/entities/store.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
 type Policy =
@@ -733,6 +734,13 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/docs/{doc}/share/reset": { policy: "ws.edit" },
 	"DELETE /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/doc-shares": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/entities": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/entities": { policy: "ws.edit", body: { kind: "doc", components: { Title: { text: "Made in the authz test" } } } },
+	"GET /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.view" },
+	"DELETE /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.edit", skipAllowed: true },
+	"PATCH /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", body: { data: { tags: ["authz"] } } },
+	"DELETE /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/component-types": { policy: "user" },
 	"GET /v1/orgs/{org}/doc-shares": { policy: "org.admin" },
 	"POST /v1/workspaces/{ws}/migrate-docs": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/docs/name-suggestions": { policy: "ws.edit", body: { text: "Which editor do we pick for the docs: a comparison of three." } },
@@ -973,6 +981,7 @@ beforeAll(async () => {
 	const [apr] = await db.insert(approvalRule).values({ containerId: ctr!.id, ownerId: people.member.id, forUserId: owner.id, scope: "project" }).returning();
 	const [cyc] = await db.insert(cycle).values({ workspaceId: ws!.id, name: "Cycle 1", startsOn: "2026-01-05", endsOn: "2026-01-30", createdBy: owner.id }).returning();
 	const [cgl] = await db.insert(cycleGoal).values({ cycleId: cyc!.id, area: "Frontend", title: "Ship it", position: 0 }).returning();
+	const ent = await createEntity(db, { orgId: org.id, workspaceId: ws!.id, kind: "doc", components: { Title: { text: "Entity" }, Tags: { tags: ["a"] } }, by: owner.id, createdBy: owner.id });
 	const [tsk] = await db.insert(task).values({ workspaceId: ws!.id, number: 1, title: "First task", position: 0, createdBy: owner.id }).returning();
 	// The member's private calendar entry: everyone else is told it does not exist.
 	const [cal] = await db.insert(calendarEntry).values({ workspaceId: ws!.id, ownerId: people.member.id, title: "Dentist", startsAt: new Date("2026-12-16T09:00:00Z"), endsAt: new Date("2026-12-16T10:00:00Z") }).returning();
@@ -1073,6 +1082,8 @@ beforeAll(async () => {
 		"id@alert-channels": mach!.id,
 		"id@cron": cmon!.id,
 		"id@sources": isrc!.id,
+		entity: ent.id,
+		type: "Tags",
 		"id@monitors-sources": msrc!.id,
 		"id@insights-boards": ibrd!.id,
 		"id@cards": icrd!.id,

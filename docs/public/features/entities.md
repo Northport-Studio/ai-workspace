@@ -1,0 +1,58 @@
+---
+title: Entities and components
+slug: features/entities
+description: Everything in a workspace is an entity with components — a Title, a Status, a Schedule — that search, links, lists and mods all read the same way.
+section: How-to
+group: Connect and configure
+order: 6
+updated: 2026-12-06
+covers:
+  - packages/shared/src/entity/components.ts
+  - packages/shared/src/entity/systems.ts
+  - packages/shared/src/contract/entity-store.ts
+  - apps/api/src/lib/entities/**
+  - apps/api/src/v1/entities.ts
+---
+
+Docs, tasks, projects and whatever a mod adds are all **entities**. An entity
+has a kind (`doc`, `task`, `jira.issue`) and a set of **components**: small
+typed pieces of data such as a `Title`, a `Status` or a `Due` date.
+
+What an entity can do follows from its components, not its kind:
+
+- with a `Title`, it is found by [search](search.md) and ⌘K;
+- references in its `Text` (`[[task:…]]`) become [links](link-blocks.md) both ways;
+- with a `Status`, lists can filter on its state;
+- open tabs update when any of its components change.
+
+## Reading and filtering
+
+`GET /v1/workspaces/{ws}/entities` lists entities newest first, including
+projects and tasks. Narrow it with:
+
+| Query | Example | Means |
+| --- | --- | --- |
+| `kind` | `kind=task` | only this kind |
+| `has` | `has=Title,Due` | only entities with all of these components |
+| `where` | `where=Status.state:done` | an indexed field equals (or, for a list, holds) a value |
+| `q` | `q=pricing` | words in the title |
+
+`GET /v1/component-types` lists every component type with its JSON schema
+and the fields lists can filter on.
+
+## Changing a component
+
+`PATCH /v1/workspaces/{ws}/entities/{entity}/components/{type}` sets one
+component. Send the `version` you read: if someone changed it since, the
+answer is `409 component_changed` and nothing is overwritten. Leave `version`
+out to write regardless.
+
+`visibleTo` (a list of user ids) narrows a component to those people. Others
+do not see it in reads, filters or search.
+
+Projects and tasks are shown here but changed on their own pages.
+
+## Who can do what
+
+Anyone who can open the workspace reads its entities. Members and admins
+change them; viewers cannot.

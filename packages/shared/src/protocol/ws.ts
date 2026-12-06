@@ -97,6 +97,8 @@ export const ServerEventName = z.enum([
 	"goals.changed",
 	/** On a workspace's channel: a doc's public link was made, reset or stopped, `{ workspaceId }`; read which docs are shared again. */
 	"doc_shares.changed",
+	/** On a workspace's channel: an entity of the store was made, changed or deleted, `{ workspaceId, entityId, kind, event, component }`. */
+	"entity.changed",
 	/**
 	 * On a project's channel: an app instance changed state, `{ containerId, repo, name, instance }` (an `AppInstance`,
 	 * null once reset). Also on the workspace's, with `workspaceId` and `environmentId` (null but for an environment's app).
