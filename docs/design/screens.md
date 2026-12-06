@@ -614,11 +614,27 @@ An event shorter than a week shows without weeks.
 
 ## Calendar (`/calendar`)
 
-Week and month (`View`), Previous/Today/Next, and Show: Mine or Workspace. Days show my entries,
-entries shared with the workspace, cycle key dates and my tasks' due dates (these two read only), and
-the docs and messages that mention the day. An entry opens a small editor: Title, From/to, All day,
-Notes (with `@` mentions), "Share with workspace", Delete, and its Linked panel. Below `sm` the week
-collapses to one column and the month to dots per day. Empty day: "Nothing".
+One bar (updated 2026-12-06): Today, Previous/Next, the range as the title, View (Day, Week, Month; keys D,
+W, M), Show (All, Mine, Workspace) and **Entry**, the one primary button. View and Show are remembered;
+`?view=` and `?day=` open a given one. Keys: ←/→, T, N, Esc.
+
+- **Day and week** (`CalendarTimeGrid`): a sticky head of days (today's number in an accent circle; a
+  day's name opens it), an all-day lane (key dates, due dates, mentions, all-day entries and entries past
+  midnight; three per day, then "N more"), then the hours in the browser's clock, opened at the morning.
+  Timed entries sit by time, side by side where they overlap; under an hour they are one line. A line
+  marks now. Clicking an empty half hour adds an entry there.
+- **Month** (`CalendarMonth`): weeks from Monday, three chips per day then "N more", days of other
+  months shaded; the empty part of a day adds an entry. Where there is room (`@6xl`) the picked day's
+  agenda and a legend sit beside it and a day picks it; otherwise a day opens its day view.
+- **Chips** (`CalendarChip`): an entry has an olive left edge when mine, grey when someone else's, then
+  title, time and owner (title keeps its room), and a lock when private. Dates are links with their
+  icon. Never colour alone.
+- **Editor** beside (docked at `@6xl`, an overlay above `@3xl`, over the calendar below): Title, Day,
+  All day, From/To (To before From is refused), "Share with workspace" toggle with who sees it, Notes
+  (with `@` mentions), Delete with a confirmation, and its Linked panel. Someone else's entry opens read only.
+
+Below `md` the week is a list of days (`CalendarAgenda`) with times on the left and + per day, and the
+month is dots per day. Empty day: "Nothing".
 
 ## Search (`/search`)
 

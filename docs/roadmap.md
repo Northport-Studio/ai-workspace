@@ -7,6 +7,13 @@ new, add it.
 
 ## Open work
 
+### Calendar
+
+- Entries cannot be dragged to another time or day, nor resized by their edge, in the day and week views;
+  today a change goes through the editor (`apps/web/src/lib/calendar/CalendarTimeGrid.svelte`).
+- No recurring entries (a weekly stand-up is one entry per week).
+- Picking a span of hours by dragging over the grid; a click adds one hour.
+
 ### Connecting machines through the browser (yard connect)
 
 - No browser journey covers `/connect` and the setup wizard's runner step yet (API and CLI are tested in
