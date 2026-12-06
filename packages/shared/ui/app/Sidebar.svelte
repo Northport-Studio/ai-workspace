@@ -858,8 +858,13 @@
 					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
 					<Icon name={section.folded ? "chevron-right" : "chevron-down"} size={16} class="flex-none text-fg-muted" />
 				</button>
-				{#if section.add}<span class={["flex flex-none", !section.menu?.length && "mr-1"]} data-nav-folder-add={section.id}><IconButton label={section.add.label} size={roomy ? 44 : 24} onclick={section.add.onselect}><Icon name="plus" size={14} /></IconButton></span>{/if}
-				{#if section.menu?.length}<span class="mr-1 flex flex-none" data-nav-folder-menu={section.id}><IconButton label={`More for ${section.label}`} size={roomy ? 44 : 24} active={folderMenu?.section.id === section.id} onclick={(event: MouseEvent) => (folderMenu = folderMenu?.section.id === section.id ? null : { section, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={14} /></IconButton></span>{/if}
+				{@render headActions(section)}
+			</div>
+		{:else if section.add || section.menu?.length}
+			<!-- A heading that does not fold but makes something: Messages' "+" starts a conversation, as a folder's "+" adds to it. -->
+			<div class="group/fold flex min-w-0 items-center" data-nav-section-head={section.id}>
+				<h3 class={[ROW, row, "m-0 min-w-0 flex-1 font-medium text-fg-muted"]}><span class="min-w-0 flex-1 truncate">{section.label}</span></h3>
+				{@render headActions(section)}
 			</div>
 		{:else}
 			<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]}>{section.label}</h3>
@@ -890,6 +895,11 @@
 			{/if}
 		{/if}
 	</section>
+{/snippet}
+
+{#snippet headActions(section: NavKindSection)}
+	{#if section.add}<span class={["flex flex-none", !section.menu?.length && "mr-1"]} data-nav-folder-add={section.id}><IconButton label={section.add.label} size={roomy ? 44 : 24} onclick={section.add.onselect}><Icon name="plus" size={14} /></IconButton></span>{/if}
+	{#if section.menu?.length}<span class="mr-1 flex flex-none" data-nav-folder-menu={section.id}><IconButton label={`More for ${section.label}`} size={roomy ? 44 : 24} active={folderMenu?.section.id === section.id} onclick={(event: MouseEvent) => (folderMenu = folderMenu?.section.id === section.id ? null : { section, anchor: event.currentTarget as HTMLElement })}><Icon name="dots" size={14} /></IconButton></span>{/if}
 {/snippet}
 
 {#snippet placeInner(place: NavPlace)}

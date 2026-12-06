@@ -180,8 +180,26 @@
 		composing = kind;
 		picked = [];
 		channelName = "";
+		peopleQuery = "";
 		await loadPeople();
 	}
+	// The sidebar's Messages "+" (and its ⋯) open this composer with `?new=dm` or `?new=channel`; the link is used once.
+	$effect(() => {
+		const kind = page.url.searchParams.get("new");
+		if (kind !== "dm" && kind !== "channel") return;
+		untrack(() => {
+			void startComposing(kind);
+			const url = new URL(page.url.href);
+			url.searchParams.delete("new");
+			void goto(`${url.pathname}${url.search}`, { replaceState: true });
+		});
+	});
+	// Find a person by name, as Slack's "To:" and Discord's friend picker do; the people already picked stay listed.
+	let peopleQuery = $state("");
+	const shownPeople = $derived.by(() => {
+		const q = peopleQuery.trim().toLowerCase();
+		return q ? people.filter((person) => picked.includes(person.userId) || person.name.toLowerCase().includes(q)) : people;
+	});
 	async function loadPeople() {
 		const org = session.workspace?.orgId;
 		if (org && !people.length) people = (await unwrap(api.GET("/v1/orgs/{org}/members", { params: { path: { org } } }))).members.filter((person) => person.userId !== me);
@@ -538,7 +556,7 @@
 		<div class="mt-3 flex items-center justify-between px-2 text-small font-medium text-fg-muted">
 			<span>Messages</span>
 			<span class="flex gap-0.5">
-				<IconButton label="New direct message" size={24} onclick={() => startComposing("dm")}><Icon name="mail" size={14} /></IconButton>
+				<IconButton label="New message" size={24} onclick={() => startComposing("dm")}><Icon name="plus" size={14} /></IconButton>
 				<IconButton label="New channel" size={24} onclick={() => startComposing("channel")}><Icon name="hash" size={14} /></IconButton>
 			</span>
 		</div>
@@ -565,13 +583,16 @@
 				{#if composing === "channel"}
 					<TextField size="sm" ariaLabel="Channel name" placeholder="launch" value={channelName} oninput={(value) => (channelName = value)} />
 				{/if}
+				<TextField size="sm" ariaLabel="Find people" placeholder={composing === "dm" ? "To: type a name" : "Add people: type a name"} value={peopleQuery} oninput={(value) => (peopleQuery = value)} />
 				<div class="flex flex-col gap-1" role="group" aria-label="People">
-					{#each people as person (person.userId)}
+					{#each shownPeople as person (person.userId)}
 						<label class="flex items-center gap-2 text-body">
 							<input type="checkbox" checked={picked.includes(person.userId)} onchange={(event) => (picked = event.currentTarget.checked ? [...picked, person.userId] : picked.filter((id) => id !== person.userId))} />
 							<Avatar name={person.name} seed={person.userId} size={20} />
 							{person.name}
 						</label>
+					{:else}
+						<p class="text-small text-fg-muted" data-people-empty>{people.length ? "No one by that name." : "No one else is in this workspace yet."}</p>
 					{/each}
 				</div>
 				<div class="flex gap-2">
