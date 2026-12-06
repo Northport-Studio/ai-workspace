@@ -76,7 +76,7 @@ describe("direct runner domains", () => {
 		const other = await startDirectRunner("direct-02");
 		const wrong = await alex.json<{ direct: { status: string; error: string } }>(`/v1/orgs/${orgId}/runners/${other.runnerId}/direct`, { method: "PUT", json: { url: base } });
 		expect(wrong.direct).toMatchObject({ status: "unreachable" });
-		expect(wrong.direct.error).toContain("another runner");
+		expect(wrong.direct.error).toContain("another computer");
 		await other.test.stop();
 	});
 

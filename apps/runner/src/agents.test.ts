@@ -1425,7 +1425,7 @@ describe("work goes on with nobody watching", () => {
 		expect(await stack.api.deps.chats.loseTurns(wsId)).toBe(1);
 		const after = await settled(alex, chatId);
 		expect(after.status).toBe("error");
-		expect(lastAgent(after).error).toMatchObject({ message: "The runner went offline while the agent was working.", interrupted: true });
+		expect(lastAgent(after).error).toMatchObject({ message: "The computer went offline while the agent was working.", interrupted: true });
 		return after;
 	}
 	const resumeOf = (who: Person, chatId: string) => who.request(`/v1/chats/${chatId}/resume`, { method: "POST" });
@@ -1517,7 +1517,7 @@ describe("work goes on with nobody watching", () => {
 		await settled(alex, (await plainChat<Chat>(alex, wsId)).id, 60_000);
 		const chat = await newPlainChat<Chat>(alex, wsId);
 		const from = Math.max(0, ...(await chatOf(alex, chat.id)).messages.map((m) => m.seq));
-		const attempts = (c: Chat) => c.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The runner lost its connection"));
+		const attempts = (c: Chat) => c.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The computer lost its connection"));
 
 		// Lost once: carried on by itself, on the same line, and nothing shows as failed.
 		let cut = disconnectTurns(1);
@@ -1530,7 +1530,7 @@ describe("work goes on with nobody watching", () => {
 		let after = await settled(alex, chat.id, 30_000);
 		expect(after.status).toBe("idle");
 		expect(attempts(after)).toHaveLength(1);
-		expect(attempts(after)[0]!.text).toBe("The runner lost its connection while the agent was working. Carried on (attempt 1 of 3).");
+		expect(attempts(after)[0]!.text).toBe("The computer lost its connection while the agent was working. Carried on (attempt 1 of 3).");
 		expect(after.messages.filter((m) => m.seq > from && m.role === "agent").every((m) => m.error === null)).toBe(true);
 
 		// Lost every time: three attempts on one line, rewritten in place, then the error and Retry.
@@ -1573,8 +1573,8 @@ describe("work goes on with nobody watching", () => {
 		try {
 			await say(alex, chat.id, "@@say carried on");
 			const after = await settled(alex, chat.id, 30_000);
-			const lines = after.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The runner restarted"));
-			expect(lines.map((m) => m.text)).toEqual(["The runner restarted after it was killed for memory while the agent was working. Carried on (attempt 1 of 3)."]);
+			const lines = after.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The computer's Yard restarted"));
+			expect(lines.map((m) => m.text)).toEqual(["The computer's Yard restarted after it was killed for memory while the agent was working. Carried on (attempt 1 of 3)."]);
 			expect(after.status).toBe("idle");
 		} finally {
 			cut.restore();
@@ -1856,7 +1856,7 @@ describe("moving the workspace to another runner", () => {
 		// The whole conversation is there, the pause says why, and the agent carried on on the new runner.
 		expect(after.messages.length).toBeGreaterThan(before);
 		expect(after.messages.some((m) => m.role === "user" && m.text.includes("working before the move"))).toBe(true);
-		expect(after.messages.some((m) => m.error?.message.includes("moves to another runner"))).toBe(true);
+		expect(after.messages.some((m) => m.error?.message.includes("moves to another computer"))).toBe(true);
 		expect(lastAgent(after).error).toBeNull();
 		expect(after.status).toBe("idle");
 		// Every project is there, with its worktrees, on the new runner.
