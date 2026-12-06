@@ -132,7 +132,7 @@ export class WorkspaceFiles {
 	get readOnlyReason(): string | null {
 		if (this.session.canEdit) return null;
 		if (this.session.workspace?.role === "viewer") return "You have view access to this workspace.";
-		return this.session.runnerOnline ? "The workspace is not ready." : "The runner is offline.";
+		return this.session.runnerOnline ? "The workspace is not ready." : "The computer is offline.";
 	}
 
 	dispose(): void {
@@ -759,7 +759,7 @@ export class WorkspaceFiles {
 
 	#errorText(err: unknown, fallback: string): string {
 		const code = (err as { code?: string }).code;
-		if (code === "runner_offline") return "The runner is offline. Try again when it is back.";
+		if (code === "runner_offline") return "The computer is offline. Try again when it is back.";
 		if (code === "read_only") return "Reference clones are read-only: files can be copied out of them, not moved.";
 		if (code === "not_found") return "That file is not there any more.";
 		const message = (err as Error)?.message;

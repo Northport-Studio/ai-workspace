@@ -60,7 +60,7 @@ export const HOW: { heading: string; steps: { title: string; body: string }[] } 
 		},
 		{
 			title: "It builds in its own container",
-			body: "Claude Code, Codex or Cursor works on its own branch, in a container on your runner. Its questions come to you; its changes are a diff you review line by line.",
+			body: "Claude Code, Codex or Cursor works on its own branch, in a container on your computer. Its questions come to you; its changes are a diff you review line by line.",
 		},
 		{
 			title: "You review, push and keep watch",
@@ -75,8 +75,8 @@ export const TRUST = {
 	lead: "Each of these is how Yard works today, and the docs show how.",
 	items: [
 		{
-			title: "Your code stays on your runner",
-			body: "Every agent runs in a container on a runner, never on your laptop or on Yard's API.",
+			title: "Your code stays on your computer",
+			body: "Every agent runs in a container on a computer, never on your laptop or on Yard's API.",
 			link: { label: "How agents run", href: "/docs/features/agents" },
 		},
 		{
@@ -91,8 +91,8 @@ export const TRUST = {
 		},
 		{
 			title: "Your own machines, if you like",
-			body: "The runner installs on a server, cloud VM or GPU desktop and dials out, so it needs no open port.",
-			link: { label: "Install a runner", href: "/docs/install/runner" },
+			body: "A computer can be a server, cloud VM or GPU desktop. Yard on it dials out, so it needs no open port.",
+			link: { label: "Connect a computer", href: "/docs/install/runner" },
 		},
 		{
 			title: "Everything is git",
@@ -113,15 +113,15 @@ export const FAQ_HEADING = "Questions";
 export const FAQ = [
 	{
 		q: "How is this different from Cursor, Claude Code or Devin?",
-		a: "Yard is a shared workspace, not an editor. The team gathers context, plans and reviews in one place, and the agent you already use builds each change in its own container on your runner.",
+		a: "Yard is a shared workspace, not an editor. The team gathers context, plans and reviews in one place, and the agent you already use builds each change in its own container on your computer.",
 	},
 	{
 		q: "Where does my code run and where is it stored?",
-		a: "On a runner: a machine you register (a server, a cloud VM, or a desktop with a GPU) or one of ours. Every workspace is its own POSIX user and every project its own container. Files are also backed up to a bucket you choose on Cloudflare R2, Amazon S3 or Google Cloud Storage.",
+		a: "On a computer: a machine you register (a server, a cloud VM, or a desktop with a GPU) or one of ours. Every workspace is its own POSIX user and every project its own container. Files are also backed up to a bucket you choose on Cloudflare R2, Amazon S3 or Google Cloud Storage.",
 	},
 	{
 		q: "Can I run it on my own hardware?",
-		a: "Yes. Install the runner on any machine with Docker and connect it to the hosted Yard: it dials out, so it needs no open port. Or run all of Yard yourself: the same yard executable also serves the API and the web app.",
+		a: "Yes. Connect any machine with Docker to the hosted Yard as a computer: it dials out, so it needs no open port. Or run all of Yard yourself: the same yard executable also serves the API and the web app.",
 	},
 	{
 		q: "Which agents and models can I use?",
@@ -176,18 +176,18 @@ export const PRICING = {
 	features: [
 		{ title: "Projects and agents", body: "Specs, plans and agents that write the code, on your own connected agent accounts." },
 		{ title: "Resources", body: "Docs, uploads, repositories and sheets that any project can take along." },
-		{ title: "Flows", body: "Multi-step API checks with environments, assertions and captures, run on your runner." },
+		{ title: "Flows", body: "Multi-step API checks with environments, assertions and captures, run on your computer." },
 		{ title: "Cron monitors", body: "A ping URL per job; late, failed and slow runs alert you." },
-		{ title: "Insights", body: "Ask your database a question in words and get a chart. Queries run read-only on your runner." },
+		{ title: "Insights", body: "Ask your database a question in words and get a chart. Queries run read-only on your computer." },
 		{ title: "Status pages and incidents", body: "Public pages, subscriber emails and postmortems drafted from the evidence by your own agent." },
 	],
 	server: {
 		heading: "What your server needs",
-		body: "Every agent working at the same time needs about 1 CPU and 2 GB of memory, on top of the runner itself. A laptop, a home server or any Linux server with Docker works.",
+		body: "Every agent working at the same time needs about 1 CPU and 2 GB of memory, on top of what Yard itself uses. A laptop, a home server or any Linux server with Docker works.",
 	},
 	selfHost: {
 		heading: "Run it yourself",
-		body: "One yard executable holds the runner, the API and the web app. Run the whole of Yard on your own machine, or keep using the hosted Yard and only bring your runner.",
+		body: "One yard executable connects your computer and also serves the API and the web app. Run the whole of Yard on your own machine, or keep using the hosted Yard and only bring your computer.",
 	},
 	faq: [
 		{ q: "Is Yard really free?", a: "Yes, during the beta. There are no plans or seats: everyone with an editing role can edit." },

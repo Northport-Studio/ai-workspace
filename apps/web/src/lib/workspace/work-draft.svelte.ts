@@ -660,7 +660,7 @@ export class WorkDraft {
 	get blocked(): string | null {
 		const session = this.session;
 		if (session.workspace?.role === "viewer") return "Viewers cannot start work.";
-		if (!session.runnerOnline) return "The runner is offline, so nothing can be started right now.";
+		if (!session.runnerOnline) return "The computer is offline, so nothing can be started right now.";
 		if (this.missingBranch.length) return `Pick the branch for ${this.missingBranch.join(", ")}, or go back to a new branch.`;
 		return null;
 	}

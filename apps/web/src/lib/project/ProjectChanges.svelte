@@ -203,18 +203,18 @@
 	{/if}
 
 	<!-- Offline it is "ready": the card below says why nothing loads, so there is no second banner. -->
-	<ViewState viewState={project.offline ? "ready" : !repo && !changes.removed.length && !changes.pushToMain.repos.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The runner is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
+	<ViewState viewState={project.offline ? "ready" : !repo && !changes.removed.length && !changes.pushToMain.repos.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The computer is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
 		{#snippet children()}
 			{#if project.offline}
 				{@const saved = container.repos.filter((one) => one.mode === "worktree")}
-				{@const runner = project.session.workspace?.runner?.name ?? "the runner"}
+				{@const runner = project.session.workspace?.runner?.name ?? "the computer"}
 				<div class="flex min-w-0 flex-col gap-3 px-6 py-4 max-sm:px-4">
 					<ProofChecks checks={changes.checks} />
 					<section class="flex flex-col gap-3 rounded-panel border border-line bg-surface p-4" aria-labelledby="changes-offline" data-changes-offline>
-						<h3 id="changes-offline" class="m-0 text-body font-bold">Changes can't load while the runner is offline</h3>
-						<p class="m-0 text-small text-fg-muted">{saved.length === 1 ? `The branch has ${plural(saved[0]!.commits, "commit")}, +${saved[0]!.additions} −${saved[0]!.deletions}.` : `The ${saved.length} branches keep their changes.`} They show here again when <span class="font-mono">{runner}</span> is back, or when you move the project to another runner.</p>
+						<h3 id="changes-offline" class="m-0 text-body font-bold">Changes can't load while the computer is offline</h3>
+						<p class="m-0 text-small text-fg-muted">{saved.length === 1 ? `The branch has ${plural(saved[0]!.commits, "commit")}, +${saved[0]!.additions} −${saved[0]!.deletions}.` : `The ${saved.length} branches keep their changes.`} They show here again when <span class="font-mono">{runner}</span> is back, or when you move the project to another computer.</p>
 						<div class="flex flex-wrap items-center gap-2">
-							{#if project.session.isOwner}<Button variant="secondary" onclick={() => void openSettings("runner")}>Move to another runner</Button>{/if}
+							{#if project.session.isOwner}<Button variant="secondary" onclick={() => void openSettings("runner")}>Move to another computer</Button>{/if}
 							{#if saved[0]}{@const first = saved[0]}<Button variant="ghost" href={first.pr?.url ?? `https://github.com/${first.fullName}/tree/${first.branch}`} external>Open the branch on GitHub</Button>{/if}
 						</div>
 						<ul class="m-0 flex list-none flex-col p-0" data-changes-saved>
@@ -231,7 +231,7 @@
 						<ReviewSection {container} review={project.review} tab={project.reviewTab} hrefOf={project.reviewHref} onask={project.askAbout} onturnoff={() => project.turnDigest(false)} />
 					{:else if !project.digestOn}
 						<section class="flex min-w-0 flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3" aria-label="Review digest" data-review-optin>
-							<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">The review digest is off. Turn it on to have the runner read this project by structure, fold what is proven unchanged and order what to read first. The plain diff stays here.</p>
+							<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">The review digest is off. Turn it on to have the computer read this project by structure, fold what is proven unchanged and order what to read first. The plain diff stays here.</p>
 							<Button size="sm" onclick={() => project.turnDigest(true)}>Turn on review digest</Button>
 						</section>
 					{:else}

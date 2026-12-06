@@ -562,6 +562,7 @@ export class SidebarState {
 					{ id: "apps", title: "Apps", href: `${base}/apps`, icon: "grid", kind: "app", current: place === "apps", ...(this.appsRunning ? { count: this.appsRunning } : {}) },
 					this.#actionsRow,
 					{ id: "mods", title: "Mods", href: `${base}/mods`, icon: "puzzle", kind: "mod", current: place === "mods" },
+					{ id: "computers", title: "Computers", href: `${base}/computers`, icon: "monitor", kind: "computer", current: place === "computers" },
 				],
 			},
 		];

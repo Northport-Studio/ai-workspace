@@ -4,10 +4,11 @@
  * own routes stay the way to change them until their feature becomes a mod (plan 5); an adapter is read-only.
  */
 import type { StoredComponent, StoredEntity } from "@yard/shared/contract";
+import { runnerOs } from "@yard/shared";
 import { entityKindOf } from "@yard/shared/entity";
-import { and, desc, eq, ilike, isNull, lt, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { container, task } from "../../db/schema/index.ts";
+import { container, runner, task, workspace, workspaceRunner } from "../../db/schema/index.ts";
 import type { ListInput, Viewer } from "./store.ts";
 
 export interface EntityAdapter {
@@ -131,5 +132,60 @@ registerEntityAdapter({
 			.from(task)
 			.where(and(eq(task.id, rawId), eq(task.workspaceId, workspaceId)));
 		return row ? taskEntity(row) : null;
+	},
+});
+
+type RunnerRow = typeof runner.$inferSelect;
+/**
+ * A computer (plan 12; a runner in code): what it is called, whose it is, and what it offers (`Capabilities`), so ⌘K
+ * finds it and an agent's spec can ask for `os: windows`. The Computers page has its live state; this has what it
+ * reported last.
+ */
+export function computerEntity(row: RunnerRow, workspaceId: string): StoredEntity {
+	const at = row.lastSeenAt ?? row.createdAt;
+	const caps = row.capabilities;
+	const labels = [row.scope === "personal" ? "personal" : row.scope === "official" ? "by-yard" : "org", ...(row.hostingEnabled ? ["hosting"] : []), ...(row.acceptsWorkspaces ? ["workspaces"] : [])];
+	const components: Record<string, StoredComponent> = {
+		Title: derived({ text: row.name }, null, at),
+		Status: caps ? derived({ state: "ready", label: runnerOs(caps) ?? caps.os, tone: "neutral" }, null, at) : derived({ state: "waiting", label: "Waiting for its first connection", tone: "warning" }, null, at),
+		Context: contextOf("computer", at),
+		Preview: derived({ href: `/computers?computer=${row.id}`, inPlace: null }, null, at),
+	};
+	if (caps) components.Capabilities = derived({ os: runnerOs(caps), cpus: caps.cpus, memGb: Math.round(caps.memBytes / 2 ** 30), gpu: caps.gpu, kvm: !!caps.kvm, docker: caps.driver === "docker" || !!caps.docker, labels }, null, at);
+	if (row.ownerId) components.Owner = derived({ userId: row.ownerId }, null, at);
+	return { id: `computer:${row.id}`, kind: "computer", workspaceId, ownerMod: "core", source: "runner", createdBy: row.ownerId, createdAt: row.createdAt.toISOString(), components };
+}
+
+/**
+ * The computers a workspace's people see: its organization's, its own and the ones it allows, and the viewer's own
+ * laptop; a person's laptop is theirs alone unless they allowed it here.
+ */
+async function computersOf(db: Db, workspaceId: string, viewer: Viewer | null): Promise<RunnerRow[]> {
+	const [ws] = await db.select({ orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
+	if (!ws) return [];
+	const allowed = (await db.select({ id: workspaceRunner.runnerId }).from(workspaceRunner).where(eq(workspaceRunner.workspaceId, workspaceId))).map((r) => r.id);
+	const named = [...allowed, ...(ws.runnerId ? [ws.runnerId] : [])];
+	const rows = await db
+		.select()
+		.from(runner)
+		.where(or(eq(runner.orgId, ws.orgId), ...(viewer ? [and(eq(runner.scope, "personal"), eq(runner.ownerId, viewer.userId))] : []), ...(named.length ? [inArray(runner.id, named)] : [])))
+		.orderBy(desc(runner.createdAt));
+	return rows.filter((row) => row.scope !== "personal" || row.ownerId === viewer?.userId || named.includes(row.id));
+}
+
+registerEntityAdapter({
+	kind: "computer",
+	provides: ["Title", "Status", "Context", "Preview", "Capabilities", "Owner"],
+	async list(db, input, viewer) {
+		const rows = await computersOf(db, input.workspaceId, viewer);
+		return rows
+			.filter((row) => !input.before || row.createdAt < input.before)
+			.map((row) => computerEntity(row, input.workspaceId))
+			.filter((e) => passes(e, input))
+			.slice(0, input.limit);
+	},
+	async get(db, workspaceId, rawId, viewer) {
+		const row = (await computersOf(db, workspaceId, viewer)).find((r) => r.id === rawId);
+		return row ? computerEntity(row, workspaceId) : null;
 	},
 });

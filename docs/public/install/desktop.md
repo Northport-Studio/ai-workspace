@@ -1,10 +1,10 @@
 ---
 title: Yard for desktop
 slug: install/desktop
-description: Use your own Mac or Windows PC as your Yard runner, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
+description: Use your own Mac or Windows PC as your Yard computer, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-04
+updated: 2026-12-06
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
@@ -17,7 +17,7 @@ covers:
   - packages/shared/src/protocol/control.ts
 ---
 
-Yard for desktop turns the computer you work on into your own runner: your
+Yard for desktop turns the computer you work on into your own Yard computer: your
 workspaces, their files and the agents working in them run on it, not on a
 server. There is no terminal to open and nothing to install by hand.
 
@@ -33,7 +33,7 @@ once it is installed. The installer for your system is listed first.
 
 1. When you set up an organization, Yard asks **Where should your agents
    run?** Press the download for your system there (it is listed first), or
-   find it later under **Runners → Register runner**, or
+   find it later under **Computers → Register computer**, or
    [at the top of this page](#download).
 2. Open the app and press **Sign in to Yard**. Your browser opens; confirm
    the code there. No account yet? Make one on the same page.
@@ -49,7 +49,7 @@ once it is installed. The installer for your system is listed first.
    **Connect this computer**. Your browser opens on the connect page: check
    that it shows the code the app shows, and choose what the computer may
    do. It always gets the `yard` command line, acting as you. Under **Run
-   workspaces on it** pick **only me** (your **personal runner**: your
+   workspaces on it** pick **only me** (your **personal computer**: your
    workspaces in every organization you are in) and, if you are an owner or
    admin, organizations whose members may put workspaces on it; **allow it
    in workspaces** lets the ones you pick send it remote runs. Press
@@ -60,16 +60,16 @@ once it is installed. The installer for your system is listed first.
 
 ## Run it from the app {#run}
 
-**This computer** shows whether the runner is online, with:
+**This computer** shows whether it is online as a Yard computer, with:
 
-- **Start runner** and **Stop runner**: the background service that runs it.
-- **Test connection**: checks that the runner runs here, that it is connected
+- **Start computer** and **Stop computer**: the background service that runs it.
+- **Test connection**: checks that the Yard service runs here, that it is connected
   to Yard, and that Yard answers this computer.
 - **Who this computer runs for**: just you, and each organization it serves.
   **Add an organization** opens the same page in your browser; **Remove**
   stops serving one (its files stay on the computer).
 
-**Logs** follows the runner's log as it is written, with a filter for
+**Logs** follows the computer's log as it is written, with a filter for
 warnings and errors and **Copy for support**. Keys and tokens are taken out.
 It is the same log as `yard runner service logs -f`: the app works through the
 `yard` command line it installs, which you can also use in a terminal.
@@ -100,12 +100,12 @@ desktop's password prompt.
 
 ### Already ran `yard runner up` here?
 
-The app finds a runner the CLI installed on this computer and offers
+The app finds the Yard service the CLI installed on this computer and offers
 **Manage it here**, rather than installing a second one.
 
 ## What Yard may do on this computer {#control}
 
-Yard's servers send your runner its work: create a workspace, start an
+Yard's servers send your computer its work: create a workspace, start an
 agent, open a terminal. On your own computer you decide how much of that
 needs your yes, under **Privacy & control**:
 
@@ -121,18 +121,18 @@ needs your yes, under **Privacy & control**:
   approve".
 - **Pause** stops anything new from starting (agents, terminals, tests,
   previews). Your files stay readable in Yard. Teammates see "Paused by its
-  owner" on the runner.
+  owner" on the computer.
 - **Remove from this computer** takes a workspace off the allowlist: every
   request for it is refused from then on.
 - **Activity** lists everything Yard asked this computer to do: what, for
   which workspace, who asked and how it ended. Never file contents. It stays
   on this computer.
 - Only you, on this computer, can change any of this. Yard has no way to: the
-  setting is kept in the runner's own folder and changed only through the
+  setting is kept in Yard's own folder on the computer and changed only through the
   app (or `yard runner config set control`).
 
 What this does not cover: who asked is what Yard's servers say. A server that
-lied about it could get past "anyone but you". See [the runner's trust
+lied about it could get past "anyone but you". See [the computer's trust
 model](/docs/install/runner) for the details.
 
 ## With or without containers {#modes}
@@ -146,16 +146,16 @@ model](/docs/install/runner) for the details.
 
 Without containers the app says what it gives up and asks you to tick that
 you understand before it goes on. **This computer** shows which mode the
-runner uses next to its name, and **How workspaces run here** switches it
+computer uses next to its name, and **How workspaces run here** switches it
 (workspaces running there must be stopped first; Yard restarts in the
 background). When Docker is the problem (stopped, missing, WSL or
 virtualization), that card sits right under the error with **Run without
 containers**. The same switch on the command line is `yard runner config set
-mode direct` ([the runner's direct mode](/docs/install/runner)).
+mode direct` ([the computer's direct mode](/docs/install/runner)).
 
 ## Updates
 
-By default the app updates itself and the runner without asking. A new
+By default the app updates itself and the Yard service without asking. A new
 version is checked every 6 hours, downloaded in the background, and installed
 while no agent is working (at the latest after 24 hours, once running work
 finishes; new work waits for those few minutes). Only versions signed by Yard
@@ -186,7 +186,7 @@ screen) pick:
   Create your account there when you sign in.
 
 Each server has its own account: after switching you sign in again. A
-computer already set up as a runner stays connected to the server it was set
+computer already set up as a Yard computer stays connected to the server it was set
 up with.
 
 ## When something goes wrong

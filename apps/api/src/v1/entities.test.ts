@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { LinksDto, SearchResults, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
 import { defineComponent, entityKindOf, forgetComponent, refOfEntityKey, resolveContext } from "@yard/shared/entity";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { container, eventOutbox, runner, task, workspace } from "../db/schema/index.ts";
 import { DocsHost } from "../lib/chat/context-host.ts";
@@ -163,6 +164,26 @@ describe("entity store", () => {
 		} finally {
 			stop();
 		}
+	});
+
+	test("computers are entities with Capabilities; a person's laptop is theirs alone until they allow it here", async () => {
+		const ws = (await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId)))[0]!;
+		const caps = { os: "win32", arch: "x64", hostname: "pc", cpus: 8, memBytes: 32 * 2 ** 30, docker: null, gpu: ["NVIDIA RTX 4070"], display: true, driver: "process" as const, posixMode: "off" as const, kvm: null };
+		const [pc] = await t.deps.db.insert(runner).values({ orgId: ws.orgId, scope: "org", name: "windows-pc", tokenHash: "hash-pc", version: "0.60.0", capabilities: caps }).returning();
+		const [laptop] = await t.deps.db.insert(runner).values({ scope: "personal", ownerId: mia.id, name: "mia-laptop", tokenHash: "hash-laptop", version: "0.60.0" }).returning();
+
+		const windows = await json<StoredEntityList>(alex.get(`${base}?kind=computer&where=Capabilities.os:windows`));
+		expect(windows.entities.map((e) => e.id)).toEqual([`computer:${pc!.id}`]);
+		expect(windows.entities[0]!.components.Capabilities?.data).toMatchObject({ os: "windows", cpus: 8, memGb: 32, gpu: ["NVIDIA RTX 4070"], docker: false, labels: ["org", "workspaces"] });
+		const found = await json<StoredEntityList>(alex.get(`${base}?kind=computer&q=windows`));
+		expect(found.entities.map((e) => e.id)).toEqual([`computer:${pc!.id}`]);
+
+		const forAlex = await json<StoredEntityList>(alex.get(`${base}?kind=computer`));
+		expect(forAlex.entities.map((e) => e.id)).not.toContain(`computer:${laptop!.id}`);
+		const forMia = await json<StoredEntityList>(mia.get(`${base}?kind=computer`));
+		expect(forMia.entities.map((e) => e.id)).toContain(`computer:${laptop!.id}`);
+		expect(forMia.entities.find((e) => e.id === `computer:${laptop!.id}`)?.components.Status?.data).toMatchObject({ state: "waiting" });
+		expect((await alex.get(`${base}/computer:${laptop!.id}`)).status).toBe(404);
 	});
 
 	test("the component types are listed with their schemas", async () => {

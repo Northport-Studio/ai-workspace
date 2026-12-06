@@ -35,7 +35,7 @@ const UPDATE_GRACE_MS = 5 * 60_000;
 export function runnerComposeNotice(runner: Runner, latest: number | null | undefined): string | null {
 	const deployed = runner.capabilities?.composeFile;
 	if (deployed == null || !latest || deployed >= latest) return null;
-	return `New Docker Compose file: version ${latest}, this runner was deployed from version ${deployed}. Redeploy it with the new runner-compose.yml (Update only replaces the runner inside the container)`;
+	return `New Docker Compose file: version ${latest}, this computer was deployed from version ${deployed}. Redeploy it with the new runner-compose.yml (Update only replaces the computer's software inside the container)`;
 }
 
 /** The runners an organization can use: its own, the official ones, and the signed-in person's personal ones. */
@@ -254,7 +254,7 @@ export class RunnersState {
 				this.confirmUpdate = { id, busy: busy.work.length || busy.hidden ? busy : ((await this.busy(id)) ?? busy) };
 				return "confirm";
 			}
-			this.error = err instanceof ApiRequestError && err.code === "runner_update_unsupported" ? "This runner predates updates from the app. Run yard update on its machine once." : errorText(err);
+			this.error = err instanceof ApiRequestError && err.code === "runner_update_unsupported" ? "This computer predates updates from the app. Run yard update on its machine once." : errorText(err);
 			// runner_update_manual's message carries the command to run on the machine; the dialog shows it with Copy too.
 			return null;
 		}
@@ -277,7 +277,7 @@ export class RunnersState {
 			else await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/restart", { params: { path: { org, id } }, body }));
 			return true;
 		} catch (err) {
-			this.error = err instanceof ApiRequestError && err.code === "runner_restart_unsupported" ? "This runner cannot be restarted from the app yet. Update it once first." : errorText(err);
+			this.error = err instanceof ApiRequestError && err.code === "runner_restart_unsupported" ? "This computer cannot be restarted from the app yet. Update it once first." : errorText(err);
 			return false;
 		}
 	}

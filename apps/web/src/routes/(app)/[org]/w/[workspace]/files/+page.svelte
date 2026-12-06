@@ -60,7 +60,7 @@
 		if (project) untrack(() => void goto(`${base}/c/${project[1]}?tab=files${project[2] ? `&root=${encodeURIComponent(project[2])}` : ""}`, { replaceState: true }));
 	});
 
-	const readOnlyReason = $derived(shell.workspace.role === "viewer" ? "You have view access to this workspace." : !shell.runnerOnline ? "The runner is offline. Files can be edited again when it is back." : undefined);
+	const readOnlyReason = $derived(shell.workspace.role === "viewer" ? "You have view access to this workspace." : !shell.runnerOnline ? "The computer is offline. Files can be edited again when it is back." : undefined);
 
 	// A file the address asks for (`?path=…&line=…`, what a file name in the chat links to). Following the
 	// same link again is a navigation too: it opens the file again after another was picked in the tree.

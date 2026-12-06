@@ -272,8 +272,8 @@ export default [
 		section,
 		note: "loading, empty, error and offline get one treatment; offline shows the saved content and disables what cannot run",
 		render: ViewStateStory,
-		argTypes: { viewState: { control: "select", options: ["loading", "empty", "error", "offline", "ready"] }, runner: { control: "text", label: "Runner name" } },
+		argTypes: { viewState: { control: "select", options: ["loading", "empty", "error", "offline", "ready"] }, runner: { control: "text", label: "Computer name" } },
 		args: { viewState: "ready", runner: "" },
-		presets: { Loading: { viewState: "loading" }, Empty: { viewState: "empty" }, Error: { viewState: "error" }, Offline: { viewState: "offline" }, "Offline, named runner": { viewState: "offline", runner: "build-box" }, Ready: {} },
+		presets: { Loading: { viewState: "loading" }, Empty: { viewState: "empty" }, Error: { viewState: "error" }, Offline: { viewState: "offline" }, "Offline, named computer": { viewState: "offline", runner: "build-box" }, Ready: {} },
 	}),
 ];

@@ -13,7 +13,7 @@
 	{@const pending = runners.confirmUpdate}
 	{@const target = runners.runners.find((r) => r.id === pending.id)}
 	<RunnerUpdateDialog
-		runner={target?.name ?? "the runner"}
+		runner={target?.name ?? "the computer"}
 		version={pending.busy.version ?? target?.version}
 		rows={busyRows(pending.busy, Date.now(), page.params.org)}
 		hidden={pending.busy.hidden}

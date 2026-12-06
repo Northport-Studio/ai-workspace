@@ -51,7 +51,7 @@
 			<p class="m-0 text-small font-semibold text-fg-muted">{state.way === "docker" ? "In a folder on the server" : state.way === "windows" ? "In PowerShell on the machine" : "In a terminal on the machine"}</p>
 			{@render command(state.installCommand)}
 			<p class="m-0 text-small text-fg-muted">
-				{state.way === "docker" ? "Runs the runner as a container, started again with the server." : "Installs the yard command: the CLI, the runner and what the app uses, in one."} No token, nothing to keep secret. Workspaces run in Docker containers; the installer checks for it and helps.
+				{state.way === "docker" ? "Runs Yard as a container, started again with the server." : "Installs the yard command: the CLI, the service that connects this computer and what the app uses, in one."} No token, nothing to keep secret. Workspaces run in Docker containers; the installer checks for it and helps.
 			</p>
 		</div>
 	{/if}

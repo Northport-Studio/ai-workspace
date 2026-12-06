@@ -190,11 +190,11 @@ let counter = 0;
 function problemOf(err: unknown): SendProblem {
 	if (err instanceof ApiRequestError) {
 		if (err.code === "agent_not_connected") return { code: err.code, message: err.message || "Connect an agent account first." };
-		if (err.code === "runner_offline") return { code: err.code, message: "The runner is offline, so the agent cannot run. Your message was not sent." };
+		if (err.code === "runner_offline") return { code: err.code, message: "The computer is offline, so the agent cannot run. Your message was not sent." };
 		if (err.code === "container_deleted") return { code: err.code, message: "This project was deleted. Its chat is read-only." };
 		if (err.code === "container_closed") return { code: err.code, message: "This project is closed. Its chat is read-only until it is reopened." };
-		if (err.code === "vault_missing") return { code: err.code, message: "This runner has no vault access, so it cannot open the agent's sign-in. An org admin approves it on the Runners page." };
-		if (err.code === "vault_unavailable" || err.code === "runner_outdated") return { code: err.code, message: err.message || "No runner that can open this organization's secrets is online." };
+		if (err.code === "vault_missing") return { code: err.code, message: "This computer has no vault access, so it cannot open the agent's sign-in. An org admin approves it on the Computers page." };
+		if (err.code === "vault_unavailable" || err.code === "runner_outdated") return { code: err.code, message: err.message || "No computer that can open this organization's secrets is online." };
 		if (err.code === "not_your_chat") return { code: err.code, message: err.message || "This is someone else's chat. Only its owner can continue it." };
 		if (err.status === 403) return { code: "forbidden", message: "You can read this chat but not send messages." };
 		if (err.status === 429) return { code: "rate_limited", message: "You are sending messages too quickly. Wait a moment and try again." };
@@ -207,8 +207,8 @@ function problemOf(err: unknown): SendProblem {
 function terminalRefusal(err: unknown): string {
 	if (!(err instanceof ApiRequestError)) return errorText(err);
 	if (err.code === "agent_unsupported") return "Only Claude Code and Codex run in a terminal. Pick one of them for this chat.";
-	if (err.code === "runner_offline") return "The runner is offline, so the agent cannot run in a terminal.";
-	if (err.code === "runner_update_required") return err.message || "This runner is too old to run the agent in a terminal. Update it first.";
+	if (err.code === "runner_offline") return "The computer is offline, so the agent cannot run in a terminal.";
+	if (err.code === "runner_update_required") return err.message || "This computer is too old to run the agent in a terminal. Update it first.";
 	if (err.code === "container_unstarted") return err.message || "This project's box has not started yet. Try again once it is set up.";
 	if (err.code === "not_your_chat") return "Only this chat's owner can open its agent in a terminal.";
 	return errorText(err);

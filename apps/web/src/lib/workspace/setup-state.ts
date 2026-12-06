@@ -28,9 +28,9 @@ export interface SetupView {
 }
 
 export function setupView(facts: SetupFacts, now: number): SetupView | null {
-	const runner = facts.runnerName ?? "its runner";
+	const runner = facts.runnerName ?? "its computer";
 	if (facts.status === "error") {
-		return { state: "error", title: "This workspace could not be set up", detail: facts.error ?? "The runner reported a failure while creating it.", slow: false, actions: facts.isOwner ? ["retry", "reset", "settings"] : [] };
+		return { state: "error", title: "This workspace could not be set up", detail: facts.error ?? "The computer reported a failure while creating it.", slow: false, actions: facts.isOwner ? ["retry", "reset", "settings"] : [] };
 	}
 	if (facts.status !== "provisioning") return null;
 	const since = Date.parse(facts.updatedAt);

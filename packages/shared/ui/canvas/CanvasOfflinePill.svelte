@@ -13,7 +13,7 @@
 		class?: string;
 	}
 
-	let { text = "Runner offline, read-only", detail, tone = "danger", class: klass = "" }: Props = $props();
+	let { text = "Computer offline, read-only", detail, tone = "danger", class: klass = "" }: Props = $props();
 </script>
 
 <!-- Coloured, where the rest of the canvas chrome is neutral: nothing on the canvas can be changed while it shows. -->

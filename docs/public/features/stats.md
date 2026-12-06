@@ -5,7 +5,7 @@ description: Ask your database a question on a canvas, approve the query an agen
 section: How-to
 group: Plan in docs
 order: 22
-updated: 2026-11-01
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -36,7 +36,7 @@ On any canvas choose **Add**, then **Stat**. The form asks for three things:
 
 - **Database**: a PostgreSQL database connected to the workspace, or
   **Connect a database** to add one. Use a read-only user. The address and
-  password are sealed in your browser to your organization's vault: only its runners can open it, Yard's servers cannot; the runner opens them for each query, and nobody reads
+  password are sealed in your browser to your organization's vault: only its computers can open it, Yard's servers cannot; the computer opens them for each query, and nobody reads
   them back, agents included. The
   workspace's databases are listed, renamed and removed on the
   [Insights](#insights) page, under **Sources**.
@@ -55,7 +55,7 @@ saving your version approves it.
 
 Yard accepts one `SELECT` (or `WITH … SELECT`) and nothing else: a `DELETE`
 is refused before it reaches the database. The query runs in the workspace's
-box on its runner, in a read-only transaction, with a 60-second limit and at
+box on its computer, in a read-only transaction, with a 60-second limit and at
 most 10 000 rows.
 
 ## Change a stat {#change}

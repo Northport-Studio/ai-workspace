@@ -82,7 +82,7 @@
 		{#if container.agentState === "error"}
 			<div class="mt-[10px] flex flex-col gap-[10px]" data-spec-error>
 				<span class="text-h3 font-semibold text-fg">The project could not be set up</span>
-				<p class="m-0 break-words text-body text-danger-text">{container.error ?? "The runner reported a failure."}</p>
+				<p class="m-0 break-words text-body text-danger-text">{container.error ?? "The computer reported a failure."}</p>
 				{#if canEdit}
 					{#if failure}<p class="m-0 text-small text-danger-text" role="alert">{failure}</p>{/if}
 					<div><Button variant="secondary" size="sm" loading={containers.isBusy(container.id, "retry")} onclick={() => void retry()}>Retry</Button></div>
@@ -151,7 +151,7 @@
 				</section>
 			{/if}
 		{:else if canvas?.sync === "unavailable"}
-			<p class="m-0 text-body text-fg-muted">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the runner is offline."}</p>
+			<p class="m-0 text-body text-fg-muted">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the computer is offline."}</p>
 		{:else}
 			<div class="flex flex-col gap-[10px]" aria-busy="true">
 				{#each [62, 90, 74, 48] as width (width)}<Skeleton tone="paper" width="{width}%" />{/each}

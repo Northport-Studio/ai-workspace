@@ -853,7 +853,7 @@
 						{@const outdated = message.error.code === "runner_outdated" ? (updateHref?.(message.error.runnerId ?? null) ?? null) : null}
 						<div data-chat-error={message.error.auth ? (fixed ? "auth-fixed" : "auth") : message.error.code === "vault_missing" ? "vault" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone={fixed ? "info" : "red"}>
-								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : message.error.code === "vault_missing" ? "The runner can't open this organization's secrets." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
+								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : message.error.code === "vault_missing" ? "The computer can't open this organization's secrets." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
 								{#if message.error.code === "vault_missing"}
 									<span class="mt-[2px] block break-words text-small">{message.error.message}</span>
 									{#if vault && !vault.admin}<span class="mt-[4px] block text-small" data-chat-vault-admin-only>Only an org admin can approve it. Send them the link.</span>{/if}
@@ -861,13 +861,13 @@
 								{:else if fixed}<span class="mt-[2px] block text-small">{canRetry && message.id === lastAgentId ? "Try again sends the message once more." : "The next message runs with it."}</span>
 								{:else if !docs || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
-									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
+									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the computer is back."}</span>
 								{/if}
 								{#if vault || outdated}
 									<span class="mt-[8px] flex flex-wrap items-center gap-[6px]" data-chat-error-fix>
 										{#if vault?.admin}<span data-chat-vault-approve><Button size="sm" variant="primary" href={vault.href}>Approve vault access</Button></span>
 										{:else if vault}<span data-chat-vault-copy><Button size="sm" variant="secondary" onclick={() => oncopyvault?.(vault.link)}><Icon name="copy" size={14} />Copy link for an admin</Button></span>{/if}
-										{#if outdated}<span data-chat-runner-update><Button size="sm" variant="secondary" href={outdated}>Update the runner</Button></span>{/if}
+										{#if outdated}<span data-chat-runner-update><Button size="sm" variant="secondary" href={outdated}>Update the computer</Button></span>{/if}
 										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant={vault?.admin ? "secondary" : "ghost"} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
 									</span>
 								{/if}
@@ -984,19 +984,19 @@
 				<div class="flex flex-col gap-[11px]" data-chat-live>
 					{#if live.queuedPosition !== null}
 						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting={live.queuedReason ?? "concurrency"}>
-							{#if live.queuedReason === "load"}<Status label="Runner busy" tone="warn" />{/if}
-							<ChatMessage role="log" tone="accent" text="Queued: position {live?.queuedPosition} on the runner{live?.queuedReason === 'load' && loadText ? `, ${loadText}` : ''}" />
+							{#if live.queuedReason === "load"}<Status label="Computer busy" tone="warn" />{/if}
+							<ChatMessage role="log" tone="accent" text="Queued: position {live?.queuedPosition} on the computer{live?.queuedReason === 'load' && loadText ? `, ${loadText}` : ''}" />
 							{#if canStartNow && !(chat.confirmingStart && live.queuedReason === "load")}
-								<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
+								<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the computer is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
 							{/if}
 							{#if limitHref}
-								<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
+								<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this computer runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
 							{/if}
 						</div>
 						{#if canStartNow && chat.confirmingStart && live.queuedReason === "load"}
 							<div data-chat-start-warning>
 								<Banner tone="amber">
-									The runner is overloaded{loadText ? ` (${loadText})` : ""}. Starting now may slow down other workspaces. Start anyway?
+									The computer is overloaded{loadText ? ` (${loadText})` : ""}. Starting now may slow down other workspaces. Start anyway?
 									{#snippet action()}
 										<Button size="sm" variant="ghost" onclick={() => (chat.confirmingStart = false)}>Keep waiting</Button>
 										<span data-chat-start-confirm><Button size="sm" variant="secondary" loading={chat.startingNow} onclick={() => void chat.startNow(true)}>Start anyway</Button></span>

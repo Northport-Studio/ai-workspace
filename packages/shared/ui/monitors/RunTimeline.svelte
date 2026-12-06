@@ -56,7 +56,7 @@
 				{#if step.status === "skipped"}
 					<span class="text-small text-fg-muted">{step.skipReason === "condition" ? "Its condition was false." : "An earlier step failed."}</span>
 				{:else if step.error}
-					<span class="break-words text-small text-danger-text">{step.failureSource === "runner" ? "The runner could not reach it: " : ""}{step.error}</span>
+					<span class="break-words text-small text-danger-text">{step.failureSource === "runner" ? "The computer could not reach it: " : ""}{step.error}</span>
 				{/if}
 				{#if failed.length}
 					<ul class="m-0 flex list-none flex-col gap-0.5 p-0">

@@ -15,7 +15,7 @@ export async function updateRunner(runners: RunnersState, runner: Runner, mode: 
 	runners.updateMode = null;
 	// Something runs on it: the confirmation lists it and asks whether to wait or stop it.
 	if (started === "confirm") return;
-	if (!started) toasts.show(runners.error ?? "Could not update the runner", "error");
+	if (!started) toasts.show(runners.error ?? "Could not update the computer", "error");
 	else if ("pending" in started) toasts.show(`${runner.name} updates once nothing runs on it.`);
 	else toasts.show(mode === "force" ? `${runner.name} is updating to ${started.to}. The stopped agent turns carry on once it is back.` : `${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
 }
@@ -32,9 +32,9 @@ export async function restartRunner(runners: RunnersState, runner: Runner): Prom
 	try {
 		const busy = await runners.busy(runner.id);
 		const running = busy ? busy.work.length + busy.hidden : 0;
-		if (running > 0 && !confirm(`${runner.name} is running ${running} ${running === 1 ? "job" : "jobs"}. Restarting stops ${running === 1 ? "it" : "them"}; agent turns carry on once the runner is back. Restart anyway?`)) return;
+		if (running > 0 && !confirm(`${runner.name} is running ${running} ${running === 1 ? "job" : "jobs"}. Restarting stops ${running === 1 ? "it" : "them"}; agent turns carry on once the computer is back. Restart anyway?`)) return;
 		if (await runners.restart(runner.id, running > 0)) toasts.show(`${runner.name} is restarting. It goes offline for a moment.`);
-		else toasts.show(runners.error ?? "Could not restart the runner", "error");
+		else toasts.show(runners.error ?? "Could not restart the computer", "error");
 	} finally {
 		runners.restartBusy = null;
 	}

@@ -230,7 +230,7 @@
 		lines={logMode === "live" || logMode === "backlog" ? lines : []}
 		live={logMode === "live"}
 		loading={logMode === "loading"}
-		error={logMode === "error" ? error || "The runner these apps run on is offline." : undefined}
+		error={logMode === "error" ? error || "The computer these apps run on is offline." : undefined}
 		oncopy={say("copy logs")}
 		onclear={() => (lines = [])}
 		onclose={say("close logs")}

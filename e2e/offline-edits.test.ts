@@ -79,7 +79,7 @@ describe("edits made while the runner was going away", () => {
 			// The laptop wakes up: a new runner on the same data. The move is applied, and the page says so.
 			await e2e.stack.runner.stop();
 			await e2e.stack.runner.start();
-			const applied = toast(page, /Applied \d+ changes? made while the runner was away/);
+			const applied = toast(page, /Applied \d+ changes? made while the computer was away/);
 			await applied.waitFor({ timeout: 40_000 });
 			await page.waitForSelector(CANVAS_READY, T);
 			expect(await page.locator("[data-canvas][data-canvas-offline]").count()).toBe(0);

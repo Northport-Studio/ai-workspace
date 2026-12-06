@@ -4,13 +4,13 @@ slug: troubleshooting/python-missing
 description: Running without containers on Windows needs Python 3 for terminals.
 section: Reference
 order: 38
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/windows/tools.ts
 ---
 
-**Error `YRD-PY-001`.** A Windows runner **without containers** opens terminals with a small Python helper, and no Python 3 was found.
+**Error `YRD-PY-001`.** A Windows computer **without containers** opens terminals with a small Python helper, and no Python 3 was found.
 
 ## Fix it
 

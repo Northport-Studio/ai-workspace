@@ -81,7 +81,7 @@
 						<dd class="m-0 font-mono text-fg">{store.environment(run.environmentId)?.name ?? "None"}</dd>
 						{#if run.reason}
 							<dt class="text-fg-muted">Why</dt>
-							<dd class="m-0 text-fg">{run.reason === "runner_offline" ? "The runner was offline; this run does not count as downtime." : run.reason.replaceAll("_", " ")}</dd>
+							<dd class="m-0 text-fg">{run.reason === "runner_offline" ? "The computer was offline; this run does not count as downtime." : run.reason.replaceAll("_", " ")}</dd>
 						{/if}
 					</dl>
 					<h2 class="m-0 text-body font-semibold">Steps</h2>

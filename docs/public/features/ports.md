@@ -5,7 +5,7 @@ description: Open what the agent or a terminal runs in a project's box, a dev se
 section: How-to
 group: Run a project
 order: 17
-updated: 2026-11-05
+updated: 2026-12-06
 covers:
   - apps/api/src/lib/previews.ts
   - apps/api/src/v1/previews.ts
@@ -21,9 +21,9 @@ covers:
 
 When the agent starts a server in a project's box (`bun run dev`, `vite
 dev`, `python3 -m http.server 4173`), you can open it from Yard right away.
-Nothing has to be set up: no app, no runner with hosting, no tunnel. The
+Nothing has to be set up: no app, no computer with hosting, no tunnel. The
 address is private: only people who can see the project open it, signed in
-to Yard. Hot reload works. (On a Windows runner in direct mode, a port counts
+to Yard. Hot reload works. (On a Windows computer in direct mode, a port counts
 as the workspace's when the program listening on it was started from that
 workspace's agents or terminals.)
 
@@ -51,7 +51,7 @@ row says "this box only" for it. The list follows the box every few seconds.
 
 A private address is enough to look at a change yourself. To hand a quick
 server to someone else, or to open it from a phone without signing in,
-**publish** the port: it gets an address of its own on the hosting runner,
+**publish** the port: it gets an address of its own on the hosting computer,
 such as `https://landing-5173.apps.example.com`, without setting anything
 up as an app.
 
@@ -62,8 +62,8 @@ up as an app.
 
 The dialog asks for:
 
-- **Address**: a name of its own under the runner's domain, or a free name
-  on `yrd.sh` when the runner gives those out. The name is kept for the
+- **Address**: a name of its own under the computer's domain, or a free name
+  on `yrd.sh` when the computer gives those out. The name is kept for the
   project and port: publish it again and it comes back.
 - **Who can open it**: **Team** (people of the workspace, signed in to
   Yard) or **Public** (anyone with the address, no sign-in: the server's own
@@ -74,16 +74,16 @@ The dialog asks for:
 
 A published port shows its address in the chat ("Public at …") and in the
 Ports view, with a **Team** or **Public** tag, **Copy**, **Change**,
-**Unpublish**, the runner that serves it, who published it and until when.
+**Unpublish**, the computer that serves it, who published it and until when.
 The **Apps** tab counts published ports with the apps.
 
 Any member of the project can publish, as Team or as Public; viewers see
 what is published and change nothing. Closing or deleting the project
 unpublishes its ports.
 
-Publishing needs hosting on the runner that holds the project's box (an
-official runner with hosting on counts, the public edge does not). Without
-it, the dialog says so and links to the runner's settings; the private
+Publishing needs hosting on the computer that holds the project's box (an
+official computer with hosting on counts, the public edge does not). Without
+it, the dialog says so and links to the computer's settings; the private
 address still works. Vite answers only hosts it allows: if it refuses the
 published address, the agent adds it to `server.allowedHosts`.
 
@@ -113,5 +113,5 @@ do nothing. The people who run Yard turn them on.
 - A stopped box has nothing listening; opening a preview does not start it.
 - A preview is not an app: it runs only while the server in the box runs.
   For a URL that stays up, set the project up as an [app](apps.md).
-- A port is published on the runner that holds the box only, not on
-  another hosting runner of the organization.
+- A port is published on the computer that holds the box only, not on
+  another hosting computer of the organization.

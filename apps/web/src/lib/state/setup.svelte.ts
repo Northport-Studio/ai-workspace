@@ -8,7 +8,7 @@ import { type GithubRepo, ReposState } from "./repos.svelte.ts";
 import { RunnersState } from "./runners.svelte.ts";
 import { retentionDays as toRetention } from "#lib/format/retention.ts";
 
-export const SETUP_STEPS = ["Organization", "Runner", "GitHub", "Storage", "Models", "Invite team"];
+export const SETUP_STEPS = ["Organization", "Computer", "GitHub", "Storage", "Models", "Invite team"];
 
 export const STORAGE_OPTIONS = [
 	{ id: "r2", title: "Cloudflare R2", description: "Continuous backup, no egress fees" },

@@ -126,9 +126,9 @@
 	const loaded = $derived(store.loaded.has("flows") && store.loaded.has("cron") && store.loaded.has("waiting"));
 	const error = $derived(store.errors.flows ?? store.errors.cron ?? store.errors.waiting ?? null);
 	const nothing = $derived(loaded && !error && flows.length + crons.length + checks.environments.length + draftCount === 0);
-	const lead = $derived(`Checks run on your runner against any address.${loaded && !error && flows.length + crons.length + draftCount ? ` ${[`${checks.passing} passing`, `${failing} failing`, draftCount ? count(draftCount, "draft") : ""].filter(Boolean).join(", ")}.` : ""}`);
+	const lead = $derived(`Checks run on your computer against any address.${loaded && !error && flows.length + crons.length + draftCount ? ` ${[`${checks.passing} passing`, `${failing} failing`, draftCount ? count(draftCount, "draft") : ""].filter(Boolean).join(", ")}.` : ""}`);
 	const alertsSummary = $derived([store.channels.length ? count(store.channels.length, "channel") : "", store.pages.length ? count(store.pages.length, "page") : "", store.incidents.filter((i) => i.status !== "resolved").length ? count(store.incidents.filter((i) => i.status !== "resolved").length, "open incident") : ""].filter(Boolean).join(", "));
-	const runnerNote = $derived(shell.runnerOnline ? "" : "The runner is offline: nothing runs until it is back.");
+	const runnerNote = $derived(shell.runnerOnline ? "" : "The computer is offline: nothing runs until it is back.");
 	const filters = $derived([
 		{ value: "running", label: `Running ${flows.length + crons.length}` },
 		{ value: "failing", label: `Failing ${failing}` },

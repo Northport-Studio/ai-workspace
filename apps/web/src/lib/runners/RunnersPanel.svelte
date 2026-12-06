@@ -84,7 +84,7 @@
 	{/if}
 {/snippet}
 
-<SidePanel title="Runners" description={panel.description} {onclose} data={{ "data-runners-panel": "" }}>
+<SidePanel title="Computers" description={panel.description} {onclose} data={{ "data-runners-panel": "" }}>
 	{#if panel.approveNotice}
 		<div data-vault-approve-notice><Banner tone="info">
 			{panel.approveNotice}
@@ -93,7 +93,7 @@
 	{/if}
 	{#if panel.admin && panel.vault.stuck}
 		<div data-vault-stuck><Banner tone="amber">
-			No online runner can share this organization's vault key, so runners approved for it cannot get it. Bring a runner that holds the vault back online, or reset the vault.
+			No online computer can share this organization's vault key, so computers approved for it cannot get it. Bring a computer that holds the vault back online, or reset the vault.
 			{#snippet action()}<Button variant="secondary" size="sm" href={panel.vaultSettingsHref}>Vault settings</Button>{/snippet}
 		</Banner></div>
 	{/if}
@@ -116,7 +116,7 @@
 	{/if}
 
 	{#if panel.runners.loaded && panel.runners.runners.length === 0}
-		<p class="m-0 rounded-panel border border-line bg-surface px-3 py-2.5 text-body text-fg-muted" data-runners-empty>No runners yet. Connect a machine: a server, a cloud VM or your own PC.</p>
+		<p class="m-0 rounded-panel border border-line bg-surface px-3 py-2.5 text-body text-fg-muted" data-runners-empty>No computers yet. Connect a machine: a server, a cloud VM or your own PC.</p>
 	{/if}
 	{@render list("The organization's", panel.orgRunners, "data-runner-list")}
 	{@render list("Yours", panel.personalRunners, "data-personal-list")}

@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -163,7 +163,7 @@ Click a card to select it: a picture or file pasted then goes in right after
 that card. With the Cards block selected, or the cursor inside it, pasted files
 go in as its last cards.
 
-Each doc is a Markdown file on the runner, `docs/<id prefix>-<slug>.md` (for
+Each doc is a Markdown file on the computer, `docs/<id prefix>-<slug>.md` (for
 example `docs/hhfs2a83-launch-plan.md`): its title as the
 heading, a placed block as `[[block:<id>]](label)`, another doc as
 `[[doc:<id>]](title)`, a Cards block as a ` ```cards ` fence of them, and a
@@ -178,7 +178,7 @@ before or after a rename (any file of `docs/` that starts with the doc's id
 prefix), still goes into the doc, merged with what was written meanwhile, and
 the old file is removed. `.yard/docs.json` lists each doc's file and the paths
 it had before. Files named before the prefix move to the new names once, the
-first time the runner writes the docs out.
+first time the computer writes the docs out.
 
 Canvases from before docs were moved once, for everyone: the workspace's first
 canvas became the doc "Main", a group a heading followed by a Cards block of
@@ -260,7 +260,7 @@ chat that asked as one message, "You answered in the doc: …", so the agent
 carries on from all of them at once. Picks not sent yet are sent when you
 open another doc or leave the library. A question fence the doc cannot read
 stays a code block. Viewers see the questions without being able to answer.
-The agent asks in the doc on runners from version 0.31.0; on older ones it
+The agent asks in the doc on computers from version 0.31.0; on older ones it
 asks in the chat.
 
 ## Files of a doc {#files}
@@ -358,7 +358,7 @@ added by themselves: `@` offers them first. For **Work**, each repository chip s
 starts in it (`new from main` by default); see [the branch a project starts
 from](repositories-and-git.md#the-branch-a-project-starts-from).
 
-When the runner is offline, or for a viewer, the line under the composer says
+When the computer is offline, or for a viewer, the line under the composer says
 why and nothing can be started. Offline, what you wrote is kept as a draft in
 this browser and sent when the connection is back.
 
@@ -432,7 +432,7 @@ first.
 Nothing is filed for you:
 **Move to…** suggests the folder where similar files already are and the
 kind's own group, lists the folders, and makes a new one. Moving keeps a
-block's id, so every doc and chat that uses it keeps working; on the runner
+block's id, so every doc and chat that uses it keeps working; on the computer
 its file moves to `files/<folder>/`. **Not moved yet** hides what was moved.
 
 **Delete** (the bin on a row, or on the selection) asks first and says which
@@ -731,7 +731,7 @@ press **Link a block** and then the block, or drag from the small handle on
 the spec block's right edge to it.
 
 A spec is a draft until you press **Write spec**, on the block or in its
-panel. Nothing exists on the runner before that: no project, no branch. See
+panel. Nothing exists on the computer before that: no project, no branch. See
 [projects and specs](projects-and-specs.md#create-a-spec) for what happens
 then.
 
@@ -846,47 +846,47 @@ Everyone on the canvas sees the others live:
   person). Blocks
   an agent made have no marker.
 
-## When the runner is offline or the connection lags
+## When the computer is offline or the connection lags {#when-the-runner-is-offline-or-the-connection-lags}
 
-The canvas lives on the workspace's runner. When the runner goes offline, a
-red **Runner offline, read-only** pill shows at the top of the canvas. When
-only the connection lags (no reply for over 12 seconds, the runner silent
+The canvas lives on the workspace's computer. When the computer goes offline, a
+red **Computer offline, read-only** pill shows at the top of the canvas. When
+only the connection lags (no reply for over 12 seconds, the computer silent
 for over 20, or the connection being opened again), a yellow **Connection
 lagging, read-only** pill shows instead. Either way you can still look
 around, pan and zoom, but changes are refused with a message until it is
 back.
 
-The top bar says it too, on every page of the workspace: a red **Runner
+The top bar says it too, on every page of the workspace: a red **Computer
 offline** chip or a yellow **Connection lagging** chip, each with a
 **Read-only** badge and how long it has lasted. Click it for what it means
 and **Check again**. A lag usually clears by itself within seconds, and the
 chip goes with it.
 
-Edits that were already on their way when the runner went are not lost. The
-footer counts them as changes waiting for the runner. When it is back, Yard
-applies them, says "Applied N changes made while the runner was away", and
+Edits that were already on their way when the computer went are not lost. The
+footer counts them as changes waiting for the computer. When it is back, Yard
+applies them, says "Applied N changes made while the computer was away", and
 offers **Undo** if you would rather not keep them.
 
 The footer's right end shows one status for the workspace: **Connected**,
-**Under load**, **Lagging, read-only**, **Runner offline** or **Not set up**. Click it for the details:
-**Connection** (how long a round trip to the API and on to the runner takes,
-when the last reply came, and the recent round trips), **Runner** (online or
-offline, whether the workspace is read-only, and how busy the runner's
-machine is: CPU, memory and the disk the workspaces are on, with a warning
-from 75% and "near limit" from 90%; runners older than 0.8.1 do not report
+**Under load**, **Lagging, read-only**, **Computer offline** or **Not set up**. Click it for the details:
+**Connection** (how long a round trip to the API and on to the computer takes,
+when the last reply came, and the recent round trips), **Computer** (online or
+offline, whether the workspace is read-only, and how busy the computer
+is: CPU, memory and the disk the workspaces are on, with a warning
+from 75% and "near limit" from 90%; computers older than 0.8.1 do not report
 this) and **Storage** (whether
 the workspace is saved to storage, and when it last was).
 
 **Under load** (amber) means the workspace is close to a limit while the
-connection is fine: the runner's machine is at 90% or more of its CPU,
+connection is fine: the computer is at 90% or more of its CPU,
 memory or disk, or one of the workspace's containers uses 90% or more of the
 CPU or memory set under Settings, Resources. A short spike does not count:
 CPU is averaged over the last 30 seconds (one minute for containers). The
-Runner tab names the cause, such as "High CPU" or "At its CPU limit", shows
+Computer tab names the cause, such as "High CPU" or "At its CPU limit", shows
 the workspace's own use against its limits, and links to Resources
 in the settings. It is a warning only: nothing becomes read-only. The workspace
 list shows the same workspace as **Busy** instead of **Online**. Container
-numbers need a runner on Docker, version 0.13.1 or later.
+numbers need a computer on Docker, version 0.13.1 or later.
 
 Viewers always see the canvas read-only. See
 [sharing and roles](sharing-and-roles.md).

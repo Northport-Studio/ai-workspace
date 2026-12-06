@@ -32,7 +32,7 @@
 	const failure = $derived.by(() => {
 		if (live) return null;
 		const failed = results.find((s) => s.status === "failed" || s.status === "error" || s.status === "timeout");
-		if (!failed) return flow?.lastRun?.reason === "runner_offline" ? "The runner was offline: the last run could not tell." : null;
+		if (!failed) return flow?.lastRun?.reason === "runner_offline" ? "The computer was offline: the last run could not tell." : null;
 		const check = failed.assertionResults.find((a) => !a.passed);
 		if (check?.type === "status_code") return `Step ${failed.index + 1}: expected status ${String(check.expected)}, got ${String(check.actual)}`;
 		if (check) return `Step ${failed.index + 1}: ${check.target ?? check.type.replaceAll("_", " ")} did not pass`;

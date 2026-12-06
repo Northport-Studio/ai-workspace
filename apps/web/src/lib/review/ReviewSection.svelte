@@ -148,7 +148,7 @@
 		<Banner tone="amber">The digest could not be computed{current.error ? `: ${current.error}` : "."} The plain diff is in Git.</Banner>
 	{:else if review.pending && tab !== "diff"}
 		<p class="m-0 flex items-center gap-2 rounded-panel border border-line bg-surface px-4 py-3 text-body text-fg-muted" role="status" data-review-pending>
-			<Spinner size={14} />Reading the pull request by structure on the runner. This takes a moment for a large one.
+			<Spinner size={14} />Reading the pull request by structure on the computer. This takes a moment for a large one.
 		</p>
 	{/if}
 	{#if current?.error && digest}<Banner tone="amber">{current.error} This is the digest of {digest.headSha.slice(0, 7)}.</Banner>{/if}

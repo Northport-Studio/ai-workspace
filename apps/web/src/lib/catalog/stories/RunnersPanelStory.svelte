@@ -21,7 +21,7 @@
 {:else}
 	<Button variant="secondary" onclick={() => (shown = true)}>Open the panel</Button>
 	{#if shown}
-		<SidePanel title="Runners" description="The machines your workspaces run on. Official runners are run by Yard; your own machines connect with the Yard app or the yard command." onclose={() => (shown = false)}>
+		<SidePanel title="Computers" description="The machines your workspaces run on. Official computers are run by Yard; your own machines connect with the Yard app or the yard command." onclose={() => (shown = false)}>
 			<section class="flex flex-col gap-2">
 				<h3 class="m-0 text-small font-semibold text-fg-muted">The organization's</h3>
 				<div class="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0.5">

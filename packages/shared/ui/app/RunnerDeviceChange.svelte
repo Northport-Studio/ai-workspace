@@ -27,7 +27,7 @@
 	<div class="flex flex-col gap-[3px]">
 		<span class="text-body font-semibold text-fg">{runner} connected from another machine</span>
 		<span class="text-body text-fg-muted">
-			It gets no work until you decide. Approve it if you moved the runner or reinstalled the machine; reject it if you do not recognise it, and rotate the token.
+			It gets no work until you decide. Approve it if you moved the computer or reinstalled the machine; reject it if you do not recognise it, and rotate the token.
 		</span>
 	</div>
 	<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-[14px] gap-y-[4px] rounded-panel bg-bg px-[12px] py-[10px] text-small">

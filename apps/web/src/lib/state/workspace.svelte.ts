@@ -1052,7 +1052,7 @@ export class WorkspaceSession {
 
 	/** Opens the terminal of what is open, under the work: the project on its page, else the workspace's. */
 	openTerminal(): void {
-		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
+		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The computer is offline, so there is no terminal.");
 		this.layout?.openPanel("terminal");
 	}
 

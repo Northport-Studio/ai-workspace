@@ -65,7 +65,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="insights">
 	<div class="@container min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-6 pb-16 pt-5 @max-[560px]:px-4">
-			<PageHeader bold title="Insights" description="Numbers from your own data. Queries run on your runner, so the data stays with you.">
+			<PageHeader bold title="Insights" description="Numbers from your own data. Queries run on your computer, so the data stays with you.">
 				{#snippet action()}
 					<Button variant="ghost" title="Settings: what the AI may read, for every table" onclick={() => void openSettings("field-access")}><Icon name="lock" size={16} class="flex-none text-fg-muted" /><span data-insights-action="field-access">Field access</span></Button>
 					<Button variant="secondary" disabled={!canManage} title={canManage ? undefined : "Viewers cannot add a source."} onclick={addSource}><Icon name="plus" size={16} class="flex-none text-fg-muted" /><span data-insights-action="add-source">Add source</span></Button>
@@ -81,13 +81,13 @@
 				</div>
 			{:else if page.empty === "no-source"}
 				<EmptyState size="page" title="No source yet">
-					<span data-insights-empty="no-source">Connect a PostgreSQL database to ask it questions. Each answer is a stat: a number, a graph or a table from one read-only query, which runs on your runner once you approve it.</span>
+					<span data-insights-empty="no-source">Connect a PostgreSQL database to ask it questions. Each answer is a stat: a number, a graph or a table from one read-only query, which runs on your computer once you approve it.</span>
 					{#snippet action()}<Button variant="primary" size="lg" disabled={!canManage} onclick={addSource}>Add source</Button>{/snippet}
 				</EmptyState>
 			{:else if page.empty === "no-stat"}
 				<EmptyState size="page" title="No stat yet">
 					<span data-insights-empty="no-stat">Ask your database a question, and an agent writes one read-only query for it. The query waits here until you approve it, and nothing runs before that.</span>
-					{#snippet action()}<Button variant="primary" size="lg" disabled={!page.canEdit} title={page.canEdit ? undefined : "This needs edit access and the runner online."} onclick={() => page.ask()}><span data-insights-action="add-stat">Add a stat</span></Button>{/snippet}
+					{#snippet action()}<Button variant="primary" size="lg" disabled={!page.canEdit} title={page.canEdit ? undefined : "This needs edit access and the computer online."} onclick={() => page.ask()}><span data-insights-action="add-stat">Add a stat</span></Button>{/snippet}
 				</EmptyState>
 			{:else}
 				<div class="flex min-w-0 flex-wrap items-stretch gap-4" data-insights-stats>
@@ -131,7 +131,7 @@
 				<section class="flex min-w-0 flex-col gap-2 pt-2" aria-label="Sources" data-insights-sources>
 					<div class="flex min-w-0 items-center gap-3">
 						<h2 class="m-0 min-w-0 flex-1 text-body font-bold">Sources</h2>
-						{#if page.stats.length > 0}<Button variant="ghost" size="sm" disabled={!page.canEdit} title={page.canEdit ? undefined : "This needs edit access and the runner online."} onclick={() => page.ask()}><Icon name="plus" size={16} class="flex-none text-fg-muted" /><span data-insights-action="add-stat">Add a stat</span></Button>{/if}
+						{#if page.stats.length > 0}<Button variant="ghost" size="sm" disabled={!page.canEdit} title={page.canEdit ? undefined : "This needs edit access and the computer online."} onclick={() => page.ask()}><Icon name="plus" size={16} class="flex-none text-fg-muted" /><span data-insights-action="add-stat">Add a stat</span></Button>{/if}
 					</div>
 					<div class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-surface">
 						<DatabasesSection sources={page.sources} loaded={page.sourcesLoaded} canEdit={canManage} runnerOnline={session.runnerOnline} toast={(text, tone) => toast(text, tone)} onchanged={() => void Promise.all([page.loadSources(), page.load()])} />

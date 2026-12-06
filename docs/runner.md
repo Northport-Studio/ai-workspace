@@ -1,11 +1,11 @@
-# Runners
+# Computers
 
-A runner is the machine that hosts workspaces: their files, containers, git
+A computer is the machine that hosts workspaces: their files, containers, git
 worktrees, terminals and agents. The API never runs any of that. You can use
-an official runner or register your own on a server, a cloud VM or the PC
+an official computer or register your own on a server, a cloud VM or the PC
 under your desk.
 
-A runner **dials out** to the API over one WebSocket. It needs no inbound
+A computer **dials out** to the API over one WebSocket. It needs no inbound
 port, no public IP and no TLS certificate.
 
 ## The `yard` CLI
@@ -13,8 +13,8 @@ port, no public IP and no TLS certificate.
 Yard reaches a machine in three steps: **install** `yard` (it asks for
 nothing), **connect** the machine with one code confirmed in the browser,
 and **choose** there what it may do. The same tool is the terminal client
-(`yard workspace …`), the runner (`yard runner …`) and a whole instance
-(`yard server`); `yard update` updates it. Runners installed as
+(`yard workspace …`), the computer's service (`yard runner …`) and a whole instance
+(`yard server`); `yard update` updates it. Computers installed as
 `yard-runner` keep working: the installer leaves a `yard-runner` link to
 `yard`, and the old commands (`yard-runner start`, …) mean the same as
 `yard runner start`.
@@ -46,17 +46,17 @@ do:
 - **Use Yard from the terminal**, always: `yard` commands act as you, with a
   personal API key (scopes read, write, runners) named after the machine.
   Account → API keys lists and revokes it.
-- **Run workspaces on it**, if you want: **only me** (a personal runner, for
+- **Run workspaces on it**, if you want: **only me** (a personal computer, for
   your own workspaces in any organization) and/or **an organization you
-  administer** (that organization's runner), and **allow it in workspaces**
+  administer** (that organization's computer), and **allow it in workspaces**
   you can edit, so they send it remote runs.
 
 The CLI key is kept in the macOS Keychain or libsecret where there is one,
 else in `~/.config/yard/credentials.json` (0600); `YARD_CREDENTIAL_STORE=file`
 forces the file, `YARD_CONFIG_DIR` moves it. One profile per server. When
-you chose to run workspaces, `yard connect` goes on with the runner's
+you chose to run workspaces, `yard connect` goes on with the computer's
 guided setup (`yard runner up`, [Install](#install)); on a machine that
-runs already it adds the new runners as organizations of the one there.
+runs already it adds the new organizations to the computer there.
 `--json` prints one event per line for Yard for desktop
 ([JSON events](#json-events)). `yard login` and `yard runner connect` are
 the same command; `yard login --with-key` reads an existing key from stdin
@@ -71,8 +71,8 @@ server this machine last connected to, then the official
 still work), what was saved, then the official one. `--api` is an older
 name for `--server`.
 
-A token is only needed by scripts that enrol a runner without a browser
-(`yard runner up --token …`, from Yard → Runners → Register runner); one-time
+A token is only needed by scripts that enrol a computer without a browser
+(`yard runner up --token …`, from Yard → Computers, in the workspace sidebar); one-time
 connect keys for headless machines are on the [roadmap](roadmap.md).
 
 ### JSON events
@@ -85,7 +85,7 @@ text goes to stderr):
 | `connect` | `code`, `verifyUrl`, `expiresAt`: show them, open the link |
 | `connected` | `runners` (`name`, `scope`, `orgName` each; empty when the machine only got the terminal), `cliKey` (`"keychain"`, `"file"`, or null when no key was kept), `server` |
 | `next` | `text`, `error`: why it stopped |
-| `step`, `detail`, `progress` | the runner's setup steps, as `yard runner up --json` |
+| `step`, `detail`, `progress` | the computer's setup steps, as `yard runner up --json` |
 | `done` | `ok`, `exitCode`, always last |
 
 ### Working with workspaces from a terminal
@@ -134,7 +134,7 @@ meanwhile; binary files are uploaded on the canvas for now.
 
 [//]: # "sizing:start"
 
-**CPU and memory:** at least 2 CPUs and 4 GB of memory, for one agent at a time; 4 CPUs and 8 GB recommended. The runner, an idle workspace and monitors take about 1 CPU and 2 GB; each agent working at the same time needs about 1 CPU and 2 GB more, and the sizes below leave room for its builds and tests.
+**CPU and memory:** at least 2 CPUs and 4 GB of memory, for one agent at a time; 4 CPUs and 8 GB recommended. Yard itself, an idle workspace and monitors take about 1 CPU and 2 GB; each agent working at the same time needs about 1 CPU and 2 GB more, and the sizes below leave room for its builds and tests.
 
 | Size | Agents at once | CPUs | Memory | Disk | Hetzner | DigitalOcean | Vultr |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -85,7 +85,7 @@ export class FileSearch {
 		} catch (err) {
 			if (request !== this.#request) return;
 			this.results = [];
-			this.error = (err as { code?: string }).code === "runner_offline" ? "The runner is offline: files cannot be searched." : (err as Error)?.message || "The search failed.";
+			this.error = (err as { code?: string }).code === "runner_offline" ? "The computer is offline: files cannot be searched." : (err as Error)?.message || "The search failed.";
 		} finally {
 			if (request === this.#request) this.searching = false;
 		}

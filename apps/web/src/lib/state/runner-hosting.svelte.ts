@@ -83,7 +83,7 @@ export class HostingForm {
 		if (per && (!/^\d+$/.test(per) || Number(per) < 1 || Number(per) > 1000)) out.maxAppsPerOrg = "A number from 1 to 1000";
 		const l = this.listen.trim().match(LISTEN);
 		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${LISTEN_EXAMPLE}`;
-		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this runner, e.g. 203.0.113.7:443";
+		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this computer, e.g. 203.0.113.7:443";
 		return out;
 	}
 

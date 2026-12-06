@@ -136,7 +136,7 @@
 	const managesRunner = (runner: { kind: string; mine?: boolean }) => (runner.kind === "org" && org.isAdmin) || (runner.kind === "personal" && !!runner.mine);
 	const links = $derived([
 		{ label: "All workspaces", href: base, current: path === base },
-		{ label: "Runners", href: runnersPanelUrl(page.url.href, true), count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
+		{ label: "Computers", href: runnersPanelUrl(page.url.href, true), count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
 		{ label: "Settings", href: orgSettingsUrl(page.url.href, "general"), current: onSettings },
 	]);
 

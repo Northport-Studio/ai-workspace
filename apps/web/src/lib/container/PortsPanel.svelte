@@ -39,7 +39,7 @@
 		<div class="flex flex-none flex-col gap-[8px] border-b border-line px-[16px] py-[10px]">
 			<div class="flex flex-wrap items-center gap-[8px]">
 				<span class="text-small font-semibold text-fg">Listening in the box</span>
-				<span class="min-w-0 flex-1 text-small text-fg-muted max-sm:order-last max-sm:basis-full">Open privately for people who can see this project. A published port also has its own address on a hosting runner.</span>
+				<span class="min-w-0 flex-1 text-small text-fg-muted max-sm:order-last max-sm:basis-full">Open privately for people who can see this project. A published port also has its own address on a hosting computer.</span>
 				<Button variant="ghost" size="sm" class="max-sm:ml-auto" onclick={() => void previews.refresh()}>Refresh</Button>
 			</div>
 			{#if previews.error}
@@ -51,7 +51,7 @@
 			{#if !previews.loaded}
 				<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Reading the box's ports…</div>
 			{:else if !runnerOnline}
-				<Banner tone="amber">The runner is offline. The box's ports can be read again when it is back.</Banner>
+				<Banner tone="amber">The computer is offline. The box's ports can be read again when it is back.</Banner>
 			{:else if !previews.running}
 				<div data-preview-empty="stopped"><EmptyState title="The box is not running">Nothing listens in it now. It starts with the next agent turn or terminal.</EmptyState></div>
 			{:else if previews.ports.length === 0}
@@ -76,7 +76,7 @@
 									<button type="button" class={BUTTON} disabled={previews.opening === port.port} title="Open in a new tab, signed in as you" data-preview-open={port.port} onclick={() => void previews.openInTab(port.port)}><Icon name="external" size={14} />Open in tab</button>
 								{/if}
 								{#if !published && canPublish}
-									<button type="button" class={BUTTON} title="Give it an address of its own on the hosting runner" data-preview-publish={port.port} onclick={() => previews.openDialog(port.port, "ports")}><Icon name="globe" size={14} />Publish…</button>
+									<button type="button" class={BUTTON} title="Give it an address of its own on the hosting computer" data-preview-publish={port.port} onclick={() => previews.openDialog(port.port, "ports")}><Icon name="globe" size={14} />Publish…</button>
 								{/if}
 							</div>
 							{#if published}{@render publishedLines(published)}{/if}

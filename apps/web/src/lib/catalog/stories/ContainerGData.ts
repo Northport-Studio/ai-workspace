@@ -8,7 +8,7 @@ export const planAt = (current: number, running: boolean): PlanStep[] =>
 
 export const planPhases: PlanPhase[] = [
 	{ id: "p1", title: "Parser and contract", commit: "3f2a1c9", steps: [{ id: "a", text: "1. Parser in packages/shared", state: "done" }, { id: "b", text: "2. Contract field on Container", state: "done" }] },
-	{ id: "p2", title: "Runner and API", current: true, steps: [{ id: "c", text: "3. Runner reads .yard/progress.md", state: "running", note: "Event emitted; still missing on runner reconnect." }, { id: "d", text: "4. API column and broadcast", state: "pending" }, { id: "e", text: "5. Migration: needs a decision on the column type", state: "blocked" }] },
+	{ id: "p2", title: "Computer and API", current: true, steps: [{ id: "c", text: "3. Computer reads .yard/progress.md", state: "running", note: "Event emitted; still missing on computer reconnect." }, { id: "d", text: "4. API column and broadcast", state: "pending" }, { id: "e", text: "5. Migration: needs a decision on the column type", state: "blocked" }] },
 	{ id: "p3", title: "Sidebar", steps: [{ id: "f", text: "6. Row shows the phase", state: "pending" }] },
 ];
 export const planLong: PlanStep[] = [

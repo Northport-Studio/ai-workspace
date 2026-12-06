@@ -2,15 +2,15 @@
  * The addresses of a workspace, and which place an address is. Home is `<base>`; a doc `<base>/docs/<id>` (one kept in
  * a document of its own: `?sheet=<that document>`); a canvas `<base>/canvases/<id>`, with `main` for the workspace's own
  * document (`MAIN_SHEET`); a project `<base>/c/<slug>`. The pages under More keep theirs:
- * `<base>/actions…` (an action `<base>/actions/<slug>`, its runs under it), `<base>/repos`, `/monitors…`, `/insights`, `/apps`, `/feedback`, `/mods` (a mod `/mods/<id>`), `/history`, `/terminal`; Resources goes to `/files`,
+ * `<base>/actions…` (an action `<base>/actions/<slug>`, its runs under it), `<base>/repos`, `/monitors…`, `/insights`, `/apps`, `/feedback`, `/mods` (a mod `/mods/<id>`), `/computers`, `/history`, `/terminal`; Resources goes to `/files`,
  * `/prototypes…`, `/canvases` (`/uploads` redirects to the `uploads/` folder of Files). `<base>/projects` lists the projects (closed ones with `?closed=1`).
  */
-export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "search" | "inbox" | "plan" | "calendar" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "mods" | "project" | "history" | "terminal" | "conflicts" | "other";
+export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "search" | "inbox" | "plan" | "calendar" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "mods" | "computers" | "project" | "history" | "terminal" | "conflicts" | "other";
 
 /** The workspace's own document in a canvas's address. */
 export const MAIN_SHEET = "main";
 
-const NAMED = ["actions", "files", "search", "inbox", "plan", "calendar", "prototypes", "canvases", "repos", "projects", "monitors", "insights", "apps", "feedback", "mods", "history", "terminal", "conflicts"] as const;
+const NAMED = ["actions", "files", "search", "inbox", "plan", "calendar", "prototypes", "canvases", "repos", "projects", "monitors", "insights", "apps", "feedback", "mods", "computers", "history", "terminal", "conflicts"] as const;
 
 /** The place an address is, in the workspace at `base` (`/<org>/w/<workspace>`). Everything under Monitors is Monitors. */
 export function placeOf(pathname: string, base: string): WorkspacePlace {

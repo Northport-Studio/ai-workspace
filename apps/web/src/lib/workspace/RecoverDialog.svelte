@@ -30,15 +30,15 @@
 </script>
 
 <Modal width={520} label="Recover {workspaceName}" onclose={() => !busy && onclose()}>
-	<DialogHeader title="Recover {workspaceName}" description="The workspace is set up again from its stored copy, on the runner you pick: canvas, files and history come back as they were archived." />
+	<DialogHeader title="Recover {workspaceName}" description="The workspace is set up again from its stored copy, on the computer you pick: canvas, files and history come back as they were archived." />
 	<DialogBody>
 		<div class="flex flex-col gap-[10px]" data-dialog="recover-workspace">
 			{#if !loaded}
 				<div class="flex justify-center py-[14px]"><Spinner size={14} /></div>
 			{:else if online.length === 0}
 				<p class="m-0 rounded-panel border border-dashed border-line-strong p-[12px] text-small text-fg-muted" data-no-runner>
-					None of the runners is online, and recovering needs one to hold the files. Start one and try again.
-					<a href={runnersHref} class="whitespace-nowrap text-accent-text underline">Open Runners</a>
+					None of the computers is online, and recovering needs one to hold the files. Start one and try again.
+					<a href={runnersHref} class="whitespace-nowrap text-accent-text underline">Open Computers</a>
 				</p>
 			{:else}
 				<span class="text-small font-medium text-fg-muted">Where it runs</span>

@@ -138,7 +138,7 @@
 			<ActionVersionRow number={4} status="applied" current branch="edit/publish-to-steam-2" summary="Fix depot content root" by="Henrik Schwebcke" when="1 h" files={[{ path: "steam/app_build.vdf", added: 1, removed: 1 }]} onviewdiff={say("View diff")} />
 		</div>
 	{:else if kind === "ActionDiagnosis"}
-		<div class="max-w-[480px]"><ActionDiagnosis agent="Claude Code" text={"Sign-in worked. The depot file still points at `..\\content\\windows`, the folder from your Windows ContentBuilder setup; on the runner the build is in `files/builds/0.9.3/windows`."} {canEdit} onfix={say("Let the agent fix it")} onedit={say("Edit myself")} /></div>
+		<div class="max-w-[480px]"><ActionDiagnosis agent="Claude Code" text={"Sign-in worked. The depot file still points at `..\\content\\windows`, the folder from your Windows ContentBuilder setup; on the computer the build is in `files/builds/0.9.3/windows`."} {canEdit} onfix={say("Let the agent fix it")} onedit={say("Edit myself")} /></div>
 	{:else if kind === "ActionChangeCard"}
 		<div class="max-w-[360px]"><ActionChangeCard title="Draft v5 · branch chat/post-to-releases" files={[{ path: "publish-to-steam/workflow.yaml", added: 9, removed: 1 }, { path: "publish-to-steam/notify.sh", added: 14, removed: 0 }]} problems={problems ? ["steps.4.run: a script step needs run"] : []} error={error ? "Not applied: action.yaml has problems" : null} canApply={canEdit} onapply={say("Apply")} ondiff={say("View diff")} /></div>
 	{:else if kind === "ActionCallCard"}

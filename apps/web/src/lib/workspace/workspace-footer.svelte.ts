@@ -32,8 +32,8 @@ export interface WorkspaceFooterProps {
 	onfeedback: () => void;
 }
 
-const AWAY_TEXT = "The runner is offline. These changes are kept and can be saved to history once it is back.";
-const LAG_TEXT = { reconnecting: "Reconnecting", "no-reply": "No reply from the API", "runner-quiet": "Runner not responding" };
+const AWAY_TEXT = "The computer is offline. These changes are kept and can be saved to history once it is back.";
+const LAG_TEXT = { reconnecting: "Reconnecting", "no-reply": "No reply from the API", "runner-quiet": "Computer not responding" };
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 type Commit = HistoryCommit & { author: string };
@@ -51,7 +51,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	const phone = $derived(viewport.phone);
 	/** The runner is away: what was changed waits for it, so Save says why it cannot rather than trying and failing. */
 	const away = $derived(session.ready && !session.runnerOnline && workspace.role !== "viewer");
-	const unsavedLabel = $derived(away ? (phone ? `${dirty.length} waiting` : `${plural(dirty.length, "change")} waiting for the runner`) : `${dirty.length} unsaved`);
+	const unsavedLabel = $derived(away ? (phone ? `${dirty.length} waiting` : `${plural(dirty.length, "change")} waiting for the computer`) : `${dirty.length} unsaved`);
 	const commits = $derived<Commit[]>((history?.commits ?? []).map((commit) => ({ sha: commit.sha, short: commit.short, message: commit.message, author: commit.author, isHead: commit.isHead, when: relativeTime(commit.date) })));
 	const headHash = $derived(history?.shortHead ?? session.head?.slice(0, 7) ?? null);
 	const headLabel = $derived(`${headHash ?? "No history"} on main`);
@@ -65,7 +65,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	/** The one status the bar shows; the card behind it has the numbers. */
 	const status = $derived.by((): { label: string; dot: "ok" | "warn" | "danger" | "neutral" } => {
 		if (!session.ready) return { label: "Not set up", dot: "neutral" };
-		if (!session.runnerOnline) return { label: "Runner offline", dot: "danger" };
+		if (!session.runnerOnline) return { label: "Computer offline", dot: "danger" };
 		if (lag) return { label: "Lagging, read-only", dot: "warn" };
 		// A warning, not a failure: red stays for offline, and nothing becomes read-only because of it.
 		if (load) return { label: "Under load", dot: "warn" };
@@ -121,7 +121,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		} catch (err) {
 			// The runner went just now, and the server has not noticed yet: nothing is lost, it waits.
 			const code = (err as { code?: string }).code;
-			if (code === "runner_offline" || code === "timeout" || code === "runner_timeout") session.toast("The runner did not answer. Your changes are kept and can be saved once it is back.", "error");
+			if (code === "runner_offline" || code === "timeout" || code === "runner_timeout") session.toast("The computer did not answer. Your changes are kept and can be saved once it is back.", "error");
 			else session.toast(errorText(err), "error");
 		}
 	}
@@ -136,7 +136,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	}
 
 	function askRevert(sha: string) {
-		if (!session.canEdit) return session.toast(session.runnerOnline ? "Viewers cannot revert the canvas." : "The runner is offline, so the canvas cannot be reverted.");
+		if (!session.canEdit) return session.toast(session.runnerOnline ? "Viewers cannot revert the canvas." : "The computer is offline, so the canvas cannot be reverted.");
 		reverting = commits.find((commit) => commit.sha === sha) ?? null;
 		open = null;
 		viewing = null;
@@ -191,7 +191,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		get saving() { return history?.saving ?? false; },
 		get historyLoading() { return history?.loading ?? false; },
 		get revertBusy() { return history?.reverting !== null; },
-		get emptyHistory() { return session.runnerOnline ? "No history yet." : "History is not available while the runner is offline."; },
+		get emptyHistory() { return session.runnerOnline ? "No history yet." : "History is not available while the computer is offline."; },
 		get canOpenCommit() { return session.runnerOnline; },
 		get lastReply() { return health.apiRttMs !== null || health.stale ? `${agoText(health.sinceReplyMs)} ago` : null; },
 		get replyAge() { return health.sinceReplyMs > LAG_AFTER_MS ? ("late" as const) : health.stale ? ("stale" as const) : ("fresh" as const); },

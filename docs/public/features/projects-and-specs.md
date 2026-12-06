@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-12-04
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -192,7 +192,7 @@ Questions, **Stop** and **Done** work as for any project.
 
 ## What a project is
 
-Each project gets its own directory, its own container on the runner and,
+Each project gets its own directory, its own container on the computer and,
 for every repository you chose as a worktree, a worktree on a branch of its
 own (`<slug>`, or the suggested name; a project started from
 a pull request works on that pull request's branch); read-only ones are checked out without a branch. A repository
@@ -293,7 +293,7 @@ each name the tab says what it holds:
 - **Files**: the project's files, or a worktree's (**Showing**), in the file
   workbench.
 - **Apps** (a badge: **Live** when every app runs, **Partial** when some do,
-  **Offline** when none does or the runner is away, **Failed** when one is in
+  **Offline** when none does or the computer is away, **Failed** when one is in
   error; its tooltip says which): the project's apps (see [Apps](apps.md)), and under
   them **Listening in the box**, every port something in the box listens on
   (see [Ports](ports.md)).
@@ -536,7 +536,7 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   blocked step or an open question turns the bar and caption amber. The
   row also says what the agent is doing: **Working**
   while the agent runs, **Stopped** if it stopped before finishing, and
-  **Failed** in red if it stopped with an error (for example when the runner
+  **Failed** in red if it stopped with an error (for example when the computer
   went offline). Hover the label to read the reason. A project that could
   not be set up reads **Setup failed**. The row names the step, not the
   commands the agent runs: those are in the chat and in the row under the
@@ -822,7 +822,7 @@ request sets `force`.
 Agents tick each criterion as soon as it is verified, with `yard criteria
 tick`, and run their checks with `yard check`. Yard keeps each tick and the
 last check with the commit it was verified on (hover the criteria count to
-see them), so ticks survive the runner losing its copy of spec.md.
+see them), so ticks survive the computer losing its copy of spec.md.
 
 When this card and a merge conflict card show together, both start
 collapsed: each keeps its headline and its buttons, and **Show criteria** or
@@ -882,7 +882,7 @@ Each step runs as the person whose agent turn just ended, with their GitHub
 account, and the chat says what was done. Nothing is pushed while the agent
 is waiting for an answer, after an error or a stop, or when that person has
 no GitHub connection. When there is work to push but Yard cannot push it
-now, the chat says why: the runner is offline, another chat of the project
+now, the chat says why: the computer is offline, another chat of the project
 is still working (its turn pushes when it ends), or the project is still
 being set up. Merging stays with people, or
 with the [merge queue](#merge-queue) when someone queues a project.
@@ -998,8 +998,8 @@ and resume.
 ### Restarts
 
 The queue is kept in Yard's database, so it survives a restart of Yard
-and of the runner. Pausing does too: a paused queue stays paused. When the
-runner goes away (an update, a reboot), the queue waits for it however long
+and of the computer. Pausing does too: a paused queue stays paused. When the
+computer goes away (an update, a reboot), the queue waits for it however long
 it takes and carries on where it was. An agent turn the restart cut off is
 carried on by itself. A merge the restart left half done in a worktree is
 finished by the agent, not refused.
@@ -1045,9 +1045,9 @@ the same sections, read-only: its [report](#the-report), the spec as it was
 when the project was finished (**Open the spec** shows the whole text), its criteria, the
 repositories with their branches and pull requests, the blocks it linked,
 and what it made. This is read from the
-workspace's archive on the runner, so it needs the runner to be online.
+workspace's archive on the computer, so it needs the computer to be online.
 The report's text is kept with the project itself and reads without the
-runner; its pictures come from the archive.
+computer; its pictures come from the archive.
 
 **Reopen**, in the header of that page or on the row under **Done**, brings
 the project back: its directory returns from the archive and its worktrees
@@ -1073,8 +1073,8 @@ by hand**. A new workspace starts at 3 days; a workspace from before the
 setting keeps its closed projects until someone picks a period. Each closed
 project's row there says when it will go, and whoever started it gets a
 notification a day before. Projects are deleted only while the
-workspace's runner is online, so one closed longer ago is deleted once the
-runner is back. Only workspace owners change the setting.
+workspace's computer is online, so one closed longer ago is deleted once the
+computer is back. Only workspace owners change the setting.
 
 ## Chat log in the workspace {#chat-log}
 

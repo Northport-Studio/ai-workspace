@@ -122,7 +122,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const accountOrg = $derived(org ? { id: org.id, name: orgName, detail: roleLabel(org.role) } : null);
 	const orgLinks = $derived<AccountPanelLink[]>([
 		{ id: "members", label: "Members", icon: "users", href: orgSettingsUrl(page.url.href, "members") },
-		{ id: "runners", label: nav.runners.loaded ? `Runners · ${nav.runners.runners.length}` : "Runners", icon: "server", href: `/${orgSlug}/runners` },
+		{ id: "runners", label: nav.runners.loaded ? `Computers · ${nav.runners.runners.length}` : "Computers", icon: "server", href: `/${orgSlug}/runners` },
 		...(admin ? [{ id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") }] : []),
 	]);
 	const accountLinks = $derived<AccountPanelLink[]>([

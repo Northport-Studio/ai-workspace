@@ -79,8 +79,8 @@ export const memoryText = (memBytes: number): string => `${Math.max(1, Math.roun
  * Nothing is blocked; the runner's load gate still protects the machine.
  */
 export function belowMinimum(input: { cpus?: number | null; memBytes?: number | null }): string | null {
-	if (input.memBytes && nominalGb(input.memBytes) < MINIMUM.memoryGb) return `This runner has ${memoryText(input.memBytes)} of memory; agents need at least ${MINIMUM.memoryGb} GB.`;
-	if (input.cpus && input.cpus < MINIMUM.cpus) return `This runner has ${input.cpus === 1 ? "1 CPU" : `${input.cpus} CPUs`}; agents need at least ${MINIMUM.cpus}.`;
+	if (input.memBytes && nominalGb(input.memBytes) < MINIMUM.memoryGb) return `This computer has ${memoryText(input.memBytes)} of memory; agents need at least ${MINIMUM.memoryGb} GB.`;
+	if (input.cpus && input.cpus < MINIMUM.cpus) return `This computer has ${input.cpus === 1 ? "1 CPU" : `${input.cpus} CPUs`}; agents need at least ${MINIMUM.cpus}.`;
 	return null;
 }
 

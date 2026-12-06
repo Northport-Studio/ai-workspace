@@ -7,7 +7,7 @@ import { goto } from "$app/navigation";
 export const SETTINGS_TABS = [
 	{ value: "general", label: "General" },
 	{ value: "agents", label: "Agents" },
-	{ value: "runner", label: "Runners" },
+	{ value: "runner", label: "Computers" },
 	{ value: "resources", label: "Resources" },
 	{ value: "processes", label: "Processes" },
 	{ value: "repositories", label: "Repositories" },

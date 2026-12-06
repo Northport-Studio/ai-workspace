@@ -76,7 +76,7 @@ export function appsLead(repos: { slug: string; base?: string | null }[], runner
 	const bases = new Set(repos.map((r) => r.base).filter(Boolean));
 	const from =
 		bases.size === 1 ? `${list(repos.map((r) => r.slug))}, on ${[...bases][0]}` : bases.size > 1 ? list(repos.map((r) => (r.base ? `${r.slug} on ${r.base}` : r.slug))) : list(repos.map((r) => r.slug));
-	const where = runner ? `hosted by ${runner}` : "with no runner hosting them yet";
+	const where = runner ? `hosted by ${runner}` : "with no computer hosting them yet";
 	return `Apps from ${from}, ${where}. Each project gets its own copy on its branch.`;
 }
 

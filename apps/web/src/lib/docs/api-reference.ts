@@ -87,7 +87,7 @@ const doc = document as unknown as { info: { title: string; version: string }; p
 const METHODS = ["get", "post", "put", "patch", "delete"];
 
 /** Tag names as headings. Tags not listed are capitalized as they are. */
-const TITLES: Record<string, string> = { meta: "Health", "api-keys": "API keys", cli: "CLI sign-in", github: "GitHub", direct: "Direct runner domains" };
+const TITLES: Record<string, string> = { meta: "Health", "api-keys": "API keys", cli: "CLI sign-in", github: "GitHub", direct: "Direct computer domains" };
 
 const refName = (ref: string): string => ref.split("/").pop()!;
 

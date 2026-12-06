@@ -19,7 +19,7 @@ const byWorkspace = new Map<string, Known>();
 const byOrg = new Map<string, Known>();
 
 /** Shown instead of sending a secret unsealed: the organization has no vault yet. */
-export const NO_VAULT = "Connect a runner to store secrets: this organization has no vault yet.";
+export const NO_VAULT = "Connect a computer to store secrets: this organization has no vault yet.";
 
 export class NoVaultError extends Error {
 	readonly code = "vault_not_set_up";

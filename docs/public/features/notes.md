@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-11-06
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -207,5 +207,5 @@ as they type, and nothing is overwritten. If an agent changes a note's file
 while someone is typing in it, Yard merges the two. Changes are saved to the
 workspace's [history](history.md) like everything else in the workspace.
 
-Viewers, and everyone while the runner is offline, can read notes but not
+Viewers, and everyone while the computer is offline, can read notes but not
 change them.

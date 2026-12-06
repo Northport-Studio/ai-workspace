@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-12-04
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/chat/ChatPanel.svelte
@@ -325,9 +325,9 @@ spec it was made from, or its report) links them into that project, as
 dropping them on its row in the sidebar does; hold `⌥` (Alt) to attach them
 to the next message in that project's chat instead. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
-Attached files open and download at any of those sizes. A runner older than
+Attached files open and download at any of those sizes. A computer older than
 0.57.0 hands out at most 10 MB of a file and says so instead; update the
-runner for larger ones.
+computer for larger ones.
 In a [doc](canvas.md#docs)'s chats, what you attach also lands in the
 workspace's [Uploads](canvas.md#uploads).
 Files already in the workspace or a project are attached by typing `@` and
@@ -409,12 +409,12 @@ list above the composer and leaves the running turn alone. Queued messages
 start one at a time, in the order they were sent, when the turn ends, also
 after **Stop**. Take one back with ×, or all of yours with **Clear all**
 (shown with two or more; the workspace owner clears everyone's). When the
-runner is busy with other turns, the chat shows your place in its queue ("Queued: position 1 on the runner"). **Start
-now** next to it runs your turn right away, on top of what the runner is
-already doing. **Change limit** opens the runner's settings on **Agents and load**, where **Agents
+computer is busy with other turns, the chat shows your place in its queue ("Queued: position 1 on the computer"). **Start
+now** next to it runs your turn right away, on top of what the computer is
+already doing. **Change limit** opens the computer's settings on **Agents and load**, where **Agents
 at once** says how many turns it runs before the next ones wait; the link
-shows for people who manage the runner (organization admins, or its owner
-for a personal runner). On a runner Yard shares between organizations,
+shows for people who manage the computer (organization admins, or its owner
+for a personal computer). On a computer Yard shares between organizations,
 turns start in order and neither link shows.
 
 ### Steering a queued message
@@ -428,22 +428,22 @@ goes on from there; nothing is lost and no new turn starts. To skip the
 queue for a new message, press **Steer** next to **Queue**, or
 `⌘/Ctrl+Enter`; `Enter` still queues.
 
-Steering works with Claude Code, on runners from version 0.17.0. It is not
-offered while the turn waits in the runner's queue, for Codex or Cursor
+Steering works with Claude Code, on computers from version 0.17.0. It is not
+offered while the turn waits in the computer's queue, for Codex or Cursor
 (their CLIs read nothing after the prompt), or for messages waiting for AI
 usage, "carry on" turns and spec or implementation runs. If the agent
 cannot take the message at that moment (its turn is just ending), it stays
 queued and runs next, and a notice says so. You steer your own messages;
 the workspace owner can steer anyone's.
 
-When the runner's machine is overloaded (its CPU or memory is over the
-threshold set in the runner's settings), new turns wait too, and the chat
-says so: "The runner is under heavy load (CPU 94%). Your message is queued
+When the computer is overloaded (its CPU or memory is over the
+threshold set in the computer's settings), new turns wait too, and the chat
+says so: "The computer is under heavy load (CPU 94%). Your message is queued
 (position 3) and will start automatically." The line keeps your place up to
-date and changes to "Runner load is back to normal. Your message has
-started." when it starts. The queued line and the composer show **Runner
+date and changes to "Computer load is back to normal. Your message has
+started." when it starts. The queued line and the composer show **Computer
 busy** meanwhile. **Start now** still works, but asks first, because it adds
-to the load. When the runner pauses a workspace that nobody is using to free
+to the load. When the computer pauses a workspace that nobody is using to free
 the machine, its chat says so, and again when it restarts by itself.
 
 If your agent account runs out of AI usage, the turn does not fail: the
@@ -453,38 +453,38 @@ when the limit resets, or press **Resume** in the chat once usage is back.
 
 A reply that ended with an error has **Retry**: it sends the same message
 again, and the agent carries on from the conversation so far. The
-**Resources** tab of the workspace settings lists the workspace's turns on its runner (running, waiting,
+**Resources** tab of the workspace settings lists the workspace's turns on its computer (running, waiting,
 failed), with **Retry all failed**.
 
-The work goes on when you close the page. When the runner's connection
-drops for a moment (its machine slept, the network blinked), the agent keeps
-working, and the chat picks it up again once the runner is back, for up to
-five minutes. A turn that is cut off anyway (the runner or Yard restarted,
-or the runner stayed away longer) carries on by itself once the runner is
+The work goes on when you close the page. When the computer's connection
+drops for a moment (it slept, the network blinked), the agent keeps
+working, and the chat picks it up again once the computer is back, for up to
+five minutes. A turn that is cut off anyway (the computer or Yard restarted,
+or the computer stayed away longer) carries on by itself once the computer is
 back, ahead of anything sent meanwhile; a turn you stopped does not.
-Messages that were already queued when the runner went offline
-run once it is back. While the runner is offline, the chat is read-only.
+Messages that were already queued when the computer went offline
+run once it is back. While the computer is offline, the chat is read-only.
 
 A turn that keeps being cut off is carried on three times in a row at most.
 While it is, one line in the chat counts the attempts ("Retrying when the
-runner is back (attempt 2 of 3)") and is rewritten in place; the replies
-in between show no error and no **Retry**. A runner that drops off just as a
-turn starts ("The runner disconnected.") counts as a cut-off too. When the
+computer is back (attempt 2 of 3)") and is rewritten in place; the replies
+in between show no error and no **Retry**. A computer that drops off just as a
+turn starts ("The computer disconnected.") counts as a cut-off too. When the
 attempts run out, the line says Yard stopped retrying, and the reply ends
 with "The agent stopped with an error." and the reason, with, for the chat's
 owner, **Resume** beside **Retry**. **Resume** picks up where the agent left off: the agent is
 told to check what it already did and finish the rest, and your message is
-not sent again. **Retry** sends the message again. Pressed while the runner
-is still offline, **Resume** waits in the queue and starts when the runner is
+not sent again. **Retry** sends the message again. Pressed while the computer
+is still offline, **Resume** waits in the queue and starts when the computer is
 back. **Retry** after a continuation failed sends the message you wrote, not
 Yard's "carries on" line; when you wrote nothing since the last reply that
 went through, it carries the turn on once more instead. In a project, **Resume** on the project's page and **Resume** on its
 row on the Projects page do the same.
 
-By default Yard also does this by itself: when the runner reconnects, chats
+By default Yard also does this by itself: when the computer reconnects, chats
 whose turn was cut off carry on, once per reconnect, so a turn that keeps
-taking its runner down does not loop. Turn it off in the workspace settings,
-under **General**, **Automation**: **Carry on interrupted work when the runner
+taking its computer down does not loop. Turn it off in the workspace settings,
+under **General**, **Automation**: **Carry on interrupted work when the computer
 is back**; the chat then waits for its owner to press **Resume**.
 
 ## AI usage
@@ -662,7 +662,7 @@ workspace, are shown with it.
 An agent can also end with an action card:
 
 - **Connect** cards lead to what is missing (an agent, GitHub, storage or a
-  runner) and say "Connected ✓" once it is.
+  computer) and say "Connected ✓" once it is.
 - **Suggest this to the Yard team** opens a short form, pre-filled, that
   sends a feature request to the people who run Yard. The same goes for an
   integration Yard does not have yet ("Suggest it"). See
@@ -684,9 +684,9 @@ An agent can also end with an action card:
   one the agent suggests first. Each makes its result with the
   investigation's tab as context and the card's title as the request.
 - **Change a setting** cards point to a workspace setting that would let
-  the agent do what you asked, for example turning on the runner's GPU or
-  moving the workspace to another runner. **Open settings** opens the
-  workspace settings on the right tab (Runner or Resources). If you cannot
+  the agent do what you asked, for example turning on the computer's GPU or
+  moving the workspace to another computer. **Open settings** opens the
+  workspace settings on the right tab (Computer or Resources). If you cannot
   change workspace settings, the card says that a workspace owner or admin
   can, without the button.
 
@@ -704,11 +704,11 @@ in this order:
    card.
 3. To offer a **Missing in the environment** card: a pre-filled report to
    the Yard team, naming what is missing and the command that failed. Yard
-   adds the runner's details itself, so the team can add what is missing
+   adds the computer's details itself, so the team can add what is missing
    (for example to the box image) without anyone logging into the
    machine. See [feedback](feedback.md#suggestions-from-the-chat).
 
-Agents never ask you to log into the runner machine, change its Docker
+Agents never ask you to log into the computer, change its Docker
 setup or use administrator commands to work around it.
 
 ## The agent in a terminal {#agent-terminal}
@@ -747,7 +747,7 @@ composer:
 - Closing the terminal's tab only puts it away: the session keeps running.
   **Show terminal** brings it back, redrawn for your window, after a reload
   too. **End session** (above the composer, or in the tab's menu) closes the CLI
-  to free the runner.
+  to free the computer.
 
 When the CLI exits (**End session**, Ctrl+C twice, `/exit`, or 10 minutes
 with nobody watching and the agent idle), the chat says the session ended.
@@ -766,7 +766,7 @@ Messages you send meanwhile are typed into the terminal once it is open.
 **Don't open** takes the request back.
 
 Other people see that the agent runs in a terminal and can watch it, but cannot type in
-it. Cursor has no terminal mode. On runners older than 0.36.0, messages you
+it. Cursor has no terminal mode. On computers older than 0.36.0, messages you
 send while the terminal waits for a turn run after the terminal session ends.
 
 ## Keeping a conversation

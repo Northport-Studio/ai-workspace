@@ -27,7 +27,7 @@
 
 {#if org}
 	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-members">
-		<SettingsHeading first title="Members" description="Owners and admins manage runners, repos, members and storage. Members edit. Viewers read everything and change nothing." />
+		<SettingsHeading first title="Members" description="Owners and admins manage computers, repos, members and storage. Members edit. Viewers read everything and change nothing." />
 
 		<!-- One row per person, as in the design: name, address, role. -->
 		<div class="contents" data-member-list>

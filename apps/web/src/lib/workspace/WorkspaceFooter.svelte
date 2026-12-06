@@ -57,7 +57,7 @@
 		<MenuItem onselect={() => bar.fromMore("history")}><span data-footer-item="history">History</span></MenuItem>
 		<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("git"))}><span data-footer-item="git">Git</span></MenuItem>
 		{#if canTerminal}<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("terminal"))}><span data-footer-item="terminal">Terminal</span></MenuItem>{/if}
-		<MenuItem onselect={() => (bar.close(), bar.goRunners())}><span data-footer-item="runner">Runners</span></MenuItem>
+		<MenuItem onselect={() => (bar.close(), bar.goRunners())}><span data-footer-item="runner">Computers</span></MenuItem>
 		{#if bar.downloads}<MenuItem onselect={() => bar.fromMore("desktop")}><span data-footer-item="desktop">Desktop app</span></MenuItem>{/if}
 		<MenuItem onselect={() => (bar.close(), onfeedback())}><span data-footer-item="feedback">Send feedback</span></MenuItem>
 		{#if bar.conflictCount > 0}

@@ -356,7 +356,7 @@ export class WorkbenchState {
 			return true;
 		} catch (err) {
 			const code = (err as { code?: string }).code;
-			toast(code === "read_only" ? "Reference clones are read-only. Make changes in a project." : code === "runner_offline" ? "The runner is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
+			toast(code === "read_only" ? "Reference clones are read-only. Make changes in a project." : code === "runner_offline" ? "The computer is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
 			return false;
 		} finally {
 			this.saving = false;

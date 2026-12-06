@@ -132,7 +132,7 @@ interface SavedStep {
 const savedLabel = (commit: TimelineCommit) => `${commit.short}: ${commit.message}`;
 
 /** What `CanvasHost.toast` says when an edit is refused because nothing would save it. */
-export const OFFLINE_TEXT = "The runner is offline — changes cannot be saved right now";
+export const OFFLINE_TEXT = "The computer is offline — changes cannot be saved right now";
 /** The same while only the connection lags: the runner is there, the canvas waits for a healthy reply. */
 export const LAGGING_TEXT = "The connection is lagging — the canvas is read-only until it recovers";
 

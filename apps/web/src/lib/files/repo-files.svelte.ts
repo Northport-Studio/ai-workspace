@@ -141,7 +141,7 @@ export class RepoFilesState {
 			// A list that was there stays: an offline runner does not empty the tree.
 			if (this.#lists.get(slug)?.status !== "ready") {
 				const code = (err as { code?: string }).code;
-				this.#lists.set(slug, { status: "error", files: [], truncated: false, error: code === "runner_offline" ? "The runner is offline." : (err as Error)?.message || "The files could not be listed." });
+				this.#lists.set(slug, { status: "error", files: [], truncated: false, error: code === "runner_offline" ? "The computer is offline." : (err as Error)?.message || "The files could not be listed." });
 			}
 		} finally {
 			this.#inFlight.delete(slug);

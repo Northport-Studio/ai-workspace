@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/NextStepBar.svelte
@@ -14,10 +14,10 @@ covers:
 ---
 
 A project is a piece of work handed to an agent. It starts from a spec,
-runs in its own container on your runner, and ends with pull requests you
+runs in its own container on your computer, and ends with pull requests you
 review and merge. This tutorial walks the whole road once.
 
-You need a workspace on a runner, an agent account connected under
+You need a workspace on a computer, an agent account connected under
 **Account settings**, **Agents**, and for code changes a repository in the workspace (see
 [repositories and git](../features/repositories-and-git.md)).
 

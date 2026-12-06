@@ -144,7 +144,7 @@ export class RepoCodePicker {
 			this.#lists.set(slug, { status: "ready", files: fileView.visible(list.files) });
 		} catch (err) {
 			const code = (err as { code?: string }).code;
-			this.#lists.set(slug, { status: "error", error: code === "runner_offline" ? "The runner is offline: the files cannot be listed." : (err as Error)?.message || "The files could not be listed." });
+			this.#lists.set(slug, { status: "error", error: code === "runner_offline" ? "The computer is offline: the files cannot be listed." : (err as Error)?.message || "The files could not be listed." });
 		}
 	}
 }

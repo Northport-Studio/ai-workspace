@@ -32,7 +32,7 @@ export function appsStatus(apps: App[], options: { previews?: number; blocked?: 
 	if (total === 0) return null;
 	const make = (label: AppsStatusLabel, title: string): AppsStatus => ({ label, tone: TONE[label], title });
 
-	if (options.offline) return make("Offline", "The runner is offline.");
+	if (options.offline) return make("Offline", "The computer is offline.");
 	// Apps that cannot start (no runner with hosting, say) do not run; published ports still do.
 	if (options.blocked) {
 		if (!previews) return make("Offline", options.blocked);

@@ -2337,7 +2337,7 @@ function demoPublishing() {
 	return { possible: true, reason: null, message: null, runner: { id: "rnr_preview01", name: "preview-01", domains: ["preview.northport.dev"], edgeDomain: "yrd.sh", apps: 3, maxApps: 10 } };
 }
 function demoNoHosting() {
-	return { possible: false, reason: "no_hosting_runner", message: "No runner of this workspace hosts apps yet. Publishing serves the port from the runner that holds the project's box, with hosting on. An admin turns hosting on in the runner's settings.", runner: null };
+	return { possible: false, reason: "no_hosting_runner", message: "No computer of this workspace hosts apps yet. Publishing serves the port from the computer that holds the project's box, with hosting on. An admin turns hosting on in the computer's settings.", runner: null };
 }
 
 /** Ports of a box running a static server, a Vite dev server on 127.0.0.1 and an API; `published` ones have their own address. */

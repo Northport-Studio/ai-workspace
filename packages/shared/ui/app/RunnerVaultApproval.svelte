@@ -49,7 +49,7 @@
 		<dt class="text-fg-muted">Machine</dt>
 		<dd class="m-0 truncate font-mono text-fg-muted">{hostname ?? "Unknown"}</dd>
 		<dt class="text-fg-muted">Key fingerprint</dt>
-		<dd class="m-0 truncate font-mono text-fg" data-vault-fingerprint>{fingerprint ?? "None yet: update the runner"}</dd>
+		<dd class="m-0 truncate font-mono text-fg" data-vault-fingerprint>{fingerprint ?? "None yet: update the computer"}</dd>
 	</dl>
 	<div class="flex flex-wrap items-center gap-[8px]">
 		<Button variant="primary" size="sm" loading={busy} disabled={busy || !fingerprint} onclick={onapprove}>Approve vault access</Button>

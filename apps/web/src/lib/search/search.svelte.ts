@@ -154,7 +154,7 @@ export class CodeSearch {
 		} catch (err) {
 			if (request !== this.#request) return;
 			this.matches = [];
-			this.error = (err as { code?: string }).code === "runner_offline" ? "The runner is offline: code cannot be searched." : (err as Error)?.message || "The search failed.";
+			this.error = (err as { code?: string }).code === "runner_offline" ? "The computer is offline: code cannot be searched." : (err as Error)?.message || "The search failed.";
 		} finally {
 			if (request === this.#request) this.searching = false;
 		}

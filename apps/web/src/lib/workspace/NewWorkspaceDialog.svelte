@@ -57,7 +57,7 @@
 			{/if}
 			{#if online.length === 0}
 				<p class="m-0 rounded-panel border border-dashed border-line-strong p-[12px] text-small text-fg-muted" data-no-runner>
-					{offered.length ? "None of the runners is online." : "No runner yet."} A workspace needs a running one to hold its files.
+					{offered.length ? "None of the computers is online." : "No computer yet."} A workspace needs a running one to hold its files.
 					<a href={connectHref} class="whitespace-nowrap text-accent-text underline">Connect a machine</a>
 				</p>
 			{:else}

@@ -43,7 +43,7 @@
 		size?: "sm" | "page";
 	}
 
-	let { viewState, children, loading, empty, emptyTitle, emptyText = "Nothing here yet.", error, errorText = "This could not be loaded.", onretry, runnerName, lastSynced, storage, offlineText = "The runner is offline. This is the saved state, and what needs the runner is turned off.", lines = 4, size = "sm" }: Props = $props();
+	let { viewState, children, loading, empty, emptyTitle, emptyText = "Nothing here yet.", error, errorText = "This could not be loaded.", onretry, runnerName, lastSynced, storage, offlineText = "The computer is offline. This is the saved state, and what needs the computer is turned off.", lines = 4, size = "sm" }: Props = $props();
 </script>
 
 <div class="flex w-full min-w-0 flex-col gap-3" data-view-state={viewState} aria-busy={viewState === "loading" || undefined}>

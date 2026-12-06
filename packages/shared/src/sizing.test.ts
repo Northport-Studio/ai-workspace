@@ -24,8 +24,8 @@ describe("sizing", () => {
 	});
 
 	test("below the minimum: a warning in words; nothing for a machine that fits", () => {
-		expect(belowMinimum({ cpus: 4, memBytes: 2 * GIB })).toBe("This runner has 2 GB of memory; agents need at least 4 GB.");
-		expect(belowMinimum({ cpus: 1, memBytes: 8 * GIB })).toBe("This runner has 1 CPU; agents need at least 2.");
+		expect(belowMinimum({ cpus: 4, memBytes: 2 * GIB })).toBe("This computer has 2 GB of memory; agents need at least 4 GB.");
+		expect(belowMinimum({ cpus: 1, memBytes: 8 * GIB })).toBe("This computer has 1 CPU; agents need at least 2.");
 		expect(belowMinimum({ cpus: 2, memBytes: 3.8 * GIB })).toBeNull();
 		expect(belowMinimum({})).toBeNull();
 	});

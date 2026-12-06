@@ -26,14 +26,14 @@
 	let moveOpen = $state(false);
 </script>
 
-<SettingsSection title="Home runner" description="The workspace's files, containers and terminals live here.{canManage ? '' : ' Workspace owners can move it.'}">
+<SettingsSection title="Home computer" description="The workspace's files, containers and terminals live here.{canManage ? '' : ' Workspace owners can move it.'}">
 	<div class="rounded-panel border border-line bg-surface p-0.5" data-runner-card data-online={current?.online ?? false}>
 		{#if current}
 			<RunnerRow variant="item" name={current.name} kind={current.kind} spec={runner.spec || (runner.current?.version ? `v${runner.current.version}` : "")} online={current.online} workspaces={0}>
 				{#snippet trailing()}{#if canManage}<Button variant="secondary" size="sm" disabled={runner.moving || runner.stuck} onclick={() => (moveOpen = !moveOpen)}>Move…</Button>{/if}{/snippet}
 			</RunnerRow>
 		{:else}
-			<p class="m-0 px-3 py-2.5 text-body text-fg-muted">No runner. Pick one below to set the workspace up on it.</p>
+			<p class="m-0 px-3 py-2.5 text-body text-fg-muted">No computer. Pick one below to set the workspace up on it.</p>
 		{/if}
 	</div>
 	{#if canManage && (moveOpen || !current)}
@@ -46,7 +46,7 @@
 	{#if runner.error}<Banner tone="red">{runner.error}</Banner>{/if}
 </SettingsSection>
 
-<SettingsSection title="Also allowed" description="Agents run commands on these for what the home runner can't do: another OS, a real screen, a GPU. Nothing moves: the agent sends its worktree and gets the results back. When none fits, the agent asks in the chat and you press Connect.">
+<SettingsSection title="Also allowed" description="Agents run commands on these for what the home computer can't do: another OS, a real screen, a GPU. Nothing moves: the agent sends its worktree and gets the results back. When none fits, the agent asks in the chat and you press Connect.">
 	<div class="flex flex-col gap-2" data-allowed-runners>
 		{#if allowed?.allowed.length}
 			<div class="rounded-panel border border-line bg-surface p-0.5">
@@ -67,32 +67,32 @@
 				{/each}
 			</div>
 		{:else if allowed}
-			<p class="m-0 rounded-panel border border-line bg-surface px-3 py-2.5 text-body text-fg-muted" data-no-allowed>None yet: agents here only use the home runner.</p>
+			<p class="m-0 rounded-panel border border-line bg-surface px-3 py-2.5 text-body text-fg-muted" data-no-allowed>None yet: agents here only use the home computer.</p>
 		{/if}
 		{#if allowed?.canEdit}
 			{#if runner.allowOpen}
 				{#if runner.allowChoices.length}
-					<RunnerPicker label="Allow a runner" runners={runner.allowChoices} value={runner.allowPick} onchange={(id) => (runner.allowPick = id)} ownLabel="The organization's and yours" />
+					<RunnerPicker label="Allow a computer" runners={runner.allowChoices} value={runner.allowPick} onchange={(id) => (runner.allowPick = id)} ownLabel="The organization's and yours" />
 					<div class="flex gap-2">
 						<Button variant="primary" size="sm" disabled={!runner.allowPick} loading={!!runner.allowed.busy} onclick={() => runner.allowPicked()}>Allow</Button>
 						<Button variant="ghost" size="sm" onclick={() => (runner.allowOpen = false)}>Cancel</Button>
 					</div>
 				{:else}
-					<p class="m-0 text-small text-fg-muted">Every runner you could allow already is. Connect another machine from the Runners panel.</p>
+					<p class="m-0 text-small text-fg-muted">Every computer you could allow already is. Connect another machine from the Computers panel.</p>
 				{/if}
 			{:else}
-				<span><Button variant="secondary" size="sm" onclick={() => (runner.allowOpen = true)}><Icon name="plus" size={16} />Allow a runner</Button></span>
+				<span><Button variant="secondary" size="sm" onclick={() => (runner.allowOpen = true)}><Icon name="plus" size={16} />Allow a computer</Button></span>
 			{/if}
 		{/if}
 		{#if runner.allowed.error}<Banner tone="red">{runner.allowed.error}</Banner>{/if}
 	</div>
 </SettingsSection>
 
-<SettingsSection title="GPU" description="All or nothing: a container either gets the runner's GPU or it does not. There is no share of it to set.">
+<SettingsSection title="GPU" description="All or nothing: a container either gets the computer's GPU or it does not. There is no share of it to set.">
 	{#if current?.gpu || workspace.useGpu}
-		<SettingRow label="Use the runner's GPU" description="Containers start with the GPU attached. Changing this restarts them."><Toggle label="Use the runner's GPU" checked={form.useGpu} disabled={!canManage || !current?.online} onchange={(checked) => (form.useGpu = checked)} /></SettingRow>
+		<SettingRow label="Use the computer's GPU" description="Containers start with the GPU attached. Changing this restarts them."><Toggle label="Use the computer's GPU" checked={form.useGpu} disabled={!canManage || !current?.online} onchange={(checked) => (form.useGpu = checked)} /></SettingRow>
 	{:else}
-		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-gpu>This runner has no GPU.</p>
+		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-gpu>This computer has no GPU.</p>
 	{/if}
 </SettingsSection>
 
@@ -127,7 +127,7 @@
 
 {#if runner.moveTo}
 	<ConfirmDialog
-		title={`Move to ${runner.target?.name ?? "another runner"}?`}
+		title={`Move to ${runner.target?.name ?? "another computer"}?`}
 		body={runner.confirmBody}
 		confirmLabel="Move workspace"
 		busy={runner.moving}

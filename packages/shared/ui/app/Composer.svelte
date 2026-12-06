@@ -332,7 +332,7 @@
 		dropLabel: dropLabelProp,
 		dictation,
 		busy = null,
-		busyText = "Your message waits until the runner's load comes down.",
+		busyText = "Your message waits until the computer's load comes down.",
 		maxHeight,
 		sendLabel,
 		rows,

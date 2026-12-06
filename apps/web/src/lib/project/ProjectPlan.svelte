@@ -20,7 +20,7 @@
 
 <div class="flex min-w-0 flex-col gap-4 px-5 pb-16 pt-4 max-sm:px-4" bind:clientWidth={width} data-spec-page={project.specPage ? container.status : undefined}>
 	{#if project.offline}
-		<Banner tone="amber">The runner is offline. This is the spec as it was last known; nothing can be started or changed until the runner is back.</Banner>
+		<Banner tone="amber">The computer is offline. This is the spec as it was last known; nothing can be started or changed until the computer is back.</Banner>
 	{/if}
 	{#if project.canEdit}
 		<p class="m-0 flex flex-wrap items-center gap-x-2 text-small text-fg-muted" data-plan-depth>

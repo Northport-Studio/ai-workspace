@@ -22,7 +22,7 @@ function draftRefusal(err: unknown): string {
 		case "agent_unsupported":
 			return "Drafts are written by Claude Code: connect a Claude Code account under Account → Agents.";
 		case "runner_offline":
-			return "This workspace's runner is offline, so no agent can write a draft now.";
+			return "This workspace's computer is offline, so no agent can write a draft now.";
 		case "workspace_not_ready":
 			return "This workspace is not ready yet.";
 		case "rate_limited":

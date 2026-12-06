@@ -16,8 +16,8 @@ export type Platform = "unix" | "windows" | "compose" | "installed";
 export type MachineMode = "single" | "multi";
 
 export const MACHINE_MODES: { value: MachineMode; label: string; note: string }[] = [
-	{ value: "single", label: "Single runner machine", note: "This machine has no Yard runner yet: install one for this organization." },
-	{ value: "multi", label: "Multi runner machine", note: "This machine already runs a Yard runner for another organization: that runner serves this one too, with no new service and no restart." },
+	{ value: "single", label: "New computer", note: "This machine is not a Yard computer yet: install Yard on it for this organization." },
+	{ value: "multi", label: "Shared computer", note: "This machine is already a Yard computer for another organization: it serves this one too, with no new service and no restart." },
 ];
 
 /** A multi runner machine has the CLI already: the command, or the compose variant of it. */
@@ -68,7 +68,7 @@ export const SEVERAL_RUNNERS_DOCS = "/docs/install/runner#several-compose-runner
 export const NEEDS_STEP: RegisterStep = {
 	id: "needs",
 	title: "What this machine needs",
-	body: `Yard runs on your hardware. The runner itself takes about ${BASE.cpus} CPU and ${BASE.memoryGb} GB of memory; each agent working at the same time needs about ${PER_AGENT.cpus} CPU and ${PER_AGENT.memoryGb} GB more.`,
+	body: `Yard runs on your hardware. Yard itself takes about ${BASE.cpus} CPU and ${BASE.memoryGb} GB of memory; each agent working at the same time needs about ${PER_AGENT.cpus} CPU and ${PER_AGENT.memoryGb} GB more.`,
 	items: [`Minimum, one agent at a time: ${sizeText(MINIMUM)}.`, `Recommended, ${RECOMMENDED.agentsAtOnce} agents with builds and tests: ${sizeText(RECOMMENDED)}.`],
 	note: SIZING_NOTE,
 	link: { href: SIZING_DOCS, label: "Sizes and example servers" },
@@ -89,32 +89,32 @@ function multiSteps(platform: Platform, result: CreatedRunner, orgId: string | u
 	return [
 		{
 			id: "add-org",
-			title: "Add this organization to the runner on the machine",
-			body: "Run it on the machine that already runs a Yard runner for another organization. That runner then serves this organization too, with no new service and no restart; it connects within a few seconds.",
+			title: "Add this organization to the computer",
+			body: "Run it on the machine that is already a Yard computer for another organization. It then serves this organization too, with no new service and no restart; it connects within a few seconds.",
 			code: { text: addOrgCommand(result.token, orgId, compose), kind: "command", copyLabel: "Copy command", copied: "Command copied" },
-			note: compose ? "Run it in the folder of the existing runner's compose file; it saves the organization in the runner's data directory." : "The same command works in a terminal and in PowerShell.",
+			note: compose ? "Run it in the folder of the existing computer's compose file; it saves the organization in the computer's data directory." : "The same command works in a terminal and in PowerShell.",
 		},
 		{
 			id: "add-org-again",
 			title: "Added it before?",
-			body: "Run the same command again with this token. It checks the token saved on the machine and replaces it when its runner was removed or its token rotated; a runner that still works is only replaced with --replace.",
+			body: "Run the same command again with this token. It checks the token saved on the machine and replaces it when its computer was removed or its token rotated; a computer that still works is only replaced with --replace.",
 		},
 		{
 			id: "check",
 			title: "Check it",
-			body: "The runner's status lists every organization it serves, and why one is not connected.",
+			body: "The computer's status lists every organization it serves, and why one is not connected.",
 			code: { text: compose ? "docker compose -f runner-compose.yml run --rm yard-runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 		},
-		{ id: "wait", title: "Waiting for the runner" },
+		{ id: "wait", title: "Waiting for the computer" },
 	];
 }
 
 /** The advanced option: a runner of its own next to the existing one, never the default. */
 const SECOND_RUNNER_NOTE: RegisterStep = {
 	id: "second-runner",
-	title: "Advanced: a second runner on this machine",
-	body: "Only when this organization needs a runner of its own, with its own data directory and service. Run the installer above with --data-dir <path>.",
-	link: { href: SECOND_RUNNER_DOCS, label: "Several runners on one machine" },
+	title: "Advanced: a second computer on this machine",
+	body: "Only when this organization needs a computer of its own, with its own data directory and service. Run the installer above with --data-dir <path>.",
+	link: { href: SECOND_RUNNER_DOCS, label: "Several computers on one machine" },
 };
 
 export function registerSteps(mode: MachineMode, platform: Platform, result: CreatedRunner, orgId?: string): RegisterStep[] {
@@ -123,21 +123,21 @@ export function registerSteps(mode: MachineMode, platform: Platform, result: Cre
 }
 
 function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[] {
-	const wait: RegisterStep = { id: "wait", title: "Waiting for the runner" };
+	const wait: RegisterStep = { id: "wait", title: "Waiting for the computer" };
 	if (platform === "unix")
 		return [
 			{
 				id: "docker",
 				title: "Docker",
-				body: "Needs Docker. On Linux the installer offers to install it when it runs as root; on macOS install and start Docker Desktop first. Run the installer as the account that will run the runner, in a real login (SSH or su - <user>). That account must be able to run docker version.",
-				note: "A runner in direct mode (no containers) does not need it.",
+				body: "Needs Docker. On Linux the installer offers to install it when it runs as root; on macOS install and start Docker Desktop first. Run the installer as the account that will run Yard, in a real login (SSH or su - <user>). That account must be able to run docker version.",
+				note: "A computer in direct mode (no containers) does not need it.",
 				link: { href: DOCKER_DOCS, label: "Get Docker" },
 			},
 			{
 				id: "install",
 				title: "Run the installer",
 				code: { text: result.installCommand, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
-				body: "Paste it into a terminal on the machine. It asks how to run workspaces (Docker or directly on the machine), installs the service and waits until the runner is online. Every question says what Enter does.",
+				body: "Paste it into a terminal on the machine. It asks how to run workspaces (Docker or directly on the machine), installs the service and waits until the computer is online. Every question says what Enter does.",
 			},
 			SECOND_RUNNER_NOTE,
 			wait,
@@ -172,19 +172,19 @@ function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[
 				id: "compose-env",
 				title: "Set these two variables",
 				code: { text: result.compose.env, kind: "command", copyLabel: "Copy variables", copied: "Variables copied" },
-				note: "Leave RUNNER_DATA_DIR unset: the runner then uses /var/lib/yard, the folder the compose file mounts.",
+				note: "Leave RUNNER_DATA_DIR unset: the computer then uses /var/lib/yard, the folder the compose file mounts.",
 			},
 			{
 				id: "second-runner",
-				title: "Advanced: a second runner on this server",
-				body: "Only when this organization needs a runner of its own. Each further one needs:",
+				title: "Advanced: a second computer on this server",
+				body: "Only when this organization needs a computer of its own. Each further one needs:",
 				items: [
 					"Its own token: register it in Yard like this one.",
-					"Its own deployment: another Coolify or Portainer resource, or with plain compose its own project name, docker compose -p yard-runner-2 -f runner-compose.yml up -d. Without -p, up in the same folder replaces the first runner's container.",
+					"Its own deployment: another Coolify or Portainer resource, or with plain compose its own project name, docker compose -p yard-runner-2 -f runner-compose.yml up -d. Without -p, up in the same folder replaces the first computer's container.",
 					"Its own RUNNER_DATA_DIR inside /var/lib/yard, such as /var/lib/yard/runner-2. Never a sibling such as /var/lib/yard-2: only /var/lib/yard is mounted, and every workspace would fail.",
-					"Nothing else changes in the compose file: every runner keeps the same volumes.",
+					"Nothing else changes in the compose file: every computer keeps the same volumes.",
 				],
-				link: { href: SEVERAL_RUNNERS_DOCS, label: "Several runners on one server" },
+				link: { href: SEVERAL_RUNNERS_DOCS, label: "Several computers on one server" },
 			},
 			wait,
 		];
@@ -193,7 +193,7 @@ function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[
 			id: "command",
 			title: "Run on the machine",
 			code: { text: result.command, kind: "command", copyLabel: "Copy command", copied: "Command copied" },
-			note: "On a machine that already has the yard CLI. It sets the runner up step by step and keeps it running as a service.",
+			note: "On a machine that already has the yard CLI. It sets the computer up step by step and keeps it running as a service.",
 		},
 		SECOND_RUNNER_NOTE,
 		wait,
@@ -212,7 +212,7 @@ export function waitPhase(runner: Runner | undefined): WaitPhase {
 
 export function waitText(phase: WaitPhase, runner: Runner | undefined): string {
 	if (phase === "problem") return `Connected, but it cannot host workspaces yet. ${runner?.capabilities?.dataDirProblem ?? ""} Then redeploy it.`.trim();
-	if (phase === "online") return "Connected. This runner can host workspaces now.";
+	if (phase === "online") return "Connected. This computer can host workspaces now.";
 	if (phase === "checked") return `Token checked on ${runner?.device?.hostname || runner?.capabilities?.hostname || "the machine"}. Finishing setup on the machine (Docker, box image, service)…`;
 	return "Waiting for the installer to check the token…";
 }
@@ -237,7 +237,7 @@ export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "las
 	if (!runner.setupPending && runner.lastSeenAt && vault !== "waiting") return null;
 	return {
 		notice: runner.setupPending || !runner.lastSeenAt ? "Never connected. Remove it and connect the machine with yard connect, or open its setup steps." : "Not connected since it was approved for the vault. Start it again, or rotate its token under Machine and token.",
-		vaultLabel: vault === "waiting" ? "Vault · waiting for a key (runner offline)" : undefined,
+		vaultLabel: vault === "waiting" ? "Vault · waiting for a key (computer offline)" : undefined,
 		// The setup token is still there to show; otherwise a new one comes with a rotation, on Machine and token.
 		tab: runner.setupPending ? undefined : "security",
 	};

@@ -80,24 +80,24 @@
 			{online}
 			lastSeen={online ? undefined : "3h ago"}
 			vault={vault === "none" ? undefined : (vault as "holder")}
-			warning={extra === "warning" ? "This runner has 2 GB of memory; agents need at least 4 GB." : undefined}
+			warning={extra === "warning" ? "This computer has 2 GB of memory; agents need at least 4 GB." : undefined}
 			notice={extra === "update available" ? "Update available: 0.2.0 (you have 0.1.0)" : undefined}
 			problem={extra === "problem"
-				? "RUNNER_DATA_DIR is /var/lib/yard-2, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start."
+				? "RUNNER_DATA_DIR is /var/lib/yard-2, but this container only shares /var/lib/yard with the host, so Docker cannot see this computer's files and no workspace can start."
 				: undefined}
 			compose={extra === "old compose file"
-				? { text: "New Docker Compose file: version 2, this runner was deployed from version 1. Redeploy it with the new runner-compose.yml (Update only replaces the runner inside the container)", href: "https://api.example.com/runner-compose.yml" }
+				? { text: "New Docker Compose file: version 2, this computer was deployed from version 1. Redeploy it with the new runner-compose.yml (Update only replaces the runner inside the container)", href: "https://api.example.com/runner-compose.yml" }
 				: undefined}
 			hosting={extra === "hosting" || extra === "hosting only" ? "apps.northport.dev" : undefined}
 			hostingOnly={extra === "hosting only"}
 			edge={extra === "edge"}
-			vaultProblem={extra === "vault problem" ? "northport-02 could not share the key: vault_missing: This runner has no vault access (vlt_k3f92mdxq8)." : undefined}
+			vaultProblem={extra === "vault problem" ? "northport-02 could not share the key: vault_missing: This computer has no vault access (vlt_k3f92mdxq8)." : undefined}
 		>
 			{#snippet trailing()}
 				{#if trailingKind === "buttons"}
 					<Button variant="primary" size="sm">Update</Button><Button variant="ghost" size="sm">Settings</Button>
 				{:else if trailingKind === "menu"}
-					<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>
+					<IconButton label="Computer actions" variant="bare"><Icon name="dots" size={15} /></IconButton>
 				{:else if trailingKind === "remove"}
 					<Button size="sm" variant="secondary">Remove</Button>
 				{/if}
@@ -137,7 +137,7 @@
 		<RunnerVaultApproval runner="northport-02" hostname="build-box" fingerprint="k3f9-2mdx-q8vt-0hra-p5nc" {online} busy={busy === "approve"} {highlight} onapprove={() => {}} />
 	</div>
 {:else}
-	<Button variant="secondary" size="sm" onclick={() => (shown = true)}>Update the runner</Button>
+	<Button variant="secondary" size="sm" onclick={() => (shown = true)}>Update the computer</Button>
 	{#if shown && updateVariant === "busy"}
 		<RunnerUpdateDialog
 			runner="northport-gpu-01"

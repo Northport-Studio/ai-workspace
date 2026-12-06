@@ -146,10 +146,29 @@ export const View = defineComponent({
 	schema: z.object({ slots: z.record(z.string().max(60), z.string().max(200)) }),
 });
 
+/**
+ * What a computer offers (plan 12): its OS as a need names it, hardware, and labels. An agent's spec or a remote run
+ * that needs `os: windows` or a GPU is matched against it (`runnerMeets`).
+ */
+export const Capabilities = defineComponent({
+	type: "Capabilities",
+	about: "What a computer offers: OS, CPUs, memory, GPU, KVM, Docker and labels; agents and remote runs match on it",
+	indexed: ["os", "labels"],
+	schema: z.object({
+		os: z.enum(["linux", "macos", "windows"]).nullable(),
+		cpus: z.number().int().min(0),
+		memGb: z.number().min(0),
+		gpu: z.array(z.string().max(200)).max(16),
+		kvm: z.boolean(),
+		docker: z.boolean(),
+		labels: z.array(z.string().min(1).max(60)).max(50),
+	}),
+});
+
 export type TitleValue = z.infer<typeof Title.schema>;
 export type TextValue = z.infer<typeof Text.schema>;
 export type StatusValue = z.infer<typeof Status.schema>;
 export type ContextValue = z.infer<typeof Context.schema>;
 
 /** The core types, in the order Inspect lists them. */
-export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View].map((def) => def.type);
+export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities].map((def) => def.type);

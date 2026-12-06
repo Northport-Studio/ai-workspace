@@ -451,14 +451,14 @@ describe("organization", () => {
 			await page.waitForSelector("[data-runner-step='compose-env'] >> text=Leave RUNNER_DATA_DIR unset", T);
 			await page.waitForSelector("[data-runner-step='second-runner'] >> text=Advanced: a second runner on this server", T);
 			// Multi runner machine: the runner that is there serves this org too, with the org's real id.
-			await page.click('[data-runner-command] >> text="Multi runner machine"');
+			await page.click('[data-runner-command] >> text="Shared computer"');
 			expect(await steps()).toEqual(["add-org", "add-org-again", "check", "wait"]);
 			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^docker compose -f runner-compose\.yml run --rm yard-runner add-org org_\S+ yrs_\S+$/);
 			await page.click('[data-runner-command] >> text="CLI"');
 			expect(await page.locator("[data-runner-step='add-org'] code").innerText()).toMatch(/^yard runner add-org org_\S+ yrs_\S+$/);
 			expect(await page.locator('[data-runner-command] >> text="PowerShell"').count()).toBe(0);
 			await keepShot(page, "runner-register-multi");
-			await page.click('[data-runner-command] >> text="Single runner machine"');
+			await page.click('[data-runner-command] >> text="New computer"');
 			// The installer asks for nothing; the setup token is in the command that starts the runner.
 			await page.click('[data-runner-command] >> text="Terminal"');
 			expect(await page.locator("[data-runner-setup] [data-runner-step='install'] code").first().innerText()).not.toContain("yrs_");
@@ -487,10 +487,10 @@ describe("organization", () => {
 			const command = await page.locator("[data-runner-setup] [data-runner-step='command'] code").first().innerText();
 			expect(command).toMatch(/^yard runner up --api \S+ --token yrs_\S+$/);
 			// The same two tabs: on a multi runner machine, add-org with the new setup token replaces the old one.
-			await page.click('[data-runner-setup] >> text="Multi runner machine"');
+			await page.click('[data-runner-setup] >> text="Shared computer"');
 			expect(await page.locator("[data-runner-setup] [data-runner-step='add-org'] code").innerText()).toMatch(/^yard runner add-org org_\S+ yrs_\S+$/);
 			await keepShot(page, "runner-reconnect-multi");
-			await page.click('[data-runner-setup] >> text="Single runner machine"');
+			await page.click('[data-runner-setup] >> text="New computer"');
 			await page.click("[role='dialog'] button:has-text('Done')");
 
 			// Online: the runner saves the new token over its link and stays connected. The new token shows in place, on the tab.

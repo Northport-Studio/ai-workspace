@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-12-04
+updated: 2026-12-06
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -60,22 +60,22 @@ them can be changed later in **Settings**.
    Cursor); teammates connect theirs under **Account settings**, **Agents**.
 5. **Invite team**: send invitations by email or copy an invite link.
 
-## Connect a runner
+## Connect a computer {#connect-a-runner}
 
-A workspace needs a runner: the machine where its files, containers and
-agents live. An organization admin registers one from the **Runners** menu
-in the organisation's top bar. Yard shows a one-line command with a token to run on
-the machine; once it connects, the runner shows as online and new workspaces
-can use it. If the machine already runs a runner, the same dialog also
+A workspace needs a computer: the machine where its files, containers and
+agents live. An organization admin adds one from **Computers** in the
+workspace sidebar. Yard shows a one-line command with a token to run on
+the machine; once it connects, the computer shows as online and new workspaces
+can use it. If the machine is already a Yard computer, the same dialog also
 gives a command that adds your organization to it instead of installing a
-second one. [Connect a runner](install/runner.md) has the details.
+second one. [Connect a computer](install/runner.md) has the details.
 
 ## Open a workspace
 
 From the workspace switcher at the top of the sidebar,
 which lists each workspace with how many open projects it has ("3 active
 projects") and its repositories, choose **New workspace**, give it a
-name, pick the runner it lives on (and whether it may use the runner's GPU)
+name, pick the computer it lives on (and whether it may use the computer's GPU)
 and, when the organization has several, the storage bucket.
 
 ## Your first workspace
@@ -97,7 +97,7 @@ italics, gives way to the next place you open. To keep it, click its row or tab 
 it, or write in it.
 
 - The **workspace switcher** and search (`⌘K`) are at the top. The switcher also shows the
-  runner and its state.
+  computer and its state.
 - The **context box** above New project gathers what you drag into it from anywhere: docs,
   prototypes, repositories, pull requests, branches, issues, files. It shows while you drag, even
   empty. Its menu starts a project with it, attaches it to a project or doc, pins it all or clears

@@ -56,7 +56,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		if (!promotion) return;
 		if (!(await promotion.submit())) return;
 		await runners.load();
-		toasts.show(`${runner.name} waits for confirmation in Admin → Runners`);
+		toasts.show(`${runner.name} waits for confirmation in Admin → Computers`);
 	}
 
 	async function withdrawPromotion() {
@@ -191,7 +191,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		directBusy = true;
 		const ok = await runners.setDirect(runner.id, value);
 		directBusy = false;
-		if (!ok) return toasts.show(runners.error ?? "Could not change the runner's address", "error");
+		if (!ok) return toasts.show(runners.error ?? "Could not change the computer's address", "error");
 		const direct = runners.runners.find((r) => r.id === runner.id)?.direct;
 		if (value === null) toasts.show(`${runner.name} is reached through the API again`);
 		else if (direct?.status === "ok") toasts.show(`Terminals and downloads now go straight to ${runner.name}`);
@@ -229,7 +229,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		const ok = await runners.decideDevice(runner.id, "reset");
 		resetBusy = false;
 		confirmReset = false;
-		if (!ok) return toasts.show(runners.error ?? "Could not change the runner's machine", "error");
+		if (!ok) return toasts.show(runners.error ?? "Could not change the computer's machine", "error");
 		toasts.show(`${runner.name} will be pinned to the next machine it connects from`);
 	}
 
@@ -240,7 +240,7 @@ export function runnerSettingsDialog(props: () => RunnerSettingsProps) {
 		removeBusy = true;
 		const ok = await runners.remove(id);
 		removeBusy = false;
-		if (!ok) return toasts.show(runners.error ?? "Could not remove the runner", "error");
+		if (!ok) return toasts.show(runners.error ?? "Could not remove the computer", "error");
 		toasts.show(`Removed ${name}`);
 		confirmRemove = false;
 		onclose();

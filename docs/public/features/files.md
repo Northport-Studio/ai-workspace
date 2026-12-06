@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse the workspace's file
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -26,7 +26,7 @@ covers:
   - packages/shared/ui/files/**
 ---
 
-A workspace is a real directory on its runner. Everything you upload lands
+A workspace is a real directory on its computer. Everything you upload lands
 there, and so does anything an agent writes. Yard shows those files in docs, on
 canvases, and on the Files page.
 
@@ -63,7 +63,7 @@ back.
 
 **Files**, under **Home** at the top of the sidebar, opens the workspace's
 files on a page of their own: the tree on the left, the open file on the
-right. It follows changes on the runner as they happen. A file name in a chat
+right. It follows changes on the computer as they happen. A file name in a chat
 reply, **Open in Files** on a file or image block, and a link with a file path
 open the page at that file. On a project's page Files is the project's
 **Files** tab (`4`).
@@ -122,7 +122,7 @@ phone it takes the whole screen.
   **Edit**, **Unsaved** while there are changes, **Save** (`⌘/Ctrl+S`),
   **Open beside** (the file on the Files page), **More** (**Load from
   disk**) and **Close**. A repository's files have no Edit, and neither has a
-  file for a viewer, while the runner is offline, or a file that is not text.
+  file for a viewer, while the computer is offline, or a file that is not text.
 - The body is the file, in the same editor as the Files page.
 - At the side: **Where** (the workspace and the file's folder, or
   "atlas repository · read-only"), **Edited**, **Referenced in** and **Open
@@ -202,7 +202,7 @@ Some files cannot be edited here:
   writable** in the project's Git tab (or `yard worktree add <repo>` in its
   terminal) puts it on the project's branch;
 - binary files and very large files are shown, not edited;
-- viewers, and everyone while the runner is offline, see files read-only.
+- viewers, and everyone while the computer is offline, see files read-only.
 
 ## Hidden files
 
@@ -232,7 +232,7 @@ PDFs included, rather than opened in a tab.
 
 When an agent links a file it made for you (a PDF, a spreadsheet, an archive)
 in a reply or in a Markdown file such as a report, a **Download** button
-follows the link; see [the chat](chat.md#files-to-download). While the runner is offline, images and files are served
+follows the link; see [the chat](chat.md#files-to-download). While the computer is offline, images and files are served
 from the workspace's stored copy when your organization has
 [storage](storage.md) set up.
 

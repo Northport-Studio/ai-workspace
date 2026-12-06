@@ -61,7 +61,7 @@
 		</div>
 	{:else if p.panel === "error"}
 		<div class="h-[160px] w-full max-w-[560px] overflow-hidden rounded-panel border border-line">
-			<SpecPanel project={{ label: "Failed", tone: "danger" }} where="Project: Monitors for atlas" error="The project's spec cannot be opened right now: the runner is offline." onclose={() => {}}><span></span></SpecPanel>
+			<SpecPanel project={{ label: "Failed", tone: "danger" }} where="Project: Monitors for atlas" error="The project's spec cannot be opened right now: the computer is offline." onclose={() => {}}><span></span></SpecPanel>
 		</div>
 	{:else if p.panel === "project"}
 		<div class="h-[300px] w-full max-w-[560px] overflow-hidden rounded-panel border border-line">

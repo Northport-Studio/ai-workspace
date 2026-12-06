@@ -9,8 +9,8 @@ const COMMANDS: PaletteCommand[] = [
 	command("Work", "Billing export", { suggested: true }),
 	command("Work", "Old onboarding", { hint: "closed" }),
 	command("Blocks", "Release notes"),
-	command("Settings", "Workspace settings · Runner", { keywords: "workspace" }),
-	command("Settings", "Runners", { keywords: "organization machines" }),
+	command("Settings", "Workspace settings · Computer", { keywords: "workspace" }),
+	command("Settings", "Computers", { keywords: "organization machines" }),
 	command("Actions", "New note", { suggested: true }),
 	command("Actions", "Connect repository", { suggested: true, keywords: "github git" }),
 ];
@@ -50,8 +50,8 @@ describe("rank", () => {
 	});
 
 	test("a match in the title counts before one in the section or keywords", () => {
-		const found = titles("runner");
-		expect(found.slice(0, 2).sort()).toEqual(["Runners", "Workspace settings · Runner"]);
+		const found = titles("computer");
+		expect(found.slice(0, 2).sort()).toEqual(["Computers", "Workspace settings · Computer"]);
 		expect(titles("github")).toEqual(["Connect repository"]);
 	});
 

@@ -100,7 +100,7 @@
 	<DialogBody>
 		<DraftMonitorsForm repos={listed} {picked} {kinds} {tabs} {tab} {note} {loading} disabled={busy} onrepos={(next) => (picked = next)} onkinds={(next) => (kinds = next)} ontab={(value) => (tab = value)} onnote={(value) => (note = value)} onenter={() => void draft()} />
 		{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
-		{#if !session.runnerOnline}<p class="m-0 text-small text-fg-muted">The runner is offline: the agent starts once it is back.</p>{/if}
+		{#if !session.runnerOnline}<p class="m-0 text-small text-fg-muted">The computer is offline: the agent starts once it is back.</p>{/if}
 	</DialogBody>
 	<DialogFooter>
 		<Button variant="secondary" disabled={busy} onclick={onclose}>Cancel</Button>

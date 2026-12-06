@@ -50,7 +50,7 @@
 		{#if a.state === "loading"}
 			<Picker inline label="Branches" items={[]} value="main" loading loadingText="Reading the branches…" />
 		{:else if a.state === "error"}
-			<Picker inline label="Branches" items={[]} value="main" error="The branches could not be read. The runner did not answer in time." />
+			<Picker inline label="Branches" items={[]} value="main" error="The branches could not be read. The computer did not answer in time." />
 		{:else if a.state === "no match"}
 			<Picker inline search label="Branches" items={[]} value="main" query="hotfix" onquery={none} placeholder="Search branches…" searchMono count empty="No branch matches “hotfix”." />
 		{:else if a.state === "checking out"}

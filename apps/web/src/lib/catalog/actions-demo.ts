@@ -189,7 +189,7 @@ const RUN_14 = {
 		}),
 		stepResult("notes", "Draft patch notes", "agent", "not_run", { startedAt: null }),
 	],
-	diagnosis: { agent: "Claude Code", at: ago(50 * M), versionId: null, text: "Sign-in worked. The depot file still points at `..\\content\\windows`, the folder from your Windows ContentBuilder setup; on the runner the build is in `files/builds/0.9.3/windows`." },
+	diagnosis: { agent: "Claude Code", at: ago(50 * M), versionId: null, text: "Sign-in worked. The depot file still points at `..\\content\\windows`, the folder from your Windows ContentBuilder setup; on the computer the build is in `files/builds/0.9.3/windows`." },
 };
 
 const RUN_LOG = {

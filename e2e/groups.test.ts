@@ -970,7 +970,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await pill(alex).waitFor({ timeout: 20_000 });
 			// Exactly this, with a spinner beside it: it is offline and read-only. The rest is the banner's to say.
 			const said = (await pill(alex).innerText()).trim();
-			expect(said).toBe("Runner offline, read-only");
+			expect(said).toBe("Computer offline, read-only");
 			expect(await pill(alex).getByRole("status", { name: "Working" }).count()).toBe(1);
 			// Red-toned (the chip it replaces was amber): its text is the tokens' danger red.
 			const dangerText = await alex.evaluate(() => {
@@ -1058,7 +1058,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("zoomed back to where it was", () => viewOf(alex), (v) => v.zoom === viewBefore.zoom && Math.abs(v.x - viewBefore.x) < 1 && Math.abs(v.y - viewBefore.y) < 1);
 			// The other person's canvas says the same.
 			await pill(hannah).waitFor({ timeout: 20_000 });
-			expect((await pill(hannah).innerText()).trim()).toBe("Runner offline, read-only");
+			expect((await pill(hannah).innerText()).trim()).toBe("Computer offline, read-only");
 			expect(await cursorOf(hannah.locator("[data-canvas-surface]"))).toBe("not-allowed");
 
 			// A project has no board: its page says the runner is offline in a banner over its sections, and nothing can be added to it.
@@ -1144,7 +1144,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// The runner is back: the held move is applied, and the page says so with a way back.
 			await e2e.stack.runner.start();
 			for (const page of [alex, hannah, late]) await until("editable again", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 30_000);
-			await toast(late, /Applied \d+ changes? made while the runner was away/).waitFor({ timeout: 30_000 });
+			await toast(late, /Applied \d+ changes? made while the computer was away/).waitFor({ timeout: 30_000 });
 			for (const page of [alex, hannah, late]) expect(await posOf(page, ids.thread)).toEqual(moved);
 			await until("the runner has the held move", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.thread && b.x === moved.x && b.y === moved.y), 15_000);
 			// The late tab's document is whole again: what it does now reaches the others and the runner.

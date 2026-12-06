@@ -15,11 +15,11 @@
 
 	let { runner, url, busy = false, oninput, onsave }: Props = $props();
 
-	const STATUS = { ok: "Answers as this runner", unverified: "Not checked yet", unreachable: "Does not answer as this runner" } as const;
+	const STATUS = { ok: "Answers as this computer", unverified: "Not checked yet", unreachable: "Does not answer as this computer" } as const;
 	const TONE = { ok: "ok", unverified: "neutral", unreachable: "danger" } as const;
 </script>
 
-<SettingsSection title="Own address" description="Optional. An https address this runner answers on, so terminals and downloads go straight to it instead of through the API.">
+<SettingsSection title="Own address" description="Optional. An https address this computer answers on, so terminals and downloads go straight to it instead of through the API.">
 	<div class="flex flex-col gap-[8px] rounded-panel border border-line bg-surface px-4 py-3">
 		<div class="flex flex-wrap items-center gap-[6px]" data-runner-direct>
 			<TextField size="sm" mono class="min-w-[220px] flex-1" label="Address" placeholder="https://runner-1.example.com" value={url} {oninput} />

@@ -64,7 +64,7 @@ export class ActionsPageState {
 	agentId = $state("");
 	runnerId = $state("");
 	agentOptions = $state.raw<{ value: string; label: string }[]>([{ value: "", label: "Agent: the workspace's rules" }]);
-	runnerOptions = $state.raw<{ value: string; label: string }[]>([{ value: "", label: "Runner: the workspace's" }]);
+	runnerOptions = $state.raw<{ value: string; label: string }[]>([{ value: "", label: "Computer: the workspace's" }]);
 
 	/** The agents and runners the describe box offers; best effort (the defaults stay when they cannot be read). */
 	async loadPickers(): Promise<void> {
@@ -78,7 +78,7 @@ export class ActionsPageState {
 		if (!org) return;
 		try {
 			const { runners } = await unwrap(api.GET("/v1/orgs/{org}/runners", { params: { path: { org } } }));
-			this.runnerOptions = [{ value: "", label: "Runner: the workspace's" }, ...runners.map((r) => ({ value: r.id, label: `Runner: ${r.name}` }))];
+			this.runnerOptions = [{ value: "", label: "Computer: the workspace's" }, ...runners.map((r) => ({ value: r.id, label: `Computer: ${r.name}` }))];
 		} catch {
 			// the workspace's runner
 		}

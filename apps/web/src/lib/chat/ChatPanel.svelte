@@ -298,7 +298,7 @@
 	const vaultFix = (runnerId?: string | null): VaultFix | null => vaultFixFor(fixPlace(), runnerId);
 	const vaultHref = $derived(org.isAdmin ? (vaultFix()?.href ?? null) : null);
 	async function copyApproveLink(link: string) {
-		if (await copyText(link)) session.toast("Link copied. Send it to an org admin: it opens the runner's vault approval.");
+		if (await copyText(link)) session.toast("Link copied. Send it to an org admin: it opens the computer's vault approval.");
 		else session.toast("Could not copy the link", "error");
 	}
 	// A runner too old to open sealed secrets is updated from its settings (admins of an org runner, the owner of a personal one).
@@ -494,7 +494,7 @@
 				: workspace.status !== "ready"
 					? "The workspace is not ready yet."
 					: !session.runnerOnline
-						? "The runner is offline, so the agent cannot run. The chat is read-only."
+						? "The computer is offline, so the agent cannot run. The chat is read-only."
 						: null,
 	);
 
@@ -989,7 +989,7 @@
 			{#if chat?.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
 				<Banner tone="red">
 					{chat.problem.message}
-					{#if chat.problem.code === "vault_missing" && vaultHref}<a href={vaultHref} class="underline hover:text-fg" data-chat-vault-approve>Approve it on the Runners page</a>{/if}
+					{#if chat.problem.code === "vault_missing" && vaultHref}<a href={vaultHref} class="underline hover:text-fg" data-chat-vault-approve>Approve it on the Computers page</a>{/if}
 					{#snippet action()}
 						<IconButton label="Dismiss" size={24} onclick={() => chat.dismissProblem()}><Icon name="close" size={16} /></IconButton>
 					{/snippet}
@@ -1032,7 +1032,7 @@
 			placeholder={blocked ? "Chat is read-only" : detached ? (detached.title ? `Reply in the chat on ${detached.title}…` : `Reply in this chat (not on ${docTitle})…`) : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.id === null && pin?.placeholder ? pin.placeholder : undefined}
 			working={!!chat?.working && blocked === null}
 			disabled={blocked !== null}
-			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? (scopeContainer?.setup ? `${scopeContainer.setup}…` : "Setting up the project…") : null}
+			busy={chat?.live?.queuedReason === "load" ? "Computer busy" : settingUp ? (scopeContainer?.setup ? `${scopeContainer.setup}…` : "Setting up the project…") : null}
 			busyText={settingUp && chat?.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
 			modelLabel={agent.modelName ?? agent.label}
 			modelProvider={agent.provider}

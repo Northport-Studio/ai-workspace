@@ -73,7 +73,7 @@
 			heading: "Running",
 			items: [
 				{ id: "w2", name: "Billing revamp", detail: "2 projects, northport/billing", status: { label: "Working", tone: "info" } },
-				{ id: "w3", name: "Marketing site", detail: "1 project, northport/site", status: { label: "Runner offline", tone: "danger" }, icon: "lock" },
+				{ id: "w3", name: "Marketing site", detail: "1 project, northport/site", status: { label: "Computer offline", tone: "danger" }, icon: "lock" },
 			],
 		},
 	];
@@ -111,8 +111,8 @@
 	];
 	const PREVIEW_WORKSPACES: Record<string, NavMenuItem[]> = {
 		o2: [
-			{ id: "h1", name: "Sensor dashboard", href: "#ContextSwitcher", detail: "2 projects, 1 repository", meta: "Runner harbor-1", status: { label: "Ready", tone: "ok" } },
-			{ id: "h2", name: "Field app", href: "#ContextSwitcher", detail: "0 projects, 2 repositories", meta: "No runner" },
+			{ id: "h1", name: "Sensor dashboard", href: "#ContextSwitcher", detail: "2 projects, 1 repository", meta: "Computer harbor-1", status: { label: "Ready", tone: "ok" } },
+			{ id: "h2", name: "Field app", href: "#ContextSwitcher", detail: "0 projects, 2 repositories", meta: "No computer" },
 		],
 		o3: [],
 	};
@@ -145,8 +145,8 @@
 	];
 	const entry = (id: string, label: string, detail: string, icon: SettingsScope["entries"][number]["icon"]) => ({ id, label, detail, icon, href: "#SettingsMenu" });
 	const SETTINGS_SCOPES: SettingsScope[] = [
-		{ id: "workspace", label: "This workspace", detail: "useyard.app", mono: true, icon: "grid", entries: [entry("general", "General", "Name, description, archive", "gear"), entry("repositories", "Repositories", "Connected repositories", "repo"), entry("runner", "Runner", "hel-1, move to another", "server"), entry("resources", "Resources", "CPU, memory, /dev/shm", "sliders")] },
-		{ id: "runner", label: "Runner", detail: "hel-1", mono: true, icon: "server", entries: [entry("general", "General", "Name, kind, version", "gear"), entry("hosting", "Hosting", "Apps, domain, ports", "globe")] },
+		{ id: "workspace", label: "This workspace", detail: "useyard.app", mono: true, icon: "grid", entries: [entry("general", "General", "Name, description, archive", "gear"), entry("repositories", "Repositories", "Connected repositories", "repo"), entry("runner", "Computer", "hel-1, move to another", "server"), entry("resources", "Resources", "CPU, memory, /dev/shm", "sliders")] },
+		{ id: "runner", label: "Computer", detail: "hel-1", mono: true, icon: "server", entries: [entry("general", "General", "Name, kind, version", "gear"), entry("hosting", "Hosting", "Apps, domain, ports", "globe")] },
 		{ id: "org", label: "Organisation", detail: "Northport Studio", avatar: { name: "Northport Studio", seed: "o1" }, entries: [entry("general", "General", "Name, address, logo", "gear"), entry("members", "Members", "People and invitations", "users"), entry("billing", "Billing", "Plan and invoices", "key")] },
 		{ id: "account", label: "Your account", detail: "Hannah Lee", avatar: { name: "Hannah Lee", seed: "u1", round: true }, entries: [entry("profile", "Profile", "Name, email, password", "user"), entry("appearance", "Appearance", "Theme and text size", "sun")] },
 		{ id: "admin", label: "Instance admin", detail: "Only for instance admins", icon: "lock", divider: true, entries: [entry("overview", "Overview", "Counts across the instance", "grid")] },
@@ -161,7 +161,7 @@
 	{:else if menu === "projects"}
 		<NavMenu id="story-projects" label="Projects" count={3} countLabel="open projects" current open={shown} ontoggle={(v) => (shown = v)} groups={filter(PROJECT_GROUPS)} actions={[{ id: "new", label: "Write spec", icon: "plus" }]} description="Each project is one task: a spec, its branches and the agent working on it." searchLabel="Find a project" {query} onquery={(q) => (query = q)} onselect={(item) => (event = item.name)} onaction={(a) => (event = a.label)} />
 	{:else if menu === "runners"}
-		<NavMenu id="story-runners" label="Runners" count={2} countLabel="runners" open={shown} ontoggle={(v) => (shown = v)} groups={filter(RUNNER_GROUPS)} description="Runners are the machines that host workspaces." searchLabel="Find a runner" {query} onquery={(q) => (query = q)} />
+		<NavMenu id="story-runners" label="Computers" count={2} countLabel="computers" open={shown} ontoggle={(v) => (shown = v)} groups={filter(RUNNER_GROUPS)} description="Computers are the machines that host workspaces." searchLabel="Find a computer" {query} onquery={(q) => (query = q)} />
 	{:else if menu === "loading"}
 		<NavMenu id="story-loading" label="Projects" open={shown} ontoggle={(v) => (shown = v)} groups={[]} loading query="" onquery={() => {}} />
 	{:else}
@@ -183,7 +183,7 @@
 					<PresenceStack people={PRESENCE} open={false} ontoggle={() => (event = "Here now")} />
 					<Button variant="secondary" size="md"><Icon name="users" size={16} />Invite</Button>
 					<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
-					<RunnersPill online={4} offline={1} onclick={() => (event = "Runners")} />
+					<RunnersPill online={4} offline={1} onclick={() => (event = "Computers")} />
 					<SettingsMenu scopes={SETTINGS_SCOPES} scope="workspace" open={false} ontoggle={() => (event = "Settings")} query="" onquery={() => {}} />
 					<IconButton label="Notifications" size={40}><Icon name="bell" size={20} /></IconButton>
 					<span class="grid size-10 place-items-center"><Avatar name="Hannah Lee" seed="u1" size={28} /></span>
@@ -195,7 +195,7 @@
 					<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="All workspaces" current open={false} ontoggle={() => (event = "Switcher")} orgs={CONTEXT_ORGS} workspaces={[]} allHref="#TopNav" query="" onquery={() => {}} class="max-w-[440px]" />
 				{/snippet}
 				{#snippet menus()}
-					<NavMenu id="story-top-runners" label="Runners" count={2} countLabel="runners" open={false} ontoggle={() => (event = "Runners")} groups={RUNNER_GROUPS} query="" onquery={() => {}} />
+					<NavMenu id="story-top-runners" label="Computers" count={2} countLabel="computers" open={false} ontoggle={() => (event = "Computers")} groups={RUNNER_GROUPS} query="" onquery={() => {}} />
 					<NavMenu id="story-top-settings" label="Settings" open={false} ontoggle={() => (event = "Settings")} groups={[]} query="" onquery={() => {}} />
 				{/snippet}
 				{#snippet actions()}

@@ -74,7 +74,7 @@
 							<td class="h-11 max-w-[240px] px-3 py-2">
 								<span class="flex min-w-0 flex-col">
 									<span class="truncate text-body text-fg" title={o.name}>{o.name}</span>
-									<span class="truncate text-fg-muted" title="created {relativeTime(o.createdAt)}">/{o.slug} · {o.workspaces} {o.workspaces === 1 ? "workspace" : "workspaces"} · {o.runners} {o.runners === 1 ? "runner" : "runners"}</span>
+									<span class="truncate text-fg-muted" title="created {relativeTime(o.createdAt)}">/{o.slug} · {o.workspaces} {o.workspaces === 1 ? "workspace" : "workspaces"} · {o.runners} {o.runners === 1 ? "computer" : "computers"}</span>
 								</span>
 							</td>
 							<td class="h-11 px-3 py-2">

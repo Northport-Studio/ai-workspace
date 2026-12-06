@@ -111,7 +111,7 @@
 		{#if canEdit}
 			{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
 			{#if container.status !== "creating"}
-				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The runner is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
+				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The computer is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
 					{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
 				</button>
 			{/if}
@@ -131,7 +131,7 @@
 	{#if !view || (view.canvas.sync !== "synced" && project.contextBlocks.length === 0)}
 		<ViewState viewState={view?.canvas.sync === "unavailable" ? "error" : "loading"} size="sm">
 			{#snippet loading()}<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />{view ? "Reading what the project links." : "Setting up the project: its directory and the blocks it links."}</p>{/snippet}
-			{#snippet error()}<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the runner is offline." : "."}</p>{/snippet}
+			{#snippet error()}<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the computer is offline." : "."}</p>{/snippet}
 			{#snippet children()}{/snippet}
 		</ViewState>
 	{/if}

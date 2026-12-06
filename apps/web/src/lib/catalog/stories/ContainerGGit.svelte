@@ -237,7 +237,7 @@
 	</div>
 {:else if kind === "TerminalFrame"}
 	<div class="flex h-[160px] w-full max-w-[520px] overflow-hidden rounded-panel border border-line">
-		<TerminalFrame message={p.message || undefined} notice={p.notice || undefined} direct={!!p.direct} onreconnect={p.message === "Runner offline" ? noteAct("reconnect") : undefined}>
+		<TerminalFrame message={p.message || undefined} notice={p.notice || undefined} direct={!!p.direct} onreconnect={p.message === "Computer offline" ? noteAct("reconnect") : undefined}>
 			{#if !p.message}
 				<div class="whitespace-pre-wrap text-fg-muted">~/bulk-select $ git status</div>
 				<div class="whitespace-pre-wrap">On branch ctr/bulk-select</div>

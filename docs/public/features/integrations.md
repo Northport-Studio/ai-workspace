@@ -5,7 +5,7 @@ description: Connect outside services such as Mistral with your own key or your 
 section: How-to
 group: Connect and configure
 order: 18
-updated: 2026-11-02
+updated: 2026-12-06
 covers:
   - apps/web/src/routes/(app)/account/integrations/**
   - apps/web/src/lib/org-settings/IntegrationsSection.svelte
@@ -44,8 +44,8 @@ is not stored.
 
 - A key is checked with the service before it is saved. One the service
   refuses is not stored.
-- Keys are sealed in your browser to your organization's vault: only its runners can open it, Yard's servers cannot.
-  A runner of the organization holding the vault calls the service, so one
+- Keys are sealed in your browser to your organization's vault: only its computers can open it, Yard's servers cannot.
+  A computer of the organization holding the vault calls the service, so one
   must be online. Agents never get the key.
 - **Replace key** saves a new one; **Disconnect** forgets it.
 - A card marked **Connect again** holds a key Yard can no longer read:

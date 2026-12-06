@@ -99,12 +99,12 @@
 		}}
 	>
 		{#if wizard.step === 0}
-			{@render heading("Create your organization", "An org holds workspaces, repos, runners and settings. Make another one later for a separate project or client.")}
+			{@render heading("Create your organization", "An org holds workspaces, repos, computers and settings. Make another one later for a separate project or client.")}
 			<TextField label="Organization name" name="organization" autocomplete="organization" placeholder="Northport" autofocus disabled={!!wizard.org} value={wizard.name} oninput={(v) => wizard.setName(v)} />
 			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.app/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
 			{#if wizard.org}<p class="m-0 text-body text-fg-muted">The organization is created. Change its name or URL later in Settings.</p>{/if}
 		{:else if wizard.step === 1}
-			{@render heading("Where should your agents run?", "A runner is the machine that holds your workspaces and runs the agents; your code and files stay on it. Add more machines later under Runners.")}
+			{@render heading("Where should your agents run?", "A computer holds your workspaces and runs the agents; your code and files stay on it. Add more later under Computers.")}
 			<div class="flex flex-col gap-4 rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-setup-runner>
 				<ConnectMachineSteps state={machine} />
 				<div class="flex gap-2">
@@ -117,11 +117,11 @@
 			</div>
 			<div class="flex flex-wrap items-center gap-[10px] rounded-panel border border-line bg-bg px-[14px] py-[10px]" data-setup-runner-status>
 				{#if wizard.runnerReady}
-					<Status tone="ok" label="Runner connected" />
+					<Status tone="ok" label="Computer connected" />
 					<span class="text-small text-fg-muted">{wizard.runners.online.filter((r) => r.kind === "org" || r.kind === "personal").map((r) => r.name).join(", ")} is online. Continue.</span>
 				{:else}
-					<Status tone="info" label="Waiting for a runner" spin />
-					<span class="text-small text-fg-muted">This step moves on as soon as a machine connects. Skip it to use Yard's official runners, or connect one later from the Runners pill.</span>
+					<Status tone="info" label="Waiting for a computer" spin />
+					<span class="text-small text-fg-muted">This step moves on as soon as a machine connects. Skip it to use Yard's official computers, or connect one later from the Computers pill.</span>
 				{/if}
 			</div>
 		{:else if wizard.step === 2}
@@ -229,10 +229,10 @@
 				{:else if agents.error}
 					<Banner tone="red">{agents.error}</Banner>
 				{/if}
-				<p class="m-0 text-small text-fg-muted">Signing in runs the agent's own login on one of your runners. No runner yet? Skip this and sign in later from your account, under Agents.</p>
+				<p class="m-0 text-small text-fg-muted">Signing in runs the agent's own login on one of your computers. No computer yet? Skip this and sign in later from your account, under Agents.</p>
 			{/if}
 		{:else}
-			{@render heading("Invite your team", "Everyone can edit canvases and specs. Admins manage runners, repos, members and storage.")}
+			{@render heading("Invite your team", "Everyone can edit canvases and specs. Admins manage computers, repos, members and storage.")}
 			<div class="flex items-stretch gap-[8px]">
 				<TextField
 					class="min-w-0 flex-1"

@@ -5,7 +5,7 @@ description: Send an idea, a problem or anything else to the Yard team, from any
 section: How-to
 group: Work together
 order: 17
-updated: 2026-11-02
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -48,7 +48,7 @@ Along with the kind, title and details, Yard sends:
 - the page you were on, without anything after a `?` in its address;
 - the organization and workspace you were in, kept only if you belong to
   them;
-- the details of that workspace's runner (see below);
+- the details of that workspace's computer (see below);
 - the app's version and the size of your window.
 
 Nothing from your docs, canvases, files or chats is attached. If something on the
@@ -69,7 +69,7 @@ from what you said.
 When the agent's box lacks something it needs, such as a system package
 or a GPU, the card is titled **Tell the Yard team what is missing**
 instead. It is sent as a problem, marked as an environment gap, and Yard
-adds the details of the workspace's runner itself: what kind of runner it
+adds the details of the workspace's computer itself: what kind of computer it
 is (Yard's, your organization's or your own), its version, whether it runs
 boxes in Docker, its operating system, and whether it has a GPU and the
 workspace uses it. These details come from Yard, never from what the page
@@ -86,7 +86,7 @@ limit more than once in a project, sends the report itself with `yard
 feedback` instead of offering a card, and says so in one line in its reply.
 
 Such a report is stored as sent by the person whose agent turn it was,
-marked **sent by an agent**, with the same runner details as a card. An
+marked **sent by an agent**, with the same computer details as a card. An
 agent turn can send at most five. With the setting off, `yard feedback` is
 refused and the agent offers the card as before.
 

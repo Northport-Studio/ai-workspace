@@ -29,7 +29,7 @@ const WORKSPACE: Record<(typeof SETTINGS_TABS)[number]["value"], About> = {
 	general: { detail: "Name, description, archive", icon: "gear", keywords: "rename delete" },
 	agents: { detail: "Agents, your accounts, limits", icon: "user", keywords: "crew models instructions delegation" },
 	repositories: { detail: "Connected repositories", icon: "repo", keywords: "github git" },
-	runner: { detail: "Move to another runner", icon: "server", keywords: "machine move gpu" },
+	runner: { detail: "Move to another computer", icon: "server", keywords: "runner machine move gpu" },
 	resources: { detail: "CPU, memory, /dev/shm", icon: "sliders", keywords: "limits ram" },
 	processes: { detail: "What runs in the box", icon: "activity", keywords: "ports services" },
 	projects: { detail: "Defaults for new projects", icon: "layers", keywords: "closed" },
@@ -118,18 +118,18 @@ export function settingsScopes(input: SettingsMenuInput): SettingsScope[] {
 	}
 	if (input.runner) {
 		const runner = input.runner;
-		scopes.push({ id: "runner", label: "Runner", detail: runner.name, mono: true, icon: "server", entries: RUNNER_TABS.filter((tab) => tab.id !== "official").map((tab) => entry(tab.id, tab.label, runnerSettingsUrl(url, runner.id, tab.id), RUNNER[tab.id])) });
+		scopes.push({ id: "runner", label: "Computer", detail: runner.name, mono: true, icon: "server", entries: RUNNER_TABS.filter((tab) => tab.id !== "official").map((tab) => entry(tab.id, tab.label, runnerSettingsUrl(url, runner.id, tab.id), RUNNER[tab.id])) });
 	} else if (input.runners) {
 		// Organisation pages: one entry per runner, each its own settings, and the page that lists them all.
 		scopes.push({
 			id: "runner",
-			label: "Runners",
-			detail: plural(input.runners.length, "runner"),
+			label: "Computers",
+			detail: plural(input.runners.length, "computer"),
 			mono: true,
 			icon: "server",
 			entries: [
-				...input.runners.map((r) => ({ id: r.id, label: r.name, href: runnerSettingsUrl(url, r.id), icon: "server" as const, detail: "Runner settings", keywords: "runner machine" })),
-				...(input.runnersHref ? [{ id: "all", label: "All runners", href: input.runnersHref, icon: "grid" as const, detail: "Connect, update and compare", keywords: "runner machine connect" }] : []),
+				...input.runners.map((r) => ({ id: r.id, label: r.name, href: runnerSettingsUrl(url, r.id), icon: "server" as const, detail: "Computer settings", keywords: "computer runner machine" })),
+				...(input.runnersHref ? [{ id: "all", label: "All computers", href: input.runnersHref, icon: "grid" as const, detail: "Connect, update and compare", keywords: "computer runner machine connect" }] : []),
 			],
 		});
 	}
@@ -142,7 +142,7 @@ export function settingsScopes(input: SettingsMenuInput): SettingsScope[] {
 			avatar: { name: org.name, seed: org.id },
 			entries: [
 				...SETTINGS_SECTIONS.filter((s) => !s.admin || input.orgAdmin).map((s) => entry(s.id, s.label, orgSettingsUrl(url, s.id), ORG[s.id])),
-				...(input.runnersHref ? [{ id: "runners", label: "Runners", href: input.runnersHref, icon: "server" as const, detail: input.runners ? plural(input.runners.length, "runner") : "The organisation's machines", keywords: "machines hosting" }] : []),
+				...(input.runnersHref ? [{ id: "runners", label: "Computers", href: input.runnersHref, icon: "server" as const, detail: input.runners ? plural(input.runners.length, "computer") : "The organisation's machines", keywords: "computers runners machines hosting" }] : []),
 			],
 		});
 	}

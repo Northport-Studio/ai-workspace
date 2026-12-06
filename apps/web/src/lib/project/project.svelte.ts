@@ -173,7 +173,7 @@ export class ProjectPage {
 	// ── Open app ──────────────────────────────────────────────────────
 	/** Where Open app goes: the first address of a running app, else a published port; null with why it cannot. */
 	readonly openApp = $derived.by((): { href: string | null; reason: string | null } => {
-		if (this.offline) return { href: null, reason: "The app is stopped while the runner is offline" };
+		if (this.offline) return { href: null, reason: "The app is stopped while the computer is offline" };
 		const running = (this.apps?.apps ?? []).flatMap((app) => (app.instance && (app.instance.state === "running" || app.instance.state === "sleeping") ? app.instance.urls : []));
 		const href = running[0]?.url ?? this.previews?.published[0]?.url ?? null;
 		return href ? { href, reason: null } : { href: null, reason: this.appsBadge ? "The app is not running. Start it on App" : "No app runs on this branch yet" };
@@ -593,7 +593,7 @@ export class ProjectPage {
 		];
 	});
 	readonly root = $derived(this.roots.find((choice) => choice.value === (page.url.searchParams.get("root") ?? "")) ?? this.roots[0] ?? null);
-	readonly readOnlyReason = $derived(this.viewer ? "You have view access to this workspace." : this.offline ? "The runner is offline. Files can be edited again when it is back." : this.root?.readonly ? READ_ONLY_CHECKOUT : undefined);
+	readonly readOnlyReason = $derived(this.viewer ? "You have view access to this workspace." : this.offline ? "The computer is offline. Files can be edited again when it is back." : this.root?.readonly ? READ_ONLY_CHECKOUT : undefined);
 	#navigations = $state(0);
 	readonly wantedFile = $derived.by(() => {
 		void this.#navigations;

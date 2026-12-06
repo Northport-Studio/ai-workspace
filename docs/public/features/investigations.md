@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer in a doc of its o
 section: How-to
 group: Plan in docs
 order: 24
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -46,7 +46,7 @@ Use the [start box](canvas.md#work-composer), on **Home** or with
 
 Yard makes the project, with a doc for the answer, and opens it. The doc is named
 "Investigate: " and the first line of the question ("Investigate: Why is
-sign-in slow?"). You need edit access, and the runner has to be online.
+sign-in slow?"). You need edit access, and the computer has to be online.
 
 The repositories the agent reads are the repositories in the context
 (repository chips and repository blocks), read-only. With none in the

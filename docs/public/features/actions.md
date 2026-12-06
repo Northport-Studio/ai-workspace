@@ -1,11 +1,11 @@
 ---
 title: Actions
 slug: features/actions
-description: Repeatable scripts, forms and workflows that run on your workspace's runner without an AI conversation, built and changed by agents, checked by people, and callable by agents in any project.
+description: Repeatable scripts, forms and workflows that run on your workspace's computer without an AI conversation, built and changed by agents, checked by people, and callable by agents in any project.
 section: How-to
 group: Run a project
 order: 21
-updated: 2026-11-05
+updated: 2026-12-06
 covers:
   - packages/shared/src/contract/actions.ts
   - packages/shared/src/protocol/actions.ts
@@ -19,7 +19,7 @@ covers:
 # Actions
 
 An action is work your workspace does again and again, written down once as a script: turn photographed menus into
-vector PDFs, export a game build, resize captures for a store page, publish a release. It runs on the workspace's runner
+vector PDFs, export a game build, resize captures for a store page, publish a release. It runs on the workspace's computer
 the same way every time, without starting a new AI conversation. A **workflow** is an action whose steps are other
 actions, scripts, approvals, waits and agent steps: export → check → ask before uploading → upload.
 
@@ -73,7 +73,7 @@ into the run first. It works from the workspace's folder, so it reads and writes
 
 | Step kind | What it does |
 | --- | --- |
-| `script` | Runs a file of the action (`.sh`, `.py`, `.js`, `.ts`) or a command line on the runner. |
+| `script` | Runs a file of the action (`.sh`, `.py`, `.js`, `.ts`) or a command line on the computer. |
 | `action` | Runs another action with inputs (`with:`), and waits for it. |
 | `approval` | Waits until a person approves it, in Yard or from the phone. |
 | `wait` | A step that waits for a person outside Yard (see below). |
@@ -109,7 +109,7 @@ Some programs ask a person on every sign-in, such as Steam Guard. Give the step 
 
 When its log shows the `match` (or the script prints `::yard-wait <label>`), the run shows **Waiting for Steam Guard**
 and the people chosen in the settings get a notification. It goes on as soon as the program does, and fails with
-"Nobody confirmed Steam Guard within 15 min" otherwise. `keep` keeps those folders of the step's home on the runner
+"Nobody confirmed Steam Guard within 15 min" otherwise. `keep` keeps those folders of the step's home on the computer
 between runs, so a sign-in asks less often.
 
 ## Versions
@@ -138,12 +138,12 @@ to the run. Approval steps still wait for a person: an agent can never approve t
   them and that the secret's scope reaches (all actions, chosen actions, or one step). An agent can name a secret it
   needs (`yard action secret NAME`); it shows as **Needs a value** until a person sets it.
 - **Toolbox** (Tools & files): programs every action can call, each with its install script, installed into
-  `.yard/toolbox/` on the runner (`bin/` is on every step's `PATH`).
+  `.yard/toolbox/` on the computer (`bin/` is on every step's `PATH`).
 - **Files**: named folders under `files/` that projects, people, agents and actions share, with how long their files
   are kept.
 
 ## Settings
 
 **Workspace settings › Actions**: git versioning (remote, branch, what happens to changes made in the repository), the
-runner runs start on, how many run at the same time, how long run files and logs are kept, whether agents may create
+computer runs start on, how many run at the same time, how long run files and logs are kept, whether agents may create
 and change actions, and who is told when a run waits for a person.

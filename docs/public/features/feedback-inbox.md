@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-11-25
+updated: 2026-12-06
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -135,7 +135,7 @@ their last name, with the domain of their email address, so the agent
 knows which organisation or product it came from. Their email address
 itself is never put in: without a name, only its domain is. Yard's own
 feedback names its page with Yard's domain in front ("useyard.app/…"). A report
-about the environment adds the runner's details. Change the text as you
+about the environment adds the computer's details. Change the text as you
 like before you send it. A project made from feedback can send messages to
 other projects but never wakes their agents.
 

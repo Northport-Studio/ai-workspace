@@ -32,7 +32,7 @@ export function statError(err: unknown): string {
 	const code = (err as { code?: string }).code;
 	if (code === "agent_required" || code === "agent_unsupported" || code === "agent_not_connected") return "Asking needs an agent account. Connect one under Account settings, Agents.";
 	if (code === "insight_sql_refused") return "That query was refused: a stat runs one read-only SELECT and nothing else.";
-	if (code === "runner_offline") return "The runner is offline, so nothing can be asked or run right now.";
+	if (code === "runner_offline") return "The computer is offline, so nothing can be asked or run right now.";
 	if (code === "stat_not_approved") return "This stat's query is not approved yet.";
 	if (code === "nothing_to_fix") return "There is no error to fix on this stat.";
 	return (err as Error).message || "That did not work.";
@@ -493,7 +493,7 @@ export class StatBlocks {
 			const source = (await unwrap(api.POST("/v1/insights/sources/{id}/introspect", { params: { path: { id: sourceId } } }))) as InsightSource;
 			this.sources = this.sources.map((entry) => (entry.id === source.id ? source : entry));
 		} catch (err) {
-			throw new Error(`The tables of ${this.sourceName(sourceId) || "the database"} could not be read: ${(err as Error).message || "the runner did not answer"}`);
+			throw new Error(`The tables of ${this.sourceName(sourceId) || "the database"} could not be read: ${(err as Error).message || "the computer did not answer"}`);
 		}
 	}
 

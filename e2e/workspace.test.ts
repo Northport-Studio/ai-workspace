@@ -1106,7 +1106,7 @@ describe("the workspace frame", () => {
 			await alex.locator("[data-offline-banner]").waitFor(T);
 			expect(await banner.innerText()).toContain("northport-gpu-01");
 			// The canvas says so itself, top centre (the banner above stays as it is).
-			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline, read-only"));
+			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Computer offline, read-only"));
 			expect(await tools(alex).locator("[data-tool='add']").isDisabled()).toBe(true);
 			// The canvas menu's Add entries are off too; Select all and Fit to screen still work.
 			// A spot of the board itself, clear of blocks and of what floats over it (the projects rail, the chat).

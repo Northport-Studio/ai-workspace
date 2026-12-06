@@ -61,7 +61,7 @@
 			{#if nothing}
 				Archived {archivedAt}.
 			{:else}
-				The canvas as it was stored{syncedAt ? ` (last synced ${syncedAt})` : ""}. No runner holds this workspace any more, so there is no terminal, chat or project until it is recovered.
+				The canvas as it was stored{syncedAt ? ` (last synced ${syncedAt})` : ""}. No computer holds this workspace any more, so there is no terminal, chat or project until it is recovered.
 			{/if}
 			{#snippet action()}
 				{#if canRecover}<Button variant={nothing ? "secondary" : "primary"} size="sm" loading={recovering} onclick={onrecover}>Recover</Button>{/if}
@@ -74,9 +74,9 @@
 			<div class="grid h-full place-items-center p-[24px]">
 				<EmptyState size="page" title="Nothing to view" class="max-w-[440px]" data={{ "data-archived-empty": "" }}>
 					{workspace.storageConnected
-						? "No copy of this workspace's canvas reached the organization's storage before it was archived, so there is nothing to show without a runner."
-						: "This organization has no storage connected, so no copy of the canvas was kept outside its runner. There is nothing to show until it is recovered."}
-					{canRecover ? "Recovering sets it up again on a runner." : "An owner can recover it."}
+						? "No copy of this workspace's canvas reached the organization's storage before it was archived, so there is nothing to show without a computer."
+						: "This organization has no storage connected, so no copy of the canvas was kept outside its computer. There is nothing to show until it is recovered."}
+					{canRecover ? "Recovering sets it up again on a computer." : "An owner can recover it."}
 					{#snippet action()}
 						<div class="flex flex-wrap gap-[8px]">
 							{#if canRecover}<Button variant="primary" size="sm" loading={recovering} onclick={onrecover}>Recover workspace</Button>{/if}

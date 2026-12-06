@@ -1,10 +1,10 @@
 ---
 title: Behind a proxy, by hand
 slug: install/behind-manual
-description: Run Yard hosting behind a proxy on a machine where the runner is started by hand or by systemd, without Docker.
+description: Run Yard hosting behind a proxy on a machine where Yard is started by hand or by systemd, without Docker.
 section: Install
 order: 8
-updated: 2026-10-15
+updated: 2026-12-06
 covers:
   - apps/runner/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts
@@ -17,7 +17,7 @@ what to change.
 
 ## When this applies
 
-The runner runs directly on the host (by hand or under systemd) and the other
+Yard runs directly on the computer (by hand or under systemd) and the other
 proxy runs on the host too. There is no Docker or compose in this picture.
 
 ## Steps
@@ -31,5 +31,5 @@ proxy runs on the host too. There is no Docker or compose in this picture.
 4. Run `yard hosting doctor`. With no Docker the checks that need it are
    listed as skipped, with the reason; the rest still run.
 
-The proxy and the runner are on the same host, so loopback is enough and the
+The proxy and Yard are on the same host, so loopback is enough and the
 doctor proposes no change.

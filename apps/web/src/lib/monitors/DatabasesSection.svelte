@@ -70,7 +70,7 @@
 							renaming = source;
 						}}>Rename</Button
 					>
-					<Button variant="ghost" size="sm" loading={busy === source.id} disabled={busy !== null || !runnerOnline} title={runnerOnline ? undefined : "The runner is offline: the tables are read from the workspace's box."} onclick={() => void read(source)}>Read tables again</Button>
+					<Button variant="ghost" size="sm" loading={busy === source.id} disabled={busy !== null || !runnerOnline} title={runnerOnline ? undefined : "The computer is offline: the tables are read from the workspace's box."} onclick={() => void read(source)}>Read tables again</Button>
 					<Button variant="ghost" size="sm" disabled={busy !== null} onclick={() => (doomed = source)}>Remove…</Button>
 				{/if}
 			{/snippet}

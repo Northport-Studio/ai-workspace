@@ -126,7 +126,7 @@
 						/>
 						<div class="flex min-w-0 flex-wrap items-center gap-2" data-actions-describe-pickers>
 							<Select size="sm" hideLabel label="Agent" value={page.agentId} options={page.agentOptions} onchange={(v) => (page.agentId = v)} />
-							<Select size="sm" hideLabel label="Runner" value={page.runnerId} options={page.runnerOptions} onchange={(v) => (page.runnerId = v)} />
+							<Select size="sm" hideLabel label="Computer" value={page.runnerId} options={page.runnerOptions} onchange={(v) => (page.runnerId = v)} />
 						</div>
 						<p class="m-0 text-small text-fg-muted">Attach files, repositories, folders, docs, chats, blocks or other actions: anything you can attach elsewhere. The agent tries it on these files and saves a draft for you to check.</p>
 					</div>
@@ -145,7 +145,7 @@
 					<Banner tone="red">The actions could not be read: {page.store.error}</Banner>
 				{:else if page.store.loaded && listed.length === 0}
 					<EmptyState size="page" title={page.store.actions.length ? "Nothing matches" : "No actions yet"}>
-						<span data-actions-empty>{page.store.actions.length ? "Change the filter, or describe a new one." : "Describe something you do again and again above; an agent writes it as a script that runs on your runner without an agent, the same way every time."}</span>
+						<span data-actions-empty>{page.store.actions.length ? "Change the filter, or describe a new one." : "Describe something you do again and again above; an agent writes it as a script that runs on your computer without an agent, the same way every time."}</span>
 					</EmptyState>
 				{:else}
 					<div class="flex min-w-0 flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface" data-actions-list>
@@ -167,7 +167,7 @@
 				{/if}
 
 				<div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-small text-fg-muted" data-actions-legend>
-					<span class="flex flex-wrap items-center gap-2"><ActionBadge kind="script" />runs the saved script on the runner. No agent, same result every time.</span>
+					<span class="flex flex-wrap items-center gap-2"><ActionBadge kind="script" />runs the saved script on the computer. No agent, same result every time.</span>
 					<span class="flex flex-wrap items-center gap-2"><ActionBadge kind="agent" />a step that asks an agent. Optional, and marked wherever it is used.</span>
 				</div>
 			{/if}

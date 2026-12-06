@@ -28,7 +28,7 @@
 		void diff.load();
 	}
 	function askRevert(sha: string) {
-		if (!session.canEdit) return session.toast(session.runnerOnline ? "Viewers cannot revert the canvas." : "The runner is offline, so the canvas cannot be reverted.");
+		if (!session.canEdit) return session.toast(session.runnerOnline ? "Viewers cannot revert the canvas." : "The computer is offline, so the canvas cannot be reverted.");
 		reverting = commits.find((commit) => commit.sha === sha) ?? null;
 		viewing = null;
 	}
@@ -52,7 +52,7 @@
 	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 		<div class="mx-auto flex w-full max-w-[820px] flex-col gap-6 px-10 pb-16 pt-8 max-sm:gap-4 max-sm:px-4 max-sm:pt-5">
 			<PageHeader bold title="History" description={headLabel} />
-			<HistoryList {commits} canRevert={session.workspace?.role !== "viewer"} loading={history?.loading ?? false} empty={session.runnerOnline ? "No history yet." : "History is not available while the runner is offline."} onrevert={askRevert} onopen={session.runnerOnline ? openCommit : undefined} />
+			<HistoryList {commits} canRevert={session.workspace?.role !== "viewer"} loading={history?.loading ?? false} empty={session.runnerOnline ? "No history yet." : "History is not available while the computer is offline."} onrevert={askRevert} onopen={session.runnerOnline ? openCommit : undefined} />
 		</div>
 	</div>
 </div>

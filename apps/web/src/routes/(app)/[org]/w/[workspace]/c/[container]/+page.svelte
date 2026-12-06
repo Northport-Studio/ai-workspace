@@ -35,7 +35,7 @@
 	$effect(() => {
 		if (project.renaming) titleInput?.select();
 	});
-	const placeholder = $derived(project.askedChips.length ? "Ask about this change" : project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the runner is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
+	const placeholder = $derived(project.askedChips.length ? "Ask about this change" : project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the computer is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
 	const place = $derived(chatPlaceLabel({ place: "project", project: true, focus: session.chatFocus }));
 
 	// The chat column, dragged by its right edge.

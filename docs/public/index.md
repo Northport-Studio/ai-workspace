@@ -4,7 +4,7 @@ slug: index
 description: Yard is a shared workspace for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-11-02
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -21,7 +21,7 @@ answers a question in a doc of its own.
 
 ## The parts
 
-- **Organizations** hold people, settings, runners and storage. You belong
+- **Organizations** hold people, settings, computers and storage. You belong
   to one or more and switch between them from the top of the sidebar.
 - **Workspaces** live inside an organization. Each one has its own docs,
   prototypes, projects, sheets, files, history and members.
@@ -33,9 +33,9 @@ answers a question in a doc of its own.
   a spec (a note describing the goal and its acceptance criteria), runs in
   its own container with a worktree of each repository on its own branch,
   and finishes with a push and pull requests.
-- **Runners** are the machines that do the work: a server, a cloud VM or a
+- **Computers** are the machines that do the work: a server, a cloud VM or a
   desktop with a GPU you register, or one Yard provides. Files, containers,
-  terminals and agents live on the runner; the website and the API never run
+  terminals and agents live on the computer; the website and the API never run
   your code.
 - **Agents** are Claude Code, Codex and Cursor, with Grok as Experimental.
   Each person signs in with their own account, and agents only ever run inside containers.
@@ -43,9 +43,9 @@ answers a question in a doc of its own.
 ## What makes it different
 
 - **Everything is files with history.** Docs, sheets, specs, notes and
-  uploads are files under git on the runner. You can see who changed what
+  uploads are files under git on the computer. You can see who changed what
   and revert anything.
-- **Your machines, your storage.** Register your own runners and keep files
+- **Your machines, your storage.** Register your own computers and keep files
   in your own Cloudflare R2, Amazon S3 or Google Cloud Storage bucket.
 - **Agents never push.** You push branches and open, review and merge pull
   requests from Yard, and they are made as you.
@@ -58,7 +58,7 @@ answers a question in a doc of its own.
 - **Start:** [getting started](getting-started.md) sets up an organization
   and your first workspace.
 - **Install:** [the `yard` CLI](install/cli.md) and [connecting a
-  runner](install/runner.md).
+  computer](install/runner.md).
 - **Features:** [docs, prototypes and sheets](features/canvas.md), [notes](features/notes.md),
   [files](features/files.md), [link blocks](features/link-blocks.md),
   [repositories and git](features/repositories-and-git.md), [projects and

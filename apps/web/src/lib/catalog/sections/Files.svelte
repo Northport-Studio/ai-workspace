@@ -69,7 +69,7 @@
 		{ path: "design-system", name: "design-system", depth: 0, dir: true, open: true, icon: "repo", meta: "Cloning…" },
 		{ path: "design-system/", name: "Listing files…", depth: 1, dir: false, note: "plain" },
 		{ path: "billing", name: "billing", depth: 0, dir: true, open: true, icon: "repo", meta: "release/2" },
-		{ path: "billing/", name: "The runner is offline.", depth: 1, dir: false, note: "error" },
+		{ path: "billing/", name: "The computer is offline.", depth: 1, dir: false, note: "error" },
 	]);
 
 	// The Files panel beside the sidebar: each board's folder, uploads, the repositories (read-only), monitors, sources.

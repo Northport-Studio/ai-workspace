@@ -919,7 +919,7 @@
 			{#if confirmReset}
 				<ConfirmDialog
 					title="Reset workspace files?"
-					body={`${workspace?.runner?.name ?? "The runner"} moves what is left of this workspace's files to its trash (kept for a day) and starts them again empty. Its repositories, projects, canvas and settings are kept: repositories are cloned again and projects set up again.`}
+					body={`${workspace?.runner?.name ?? "The computer"} moves what is left of this workspace's files to its trash (kept for a day) and starts them again empty. Its repositories, projects, canvas and settings are kept: repositories are cloned again and projects set up again.`}
 					confirmLabel="Reset files"
 					tone="danger"
 					busy={session?.resetting ?? false}

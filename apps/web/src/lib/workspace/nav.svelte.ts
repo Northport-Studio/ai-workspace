@@ -187,14 +187,14 @@ export class WorkspaceNav {
 							? { label: "Working", tone: "info" as const }
 							: ws.runner?.online
 								? { label: "Ready", tone: "ok" as const }
-								: { label: "Runner offline", tone: "neutral" as const };
+								: { label: "Computer offline", tone: "neutral" as const };
 		return {
 			id: ws.id,
 			name: ws.name,
 			href: `/${orgSlug}/w/${ws.slug}`,
 			status,
 			detail: `${plural(ws.containerCount, "active project")}, ${plural(ws.repoCount, "repository", "repositories")}`,
-			meta: ws.runner ? `Runner ${ws.runner.name}` : "No runner",
+			meta: ws.runner ? `Computer ${ws.runner.name}` : "No computer",
 			current: ws.id === currentId,
 		};
 	}

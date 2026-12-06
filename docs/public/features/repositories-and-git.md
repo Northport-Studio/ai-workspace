@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-11-27
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -150,14 +150,14 @@ A block made taller also lists its top-level files. Everything else is in
 its `⋯` menu (see below). It always says what is true now, without
 reloading the page:
 
-- **Cloning…** or **Fetching…** while the runner copies or updates it.
-- **The runner is offline.**, with since when, while the workspace's runner
+- **Cloning…** or **Fetching…** while the computer copies or updates it.
+- **The computer is offline.**, with since when, while the workspace's computer
   is away.
 - If the last copy or update failed, why, when it happened and when it was
   last tried (for example "4m ago, checked just now").
 
-A failure is not the last word. When the runner comes back, Yard tries the
-repository again, and it keeps trying every few minutes while the runner is
+A failure is not the last word. When the computer comes back, Yard tries the
+repository again, and it keeps trying every few minutes while the computer is
 online. The error goes away as soon as an attempt works. `yard repo list`
 in a terminal reports the same status as the block.
 
@@ -469,7 +469,7 @@ commit to read its diff file by file. Shift-click a second commit to select
 the commits between them: the files and diffs then show their combined
 change, from before the oldest to the newest, under a heading such as
 "3 commits · abc1234..def5678". A plain click selects one commit again. An
-uncommitted change to one file can be discarded. Viewers, and everyone while the runner is offline, can read
+uncommitted change to one file can be discarded. Viewers, and everyone while the computer is offline, can read
 diffs but not change anything.
 
 The first few files open by themselves. Lockfiles, minified files and very
@@ -518,7 +518,7 @@ or **Branch**, that part of the commit is undone in the worktree as an
 uncommitted change: commit it, or discard it to bring the change back.
 If the file no longer has the change as shown (the diff moved on since you
 loaded it), nothing changes, Yard says so, and the diff is read again. It
-needs runner 0.52 or newer; an older runner says to update it.
+needs Yard 0.52 or newer on the computer; an older computer says to update it.
 
 The chevron before a repository's name collapses its card. A collapsed card
 keeps its name, branch and number of changed files, and Yard reads nothing

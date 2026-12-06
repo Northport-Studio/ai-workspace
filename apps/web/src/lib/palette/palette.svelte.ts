@@ -231,7 +231,7 @@ export class CommandPalette {
 		for (const page of ACCOUNT_SECTIONS) {
 			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void openAccount(page.id) });
 		}
-		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
+		commands.push({ id: "runners", section: "Settings", title: "Computers", keywords: "organization machines runners hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
 
 		// ── Actions ────────────────────────────────────────────────────
 		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, icon: ACTION_ICON[id], run, ...extra });
@@ -285,7 +285,7 @@ export class CommandPalette {
 		for (const page of ACCOUNT_SECTIONS) {
 			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void openAccount(page.id) });
 		}
-		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
+		commands.push({ id: "runners", section: "Settings", title: "Computers", keywords: "organization machines runners hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
 		commands.push({ id: "action:new-workspace", section: "Actions", title: "Create workspace", suggested: true, run: () => this.context.newWorkspace() });
 		commands.push({ id: "action:shortcuts", section: "Actions", title: "Keyboard shortcuts", keywords: "hotkeys keys help", run: () => void goto(HOTKEYS_DOCS) });
 		commands.push({ id: "action:signout", section: "Actions", title: "Sign out", keywords: "log out logout", run: () => this.context.signOut() });

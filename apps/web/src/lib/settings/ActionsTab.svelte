@@ -42,8 +42,8 @@
 		</SettingsSection>
 
 		<SettingsSection title="Running">
-			<SettingRow label="Runner" description="Where runs start; a step can pick another">
-				<Select size="sm" hideLabel label="Runner" value={value.runnerId ?? ""} options={actions.runnerOptions} disabled={off} onchange={(v) => void actions.change({ runnerId: v || null })} />
+			<SettingRow label="Computer" description="Where runs start; a step can pick another">
+				<Select size="sm" hideLabel label="Computer" value={value.runnerId ?? ""} options={actions.runnerOptions} disabled={off} onchange={(v) => void actions.change({ runnerId: v || null })} />
 			</SettingRow>
 			<SettingRow label="Runs at the same time" description="Others queue">
 				<Select size="sm" hideLabel label="Runs at the same time" value={String(Math.min(10, value.maxParallel))} options={PARALLEL_CHOICES} disabled={off} onchange={(v) => void actions.change({ maxParallel: Number(v) })} />

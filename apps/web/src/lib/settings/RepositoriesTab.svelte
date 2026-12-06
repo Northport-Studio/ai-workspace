@@ -44,7 +44,7 @@
 	{#if list.loading}
 		<div class="flex justify-center py-[18px]"><Spinner size={14} /></div>
 	{:else if list.repos.length === 0}
-		<EmptyState size="page" data={{ "data-repositories-empty": "" }}>No repository yet. Add one below, and the runner clones it.</EmptyState>
+		<EmptyState size="page" data={{ "data-repositories-empty": "" }}>No repository yet. Add one below, and the computer clones it.</EmptyState>
 	{:else}
 		<ul class="m-0 flex list-none flex-col p-0" data-repositories>
 			{#each list.repos as entry (entry.repo.id)}

@@ -20,7 +20,7 @@
 		barState = "running",
 		step = "Reading apps/api/src/auth/session.ts",
 		blocks = 6,
-		error = "The runner went offline while the agent was reading the repository.",
+		error = "The computer went offline while the agent was reading the repository.",
 		title = "Merge queue API rate limit",
 		status = "Needs input",
 		statusTone = "warn",

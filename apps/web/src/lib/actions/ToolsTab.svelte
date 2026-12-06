@@ -35,7 +35,7 @@
 			<div class="flex min-w-0 flex-wrap items-end gap-3">
 				<div class="flex min-w-0 flex-1 flex-col gap-1">
 					<h2 class="m-0 text-body font-bold">Toolbox</h2>
-					<p class="m-0 text-small text-fg-muted">Programs every action of this workspace can call. Each has its install script, so the runner can set it up again.</p>
+					<p class="m-0 text-small text-fg-muted">Programs every action of this workspace can call. Each has its install script, so the computer can set it up again.</p>
 				</div>
 				<Button variant="secondary" size="sm" disabled={!toolbox.canEdit} onclick={() => toolbox.addTool()}><Icon name="plus" size={14} /><span data-toolbox-add>Add a tool</span></Button>
 			</div>
@@ -59,7 +59,7 @@
 
 {#if tool}
 	<Modal label="Add a tool" width={600} sheet onclose={() => toolbox.closeTool()} data-dialog="add-action-tool">
-		<DialogHeader title="Add a tool" description="Its install script runs on the runner and installs into $TOOLBOX; $TOOLBOX/bin is on every step's PATH." />
+		<DialogHeader title="Add a tool" description="Its install script runs on the computer and installs into $TOOLBOX; $TOOLBOX/bin is on every step's PATH." />
 		<DialogBody>
 			<div class="flex min-w-0 flex-col gap-3">
 				<div class="flex min-w-0 flex-wrap gap-3">

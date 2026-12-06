@@ -15,7 +15,7 @@ export function accountMenuItems({ orgSlug, orgAdmin }: { orgSlug: string; orgAd
 		{ id: "settings", label: "Workspace settings" },
 		...(orgAdmin ? [{ id: "org-settings", label: "Organization settings", href: `/${orgSlug}/settings` }] : []),
 		{ id: "account", label: "Account settings", href: "/account" },
-		{ id: "runners", label: "Runners", href: `/${orgSlug}/runners`, divider: true },
+		{ id: "runners", label: "Computers", href: `/${orgSlug}/runners`, divider: true },
 		{ id: "signout", label: "Sign out", divider: true },
 	];
 }
