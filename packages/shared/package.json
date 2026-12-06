@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./contract": "./src/contract/index.ts",
+    "./plan": "./src/plan/schedule.ts",
     "./protocol": "./src/protocol/index.ts",
     "./release-signing": "./src/release-signing.ts",
     "./tunnel-mux": "./src/protocol/tunnel-mux.ts",
