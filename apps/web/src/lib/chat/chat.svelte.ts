@@ -128,7 +128,8 @@ export interface ChatContextBlock {
  * whole where the chat can), or a project, goal, repository or chat (told to the agent as a link).
  */
 export interface ChatDroppedDoc {
-	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file" | "action" | "conversation";
+	/** `entity`: a thing of the entity store (a task, a chart, a mod's issue) by its key, written as a file from its components. */
+	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file" | "action" | "conversation" | "entity";
 	/** The doc's id, the canvas tab's sheet id, the project's, goal's, repository's, chat's or conversation's id. */
 	id: string;
 	label: string;
@@ -137,6 +138,10 @@ export interface ChatDroppedDoc {
 	/** A conversation: which of its messages go in (the last 50 until one is chosen), and how many that is, once known. */
 	range?: ConversationRange;
 	size?: number;
+	/** A store entity: how many of its personal fields this chat does not read (`personal-context.ts`). */
+	hidden?: number;
+	/** A chart: read live, or a dated snapshot (`id` is then the snapshot's). */
+	as?: "live" | "snapshot";
 }
 
 /** A block or repository linked to the project from its chat: a chip until the next message, which names it as newly added. */

@@ -156,6 +156,12 @@ describe("entity store", () => {
 			expect(file?.text).toContain("# PAY-12 Refund fails");
 			expect(file?.text).toContain("jira.Priority.level: high");
 			expect(file?.text).not.toContain("jo@customer.com");
+			expect(file?.text).toContain("1 personal field withheld");
+			// Allowed for one chat: that chat's turn reads it, any other chat's still does not.
+			expect((await mia.patch(`${base}/${made.id}/components/PersonalData`, { data: { fields: ["jira.Priority.reporter"], allowedIn: [{ chat: "chat-a", fields: ["jira.Priority.reporter"] }] } })).status).toBe(200);
+			const inChat = async (chatId: string) => (await resolveContext([ref], new DocsHost(() => null, { home: null, rows: { db: t.deps.db, workspaceId: wsId, userId: mia.id, chatId } }))).generated.find((g) => g.path.includes("entities/jira.issue/"))?.text ?? "";
+			expect(await inChat("chat-a")).toContain("jo@customer.com");
+			expect(await inChat("chat-b")).not.toContain("jo@customer.com");
 			expect(made.ownerMod).toBe("jira");
 			expect(made.components.Context?.data).toEqual({ contextual: true, keptAs: ["link"] });
 			expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=Refund`))).results.map((r) => r.ref)).toEqual([made.id]);
@@ -165,6 +171,27 @@ describe("entity store", () => {
 			undo();
 			forgetComponent(Priority.type);
 		}
+	});
+
+	test("a chart dropped live follows its data, a dated snapshot stays as it was, and both are in its Used in", async () => {
+		const chart = await json<StoredEntity>(alex.post(base, { kind: "chart", components: { Title: { text: "Signups" }, Chart: { chart: "bar", x: "week", y: ["n"], rows: [{ week: "w1", n: 3 }] } } }));
+		const live = await json<{ entity: StoredEntity; usedIn: { key: string; as: string; snapshot?: string }[] }>(alex.post(`${base}/${chart.id}/embed`, { place: { key: "doc:launch", label: "Launch" }, as: "live" }));
+		expect(live.entity.id).toBe(chart.id);
+		const snap = await json<{ entity: StoredEntity; usedIn: { key: string; as: string; snapshot?: string }[] }>(alex.post(`${base}/${chart.id}/embed`, { place: { key: "conversation:c1" }, as: "snapshot" }));
+		expect(snap.entity.id).not.toBe(chart.id);
+		expect((snap.entity.components.Chart?.data as { snapshotAt?: string }).snapshotAt).toBeString();
+		expect(snap.usedIn.map((p) => [p.key, p.as])).toEqual([["doc:launch", "live"], ["conversation:c1", "snapshot"]]);
+
+		// The data changes: the chart (and so every live place) shows it, the snapshot does not.
+		expect((await alex.patch(`${base}/${chart.id}/components/Chart`, { data: { chart: "bar", x: "week", y: ["n"], rows: [{ week: "w1", n: 3 }, { week: "w2", n: 9 }] } })).status).toBe(200);
+		const now = await json<StoredEntity>(alex.get(`${base}/${chart.id}`));
+		expect((now.components.Chart?.data as { rows: unknown[] }).rows).toHaveLength(2);
+		const kept = await json<StoredEntity>(alex.get(`${base}/${snap.entity.id}`));
+		expect((kept.components.Chart?.data as { rows: unknown[] }).rows).toEqual([{ week: "w1", n: 3 }]);
+		expect((now.components.UsedIn?.data as { places: { snapshot?: string }[] }).places[1]!.snapshot).toBe(snap.entity.id);
+		// Dropped as context, a chart is a file like any entity's.
+		const host = new DocsHost(() => null, { home: null, rows: { db: t.deps.db, workspaceId: wsId, userId: alex.id } });
+		expect((await resolveContext([refOfEntityKey(chart.id)!], host)).generated.find((g) => g.path.includes("entities/chart/"))?.text).toContain("# Signups");
 	});
 
 	test("a failing system is retried and given up on, without holding up other entities", async () => {

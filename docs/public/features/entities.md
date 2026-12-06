@@ -52,6 +52,25 @@ do not see it in reads, filters or search.
 
 Projects and tasks are shown here but changed on their own pages.
 
+## As context, and personal data
+
+Given to a chat, an entity is a Markdown file of its components (see
+[Chat](chat.md#things-and-personal-data)). Its `PersonalData` component lists
+fields (`jira.Priority.reporter`) the AI does not read until they are
+allowed: in every chat (`allowed`), or in one chat only (`allowedIn`, a list
+of `{ chat, fields }`). A `Context` component with `contextual: false` keeps
+it out of chats entirely.
+
+## Embedding: live or a snapshot
+
+`POST /v1/workspaces/{ws}/entities/{entity}/embed` with
+`{ place: { key, label }, as: "live" | "snapshot" }` puts an entity (a
+`chart`, say) into a place. **Live** shows the entity itself. **Snapshot**
+makes a copy dated now (`Chart.snapshotAt`), with its rows and without its
+`Query`, so it stays as it was. Either way the entity's `UsedIn` component
+lists the place, once, with how it is used there. A chart keeps its data in
+`Chart.rows` when it is not read from a query.
+
 ## Who can do what
 
 Anyone who can open the workspace reads its entities. Members and admins

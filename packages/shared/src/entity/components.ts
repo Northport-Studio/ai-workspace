@@ -95,9 +95,15 @@ export const Preview = defineComponent({
 });
 export const PersonalData = defineComponent({
 	type: "PersonalData",
-	about: "Fields that are someone's personal data: hidden from the AI until someone allows them",
+	about: "Fields that are someone's personal data: hidden from the AI until someone allows them, everywhere or in one chat",
 	personal: true,
-	schema: z.object({ fields: z.array(z.string().max(120)).max(100), allowed: z.array(z.string().max(120)).max(100).default([]) }),
+	schema: z.object({
+		fields: z.array(z.string().max(120)).max(100),
+		/** Allowed in every chat. */
+		allowed: z.array(z.string().max(120)).max(100).default([]),
+		/** Allowed in one chat only (`chat` is its id): what was let through there. */
+		allowedIn: z.array(z.object({ chat: z.string().min(1).max(64), fields: z.array(z.string().max(120)).max(100) })).max(200).default([]),
+	}),
 });
 export const Schedule = defineComponent({
 	type: "Schedule",
@@ -127,7 +133,10 @@ export const Chart = defineComponent({
 		x: z.string().max(120).optional(),
 		y: z.array(z.string().max(120)).max(12).optional(),
 		title: short.optional(),
+		/** Kept as it was at this time: a snapshot does not follow its source's data. */
 		snapshotAt: z.iso.datetime().optional(),
+		/** Its data, when it is kept with the chart (always, for a snapshot) rather than read from a `Query`. */
+		rows: z.array(z.record(z.string().max(120), z.unknown())).max(5000).optional(),
 	}),
 });
 export const Query = defineComponent({
@@ -175,6 +184,27 @@ export const Members = defineComponent({
 	schema: z.object({ refs: z.array(z.object({ kind: z.string().min(1).max(120), id: z.string().min(1).max(1000), label: z.string().max(500).optional() })).max(1000) }),
 });
 
+/** Where a thing is embedded (a chart in a doc, a pane, a chat): live, or as a dated snapshot (its own entity). */
+export const UsedIn = defineComponent({
+	type: "UsedIn",
+	about: "Where it is embedded, live or as a dated snapshot: the chart's \"Used in\" list",
+	schema: z.object({
+		places: z
+			.array(
+				z.object({
+					/** The place, by its key (`doc:…`, `conversation:…`). */
+					key: z.string().min(1).max(700),
+					label: z.string().max(300).optional(),
+					as: z.enum(["live", "snapshot"]),
+					/** The snapshot's entity id, for `snapshot`. */
+					snapshot: z.string().max(300).optional(),
+					at: z.iso.datetime(),
+				}),
+			)
+			.max(500),
+	}),
+});
+
 export type TitleValue = z.infer<typeof Title.schema>;
 export type MembersValue = z.infer<typeof Members.schema>;
 export type TextValue = z.infer<typeof Text.schema>;
@@ -182,4 +212,4 @@ export type StatusValue = z.infer<typeof Status.schema>;
 export type ContextValue = z.infer<typeof Context.schema>;
 
 /** The core types, in the order Inspect lists them. */
-export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members].map((def) => def.type);
+export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members, UsedIn].map((def) => def.type);

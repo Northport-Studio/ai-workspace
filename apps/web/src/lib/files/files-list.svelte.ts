@@ -347,6 +347,17 @@ export class FilesList {
 		for (const ref of refs) void sidebar.drop(row.nav, ref);
 	}
 
+	/** A row that can go to a chat as context (its menu's "Add as context"): anything with a ref, where work can start. */
+	canAddAsContext(row: FileRow): boolean {
+		return this.#targets("chat", [row]).length > 0;
+	}
+
+	/** "Add as context": the row into the work composer's context, as dragging it there would. */
+	addAsContext(row: FileRow): void {
+		const ref = this.ref(row);
+		if (ref) this.#session.work?.open([ref]);
+	}
+
 	// ── Several at once ─────────────────────────────────────────────────
 	#targets(id: FilesBulkId, rows: FileRow[]): FileRow[] {
 		const session = this.#session;

@@ -59,7 +59,7 @@ export interface DocsHostOptions {
 	/** The file of a thing that has none of its own (a stat, a monitor), written where the plan is read. */
 	generate?: (ref: EntityRef, block: Block | null) => Promise<{ path: string; text: string } | null> | { path: string; text: string } | null;
 	/** The workspace's rows, as this person reads them: a task's text and what is attached to a thing (`entity_link`). */
-	rows?: { db: Db; workspaceId: string; userId: string };
+	rows?: { db: Db; workspaceId: string; userId: string; chatId?: string };
 }
 
 /** The kinds that have no file of their own: the host writes one for each, from the database (`DocsHostOptions.generate`). */
@@ -179,7 +179,7 @@ export class DocsHost implements KindHost {
 
 	async entity(ref: EntityRef): Promise<{ path: string; text: string } | null> {
 		const rows = this.#options.rows;
-		return rows ? entityContextFile(rows.db, rows.workspaceId, entityKey(ref), { userId: rows.userId }) : null;
+		return rows ? entityContextFile(rows.db, rows.workspaceId, entityKey(ref), { userId: rows.userId }, rows.chatId) : null;
 	}
 
 	async generate(ref: EntityRef): Promise<{ path: string; text: string } | null> {

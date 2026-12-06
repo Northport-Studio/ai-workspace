@@ -952,6 +952,7 @@ const REF_ICON: Record<WorkRef["kind"], ComposerChip["icon"]> = {
 	prototype: "grid",
 	project: "layers",
 	research: "search",
+	entity: "puzzle",
 	canvas: "grid",
 	block: "note",
 	monitor: "activity",

@@ -8,6 +8,8 @@
 /** The kinds of the registry (`kinds.ts`). Open for new kinds: a string that is not here is `unknown`. */
 export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "chat", "monitor", "stat", "action", "goal", "url", "file-lines", "upload", "branch", "commit", "message", "task", "cycle", "calendar-entry", "conversation", "conversation-message", "person", "date"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
+/** The core's kinds kept only in the entity store (`registerStoreKind`): no table, no descriptor of their own. */
+export const CORE_STORE_KINDS = ["chart", "folder"] as const;
 
 /**
  * `branch` and `commit` are the plain names of `repo-branch` and `repo-commit`, which stored pins, drag items and
@@ -78,8 +80,8 @@ export function refOfEntityKey(key: string): EntityRef | null {
 	const colon = key.indexOf(":");
 	if (colon <= 0) return null;
 	const kind = key.slice(0, colon) as EntityKind;
-	// A mod's kind (`jira.issue`) is a kind too: the registry knows it once the mod is on.
-	if (!(ENTITY_KINDS as readonly string[]).includes(kind) && !/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(kind)) return null;
+	// A mod's kind (`jira.issue`) is a kind too: the registry knows it once the mod is on. So are the core's store kinds.
+	if (!(ENTITY_KINDS as readonly string[]).includes(kind) && !(CORE_STORE_KINDS as readonly string[]).includes(kind) && !/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(kind)) return null;
 	let id = key.slice(colon + 1);
 	const at = KEY_REPO.exec(id);
 	let repo: EntityRepo | undefined;

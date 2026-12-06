@@ -20420,6 +20420,103 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/workspaces/{ws}/entities/{entity}/embed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put an entity into a place, live or as a dated snapshot; the entity's UsedIn lists the place */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    entity: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EmbedStoredEntity"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmbeddedEntity"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/component-types": {
         parameters: {
             query?: never;
@@ -73019,6 +73116,25 @@ export interface components {
             version?: number;
             visibleTo?: string[] | null;
         };
+        EmbeddedEntity: {
+            entity: components["schemas"]["StoredEntity"];
+            usedIn: {
+                key: string;
+                label?: string;
+                /** @enum {string} */
+                as: "live" | "snapshot";
+                snapshot?: string;
+                at: string;
+            }[];
+        };
+        EmbedStoredEntity: {
+            place: {
+                key: string;
+                label?: string;
+            };
+            /** @enum {string} */
+            as: "live" | "snapshot";
+        };
         ComponentTypeList: {
             types: components["schemas"]["ComponentType"][];
         };
@@ -73239,8 +73355,7 @@ export interface components {
             blockId: string;
         };
         ContextEntity: {
-            /** @enum {string} */
-            kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "action" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message" | "task" | "cycle" | "calendar-entry" | "conversation" | "conversation-message" | "person" | "date";
+            kind: ("doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "action" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message" | "task" | "cycle" | "calendar-entry" | "conversation" | "conversation-message" | "person" | "date") | ("chart" | "folder") | string;
             id: string;
             label?: string;
             blockType?: string;

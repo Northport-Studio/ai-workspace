@@ -8,6 +8,7 @@ order: 8
 updated: 2026-12-06
 covers:
   - apps/web/src/lib/chat/**
+  - apps/web/src/lib/everything/embed.ts
   - apps/web/src/lib/chat/ChatPanel.svelte
   - apps/web/src/lib/workspace/PageChat.svelte
   - apps/web/src/lib/workspace/PageWithChat.svelte
@@ -290,6 +291,7 @@ depends on. What each thing is as files:
 | A code excerpt or repository | The repository's checkout, with the excerpt's lines named |
 | A monitor or stat | A file Yard writes for the turn (a stat's values of "Only people" columns are left out of it) |
 | A conversation | A file Yard writes for the turn with the messages you chose ([above](#conversation-context)) |
+| A task, a chart, or a thing a mod adds (a Jira issue) | A file Yard writes from its fields ([below](#things-and-personal-data)) |
 
 The same thing gives the same files wherever you give it: in the workspace
 chat, a doc's chat, a prototype's own chat, an investigation or a new
@@ -297,6 +299,24 @@ project, and whether it came as a chip, a drop or a pick in **Edit context**. A 
 may not open is named as left out, with nothing of it given. A message can
 also give files by their path; each is read as the thing it is (a doc's
 file is the doc).
+
+### Tasks, charts and what mods add {#things-and-personal-data}
+
+Anything listed in [Everything](everything.md) can go into a chat: drag its
+row onto the composer, choose **Add as context** in its row menu, select
+rows and choose **Add to chat**, or press `⇥` on it in `⌘K`. A mod's kind
+works this way as soon as the mod is on.
+
+Fields marked as someone's personal data (an issue's reporter, say) are left
+out of the file. The agent is told how many were left out. The chip says
+**N personal hidden**: choose it to let the AI read them **in this chat
+only**. Other chats still do not get them until someone allows them there.
+
+A chart goes in **Live**: the agent reads its data as it is when the message
+is sent. Choose the chip to take a **snapshot** instead, dated today, which
+stays as it was when the data changes. Either way the chart lists the place
+under **Used in** (Everything shows "Used in 3", or "Snapshot" and its date
+for a snapshot).
 
 On Insights the first chip is **Stats: Every canvas**: the agent gets each
 stat's title, its query and its last result. Values of columns set to "Only

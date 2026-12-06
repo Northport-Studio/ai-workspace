@@ -45,11 +45,13 @@ export interface ContextEntity {
 
 /**
  * An entity as the Markdown file an agent reads: its title, body and the rest of its components as YAML-ish
- * lines. A component type marked `personal`, and fields its `PersonalData` lists, are left out unless allowed.
+ * lines. A component type marked `personal`, and fields its `PersonalData` lists, are left out unless allowed: in
+ * every chat (`allowed`), or in the chat that reads it (`allowedIn`, by `chat`).
  */
-export function entityContextMarkdown(entity: ContextEntity): string {
-	const personal = entity.components.PersonalData?.data as { fields?: string[]; allowed?: string[] } | undefined;
-	const hidden = new Set((personal?.fields ?? []).filter((field) => !(personal?.allowed ?? []).includes(field)));
+export function entityContextMarkdown(entity: ContextEntity, at: { chat?: string | null } = {}): string {
+	const personal = entity.components.PersonalData?.data as { fields?: string[]; allowed?: string[]; allowedIn?: { chat: string; fields: string[] }[] } | undefined;
+	const allowed = new Set([...(personal?.allowed ?? []), ...(at.chat ? (personal?.allowedIn ?? []).filter((one) => one.chat === at.chat).flatMap((one) => one.fields) : [])]);
+	const hidden = new Set((personal?.fields ?? []).filter((field) => !allowed.has(field)));
 	const title = (entity.components.Title?.data as { text?: string } | undefined)?.text ?? entity.id;
 	const lines = [`# ${title}`, "", `Kind: ${entity.kind} · Id: ${entity.id}`];
 	const fields: string[] = [];
@@ -76,6 +78,6 @@ export function entityContextMarkdown(entity: ContextEntity): string {
 	const text = (entity.components.Text?.data as { markdown?: string } | undefined)?.markdown;
 	if (text && !hidden.has("Text.markdown")) lines.push("", text);
 	else if (text) withheld++;
-	if (withheld) lines.push("", `(${withheld} personal field${withheld === 1 ? "" : "s"} withheld until someone allows them.)`);
+	if (withheld) lines.push("", `(${withheld} personal field${withheld === 1 ? "" : "s"} withheld until someone allows them for this chat.)`);
 	return `${lines.join("\n")}\n`;
 }

@@ -1,13 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { ComponentTypeList, CreateStoredEntity, SetStoredComponent, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
+import { ComponentTypeList, CreateStoredEntity, EmbeddedEntity, EmbedStoredEntity, SetStoredComponent, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
 import { registeredComponentTypes } from "@yard/shared/entity";
 import { z as zod } from "zod";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { entityAdapter, entityAdapters } from "../lib/entities/adapters.ts";
-import { createEntity, deleteEntity, entityRow, getEntity, listStoreEntities, removeComponent, setComponent, type ListInput } from "../lib/entities/store.ts";
+import { createEntity, deleteEntity, embedEntity, entityRow, getEntity, listStoreEntities, removeComponent, setComponent, type ListInput } from "../lib/entities/store.ts";
 import { deliverOutbox } from "../lib/entities/systems.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -35,6 +35,7 @@ const show = createRoute({ method: "get", path: "/workspaces/{ws}/entities/{enti
 const remove = createRoute({ method: "delete", path: "/workspaces/{ws}/entities/{entity}", tags, summary: "Delete an entity: search, links and lists drop it", request: { params: EntityParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const setOne = createRoute({ method: "patch", path: "/workspaces/{ws}/entities/{entity}/components/{type}", tags, summary: "Set one component; a stale version is refused with 409", request: { params: ComponentParam, body: jsonBody(SetStoredComponent) }, responses: { 200: jsonRes(StoredComponent), ...errorResponses } });
 const removeOne = createRoute({ method: "delete", path: "/workspaces/{ws}/entities/{entity}/components/{type}", tags, summary: "Take a component off an entity", request: { params: ComponentParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const embed = createRoute({ method: "post", path: "/workspaces/{ws}/entities/{entity}/embed", tags, summary: "Put an entity into a place, live or as a dated snapshot; the entity's UsedIn lists the place", request: { params: EntityParam, body: jsonBody(EmbedStoredEntity) }, responses: { 200: jsonRes(EmbeddedEntity), ...errorResponses } });
 const types = createRoute({ method: "get", path: "/component-types", tags, summary: "The registered component types with their schemas", responses: { 200: jsonRes(ComponentTypeList), ...errorResponses } });
 
 function parseWhere(where: string | undefined): ListInput["where"] {
@@ -123,6 +124,15 @@ export function registerEntityRoutes(v1: App, deps: AppDeps): void {
 		await removeComponent(db, scope.workspace.id, params.entity, params.type, scope.auth.user.id);
 		await deliverOutbox(ctx, { entityIds: [params.entity] });
 		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(embed, async (c) => {
+		const params = c.req.valid("param");
+		const scope = await writable(params.ws, params.entity, c);
+		const body = c.req.valid("json");
+		const made = await embedEntity(db, { orgId: scope.org.id, workspaceId: scope.workspace.id, id: params.entity, place: body.place, as: body.as, by: scope.auth.user.id, viewer: { userId: scope.auth.user.id } });
+		await deliverOutbox(ctx, { entityIds: [params.entity, made.entity.id] });
+		return c.json(made, 200);
 	});
 
 	v1.openapi(remove, async (c) => {

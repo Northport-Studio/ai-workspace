@@ -36,6 +36,24 @@ export type StoredEntity = z.infer<typeof StoredEntity>;
 export const StoredEntityList = z.object({ entities: z.array(StoredEntity), cursor: z.string().nullable() }).meta({ id: "StoredEntityList" });
 export type StoredEntityList = z.infer<typeof StoredEntityList>;
 
+/** A thing put into a place (a chart dropped in a doc or a chat): live, or a dated snapshot that stays as it was. */
+export const EmbedStoredEntity = z
+	.object({
+		place: z.object({ key: z.string().min(1).max(700), label: z.string().max(300).optional() }),
+		as: z.enum(["live", "snapshot"]),
+	})
+	.meta({ id: "EmbedStoredEntity" });
+export type EmbedStoredEntity = z.infer<typeof EmbedStoredEntity>;
+
+/** What the place shows: the thing itself (live) or its snapshot, and where the thing is used now. */
+export const EmbeddedEntity = z
+	.object({
+		entity: StoredEntity,
+		usedIn: z.array(z.object({ key: z.string(), label: z.string().optional(), as: z.enum(["live", "snapshot"]), snapshot: z.string().optional(), at: z.string() })),
+	})
+	.meta({ id: "EmbeddedEntity" });
+export type EmbeddedEntity = z.infer<typeof EmbeddedEntity>;
+
 const ComponentTypeName = z.string().regex(/^(?:[a-z][a-z0-9-]*\.)?[A-Z][A-Za-z0-9]*$/, "a component type: Title or <mod>.Title");
 
 export const CreateStoredEntity = z

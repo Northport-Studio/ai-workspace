@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { BlockId, BlockPath, SheetId } from "../canvas/model.ts";
 import { RANGE_MAX } from "../entity/conversation-range.ts";
-import { ENTITY_KINDS, type EntityRef } from "../entity/ref.ts";
+import { MOD_KIND_PATTERN } from "../entity/mod-kinds.ts";
+import { CORE_STORE_KINDS, ENTITY_KINDS, type EntityKind, type EntityRef } from "../entity/ref.ts";
 
 /** A path under the workspace home given as context ("this file"): a note, a doc, an upload, a prototype's page, a repository file under `repos/`. */
 export const ContextPath = BlockPath.refine((p) => p !== "", "a path is required").meta({ id: "ContextPath" });
@@ -22,6 +23,9 @@ export const ConversationRangeSchema = z
 	])
 	.meta({ id: "ConversationRange" });
 
+/** A kind given as context: one of the registry's, a store kind of the core's (`chart`) or a mod's (`jira.issue`), which the API looks up in the store. */
+const ContextKind = z.union([z.enum(ENTITY_KINDS), z.enum(CORE_STORE_KINDS), z.string().regex(MOD_KIND_PATTERN)]) as unknown as z.ZodType<EntityKind>;
+
 /**
  * A thing given as context (`EntityRef`): a doc, a block of a sheet, a canvas, a file, a repository and a ref in it,
  * a monitor, a stat. The API resolves it, with everything it depends on, into the files the agent reads. Ids are
@@ -29,7 +33,7 @@ export const ConversationRangeSchema = z
  */
 export const ContextEntity = z
 	.object({
-		kind: z.enum(ENTITY_KINDS),
+		kind: ContextKind,
 		id: z.string().min(1).max(600),
 		label: z.string().max(300).optional(),
 		blockType: z.string().regex(/^[a-z]{1,40}$/).optional(),

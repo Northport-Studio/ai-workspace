@@ -83,7 +83,8 @@ export const PREF_ALSO = [
  * an `EntityRef` (`entityOfFlat` / `flatOfEntity`) with the words it is shown with.
  */
 export interface WorkRef extends FlatRef {
-	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal" | "action" | "conversation";
+	/** `entity`: anything in the entity store, its `id` the key (`task:…`, `jira.issue:…`). */
+	kind: "doc" | "prototype" | "project" | "research" | "canvas" | "block" | "monitor" | "file" | "repo" | "chat" | "goal" | "action" | "conversation" | "entity";
 	label: string;
 	ref?: WorkRepoRef;
 }
@@ -103,7 +104,7 @@ export const refKey = (ref: Pick<WorkRef, "kind" | "id"> & Pick<FlatRef, "range"
 	`${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}${ref.range ? `~${rangeKey(ref.range)}` : ""}`;
 
 const REPO_ITEMS: Record<string, WorkRepoRef["type"]> = { "repo-branch": "branch", "repo-pr": "pr", "repo-issue": "issue", "repo-commit": "commit" };
-const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal", "action", "conversation"]);
+const REF_KINDS = new Set<string>(["doc", "prototype", "project", "research", "canvas", "block", "monitor", "file", "repo", "chat", "goal", "action", "conversation", "entity"]);
 
 /** A `WorkRef` as the one drag item (`setItemDrag(data, itemOfWorkRef(ref))`). */
 export const itemOfWorkRef = (ref: WorkRef): DragItem => ({
@@ -182,6 +183,7 @@ export const refsOfDrop = (data: DataTransfer | null | undefined): WorkRef[] =>
 		if (item.file || item.type === "text" || item.type === "url") return [];
 		if (baseType(item.type) === CONTEXT_ITEM) return refsOfContext(item);
 		const chip = chipOf(item);
-		const ref = chip ? workRefOfItem(item) : null;
-		return ref ? [{ ...ref, label: chip!.label || ref.label }] : [];
+		// A thing of the entity store is a chip called what its row said, whether or not this page knows its kind (a mod's).
+		const ref = chip || baseType(item.type) === "entity" ? workRefOfItem(item) : null;
+		return ref ? [{ ...ref, label: chip?.label || ref.label }] : [];
 	});

@@ -51,14 +51,23 @@ export function rowOfEntity(entity: StoredEntity, base: string): ExtraRow | null
 	const at = Object.values(entity.components).reduce((latest, c) => (c.updatedAt > latest ? c.updatedAt : latest), entity.createdAt);
 	const preview = data("Preview")?.href as string | undefined;
 	const link = { kind: entity.kind, id: entity.id, label: title };
-	const ref = null;
+	// A store entity goes to a chat as itself; a folder is a place, not context.
+	const ref: WorkRef | null = entity.kind === "folder" ? null : { kind: "entity", id: entity.id, label: title };
 	const project = (data("Project")?.id as string | undefined) ?? undefined;
 	if (entity.kind === "task") return { key: entity.id, kind: "task", title, href: preview ?? `${base}/plan?ref=${encodeURIComponent(entity.id)}`, icon: "check", at, status, project, ref, link };
 	if (entity.kind === "folder") return { key: entity.id, kind: "folder", title, href: `${base}/everything?folder=${encodeURIComponent(entity.id)}`, icon: "folder", at, ref, link };
-	if (data("Chart")) return { key: entity.id, kind: "chart", title, href: preview ?? `${base}/everything?ref=${encodeURIComponent(entity.id)}`, icon: "activity", at, status, ref, link };
+	if (data("Chart")) return { key: entity.id, kind: "chart", title, href: preview ?? `${base}/everything?ref=${encodeURIComponent(entity.id)}`, icon: "activity", at, status: chartStatus(data("Chart"), data("UsedIn")) ?? status, ref, link };
 	if (!entity.kind.includes(".")) return null;
 	const icon = (entityKindOf(entity.kind)?.icon ?? "puzzle") as IconName;
 	return { key: entity.id, kind: "entity", entityKind: entity.kind, title, href: preview ?? `${base}/everything?ref=${encodeURIComponent(entity.id)}`, icon, at, status, ref, link };
+}
+
+/** What a chart's row says of it: a snapshot and its day, or where it is used ("Used in 3"). */
+export function chartStatus(chart: Record<string, unknown> | undefined, usedIn: Record<string, unknown> | undefined): string | undefined {
+	const snapshotAt = chart?.snapshotAt;
+	if (typeof snapshotAt === "string") return `Snapshot ${snapshotAt.slice(0, 10)}`;
+	const places = Array.isArray(usedIn?.places) ? usedIn.places.length : 0;
+	return places ? `Used in ${places}` : undefined;
 }
 
 /** A mod kind's word for its chip: the registry's label, else `issue` of `jira.issue`. */

@@ -2,7 +2,7 @@
 	/*
 	 * The tray (plan 7): a chip with how many things are kept, at the bottom of every page of the workspace, and its
 	 * panel. What is in it survives going elsewhere (`tray.svelte.ts`); from here it goes to a chat or starts a project
-	 * together. A kind the composer has no chip for (a task, a mod's thing) is kept and linked, not added.
+	 * together. A thing of the entity store (a task, a chart, a mod's issue) goes as itself (`entity` refs).
 	 */
 	import { Button, Icon, IconButton } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";

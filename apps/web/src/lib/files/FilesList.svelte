@@ -364,6 +364,9 @@
 			{:else}
 				<MenuItem onselect={() => void goto(row.href)}>Open</MenuItem>
 			{/if}
+			{#if list.canAddAsContext(row)}
+				<MenuItem onselect={() => (close(), list.addAsContext(row))}><span data-add-context>Add as context</span></MenuItem>
+			{/if}
 			<MenuItem onselect={() => list.copyPath(row)}>Copy path</MenuItem>
 			<MenuItem onselect={() => list.togglePin(row)}>{list.isPinned(row) ? "Unpin" : "Pin"}</MenuItem>
 			<MenuItem onselect={() => list.pick(row, false)}>{selected.has(row.key) ? "Deselect" : "Select"}</MenuItem>

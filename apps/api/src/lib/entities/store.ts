@@ -134,14 +134,14 @@ export async function getEntity(db: Db, workspaceId: string, id: string, viewer:
 
 /**
  * An entity's context file, as the person asking may see it: null when it is not in this workspace, is deleted, or
- * its `Context` says it is not context.
+ * its `Context` says it is not context. `chat` is the chat that reads it: personal fields allowed there go in.
  */
-export async function entityContextFile(db: Db, workspaceId: string, id: string, viewer: Viewer): Promise<{ path: string; text: string } | null> {
+export async function entityContextFile(db: Db, workspaceId: string, id: string, viewer: Viewer, chat?: string | null): Promise<{ path: string; text: string } | null> {
 	const row = await entityRow(db, id);
 	if (!row || row.workspaceId !== workspaceId) return null;
 	const dto = toDto(row, (await componentsOf(db, [row.id])).get(row.id) ?? [], viewer);
 	if ((dto.components.Context?.data as { contextual?: boolean } | undefined)?.contextual === false) return null;
-	return { path: `entities/${row.kind}/${row.id.slice(row.kind.length + 1)}.md`, text: entityContextMarkdown(dto) };
+	return { path: `entities/${row.kind}/${row.id.slice(row.kind.length + 1)}.md`, text: entityContextMarkdown(dto, { chat }) };
 }
 
 export interface ListInput {
@@ -223,6 +223,34 @@ export async function setComponent(db: Db, workspaceId: string, id: string, inpu
 		await emit(tx, row, "component.set", input.type, { data, version: saved!.version, previous: current?.data ?? null });
 		return componentDto(saved!);
 	});
+}
+
+type UsedInPlace = { key: string; label?: string; as: "live" | "snapshot"; snapshot?: string; at: string };
+
+/**
+ * Puts an entity into a place (a chart dropped in a doc, a pane or a chat). Live: the place shows the entity itself.
+ * Snapshot: a copy dated now (`Chart.snapshotAt`), without its `Query`, so it stays as it was when the data changes.
+ * Either way the entity's `UsedIn` lists the place; a place is listed once, its latest way.
+ */
+export async function embedEntity(db: Db, input: { orgId: string; workspaceId: string; id: string; place: { key: string; label?: string }; as: "live" | "snapshot"; by: string; viewer: Viewer }): Promise<{ entity: StoredEntity; usedIn: UsedInPlace[] }> {
+	const source = await getEntity(db, input.workspaceId, input.id, input.viewer);
+	const at = new Date().toISOString();
+	let shown = source;
+	if (input.as === "snapshot") {
+		const copied: Record<string, unknown> = {};
+		for (const [type, component] of Object.entries(source.components)) {
+			if (type === "Query" || type === "UsedIn" || type === "Link" || type === "Schedule") continue;
+			copied[type] = type === "Chart" ? { ...(component.data as object), snapshotAt: at } : component.data;
+		}
+		const row = await createEntity(db, { orgId: input.orgId, workspaceId: input.workspaceId, kind: source.kind, components: copied, by: input.by, createdBy: input.by });
+		shown = await getEntity(db, input.workspaceId, row.id, input.viewer);
+	}
+	const current = source.components.UsedIn;
+	const places = ((current?.data as { places?: UsedInPlace[] } | undefined)?.places ?? []).filter((place) => place.key !== input.place.key);
+	const entry: UsedInPlace = { key: input.place.key, ...(input.place.label ? { label: input.place.label } : {}), as: input.as, ...(input.as === "snapshot" ? { snapshot: shown.id } : {}), at };
+	const usedIn = [...places, entry].slice(-500);
+	await setComponent(db, input.workspaceId, input.id, { type: "UsedIn", data: { places: usedIn }, by: input.by });
+	return { entity: shown, usedIn };
 }
 
 export async function removeComponent(db: Db, workspaceId: string, id: string, type: string, by: Writer): Promise<void> {

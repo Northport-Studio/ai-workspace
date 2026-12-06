@@ -7674,6 +7674,83 @@
 					}
 				}
 			},
+			"EmbeddedEntity": {
+				"type": "object",
+				"properties": {
+					"entity": {
+						"$ref": "#/components/schemas/StoredEntity"
+					},
+					"usedIn": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"key": {
+									"type": "string"
+								},
+								"label": {
+									"type": "string"
+								},
+								"as": {
+									"type": "string",
+									"enum": [
+										"live",
+										"snapshot"
+									]
+								},
+								"snapshot": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"key",
+								"as",
+								"at"
+							]
+						}
+					}
+				},
+				"required": [
+					"entity",
+					"usedIn"
+				]
+			},
+			"EmbedStoredEntity": {
+				"type": "object",
+				"properties": {
+					"place": {
+						"type": "object",
+						"properties": {
+							"key": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 700
+							},
+							"label": {
+								"type": "string",
+								"maxLength": 300
+							}
+						},
+						"required": [
+							"key"
+						]
+					},
+					"as": {
+						"type": "string",
+						"enum": [
+							"live",
+							"snapshot"
+						]
+					}
+				},
+				"required": [
+					"place",
+					"as"
+				]
+			},
 			"ComponentTypeList": {
 				"type": "object",
 				"properties": {
@@ -8681,38 +8758,53 @@
 				"type": "object",
 				"properties": {
 					"kind": {
-						"type": "string",
-						"enum": [
-							"doc",
-							"prototype",
-							"project",
-							"research",
-							"canvas",
-							"block",
-							"file",
-							"repo",
-							"repo-branch",
-							"repo-pr",
-							"repo-issue",
-							"repo-commit",
-							"chat",
-							"monitor",
-							"stat",
-							"action",
-							"goal",
-							"url",
-							"file-lines",
-							"upload",
-							"branch",
-							"commit",
-							"message",
-							"task",
-							"cycle",
-							"calendar-entry",
-							"conversation",
-							"conversation-message",
-							"person",
-							"date"
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": [
+									"doc",
+									"prototype",
+									"project",
+									"research",
+									"canvas",
+									"block",
+									"file",
+									"repo",
+									"repo-branch",
+									"repo-pr",
+									"repo-issue",
+									"repo-commit",
+									"chat",
+									"monitor",
+									"stat",
+									"action",
+									"goal",
+									"url",
+									"file-lines",
+									"upload",
+									"branch",
+									"commit",
+									"message",
+									"task",
+									"cycle",
+									"calendar-entry",
+									"conversation",
+									"conversation-message",
+									"person",
+									"date"
+								]
+							},
+							{
+								"type": "string",
+								"enum": [
+									"chart",
+									"folder"
+								]
+							},
+							{
+								"type": "string",
+								"pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+							}
 						]
 					},
 					"id": {
@@ -58295,6 +58387,116 @@
 									"required": [
 										"ok"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/entities/{entity}/embed": {
+			"post": {
+				"tags": [
+					"entities"
+				],
+				"summary": "Put an entity into a place, live or as a dated snapshot; the entity's UsedIn lists the place",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 300
+						},
+						"required": true,
+						"name": "entity",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EmbedStoredEntity"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/EmbeddedEntity"
 								}
 							}
 						}

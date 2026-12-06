@@ -2205,7 +2205,7 @@ export class ChatEngine {
 					...(ctr ? { copies: ctr.context } : {}),
 					repos: wsRepos,
 					// A task given to the turn: its text, and what is attached to it.
-					rows: { db, workspaceId: ws.id, userId: sender.id },
+					rows: { db, workspaceId: ws.id, userId: sender.id, chatId: row.id },
 					generate: async (ref, block) => {
 						if (ref.kind === "conversation") return conversationContext(db, { userId: sender.id, workspaceId: ws.id }, ref);
 						const kind = ref.kind === "block" ? block?.type : ref.kind;
