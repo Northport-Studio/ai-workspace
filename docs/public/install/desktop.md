@@ -31,8 +31,9 @@ once it is installed. The installer for your system is listed first.
 
 ## Download and set up
 
-1. When you set up an organization, Yard asks **Where should your agents
-   run?** Press the download for your system there (it is listed first), or
+1. In **Get started**, the **Computer** step (after your workspace and
+   tools, before signing in to an AI) offers the download for your system
+   (it is listed first). Or
    find it later under **Computers → Register computer**, or
    [at the top of this page](#download).
 2. Open the app and press **Sign in to Yard**. Your browser opens; confirm
@@ -56,7 +57,10 @@ once it is installed. The installer for your system is listed first.
    **Connect**. Nothing is copied: the app gets what it needs from Yard
    (the same as `yard connect` in a terminal), sets the computer up and
    starts it in the background.
-5. **Create a workspace** on it, from the app or in Yard, and work as usual.
+5. Back in the browser, **Get started** sees the computer online and goes
+   on to **AI**: sign in to Claude, ChatGPT or Cursor on this computer. The
+   app's setup screen shows the same order. Outside Get started, **create
+   a workspace** on it, from the app or in Yard, and work as usual.
 
 ## Run it from the app {#run}
 

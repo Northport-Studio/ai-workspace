@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Setup: the browser gave this computer a runner, but its setup stopped (most often a missing dependency). How
+	 * Setup: the browser added this computer, but its setup stopped (most often a missing dependency). How
 	 * workspaces run, what is missing (installed when the person says so), then "Finish setting up", which carries on
 	 * from the token the connection saved. Nothing is asked in the browser again.
 	 */
@@ -32,9 +32,11 @@
 		{ value: "direct", label: "Without containers" },
 	];
 	const canFinish = $derived(ready && (mode === "docker" || confirmed));
-	const steps = ["Connected", "Get this computer ready", "Finish setting up"];
+	// The onboarding order (Workspace → Your tools → Computer → AI → …): this screen is the Computer step, in three
+	// parts; the AI sign-in follows in the browser once this computer is online.
+	const steps = ["Workspace", "Your tools", "Computer: connected", "Get it ready", "Finish setting up", "AI (next, in the browser)"];
 	const settingUp = $derived(task?.kind === "setup" || task?.kind === "connect" ? task : null);
-	const current = $derived(settingUp?.running ? 2 : 1);
+	const current = $derived(settingUp?.running ? 4 : 3);
 	const guide = $derived(`https://useyard.app/docs/install/desktop#${platform === "win32" ? "windows" : platform === "darwin" ? "mac" : "linux"}`);
 	const setupLine = $derived(settingUp ? [...settingUp.events].reverse().find((e) => e.type === "step") : undefined);
 	const stopped = $derived(settingUp && !settingUp.running && settingUp.ok === false ? settingUp : null);
@@ -49,7 +51,7 @@
 	</ol>
 	<div>
 		<h1 class="m-0 text-h2 font-bold">Getting this computer ready</h1>
-		<p class="m-0 mt-1 text-fg-muted">You chose to run workspaces here. Yard checks what it needs and installs what is missing when you say so. This takes a few minutes the first time.</p>
+		<p class="m-0 mt-1 text-fg-muted">You chose to run workspaces here. Yard checks what it needs and installs what is missing when you say so. This takes a few minutes the first time. Then the browser carries on with signing in to an AI on this computer.</p>
 	</div>
 
 	{#if existing.length}

@@ -17,7 +17,7 @@ import { WorkspaceLogo } from "#lib/settings/logo.svelte.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
 import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
-import { saveFile } from "./download.ts";
+import { saveFile, saveFolder } from "./download.ts";
 import type { FileRef } from "./drag.ts";
 import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
 import { fileKey } from "#lib/conflicts/conflicts.svelte.ts";
@@ -652,6 +652,17 @@ export class WorkspaceFiles {
 	/** "Download": saves the file to this computer, under its own name. */
 	download(root: CodeRoot, path: string): void {
 		saveFile(rawFileUrl(this.#ws, root, path), nameOf(path));
+	}
+
+	/** "Download as zip" on a folder: every file under it, zipped here (a project folder with no git, plan 11). */
+	async downloadFolder(root: CodeRoot, path: string, name = nameOf(path) || rootLabel(root)): Promise<void> {
+		try {
+			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: rootQuery(root) } }));
+			const count = await saveFolder(list.files, (p) => rawFileUrl(this.#ws, root, p), name, path.replace(/\/+$/, ""));
+			this.session.toast(`Zipped ${count} file${count === 1 ? "" : "s"}${list.truncated ? " (the list was cut short)" : ""}`);
+		} catch (err) {
+			this.session.toast(err instanceof Error ? err.message : "The folder could not be zipped.", "error");
+		}
 	}
 
 	/** "Copy path": where the file is in the workspace home, as a terminal or an agent names it. */

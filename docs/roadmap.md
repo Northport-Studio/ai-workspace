@@ -7,6 +7,19 @@ new, add it.
 
 ## Open work
 
+### Get started (onboarding), the rest
+
+- Storage is no longer a step: the bucket and how long deleted things are kept are set later under Settings, Storage
+  & git. Bring it back as an optional step if teams miss it.
+- The workspace is made at the Computer step (it needs a computer to live on), not when it is named: leaving before
+  then keeps the organization and the picks (in this browser), not a workspace.
+- Tools Yard has no mod for yet (Linear, GitLab, Slack, Figma, Stripe, Postgres, Sentry) are treated as custom tools:
+  an agent checks each one. Write By Yard mods for them and they move to Set up mods.
+- "Download as zip" builds the zip in the browser (stored, up to 2,000 files and 200 MB). A server-side zip route
+  would lift the limits and stream.
+- Yard's cloud computer is not offered in the Computer step yet; it lists your own computers and the official ones.
+- Measure by hand: Yard Desktop on a fresh laptop connects as a computer in under two minutes.
+
 ### Connecting machines through the browser (yard connect)
 
 - No browser journey covers `/connect` and the setup wizard's runner step yet (API and CLI are tested in

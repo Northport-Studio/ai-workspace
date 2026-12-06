@@ -126,6 +126,8 @@
 			<MenuDivider />
 			{#if !node.dir}
 				<MenuItem onselect={() => files.download(root, node.path)}>{#snippet leading()}<Icon name="download" size={16} class="flex-none text-fg-muted" />{/snippet}Download</MenuItem>
+			{:else}
+				<MenuItem onselect={() => void files.downloadFolder(root, node.path)}>{#snippet leading()}<Icon name="download" size={16} class="flex-none text-fg-muted" />{/snippet}Download as zip</MenuItem>
 			{/if}
 			<MenuItem onselect={() => void files.copyPath(root, node.path)}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-fg-muted" />{/snippet}Copy path</MenuItem>
 			{#if files.canEdit && !undeletable}

@@ -9,6 +9,7 @@ covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
   - apps/web/src/lib/state/setup.svelte.ts
+  - apps/web/src/lib/onboarding/**
   - apps/web/src/lib/workspace/nav.svelte.ts
   - apps/web/src/lib/workspace/AppTopBar.svelte
   - apps/web/src/lib/workspace/layout.ts
@@ -46,22 +47,38 @@ the wait.
 
 ## Set up your organization
 
-The first time you sign in, Yard walks you through five steps. Every one of
-them can be changed later in **Settings**.
+The first time you sign in, **Get started** walks you from an empty account
+to a first project, in this order. The list beside the steps shows where
+you are; your picks are kept if you leave and come back, and every step can
+be changed later in **Settings**.
 
-1. **Organization**: its name and the address it lives at
-   (`useyard.app/<your-org>`).
-2. **GitHub**: install the Yard GitHub App on the account that owns your
-   repositories. You can skip this and do it later under **Settings**,
-   **Repositories**.
-3. **Storage**: where workspace files are backed up (Cloudflare R2, Amazon
-   S3 or storage Yard manages) and how long deleted projects and archived
-   workspaces are kept. Bucket credentials are entered later under
-   **Settings**, **Storage & git**.
-4. **Models**: connect an agent. Agents run with each person's own account,
-   inside containers: sign in to the one you use (Claude Code, Codex or
-   Cursor); teammates connect theirs under **Account settings**, **Agents**.
-5. **Invite team**: send invitations by email or copy an invite link.
+1. **Workspace**: the organization's name, its address
+   (`useyard.app/<your-org>`), the workspace's name and who joins (invite
+   by email or copy an invite link).
+2. **Your tools**: what your team already uses, by group: **Code** (GitHub,
+   GitLab or **None**), **Tasks** (Jira, Linear), Chat, Design, Payments,
+   Data, Monitoring. Each group has **None** and **+ Other…** for a tool not
+   listed. Below them, Yard's own features are listed as on, each with a
+   switch.
+3. **Computer**: where agents run. Add this computer with
+   [Yard Desktop](install/desktop.md), a server with one command, or use
+   Yard's cloud computer when it is offered. The step shows it coming online,
+   and the workspace is made on it when you go on.
+4. **AI**: sign in to Claude, ChatGPT (Codex) or Cursor on that computer.
+   Teammates connect theirs under **Account settings**, **Agents**.
+5. **Custom tools** (only when you picked one Yard has no mod for): **Ask an
+   agent** has an agent read the tool's API docs and say whether a mod is
+   worth building, what it would do and what keys it needs. It writes
+   nothing until you answer yes in its chat; then it writes the mod as a
+   [draft](mods/mods.md). This needs a computer and an AI, so it comes
+   after them.
+6. **Set up mods**: each picked mod's own setup (for GitHub, installing the
+   Yard GitHub App; for Jira, its site and key). Each can be skipped to
+   later.
+7. **First project**: start from a task of your task tool, from a
+   repository, or in an **empty folder**. With **None** for code the agent
+   works in a plain folder with no version control; download it any time
+   from **Files** (a folder's menu has **Download as zip**).
 
 ## Connect a computer {#connect-a-runner}
 
