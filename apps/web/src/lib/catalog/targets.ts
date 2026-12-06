@@ -269,6 +269,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		mocks: [...DEMO_HOME_MOCKS, MARKETING_LIBRARY],
 		steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: false })] }, { waitFor: "[data-view='home'] h1" }, { clickIfPresent: "[data-bind-prompt] button[aria-label='Not now']" }, { clickIfVisible: "[data-bind-prompt] button[aria-label='Not now']" }, { waitFor: "[data-home-section='recent'] [data-home-row]" }],
 	},
+	// The homepage's tour: Everything (context), Mods, Computers, from the demo workspace as it is.
+	{ id: "marketing-everything", marketing: "everything", path: "/:org/w/:workspace/everything", waitFor: "[data-view='everything']", needsStack: true, as: "alex", only: "desktop", steps: [{ gone: "[aria-live='polite'] > [role='status']" }] },
+	{ id: "marketing-mods", marketing: "mods", path: "/:org/w/:workspace/mods", waitFor: "[data-view='mods']", needsStack: true, as: "alex", only: "desktop", steps: [{ gone: "[aria-live='polite'] > [role='status']" }] },
+	{ id: "marketing-computers", marketing: "computers", path: "/:org/w/:workspace/computers", waitFor: "[data-view='computers']", needsStack: true, as: "alex", only: "desktop", steps: [{ gone: "[aria-live='polite'] > [role='status']" }] },
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
 	{ id: "design-system-resources", path: "/design-system?section=resources", waitFor: "main" },
 	{ id: "design-system-resource-row", path: "/design-system?c=ResourceRow&theme=both", waitFor: "main" },

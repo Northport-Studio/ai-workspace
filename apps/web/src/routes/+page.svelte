@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, Icon } from "@yard/shared/ui";
-	import { ACCESS_CTA, CLOSING, DESKTOP, FAQ, FAQ_HEADING, HERO, HOW, SITE, TRUST } from "#lib/marketing/content.ts";
+	import { Button, Icon, Status } from "@yard/shared/ui";
+	import { ACCESS_CTA, CLOSING, COMMANDS, DESKTOP, FAQ, FAQ_HEADING, HERO, HOW, LIVE, PRICING_TEASER, SITE, TOUR, TRUST } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import Shot from "#lib/marketing/Shot.svelte";
@@ -21,13 +21,13 @@
 			operatingSystem: "Web",
 			description: SITE.description,
 			url: SITE.url,
-			featureList: [...HOW.steps.map((step) => step.title), ...TRUST.items.map((item) => item.title)],
+			featureList: [...HOW.steps.map((step) => step.title), ...TOUR.stops.map((stop) => stop.title), ...TRUST.items.map((item) => item.title)],
 		},
 		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
 	];
 
 	/** The page column, and the two-column sections (heading left, the rest right; one column under 900px). */
-	const COLUMN = "mx-auto box-content max-w-[1080px] px-4 md:px-8";
+	const COLUMN = "mx-auto box-content max-w-[1180px] px-4 md:px-8";
 	const SPLIT = "grid gap-5 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] min-[900px]:gap-8";
 	const H2 = "m-0 mb-6 text-h2 font-bold md:text-h1";
 
@@ -41,26 +41,50 @@
 
 <Seo title={SITE.title} description={SITE.description} path="/" {schema} />
 
-<!-- Lichen and stone: a granite band with the words, the real Home breaking out of it onto the board's ground, then light
-     sheets. Plain words and the real product: no eyebrow, no gradients, no fake cursor, no step numbers. -->
+<!-- Plain words and the real product: one marked word, an example of what a workspace looks like right now, a tour of
+     the places with their keys, the commands behind the buttons. No gradients or glows. -->
 <div class="min-h-dvh bg-bg-subtle text-fg">
 	<SiteHeader {signedIn} />
 	<main class="text-reading">
-		<section class="frame-stone bg-bg pb-24 pt-10 md:pb-[152px] md:pt-[88px]" aria-labelledby="hero">
+		<section class="bg-bg pb-14 pt-10 md:pb-20 md:pt-20" aria-labelledby="hero">
 			<div class={COLUMN}>
-				<h1 id="hero" class="m-0 max-w-[15em] text-h1 font-bold md:text-display">{HERO.headline}</h1>
-				<p class="m-0 mt-5 max-w-[36em] text-reading text-fg-muted">{HERO.lead}</p>
-				<div class="mt-8 flex flex-wrap gap-3 max-sm:flex-col">
-					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
-					<Button variant="secondary" size="lg" href={HERO.secondary.href}>{HERO.secondary.label}</Button>
+				<div class="grid items-center gap-10 min-[1000px]:grid-cols-[minmax(0,1fr)_440px] min-[1000px]:gap-14">
+					<div>
+						<h1 id="hero" class="m-0 max-w-[13em] text-h1 font-bold md:text-display" aria-label={HERO.headline}>
+							{HERO.before} <span class="rounded-panel bg-accent px-2 text-accent-contrast">{HERO.mark}</span> {HERO.after}
+						</h1>
+						<p class="m-0 mt-5 max-w-[36em] text-reading text-fg-muted">{HERO.lead}</p>
+						<div class="mt-8 flex flex-wrap gap-3 max-sm:flex-col">
+							<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
+							<Button variant="secondary" size="lg" href={HERO.secondary.href}>{HERO.secondary.label}</Button>
+						</div>
+						<p class="m-0 mt-3 text-small text-fg-muted">{HERO.note}</p>
+						<p class="m-0 mt-1 text-small text-fg-muted" data-hero-desktop>{DESKTOP.lead} <a href={DESKTOP.link.href} class="font-medium text-accent-text no-underline hover:underline">{DESKTOP.link.label}</a> {DESKTOP.tail}</p>
+					</div>
+					<!-- An example, not live data: the states a workspace's projects are in. -->
+					<figure class="m-0 overflow-hidden rounded-panel border border-line bg-surface shadow-overlay" data-hero-live aria-label="An example workspace right now">
+						<figcaption class="flex items-center gap-2 border-b border-line px-4 py-2.5 text-small text-fg-muted">
+							<Icon name="activity" size={14} />{LIVE.label}<span class="ml-auto font-mono">{LIVE.meta}</span>
+						</figcaption>
+						<ul class="m-0 list-none divide-y divide-line p-0">
+							{#each LIVE.rows as row (row.title)}
+								<li class="flex min-h-14 items-center gap-3 px-4 py-2.5">
+									<Status label={row.tone === "warn" ? "Needs you" : "Working"} tone={row.tone} variant="icon" />
+									<div class="min-w-0 flex-1">
+										<div class="truncate font-bold">{row.title}</div>
+										<div class="truncate text-small text-fg-muted">{row.detail}</div>
+									</div>
+									{#if row.action}<span class="flex-none rounded-control border border-line px-2.5 py-1 text-small font-medium">{row.action}</span>{:else}<span class="flex-none text-small text-fg-muted">{row.time}</span>{/if}
+								</li>
+							{/each}
+						</ul>
+					</figure>
 				</div>
-				<p class="m-0 mt-3 text-small text-fg-muted">{HERO.note}</p>
-				<p class="m-0 mt-1 text-small text-fg-muted" data-hero-desktop>{DESKTOP.lead} <a href={DESKTOP.link.href} class="font-medium text-accent-text no-underline hover:underline">{DESKTOP.link.label}</a> {DESKTOP.tail}</p>
+				<figure class="m-0 mt-12 md:mt-14" data-bid="scene-container">
+					<Shot name={HERO.shot.name} alt={HERO.shot.alt} theme={appearance.theme} eager raised />
+				</figure>
 			</div>
 		</section>
-		<figure class="{COLUMN} relative m-0 -mt-16 md:-mt-[104px]" data-bid="scene-container">
-			<Shot name={HERO.shot.name} alt={HERO.shot.alt} theme={appearance.theme} eager raised />
-		</figure>
 
 		<section id="how" class="scroll-mt-6 pt-14 md:pt-[88px]" aria-labelledby="how-heading">
 			<div class={COLUMN}>
@@ -77,7 +101,60 @@
 			</div>
 		</section>
 
-		<section id="security" class="scroll-mt-6 pt-14 md:pt-[88px]" aria-labelledby="security-heading">
+		<section id="tour" class="scroll-mt-6 pt-14 md:pt-[112px]" aria-labelledby="tour-heading">
+			<div class={COLUMN}>
+				<div class="max-w-[640px]">
+					<h2 id="tour-heading" class="{H2} mb-3!">{TOUR.heading}</h2>
+					<p class="m-0 text-fg-muted">{TOUR.lead}</p>
+				</div>
+				<div class="mt-10 border-t border-line">
+					{#each TOUR.stops as stop, i (stop.place)}
+						<article class="grid items-start gap-6 border-b border-line py-10 md:py-16 min-[1000px]:grid-cols-[320px_minmax(0,1fr)] min-[1000px]:gap-14" data-tour-stop={stop.shot.name}>
+							<div>
+								<p class="m-0 mb-3 flex items-center gap-2 font-mono text-small text-fg-muted"><span class="rounded-control bg-fg px-1.5 font-bold text-bg">{String(i + 1).padStart(2, "0")}</span>{stop.place}</p>
+								<h3 class="m-0 mb-3 text-h2 font-bold">{stop.title}</h3>
+								<p class="m-0 mb-5 text-fg-muted">{stop.body}</p>
+								<dl class="m-0 flex flex-col gap-1.5 border-t border-line pt-3.5 text-small">
+									{#each stop.keys as key (key.k)}
+										<div class="flex items-baseline gap-2.5">
+											<dt class="min-w-16 flex-none rounded-control border border-line bg-bg-subtle px-1.5 text-center font-mono">{key.k}</dt>
+											<dd class="m-0">{key.what}</dd>
+										</div>
+									{/each}
+								</dl>
+							</div>
+							<Shot name={stop.shot.name} alt={stop.shot.alt} theme={appearance.theme} />
+						</article>
+					{/each}
+				</div>
+			</div>
+		</section>
+
+		<section class="pt-14 md:pt-[112px]" aria-labelledby="commands-heading">
+			<div class={COLUMN}>
+				<div class="max-w-[640px]">
+					<h2 id="commands-heading" class="{H2} mb-3!">{COMMANDS.heading}</h2>
+					<p class="m-0 text-fg-muted">{COMMANDS.lead}</p>
+				</div>
+				<!-- Like a terminal: the inverse of the page, in both themes. -->
+				<div class="mt-8 overflow-hidden rounded-panel bg-fg text-bg">
+					<table class="w-full border-collapse font-mono text-small md:text-body" data-commands>
+						<thead class="sr-only"><tr><th scope="col">In the app</th><th scope="col">Key</th><th scope="col">Command</th></tr></thead>
+						<tbody>
+							{#each COMMANDS.rows as row (row.cmd)}
+								<tr class="border-b border-fg-muted last:border-b-0 max-md:flex max-md:flex-col max-md:gap-0.5 max-md:py-3">
+									<td class="px-4 font-sans font-bold md:w-[300px] md:py-2.5 md:pl-7">{row.ui}</td>
+									<td class="px-4 max-md:hidden md:w-[90px]">{row.key}</td>
+									<td class="break-words px-4 md:pr-7"><span class="opacity-75">$</span> <b class="font-medium">{row.cmd}</b><span class="opacity-75">{row.args ? ` ${row.args}` : ""}</span></td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</section>
+
+		<section id="security" class="scroll-mt-6 pt-14 md:pt-[112px]" aria-labelledby="security-heading">
 			<div class="{COLUMN} {SPLIT}">
 				<div>
 					<h2 id="security-heading" class="{H2} mb-3!">{TRUST.heading}</h2>
@@ -94,6 +171,18 @@
 						</div>
 					{/each}
 				</dl>
+			</div>
+		</section>
+
+		<section class="pt-14 md:pt-[88px]" aria-labelledby="pricing-heading">
+			<div class="{COLUMN}">
+				<div class="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-panel border border-line bg-surface p-5 md:px-8" data-pricing-teaser>
+					<div class="min-w-0 flex-1">
+						<h2 id="pricing-heading" class="m-0 text-h3 font-bold">{PRICING_TEASER.heading}</h2>
+						<p class="m-0 mt-1 text-fg-muted">{PRICING_TEASER.body}</p>
+					</div>
+					<Button variant="secondary" href={PRICING_TEASER.link.href}>{PRICING_TEASER.link.label}</Button>
+				</div>
 			</div>
 		</section>
 
@@ -118,8 +207,11 @@
 		<section class="pb-14 pt-14 md:pb-24 md:pt-[88px]" aria-labelledby="closing">
 			<div class={COLUMN}>
 				<h2 id="closing" class="{H2} mb-3! max-w-[20em]">{CLOSING.heading}</h2>
-				<p class="m-0 text-fg-muted">{CLOSING.lead}</p>
-				{#if !signedIn}<div class="mt-8 flex max-sm:flex-col"><Button variant="primary" size="lg" href={ACCESS_CTA.href}>{ACCESS_CTA.label}</Button></div>{/if}
+				<p class="m-0 max-w-[40em] text-fg-muted">{CLOSING.lead}</p>
+				<div class="mt-8 flex gap-3 max-sm:flex-col">
+					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
+					<Button variant="secondary" size="lg" href={HERO.secondary.href}>{HERO.secondary.label}</Button>
+				</div>
 			</div>
 		</section>
 	</main>

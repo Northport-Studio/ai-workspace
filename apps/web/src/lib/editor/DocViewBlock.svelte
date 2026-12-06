@@ -58,9 +58,9 @@
 			<Icon name={block.kind === "chart" || entity?.view ? "activity" : "tag"} size={14} />
 			<span class="min-w-0 flex-1 truncate">{entity?.label || block.label || block.entity}</span>
 			{#if block.mode === "snapshot" || entity?.snapshotAt}
-				<span class="rounded bg-surface-2 px-1.5 py-0.5 text-xs" data-view-block-snapshot>Snapshot {day(entity?.snapshotAt || block.at)}</span>
+				<span class="rounded-control bg-surface-hover px-1.5 py-0.5 text-xs" data-view-block-snapshot>Snapshot {day(entity?.snapshotAt || block.at)}</span>
 			{:else}
-				<span class="rounded bg-surface-2 px-1.5 py-0.5 text-xs">Live</span>
+				<span class="rounded-control bg-surface-hover px-1.5 py-0.5 text-xs">Live</span>
 			{/if}
 			{#if openHref}<button type="button" class="text-fg hover:underline" onclick={() => host.open({ href: openHref })}>Open</button>{/if}
 		</div>
