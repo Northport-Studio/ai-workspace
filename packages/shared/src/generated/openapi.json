@@ -8003,6 +8003,25 @@
 						"items": {
 							"$ref": "#/components/schemas/ActiveMod"
 						}
+					},
+					"featuresOff": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"actions",
+								"insights",
+								"health",
+								"feedback",
+								"prototypes",
+								"hosting",
+								"plan",
+								"messages",
+								"canvas",
+								"docs"
+							]
+						},
+						"default": []
 					}
 				},
 				"required": [

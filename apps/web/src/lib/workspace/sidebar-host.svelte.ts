@@ -23,6 +23,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
 
+import type { FeatureKey } from "@yard/shared/mod";
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
@@ -57,7 +58,24 @@ export interface SidebarHostProps {
 	onnavigate: (href: string) => void;
 	/** Something is being dragged in the workspace: the context box takes drops. */
 	dragging?: boolean;
+	/** Yard's features whose mod is off here (plan 05): their rows go. */
+	featuresOff?: ReadonlySet<FeatureKey>;
 }
+
+/** The feature (plan 05) each row of More, and each way of making something, belongs to. */
+const ROW_FEATURE: Partial<Record<string, FeatureKey>> = {
+	calendar: "plan",
+	plan: "plan",
+	actions: "actions",
+	prototypes: "prototypes",
+	monitors: "health",
+	insights: "insights",
+	apps: "hosting",
+	feedback: "feedback",
+	"new-doc": "docs",
+	"new-canvas": "canvas",
+	"new-prototype": "prototypes",
+};
 
 /** Call while the component starts: the effects run for as long as it is there. */
 export function sidebarHost(props: () => SidebarHostProps) {
@@ -69,6 +87,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const admin = $derived(props().admin);
 	const base = $derived(props().base);
 	const place = $derived(props().place);
+	const isOff = (feature: FeatureKey | undefined): boolean => !!feature && !!props().featuresOff?.has(feature);
 	const variant = $derived(props().variant);
 	const appsRunning = $derived(props().appsRunning);
 	const peopleCount = $derived(props().peopleCount);
@@ -173,7 +192,9 @@ export function sidebarHost(props: () => SidebarHostProps) {
 			{ id: "people", label: "People", icon: "users", run: onpeople, aside: peopleCount ? String(peopleCount) : undefined },
 			{ id: "settings", label: "Settings", icon: "gear", run: () => void openSettings("general") },
 		],
-	]).filter((group) => group.length > 0));
+	])
+		.map((group) => group.filter((row) => !isOff(ROW_FEATURE[row.id])))
+		.filter((group) => group.length > 0));
 	function moreRow(row: MoreRow) {
 		moreAnchor = null;
 		onclose();
@@ -198,7 +219,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	// What is new in the docs, tasks, cycles and projects the person follows: bold rows with a dot, and an Unread section.
 	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
 	$effect(() => unread?.start());
-	const messagesList = $derived(messages?.loaded ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
+	const messagesList = $derived(messages?.loaded && !isOff("messages") ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
 	// Plan 6: the ⌘K field, then Home, Inbox and Everything. Projects is a section (its heading opens the list); Files and
 	// Search are Everything and ⌘K; Calendar, Plan, Pinned and the rest are under More.
 	const places = $derived<NavPlace[]>([

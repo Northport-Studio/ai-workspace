@@ -79,6 +79,29 @@ Each mod has a switch for the workspace and one for you. A project can turn a mo
 
 Turning a mod off removes its views, actions, tools and rules. The things it made stay, and come back when it is turned on again.
 
+## Yard's own features
+
+Much of Yard is By Yard mods too, and each one can be turned off or copied like any other:
+
+| Mod | What goes when it is off |
+| --- | --- |
+| Actions | The Actions page and row, `yard action`, and the agent's rules for actions |
+| Insights | The Insights page, `yard insight`, and its rules |
+| Health checks | Monitors, incidents, `yard flow`, `yard cron`, `yard env`, and the rules for monitors |
+| Feedback | The Feedback inbox, `yard feedback`, and the rules for connecting an app |
+| Prototypes | The Prototypes pages, **New prototype**, and the prototype rules |
+| App hosting | The Apps page, `yard app`, previews, and the rules for setting up apps |
+| Plan | Plan, Calendar and `yard task` |
+| Messages | The Messages section and `yard conversation` |
+| Canvas | Canvases other than the workspace's own, **New sheet**, and `yard-canvas` rules |
+| Docs | Doc pages, **New doc**, and the rules for filing docs |
+
+Mods, Computers, Home, Inbox, Everything, projects and the agent itself are the core and cannot be turned off.
+
+When a feature is off, its row leaves the sidebar and ⌘K. An old link to one of its pages says the feature is off and links to its mod. An agent that runs one of its commands is told the same. Nothing the feature kept is removed: turn it on again and it is all there.
+
+Change a feature's mod (its rules, say) and the workspace gets its own copy, as with any By Yard mod. The copy is still that feature. Only Yard's own mod, or a copy of it, may say `"feature"` in its `mod.json`.
+
 ## Drafts
 
 Every change to a mod arrives as a draft first. That includes changes from the editor, from By Yard updates, and from agents. On the mod's page you can:

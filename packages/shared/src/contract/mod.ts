@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FEATURES } from "../mod/features.ts";
 import { SealedSecret } from "./vault.ts";
 
 /**
@@ -154,6 +155,8 @@ export const ModManifest = z
 		needs: z.array(z.string().max(200)).max(50).default([]),
 		/** Components of other kinds it may set (its own kinds it always may). */
 		writes: z.array(z.string().max(120)).max(30).default([]),
+		/** The Yard feature this mod is (`mod/features.ts`): only that feature's own mod, or a copy of it, says so. */
+		feature: z.enum(FEATURES).optional(),
 	})
 	.strict();
 export type ModManifest = z.infer<typeof ModManifest>;
@@ -257,7 +260,13 @@ export const ActiveMod = z
 	})
 	.meta({ id: "ActiveMod" });
 export type ActiveMod = z.infer<typeof ActiveMod>;
-export const ActiveModList = z.object({ mods: z.array(ActiveMod) }).meta({ id: "ActiveModList" });
+export const ActiveModList = z
+	.object({
+		mods: z.array(ActiveMod),
+		/** Yard's features whose mod is off here: their pages, sidebar rows, commands and prompt go. */
+		featuresOff: z.array(z.enum(FEATURES)).default([]),
+	})
+	.meta({ id: "ActiveModList" });
 
 export const SetModEnabled = z.object({ scope: z.enum(MOD_SCOPES), scopeId: z.string().optional(), enabled: z.boolean() });
 export const CreateModDraft = z.object({

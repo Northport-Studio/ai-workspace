@@ -74919,6 +74919,8 @@ export interface components {
         };
         ActiveModList: {
             mods: components["schemas"]["ActiveMod"][];
+            /** @default [] */
+            featuresOff: ("actions" | "insights" | "health" | "feedback" | "prototypes" | "hosting" | "plan" | "messages" | "canvas" | "docs")[];
         };
         ActiveMod: {
             id: string;

@@ -5,6 +5,8 @@
  * `<base>/actions…` (an action `<base>/actions/<slug>`, its runs under it), `<base>/repos`, `/monitors…`, `/insights`, `/apps`, `/feedback`, `/mods` (a mod `/mods/<id>`), `/computers`, `/history`, `/terminal`; Resources goes to `/files`,
  * `/prototypes…`, `/canvases` (`/uploads` redirects to the `uploads/` folder of Files). `<base>/projects` lists the projects (closed ones with `?closed=1`).
  */
+import { featureOfPlace, type FeatureKey } from "@yard/shared/mod";
+
 export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "search" | "inbox" | "plan" | "calendar" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "mods" | "computers" | "project" | "history" | "terminal" | "conflicts" | "other";
 
 /** The workspace's own document in a canvas's address. */
@@ -28,6 +30,19 @@ export function placeOf(pathname: string, base: string): WorkspacePlace {
 	// The old `b/<board>/…` addresses (they redirect): kept apart from the places they redirect to.
 	if (first === "b") return third === "uploads" ? "files" : third === "prototypes" ? "prototype" : "other";
 	return (NAMED as readonly string[]).includes(first ?? "") ? (first as WorkspacePlace) : "other";
+}
+
+/**
+ * Which of Yard's features (plan 05) an address is a page of, or null for the core's: the places under More, plus a
+ * doc (`docs/<id>`) and a canvas other than the workspace's own document.
+ */
+export function featureOfPath(pathname: string, base: string): FeatureKey | null {
+	const path = pathname.replace(/\/$/, "");
+	if (!path.startsWith(`${base}/`)) return null;
+	const [first, second] = path.slice(base.length + 1).split("/");
+	if (first === "docs" && second) return "docs";
+	if (first === "canvases") return second === MAIN_SHEET ? null : "canvas";
+	return featureOfPlace(placeOf(pathname, base));
 }
 
 /** A sheet's address; the workspace's own document has no page without a doc, so it is Home. */

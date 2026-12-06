@@ -1,0 +1,9 @@
+{
+  "id": "canvas",
+  "name": "Canvas",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "sheet",
+  "feature": "canvas",
+  "description": "Sheets of notes, specs, charts and prototypes laid out side by side. A project's own canvas stays either way."
+}

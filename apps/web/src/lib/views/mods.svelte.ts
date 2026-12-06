@@ -4,6 +4,7 @@
  * draft being approved, sends `mods.changed` on the workspace channel and everything loads again. docs/public/mods/.
  */
 import type { ActiveMod } from "@yard/shared/contract";
+import type { FeatureKey } from "@yard/shared/mod";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { viewRegistry, type ViewRegistry } from "./registry.svelte.ts";
@@ -17,6 +18,8 @@ const projectId = (project: unknown): string | undefined => {
 
 export class ModLoader {
 	mods = $state.raw<ActiveMod[]>([]);
+	/** Yard's features whose mod is off here (plan 05): their sidebar rows and pages go. Empty until loaded: on. */
+	featuresOff = $state.raw<ReadonlySet<FeatureKey>>(new Set());
 	error = $state<string | null>(null);
 	/** The mods whose views and actions this loader registered. */
 	#loaded = new Set<string>();
@@ -55,6 +58,8 @@ export class ModLoader {
 			const mods = read.mods as ActiveMod[];
 			this.#apply(mods);
 			this.mods = mods;
+			const off = read.featuresOff ?? [];
+			if (off.length !== this.featuresOff.size || off.some((f) => !this.featuresOff.has(f))) this.featuresOff = new Set(off);
 			this.error = null;
 		} catch (err) {
 			if (reading === this.#reading) this.error = (err as Error).message || "Mods could not load.";

@@ -4,9 +4,11 @@
  */
 import { ModManifest, ModSetupFile, ModStepsFile, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
 import { checkView, type ViewDef } from "../view/index.ts";
+import { FEATURE_DEFS } from "./features.ts";
 import { hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
 
 export * from "./diagnose.ts";
+export * from "./features.ts";
 export * from "./lock.ts";
 export * from "./needs.ts";
 
@@ -57,6 +59,7 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 	const own = (name: string, where: string) => {
 		if (!name.startsWith(`${manifest.id}.`)) problems.push({ path: where, message: `${name} must start with ${manifest.id}.` });
 	};
+	if (manifest.feature && FEATURE_DEFS[manifest.feature].mod !== manifest.id) problems.push({ path: "mod.json#feature", message: `${manifest.feature} is Yard's ${FEATURE_DEFS[manifest.feature].mod} mod; only it, or a copy of it, may say so` });
 	for (const kind of Object.keys(manifest.entities)) own(kind, `mod.json#entities.${kind}`);
 	for (const name of Object.keys(manifest.actions)) own(name, `mod.json#actions.${name}`);
 	for (const name of Object.keys(manifest.systems)) own(name, `mod.json#systems.${name}`);

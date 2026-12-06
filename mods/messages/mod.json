@@ -1,0 +1,9 @@
+{
+  "id": "messages",
+  "name": "Messages",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "chat",
+  "feature": "messages",
+  "description": "Direct messages, groups and channels with the people in the workspace. A project's chat with its agent stays either way."
+}

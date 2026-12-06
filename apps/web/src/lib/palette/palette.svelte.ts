@@ -25,6 +25,7 @@ import type { IconName } from "@yard/shared/ui";
 import { countKinds, flatten, kindOf, PALETTE_CHIPS, parseScope, rank, type PaletteCommand, type PaletteKind, type PaletteScope, type PaletteSection } from "./rank.ts";
 import { resultHref, resultKind, ServerSearch } from "#lib/search/search.svelte.ts";
 import type { ActiveMod, SearchKind } from "@yard/shared/contract";
+import type { FeatureKey } from "@yard/shared/mod";
 import type { WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { rankFiles } from "#lib/code/search.ts";
@@ -75,7 +76,18 @@ export interface PaletteContext {
 	workspaces?: () => WorkspaceDto[];
 	/** The mods that are on here: their own rows and actions (the Mods chip). */
 	mods?: () => ActiveMod[];
+	/** Yard's features whose mod is off here (plan 05): their "Go to" rows go. */
+	featuresOff?: () => ReadonlySet<FeatureKey>;
 }
+
+/** The feature (plan 05) each workspace command belongs to. */
+const COMMAND_FEATURE: Partial<Record<string, FeatureKey>> = {
+	"action:canvas": "canvas",
+	"action:insights": "insights",
+	"action:apps": "hosting",
+	"action:monitors": "health",
+	"action:feedback-inbox": "feedback",
+};
 
 /** At most this many files by name while searching (workspace files, uploads, project folders). */
 const FILE_ROWS = 12;
@@ -423,7 +435,8 @@ export class CommandPalette {
 		action("feedback-inbox", "Go to feedback", () => void goto(`${base}/feedback`), { keywords: "feedback inbox form ideas problems requests", suggested: false });
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
 		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });
-		return commands;
+		const off = this.context.featuresOff?.() ?? new Set<FeatureKey>();
+		return off.size ? commands.filter((command) => !off.has(COMMAND_FEATURE[command.id] as FeatureKey)) : commands;
 	}
 
 	/** Organisation pages: open a workspace, go to a settings page, create a workspace, sign out. */

@@ -30,7 +30,7 @@ import { Investigations } from "./investigations.ts";
 
 import { attachmentPaths, refreshLive } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
-import { activeMods, type ModPlace } from "../mods/catalog.ts";
+import { activeMods, featuresOff, type ModPlace } from "../mods/catalog.ts";
 import { buildPrompt, type PromptActionTools, type PromptMods,type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
 import { requestedBy } from "../requested-by.ts";
 import { familyOf, relationOf } from "../sub-projects.ts";
@@ -2402,6 +2402,7 @@ export class ChatEngine {
 				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent, links.version(ws.runnerId)),
 				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
 				mods: await this.modsPrompt({ orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }),
+				featuresOff: await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }).catch(() => []),
 				// What the project's agent stops and asks about: the workspace's "Ask before".
 				...(ctr ? { askBefore: joinAsks(ws.askBefore) } : {}),
 			});

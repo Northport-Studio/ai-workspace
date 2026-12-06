@@ -1,0 +1,9 @@
+{
+  "id": "actions",
+  "name": "Actions",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "zap",
+  "feature": "actions",
+  "description": "Repeatable scripts, forms and workflows that run on a computer, as buttons, in ⌘K and as tools for agents."
+}

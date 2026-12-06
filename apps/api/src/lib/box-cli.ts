@@ -22,7 +22,9 @@ import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
+import { featureOffMessage, featureOfOp } from "@yard/shared/mod";
 import { isModOp, modBoxOp } from "./mods/box-ops.ts";
+import { featuresOff } from "./mods/catalog.ts";
 
 import { qrText } from "./apps/qr-text.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
@@ -233,6 +235,14 @@ export class BoxCli {
 				author,
 			);
 		};
+
+		// A command of one of Yard's features (plan 05) is refused where that feature's mod is off.
+		const feature = featureOfOp(request.op);
+		if (feature) {
+			const ctr = params.container ? await this.deps.containers.bySlug(ws.id, params.container) : null;
+			const off = await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id, userId: claims.userId, projectId: ctr?.id ?? null });
+			if (off.includes(feature)) throw new RequestError(409, "feature_off", featureOffMessage(feature));
+		}
 
 		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
 

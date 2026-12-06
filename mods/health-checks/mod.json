@@ -1,0 +1,9 @@
+{
+  "id": "health-checks",
+  "name": "Health checks",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "activity",
+  "feature": "health",
+  "description": "Flows, cron monitors and environments that check your apps, incidents when they fail, and public status pages."
+}

@@ -106,6 +106,8 @@ export interface PromptInput {
 	mods?: PromptMods;
 	/** A project turn: what its agent stops and asks about first, in the person's words (the workspace's "Ask before"). */
 	askBefore?: { kind: string; label: string }[];
+	/** Yard's features whose mod is off here (plan 05): what the prompt says of them goes. */
+	featuresOff?: readonly string[];
 }
 
 export interface PromptActionTools {
@@ -1506,15 +1508,21 @@ export function buildPrompt(input: PromptInput): string {
 	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	// A prototype's own chat carries the full instructions for its block instead of the general ones.
-	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
-	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools ? [actionToolsSection(input.actionTools)] : []), ...(input.mods?.mods.length ? [modsSection(input.mods)] : [])];
+	// A feature turned off (its mod is off here) is not described: the agent's `yard` commands for it are refused.
+	const off = new Set(input.featuresOff ?? []);
+	const on = (feature: string, text: string): string[] => (off.has(feature) ? [] : [text]);
+	const prototypes = input.block?.prototype ? [] : on("prototypes", PROTOTYPES);
+	const crew = [...(input.crew ? [crewSection(input.crew)] : []), ...(input.container && input.askBefore?.length ? [askBeforeSection(input.askBefore)] : []), ...(input.actionTools && !off.has("actions") ? [actionToolsSection(input.actionTools)] : []), ...(input.mods?.mods.length ? [modsSection(input.mods)] : [])];
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
-	const canvas = !input.container && input.where?.library ? filingSection(input.where.library) : CANVAS;
-	const parts: string[] = input.container ? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, FEEDBACK_CONNECT, environment, ...crew] : [head, layout, tools(false), canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION, ...crew];
+	const canvas = !input.container && input.where?.library ? on("docs", filingSection(input.where.library)) : on("canvas", CANVAS);
+	const monitors = on("health", MONITORS_ACTION);
+	const parts: string[] = input.container
+		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), environment, ...crew]
+		: [head, layout, tools(false), ...canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, ...on("hosting", APPS_ACTION), ...monitors, ...crew];
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.
-		const own = [head, layout, tools(false), canvas, ACTIONS, environment, investigateSection(input.investigation), ...crew];
+		const own = [head, layout, tools(false), ...canvas, ACTIONS, environment, investigateSection(input.investigation), ...crew];
 		if (context) own.push(context);
 		if (history) own.push(history);
 		own.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);

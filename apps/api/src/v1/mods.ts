@@ -41,7 +41,7 @@ import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, findMod, getKv, installsOf, isOn, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, featuresOff, findMod, getKv, installsOf, isOn, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
 import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
@@ -155,7 +155,8 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(active, async (c) => {
 		const actor = await actorFor(c, c.req.valid("param").ws, "view", c.req.valid("query").project);
-		return c.json({ mods: (await activeMods(db, actor)).map(activeDto) }, 200);
+		const [on, off] = await Promise.all([activeMods(db, actor), featuresOff(db, actor)]);
+		return c.json({ mods: on.map(activeDto), featuresOff: off }, 200);
 	});
 
 	v1.openapi(show, async (c) => {

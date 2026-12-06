@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
 import type { ActiveMod, ModFiles, ModInstallDto, ModSummary } from "@yard/shared/contract";
-import { checkModFiles, modSurfaces, type CheckedMod } from "@yard/shared/mod";
+import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, modSurfaces, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
 import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
@@ -200,6 +200,20 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 export async function activeMods(db: Db, place: ModPlace): Promise<ModEntry[]> {
 	const [entries, installs] = await Promise.all([visibleMods(db, place), installsOf(db, place.orgId)]);
 	return entries.filter((entry) => isOn(entry, installs, place));
+}
+
+/**
+ * Yard's features that are off at a place: those whose mod (By Yard, or a copy of it) is there and off. A feature
+ * whose mod is not there at all (a build without `mods/`) stays on: the core never loses a page to a missing folder.
+ */
+export async function featuresOff(db: Db, place: ModPlace): Promise<FeatureKey[]> {
+	const [entries, installs] = await Promise.all([visibleMods(db, place), installsOf(db, place.orgId)]);
+	return FEATURES.filter((key) => {
+		const entry = entries.find((e) => e.id === FEATURE_DEFS[key].mod);
+		if (!entry) return false;
+		// A copy that no longer says it is the feature (or has problems) is off as the feature.
+		return featureOfMod(entry.id, entry.checked.manifest?.feature) !== key || !isOn(entry, installs, place);
+	});
 }
 
 const humanize = (kind: string): string => {

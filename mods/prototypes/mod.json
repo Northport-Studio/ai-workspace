@@ -1,0 +1,9 @@
+{
+  "id": "prototypes",
+  "name": "Prototypes",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "square-dashed",
+  "feature": "prototypes",
+  "description": "Screens an agent builds to look at before the work: rounds, variants and a page to review them."
+}
