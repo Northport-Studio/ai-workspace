@@ -128,7 +128,7 @@ const ASK_ON_BOARD = (kind: "work" | "spec" | "prototype" | "investigate", text:
 	{ click: "[data-board-request] [data-composer-submit]" },
 ];
 /** The Projects page, from anywhere in the workspace: its row in the sidebar; a narrow window and a phone open the sidebar from ☰ first. */
-const TO_PROJECTS: Steps = [{ clickIfVisible: "[data-sidebar-open]" }, { click: "[data-sidebar='left'] [data-sidebar-nav='projects']:visible" }, { waitFor: "[data-view='projects'] [data-projects-list]" }];
+const TO_PROJECTS: Steps = [{ clickIfVisible: "[data-sidebar-open]" }, { click: "[data-sidebar='left'] [data-nav-section-link='active']:visible" }, { waitFor: "[data-view='projects'] [data-projects-list]" }];
 
 /**
  * From a board: "Work now" in the request field with nothing selected (so no repository is in its context), the scripted

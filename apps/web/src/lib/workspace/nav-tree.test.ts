@@ -17,8 +17,8 @@ beforeAll(async () => {
 beforeEach(() => store.clear());
 
 describe("NavTree hidden rows", () => {
-	test("starts with nothing hidden", () => {
-		expect(new NavTree("ws1").hidden.size).toBe(0);
+	test("starts with Prototypes, Sheets and Repos hidden", () => {
+		expect([...new NavTree("ws1").hidden].sort()).toEqual(["canvases", "prototypes", "repos"]);
 	});
 
 	test("toggles a row, and showAll resets", () => {
@@ -35,12 +35,15 @@ describe("NavTree hidden rows", () => {
 
 	test("survives a reload, per workspace", () => {
 		new NavTree("ws1").setHidden("research", true);
+		new NavTree("ws1").setHidden("repos", false);
 		expect(new NavTree("ws1").isHidden("research")).toBe(true);
+		expect(new NavTree("ws1").isHidden("repos")).toBe(false);
 		expect(new NavTree("ws2").isHidden("research")).toBe(false);
+		expect(new NavTree("ws2").isHidden("repos")).toBe(true);
 	});
 
 	test("unknown ids are dropped", () => {
-		store.set("yard:sidebar-hidden:ws1", JSON.stringify(["repos", "home", "live", 3]));
+		store.set("yard:sidebar-hidden-v2:ws1", JSON.stringify(["repos", "home", "live", 3]));
 		expect([...new NavTree("ws1").hidden]).toEqual(["repos"]);
 	});
 
@@ -128,6 +131,7 @@ describe("NavTree", () => {
 
 	test("going to an item unfolds its section, once", () => {
 		const tree = new NavTree("ws1");
+		tree.setHidden("prototypes", false);
 		tree.fold("prototypes");
 		tree.reveal("prototypes", "p1");
 		expect(tree.folded("prototypes")).toBe(false);
@@ -140,7 +144,7 @@ describe("NavTree", () => {
 
 	test("Work is a place now: an older fold, hide or order of its section is ignored", () => {
 		store.set("yard:sidebar-folders:ws1", JSON.stringify({ kinds: ["projects", "docs"] }));
-		store.set("yard:sidebar-hidden:ws1", JSON.stringify(["projects", "research"]));
+		store.set("yard:sidebar-hidden-v2:ws1", JSON.stringify(["projects", "research"]));
 		store.set("yard:sidebar-order:ws1", JSON.stringify(["projects", "docs"]));
 		const tree = new NavTree("ws1");
 		expect(tree.folded("projects")).toBe(false);

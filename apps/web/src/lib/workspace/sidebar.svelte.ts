@@ -503,8 +503,9 @@ export class SidebarState {
 
 	/**
 	 * The sidebar under its places: Active (the open projects, by what they wait for, the one on screen always among
-	 * them), Pinned (folded to its count until unfolded), Resources (a folder per kind: Docs, Prototypes, Sheets, Repos,
-	 * Research when there is any, each folding, with its "+", its rows draggable) and Runs (Monitors, Apps and Actions).
+	 * them; its heading links to Projects and says how many are working), Pinned (folded to its count until unfolded),
+	 * Resources (a folder per kind: Docs, and Prototypes, Sheets, Repos once shown, Research when there is any, each
+	 * folding, with its "+", its rows draggable) and Runs (Monitors, and Actions once there is one). Every heading folds.
 	 */
 	readonly list = $derived.by<NavKindSection[]>(() => {
 		const base = this.#base();
@@ -550,17 +551,45 @@ export class SidebarState {
 		const waiting = this.#waiting.map((row): NavDoc => ({ ...row, detail: undefined, dot: undefined, tip: `${row.title}: ${row.detail ?? ""}`, ...(row.id === "conflicts" ? { status: { label: "Conflict", tone: "danger" as const } } : { status: NEEDS_INPUT, note: { label: "asks" } }) }));
 		listed.splice(asks, 0, ...waiting);
 		const monitors = session.monitorsNav;
+		// How many projects an agent works on: the heading says it, its hover card lists them.
+		const working = open.filter((entry) => !isEarlier(entry.container) && projectGroup(entry.container) === "running");
+		const workingAside: NavKindSection["aside"] = working.length
+			? {
+					label: `${working.length} working`,
+					tone: "info",
+					spin: true,
+					card: {
+						kind: "Projects",
+						title: `${working.length} ${working.length === 1 ? "project" : "projects"} working`,
+						facts: working.slice(0, 10).map((entry) => ({ label: entry.row.title, value: stateWord(entry.container), tone: "info" as const })),
+						...(working.length > 10 ? { text: `And ${working.length - 10} more` } : {}),
+					},
+				}
+			: undefined;
+		const actions = this.#actionsRow;
 		const sections: NavKindSection[] = [
-			{ id: "active", label: "Active", items: listed, empty: "No open projects", links: this.#queueLink(base), ...(toggle ? { more: { ...toggle, onselect: () => this.tree.showAllActive() } } : {}) },
+			{
+				id: "active",
+				label: "Projects",
+				href: `${base}/projects`,
+				folded: this.tree.folded("active"),
+				total: open.filter((entry) => !isEarlier(entry.container)).length,
+				...(workingAside ? { aside: workingAside } : {}),
+				items: listed,
+				empty: "No open projects",
+				links: this.#queueLink(base),
+				...(toggle ? { more: { ...toggle, onselect: () => this.tree.showAllActive() } } : {}),
+			},
 			{ id: "pinned", label: "Pinned", items: pins, total: pins.length, folded: this.tree.pinsFolded, pins: true, empty: "Drag things here to pin them", more: { label: "All pinned", href: `${base}/pinned` } },
 			...this.#folders(),
 			{
 				id: "runs",
 				label: "Runs",
+				folded: this.tree.folded("runs"),
+				// Monitors, with every monitor's state in its hover card; Actions only once there is one (Apps is under More).
 				items: [
-					{ id: "monitors", title: "Monitors", href: `${base}/monitors`, icon: "activity", kind: "monitor", current: place === "monitors", ...(monitors?.note ? { note: monitors.note } : monitors?.count ? { count: monitors.count } : {}) },
-					{ id: "apps", title: "Apps", href: `${base}/apps`, icon: "grid", kind: "app", current: place === "apps", ...(this.appsRunning ? { count: this.appsRunning } : {}) },
-					this.#actionsRow,
+					{ id: "monitors", title: "Monitors", href: `${base}/monitors`, icon: "activity", kind: "monitor", current: place === "monitors", ...(monitors?.note ? { note: monitors.note } : monitors?.count ? { count: monitors.count } : {}), ...(monitors?.card ? { card: monitors.card } : {}) },
+					...(actions.count || actions.current || place === "actions" ? [actions] : []),
 				],
 			},
 		];

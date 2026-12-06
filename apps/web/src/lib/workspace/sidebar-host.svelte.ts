@@ -142,27 +142,42 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	}
 
 	// ── More in workspace ───────────────────────────────────────────────
-	// Every place the old Workspace, Projects and Resources tree and its More menu reached: repositories, monitors,
-	// insights, apps (Monitors and Apps are rows of Runs too), feedback, history, people, settings, and making a doc or a sheet.
+	// Every place the sidebar does not list itself (Feedback is a row of the foot), in groups under a heading: what the
+	// workspace learns (Insights, History, Conflicts), what it is built from (Prototypes, Sheets, Repositories, Apps, Actions), making
+	// something, and the workspace itself (Customize sidebar, People, Settings).
 	let moreAnchor = $state<HTMLElement | null>(null);
 	type MoreRow = { id: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean };
-	const moreRows = $derived.by<MoreRow[][]>(() => (<MoreRow[][]>[
-		[
-			{ id: "repositories", label: "Manage repositories", icon: "repo", href: `${base}/repos`, aside: workspace.repoCount ? String(workspace.repoCount) : undefined, current: place === "repos" },
-			{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, aside: session.monitorsNav?.note?.label, current: place === "monitors" },
-			{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
-			{ id: "apps", label: "Apps", icon: "grid", href: `${base}/apps`, aside: appsRunning ? String(appsRunning) : undefined, current: place === "apps" },
-			{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, aside: session.feedbackNew ? String(session.feedbackNew) : undefined, current: place === "feedback" },
-			{ id: "history", label: "History", icon: "history", href: `${base}/history`, current: place === "history" },
-			...(session.conflicts?.count ? [{ id: "conflicts", label: "Conflicts", icon: "alert" as const, href: session.conflictsHref(), aside: String(session.conflicts.count), current: place === "conflicts" }] : []),
-		],
-		sidebar.newResource.map((entry) => ({ id: `new-${entry.id}`, label: entry.label, icon: entry.icon, run: entry.onselect })),
-		[
-			{ id: "customize", label: "Customize sidebar", icon: "sliders", run: () => (customizing = true) },
-			{ id: "people", label: "People", icon: "users", run: onpeople, aside: peopleCount ? String(peopleCount) : undefined },
-			{ id: "settings", label: "Settings", icon: "gear", run: () => void openSettings("general") },
-		],
-	]).filter((group) => group.length > 0));
+	type MoreGroup = { label: string; rows: MoreRow[] };
+	const moreRows = $derived.by<MoreGroup[]>(() => (<MoreGroup[]>[
+		{
+			label: "Workspace",
+			rows: [
+
+				{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
+				{ id: "history", label: "History", icon: "history", href: `${base}/history`, current: place === "history" },
+				...(session.conflicts?.count ? [{ id: "conflicts", label: "Conflicts", icon: "alert" as const, href: session.conflictsHref(), aside: String(session.conflicts.count), current: place === "conflicts" }] : []),
+			],
+		},
+		{
+			label: "Build",
+			rows: [
+				{ id: "prototypes", label: "Prototypes", icon: FOLDER_ICON.prototypes, href: `${base}/prototypes`, current: place === "prototypes" || place === "prototype" },
+				{ id: "sheets", label: "Sheets", icon: FOLDER_ICON.canvases, href: `${base}/canvases`, current: place === "canvases" || place === "sheet" },
+				{ id: "repositories", label: "Repositories", icon: "repo", href: `${base}/repos`, aside: workspace.repoCount ? String(workspace.repoCount) : undefined, current: place === "repos" },
+				{ id: "apps", label: "Apps", icon: "grid", href: `${base}/apps`, aside: appsRunning ? `${appsRunning} running` : undefined, current: place === "apps" },
+				{ id: "actions", label: "Actions", icon: "zap", href: `${base}/actions`, current: place === "actions" },
+			],
+		},
+		{ label: "New", rows: sidebar.newResource.map((entry) => ({ id: `new-${entry.id}`, label: entry.label, icon: entry.icon, run: entry.onselect })) },
+		{
+			label: "Settings",
+			rows: [
+				{ id: "customize", label: "Customize sidebar", icon: "sliders", run: () => (customizing = true) },
+				{ id: "people", label: "People", icon: "users", run: onpeople, aside: peopleCount ? String(peopleCount) : undefined },
+				{ id: "settings", label: "Workspace settings", icon: "gear", run: () => void openSettings("general") },
+			],
+		},
+	]).filter((group) => group.rows.length > 0));
 	function moreRow(row: MoreRow) {
 		moreAnchor = null;
 		onclose();
@@ -189,15 +204,27 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	// What is new in the docs, tasks, cycles and projects the person follows: bold rows with a dot, and an Unread section.
 	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
 	$effect(() => unread?.start());
-	const messagesList = $derived(messages?.loaded ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
+	const messagesList = $derived(
+		messages?.loaded
+			? {
+					...messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null, () => {
+						onclose();
+						void goto(`${base}/inbox?new=dm`);
+					}),
+					folded: sidebar.tree.folded("messages"),
+				}
+			: null,
+	);
+	// Every heading folds: Unread (added around the sidebar's own sections) too.
+	const folding = (sections: NavKindSection[]) => sections.map((section) => (section.id === "unread" && section.folded === undefined ? { ...section, folded: sidebar.tree.folded("unread") } : section));
+	// Search is a bar at the top: clicking it opens the palette.
+	const search = $derived({ label: "Search", keys: phone ? undefined : formatKeys(KEYS.palette), onselect: () => props().onsearch() });
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
 		{ id: "calendar", label: "Calendar", icon: "calendar", href: `${base}/calendar`, count: notes?.todayCount ? `${notes.todayCount} today` : undefined, current: place === "calendar", data: { "data-sidebar-calendar": "" } },
 		{ id: "plan", label: "Plan", icon: "sliders", href: `${base}/plan`, count: notes?.cycleName ?? undefined, current: place === "plan", data: { "data-sidebar-plan": "" } },
-		{ id: "projects", label: "Projects", icon: "layers", href: `${base}/projects`, count: session.containers.length, current: place === "projects" },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, count: sidebar.fileCount, current: place === "files" },
-		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 	]);
 	$effect(() => {
 		sidebar.appsRunning = appsRunning;
@@ -215,10 +242,11 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		appearance,
 		auth,
 		get places() { return places; },
+		get search() { return search; },
 		/** The Messages section, above the sidebar's own sections, once conversations are loaded. */
 		get messagesList() { return messagesList; },
 		/** The sidebar's sections with what is new for the person marked, and their Unread section. */
-		withUnread: (sections: NavKindSection[]) => (unread?.loaded ? withUnread(sections, unread.items, base, page.url.searchParams.get("ref")) : sections),
+		withUnread: (sections: NavKindSection[]) => folding(unread?.loaded ? withUnread(sections, unread.items, base, page.url.searchParams.get("ref")) : sections),
 		get user() { return auth.user; },
 		get phone() { return phone; },
 		get canEdit() { return canEdit; },

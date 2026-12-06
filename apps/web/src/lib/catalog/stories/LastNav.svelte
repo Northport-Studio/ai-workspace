@@ -11,6 +11,8 @@
 	let activeAll = $state(false);
 	// svelte-ignore state_referenced_locally
 	let pinsFolded = $state(!pinsOpen);
+	/** The headings folded with their chevron: every one folds. */
+	let folded = $state<Record<string, boolean>>({});
 	$effect(() => {
 		pinsFolded = !pinsOpen;
 	});
@@ -24,14 +26,23 @@
 
 	const places = $derived<NavPlace[]>([
 		{ id: "home", label: "Home", icon: "home", href: "#home", current: current === "home" },
-		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", count: 24, current: current === "projects" },
 		{ id: "files", label: "Files", icon: "folder", href: "#files", count: 42, current: current === "files" },
-		{ id: "search", label: "Search", icon: "search", onselect: () => (navNote = "search"), keys: "⌘K" },
 	]);
+	/** Projects' heading: how many are working, and which in its hover card. */
+	const working: NavKindSection["aside"] = {
+		label: "2 working",
+		tone: "info",
+		spin: true,
+		card: { kind: "Projects", title: "2 projects working", facts: [{ label: "Dark mode for settings", value: "working", tone: "info" }, { label: "Invite links expire", value: "working", tone: "info" }] },
+	};
 	const sections = $derived<NavKindSection[]>([
 		{
 			id: "active",
-			label: "Active",
+			label: "Projects",
+			href: "#projects",
+			folded: !!folded.active,
+			total: 7,
+			aside: working,
 			items: [
 				project("c1", "Bulk select for assets", "asks", { label: "Needs input", tone: "warn" }),
 				project("c2", "Fix flaky upload test", "asks", { label: "Needs input", tone: "warn" }),
@@ -44,15 +55,23 @@
 		},
 		...(unread
 			? [
-					{ id: "messages", label: "Messages", items: [row("m1", "#design", "hash", { menu: false, ...news.m1 }), row("m2", "Mia Chen", "user", { menu: false, ...news.m2 })] } satisfies NavKindSection,
-					{ id: "unread", label: "Unread", items: [row("t1", "T-12 Checkout copy", "check-circle", { menu: false, unread: true, mentions: 1 }), row("y1", "Cycle 14", "refresh", { menu: false, unread: true })] } satisfies NavKindSection,
+					{ id: "messages", label: "Messages", href: "#inbox", folded: !!folded.messages, add: { label: "New message", onselect: () => (navNote = "new message") }, items: [row("m1", "#design", "hash", { menu: false, ...news.m1 }), row("m2", "Mia Chen", "user", { menu: false, ...news.m2 })] } satisfies NavKindSection,
+					{ id: "unread", label: "Unread", folded: !!folded.unread, items: [row("t1", "T-12 Checkout copy", "check-circle", { menu: false, unread: true, mentions: 1 }), row("y1", "Cycle 14", "refresh", { menu: false, unread: true })] } satisfies NavKindSection,
 				]
 			: []),
 		{ id: "pinned", label: "Pinned", total: 3, folded: pinsFolded, pins: true, items: [row("d1", "Main spec", "file-text", { pinned: true }), row("p1", "Bulk bar prototype", "monitor", { kind: "prototype", pinned: true }), row("r1", "atlas", "repo", { kind: "repo", pinned: true, branch: "main" })] },
 		{
 			id: "runs",
 			label: "Runs",
-			items: [row("monitors", "Monitors", "activity", { kind: "monitor", menu: false, ...(failing ? { note: { label: "1 failing", tone: "danger" as const } } : {}) }), row("apps", "Apps", "grid", { kind: "app", menu: false, count: 3 })],
+			folded: !!folded.runs,
+			items: [
+				row("monitors", "Monitors", "activity", {
+					kind: "monitor",
+					menu: false,
+					...(failing ? { note: { label: "1 failing", tone: "danger" as const } } : {}),
+					card: { kind: "Monitors", title: "3 monitors", facts: [...(failing ? [{ label: "Checkout flow", value: "Failing", tone: "danger" as const }] : []), { label: "Nightly backup", value: "Healthy", tone: "ok" }, { label: "Sign-in", value: "Healthy", tone: "ok" }] },
+				}),
+			],
 		},
 	]);
 
@@ -69,12 +88,13 @@
 		onnew={viewer ? undefined : () => (navNote = "new")}
 		newKeys="⌘J"
 		{places}
+		search={{ label: "Search", keys: "⌘K", onselect: () => (navNote = "search") }}
 		{sections}
 		onnavigate={(href) => (current = href.slice(1))}
 		itemMenu={navItemMenu}
 		onitemrename={(item, title) => (navNote = `rename ${item.id}: ${title}`)}
 		onitemdrag={(item, event) => (event.dataTransfer?.setData("text/plain", item.title), (navNote = `drag ${item.id}`))}
-		onkindfold={(kind) => kind === "pinned" && (pinsFolded = !pinsFolded)}
+		onkindfold={(kind) => (kind === "pinned" ? (pinsFolded = !pinsFolded) : (folded = { ...folded, [kind]: !folded[kind] }))}
 		onclose={drawer ? () => (navNote = "close") : undefined}
 		width={navWidth}
 		resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 264) }}
@@ -87,6 +107,9 @@
 			</button>
 		{/snippet}
 		{#snippet foot()}
+			<button type="button" class="mx-2 flex min-h-8 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover" onclick={() => (navNote = "feedback")}>
+				<Icon name="feedback" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Feedback</span><span class="flex-none text-small font-normal text-info-text">2 new</span>
+			</button>
 			<div class="flex items-center gap-1 pr-2">
 				<button type="button" class="mx-2 mr-0 flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover" onclick={() => (navNote = "settings")}>
 					<Icon name="gear" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>

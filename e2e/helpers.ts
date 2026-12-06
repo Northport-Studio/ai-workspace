@@ -503,6 +503,8 @@ export async function keepShot(page: Page, name: string): Promise<void> {
 /** A row of More in workspace (the ⋯ beside Workspace settings), by its id: "settings", "people", "insights", "feedback", "history", "repositories", "new-doc", "new-canvas", … */
 export async function moreItem(page: Page, id: string): Promise<Locator> {
 	await showProjects(page, "sidebar");
+	// Feedback is a row of the sidebar's foot.
+	if (id === "feedback") return page.locator("[data-sidebar='left'] [data-sidebar-foot='feedback']").first();
 	const item = page.locator(`[data-more-item='${id}']`);
 	if (!(await item.count())) await page.locator("[data-sidebar='left'] [data-sidebar-more]").first().click();
 	await item.waitFor({ timeout: 10_000 });

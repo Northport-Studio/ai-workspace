@@ -4,8 +4,9 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, setRole, sidebarView } from "./helpers.ts";
 
 /**
- * The one sidebar: the switcher, New, the places (Search among them), Active, Pinned and Runs (Monitors, Apps), More in
- * workspace with every page that moved there, the account row and its bell. ⌘B hides it and the choice holds; its right
+ * The one sidebar: the switcher, the Search bar, New, the places, Projects (its heading links to the Projects page and
+ * says how many work), Pinned and Runs (Monitors), every heading folding, Feedback in the foot, More in workspace with
+ * every page that moved there (Apps, Actions among them), the account row and its bell. ⌘B hides it and the choice holds; its right
  * edge resizes it; a viewer has no New; a project pinned from its row carries the pin and is on the overview's Pinned.
  */
 let e2e: E2E;
@@ -27,38 +28,54 @@ const width = async (page: Page) => Math.round((await sidebar(page).locator("asi
 
 describe("the sidebar", () => {
 	test(
-		"it holds the switcher, New, the places with Search, Active, Pinned, Runs, Workspace settings, More and the account; no top bar",
+		"it holds the switcher, Search, New, the places, Projects, Pinned, Runs, Feedback, Workspace settings, More and the account; no top bar",
 		journey("sidebar-parts", () => [alex], async () => {
-			for (const part of ["[data-context-switcher]", "[data-new-project]", "[data-sidebar-nav='search']", "[data-nav-kind-section='active']", "[data-nav-kind-section='pinned']", "[data-nav-kind-section='runs']", "[data-sidebar-foot='settings']", "[data-sidebar-more]", "[data-sidebar-account]", "[data-notifications]"]) await sidebar(alex).locator(part).first().waitFor(T);
+			for (const part of ["[data-context-switcher]", "[data-new-project]", "[data-sidebar-search]", "[data-nav-kind-section='active']", "[data-nav-kind-section='pinned']", "[data-nav-kind-section='runs']", "[data-sidebar-foot='feedback']", "[data-sidebar-foot='settings']", "[data-sidebar-more]", "[data-sidebar-account]", "[data-notifications]"]) await sidebar(alex).locator(part).first().waitFor(T);
+			for (const gone of ["[data-sidebar-nav='search']", "[data-sidebar-nav='projects']"]) expect(await sidebar(alex).locator(gone).count()).toBe(0);
+			// Every heading folds, and its fold holds.
+			for (const id of ["active", "runs"]) {
+				await sidebar(alex).locator(`[data-nav-section-fold='${id}']`).click();
+				await sidebar(alex).locator(`[data-nav-kind-section='${id}'][data-folded]`).waitFor(T);
+				await sidebar(alex).locator(`[data-nav-section-fold='${id}']`).click();
+				await sidebar(alex).locator(`[data-nav-kind-section='${id}']:not([data-folded])`).waitFor(T);
+			}
 			expect(await sidebar(alex).locator("[data-sidebar-more]").getAttribute("aria-label")).toBe("More in workspace");
 			for (const gone of ["[data-sidebar-switch]", "[data-sidebar-view]", "[data-top-nav]", "[data-rail-place]", "[data-canvas-dock]", "[data-work-dock]", "[data-sidebar-pane]"]) expect(await alex.locator(gone).count()).toBe(0);
 			expect(await width(alex)).toBe(264);
 			// Search opens the palette.
-			await sidebar(alex).locator("[data-sidebar-nav='search']").click();
+			await sidebar(alex).locator("[data-sidebar-search]").click();
 			await alex.getByRole("dialog", { name: "Search and run" }).waitFor(T);
 			await alex.keyboard.press("Escape");
 		}),
 	);
 
 	test(
-		"Monitors and Apps are rows of Runs; each opens its page, and the page has a tab",
+		"Monitors is a row of Runs, with every monitor's state in its hover card; it opens its page, and the page has a tab",
 		journey("sidebar-runs", () => [alex], async () => {
-			for (const [id, path] of [["monitors", "/monitors"], ["apps", "/apps"]] as const) {
-				await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}'] a`).click();
-				await until(`${id} opens`, () => new URL(alex.url()).pathname, (now) => now.endsWith(path));
-				await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}'][data-current]`).waitFor(T);
-				await alex.locator(`[data-tab-strip] [data-tab='page:${path.slice(1)}'][data-tab-active]`).waitFor(T);
-			}
+			const row = sidebar(alex).locator("[data-nav-kind-section='runs'] [data-nav-doc='monitors']");
+			expect(await sidebar(alex).locator("[data-nav-kind-section='runs'] [data-nav-doc='apps']").count()).toBe(0);
+			await row.hover();
+			await alex.locator("[data-nav-card='monitors']").waitFor(T);
+			await row.locator("a").click();
+			await until("monitors opens", () => new URL(alex.url()).pathname, (now) => now.endsWith("/monitors"));
+			await sidebar(alex).locator("[data-nav-kind-section='runs'] [data-nav-doc='monitors'][data-current]").waitFor(T);
+			await alex.locator("[data-tab-strip] [data-tab='page:monitors'][data-tab-active]").waitFor(T);
 		}),
 	);
 
 	test(
 		"every page row of More in workspace opens its page, and the page has a tab",
 		journey("sidebar-more", () => [alex], async () => {
+			// Feedback is a row of the foot, with what is new.
+			await sidebar(alex).locator("[data-sidebar-foot='feedback']").click();
+			await until("feedback opens", () => new URL(alex.url()).pathname, (now) => now.endsWith("/feedback"));
+			await alex.locator("[data-tab-strip] [data-tab='page:feedback'][data-tab-active]").waitFor(T);
 			const pages: [string, string][] = [
 				["repositories", "/repos"],
+				["apps", "/apps"],
+				["actions", "/actions"],
+				["prototypes", "/prototypes"],
 				["insights", "/insights"],
-				["feedback", "/feedback"],
 				["history", "/history"],
 			];
 			for (const [id, path] of pages) {
@@ -66,7 +83,7 @@ describe("the sidebar", () => {
 				await more(id).click();
 				await until(`${id} opens`, () => new URL(alex.url()).pathname, (now) => now.endsWith(path));
 				expect(await alex.locator("[data-workspace-state='missing']").count()).toBe(0);
-				await alex.locator(`[data-tab-strip] [data-tab='page:${path === "/repos" ? "repos" : path.slice(1)}'][data-tab-active]`).waitFor(T);
+				if (id !== "prototypes") await alex.locator(`[data-tab-strip] [data-tab='page:${path.slice(1)}'][data-tab-active]`).waitFor(T);
 			}
 			await sidebar(alex).locator("[data-sidebar-more]").click();
 			await more("people").click();
@@ -148,8 +165,9 @@ describe("the sidebar", () => {
 			const { containers } = await e2e.api<{ containers: { id: string; status: string }[] }>("alex", `/v1/workspaces/${ws()}/containers`);
 			for (const draft of containers.filter((c) => c.status === "draft" && order.includes(c.id))) expect(order.indexOf(draft.id)).toBeLessThan(order.indexOf(working.id));
 
-			// The Projects place leads to the Projects page, which holds the closed ones too.
-			await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav='projects']").click();
+			// Projects' heading leads to the Projects page, which holds the closed ones too; it says how many work.
+			await until("the heading says how many work", async () => (await sidebar(alex).locator("[data-nav-section-aside='active']").textContent())?.trim() ?? "", (now) => /^\d+ working$/.test(now), 60_000);
+			await sidebar(alex).locator("[data-nav-section-link='active']").click();
 			await alex.locator("[data-view='projects']").waitFor(T);
 		}),
 		120_000,
@@ -163,7 +181,7 @@ describe("the sidebar", () => {
 			await until("it has the focus", () => alex.evaluate(() => document.activeElement?.hasAttribute("data-composer-text")), (on) => on === true);
 			await setRole(e2e, "hannah", "viewer");
 			const viewer = await e2e.open("hannah", "/:org/w/:workspace", WIDE, { docs: true });
-			await viewer.locator("[data-sidebar-nav='search']").first().waitFor(T);
+			await viewer.locator("[data-sidebar-search]").first().waitFor(T);
 			expect(await viewer.locator("[data-new-project]").count()).toBe(0);
 			await viewer.close();
 			await setRole(e2e, "hannah", "editor");
