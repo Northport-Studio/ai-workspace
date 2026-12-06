@@ -110,6 +110,12 @@ below (the number in brackets is how those checks refer to it).
 
 ### Planned
 
+### Plan, the rest
+
+- **A List view** of a cycle's tasks (one row each, sortable), which the prototype had beside Cycles and Board.
+- **Goals reordered by dragging** their cards. The API takes an order (`POST /v1/cycles/{id}/goals/order`); the cards have no grip yet.
+- **A browser journey for Cycle settings**: saving a schedule, the preview and the template. These are covered by API and unit tests only.
+
 ### Runner drops during heavy work, the rest
 
 - Turns were cut off ("the runner lost its connection") while agents ran `svelte-check`, `bun run build:web` and Playwright journeys in their box. Since 0.37.2 each drop says why (`runner_link_closed` on the API, `runner_previous_exit` and `event_loop_stalled` on the runner, a chat line that names the cause), pongs no longer wait on stats or on reading a check's log, a `yard run` is no longer declared dead on one unreadable heartbeat, and the runner is the kernel's last pick when the machine runs out of memory. Still open: confirm the cause on a production runner from those logs once it happens again, and fix what they name; boxes made before 0.37.2 get `--oom-score-adj 500` only when they are made again.

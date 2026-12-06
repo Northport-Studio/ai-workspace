@@ -603,14 +603,33 @@ unread first.
 
 ## Plan (`/plan`)
 
-The current cycle (or event): header with its name, a picker of cycles, Cycle/Event, "Import sheet"
-and Archive/Restore. **Key dates** as chips (COB, Onward, Code freeze, End; "Edit key dates").
-**Goals** as a table per area: goal, driver, effort, impact, progress (done / all tasks), "Add goal",
-Move up/Move down and Remove goal. **Weeks**: one column per week from the start date, "This week" marked, key
-dates on their day, tasks placed by planned day; past weeks show done tasks and merged pull requests;
-"Not in a week" collects the rest. A Board view groups by status; **Backlog** lists tasks with no
-cycle. A task opens beside with assignee, cycle, goal, dates, "Start a project" and its Linked panel.
-An event shorter than a week shows without weeks.
+The current cycle (or event). The head has its name between the cycle before and after, its dates, "day N of M" and the
+schedule ("repeats every 2 weeks"), plus **…** (New event, Import a sheet, Archive/Restore), **Linked · N** and **Cycle
+settings**. The **bar** shows the cycle's own phases (ranges) and dates (moments, in two rows when they crowd), a
+Today line, "N of M done" with the doing, in review and rolled over counts, and **Phases** (a side panel: Phases
+and Dates lists, a grip to reorder, "Use these for every new cycle"). **Goals** are cards per area, with effort,
+impact, driver and progress. A click filters the tasks; **+ Goal** is a dashed tile. A toolbar has
+Cycles/Board, Mine, a goal, an assignee, Find a task and **Backlog · N**. **Cycles** shows the last cycle folded ("4
+done · 3 rolled over"), the current one wider with "Now", and the next two. Columns have no border or fill. A rollover
+line has Undo, and "Add a task" ends each column. **Board** has To do, Doing, In review and Done. Cards carry the shared
+Checkbox, the title, the ref, the area, the status as a word, the due date, the pull request, "Agent working",
+"From 23" and an avatar. Drag a card between cycles, columns and the **Backlog** rail. A task opens in a side
+panel: Status, Assignee, Goal, Cycle ("Move to Cycle 25"), Due, Notes, its project or "Start a project",
+its Linked panel and Delete. With no cycles the page asks "How often does your team plan?". It shows the schedule
+choices, the first cycles, **Start cycles** and Import a sheet. Cycles made by hand without a schedule get a "Set
+a schedule" banner.
+
+## Cycle settings (`/plan/settings`)
+
+Each setting is a section with its label on the left:
+
+- **Schedule**: weekly, every 2 weeks, monthly on a date, monthly on a weekday, or custom, each with its day
+  pickers. Under them, "Coming up" lists the running cycle and the next ones.
+- **Names**: a number or the dates, and the next number.
+- **Unfinished tasks**: roll over, move to the backlog, or leave them.
+- **Phases for new cycles**: rows by day of the cycle.
+
+Save is at the foot.
 
 ## Calendar (`/calendar`)
 
