@@ -1,6 +1,23 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { datePasses, kindPasses, sharedOf } from "./filters.ts";
+import { datePasses, focusOfRef, kindPasses, modKindWord, type RowKind, sharedOf } from "./filters.ts";
+
+describe("a mod's kind, with no code for it in the app", () => {
+	test("⌘K names it and a result's link lands on its row under its own chip", () => {
+		expect(modKindWord("jira.issue")).toBe("Issue");
+		expect(modKindWord("acme.time-entry")).toBe("Time entry");
+		expect(modKindWord("task")).toBeNull();
+		const rows: { key: string; kind: RowKind; title: string; entityKind?: string }[] = [
+			{ key: "task:tsk_1", kind: "task", title: "Ship it" },
+			{ key: "jira.issue:PRJ-12", kind: "entity", entityKind: "jira.issue", title: "Login fails on Safari" },
+		];
+		const focus = focusOfRef(rows, "jira.issue:PRJ-12");
+		expect(focus).toEqual({ filter: "mod:jira.issue", query: "Login fails on Safari" });
+		expect(kindPasses(rows[1]!, focus!.filter)).toBe(true);
+		expect(focusOfRef(rows, "task:tsk_1")).toEqual({ filter: "task", query: "Ship it" });
+		expect(focusOfRef(rows, "jira.issue:gone")).toBeNull();
+	});
+});
 
 describe("selection across kinds", () => {
 	test("only what every selected thing supports is offered", () => {

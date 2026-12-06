@@ -165,7 +165,7 @@ export class CommandPalette {
 			.map((result) => {
 				const kind = resultKind(result);
 				const href = resultHref(result, base, slugOf);
-				return { id: `found:${result.ref}`, section: "Everywhere", kind: RESULT_KIND[result.kind as SearchKind] ?? "doc", title: result.title || "Untitled", hint: result.snippet?.replace(/[«»]/g, "") ?? kind.label, icon: kind.icon, href, run: () => void goto(href) };
+				return { id: `found:${result.ref}`, section: "Everywhere", kind: RESULT_KIND[result.kind as SearchKind] ?? (result.kind.includes(".") ? "mod" : "doc"), title: result.title || "Untitled", hint: result.snippet?.replace(/[«»]/g, "") ?? kind.label, icon: kind.icon, href, run: () => void goto(href) };
 			});
 	});
 	readonly sections: PaletteSection[] = $derived.by(() => {

@@ -4,8 +4,10 @@
  * and the per-member key–value cache.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ActiveMod, ModDetail, ModDraftDto, ModRunResult, ModSummary, StoredEntityList } from "@yard/shared/contract";
+import type { ActiveMod, ModDetail, ModDraftDto, ModRunResult, ModSummary, SearchResults, StoredEntityList } from "@yard/shared/contract";
+import { refOfEntityKey, resolveContext } from "@yard/shared/entity";
 import { container, runner, workspace } from "../db/schema/index.ts";
+import { DocsHost } from "../lib/chat/context-host.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("mods", () => {
@@ -79,6 +81,22 @@ describe("mods", () => {
 		const runs = await json<StoredEntityList>(mia.get(`${base}/entities?kind=mod.run`));
 		expect(runs.entities.length).toBeGreaterThanOrEqual(4);
 		expect(String(runs.entities.at(-1)?.components.Text?.data && (runs.entities.at(-1)!.components.Text!.data as { markdown: string }).markdown)).toContain("0 tokens");
+	});
+
+	test("a mod's kind, from its mod.json alone, is found by search, listed for Everything and read as context", async () => {
+		const added = await json<ModRunResult>(run(mia, "checklist.add", { with: { title: "Pick a courier" }, approved: true }));
+		const itemId = (added.result as { id: string }).id;
+		// ⌘K asks /search; a result carries the mod's kind.
+		const found = (await json<SearchResults>(mia.get(`${base}/search?q=courier`))).results;
+		expect(found.map((r) => [r.ref, r.kind])).toEqual([[itemId, "checklist.item"]]);
+		// Everything lists every kind of the store.
+		expect((await json<StoredEntityList>(mia.get(`${base}/entities?limit=200`))).entities.map((e) => e.id)).toContain(itemId);
+		// Dragged into a chat, it is a file written from its components.
+		const ref = refOfEntityKey(itemId)!;
+		expect(ref.kind as string).toBe("checklist.item");
+		const plan = await resolveContext([ref], new DocsHost(() => null, { home: null, rows: { db: t.deps.db, workspaceId: wsId, userId: mia.id } }));
+		expect(plan.generated.find((g) => g.path.includes("entities/checklist.item/"))?.text).toContain("# Pick a courier");
+		expect((await mia.delete(`${base}/entities/${itemId}`)).status).toBe(200);
 	});
 
 	test("turned off for the workspace and on for one project: only that project has it, and the data stays", async () => {

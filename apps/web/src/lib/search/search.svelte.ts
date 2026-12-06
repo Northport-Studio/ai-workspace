@@ -7,6 +7,7 @@ import { SEARCH_FILTERS, type SearchKind, type SearchResult } from "@yard/shared
 import { entityKindOf } from "@yard/shared/entity";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import { modKindWord } from "#lib/everything/filters.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 
 /** How long typing pauses before the server is asked. */
@@ -48,7 +49,10 @@ export function resultHref(result: Pick<SearchResult, "ref">, base: string, proj
 /** The icon and word of a result's kind. */
 export function resultKind(result: Pick<SearchResult, "kind">): { label: string; icon: IconName } {
 	const kind = entityKindOf(result.kind);
-	return { label: kind?.label ?? result.kind, icon: (kind?.icon ?? "file") as IconName };
+	if (kind) return { label: kind.label, icon: kind.icon as IconName };
+	// A mod's kind (`jira.issue`): the browser's registry has only Yard's own, so its word and the mods' icon.
+	const word = modKindWord(result.kind);
+	return word ? { label: word, icon: "puzzle" } : { label: result.kind, icon: "file" };
 }
 
 /** A snippet split at its «match» marks, for drawing the match bold. */

@@ -29,6 +29,7 @@
 	import { recordVisit } from "#lib/workspace/recent.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { EverythingEntities } from "#lib/everything/everything-rows.svelte.ts";
+	import { focusOfRef } from "#lib/everything/filters.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 
@@ -60,6 +61,19 @@
 			if (person) list.person = person;
 			if (q !== null) list.query = q;
 			list.folder = folder;
+		});
+	});
+	// A link to one thing (`?ref=…`, where a search result goes): once it is listed, its kind's chip and its title.
+	let focused: string | null = null;
+	$effect(() => {
+		const ref = page.url.searchParams.get("ref");
+		if (!ref || ref === focused) return;
+		const focus = focusOfRef(list.rows, ref);
+		if (!focus) return;
+		untrack(() => {
+			focused = ref;
+			list.filter = focus.filter;
+			list.query = focus.query;
 		});
 	});
 	const modViews = $derived(viewRegistry.forSlot("everything.view"));

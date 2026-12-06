@@ -37,3 +37,20 @@ export function sharedOf(lists: readonly (readonly string[])[]): string[] {
 	const [first, ...rest] = lists;
 	return [...new Set(first)].filter((name) => rest.every((list) => list.includes(name)));
 }
+
+/**
+ * What Everything shows for a link to one thing (`?ref=jira.issue:…`, where a search result goes): its kind's chip and
+ * its title in the search, so it is the row on screen. Null until the thing is among the rows.
+ */
+export function focusOfRef(rows: readonly { key: string; kind: string; title: string; entityKind?: string }[], ref: string): { filter: KindFilter; query: string } | null {
+	const row = rows.find((candidate) => candidate.key === ref);
+	if (!row) return null;
+	return { filter: row.entityKind ? `mod:${row.entityKind}` : (row.kind as KindFilter), query: row.title };
+}
+
+/** A mod's kind in one word, for a browser that knows only Yard's own kinds: `Issue` of `jira.issue`; null for Yard's. */
+export function modKindWord(kind: string): string | null {
+	if (!kind.includes(".")) return null;
+	const word = kind.slice(kind.indexOf(".") + 1).replace(/-/g, " ");
+	return word.charAt(0).toUpperCase() + word.slice(1);
+}
