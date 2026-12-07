@@ -49,6 +49,29 @@ export class ModSetupState {
 		}
 	}
 
+	/**
+	 * Whether a setup step (0-based) is done: a key that runs by the caller have, a webhook that is made, a test that
+	 * passed. Text and links are never "done" (`null`): they are read, not done.
+	 */
+	stepDone(index: number): boolean | null {
+		const step = this.setup?.steps[index];
+		if (!step) return null;
+		if (step.type === "secret") return this.setup!.secrets.find((s) => s.name === step.name)?.ready ?? false;
+		if (step.type === "webhook") return this.hooks.some((h) => h.system === step.system);
+		if (step.type === "test") return this.tested[step.action]?.status === "done";
+		return null;
+	}
+
+	/** Setting up · `done` of `total`: the steps that ask for something, and the OAuth connections. */
+	get progress(): { done: number; total: number } {
+		const setup = this.setup;
+		if (!setup) return { done: 0, total: 0 };
+		const steps = setup.steps.map((_, i) => this.stepDone(i)).filter((d): d is boolean => d !== null);
+		const oauth = setup.oauth.map((o) => o.connected);
+		const all = [...steps, ...oauth];
+		return { done: all.filter(Boolean).length, total: all.length };
+	}
+
 	async #act<T>(key: string, run: () => Promise<T>, done?: string): Promise<T | null> {
 		this.busy = key;
 		try {
