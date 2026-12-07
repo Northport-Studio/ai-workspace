@@ -103,18 +103,25 @@ describe("the Files view of the workspace", () => {
 	);
 
 	test(
-		"the bare /files is the Files page, not Home: its tree, hidden files left out; Find a file narrows to a match, and the file picked opens beside the tree",
+		"the bare /files is Everything, not Home: its tree, hidden files left out; Find a file narrows to a match, and the file picked opens beside the tree",
 		journey("files-page", pages, async () => {
 			await put("scope=workspace", "uploads/panel-note.md", "# Panel note\n\nFirst line.\n");
 			await put("scope=workspace", "uploads/.tool-cache", "hidden\n");
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
-			// The bare page lists every resource, uploads among them, hidden files left out; Browse folders shows the tree.
+			// The old address is Everything's: it lists every resource (the first ones until Show all), uploads among
+			// them, hidden files left out; Browse folders shows the tree.
+			await page.waitForURL((url) => url.pathname.endsWith("/everything"), T);
 			const listed = page.locator("[data-view='everything'] [data-files-list]");
+			// All kinds: Everything keeps the kind picked before (an earlier journey left it on Files, a tree).
+			await listed.locator("[data-files-filter='all']").click(T);
+			await listed.locator("[data-file-list-row]").first().waitFor(T);
+			const showAll = listed.getByRole("button", { name: /^Show all / });
+			if (await showAll.count()) await showAll.click();
 			await listed.locator("[data-file-list-row='upload:uploads/panel-note.md']").waitFor(T);
 			expect(await listed.locator("[data-file-list-row='upload:uploads/.tool-cache']").count()).toBe(0);
 			await listed.locator("[data-files-browse]").click();
 			await tree().locator("[role='treeitem']").first().waitFor(T);
-			expect(new URL(page.url()).pathname).toMatch(/\/files$/);
+			expect(new URL(page.url()).pathname).toMatch(/\/everything$/);
 			expect(await page.locator("[data-view='home']").count()).toBe(0);
 			// The tree: the workspace's folders, then the repositories.
 			await row("uploads").waitFor(T);
@@ -236,7 +243,7 @@ describe("the Files view of the workspace", () => {
 			}
 			await blockWith(page, "notes-from-agent.md").click({ position: { x: 20, y: 12 } });
 			await page.locator("[aria-label='Block actions']").getByRole("button", { name: "Open in Files" }).click();
-			await page.waitForURL(/\/files\?path=notes-from-agent\.md/, T);
+			await page.waitForURL(/\/everything\?path=notes-from-agent\.md/, T);
 			// A Markdown file opens rendered.
 			const rendered = page.locator("[data-file-workbench='workspace'] [data-workbench-md-preview]");
 			await until("the file is shown rendered", () => rendered.innerText().catch(() => ""), (text) => text.includes("Written on the runner."), 15_000);
@@ -275,9 +282,16 @@ describe("the Files view of the workspace", () => {
 			const listRow = (name: string) => page.locator(`[data-file-list-row='upload:uploads/${name}']`);
 			const onDisk = () => names.filter((name) => existsSync(join(home, "uploads", name))).length;
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			// Everything's list of all kinds (it keeps the kind picked before), every row shown (the first ones until Show all).
+			await page.locator("[data-view='everything'] [data-files-filter='all']").click({ timeout: 20_000 });
+			await page.locator("[data-file-list-row]").first().waitFor({ timeout: 20_000 });
+			const showAll = page.locator("[data-files-list]").getByRole("button", { name: /^Show all / });
+			if (await showAll.count()) await showAll.click();
 			await listRow(names[1]!).waitFor({ timeout: 20_000 });
 			const pickBoth = async () => {
-				for (const name of names) await listRow(name).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
+				// The first by its box (a Ctrl-click while nothing is picked opens the row beside), the second by a Ctrl-click.
+				await listRow(names[0]!).locator("[data-list-check]").click();
+				await listRow(names[1]!).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
 				const bar = page.locator("[data-files-selection]");
 				await bar.waitFor(T);
 				await bar.locator("[data-bulk-action='delete']").click();
@@ -513,7 +527,7 @@ describe("between a project and the workspace", () => {
 
 			// Copy a whole folder.
 			await openMenu("out");
-			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace", "Copy path", "Delete folder…"]);
+			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace", "Download as zip", "Copy path", "Delete folder…"]);
 			// Turned off for once: the folder is copied and nothing goes on the canvas. The menu stays open for the choice.
 			await page.locator("[data-menu-to-canvas] [role='menuitemradio']").click();
 			expect(await page.locator("[data-menu-to-canvas] [role='menuitemradio']").getAttribute("aria-checked")).toBe("false");
@@ -741,7 +755,7 @@ describe("without the runner", () => {
 			await e2e.stack.runner.stop();
 			await until("nothing can be added", () => tree().locator("button[aria-label^='Add '][aria-label$=' to canvas']").count(), (n) => n === 0, 20_000);
 			await openMenu("notes-from-agent.md");
-			expect(await menuItem("The runner is offline.").isDisabled()).toBe(true);
+			expect(await menuItem("The computer is offline.").isDisabled()).toBe(true);
 			await page.keyboard.press("Escape");
 			await page.waitForSelector("[role='menu']", { state: "detached", ...T });
 
