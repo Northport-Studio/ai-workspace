@@ -87,10 +87,12 @@ const firstDoc = async () => (await e2e.api<{ docs: { id: string; title: string 
 describe("drops through each kind's becomes", () => {
 	test(
 		"a doc dragged from Recents in the sidebar onto a canvas lands as a block, and so do a prototype and a file",
-		journey("drops-canvas", () => [board], async () => {
+		journey("drops-canvas", () => [board, alex], async () => {
 			// A doc opened lately is a row of Recents in the sidebar beside the canvas, to drag from (Pinned left the sidebar).
+			// It is opened where boards open on their docs (the board here shows its old canvas, a doc's address too).
 			const recentDoc = await firstDoc();
-			const recents = await recentsSection(e2e, board, [recentDoc]);
+			await recentsSection(e2e, alex, [recentDoc]);
+			const recents = board.locator("[data-sidebar='left'] [data-nav-kind-section='recent']").first();
 			await board.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/canvases/main")}`, { waitUntil: "domcontentloaded" });
 			await board.waitForSelector(`${CANVAS}[data-sync='synced'] [data-bid]`, T);
 			const row = recents.locator(`[data-nav-doc='recent:${recentDoc.id}'] a`);
