@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, libraryOf, openDoc, pinnedSection } from "./helpers.ts";
+import { journey, libraryOf, openDoc, recentRows } from "./helpers.ts";
 
 /**
  * Copy and paste of things (Phase 9, item 10): Ctrl C on a sidebar row copies the thing itself, and pasting it into a
@@ -22,11 +22,11 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => e2e?.stop());
 
-/** The first doc of the workspace, pinned so the sidebar lists it. */
+/** The first doc of the workspace, opened lately so the sidebar lists it in Recents. */
 async function pinnedDoc(page: Page) {
 	const doc = (await libraryOf(e2e)).docs[0]!;
-	const section = await pinnedSection(e2e, page, [{ kind: "doc", id: doc.id, label: doc.title }]);
-	return { doc, row: section.locator(`[data-nav-doc='${doc.id}']`).first() };
+	const section = await recentRows(e2e, page, [{ kind: "doc", id: doc.id, label: doc.title }]);
+	return { doc, row: section.locator(`[data-nav-doc='recent:${doc.id}']`).first() };
 }
 
 /** What copying a focused row puts on the clipboard (Ctrl C, or its copy event where headless Chrome runs none). */
@@ -57,7 +57,7 @@ async function paste(into: Locator, payload: Record<string, string>) {
 
 describe("copy and paste of things", () => {
 	test(
-		"Ctrl C on a pinned doc copies the doc (its link as text); pasting it into the overview composer attaches it",
+		"Ctrl C on a doc in Recents copies the doc (its link as text); pasting it into the overview composer attaches it",
 		journey("copy-paste-composer", () => [alex], async () => {
 			await alex.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 			const { doc, row } = await pinnedDoc(alex);
@@ -116,7 +116,7 @@ describe("copy and paste of things", () => {
 			await until("the project's block is in the doc", blocks, (n) => n > before);
 			await until("it names the project", () => body.innerText(), (text) => text.includes(title));
 
-			// The doc, copied from its pinned row, pasted into the project's chat: attached to that chat.
+			// The doc, copied from its row in Recents, pasted into the project's chat: attached to that chat.
 			await projectLink.click();
 			const box = alex.locator("[data-chat-composer-area] [data-composer-text]:visible").first();
 			await box.waitFor(T);
@@ -147,7 +147,7 @@ describe("copy and paste of things", () => {
 	);
 
 	test(
-		"on a phone, holding a pinned doc lifts it and opens its action sheet, Copy first; Copy copies it",
+		"on a phone, holding a doc in Recents lifts it and opens its action sheet, Copy first; Copy copies it",
 		journey("copy-action-sheet", () => [alex], async () => {
 			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { touch: true, docs: true });
 			try {
@@ -158,7 +158,7 @@ describe("copy and paste of things", () => {
 				await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] });
 				const sheet = phone.locator("[data-action-sheet]");
 				await sheet.waitFor(T);
-				await phone.locator(`[data-nav-doc='${doc.id}'][data-held]`).first().waitFor(T);
+				await phone.locator(`[data-nav-doc='recent:${doc.id}'][data-held]`).first().waitFor(T);
 				await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 				const actions = await sheet.locator("[data-sheet-action]").evaluateAll((all) => all.map((el) => el.getAttribute("data-sheet-action")));
 				expect(actions.slice(0, 7)).toEqual(["copy", "copy-link", "context", "project", "open-beside", "comment", "share"]);

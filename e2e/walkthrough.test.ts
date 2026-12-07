@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E } from "./harness.ts";
-import { journey, sidebarView } from "./helpers.ts";
+import { journey, moreItem, sidebarView } from "./helpers.ts";
 
 /**
  * The spec's table of where every existing feature went, walked as a person would: everything from the sidebar, its
@@ -67,13 +67,13 @@ describe("every feature has a place in the new frame", () => {
 			await account.getByRole("menuitem", { name: /sign out/i }).or(account.getByRole("button", { name: /sign out/i })).first().waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// The Projects place goes to the Projects page, which holds the closed ones too.
+			// The Projects heading goes to the Projects page, which holds the closed ones too.
 			await sidebarView(p, "projects");
-			await sidebar.locator("[data-sidebar-places] [data-sidebar-nav='projects']").click();
+			await sidebar.locator("[data-nav-section-link='active']").click();
 			await p.waitForURL(/\/projects$/, T);
 			await notLost(p);
 
-			// Files holds every resource; New doc and New sheet are in More in workspace.
+			// Everything holds every resource; New doc and New sheet are in More in workspace.
 			await (await sidebarView(p, "resources")).waitFor(T);
 			await sidebar.locator("[data-sidebar-more]").click();
 			await p.locator("[data-more-item='new-doc']").waitFor(T);
@@ -87,6 +87,9 @@ describe("every feature has a place in the new frame", () => {
 				["insights", /\/insights/],
 				["apps", /\/apps/],
 				["feedback", /\/feedback/],
+				["pinned", /\/pinned$/],
+				["calendar", /\/calendar/],
+				["plan", /\/plan/],
 			] as const) {
 				await sidebar.locator("[data-sidebar-more]").click();
 				await p.locator(`[data-more-item='${id}']`).click();
@@ -103,15 +106,17 @@ describe("every feature has a place in the new frame", () => {
 			await p.locator("[data-dialog='workspace-settings']").waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// The rest of the addresses a link can name. Uploads is a folder of Files now: its old address opens it there.
-			for (const path of ["", "/projects", "/canvases/main", "/conflicts", "/uploads", "/files", "/prototypes"]) {
+			// The rest of the addresses a link can name. Uploads is a folder of Everything now: its old address opens it
+			// there, and so does the old Files address.
+			for (const path of ["", "/projects", "/canvases/main", "/conflicts", "/uploads", "/files", "/everything", "/prototypes"]) {
 				await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}${path}`, { waitUntil: "domcontentloaded" });
 				await sidebar.waitFor(T);
 				await notLost(p);
 				if (path === "/uploads") {
-					await p.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+					await p.waitForURL((url) => url.pathname.endsWith("/everything") && url.searchParams.get("dir") === "uploads", T);
 					expect(await p.locator("[data-uploads-page]").count()).toBe(0);
 				}
+				if (path === "/files") await p.waitForURL((url) => url.pathname.endsWith("/everything"), T);
 			}
 		}),
 		180_000,
@@ -135,16 +140,15 @@ describe("every feature has a place in the new frame", () => {
 			await p.getByRole("dialog", { name: "Notifications" }).waitFor(T);
 			await p.keyboard.press("Escape");
 
-			// Pins: what is pinned to the account is listed under Pinned, in the sidebar and on the Pinned page.
+			// Pins: what is pinned to the account is counted on More's Pinned row, which opens the Pinned page that lists it.
 			const container = e2e.seeded.container!;
 			const ws = e2e.seeded.workspace!.id;
 			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "project", id: container.id, label: "Bulk select for assets" }] } } });
 			await go(base);
-			// Pinned in the sidebar: its count, its rows once unfolded, and All pinned for the Pinned page.
-			const pinned = sidebar.locator("[data-nav-kind-section='pinned']");
-			if ((await pinned.locator("[data-nav-section-fold='pinned']").getAttribute("aria-expanded")) === "false") await pinned.locator("[data-nav-section-fold='pinned']").click();
-			await pinned.locator(`[data-nav-doc='${container.id}']`).waitFor(T);
-			await pinned.locator("[data-nav-section-more='pinned']").click();
+			const pinnedRow = await moreItem(p, "pinned");
+			expect((await pinnedRow.innerText()).replace(/\D+/g, "")).toBe("1");
+			await pinnedRow.click();
+			await p.waitForURL(/\/pinned$/, T);
 			await p.locator(`[data-overview-section='pinned'] [data-pinned-card*='${container.id}']`).waitFor(T);
 
 			// A project: faces in the header, each work tab, the chat switcher, plan changes and Context.
@@ -157,8 +161,9 @@ describe("every feature has a place in the new frame", () => {
 			// Monaco in the Files tab.
 			await go(`${base}/c/${container.slug}?tab=files`);
 			await p.locator("[data-code-editor], [data-workbench-md-preview]").first().waitFor(T);
-			// Chat: the list of chats, new chat, fork from another's chat lives in `chat-people`, and the menu that holds it.
-			const chat = p.locator("[data-sidebar='right']");
+			// Chat, docked at the bottom of the project: the list of chats, new chat, fork from another's chat lives in
+			// `chat-people`, and the menu that holds it.
+			const chat = p.locator("[data-chat-side='bottom'][data-chat-docked]").first();
 			await chat.locator("[aria-label='New chat']").waitFor(T);
 			await chat.locator("[data-chat-more] button").click();
 			await p.getByRole("menu").first().waitFor(T);

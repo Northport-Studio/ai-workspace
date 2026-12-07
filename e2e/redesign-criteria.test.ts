@@ -774,11 +774,10 @@ describe("redesign criteria: keyboard", () => {
 			await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 30_000 });
 			await showProjects(page, "sidebar");
 
-			// The sidebar: search, its places, Pinned, and its foot.
+			// The sidebar: search, its places, Recents' fold, and its foot.
 			const sidebar = page.locator("[data-sidebar='left']").first();
-			await tabTo(page, sidebar.locator("[data-sidebar-search]"), "sidebar: search");
-			for (const place of ["home", "projects", "files"]) await tabTo(page, sidebar.locator(`[data-sidebar-places] [data-sidebar-nav='${place}']`), `sidebar: ${place}`);
-			await tabTo(page, sidebar.locator("[data-nav-section-fold='pinned']"), "sidebar: Pinned");
+			for (const place of ["search", "home", "inbox", "everything"]) await tabTo(page, sidebar.locator(`[data-sidebar-places] [data-sidebar-nav='${place}']`), `sidebar: ${place}`);
+			await tabTo(page, sidebar.locator("[data-nav-section-fold='recent']"), "sidebar: Recents");
 			await tabTo(page, sidebar.locator("[data-sidebar-foot] button").first(), "sidebar: its foot");
 			// The board's top row: a tab, and "New tab".
 			await tabTo(page, tabs(page).getByRole("tab").first(), "board row: a tab");

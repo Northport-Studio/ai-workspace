@@ -75,7 +75,7 @@ describe("a canvas gathers", () => {
 	);
 
 	test(
-		"an upload lands in the workspace's uploads folder, which the old Uploads address opens on the Files page",
+		"an upload lands in the workspace's uploads folder, which the old Uploads address opens in Everything",
 		journey("gather-upload", () => [alex], async () => {
 			await alex.locator("[data-canvas-upload]").setInputFiles({ name: "hero-shot.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
 			await until("it is linked here", () => links().count(), (n) => n === 2);
@@ -84,7 +84,7 @@ describe("a canvas gathers", () => {
 			await keepShot(alex, "canvas-gather");
 
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/uploads`, { waitUntil: "domcontentloaded" });
-			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+			await alex.waitForURL((url) => url.pathname.endsWith("/everything") && url.searchParams.get("dir") === "uploads", T);
 			await alex.locator("[data-view='everything'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='hero-shot.png']").first().waitFor(T);
 		}),
 		120_000,

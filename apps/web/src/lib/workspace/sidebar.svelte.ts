@@ -471,7 +471,7 @@ export class SidebarState {
 		// place; the heading opens the projects list. Everything else is in Everything, ⌘K and More.
 		const sections: NavKindSection[] = [
 			{ id: "recent", label: "Recents", items: this.recents, folded: this.tree.folded("recent"), empty: "What you open shows here" },
-			{ id: "active", label: "Projects", href: `${base}/projects`, items: listed, total: open.filter((entry) => entry.container.status !== "done" && !isEarlier(entry.container)).length, folded: this.tree.folded("active"), empty: "No open projects", links: this.#queueLink(base), ...(toggle ? { more: { label: toggle.expanded ? "Show less" : "Show all", expanded: toggle.expanded, onselect: () => this.tree.showAllActive() } } : {}) },
+			{ id: "active", label: "Projects", href: `${base}/projects`, items: listed, total: open.filter((entry) => !isEarlier(entry.container)).length, folded: this.tree.folded("active"), empty: "No open projects", links: this.#queueLink(base), ...(toggle ? { more: { label: toggle.expanded ? "Show less" : "Show all", expanded: toggle.expanded, onselect: () => this.tree.showAllActive() } } : {}) },
 		];
 		const once = (rows: NavDoc[]) => rows.filter((row, at) => rows.findIndex((other) => other.id === row.id) === at);
 		return sections.map((section) => ({ ...section, items: once(section.items).map((item) => (section.id === this.rowsSection && this.rows.has(item.id) ? { ...item, selected: true } : item)) }));
@@ -483,7 +483,7 @@ export class SidebarState {
 	 * the order the person dragged its rows into.
 	 */
 	readonly #activeTree = $derived.by(() => {
-		const entries = this.#projectEntries.filter((entry) => !isEarlier(entry.container) && entry.container.status !== "done");
+		const entries = this.#projectEntries.filter((entry) => !isEarlier(entry.container));
 		const open = byRecentActivity(
 			entries.map((entry) => ({ id: entry.container.id, updatedAt: entry.container.updatedAt, entry })),
 			this.tree.projectOrder,

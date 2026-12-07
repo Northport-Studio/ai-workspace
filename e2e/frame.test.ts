@@ -387,7 +387,7 @@ describe("the connection", () => {
 				expect(await status.innerText()).toBe("Connected");
 				expect(await page.locator("[data-footer-runner]").count()).toBe(0);
 				const pill = page.locator("[data-tabs-runners] [data-runners-pill]");
-				expect(await pill.getAttribute("aria-label")).toMatch(/^Runners: \d+ online/);
+				expect(await pill.getAttribute("aria-label")).toMatch(/^Computers: \d+ online/);
 				await pill.click();
 				const runner = page.locator("[data-runners-panel] [data-runners-workspace] [data-runner='northport-gpu-01'][data-online='true']");
 				await runner.waitFor({ timeout: 10_000 });
@@ -405,8 +405,8 @@ describe("the connection", () => {
 				await status.click();
 				const card = page.locator("[data-health-card]");
 				await page.waitForSelector("[data-health-card][data-api-ms][data-runner-ms]", T);
-				expect(await card.getByRole("tab").allInnerTexts()).toEqual(["Connection", "Runner", "Storage"]);
-				expect(await card.innerText()).toMatch(/This browser to the API\s+\d+ ms\s+API to the runner\s+\d+ ms/);
+				expect(await card.getByRole("tab").allInnerTexts()).toEqual(["Connection", "Computer", "Storage"]);
+				expect(await card.innerText()).toMatch(/This browser to the API\s+\d+ ms\s+API to the computer\s+\d+ ms/);
 				expect(Number(await card.getAttribute("data-api-ms"))).toBeLessThan(2000);
 				expect(await page.locator("[data-footer-stale]").count()).toBe(0);
 				expect(await status.getAttribute("data-lagging")).toBeNull();
@@ -418,8 +418,8 @@ describe("the connection", () => {
 				const firstY = await tabsY();
 				const panelBox = (await card.getByRole("tabpanel").boundingBox())!;
 				expect(firstY).toBeGreaterThanOrEqual(panelBox.y + panelBox.height - 1);
-				await card.getByRole("tab", { name: "Runner" }).click();
-				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Runner\s+Online\s+Canvas and files\s+Editable/);
+				await card.getByRole("tab", { name: "Computer" }).click();
+				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Computer\s+Online\s+Canvas and files\s+Editable/);
 				expect(Math.abs((await tabsY()) - firstY)).toBeLessThanOrEqual(1);
 				// The runner's machine says how busy it is with its next pong to the API.
 				await page.waitForSelector("[data-health-host] [data-meter='RAM']", { timeout: 20_000 });
@@ -445,7 +445,7 @@ describe("the connection", () => {
 				// The health card's Runner tab, the bar and the canvas say it too, in words: read-only because the connection lags, not because the runner is gone.
 				expect(await page.locator("[data-canvas-offline-pill][data-lagging]").innerText()).toContain("Connection lagging, read-only");
 				expect(await status.innerText()).toBe("Lagging, read-only");
-				await card.getByRole("tab", { name: "Runner" }).click();
+				await card.getByRole("tab", { name: "Computer" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Read-only[\s\S]*Lag\s+(No reply from the API|Reconnecting)/);
 				await card.getByRole("tab", { name: "Connection" }).click();
 
@@ -575,7 +575,7 @@ describe("a steady frame", () => {
 	const project = () => e2e.seeded.container!.slug;
 
 	test(
-		"the sidebar and the tabs stay where they are from a board to Home, the Projects page, a project, the monitors, the files and back; the chat column is where it was on a project; the board's row is where it was",
+		"the sidebar and the tabs stay where they are from a board to Home, the Projects page, a project, the monitors, the files and back; a project's chat is docked under its work; the board's row is where it was",
 		journey("frame-steady", pages, async () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			/** What every page of the workspace has beside it. */
@@ -612,15 +612,17 @@ describe("a steady frame", () => {
 				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// A project, from its row there: it has no canvas tabs, its chat is the column beside its work, and its row is the place in the sidebar.
+				// A project, from its row there: it has no canvas tabs, its chat is docked under its work, and its row is the place in the sidebar.
 				await page.locator(`[data-view='projects'] [data-container-row='${project()}']`).getByRole("button").first().click();
 				await page.locator("[data-view='container']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// Its chat is the column at the left, right of the sidebar, and its work runs from there to the window's edge.
-				const projectChat = await box(page, "[data-chat-window='open'][data-chat-docked]");
+				// Its chat is docked at the bottom of the pane, under its work: both run from the sidebar to the window's edge.
+				const projectChat = await box(page, "[data-view='container'] [data-chat-window='open'][data-chat-docked][data-chat-side='bottom']");
 				const work = await box(page, "[data-project-work]");
-				expect(projectChat.x).toBeGreaterThanOrEqual(board.sidebar.x + board.sidebar.width - 1);
-				expect(Math.round(projectChat.x + projectChat.width)).toBe(Math.round(work.x));
+				expect(work.x).toBeGreaterThanOrEqual(board.sidebar.x + board.sidebar.width - 1);
+				expect(Math.round(projectChat.x)).toBe(Math.round(work.x));
+				expect(Math.round(projectChat.width)).toBe(Math.round(work.width));
+				expect(projectChat.y).toBeGreaterThanOrEqual(work.y + work.height - 1);
 				expect(Math.round(work.x + work.width)).toBe(WIDE.width);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				await page.locator(`[data-tab-strip] [data-tab='project:${project()}'][data-tab-active]`).waitFor(T);

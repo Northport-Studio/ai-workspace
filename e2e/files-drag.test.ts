@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, libraryOf, pinnedSection, resourcesFolder, toast } from "./helpers.ts";
+import { journey, libraryOf, recentRows, resourcesFolder, toast } from "./helpers.ts";
 
 /**
  * A file of the workspace dragged out of the Files view, onto the places that take it without opening them: the
@@ -91,12 +91,12 @@ describe("a file dragged out of the Files view", () => {
 	);
 
 	test(
-		"dropped on a doc's row in the sidebar (pinned), the doc gets a reference to the file, not a link to the Files page",
+		"dropped on a doc's row in the sidebar (in Recents), the doc gets a reference to the file, not a link to the Files page",
 		journey("files-drag-to-doc-row", near, async () => {
 			await put("drag-to-doc.md", "# Drag me to a doc\n");
 			await filesView();
 			const main = (await libraryOf(e2e)).docs.find((d) => d.title === "Main")!;
-			const doc = (await pinnedSection(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }])).locator(`[data-nav-doc='${main.id}']`);
+			const doc = (await recentRows(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }])).locator(`[data-nav-doc='recent:${main.id}']`);
 			await fileRow("drag-to-doc.md").waitFor(T);
 			await doc.waitFor(T);
 			await fileRow("drag-to-doc.md").dragTo(doc);
@@ -120,7 +120,8 @@ describe("a file dragged out of the Files view", () => {
 			await canvas.waitFor({ timeout: 20_000 });
 			await list.locator("[data-file-list-row='upload:uploads/drag-to-canvas.md']").dragTo(canvas);
 			await toast(alex, "Added drag-to-canvas.md to Drop zone").waitFor(T);
-			expect(alex.url()).toContain("/files");
+			// The Files page is Everything now (`/files` lands there).
+			expect(alex.url()).toContain("/everything");
 			await alex.screenshot({ path: "test-results/screenshots/files-drag-to-canvas-row.png" });
 			await canvas.locator("a").first().click();
 			await alex.locator("[data-bid]", { hasText: "drag-to-canvas.md" }).first().waitFor({ timeout: 20_000 });
@@ -128,16 +129,17 @@ describe("a file dragged out of the Files view", () => {
 	);
 
 	test(
-		"dropped on a prototype's row in the sidebar (pinned), it goes beside the prototype, connected to it, without leaving the Files view; dropped again, nothing is added",
+		"dropped on a prototype's row in the sidebar (in Recents), it goes beside the prototype, connected to it, without leaving the Files view; dropped again, nothing is added",
 		journey("files-drag-to-prototype-row", near, async () => {
 			await put("drag-to-prototype.md", "# Drag me to a prototype\n");
 			await filesView();
-			const row = (await pinnedSection(e2e, alex, [{ kind: "prototype", id: prototypeId, label: "Drop target" }])).locator(`[data-nav-doc='${prototypeId}']`);
+			const row = (await recentRows(e2e, alex, [{ kind: "prototype", id: prototypeId, label: "Drop target" }])).locator(`[data-nav-doc='recent:${prototypeId}']`);
 			await fileRow("drag-to-prototype.md").waitFor(T);
 			await row.waitFor({ timeout: 20_000 });
 			await fileRow("drag-to-prototype.md").dragTo(row);
 			await toast(alex, "Added drag-to-prototype.md to Drop target").waitFor(T);
-			expect(alex.url()).toContain("/files");
+			// The Files page is Everything now (`/files` lands there).
+			expect(alex.url()).toContain("/everything");
 			// On the prototype's canvas: one file block, and one connector from it to the prototype, so its agent reads it.
 			const first = await until("the file block and its connector are on the prototype's canvas", () => placed("drag-to-prototype.md", prototypeId), (p) => p.blocks.length > 0 && p.edges > 0, 20_000);
 			expect(first).toEqual({ blocks: [first.blocks[0]!], edges: 1 });

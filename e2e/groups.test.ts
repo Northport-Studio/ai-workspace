@@ -36,7 +36,7 @@ interface Ctr {
 	links: string[];
 }
 
-const OFFLINE = "The runner is offline — changes cannot be saved right now";
+const OFFLINE = "The computer is offline — changes cannot be saved right now";
 
 beforeAll(async () => {
 	e2e = await startE2E();
@@ -1006,7 +1006,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await alex.mouse.up();
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			// What is on screen is still the live canvas (the server's copy), not an older stored one: the pill's tooltip says which.
-			expect(await pill(alex).locator("> div").getAttribute("title")).toBe("Changes are not saved until the runner is back.");
+			expect(await pill(alex).locator("> div").getAttribute("title")).toBe("Changes are not saved until the computer is back.");
 			expect(await byId(alex, ids.research).count()).toBe(1);
 
 			// Further edits are refused: keys, a new drag, the tools.
@@ -1065,7 +1065,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const project = await e2e.open("alex", `/:org/w/:workspace/c/${e2e.seeded.container!.slug}`, WIDE);
 			await project.locator("[data-project-page]").waitFor({ timeout: 20_000 });
 			// The seeded project is still a draft, so its page is the spec: the banner names the spec.
-			await project.locator("[data-project-page]").getByText("The runner is offline. This is the spec as it was last known; nothing can be started or changed until the runner is back.").waitFor({ timeout: 20_000 });
+			await project.locator("[data-project-page]").getByText("The computer is offline. This is the spec as it was last known; nothing can be started or changed until the computer is back.").waitFor({ timeout: 20_000 });
 			expect(await pill(project).count()).toBe(0);
 			expect(await project.locator("[data-view='container'] [data-canvas]").count()).toBe(0);
 			await project.context().close();

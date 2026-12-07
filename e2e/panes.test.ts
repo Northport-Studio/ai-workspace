@@ -60,8 +60,8 @@ async function twoPanes() {
 
 /** One pane: the project's tab dropped at the right edge of the work area opens a column for it there. */
 async function splitRight(slug: string) {
-	// A pane's only tab cannot go beside itself: Files is opened as a second one.
-	await alex.locator("[data-sidebar='left'] [data-sidebar-places] [data-sidebar-nav='files']").click();
+	// A pane's only tab cannot go beside itself: Everything is opened as a second one.
+	await alex.locator("[data-sidebar='left'] [data-sidebar-places] [data-sidebar-nav='everything']").click();
 	await alex.locator("[data-view='everything']").waitFor(T);
 	await drag(`[data-tab-strip] [data-tab='project:${slug}']`, "[data-content-frame]", [0.97, 0.5]);
 	await until("2 panes", paneCount, (n) => n === 2);

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E } from "./harness.ts";
-import { journey, keepShot, libraryOf, openDoc, pinnedSection, setRole } from "./helpers.ts";
+import { journey, keepShot, libraryOf, openDoc, recentRows, setRole } from "./helpers.ts";
 
 /**
  * Sharing a doc with people outside the organization (docs/public/features/sharing-and-roles.md → Share a doc outside
@@ -29,9 +29,9 @@ beforeAll(async () => {
 	alex = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 }, { docs: true });
 	await alex.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 	await openDoc(alex, "Main");
-	// Pinned, so the doc has a row in the sidebar (which lists pins and projects, not every doc).
+	// In Recents, so the doc has a row in the sidebar (which lists recents and projects, not every doc).
 	const main = (await libraryOf(e2e)).docs.find((doc) => doc.title === "Main")!;
-	await pinnedSection(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }]);
+	await recentRows(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }]);
 	await alex.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", T);
 }, 180_000);
 afterAll(() => e2e?.stop());
@@ -57,7 +57,7 @@ describe("sharing a doc outside the organization", () => {
 
 			// The doc says it is shared, in its header and on its row.
 			await alex.locator("[data-doc-public-chip]").waitFor(T);
-			await alex.locator("[data-sidebar='left'] [data-nav-kind-section='pinned'] [data-nav-mark='globe']").first().waitFor(T);
+			await alex.locator("[data-sidebar='left'] [data-nav-kind-section='recent'] [data-nav-mark='globe']").first().waitFor(T);
 			await keepShot(alex, "doc-share-chip");
 			// Opening the dialog again shows the same link.
 			await openShare(alex);

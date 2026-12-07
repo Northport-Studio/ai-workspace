@@ -28,7 +28,7 @@ afterAll(() => e2e?.stop());
 
 const T = { timeout: 15_000 };
 /** The tabs of the workspace settings, as the dialog lists them. */
-const SETTINGS_TABS = ["General", "Agents", "Runners", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"];
+const SETTINGS_TABS = ["General", "Agents", "Computers", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"];
 const pages = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const canvasStatus = (page: Page) => page.locator("[data-canvas-status]").innerText().catch(() => "");
@@ -138,7 +138,7 @@ describe("the workspace frame", () => {
 			// The runners are the pill at the end of the tab strip: this workspace's runner, the organisation's others, each opening its settings.
 			expect(await alex.locator("[data-footer-runner]").count()).toBe(0);
 			await alex.locator("[data-tabs-runners] [data-runners-pill]").click();
-			const panel = alex.getByRole("dialog", { name: "Runners" });
+			const panel = alex.getByRole("dialog", { name: "Computers" });
 			await panel.locator("[data-runners-workspace] [data-runner='northport-gpu-01']").waitFor(T);
 			await panel.locator("[data-runner-list] [data-runner='yard-server-01'][data-online='false']").waitFor(T);
 			expect(await panel.locator("[data-runner-list] [data-runner='northport-gpu-01'] a").getAttribute("href")).toMatch(/[?&]runner=/);
@@ -847,8 +847,8 @@ describe("the workspace frame", () => {
 				await search.fill(`workspace settings ${tab}`);
 				await until(`${tab} is listed`, () => palette.locator("[role='option']").allInnerTexts(), (titles) => titles.some((title) => title.includes(`Workspace settings: ${tab}`)));
 			}
-			await search.fill("workspace settings runners");
-			expect(await selectedRow()).toContain("Workspace settings: Runners");
+			await search.fill("workspace settings computers");
+			expect(await selectedRow()).toContain("Workspace settings: Computers");
 			await alex.keyboard.press("Enter");
 			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
 			expect(new URL(alex.url()).search).toBe("?settings=runner");
@@ -1199,7 +1199,7 @@ describe("the workspace frame", () => {
 				await openRunner();
 				await card.locator("[data-health-load][data-load-source='machine']").waitFor({ timeout: 60_000 });
 				expect(await card.locator("[data-health-load]").innerText()).toContain("High CPU");
-				expect(await card.innerText()).toContain("The runner's machine is busy");
+				expect(await card.innerText()).toContain("The computer is busy");
 				await card.screenshot({ path: join(shots, "health-card-machine.png") });
 				await closeCard();
 

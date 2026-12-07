@@ -399,19 +399,28 @@ export async function libraryOf(e2e: E2E): Promise<{ docs: { id: string; title: 
 }
 
 /**
- * Pins these (doc, prototype, research, project, repo) for alex, in this order, and returns the sidebar's Pinned
- * section unfolded on `page` (reloaded so the pins are read): its rows are `[data-nav-doc='<id>']`, rows a drag can
- * start from and drop onto, beside whatever page is open.
+ * Puts these (doc, prototype, research, project; the last one given is the latest) in alex's Recents in place of what
+ * was there, and returns the sidebar's Recents section on `page` (reloaded so the list is read): its rows are
+ * `[data-nav-doc='recent:<id>']`, rows a drag can start from and drop onto, beside whatever page is open. Recents lists
+ * five, so give at most five; opening other things later pushes these out again. The sidebar has no Pinned section any
+ * more (pins are the Pinned page's cards): a sidebar row to drag from or open a menu on is a Recents row.
  */
-export async function pinnedSection(e2e: E2E, page: Page, pins: { kind: string; id: string; label: string }[]): Promise<Locator> {
-	await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [e2e.seeded.workspace!.id]: pins } } });
+export async function recentRows(e2e: E2E, page: Page, items: { kind: "doc" | "prototype" | "research" | "project"; id: string; label: string }[]): Promise<Locator> {
+	const workspace = e2e.seeded.workspace!.id;
+	const now = Date.now();
+	const recent = items
+		.map((item, at) => {
+			const when = new Date(now - (items.length - at) * 1000).toISOString();
+			return { kind: item.kind, id: item.id, workspace, title: item.label, at: when, count: 1, since: when };
+		})
+		.reverse();
+	await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { recent } });
 	await page.reload({ waitUntil: "domcontentloaded" });
 	await showProjects(page, "sidebar");
-	const section = page.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']").first();
-	const fold = section.locator("[data-nav-section-fold='pinned']");
-	await fold.waitFor({ timeout: 20_000 });
-	if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-	for (const pin of pins) await section.locator(`[data-nav-doc='${pin.id}']`).waitFor({ timeout: 20_000 });
+	const section = page.locator("[data-sidebar='left'] [data-nav-kind-section='recent']").first();
+	await section.waitFor({ timeout: 20_000 });
+	if ((await section.getAttribute("data-folded")) !== null) await section.locator("[data-nav-section-fold='recent']").first().click();
+	for (const item of items) await section.locator(`[data-nav-doc='recent:${item.id}']`).waitFor({ timeout: 20_000 });
 	return section;
 }
 
@@ -472,7 +481,7 @@ export async function navSection(page: Page, section: "docs" | "prototypes" | "p
 export async function openFilesPage(page: Page): Promise<Locator> {
 	const tree = page.locator("[data-view='everything'] [data-workbench-tree]").first();
 	if (!(await tree.count())) {
-		await viaPalette(page, "Go to files");
+		await viaPalette(page, "Go to Everything");
 		await page.locator("[data-view='everything'] [data-files-browse]").click({ timeout: 20_000 });
 	}
 	await tree.locator("[role='treeitem']").first().waitFor({ timeout: 20_000 });
@@ -489,7 +498,7 @@ export async function findInFiles(page: Page, query: string): Promise<Locator> {
 }
 
 /**
- * A command of the palette (the sidebar's search, ⌘K), by its title: "Go to files", "Go to monitors". The places that
+ * A command of the palette (the sidebar's search, ⌘K), by its title: "Go to Everything", "Go to monitors". The places that
  * are not rows of the sidebar are reached this way, without leaving the app.
  */
 export async function viaPalette(page: Page, command: string): Promise<void> {
