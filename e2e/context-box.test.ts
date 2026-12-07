@@ -38,9 +38,12 @@ async function drag(page: Page, from: Locator, to: () => Locator): Promise<void>
 	await page.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
 }
 
-/** The first doc or repository of the Files list, dropped into the context box: its key. */
+/**
+ * The first doc or repository of Everything's list, dropped into the context box: its key. Everything has no
+ * Repositories chip (a repository is one of its Files, which show as a tree), so a repository is found under All.
+ */
 async function gather(page: Page, chip: "docs" | "repos" = "docs"): Promise<string> {
-	await resourcesFolder(page, chip);
+	await resourcesFolder(page, chip === "docs" ? "docs" : "recent");
 	const row = page.locator(`[data-view='everything'] [data-files-list] [data-nav-kind='${chip === "docs" ? "doc" : "repo"}']`).first();
 	await row.waitFor(T);
 	const key = `${chip === "docs" ? "doc" : "repo"}:${await row.getAttribute("data-nav-doc")}`;

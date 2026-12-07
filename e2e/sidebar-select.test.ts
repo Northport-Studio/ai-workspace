@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, libraryOf, navSection, recentRows, toast } from "./helpers.ts";
+import { journey, navSection, toast } from "./helpers.ts";
 
 /**
  * Several rows selected at once, outside Active: two sheets picked on the Files list with Ctrl-click and Shift-click,
  * the selection bar, and Delete on both with the toast's Undo, then for good once it ends; two docs archived together from the Files list; on a phone,
- * two pinned docs picked in the drawer with a long press, a tap and "Select" in a row's ⋯ menu, then unpinned; two
+ * two projects picked in the drawer with a long press, a tap and "Select" in a row's ⋯ menu, then deselected; two
  * projects picked in Active, and a right-click on one of them offering the selection bar's actions.
  */
 let e2e: E2E;
@@ -48,9 +48,10 @@ describe("selecting several rows of the sidebar", () => {
 			const row = (id: string) => section.locator(`[data-nav-doc='${id}'][data-nav-kind='canvas']`).first();
 			await row(two.id).waitFor(T);
 			const url = alex.url();
-			// The row itself, beside its name: a click with a modifier selects it.
+			// The first by its box (a Ctrl-click on a row while nothing is picked opens it beside), the second by a
+			// Shift-click on the row itself, beside its name.
 			const beside = { x: 420, y: 12 };
-			await row(one.id).click({ modifiers: ["ControlOrMeta"], position: beside });
+			await row(one.id).locator("[data-list-check]").click();
 			await row(two.id).click({ modifiers: ["Shift"], position: beside });
 			// Selecting goes nowhere: the page stays, the rows are marked and the bar counts them.
 			expect(alex.url()).toBe(url);
@@ -88,7 +89,8 @@ describe("selecting several rows of the sidebar", () => {
 			const row = (id: string) => section.locator(`[data-nav-doc='${id}'][data-nav-kind='canvas']`).first();
 			await row(two.id).waitFor(T);
 			const beside = { x: 420, y: 12 };
-			await row(one.id).click({ modifiers: ["ControlOrMeta"], position: beside });
+			// The first by its box (a Ctrl-click while nothing is picked opens the row beside), then a Ctrl-click adds.
+			await row(one.id).locator("[data-list-check]").click();
 			await row(two.id).click({ modifiers: ["ControlOrMeta"], position: beside });
 			const bar = alex.locator("[data-files-selection]");
 			await bar.waitFor(T);
@@ -130,7 +132,9 @@ describe("selecting several rows of the sidebar", () => {
 			const section = await navSection(alex, "docs");
 			const row = (id: string) => section.locator(`[data-nav-doc='${id}']`).first();
 			await row(ids[1]!).waitFor({ timeout: 20_000 });
-			for (const id of ids) await row(id).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
+			// The first by its box (a Ctrl-click while nothing is picked opens the row beside), then a Ctrl-click adds.
+			await row(ids[0]!).locator("[data-list-check]").click();
+			await row(ids[1]!).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
 			const bar = alex.locator("[data-files-selection][data-selection-bar='2']");
 			await bar.waitFor(T);
 			await alex.screenshot({ path: "test-results/screenshots/sidebar-select-docs.png" });
@@ -143,63 +147,54 @@ describe("selecting several rows of the sidebar", () => {
 	);
 
 	test(
-		"on a phone, a long press on a pinned row starts a selection, a tap adds to it, and a row's ⋯ menu selects or deselects",
+		"on a phone, a long press on a project's row starts a selection, a tap adds to it, and a row's ⋯ menu selects or deselects",
 		journey("sidebar-select-touch", () => [phone], async () => {
-			const made = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `ws:${e2e.seeded.workspace!.id}` });
-			let ids: string[];
-			try {
-				ids = [made.addDoc("Touch one"), made.addDoc("Touch two")];
-			} finally {
-				made.close();
-			}
-			await until("the docs are in the library", () => libraryOf(e2e), (lib) => ids.every((id) => lib.docs.some((d) => d.id === id)));
-			const docs = (await libraryOf(e2e)).docs.filter((doc) => ids.includes(doc.id));
-			const [one, two] = docs as [{ id: string; title: string }, { id: string; title: string }];
+			// The drawer's rows that select are its projects' (pins left the sidebar for their own page, and Recents rows
+			// do not select): two drafts, so nothing runs while they are picked.
+			const ws = e2e.seeded.workspace!.id;
+			const make = (instructions: string) => e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions, start: false } });
+			const one = await make("Touch one");
+			const two = await make("Touch two");
 			phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { touch: true, docs: true });
 			const cdp = await phone.context().newCDPSession(phone);
-			// Two docs pinned and in Recents: rows of the drawer's Recents.
-			const workspaceId = e2e.seeded.workspace!.id;
-			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [workspaceId]: docs.map((doc) => ({ kind: "doc", id: doc.id, label: doc.title })) } } });
-			const section = await recentRows(e2e, phone, docs.map((doc) => ({ kind: "doc" as const, id: doc.id, label: doc.title })));
-			const row = (id: string) => section.locator(`[data-nav-doc='recent:${id}']`).first();
+			const section = await navSection(phone, "projects");
+			const row = (id: string) => section.locator(`[data-nav-doc='${id}'][data-nav-kind='project']`).first();
 			await row(two.id).waitFor(T);
+			await row(one.id).waitFor(T);
 			const url = phone.url();
-			// A finger held on the row opens its action sheet (Copy first); its Select selects it, nothing opens, and the drawer stays.
+			// A finger held on the row opens its action sheet; its Select selects it, nothing opens, and the drawer stays.
 			await row(two.id).scrollIntoViewIfNeeded();
-			const box = (await row(one.id).locator("a").boundingBox())!;
+			const box = (await row(one.id).locator("a").first().boundingBox())!;
 			await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] });
 			const sheet = phone.locator("[data-action-sheet]");
 			await sheet.waitFor(T);
 			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 			await sheet.locator("[data-sheet-action='select']").tap();
-			await section.locator(`[data-nav-doc='recent:${one.id}'][data-selected]`).waitFor(T);
+			await section.locator(`[data-nav-doc='${one.id}'][data-selected]`).waitFor(T);
 			// The lift's click is not a press on the bar that now lies under the finger: still one row, no composer.
-			const bar = section.page().locator("[data-selection-rows] [data-selection-bar='1']");
-			await bar.waitFor(T);
+			const bar = (n: number) => phone!.locator(`[data-selection-projects] [data-selection-bar='${n}']`);
+			await bar(1).waitFor(T);
 			expect(await phone.locator("[data-composer-chip]").count()).toBe(0);
 			// While picking, a tap selects instead of opening.
-			await row(two.id).locator("a").tap();
-			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);
+			await row(two.id).locator("a").first().tap();
+			await bar(2).waitFor(T);
 			expect(phone.url()).toBe(url);
 			await phone.screenshot({ path: "test-results/screenshots/sidebar-select-touch.png" });
 			// The ⋯ menu of a row of two picked is the selection's menu: its bulk actions, and Deselect for this row.
-			await row(one.id).locator(`[data-doc-menu='recent:${one.id}']`).tap();
+			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
 			const bulkMenu = phone.locator("[data-selection-menu='2']");
-			await bulkMenu.locator("[data-bulk-action='unpin']").waitFor(T);
+			await bulkMenu.locator("[data-bulk-action='start']").waitFor(T);
 			await bulkMenu.getByRole("menuitem", { name: "Deselect", exact: true }).tap();
-			await section.page().locator("[data-selection-rows] [data-selection-bar='1']").waitFor(T);
-			await row(one.id).locator(`[data-doc-menu='recent:${one.id}']`).tap();
+			await bar(1).waitFor(T);
+			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
 			await phone.locator("[data-nav-item-menu]").getByRole("menuitem", { name: "Select", exact: true }).tap();
-			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);
-			await section.page().locator("[data-selection-rows] [data-selection-bar] [data-bulk-action='unpin']").tap();
-			// Unpinned: the pins are gone, the selection with them; the rows stay in Recents.
-			await until(
-				"both are unpinned",
-				() => e2e.api<{ preferences: { pins?: Record<string, { id: string }[]> } }>("alex", "/v1/auth/me/preferences"),
-				({ preferences }) => !(preferences.pins?.[workspaceId] ?? []).some((pin) => ids.includes(pin.id)),
-				20_000,
-			);
-			await section.page().locator("[data-selection-rows] [data-selection-bar]").waitFor({ state: "detached", ...T });
+			await bar(2).waitFor(T);
+			// Deselected one by one, the selection ends and its bar goes.
+			for (const id of [one.id, two.id]) {
+				await row(id).locator(`[data-doc-menu='${id}']`).tap();
+				await phone.locator("[data-selection-menu], [data-nav-item-menu]").getByRole("menuitem", { name: "Deselect", exact: true }).first().tap();
+			}
+			await phone.locator("[data-selection-projects] [data-selection-bar]").waitFor({ state: "detached", ...T });
 			await phone.context().close();
 		}),
 	);
