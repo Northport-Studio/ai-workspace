@@ -34,10 +34,17 @@ import {
 	RunModSystem,
 	SetModEnabled,
 	SetModKv,
+	ModOAuthStart,
+	StartModOAuth,
 } from "@yard/shared/contract";
 import { networkHosts } from "@yard/shared/mod";
 import { and, eq } from "drizzle-orm";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { cookieOptions } from "../auth/session.ts";
+import { safeNext } from "../lib/github/oauth-state.ts";
+import { disconnectOAuth, finishOAuth, MOD_OAUTH_CALLBACK, modOAuthStates, oauthStatus, startOAuth } from "../lib/mods/oauth.ts";
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -46,6 +53,7 @@ import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, hi
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
 import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
 import { startProjectEvents } from "../lib/mods/project-events.ts";
+import { loadProjectMods } from "../lib/mods/project-mods.ts";
 import { reportBroken } from "../lib/mods/report.ts";
 import { runModAction, runModSystem } from "../lib/mods/runner.ts";
 import { createWebhook, deleteWebhook, hasHookSecret, replayWebhookEvent, rotateWebhookSecret, webhookDto, webhookEvents, webhookRow, webhooksOf } from "../lib/mods/webhooks.ts";
@@ -79,7 +87,7 @@ const SecretParam = ModParam.extend({ name: z.string().regex(/^[A-Z][A-Z0-9_]{0,
 const HookParam = ModParam.extend({ hook: z.string().min(3).max(80) });
 const EventParam = HookParam.extend({ event: z.string().regex(/^\d{1,18}$/) });
 const SystemParam = ModParam.extend({ system: z.string().min(1).max(120) });
-const SecretScopeQuery = z.object({ scope: z.enum(["org", "person"]) });
+const SecretScopeQuery = z.object({ scope: z.enum(["org", "person"]), project: z.string().max(80).optional() });
 const Ok = z.object({ ok: z.boolean() });
 
 // Step 2: mods on GitHub.
@@ -91,8 +99,8 @@ const lockGet = createRoute({ method: "post", path: "/workspaces/{ws}/mod-repos/
 const removeRoute = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}", tags, summary: "Remove a mod installed from GitHub: its folder, history, cache and webhooks; the lock follows", request: { params: ModParam }, responses: { 200: jsonRes(ModLockDto), ...errorResponses } });
 const publishPlanRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish/plan", tags, summary: "The version, changelog and checks a publish would use; nothing is sent", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublishPlan), ...errorResponses } });
 const publishRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish", tags, summary: "Publish a mod to GitHub: commit its folder, tag <id>-v<version> and make a release", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublished), ...errorResponses } });
-const setupGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/setup", tags, summary: "A mod's setup page: its steps, which secrets are set (never their values), its hosts and whether it is waiting out a rate limit", request: { params: ModParam }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
-const secretPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Set a secret the mod lists, for the org (admins) or for me; sealed to the org's vault when it has one", request: { params: SecretParam, body: jsonBody(PutModSecret) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const setupGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/setup", tags, summary: "A mod's setup page: its steps, which secrets are set (never their values), its hosts and whether it is waiting out a rate limit", request: { params: ModParam, query: PlaceQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const secretPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Set a secret the mod lists, for the org (admins) or for me; sealed to the org's vault when it has one", request: { params: SecretParam, query: PlaceQuery, body: jsonBody(PutModSecret) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Remove a mod's secret, for the org (admins) or for me", request: { params: SecretParam, query: SecretScopeQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const hookList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/webhooks", tags, summary: "A mod's webhooks: addresses, how each is checked, and refusals since the last good call", request: { params: ModParam }, responses: { 200: jsonRes(ModWebhookList), ...errorResponses } });
 const hookCreate = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/webhooks", tags, summary: "Make a webhook for one of the mod's systems; its secret is shown this once", request: { params: ModParam, body: jsonBody(CreateModWebhook) }, responses: { 200: jsonRes(ModWebhookCreated), ...errorResponses } });
@@ -102,6 +110,13 @@ const hookEvents = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mo
 const hookReplay = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events/{event}/replay", tags, summary: "Run a kept call through its system again", request: { params: EventParam }, responses: { 200: jsonRes(ModWebhookEvents), ...errorResponses } });
 const systemRun = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/systems/{system}/run", tags, summary: "Run a mod's system now (Sync now), as me", request: { params: SystemParam, body: jsonBody(RunModSystem) }, responses: { 200: jsonRes(ModRunResult), ...errorResponses } });
 const report = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/report", tags, summary: "Report broken: Yard's first read of what went wrong, its fixes, and what the agent is given to look further", request: { params: ModParam, body: jsonBody(ReportModBroken) }, responses: { 200: jsonRes(ModReportDto), ...errorResponses } });
+// Step 3 (plan 16): a mod's OAuth.
+const OAuthParam = ModParam.extend({ provider: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/) });
+const oauthStart = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/oauth/{provider}/start", tags, summary: "Start connecting a mod's OAuth provider: the address to send the browser to", request: { params: OAuthParam, body: jsonBody(StartModOAuth) }, responses: { 200: jsonRes(ModOAuthStart), ...errorResponses } });
+const oauthDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/oauth/{provider}", tags, summary: "Forget a mod's OAuth tokens, mine or (admins) the org's", request: { params: OAuthParam, query: PlaceQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const OAUTH_COOKIE = "yard_mod_oauth";
+const stateHash = (state: string) => createHash("sha256").update(state).digest("base64url");
+const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv/{key}", tags, summary: "Keep a value in a mod's key–value cache (null removes it)", request: { params: KvParam, query: KvQuery, body: jsonBody(SetModKv) }, responses: { 200: jsonRes(ModKvValue), ...errorResponses } });
 
 /**
@@ -127,6 +142,8 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	async function actorFor(c: Context<AppEnv>, ws: string, need: "view" | "edit", project?: string | null): Promise<ModActor & { scope: Awaited<ReturnType<typeof requireWorkspace>> }> {
 		const scope = await requireWorkspace(c, ws, need);
 		const projectId = await projectIn(scope.workspace.id, project);
+		// A project's own `.yard/mods`, read through its computer.
+		if (projectId) await loadProjectMods(deps, { workspaceId: scope.workspace.id, projectId });
 		return { scope, orgId: scope.org.id, workspaceId: scope.workspace.id, userId: scope.auth.user.id, projectId, orgRole: scope.orgRole, canEditWorkspace: scope.role !== "viewer" };
 	}
 
@@ -200,7 +217,8 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const version = entry.checked.manifest?.version ?? "0.0.0";
 		await db
 			.insert(modInstall)
-			.values({ orgId: actor.orgId, modId: entry.id, scope: body.scope, scopeId, source: entry.source, version, enabled: body.enabled, installedBy: actor.userId })
+			// A project's own mod (its repo's `.yard/mods`) is kept as a local one.
+			.values({ orgId: actor.orgId, modId: entry.id, scope: body.scope, scopeId, source: entry.source === "project" ? "local" : entry.source, version, enabled: body.enabled, installedBy: actor.userId })
 			.onConflictDoUpdate({ target: [modInstall.orgId, modInstall.modId, modInstall.scope, modInstall.scopeId], set: { enabled: body.enabled, version, updatedAt: new Date() } });
 		changed(actor, entry.id);
 		const [summary] = await summarize(db, actor, [entry], await installsOf(db, actor.orgId));
@@ -211,6 +229,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const params = c.req.valid("param");
 		const actor = await actorFor(c, params.ws, "edit");
 		const entry = await findMod(db, actor, params.mod);
+		if (entry.source === "project") throw new RequestError(409, "project_mod", `${entry.id} lives in the project's repo (.yard/mods/${entry.id}); change it there`);
 		const body = c.req.valid("json");
 		const row = await createDraft(db, actor, { modId: entry.id, summary: body.summary, changes: body.files, by: actor.userId, baseRev: body.baseRev });
 		changed(actor, entry.id);
@@ -284,7 +303,14 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const entry = await findMod(db, actor, modId);
 		const waiting = await getKv(db, { orgId: actor.orgId, modId: entry.id, scope: "org", userId: actor.userId }, RATE_LIMIT_KEY);
 		const until = typeof waiting?.value === "string" && new Date(waiting.value) > new Date() ? waiting.value : null;
-		return { steps: entry.checked.setup, secrets: await secretStatus(deps, actor, entry), networks: networkHosts(entry.checked.manifest?.needs ?? []), rateLimitedUntil: until, problems: entry.checked.problems };
+		return {
+			steps: entry.checked.setup,
+			secrets: await secretStatus(deps, actor, entry),
+			networks: networkHosts(entry.checked.manifest?.needs ?? []),
+			rateLimitedUntil: until,
+			problems: entry.checked.problems,
+			oauth: await oauthStatus(deps, actor, entry, isOrgAdmin(actor.orgRole)),
+		};
 	}
 
 	/** An org secret or webhook is for org admins; a person's own needs only view rights. */
@@ -294,14 +320,14 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(setupGet, async (c) => {
 		const params = c.req.valid("param");
-		const actor = await actorFor(c, params.ws, "view");
+		const actor = await actorFor(c, params.ws, "view", c.req.valid("query").project);
 		return c.json(await setupOf(actor, params.mod), 200);
 	});
 
 	v1.openapi(secretPut, async (c) => {
 		const params = c.req.valid("param");
 		const body = c.req.valid("json");
-		const actor = await actorFor(c, params.ws, "view");
+		const actor = await actorFor(c, params.ws, "view", c.req.valid("query").project);
 		if (body.scope === "org") mustAdmin(actor, "the org's secrets");
 		const entry = await findMod(db, actor, params.mod);
 		await putModSecret(deps, actor, entry, params.name, body.scope, { sealed: body.sealed, value: body.value });
@@ -311,11 +337,55 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(secretDelete, async (c) => {
 		const params = c.req.valid("param");
-		const { scope } = c.req.valid("query");
-		const actor = await actorFor(c, params.ws, "view");
+		const { scope, project } = c.req.valid("query");
+		const actor = await actorFor(c, params.ws, "view", project);
 		if (scope === "org") mustAdmin(actor, "the org's secrets");
 		const entry = await findMod(db, actor, params.mod);
 		await deleteModSecret(deps, actor, entry, params.name, scope);
+		changed(actor, entry.id);
+		return c.json(await setupOf(actor, params.mod), 200);
+	});
+
+	// --- step 3: OAuth --------------------------------------------------------------------------------------------
+
+	v1.openapi(oauthStart, async (c) => {
+		const params = c.req.valid("param");
+		const body = c.req.valid("json");
+		const actor = await actorFor(c, params.ws, "view", body.project);
+		const entry = await findMod(db, actor, params.mod);
+		const next = safeNext(body.next, `/${actor.scope.org.slug}/w/${actor.scope.workspace.slug}/mods/${entry.id}`);
+		const { url, state } = await startOAuth(deps, actor, entry, params.provider, { isAdmin: isOrgAdmin(actor.orgRole), next });
+		// The callback needs this browser: a link someone else started fails there.
+		setCookie(c, OAUTH_COOKIE, stateHash(state), { ...cookieOptions(deps.env), path: MOD_OAUTH_CALLBACK, maxAge: 10 * 60 });
+		return c.json({ url }, 200);
+	});
+
+	v1.get(MOD_OAUTH_CALLBACK.replace(/^\/v1/, ""), async (c) => {
+		const raw = c.req.query("state");
+		const flow = modOAuthStates.consume(raw);
+		const code = c.req.query("code");
+		const bound = getCookie(c, OAUTH_COOKIE);
+		deleteCookie(c, OAUTH_COOKIE, { ...cookieOptions(deps.env), path: MOD_OAUTH_CALLBACK });
+		const web = deps.env.PUBLIC_WEB_URL;
+		if (!flow || !raw || !bound || !sameHash(bound, stateHash(raw))) return c.redirect(`${web}/?oauth=failed`);
+		const join = flow.next.includes("?") ? "&" : "?";
+		if (!code) return c.redirect(`${web}${flow.next}${join}oauth=failed`);
+		try {
+			const place: ModPlace = { orgId: flow.orgId, workspaceId: flow.workspaceId, userId: flow.userId, projectId: flow.projectId };
+			await loadProjectMods(deps, place);
+			await finishOAuth(deps, flow, await findMod(db, place, flow.modId), code);
+		} catch {
+			return c.redirect(`${web}${flow.next}${join}oauth=failed`);
+		}
+		deps.broker.publish(`ws:${flow.workspaceId}`, "mods.changed", { modId: flow.modId });
+		return c.redirect(`${web}${flow.next}${join}oauth=connected`);
+	});
+
+	v1.openapi(oauthDelete, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view", c.req.valid("query").project);
+		const entry = await findMod(db, actor, params.mod);
+		await disconnectOAuth(deps, actor, entry, params.provider, isOrgAdmin(actor.orgRole));
 		changed(actor, entry.id);
 		return c.json(await setupOf(actor, params.mod), 200);
 	});

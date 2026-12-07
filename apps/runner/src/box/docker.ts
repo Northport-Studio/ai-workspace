@@ -226,6 +226,7 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
  * `docker` process's own environment, so a token is never on a command line either.
  */
 export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: string, argv: string[], options: ExecOptions = {}): string[] {
+	if (options.sandbox) return buildSandboxArgs(spec, image, name, argv, options, options.sandbox);
 	const args = [
 		"run",
 		"--rm",
@@ -273,6 +274,48 @@ export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: 
 	for (const key of Object.keys(options.env ?? {})) args.push("-e", key);
 	// Files a job writes stay the group's, as in the box (`withSharedUmask`).
 	args.push(image, ...withSharedUmask(argv));
+	return args;
+}
+
+/**
+ * A mod's script job (`ExecOptions.sandbox`): the box's image as its user, with no workspace files, no tools, no
+ * Docker socket, a small `/tmp` of its own, 512 MB and 64 processes, and `--network none` unless the mod lists hosts.
+ */
+export function buildSandboxArgs(spec: BoxSpec, image: string, name: string, argv: string[], options: ExecOptions, sandbox: { network: boolean }): string[] {
+	const args = [
+		"run",
+		"--rm",
+		"--name",
+		name,
+		"--user",
+		`${spec.uid}:${spec.gid}`,
+		"--cap-drop",
+		"ALL",
+		"--security-opt",
+		"no-new-privileges",
+		"--pids-limit",
+		"64",
+		"--memory",
+		"512m",
+		"--memory-swap",
+		"512m",
+		"--read-only",
+		"--tmpfs",
+		"/tmp:exec,mode=1777,size=64m",
+		"--label",
+		`yard.job=${spec.id}`,
+		"--label",
+		`yard.workspace=${spec.workspaceId}`,
+		"-e",
+		"HOME=/tmp",
+		"-w",
+		"/tmp",
+		"--network",
+		sandbox.network ? (spec.docker ? spec.docker.network : boxNetwork(spec.workspaceId)) : "none",
+	];
+	if (options.stdin !== undefined) args.push("-i");
+	for (const key of Object.keys(options.env ?? {})) args.push("-e", key);
+	args.push(image, ...argv);
 	return args;
 }
 
@@ -479,7 +522,7 @@ export class DockerDriver implements BoxDriver {
 
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
 		// Windows paths are translated for `docker exec` only; a job there runs in the box as before.
-		if (options.isolated && !isWindowsPath(spec.home)) return this.job(spec, argv, options);
+		if ((options.isolated || options.sandbox) && !isWindowsPath(spec.home)) return this.job(spec, argv, options);
 		const interactive = !!options.interactive;
 		const proc = Bun.spawn(["docker", ...buildExecArgs(spec, argv, options)], {
 			stdout: "pipe",

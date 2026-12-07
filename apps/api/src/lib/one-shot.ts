@@ -20,6 +20,8 @@ export interface OneShotAnswer {
 	text: string;
 	provider: ResolvedAgent["provider"];
 	model: string | null;
+	/** What the turn reported it used (`usage` events, added up); 0 when it said nothing. */
+	usage: { inputTokens: number; outputTokens: number };
 }
 
 /**
@@ -48,6 +50,7 @@ export async function askOnce(
 			{ workspaceId: input.workspaceId, turnId, provider: agent.provider, model: model ?? undefined, prompt: input.prompt, ...(await deps.agents.turnSecretsIn(agent, input.userId, input.workspaceId, input.runnerId)), tools: false },
 			{ timeoutMs: 30_000 },
 		);
+		const usage = { inputTokens: 0, outputTokens: 0 };
 		const outcome = await new Promise<{ text: string | null; error: string | null }>((resolve) => {
 			const parts: string[] = [];
 			let failure: string | null = null;
@@ -65,6 +68,10 @@ export async function askOnce(
 				const event = chunk as AgentEvent;
 				if (event.type === "message") parts.push(event.text);
 				else if (event.type === "error") failure = event.message;
+				else if (event.type === "usage") {
+					usage.inputTokens += Math.max(0, Math.round(event.inputTokens ?? 0));
+					usage.outputTokens += Math.max(0, Math.round(event.outputTokens ?? 0));
+				}
 				else if (event.type === "credentials") void deps.agents.takeTurnCredentials(turnId, agent, input.userId, event.bundle).catch(() => {});
 				else if (event.type === "done") settle(failure || event.code !== 0 ? { text: null, error: failure ?? `exit ${event.code}` } : { text: parts.join("\n"), error: null });
 			});
@@ -72,7 +79,7 @@ export async function askOnce(
 		});
 		if (outcome.error === "timeout") throw new OneShotError(504, "agent_timeout", "The agent did not answer within a minute.");
 		if (!outcome.text) throw new OneShotError(502, "agent_failed", `The agent did not answer${outcome.error ? `: ${outcome.error.slice(0, 200)}` : "."}`);
-		return { text: outcome.text, provider: agent.provider, model };
+		return { text: outcome.text, provider: agent.provider, model, usage };
 	} finally {
 		deps.agents.endTurn(turnId);
 	}

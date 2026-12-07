@@ -253,6 +253,8 @@ export const runnerMethods = {
 	...actionMethods,
 	/** Remote runs (docs/runner.md → Remote runs): only runners that report `capabilities.remoteRuns` know these. */
 	...remoteMethods,
+	/** Mods step 3 (0.64.0+): `script` steps and OAuth tokens. */
+	...modsMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),

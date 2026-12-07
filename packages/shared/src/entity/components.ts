@@ -213,6 +213,8 @@ export const RunLog = defineComponent({
 		steps: z.array(z.object({ type: z.string().max(40), id: z.string().max(40).nullable(), ms: z.number(), ok: z.boolean(), note: z.string().max(2000).nullable() })).max(400),
 		error: z.string().max(4000).nullable(),
 		trigger: z.string().max(200).nullable(),
+		/** What its `ai` steps used (mods step 3); missing on older runs. */
+		tokens: z.object({ input: z.number().int().min(0), output: z.number().int().min(0) }).optional(),
 	}),
 });
 

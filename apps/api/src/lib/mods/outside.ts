@@ -6,7 +6,7 @@
  */
 import { compareVersions, RequestError } from "@yard/shared";
 import type { ModSecretStatus, ModStep } from "@yard/shared/contract";
-import { hostAllowed, hostOf, networkHosts, secretNeeds, secretToken, secretsIn, setupStepOf } from "@yard/shared/mod";
+import { hostAllowed, hostOf, modSecrets, networkHosts, secretNeeds, secretToken, secretsIn, setupStepOf } from "@yard/shared/mod";
 import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
 import { eq } from "drizzle-orm";
 import { runner, workspace } from "../../db/schema/index.ts";
@@ -14,6 +14,7 @@ import type { AppDeps } from "../../deps.ts";
 import { RunnerCallError } from "../link-registry.ts";
 import { customerSecretForRunner, deleteCustomerSecret, hasCustomerSecret, putCustomerSecret, requireOpener, type SecretInput } from "../vault.ts";
 import { getKv, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
+import { freshenOAuth } from "./oauth.ts";
 
 /** The first computer version with `mods.http`. */
 export const MODS_RUNNER_VERSION = "0.58.0";
@@ -93,14 +94,13 @@ function retryAfter(value: string | undefined): number {
  * secret for the person running it, calls the computer, and reads the answer as JSON when it is. A status outside
  * `ok` (2xx by default) fails the step with a note like `GET acme.atlassian.net → 401 · secrets: JIRA_TOKEN`.
  */
-export async function runHttpStep(deps: Pick<AppDeps, "db" | "links" | "sealed" | "secrets" | "vaults">, place: ModPlace, by: string, entry: ModEntry, step: HttpStep, scope: Scope): Promise<HttpOutcome> {
+export async function runHttpStep(deps: GatherDeps, place: ModPlace, by: string, entry: ModEntry, step: HttpStep, scope: Scope): Promise<HttpOutcome> {
 	const manifest = entry.checked.manifest!;
 	const kv = { orgId: place.orgId, modId: entry.id, scope: "org" as const, userId: by };
 	const waiting = await getKv(deps.db, kv, RATE_LIMIT_KEY);
 	if (waiting && typeof waiting.value === "string" && new Date(waiting.value) > new Date()) throw new HttpStepError(`Waiting, rate limited until ${clock(new Date(waiting.value))}`, `${step.method} → 429 (waiting)`);
 
-	const needs = secretNeeds(manifest.needs);
-	const withSecrets: Scope = { ...scope, secrets: Object.fromEntries(needs.map((n) => [n.name, secretToken(n.name)])) };
+	const withSecrets = secretScope(manifest, scope);
 	const url = String(bindValue(step.url, withSecrets) ?? "");
 	const headers = Object.fromEntries(Object.entries(bindArgs(step.headers ?? {}, withSecrets)).map(([k, v]) => [k, String(v ?? "")]));
 	const rawBody = step.body === undefined ? null : bindArgs({ v: step.body }, withSecrets).v;
@@ -114,23 +114,10 @@ export async function runHttpStep(deps: Pick<AppDeps, "db" | "links" | "sealed" 
 	if (!hostAllowed(url, hosts)) throw new HttpStepError(`Blocked: ${host} is not under needs (network: …)`, `Blocked: ${host} is not under needs (network: …)`);
 
 	const used = secretsIn(JSON.stringify({ url, headers, body, auth }));
-	const sealedSecrets: Record<string, { sealed: string; aad: string }> = {};
-	const plainSecrets: Record<string, string> = {};
-	const vault = used.length ? await deps.vaults.requireVault(place.orgId).catch(() => null) : null;
-	for (const name of used) {
-		const need = needs.find((n) => n.name === name)!;
-		const key = modSecretName(place.orgId, entry.id, name);
-		const mine = need.scope !== "org" ? await customerSecretForRunner(deps, "user", by, key, vault?.id) : null;
-		const value = mine ?? (need.scope !== "person" ? await customerSecretForRunner(deps, "org", place.orgId, key, vault?.id) : null);
-		if (!value) throw new HttpStepError(`The secret ${name} is not set${need.scope === "person" ? " for you" : ""}: set it on the mod's setup page`, `${step.method} ${host} · secret ${name} is not set`);
-		if (value.sealed) sealedSecrets[name] = value.sealed;
-		else plainSecrets[name] = value.plain;
-	}
-
 	const target = await modsRunner(deps, place.workspaceId).catch((err: unknown) => {
 		throw new HttpStepError(err instanceof Error ? err.message : String(err), `${step.method} ${host} · computer offline`);
 	});
-	if (Object.keys(sealedSecrets).length) await requireOpener(deps, place.orgId, target.runnerId);
+	const { sealedSecrets, plainSecrets } = await gatherSecrets(deps, place, by, entry, used, (name, why) => new HttpStepError(why, `${step.method} ${host} · secret ${name} is not set`), target);
 	const secretNote = used.length ? ` · secrets: ${used.join(", ")}` : "";
 	let res: { status: number; headers: Record<string, string>; body: string; truncated: boolean; ms: number };
 	try {
@@ -164,6 +151,45 @@ export async function runHttpStep(deps: Pick<AppDeps, "db" | "links" | "sealed" 
 	}
 	if (!ok) throw new HttpStepError(`${step.method} ${host} → ${res.status}`, note);
 	return { out: { status: res.status, ok, headers: res.headers, body: parsed, truncated: res.truncated }, note };
+}
+
+/** The run's scope with `secrets.NAME` bound to the token the computer fills, for every secret the mod may read. */
+export function secretScope(manifest: NonNullable<ModEntry["checked"]["manifest"]>, scope: Scope): Scope {
+	return { ...scope, secrets: Object.fromEntries(modSecrets(manifest).map((n) => [n.name, secretToken(n.name)])) };
+}
+
+type GatherDeps = Pick<AppDeps, "db" | "links" | "sealed" | "secrets" | "vaults" | "env">;
+
+/**
+ * Finds the secrets a step uses for the person running it (their own, or the org's), sealed for the runner, after
+ * refreshing an OAuth token that ran out. `fail` makes the error for one that is not set.
+ */
+export async function gatherSecrets(
+	deps: GatherDeps,
+	place: ModPlace,
+	by: string,
+	entry: ModEntry,
+	used: string[],
+	fail: (name: string, why: string) => Error,
+	target: { runnerId: string; allowPrivate: boolean },
+): Promise<{ sealedSecrets: Record<string, { sealed: string; aad: string }>; plainSecrets: Record<string, string> }> {
+	const all = modSecrets(entry.checked.manifest!);
+	const sealedSecrets: Record<string, { sealed: string; aad: string }> = {};
+	const plainSecrets: Record<string, string> = {};
+	const vault = used.length ? await deps.vaults.requireVault(place.orgId).catch(() => null) : null;
+	for (const name of used) {
+		const need = all.find((n) => n.name === name);
+		if (!need) throw fail(name, `The secret ${name} is not under needs`);
+		if (need.oauth) await freshenOAuth(deps, place, by, entry, need.oauth);
+		const key = modSecretName(place.orgId, entry.id, name);
+		const mine = need.scope !== "org" ? await customerSecretForRunner(deps, "user", by, key, vault?.id) : null;
+		const value = mine ?? (need.scope !== "person" ? await customerSecretForRunner(deps, "org", place.orgId, key, vault?.id) : null);
+		if (!value) throw fail(name, need.oauth ? `${need.oauth} is not connected${need.scope === "person" ? " for you" : ""}: connect it on the mod's setup page` : `The secret ${name} is not set${need.scope === "person" ? " for you" : ""}: set it on the mod's setup page`);
+		if (value.sealed) sealedSecrets[name] = value.sealed;
+		else plainSecrets[name] = value.plain;
+	}
+	if (Object.keys(sealedSecrets).length) await requireOpener(deps, place.orgId, target.runnerId);
+	return { sealedSecrets, plainSecrets };
 }
 
 /** A failed http step, with the note its log line keeps (what Report broken reads). */

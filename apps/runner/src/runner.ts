@@ -16,6 +16,8 @@ import { ProcessDriver } from "./box/process.ts";
 import { windowsDriverContext } from "./windows/resolve.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { modsHttp } from "./mods-http.ts";
+import { modsOauth } from "./mods-oauth.ts";
+import { modsScript } from "./mods-script.ts";
 import { DOCKER_SIDECAR_IMAGE, DockerSidecars } from "./box/docker-sidecar.ts";
 import { HostSampler } from "./host-stats.ts";
 import { CgroupReader, combine, LoadMonitor } from "./load.ts";
@@ -1507,6 +1509,15 @@ export class Runner {
 		r.method("mods.http", async (p) => {
 			this.account(p.workspaceId);
 			return modsHttp({ open: (sealed, aad) => this.vault.open(sealed, aad) }, p);
+		});
+		// A mod's script step, in a sandboxed job of the workspace's box; and its OAuth tokens, sealed here (plan 16).
+		r.method("mods.script", async (p) => {
+			const account = this.account(p.workspaceId);
+			return modsScript({ open: (sealed, aad) => this.vault.open(sealed, aad), driver: this.driver, box: () => this.boxes.ensure(this.boxes.spec(account, null)) }, p);
+		});
+		r.method("mods.oauth", async (p) => {
+			this.account(p.workspaceId);
+			return modsOauth({ open: (sealed, aad) => this.vault.open(sealed, aad) }, p);
 		});
 		r.method("actions.git", (p) => this.actions.git(p));
 		r.method("actions.prepare", (p) => this.actions.prepare(p));

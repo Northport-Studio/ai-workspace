@@ -122,6 +122,8 @@ const NEVER: Rule[] = [
 	{ method: "PATCH", path: "/v1/agent-accounts/*", exact: true },
 	{ path: "/v1/github/connect-url" },
 	{ path: "/v1/github/pat" },
+	// Connecting a mod's OAuth account stores a person's or the org's token (plan 16).
+	{ path: "/v1/workspaces/*/mods/*/oauth" },
 	{ path: "/v1/cli/login" },
 	// Connecting a runner mints its tokens: confirmed by a person in the app, never with a key.
 	{ path: "/v1/runners/connect" },

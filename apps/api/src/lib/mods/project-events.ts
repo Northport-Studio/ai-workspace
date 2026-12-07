@@ -11,6 +11,7 @@ import type { AppDeps } from "../../deps.ts";
 import type { ContainerRow } from "../containers.ts";
 import { getEntity } from "../entities/store.ts";
 import { activeMods } from "./catalog.ts";
+import { loadProjectMods } from "./project-mods.ts";
 import { runModAction, type RunDeps } from "./runner.ts";
 
 const EVENTS: Partial<Record<ContainerRow["status"], "project.ready" | "project.done">> = { ready: "project.ready", done: "project.done" };
@@ -27,6 +28,7 @@ export async function runProjectEvent(deps: RunDeps, row: ContainerRow, orgId: s
 	const fromId = link && link.toKind.includes(".") ? link.toKey.slice(link.toKind.length + 1) : null;
 	const from = fromId ? await getEntity(deps.db, row.workspaceId, fromId, null).catch(() => null) : null;
 	const ran: string[] = [];
+	await loadProjectMods(deps, place);
 	for (const entry of await activeMods(deps.db, place)) {
 		for (const [name, def] of Object.entries(entry.checked.manifest?.actions ?? {})) {
 			if (!def.on?.includes(event)) continue;

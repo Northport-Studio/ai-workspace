@@ -2,7 +2,8 @@
  * Runs a mod's action or system: its steps in order, each a few lines of YAML (plan 03, "Running in step 1"; plan 04).
  * Steps that only touch Yard's own data run here at 0 tokens: `query`, `create`, `set`, `delete`, `kv`, `call`, `ask`,
  * `return`. `http` goes out from the workspace's computer, only to the hosts the mod lists, with its secrets filled
- * in there (`outside.ts`). `script` and `ai` fail with a reason for now, so a mod can be written for them already.
+ * in there (`outside.ts`). `script` runs a Bun file of the mod in a sandboxed job of the workspace's box, and `ai` is
+ * one turn of the person's agent (`steps.ts`); the tokens an `ai` step spends are counted on the run.
  *
  * An action runs when someone (or an agent) runs it; a system runs on a webhook, on a schedule, on Sync now, and an
  * action listed `on: [project.ready]` when a project gets there. Every run is a `mod.run` entity with its steps,
@@ -16,11 +17,18 @@ import { createEntity, deleteEntity, entityRow, getEntity, listStoreEntities, se
 import { deliverOutbox } from "../entities/systems.ts";
 import { activeMods, getKv, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
 import { HttpStepError, runHttpStep } from "./outside.ts";
+import { AiStepError, runAiStep, runScriptStep } from "./steps.ts";
 
 const MAX_DEPTH = 4;
 const MAX_STEPS = 50;
 
-export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults">;
+export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults" | "agents" | "env">;
+
+/** Tokens the run's `ai` steps spent. */
+interface Spent {
+	input: number;
+	output: number;
+}
 
 export interface RunInput {
 	place: ModPlace;
@@ -107,7 +115,7 @@ function maySetOn(entry: ModEntry, kind: string, components: string[]): string |
 	return not.length ? `${entry.id} may only change its own kinds, or the components it lists under writes; not ${not.join(", ")} on ${kind}` : null;
 }
 
-async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: Unit, args: Record<string, unknown>, depth: number, log: ModRunResult["steps"], touched: string[]): Promise<{ status: ModRunResult["status"]; result: unknown; ask: string | null }> {
+async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: Unit, args: Record<string, unknown>, depth: number, log: ModRunResult["steps"], touched: string[], spent: Spent): Promise<{ status: ModRunResult["status"]; result: unknown; ask: string | null }> {
 	const manifest = entry.checked.manifest!;
 	for (const [name, param] of Object.entries(unit.params)) {
 		if (param.required && (args[name] === undefined || args[name] === null || args[name] === "")) throw new StepFailure(`${name} is required`);
@@ -198,7 +206,7 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 					const target = step.action;
 					if (!target.startsWith(`${entry.id}.`) && !manifest.needs.includes(target)) throw new StepFailure(`${entry.id} does not list ${target} under needs`);
 					const owner = await actionOwner(deps, place, target);
-					const inner = await runSteps(deps, input, owner, actionUnit(owner, target), bindArgs(step.with, scope), depth + 1, log, touched);
+					const inner = await runSteps(deps, input, owner, actionUnit(owner, target), bindArgs(step.with, scope), depth + 1, log, touched, spent);
 					if (inner.status !== "done") return inner;
 					out = inner.result;
 					break;
@@ -222,12 +230,27 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 					note = done.note;
 					break;
 				}
-				case "script":
-				case "ai":
-					throw new StepFailure(`A ${step.type} step runs in the workspace's mods box, which is not here yet`);
+				case "script": {
+					const done = await runScriptStep(deps, place, input.by, entry, step, scope);
+					out = done.out;
+					note = done.note;
+					break;
+				}
+				case "ai": {
+					const done = await runAiStep(deps, place, input.by, step, scope);
+					spent.input += done.tokens?.input ?? 0;
+					spent.output += done.tokens?.output ?? 0;
+					out = done.out;
+					note = done.note;
+					break;
+				}
 			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
+			if (err instanceof AiStepError) {
+				spent.input += err.tokens.input;
+				spent.output += err.tokens.output;
+			}
 			record(false, err instanceof HttpStepError && err.note ? err.note : message);
 			throw err instanceof StepFailure ? err : new StepFailure(message);
 		}
@@ -245,17 +268,20 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 async function runAndRecord(deps: RunDeps, input: RunInput, entry: ModEntry, unit: Unit, trigger: string | null): Promise<ModRunResult> {
 	const log: ModRunResult["steps"] = [];
 	const touched: string[] = [];
+	const spent: Spent = { input: 0, output: 0 };
 	const started = Date.now();
 	let outcome: { status: ModRunResult["status"]; result: unknown; ask: string | null };
 	let error: string | null = null;
 	try {
-		outcome = await runSteps(deps, input, entry, unit, input.args, 0, log, touched);
+		outcome = await runSteps(deps, input, entry, unit, input.args, 0, log, touched, spent);
 	} catch (err) {
 		error = err instanceof Error ? err.message : String(err);
 		outcome = { status: "failed", result: null, ask: null };
 	}
 	const lines = log.map((s, i) => `| ${i + 1} | ${s.type}${s.id ? ` (${s.id})` : ""} | ${s.ok ? "ok" : "failed"} | ${s.ms} ms | ${(s.note ?? "").replace(/\|/g, "\\|").slice(0, 200)} |`);
-	const markdown = [`${unit.name}${trigger ? ` on ${trigger}` : ""} by ${input.by}, ${Date.now() - started} ms, 0 tokens.`, "", "| # | Step | | Time | Note |", "| --- | --- | --- | --- | --- |", ...lines, ...(error ? ["", `Failed: ${error}`] : [])].join("\n");
+	const total = spent.input + spent.output;
+	const tokenNote = total ? `${total} tokens (${spent.input} in, ${spent.output} out)` : "0 tokens";
+	const markdown = [`${unit.name}${trigger ? ` on ${trigger}` : ""} by ${input.by}, ${Date.now() - started} ms, ${tokenNote}.`, "", "| # | Step | | Time | Note |", "| --- | --- | --- | --- | --- |", ...lines, ...(error ? ["", `Failed: ${error}`] : [])].join("\n");
 	const run = await createEntity(deps.db, {
 		orgId: input.place.orgId,
 		workspaceId: input.place.workspaceId,
@@ -266,14 +292,14 @@ async function runAndRecord(deps: RunDeps, input: RunInput, entry: ModEntry, uni
 			Text: { markdown },
 			Tags: { tags: [entry.id, unit.name, ...(trigger ? [trigger] : [])] },
 			// The steps as data too, for Report broken.
-			RunLog: { steps: log.slice(0, 400).map((s) => ({ ...s, note: s.note?.slice(0, 2000) ?? null })), error: error?.slice(0, 4000) ?? null, trigger },
+			RunLog: { steps: log.slice(0, 400).map((s) => ({ ...s, note: s.note?.slice(0, 2000) ?? null })), error: error?.slice(0, 4000) ?? null, trigger, tokens: spent },
 			Context: { contextual: false, keptAs: ["link"] },
 		},
 		by: `mod:${entry.id}`,
 		createdBy: input.by.startsWith("agent:") ? null : input.by,
 	});
 	await deliverOutbox(deps, { entityIds: [run.id, ...touched] });
-	return { runId: run.id, status: outcome.status, result: outcome.result ?? null, error, steps: log, tokens: 0, ask: outcome.ask };
+	return { runId: run.id, status: outcome.status, result: outcome.result ?? null, error, steps: log, tokens: total, inputTokens: spent.input, outputTokens: spent.output, ask: outcome.ask };
 }
 
 /** Runs an action of a mod that is on at the place, and records the run. */

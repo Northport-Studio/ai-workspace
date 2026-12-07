@@ -69,10 +69,33 @@ export const ModStep = z.discriminatedUnion("type", [
 		/** Seconds; at most 60. */
 		timeout: z.number().int().min(1).max(60).optional(),
 	}),
-	/** A Bun script from the mod's folder, run in the workspace's mods box: 0 tokens. */
-	z.object({ type: z.literal("script"), id: z.string().max(40).optional(), run: ModPath, with: z.record(z.string(), z.unknown()).optional() }),
-	/** One turn of an agent, only where a step says so; its tokens are counted on the run. */
-	z.object({ type: z.literal("ai"), id: z.string().max(40).optional(), prompt: z.string().max(8000), agent: z.string().max(80).optional() }),
+	/**
+	 * A Bun script from the mod's folder, run in a fresh job in the workspace's box on its computer: `with` (bound) goes
+	 * in as JSON on stdin, and what it prints on stdout (JSON, or text) is the step's result. No network unless the mod
+	 * lists a `network:` need. 0 tokens.
+	 */
+	z.object({
+		type: z.literal("script"),
+		id: z.string().max(40).optional(),
+		run: ModPath,
+		with: z.record(z.string(), z.unknown()).optional(),
+		/** Seconds; at most 120. Default 30. */
+		timeout: z.number().int().min(1).max(120).optional(),
+	}),
+	/**
+	 * One turn of the workspace's agent (no tools), only where a step says so: `prompt` is bound from the run's scope.
+	 * With `schema` (a JSON schema of an object), the answer is asked for as such an object and parsed; without, it is
+	 * the text. Its input and output tokens are counted on the run.
+	 */
+	z.object({
+		type: z.literal("ai"),
+		id: z.string().max(40).optional(),
+		prompt: z.string().max(8000),
+		agent: z.string().max(80).optional(),
+		schema: z.record(z.string(), z.unknown()).optional(),
+		/** Seconds; at most 300. Default 120. */
+		timeout: z.number().int().min(5).max(300).optional(),
+	}),
 ]);
 export type ModStep = z.infer<typeof ModStep>;
 
@@ -127,6 +150,28 @@ export const ModSetupStep = z.discriminatedUnion("type", [
 export type ModSetupStep = z.infer<typeof ModSetupStep>;
 export const ModSetupFile = z.object({ steps: z.array(ModSetupStep).min(1).max(30) });
 
+export const OAUTH_PROVIDER = /^[a-z][a-z0-9-]{1,39}$/;
+/**
+ * An OAuth provider of a mod (authorization code, with PKCE). `clientId` and `clientSecret` are `{{ secrets.NAME }}`
+ * of secrets the mod lists under `needs` (an org secret, set once by an admin), or a literal public client id.
+ */
+export const ModOAuthProvider = z
+	.object({
+		authorize: z.string().url().startsWith("https://").max(2000),
+		token: z.string().url().startsWith("https://").max(2000),
+		scopes: z.array(z.string().max(200)).max(50).default([]),
+		clientId: z.string().min(1).max(500),
+		clientSecret: z.string().max(500).optional(),
+		/** Whose token it is: each person's own (default), or one for the org an admin connects. */
+		scope: z.enum(["person", "org"]).default("person"),
+		label: z.string().max(80).optional(),
+	})
+	.strict();
+export type ModOAuthProvider = z.infer<typeof ModOAuthProvider>;
+/** The secret a provider's token is kept as, and its refresh token. */
+export const oauthSecretName = (provider: string) => `OAUTH_${provider.toUpperCase().replace(/-/g, "_")}`;
+export const oauthRefreshName = (provider: string) => `${oauthSecretName(provider)}_REFRESH`;
+
 export const ModManifest = z
 	.object({
 		id: ModId,
@@ -143,6 +188,8 @@ export const ModManifest = z
 		systems: z.record(z.string(), ModSystemDef).default({}),
 		actions: z.record(z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-.]*$/, "an action: <mod>.<name>"), ModActionDef).default({}),
 		views: z.array(ModPath).max(40).default([]),
+		/** View components by name (`statRow: ui/stat-row.json`): fragments with params its views, and other mods, use. */
+		ui: z.record(z.string().regex(/^[a-zA-Z][\w-]*$/, "a component name: letters, digits, - and _"), ModPath).default({}),
 		/** Markdown added to the agent's system prompt while the mod is on. */
 		rules: ModPath.optional(),
 		settings: ModPath.optional(),
@@ -155,6 +202,11 @@ export const ModManifest = z
 		needs: z.array(z.string().max(200)).max(50).default([]),
 		/** Components of other kinds it may set (its own kinds it always may). */
 		writes: z.array(z.string().max(120)).max(30).default([]),
+		/**
+		 * OAuth providers a member connects from the setup page (`needs` lists `oauth: <provider>`). The token is kept
+		 * as the secret `OAUTH_<PROVIDER>` (`{{ secrets.OAUTH_<PROVIDER> }}` in a step), refreshed when it runs out.
+		 */
+		oauth: z.record(z.string().regex(OAUTH_PROVIDER, "a provider: lowercase letters, digits and dashes"), ModOAuthProvider).optional(),
 		/** The Yard feature this mod is (`mod/features.ts`): only that feature's own mod, or a copy of it, says so. */
 		feature: z.enum(FEATURES).optional(),
 	})
@@ -168,7 +220,8 @@ export type ModFiles = z.infer<typeof ModFiles>;
 export const ModProblem = z.object({ path: z.string(), message: z.string() });
 export type ModProblem = z.infer<typeof ModProblem>;
 
-const ModSource = z.enum(["byyard", "local", "github"]);
+/** `project`: a folder in `.yard/mods/<id>` of one of a project's repos, read through the computer. */
+const ModSource = z.enum(["byyard", "local", "github", "project"]);
 
 export const ModInstallDto = z.object({ scope: z.enum(MOD_SCOPES), scopeId: z.string(), enabled: z.boolean(), version: z.string(), settings: z.record(z.string(), z.unknown()).nullable() });
 export type ModInstallDto = z.infer<typeof ModInstallDto>;
@@ -182,14 +235,14 @@ export const ModSummary = z
 		icon: z.string().nullable(),
 		version: z.string(),
 		source: ModSource,
-		/** Where the local folder lives: the workspace's, the org's or a person's. */
-		home: z.enum(["byyard", "org", "workspace", "user"]),
+		/** Where the local folder lives: the workspace's, the org's, a person's, or a project's repo. */
+		home: z.enum(["byyard", "org", "workspace", "user", "project"]),
+		/** A project's mod (`.yard/mods`): the project it belongs to. */
+		projectId: z.string().nullable().optional(),
 		/** Whether it is on where the caller stands (the workspace, or the project given). */
 		on: z.boolean(),
 		/** Where it was turned on or off; nothing said means By Yard's default (on). */
 		installs: z.array(ModInstallDto),
-		/** View components by name (`statRow: ui/stat-row.json`): fragments with params its views, and other mods, use. */
-		ui: z.record(z.string().regex(/^[a-zA-Z][\w-]*$/, "a component name: letters, digits, - and _"), ModPath).default({}),
 		/** The slots and surfaces its views and actions show in, for the filter. */
 		surfaces: z.array(z.string()),
 		/** A By Yard mod copied here: the copy's id. */
@@ -257,6 +310,8 @@ export const ActiveMod = z
 		actions: z.array(z.object({ name: z.string(), label: z.string(), description: z.string(), for: z.string().nullable(), write: z.boolean(), tool: z.boolean(), params: z.record(z.string(), z.unknown()) })),
 		/** Views as parsed from their files, checked again by the page (`normalizeView`). */
 		views: z.array(z.object({ path: z.string(), view: z.unknown() })),
+		/** View components by name, checked (`normalizeComponent`): what `component: { name }` draws. */
+		ui: z.array(z.object({ name: z.string(), component: z.unknown() })).default([]),
 		/** Custom element scripts by path, served from the mod's files. */
 		elements: z.array(z.string()),
 	})
@@ -288,7 +343,10 @@ export const ModRunResult = z
 		result: z.unknown(),
 		error: z.string().nullable(),
 		steps: z.array(z.object({ type: z.string(), id: z.string().nullable(), ms: z.number(), ok: z.boolean(), note: z.string().nullable() })),
+		/** The run's `ai` steps' tokens, input and output together. */
 		tokens: z.number().int(),
+		inputTokens: z.number().int().optional(),
+		outputTokens: z.number().int().optional(),
 		/** `ask`: what to approve before it goes on (run again with `approved`). */
 		ask: z.string().nullable(),
 	})
@@ -310,14 +368,30 @@ export const ModSecretStatus = z
 		forOrg: z.boolean(),
 		forMe: z.boolean(),
 		/** Whether a run by the caller has a value: their own, or (org, member-optional) the org's. */
-		/** View components by name, checked (`normalizeComponent`): what `component: { name }` draws. */
-		ui: z.array(z.object({ name: z.string(), component: z.unknown() })).default([]),
 		ready: z.boolean(),
 		/** The setup step (1-based) that asks for it. */
 		setupStep: z.number().int().nullable(),
 	})
 	.meta({ id: "ModSecretStatus" });
 export type ModSecretStatus = z.infer<typeof ModSecretStatus>;
+
+export const ModOAuthStatus = z
+	.object({
+		provider: z.string(),
+		label: z.string(),
+		scope: z.enum(["person", "org"]),
+		/** Connected for the org (org scope) or the caller (person scope). */
+		connected: z.boolean(),
+		/** When the token runs out (it is refreshed then, when the provider gave a refresh token). */
+		expiresAt: z.string().nullable(),
+		/** The caller may connect it (an org token needs an admin). */
+		canConnect: z.boolean(),
+	})
+	.meta({ id: "ModOAuthStatus" });
+export type ModOAuthStatus = z.infer<typeof ModOAuthStatus>;
+/** `next`: the web path to come back to (the mod's setup page when absent); `project`: the project of a `.yard/mods` mod. */
+export const StartModOAuth = z.object({ next: z.string().max(500).optional(), project: z.string().max(80).optional() });
+export const ModOAuthStart = z.object({ url: z.string() }).meta({ id: "ModOAuthStart" });
 
 export const ModSetupDto = z
 	.object({
@@ -327,6 +401,8 @@ export const ModSetupDto = z
 		/** `waiting, rate limited until …`: an ISO time, or null. */
 		rateLimitedUntil: z.string().nullable(),
 		problems: z.array(ModProblem),
+		/** Its OAuth providers and whether the caller's runs have a token. */
+		oauth: z.array(ModOAuthStatus).default([]),
 	})
 	.meta({ id: "ModSetup" });
 export type ModSetupDto = z.infer<typeof ModSetupDto>;

@@ -6,6 +6,7 @@ import { orgMember, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { activeDto, activeMods, findMod, parseModFile } from "./catalog.ts";
 import { createDraft, draftDto, type ModActor } from "./drafts.ts";
+import { loadProjectMods } from "./project-mods.ts";
 import { installFromRepo, publishMod, publishPlan, removeMod, updateFromRepo } from "./github.ts";
 import { runModAction } from "./runner.ts";
 
@@ -31,6 +32,7 @@ interface Caller {
 export async function modBoxOp(deps: AppDeps, caller: Caller, request: ModOp): Promise<unknown> {
 	const ctr = caller.container ? await deps.containers.bySlug(caller.workspaceId, caller.container) : null;
 	const place = { orgId: caller.orgId, workspaceId: caller.workspaceId, userId: caller.userId, projectId: ctr?.id ?? null };
+	await loadProjectMods(deps, place);
 	const announce = (modId: string) => deps.broker.publish(`ws:${caller.workspaceId}`, "mods.changed", { modId });
 
 	switch (request.op) {

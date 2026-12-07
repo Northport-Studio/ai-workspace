@@ -5,6 +5,9 @@
  *
  * On or off: the most specific install decides (me, then the project, the workspace, the org). With none, a By Yard
  * mod is on, and a local mod is on in its own home (the workspace, the person, or the whole org).
+ *
+ * Project mods (plan 16) are the folders under `.yard/mods/` in a project's repos, read through the workspace's
+ * computer (`project-mods.ts`) and kept here a short while: seen and on in that project only, never edited here.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -16,15 +19,15 @@ import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
 import { registerStoreKind } from "../entities/store.ts";
 
-export type ModHome = "byyard" | "org" | "workspace" | "user";
+export type ModHome = "byyard" | "org" | "workspace" | "user" | "project";
 
 export interface ModEntry {
 	id: string;
 	/** `github`: a local folder installed from a repo; it changes only by `update` (as a draft) or a copy's own drafts. */
-	source: "byyard" | "local" | "github";
+	source: "byyard" | "local" | "github" | "project";
 	home: ModHome;
 	origin: { repo: string; path: string; ref: string; sha: string } | null;
-	/** The workspace, user or org id of a local mod's home; null for By Yard. */
+	/** The workspace, user, org or project id of a local mod's home; null for By Yard. */
 	homeId: string | null;
 	files: ModFiles;
 	rev: number;
@@ -100,7 +103,20 @@ export function localEntry(row: SourceRow): ModEntry {
 const homeVisible = (row: Pick<SourceRow, "home" | "homeId">, place: Pick<ModPlace, "workspaceId" | "userId">): boolean =>
 	row.home === "org" || (row.home === "workspace" && row.homeId === place.workspaceId) || (row.home === "user" && row.homeId === place.userId);
 
-/** Every mod someone can see from a place: By Yard ones, unless a local copy with the same id replaces them there. */
+const projectMods = new Map<string, ModEntry[]>();
+
+/** A project's `.yard/mods`, as last read from its repos (`project-mods.ts`). */
+export function setProjectMods(projectId: string, entries: ModEntry[]): void {
+	projectMods.set(projectId, entries);
+	for (const entry of entries) if (entry.checked.manifest) ensureKinds(entry);
+}
+
+export const projectModsOf = (projectId: string | null | undefined): ModEntry[] => (projectId ? (projectMods.get(projectId) ?? []) : []);
+
+/**
+ * Every mod someone can see from a place: By Yard ones, unless a local copy with the same id replaces them there, and
+ * in a project its `.yard/mods` (a project mod never replaces one with the same id).
+ */
 export async function visibleMods(db: Db, place: ModPlace): Promise<ModEntry[]> {
 	const rows = await db.select().from(modSource).where(eq(modSource.orgId, place.orgId));
 	const local = rows.filter((row) => homeVisible(row, place)).map(localEntry);
@@ -110,6 +126,7 @@ export async function visibleMods(db: Db, place: ModPlace): Promise<ModEntry[]> 
 		out.set(entry.id, entry);
 		ensureKinds(entry);
 	}
+	for (const entry of projectModsOf(place.projectId)) if (!out.has(entry.id)) out.set(entry.id, entry);
 	return [...out.values()].sort((a, b) => (a.checked.manifest?.name ?? a.id).localeCompare(b.checked.manifest?.name ?? b.id));
 }
 
@@ -124,7 +141,7 @@ export async function findMod(db: Db, place: ModPlace, modId: string): Promise<M
 		ensureKinds(entry);
 		return entry;
 	}
-	const byYard = byYardMods().get(modId);
+	const byYard = byYardMods().get(modId) ?? projectModsOf(place.projectId).find((m) => m.id === modId);
 	if (!byYard) throw new RequestError(404, "mod_not_found", `No mod "${modId}"`);
 	return byYard;
 }
@@ -161,7 +178,7 @@ export function isOn(entry: ModEntry, installs: InstallRow[], place: ModPlace): 
 	const decided = relevant(installs, entry.id, place)[0];
 	if (decided) return decided.enabled;
 	if (entry.source === "byyard") return true;
-	return entry.home === "org" || (entry.home === "workspace" && entry.homeId === place.workspaceId) || (entry.home === "user" && entry.homeId === place.userId);
+	return entry.home === "org" || (entry.home === "workspace" && entry.homeId === place.workspaceId) || (entry.home === "user" && entry.homeId === place.userId) || (entry.home === "project" && entry.homeId === place.projectId);
 }
 
 const installDto = (row: InstallRow): ModInstallDto => ({ scope: row.scope, scopeId: row.scopeId, enabled: row.enabled, version: row.version, settings: row.settings ?? null });
@@ -184,6 +201,7 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 			version: manifest?.version ?? "0.0.0",
 			source: entry.source,
 			home: entry.home,
+			projectId: entry.home === "project" ? entry.homeId : null,
 			origin: entry.origin,
 			on: isOn(entry, all, place),
 			installs: relevant(all, entry.id, place).map(installDto),
@@ -231,6 +249,7 @@ export function activeDto(entry: ModEntry): ActiveMod {
 		kinds: Object.entries(manifest.entities).map(([kind, components]) => ({ kind, label: humanize(kind), components })),
 		actions: Object.entries(manifest.actions).map(([name, action]) => ({ name, label: action.label ?? name, description: action.description ?? "", for: action.for ?? null, write: action.write, tool: action.tool, params: action.params })),
 		views: entry.checked.views.map(({ path, view }) => ({ path, view })),
+		ui: entry.checked.ui.map(({ name, component }) => ({ name, component })),
 		elements: Object.keys(entry.files).filter((path) => path.startsWith("elements/") && path.endsWith(".js")),
 	};
 }
@@ -249,7 +268,6 @@ export function ensureKinds(entry: ModEntry): void {
 			registeredKinds.set(kind, entry.id);
 		} catch {
 			// A kind that does not fit the pattern was already a problem of the mod.
-		ui: entry.checked.ui.map(({ name, component }) => ({ name, component })),
 		}
 	}
 }

@@ -76,6 +76,12 @@ export interface ExecOptions {
 	 * The process driver has no namespaces and runs it in place.
 	 */
 	isolated?: boolean;
+	/**
+	 * A mod's `script` step (an `isolated` job, stricter): the box's image and user, but none of the workspace's files
+	 * (only its own `/tmp`), capped memory and processes, and no network unless `network`. The process driver has no
+	 * containers and runs it in place.
+	 */
+	sandbox?: { network: boolean };
 }
 
 export interface ExecHandle {

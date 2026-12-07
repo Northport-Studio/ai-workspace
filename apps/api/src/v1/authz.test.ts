@@ -760,6 +760,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/mods/{mod}/setup": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/mods/{mod}/secrets/{name}": { policy: "ws.view", body: { scope: "person", value: "authz-secret-value" } },
 	"DELETE /v1/workspaces/{ws}/mods/{mod}/secrets/{name}": { policy: "ws.view", query: "scope=person" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/oauth/{provider}/start": { policy: "ws.view", body: {} },
+	"DELETE /v1/workspaces/{ws}/mods/{mod}/oauth/{provider}": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}/webhooks": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks": { policy: "ws.edit", body: { system: "inbound", scope: "workspace" } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/rotate": { policy: "ws.view", body: {} },
@@ -957,6 +959,7 @@ const ROUTES: Record<string, Route> = {
 const SELF_AUTHENTICATING = [
 	"GET /v1/github/app/installed", // single-use signed state
 	"GET /v1/github/oauth/callback", // single-use signed state
+	"GET /v1/mods/oauth/callback", // single-use state, bound to the browser that started it
 	"POST /v1/github/webhook", // HMAC signature
 	"POST /v1/hooks/{id}", // a mod webhook: its own signature (HMAC, Stripe, Jira JWT)
 	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
@@ -1174,6 +1177,7 @@ beforeAll(async () => {
 	ids["hook@webhooks"] = "hk_authz_missing";
 	ids["event@events"] = "1";
 	ids["system@systems"] = "inbound";
+	ids["provider@oauth"] = "github";
 	ids["action@mod-actions"] = "checklist.open";
 	ids["change@changes"] =(await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
@@ -1217,7 +1221,7 @@ describe("authorization matrix", () => {
 		expect(unlisted).toEqual([]);
 		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
 		expect(stale).toEqual([]);
-		expect(SELF_AUTHENTICATING).toHaveLength(5);
+		expect(SELF_AUTHENTICATING).toHaveLength(6);
 	});
 
 	test("people who must be refused are refused, with the status that gives nothing away", async () => {
