@@ -756,6 +756,11 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/mods/{mod}/drafts/{draft}/decision": { policy: "ws.edit", body: { decision: "refine", feedback: "Shorter" } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/restore": { policy: "ws.edit", body: { rev: 1 } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/update": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/mods/{mod}/live-files": { policy: "ws.view" },
+	// The sample mod has no live files, so everyone who gets through is told `no_live_files` (mod-files.test.ts covers the rest).
+	"PUT /v1/workspaces/{ws}/mods/{mod}/live-files": { policy: "ws.edit", body: { summary: "By hand", files: {} }, skipAllowed: true },
+	"GET /v1/workspaces/{ws}/mod-settings": { policy: "ws.view" },
+	"PATCH /v1/workspaces/{ws}/mod-settings": { policy: "ws.own", body: { aiChanges: "review" } },
 	"POST /v1/workspaces/{ws}/mod-actions/{action}/run": { policy: "ws.view", body: {} },
 	"POST /v1/workspaces/{ws}/mod-actions/{action}/approvals": { policy: "ws.view", body: {} },
 	"GET /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view" },
