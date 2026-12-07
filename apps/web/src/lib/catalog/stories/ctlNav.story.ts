@@ -356,7 +356,7 @@ const stories: Story[] = [
 	}),
 	defineStory({
 		component: "Composer",
-		title: "Composer",
+		title: "Composer: Home",
 		section: navigation,
 		note: "the work variant as Home has it: the context as chips with +, the text, the modes, Create a spec first and the button that follows it, where the project is made, the model and the mic",
 		render: CtlNavOverlay,

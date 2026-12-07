@@ -373,7 +373,7 @@ export default [
 	}),
 	defineStory({
 		component: "Composer",
-		title: "Composer",
+		title: "Composer: new project",
 		section: container,
 		note: "the new-project dialog's text field is the work composer: paste or drop files, attachment chips, / for commands, @ for files, the mic, the model; Create a spec first decides how the project starts",
 		render: ContainerGForm,

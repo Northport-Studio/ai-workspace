@@ -8,7 +8,9 @@
 	import { VIEW_KEY, type CatalogView, type ThemeMode } from "#lib/catalog/view.ts";
 
 	const STORIES = collectStories();
-	const byName = new Map(STORIES.map((s) => [s.component, s]));
+	/** `?c=` opens one story per component: the one titled as the component, not a variant titled "Picker: branches". */
+	const byName = new Map<string, Story>();
+	for (const s of STORIES) if (s.title === s.component || byName.get(s.component)?.title !== s.component) byName.set(s.component, s);
 
 	/** Tree: section → components. A component with a story is driven by controls; the rest still render as their section's demo. */
 	const TREE = CATALOG.map((section) => {
