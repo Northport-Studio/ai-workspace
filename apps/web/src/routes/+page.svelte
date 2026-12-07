@@ -6,6 +6,7 @@
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import Shot from "#lib/marketing/Shot.svelte";
 	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
+	import Horizon from "#lib/marketing/Horizon.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 
@@ -41,13 +42,15 @@
 
 <Seo title={SITE.title} description={SITE.description} path="/" {schema} />
 
-<!-- Lichen and stone: a granite band with the words, the real Home breaking out of it onto the board's ground, then light
-     sheets. Plain words and the real product: no eyebrow, no gradients, no fake cursor, no step numbers. -->
+<!-- Lichen and stone: a granite band with the words and the brand's horizon (a striped sun setting behind mown lawn
+     stripes), the real Home breaking out of it onto the board's ground, then light sheets. Plain words and the real
+     product: no eyebrow, no gradients, no fake cursor, no step numbers. -->
 <div class="min-h-dvh bg-bg-subtle text-fg">
 	<SiteHeader {signedIn} />
 	<main class="text-reading">
-		<section class="frame-stone bg-bg pb-24 pt-10 md:pb-[152px] md:pt-[88px]" aria-labelledby="hero">
-			<div class={COLUMN}>
+		<section class="frame-stone relative overflow-hidden bg-bg pb-24 pt-10 md:pb-[152px] md:pt-[88px]" aria-labelledby="hero">
+			<Horizon class="absolute inset-0" />
+			<div class="{COLUMN} relative">
 				<h1 id="hero" class="m-0 max-w-[15em] text-h1 font-bold md:text-display">{HERO.headline}</h1>
 				<p class="m-0 mt-5 max-w-[36em] text-reading text-fg-muted">{HERO.lead}</p>
 				<div class="mt-8 flex flex-wrap gap-3 max-sm:flex-col">

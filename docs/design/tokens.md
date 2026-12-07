@@ -63,7 +63,8 @@ below). Components use the semantic aliases:
 | `--accent-text` | `text-accent-text`, `border-accent-text` | Olive on light (lichen on stone): links, the selected tab's underline, selection outlines, toggles, checkboxes |
 | `--accent-subtle` | `bg-accent-subtle` | A lichen wash: a chosen option (the request mode, the connected runner), notes in the docs |
 | `--focus` | `outline-focus` | The focus ring and a selection outline |
-| `--logo` | `text-logo` | The logo mark: olive on white, lichen on stone and in dark |
+| `--logo-word` | `text-logo-word` | The wordmark's letters: ink on white, cream on stone and in dark |
+| `--logo-drop` | `text-logo-drop` | The wordmark's hard shadow: tomato in every theme |
 | `--logo-claude`, `--logo-openai`, `--logo-cursor`, `--logo-x` | `text-logo-claude`, … | The agents' marks, drawn by `AgentLogo` (below) |
 | `--ok`, `--warn`, `--danger`, `--info` | `bg-ok`, … | Status icons and dots |
 | `--ok-bg`, … | `bg-ok-bg`, … | Status backgrounds |
@@ -176,12 +177,38 @@ pair here when a value changes.
 | stone dark | muted on granite hover | `#a5afa8` on `#1b211e` | 7.2:1 | ≥ 4.5:1 |
 | stone dark | warn text on granite | `#fad84a` on `#0f1311` | 13.4:1 | ≥ 4.5:1 |
 | stone dark | focus ring (lichen) on granite | `#c6dd5e` on `#0f1311` | 12.4:1 | ≥ 3:1 |
-| logo | lichen mark on granite | `#c6dd5e` on `#1e2421` | 10.5:1 | ≥ 3:1 |
-| logo | olive mark on white | `#4f630c` on `#ffffff` | 6.7:1 | ≥ 3:1 |
+| logo | cream wordmark on granite | `#f4ead2` on `#1e2421` | 13.2:1 | ≥ 3:1 |
+| logo | cream wordmark on dark granite | `#f4ead2` on `#0f1311` | 15.6:1 | ≥ 3:1 |
+| logo | ink wordmark on white | `#1e2421` on `#ffffff` | 15.8:1 | ≥ 3:1 |
+| logo | dusk tile on white | `#2b4f5c` on `#ffffff` | 8.8:1 | ≥ 3:1 |
+| logo | sun on the dusk tile | `#f7c548` on `#2b4f5c` | 5.5:1 | ≥ 3:1 |
 | logo | Claude mark on white | `#d97757` on `#ffffff` | 3.1:1 | ≥ 3:1 |
 | logo | Claude mark on dark surface | `#d97757` on `#1e2420` | 5.1:1 | ≥ 3:1 |
 | logo | Claude mark on granite | `#d97757` on `#1e2421` | 5.1:1 | ≥ 3:1 |
 | rule 2 | lichen on white (never) | `#c6dd5e` on `#ffffff` | 1.5:1 | — |
+
+### Brand
+
+**Backyard '86** ([README](README.md#brand-backyard-86)). Theme-invariant
+colours for the logo, the landing hero's horizon, the footer trim, the icons
+and the share card only; never for controls, statuses or text.
+
+| Token | Utility | Hex | Use |
+| --- | --- | --- | --- |
+| `--brand-sun` | `bg-brand-sun` | `#F7C548` | The sun's top band |
+| `--brand-orange` | `bg-brand-orange` | `#F28C28` | The sun's middle band |
+| `--brand-tomato` | `bg-brand-tomato` | `#E2552E` | The sun's last band; the wordmark's shadow |
+| `--brand-lichen` | `bg-brand-lichen` | `#C6DD5E` | The first lawn stripe (the accent's hue) |
+| `--brand-turf` | `bg-brand-turf` | `#6BA34A` | The second lawn stripe |
+| `--brand-pine` | `bg-brand-pine` | `#2F6B3A` | The last lawn stripe |
+| `--brand-cream` | `text-brand-cream` | `#F4EAD2` | The wordmark on stone and in dark |
+| `--brand-ink` | — | `#1E2421` | The wordmark on light (granite) |
+| `--brand-dusk` | `bg-brand-dusk` | `#2B4F5C` | The mark's tile, the sky |
+
+`.brand-stripes` is the six bands (sun to pine) as one flat, hard-edged trim,
+used 12px tall along the top of the footer. The mark's tile is its own ground,
+so it keeps an edge on white (8.8:1); on granite (1.8:1) the sun and the lawn
+carry its shape.
 
 ## Radius, shadow, space
 
