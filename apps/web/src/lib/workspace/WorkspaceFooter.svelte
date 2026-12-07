@@ -10,7 +10,7 @@
 
 	let props: WorkspaceFooterProps = $props();
 	const bar = workspaceFooter(() => props);
-	const { session, place, canTerminal, onfeedback } = $derived(props);
+	const { session, place, canTerminal, onfeedback, chats } = $derived(props);
 	const open = $derived(bar.open);
 	const panel = $derived(bar.layout.panel);
 	const conflictWord = $derived(`${bar.conflictCount} conflict${bar.conflictCount === 1 ? "" : "s"}`);
@@ -39,6 +39,9 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
+		{#if !bar.phone && chats}
+			<FooterButton data={{ "data-chat-button": "", "data-chat-button-unread": chats.unread ? String(chats.unread) : undefined, "aria-expanded": String(chats.open) }} icon="chat" label={chats.unread ? `Chats · ${chats.unread} unread` : "Chats"} active={chats.open} onclick={chats.toggle} />
+		{/if}
 		{#if !bar.phone && bar.downloads}
 			<FooterButton data={{ "data-footer-desktop": "" }} icon="download" label="Desktop app" active={open?.what === "desktop"} onclick={bar.fromEvent("desktop")} />
 		{/if}

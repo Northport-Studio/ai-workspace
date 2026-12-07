@@ -936,7 +936,7 @@
 						{#if layout.panel && (layout.panel === "git" || canTerminal)}
 							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
 						{/if}
-						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
+						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} chats={{ unread: chats.unread, open: chatBoxes.listOpen, toggle: () => (chatBoxes.listOpen = !chatBoxes.listOpen) }} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
 						{#if viewport.phone}
 							<PhoneTabBar base={viewBase} {place} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} unread={conversationList?.unread ?? 0} onsearch={() => palette.show()} />
 						{/if}

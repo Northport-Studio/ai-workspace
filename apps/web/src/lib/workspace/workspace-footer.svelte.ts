@@ -30,6 +30,8 @@ export interface WorkspaceFooterProps {
 	canTerminal: boolean;
 	appsRunning: number;
 	onfeedback: () => void;
+	/** The chats list (plan 8): on a desktop its button is in the bar, so nothing floats over a pane's composer. */
+	chats?: { unread: number; open: boolean; toggle: () => void };
 }
 
 const AWAY_TEXT = "The computer is offline. These changes are kept and can be saved to history once it is back.";

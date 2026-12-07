@@ -21,7 +21,8 @@
 		onproject: (project: ChatListProject) => void;
 		/** A box back into a tab of its own (the conversation's page). */
 		onopentab: (id: string) => void;
-		/** Lifted over the bottom bar of a phone. */
+		/** Lifted over the bottom bar of a phone, with a floating button of its own. On a desktop the button is the footer's
+		 * "Chats", and the boxes and list sit just above the footer. */
 		phone?: boolean;
 	}
 
@@ -63,7 +64,7 @@
 
 <svelte:window onkeydown={keys} bind:innerWidth={width} />
 
-<div class={["pointer-events-none fixed right-4 z-40 flex items-end gap-2", phone ? "bottom-20" : "bottom-12"]} data-chat-dock>
+<div class={["pointer-events-none fixed right-4 z-40 flex items-end gap-2", phone ? "bottom-20" : "bottom-11"]} data-chat-dock>
 	<!-- The boxes, newest at the right, next to the button. -->
 	{#each [...placed.shown].reverse() as id (id)}
 		{@const view = boxes.views[id]}
@@ -154,9 +155,9 @@
 			</section>
 		{/if}
 
-		<button type="button" class="relative flex size-12 items-center justify-center rounded-full border border-line bg-bg text-fg shadow-overlay hover:bg-surface-hover" aria-label={`Chats${list.unread ? `, ${list.unread} unread` : ""}`} aria-expanded={boxes.listOpen} onclick={() => (boxes.listOpen = !boxes.listOpen)} data-chat-button>
+		{#if phone}<button type="button" class="relative flex size-12 items-center justify-center rounded-full border border-line bg-bg text-fg shadow-overlay hover:bg-surface-hover" aria-label={`Chats${list.unread ? `, ${list.unread} unread` : ""}`} aria-expanded={boxes.listOpen} onclick={() => (boxes.listOpen = !boxes.listOpen)} data-chat-button>
 			<Icon name="chat" size={20} />
 			{#if list.unread}<span class="absolute -right-1 -top-1 min-w-5 rounded-full bg-accent px-1 text-center text-small font-medium text-accent-contrast" data-chat-button-unread>{list.unread}</span>{/if}
-		</button>
+		</button>{/if}
 	</div>
 </div>
