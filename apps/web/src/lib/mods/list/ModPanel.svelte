@@ -6,6 +6,7 @@
 	 */
 	import type { ModSummary } from "@yard/shared/contract";
 	import { Button, Icon, IconButton, Status, Toggle } from "@yard/shared/ui";
+	import ModDeps from "../ModDeps.svelte";
 	import { sourceLabel } from "../project-mods.svelte.ts";
 	import { modHref, modIcon, modLevel, onForWorkspace, rowSwitch, whereItShows, type ModLevel } from "./mods-list.ts";
 
@@ -89,6 +90,13 @@
 			<p class="m-0 text-small text-fg-muted">Nowhere on screen: it adds kinds, actions or systems.</p>
 		{/if}
 	</section>
+
+	{#if mod.needsMods?.length || mod.neededBy?.length}
+		<section class="flex flex-col gap-2" aria-labelledby="mod-panel-deps">
+			<h3 id="mod-panel-deps" class="m-0 text-small font-semibold text-fg-muted">Other mods</h3>
+			<ModDeps name={mod.name} needs={mod.needsMods ?? []} neededBy={mod.neededBy ?? []} href={(id) => `${base}/mods/${id}`} />
+		</section>
+	{/if}
 
 	<section class="flex flex-col gap-2" aria-labelledby="mod-panel-settings">
 		<h3 id="mod-panel-settings" class="m-0 text-small font-semibold text-fg-muted">Settings</h3>

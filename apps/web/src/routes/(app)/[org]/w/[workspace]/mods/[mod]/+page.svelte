@@ -16,6 +16,7 @@
 	import ModHeader from "#lib/mods/page/ModHeader.svelte";
 	import ModTabs from "#lib/mods/page/ModTabs.svelte";
 	import OverviewTab from "#lib/mods/page/OverviewTab.svelte";
+	import ModSwitchAskDialog from "#lib/mods/ModSwitchAskDialog.svelte";
 	import RulesTab from "#lib/mods/page/RulesTab.svelte";
 	import RunsTab from "#lib/mods/page/RunsTab.svelte";
 	import SettingsTab from "#lib/mods/page/SettingsTab.svelte";
@@ -144,7 +145,7 @@
 			<ModTabs {tabs} {tab} {counts} onchange={show} />
 			<div id="mod-tab-panel" role="tabpanel" aria-labelledby={`mod-tab-${tab}`} data-mod-panel={tab}>
 				{#if tab === "overview"}
-					<OverviewTab {model} editHref={editHref ?? `${base}/mods/${mod.id}/edit`} ontab={show} />
+					<OverviewTab {model} editHref={editHref ?? `${base}/mods/${mod.id}/edit`} modsHref={`${base}/mods`} ontab={show} />
 				{:else if tab === "setup"}
 					<SetupTab {model} onlater={() => show("overview")} />
 				{:else if tab === "how"}
@@ -168,3 +169,4 @@
 		{/if}
 	</div>
 </div>
+<ModSwitchAskDialog ask={model.ask} />

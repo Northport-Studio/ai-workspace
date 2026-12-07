@@ -21,6 +21,7 @@
 
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import ProjectModSwitches from "#lib/mods/ProjectModSwitches.svelte";
+	import ModSwitchAskDialog from "#lib/mods/ModSwitchAskDialog.svelte";
 	import { ProjectModSwitches as ModSwitchesState } from "#lib/mods/project-mods.svelte.ts";
 	import ProjectOverview from "./ProjectOverview.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
@@ -154,4 +155,5 @@
 		</div>
 	{/if}
 </div>
+<ModSwitchAskDialog ask={modSwitches.ask} />
 </PaneHost>

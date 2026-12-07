@@ -5,6 +5,7 @@
 import type { ModSummary, PendingMod } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
+import { ModSwitchAsk } from "../switch-ask.svelte.ts";
 import { BUILT_IN_SHOWN, filterMods, kindChips, onOffCounts, splitSections, type ModLevel, type ModScope } from "./mods-list.ts";
 
 export class ModsListState {
@@ -19,6 +20,8 @@ export class ModsListState {
 	offOnly = $state(false);
 	/** "+ N more built in" opened. */
 	allBuiltIn = $state(false);
+	/** The question a switch asks before leaving a mod without one it needs. */
+	readonly ask = new ModSwitchAsk();
 
 	readonly workspaceId: string;
 	readonly projectId: string | null;
@@ -85,8 +88,12 @@ export class ModsListState {
 
 	async turn(mod: ModSummary, scope: ModLevel, enabled: boolean): Promise<boolean> {
 		try {
-			const next = await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: this.workspaceId, mod: mod.id } }, body: { scope, enabled } }));
+			const sent = await this.ask.run(mod.name, (extra) => unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: this.workspaceId, mod: mod.id } }, body: { scope, enabled, ...extra } })));
+			if (!sent) return false;
+			const next = sent.value;
 			this.mods = this.mods.map((m) => (m.id === mod.id ? next : m));
+			// Mods it needs may have come on with it, and every mod's Needs / Needed by moved: read the list again.
+			if (sent.asked || next.needsMods?.length || next.neededBy?.length) await this.load();
 			toasts.show(`${mod.name} is ${enabled ? "on" : "off"} ${scope === "user" ? "for you" : "in this workspace"}${enabled ? "" : ". Its data stays"}.`);
 			return true;
 		} catch (err) {

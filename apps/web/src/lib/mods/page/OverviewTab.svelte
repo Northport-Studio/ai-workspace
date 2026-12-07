@@ -5,6 +5,7 @@
 	 */
 	import { Button, Status, Tag } from "@yard/shared/ui";
 	import { plural } from "@yard/shared";
+	import ModDeps from "../ModDeps.svelte";
 	import DraftReview from "./DraftReview.svelte";
 	import Pane from "./Pane.svelte";
 	import { when, type ModTab } from "./mod-page.ts";
@@ -13,9 +14,11 @@
 	interface Props {
 		model: ModPageState;
 		editHref: string;
+		/** `/<org>/w/<workspace>/mods`: where another mod's page is. */
+		modsHref: string;
 		ontab: (tab: ModTab) => void;
 	}
-	let { model, editHref, ontab }: Props = $props();
+	let { model, editHref, modsHref, ontab }: Props = $props();
 	const mod = $derived(model.mod!);
 	const open = $derived(model.openDrafts);
 	const decided = $derived(model.decidedDrafts);
@@ -42,6 +45,9 @@
 				{/each}
 			</ul>
 			{#if pipelines.length}<Button size="sm" variant="ghost" class="w-fit" onclick={() => ontab("how")}>See how it runs</Button>{/if}
+		</Pane>
+		<Pane title="Other mods" note={mod.neededBy?.some((m) => m.on) ? "turning it off asks first" : undefined}>
+			<ModDeps name={mod.name} needs={mod.needsMods ?? []} neededBy={mod.neededBy ?? []} href={(id) => `${modsHref}/${id}`} />
 		</Pane>
 		<Pane title="What you can edit by hand">
 			<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-small">

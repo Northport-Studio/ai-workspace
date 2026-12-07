@@ -7,6 +7,7 @@ import type { ModDetail, ModDraftDto, ModKvList, ModRunList } from "@yard/shared
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { ModSetupState } from "../mod-setup.svelte.ts";
+import { ModSwitchAsk } from "../switch-ask.svelte.ts";
 import { ModWebhooksState } from "../mod-webhooks.svelte.ts";
 import { ReportBrokenState } from "../report-broken.svelte.ts";
 import { pipelinesOf, type Pipeline } from "./mod-page.ts";
@@ -175,8 +176,24 @@ export class ModPageState {
 
 	restore = (rev: number) => this.#act(`rev:${rev}`, () => unwrap(api.POST("/v1/workspaces/{ws}/mods/{mod}/restore", { params: { path: this.#path }, body: { rev } })), `Version ${rev} is back, as a new version.`);
 	update = () => this.#act("update", () => unwrap(api.POST("/v1/workspaces/{ws}/mods/{mod}/update", { params: { path: this.#path } })), "The newer version is a draft to review.");
-	turn = (scope: "workspace" | "user", enabled: boolean) =>
-		this.#act(`on:${scope}`, () => unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: this.#path }, body: { scope, enabled } })), `${this.mod?.name ?? "The mod"} is ${enabled ? "on" : "off"} ${scope === "user" ? "for you" : "here"}.`);
+	/** The question the switch asks before leaving a mod without one it needs. */
+	readonly ask = new ModSwitchAsk();
+	async turn(scope: "workspace" | "user", enabled: boolean): Promise<boolean> {
+		const name = this.mod?.name ?? "The mod";
+		this.busy = `on:${scope}`;
+		try {
+			const sent = await this.ask.run(name, (extra) => unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: this.#path }, body: { scope, enabled, ...extra } })));
+			if (!sent) return false;
+			toasts.show(`${name} is ${enabled ? "on" : "off"} ${scope === "user" ? "for you" : "here"}.`);
+			await this.load();
+			return true;
+		} catch (err) {
+			toasts.show((err as Error).message || "That did not work.", "error");
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
 
 	/** Removes a mod installed from GitHub. True when it is gone (the page goes back to the list). */
 	async remove(): Promise<boolean> {

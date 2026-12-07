@@ -14,6 +14,7 @@
 	import { MakeModState, type MakeFor } from "#lib/mods/make-mod-dialog.svelte.ts";
 	import ModRow from "#lib/mods/list/ModRow.svelte";
 	import ModPanel from "#lib/mods/list/ModPanel.svelte";
+	import ModSwitchAskDialog from "#lib/mods/ModSwitchAskDialog.svelte";
 	import { ModsListState } from "#lib/mods/list/mods-list.svelte.ts";
 	import type { ModLevel, ModScope } from "#lib/mods/list/mods-list.ts";
 	import type { ModSummary } from "@yard/shared/contract";
@@ -194,3 +195,4 @@
 </div>
 
 {#if making}<MakeModDialog model={making} canOrg={org.isAdmin} onclose={() => (making = null)} />{/if}
+<ModSwitchAskDialog ask={list.ask} />

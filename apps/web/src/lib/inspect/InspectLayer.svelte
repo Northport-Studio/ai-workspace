@@ -11,6 +11,7 @@
 	import type { Inspect } from "./inspect.svelte.ts";
 	import { slotLabel } from "./slots.ts";
 	import SlotPopover from "./SlotPopover.svelte";
+	import ModSwitchAskDialog from "#lib/mods/ModSwitchAskDialog.svelte";
 
 	interface Props {
 		inspect: Inspect;
@@ -96,3 +97,6 @@
 		</Popover>
 	{/if}
 {/if}
+
+<!-- Outside Inspect too: the project tabs popover turns mods through the same state. -->
+<ModSwitchAskDialog ask={inspect.ask} />
