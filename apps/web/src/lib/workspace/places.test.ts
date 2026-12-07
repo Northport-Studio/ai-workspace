@@ -49,6 +49,6 @@ describe("featureOfPath", () => {
 		expect(featureOfPath(`${base}/canvases/main`, base)).toBeNull();
 		expect(featureOfPath(base, base)).toBeNull();
 		expect(featureOfPath(`${base}/mods/health-checks`, base)).toBeNull();
-		expect(featureOfPath(`${base}/everything`, base)).toBeNull();
+		expect(featureOfPath(`${base}/everything`, base)).toBe("everything");
 	});
 });
