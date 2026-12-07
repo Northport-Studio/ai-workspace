@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, libraryOf, navSection, pinnedSection, toast } from "./helpers.ts";
+import { journey, libraryOf, navSection, recentRows, toast } from "./helpers.ts";
 
 /**
  * Several rows selected at once, outside Active: two sheets picked on the Files list with Ctrl-click and Shift-click,
@@ -157,9 +157,11 @@ describe("selecting several rows of the sidebar", () => {
 			const [one, two] = docs as [{ id: string; title: string }, { id: string; title: string }];
 			phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 }, { touch: true, docs: true });
 			const cdp = await phone.context().newCDPSession(phone);
-			// Two docs pinned: rows of the drawer's Pinned.
-			const section = await pinnedSection(e2e, phone, docs.map((doc) => ({ kind: "doc", id: doc.id, label: doc.title })));
-			const row = (id: string) => section.locator(`[data-nav-doc='${id}']`).first();
+			// Two docs pinned and in Recents: rows of the drawer's Recents.
+			const workspaceId = e2e.seeded.workspace!.id;
+			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [workspaceId]: docs.map((doc) => ({ kind: "doc", id: doc.id, label: doc.title })) } } });
+			const section = await recentRows(e2e, phone, docs.map((doc) => ({ kind: "doc" as const, id: doc.id, label: doc.title })));
+			const row = (id: string) => section.locator(`[data-nav-doc='recent:${id}']`).first();
 			await row(two.id).waitFor(T);
 			const url = phone.url();
 			// A finger held on the row opens its action sheet (Copy first); its Select selects it, nothing opens, and the drawer stays.
@@ -170,7 +172,7 @@ describe("selecting several rows of the sidebar", () => {
 			await sheet.waitFor(T);
 			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 			await sheet.locator("[data-sheet-action='select']").tap();
-			await section.locator(`[data-nav-doc='${one.id}'][data-selected]`).waitFor(T);
+			await section.locator(`[data-nav-doc='recent:${one.id}'][data-selected]`).waitFor(T);
 			// The lift's click is not a press on the bar that now lies under the finger: still one row, no composer.
 			const bar = section.page().locator("[data-selection-rows] [data-selection-bar='1']");
 			await bar.waitFor(T);
@@ -181,18 +183,23 @@ describe("selecting several rows of the sidebar", () => {
 			expect(phone.url()).toBe(url);
 			await phone.screenshot({ path: "test-results/screenshots/sidebar-select-touch.png" });
 			// The ⋯ menu of a row of two picked is the selection's menu: its bulk actions, and Deselect for this row.
-			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
+			await row(one.id).locator(`[data-doc-menu='recent:${one.id}']`).tap();
 			const bulkMenu = phone.locator("[data-selection-menu='2']");
 			await bulkMenu.locator("[data-bulk-action='unpin']").waitFor(T);
 			await bulkMenu.getByRole("menuitem", { name: "Deselect", exact: true }).tap();
 			await section.page().locator("[data-selection-rows] [data-selection-bar='1']").waitFor(T);
-			await row(one.id).locator(`[data-doc-menu='${one.id}']`).tap();
+			await row(one.id).locator(`[data-doc-menu='recent:${one.id}']`).tap();
 			await phone.locator("[data-nav-item-menu]").getByRole("menuitem", { name: "Select", exact: true }).tap();
 			await section.page().locator("[data-selection-rows] [data-selection-bar='2']").waitFor(T);
 			await section.page().locator("[data-selection-rows] [data-selection-bar] [data-bulk-action='unpin']").tap();
-			// Unpinned: the selection is gone with the rows.
-			await row(one.id).waitFor({ state: "detached", ...T });
-			expect(await section.page().locator("[data-selection-rows] [data-selection-bar]").count()).toBe(0);
+			// Unpinned: the pins are gone, the selection with them; the rows stay in Recents.
+			await until(
+				"both are unpinned",
+				() => e2e.api<{ preferences: { pins?: Record<string, { id: string }[]> } }>("alex", "/v1/auth/me/preferences"),
+				({ preferences }) => !(preferences.pins?.[workspaceId] ?? []).some((pin) => ids.includes(pin.id)),
+				20_000,
+			);
+			await section.page().locator("[data-selection-rows] [data-selection-bar]").waitFor({ state: "detached", ...T });
 			await phone.context().close();
 		}),
 	);
