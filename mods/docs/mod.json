@@ -5,5 +5,6 @@
   "by": "yard",
   "icon": "file-text",
   "feature": "docs",
+  "views": ["views/page.json"],
   "description": "The workspace's documents, filed in folders, with blocks, comments and views from other mods."
 }
