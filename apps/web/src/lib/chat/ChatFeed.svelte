@@ -108,12 +108,14 @@
 		oncopyvault?: (link: string) => void;
 		/** A turn refused because the runner is too old (`runner_outdated`): its settings, for someone who may update it. */
 		updateHref?: (runnerId: string | null) => string | null;
+		/** "Save to mod" on a view a reply drafted: the view's source (docs/public/mods/views.md). */
+		onsaveview?: (source: Record<string, unknown>) => void;
 	}
 
 	let askAnchor = $state<HTMLElement | null>(null);
-	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, actionCards, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref }: Props = $props();
 	/** Ended remote sessions whose details are open again (plan 20); a running one always shows them. */
 	let remoteOpen = $state<Record<string, boolean>>({});
+	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, actionCards, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref, onsaveview }: Props = $props();
 	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
 	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
 	const chat = untrack(() => given);
@@ -777,7 +779,7 @@
 					{#if message.fromAgentId && together}
 						{@const of = (id: string | null | undefined) => together.crew.agents.find((one) => one.id === id)}
 						<AgentMessageCard from={{ provider: of(message.fromAgentId)?.provider ?? "", name: of(message.fromAgentId)?.name ?? "An agent" }} to={{ provider: of(message.toAgentId)?.provider ?? "", name: of(message.toAgentId)?.name ?? "the agents here" }}>
-							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} version={message.id} />
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} version={message.id} {onsaveview} />
 							{#snippet attachments()}
 								{#each message.attachments as path, i (i)}<span class="inline-flex h-7 max-w-full items-center rounded-control border border-line bg-surface px-2 font-mono text-small text-fg" data-agent-attachment={path}><span class="min-w-0 truncate">{fileName(path)}</span></span>{/each}
 							{/snippet}
@@ -789,7 +791,7 @@
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<div class="group/reply relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
 							<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
-							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} version={message.id} />
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} version={message.id} {onsaveview} />
 							<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>
 						</div>
 					{/if}

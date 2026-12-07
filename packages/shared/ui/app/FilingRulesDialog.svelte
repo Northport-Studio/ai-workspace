@@ -18,7 +18,7 @@
 
 	let { rules, defaults, place, readOnly = false, onsave, onclose }: Props = $props();
 	// svelte-ignore state_referenced_locally
-	let text = $state(rules);
+	let text = $state(rules); // ui-state: the draft being written, from the rules when the dialog opens; saved by onsave
 </script>
 
 <Modal label="Filing rules" width={560} sheet {onclose} data-filing-rules="">

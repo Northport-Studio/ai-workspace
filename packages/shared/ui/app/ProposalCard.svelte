@@ -81,7 +81,7 @@
 	/** The fields the Edit form changes; the rest of the payload rides along. */
 	const fresh = () => ({ title: text(p.title), description: text(p.description), branch: repos[0]?.branch ?? "", reviewers: list(p.reviewers).join(", "), summary: text(p.summary) });
 	// Opened already (`editing` from outside): the fields start as the proposal is.
-	let draft = $state(untrack(fresh));
+	let draft = $state(untrack(fresh)); // ui-state: the Edit form's draft; startEdit refills it and save hands it back
 	function startEdit() {
 		draft = fresh();
 		editing = true;

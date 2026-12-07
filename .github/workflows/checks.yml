@@ -41,6 +41,7 @@ jobs:
       - run: bun run check:codegen
       - run: bun run check:docs
       - run: bun run check:catalog
+      - run: bun run check:stateless
       - run: bun run build:web
       - name: Compile the runner for this platform
         run: |

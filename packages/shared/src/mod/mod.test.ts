@@ -99,3 +99,19 @@ describe("changes and merges", () => {
 		expect(conflicts).toEqual([{ path: "rules.md", ours: "r-ours", theirs: "r-theirs" }]);
 	});
 });
+
+describe("view components (ui)", () => {
+	test("components under ui are checked, and a view may only use its own by name when they are listed", () => {
+		const files: ModFiles = {
+			...minimal({ ui: { statRow: "ui/stat-row.json" }, views: ["views/home.json", "views/bad.json"] }),
+			"ui/stat-row.json": JSON.stringify({ params: { label: { required: true } }, body: [{ stat: { value: "1", label: "{{ label }}" } }] }),
+			"views/home.json": JSON.stringify({ title: "Home", slot: "home.card", body: [{ component: { name: "statRow", with: { label: "Open" } } }, { component: { name: "jira/issueCard" } }] }),
+			"views/bad.json": JSON.stringify({ title: "Bad", slot: "home.card", body: [{ component: { name: "nope" } }] }),
+		};
+		const checked = checkModFiles(files, parse, "demo");
+		expect(checked.ui.map((u) => u.name)).toEqual(["statRow"]);
+		expect(checked.problems).toEqual([{ path: "views/bad.json", message: "uses component nope, which mod.json does not list under ui" }]);
+		const broken = checkModFiles({ ...minimal({ ui: { x: "ui/x.json" } }), "ui/x.json": JSON.stringify({ body: [{ stat: { label: "no value" } }] }) }, parse, "demo");
+		expect(broken.problems[0]?.path).toBe("ui/x.json#body.0.stat.value");
+	});
+});

@@ -4,7 +4,7 @@
  * draft being approved, sends `mods.changed` on the workspace channel and everything loads again. docs/public/mods/.
  */
 import type { ActiveMod } from "@yard/shared/contract";
-import type { FeatureKey } from "@yard/shared/mod";
+import { networkHosts, type FeatureKey } from "@yard/shared/mod";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { viewRegistry, type ViewRegistry } from "./registry.svelte.ts";
@@ -74,6 +74,14 @@ export class ModLoader {
 		for (const mod of this.#loaded) if (!on.has(mod)) this.registry.unregister(mod);
 		for (const mod of mods) {
 			this.registry.unregister(mod.id);
+			this.registry.setNetwork(mod.id, networkHosts(mod.needs));
+			for (const { name, component } of mod.ui ?? []) {
+				try {
+					this.registry.registerComponent(mod.id, name, component);
+				} catch {
+					// Checked on the API; a component the page refuses draws as missing where it is used.
+				}
+			}
 			for (const { path, view } of mod.views) {
 				try {
 					// The API sends each view checked: its slots as `slots`, which the file calls `slot`.

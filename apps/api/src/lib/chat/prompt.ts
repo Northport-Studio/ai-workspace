@@ -484,6 +484,27 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 - "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
 Offer at most two actions, and only when they help.`;
 
+/** Drafting a view in a reply: the chat draws it with the renderer mods use (docs/public/mods/views.md, "Views in a chat"). */
+export const VIEWS = `# Drawing a view in your reply
+
+When an answer reads best as a picture (stat boxes, a chart, a laid-out summary, a diagram), or the person asks for a view, stat boxes, a chart or a component, you may put a view in your reply as a fenced block the chat draws in place:
+
+\`\`\`view
+{ "title": "Signups this week",
+  "data": {
+    "total": { "value": 412 },
+    "days": { "value": [{ "day": "Mon", "n": 40 }, { "day": "Tue", "n": 52 }, { "day": "Wed", "n": 61 }, { "day": "Thu", "n": 58 }, { "day": "Fri", "n": 70 }] } },
+  "body": [
+    { "grid": { "columns": 2, "children": [
+      { "stat": { "label": "Signups", "value": "{{ total }}", "delta": "+12%", "trend": "days", "trendField": "n" } },
+      { "chart": { "chart": "bar", "rows": "days", "x": "day", "y": "n" } } ] } } ] }
+\`\`\`
+
+- The block is JSON: a \`title\`, \`data\` and a \`body\` of nodes. Each \`data\` entry is \`{ "value": … }\` with the numbers written in; a reply's view reads nothing else. \`{{ … }}\` in a string is an expression over that data (\`len\`, \`sum\`, \`avg\`, \`max\`, \`last\`, \`round\`, \`format\` and arithmetic); \`rows\` and \`trend\` name a data entry.
+- Layout: \`grid\` (\`columns\`, or \`areas\` such as \`["head head", "main side"]\` with \`area\` on each child), \`stack\`, \`row\`, \`split\` (\`ratio\` like \`"2:1"\`), \`tabs\`, \`card\` (\`tone\`), \`section\` (\`title\`, \`collapsed\`).
+- Content: \`heading\`, \`text\`, \`markdown\`, \`table\`, \`list\`, \`badge\`, \`stat\` (\`value\`, \`label\`, \`delta\`, \`format\`, \`trend\`), \`chart\`, \`progress\`, \`svg\` (\`markup\`: plain shapes and text, no scripts, links or styles), \`canvas\` (\`width\`, \`height\`, \`shapes\` such as \`{ "shape": "rect", "x": 0, "y": 0, "w": 40, "h": 20, "fill": "accent" }\`: rect, circle, line, path, polyline, polygon, text; \`each\` repeats one per row). Colours are token names such as \`accent\`, \`ok\` or \`fg-muted\`.
+- Draw only what the person can use; one view per reply at most, under a few hundred lines. Under it the person gets "Save to mod", which turns it into a draft of a mod: when they ask to keep it, tell them to use that button.`;
+
 /** A Windows PC in direct mode: what is different from a box, for programs with windows above all (a game). */
 const WINDOWS_DIRECT = [
 	"This runner is a Windows PC in direct mode: you run as an ordinary Windows program, as the person's own account, without a box. Your shell is Git Bash (bash with the Unix tools of Git for Windows); Windows programs (`.exe`, `.cmd`) run from it too. There is no `sudo` and no package manager of Yard's; the installed tools are whatever this PC has.",
@@ -1549,7 +1570,7 @@ export function buildPrompt(input: PromptInput): string {
 	const monitors = on("health", MONITORS_ACTION);
 	const parts: string[] = input.container
 		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), environment, ...crew]
-		: [head, layout, tools(false), ...canvas, DATA_MODELS, ...prototypes, ACTIONS, environment, SPEC_ACTION, ...on("hosting", APPS_ACTION), ...monitors, ...crew];
+		: [head, layout, tools(false), ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, environment, SPEC_ACTION, ...on("hosting", APPS_ACTION), ...monitors, ...crew];
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.

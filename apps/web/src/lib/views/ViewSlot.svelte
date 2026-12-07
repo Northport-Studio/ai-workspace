@@ -60,6 +60,8 @@
 			onbind: (name, value) => it.data.bind(name, value),
 			markdown: (text) => renderMarkdown(text),
 			frameScript: (src) => frameScript?.(entry.mod, src) ?? null,
+			frameNetwork: viewRegistry.network(entry.mod),
+			component: (name) => viewRegistry.component(name, entry.mod),
 			theme,
 			get busy() {
 				return it.actions.busy;

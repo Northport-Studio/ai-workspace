@@ -3,7 +3,7 @@
  * that what the manifest names exists. Pure: the caller parses YAML (Bun on the server and the CLI).
  */
 import { ModManifest, ModSetupFile, ModStepsFile, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
-import { checkView, type ViewDef } from "../view/index.ts";
+import { checkView, componentRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
 import { FEATURE_DEFS } from "./features.ts";
 import { hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
 
@@ -18,6 +18,8 @@ export interface CheckedMod {
 	manifest: Manifest | null;
 	problems: ModProblem[];
 	views: { path: string; view: ViewDef }[];
+	/** View components by name (`ui` in mod.json), checked. */
+	ui: { name: string; component: ComponentDef }[];
 	steps: Record<string, ModStep[]>;
 	rules: string | null;
 	setup: ModSetupStep[];
@@ -45,7 +47,7 @@ function read(files: ModFiles, path: string, parse: ParseFile, problems: ModProb
 
 export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: string): CheckedMod {
 	const problems: ModProblem[] = [];
-	const out: CheckedMod = { manifest: null, problems, views: [], steps: {}, rules: null, setup: [] };
+	const out: CheckedMod = { manifest: null, problems, views: [], ui: [], steps: {}, rules: null, setup: [] };
 	const raw = read(files, "mod.json", parse, problems);
 	if (raw === undefined) return out;
 	const parsed = ModManifest.safeParse(raw);
@@ -76,8 +78,10 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 		const view = read(files, path, parse, problems);
 		if (view === undefined) continue;
 		const checked = checkView(view);
-		if (checked.ok) out.views.push({ path, view: { ...checked.view, id: checked.view.id ?? path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, "") } });
-		else problems.push({ path: `${path}${checked.path ? `#${checked.path}` : ""}`, message: checked.message });
+		if (checked.ok) {
+			out.views.push({ path, view: { ...checked.view, id: checked.view.id ?? path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, "") } });
+			ownComponents(checked.view.body, path);
+		} else problems.push({ path: `${path}${checked.path ? `#${checked.path}` : ""}`, message: checked.message });
 	}
 
 	const stepFiles = new Set([...Object.values(manifest.actions).map((a) => a.steps), ...Object.values(manifest.systems).map((s) => s.steps)]);
@@ -95,6 +99,21 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 				// A literal URL is checked now; one built from values is checked again when it runs.
 				if (step.type === "http" && !step.url.includes("{{") && !hostAllowed(step.url, hosts)) problems.push({ path, message: `calls ${hostOf(step.url)}, which the mod does not list under needs (network: …)` });
 			}
+	for (const [name, path] of Object.entries(manifest.ui)) {
+		const raw = read(files, path, parse, problems);
+		if (raw === undefined) continue;
+		try {
+			out.ui.push({ name, component: normalizeComponent(raw) });
+		} catch (err) {
+			if (!(err instanceof ViewError)) throw err;
+			problems.push({ path: `${path}#${err.path}`, message: err.message });
+		}
+	}
+	/** A component of its own that is not under `ui` is a mistake now; another mod's is looked up when drawn. */
+	const ownComponents = (nodes: ViewNode[], path: string) => {
+		for (const ref of componentRefs(nodes)) if (!ref.includes("/") && !manifest.ui[ref]) problems.push({ path, message: `uses component ${ref}, which mod.json does not list under ui` });
+	};
+	for (const { name, component } of out.ui) ownComponents(component.body, manifest.ui[name]!);
 		}
 	}
 

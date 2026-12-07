@@ -30,6 +30,8 @@
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import SaveViewDialog from "#lib/views/SaveViewDialog.svelte";
+	import { ViewSaver } from "#lib/views/save-view.svelte.ts";
 	import { type FixPlace, updateHrefFor, type VaultFix, vaultFixFor } from "#lib/runners/settings-param.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
@@ -397,6 +399,12 @@
 		});
 	});
 	const filesBase = $derived(`/${session.orgSlug}/w/${workspace.slug}`);
+	/** "Save to mod" on a view a reply drafted (docs/public/mods/views.md, "Views in a chat"). */
+	const viewSaver = new ViewSaver(
+		() => workspace.id,
+		(id) => `${filesBase}/mods/${id}`,
+		(href) => void goto(href),
+	);
 	const hrefOf = $derived.by(() => {
 		const current = files;
 		const base = filesBase;
@@ -913,7 +921,7 @@
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat?.openSubagent || chat?.completedOpen}>
 	{#key chat}
 		{#if chat}
-		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
+		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsaveview={(source) => void viewSaver.open(source)} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
 			{#snippet actionCards(message)}
 				{@const actionsBase = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/actions`}
 				{#if message.actionVersion}
@@ -1072,6 +1080,10 @@
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
 
 {#if docRepoAnchor}
+{#if viewSaver.source}
+	<SaveViewDialog saver={viewSaver} />
+{/if}
+
 	<Menu anchor={docRepoAnchor} placement="top-start" width={320} label="Add a repository" onclose={() => (docRepoAnchor = null)}>
 		{#each docRepoSources.repos as mounted (mounted.repo.id)}
 			<MenuItem onselect={() => ((docRepoAnchor = null), void composer.props.onrefs([{ kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.slug }]))}><span class="font-mono" data-doc-chat-repo={mounted.repo.fullName}>{mounted.repo.fullName}</span></MenuItem>

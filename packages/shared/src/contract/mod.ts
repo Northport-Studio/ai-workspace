@@ -188,6 +188,8 @@ export const ModSummary = z
 		on: z.boolean(),
 		/** Where it was turned on or off; nothing said means By Yard's default (on). */
 		installs: z.array(ModInstallDto),
+		/** View components by name (`statRow: ui/stat-row.json`): fragments with params its views, and other mods, use. */
+		ui: z.record(z.string().regex(/^[a-zA-Z][\w-]*$/, "a component name: letters, digits, - and _"), ModPath).default({}),
 		/** The slots and surfaces its views and actions show in, for the filter. */
 		surfaces: z.array(z.string()),
 		/** A By Yard mod copied here: the copy's id. */
@@ -308,6 +310,8 @@ export const ModSecretStatus = z
 		forOrg: z.boolean(),
 		forMe: z.boolean(),
 		/** Whether a run by the caller has a value: their own, or (org, member-optional) the org's. */
+		/** View components by name, checked (`normalizeComponent`): what `component: { name }` draws. */
+		ui: z.array(z.object({ name: z.string(), component: z.unknown() })).default([]),
 		ready: z.boolean(),
 		/** The setup step (1-based) that asks for it. */
 		setupStep: z.number().int().nullable(),

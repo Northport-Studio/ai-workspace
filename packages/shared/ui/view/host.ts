@@ -1,4 +1,4 @@
-import type { Scope, ViewAction } from "../../src/view/index.ts";
+import type { ComponentDef, Scope, ViewAction } from "../../src/view/index.ts";
 
 /**
  * What a rendered view hands back to whoever hosts it (the web app's view system). The renderer draws and calls
@@ -18,6 +18,10 @@ export interface ViewHost {
 	markdown?: (text: string) => string;
 	/** The URL a custom element's script loads from (`frame`), or null when the mod has no such file. */
 	frameScript?: (src: string) => { url: string; origin: string | null } | null;
+	/** The hosts a frame may reach: the `network:` needs of the view's mod. None: no network at all. */
+	frameNetwork?: readonly string[];
+	/** A view component by name (`name` the view's own mod's, `mod/name` another's), or null when there is none. */
+	component?: (name: string) => ComponentDef | null;
 	/** Hosted pages and other entities in a frame (`embed`), drawn by the app. */
 	theme?: "light" | "dark";
 	/** Actions that are running, by action id: their buttons show a spinner. */

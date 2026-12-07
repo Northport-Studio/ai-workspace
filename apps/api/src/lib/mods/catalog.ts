@@ -249,6 +249,7 @@ export function ensureKinds(entry: ModEntry): void {
 			registeredKinds.set(kind, entry.id);
 		} catch {
 			// A kind that does not fit the pattern was already a problem of the mod.
+		ui: entry.checked.ui.map(({ name, component }) => ({ name, component })),
 		}
 	}
 }

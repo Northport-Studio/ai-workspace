@@ -1,9 +1,9 @@
 <script lang="ts">
 	/**
 	 * One element of a view, and what is inside it. Reads its data from `scope` through the view bindings and gives
-	 * every click to `host`; it holds no state beyond which tab is open and whether a section is folded.
+	 * every click to `host`. Stateless (AGENTS.md): the only state is which tab is open, marked as UI state.
 	 */
-	import { actionReady, asAction, bindArgs, bindData, bindText, chartData, fieldOf, formatValue, FRAME_SANDBOX, frameDocument, readFrameMessage, run, titleOf, toneOf, type ViewAction, type ViewNode } from "../../src/view/index.ts";
+	import { actionReady, asAction, bindArgs, bindData, bindText, canvasOps, chartData, componentScope, fieldOf, formatValue, run, titleOf, toneOf, type CanvasShape, type ViewAction, type ViewNode } from "../../src/view/index.ts";
 	import Avatar from "../Avatar.svelte";
 	import Button from "../Button.svelte";
 	import Status from "../Status.svelte";
@@ -17,16 +17,22 @@
 	import Meter from "../settings/Meter.svelte";
 	import Sparkline from "../settings/Sparkline.svelte";
 	import StatTile from "../settings/StatTile.svelte";
+	import ViewCanvas from "./ViewCanvas.svelte";
+	import ViewFrame from "./ViewFrame.svelte";
 	import Self from "./ViewNode.svelte";
+	import ViewStat from "./ViewStat.svelte";
+	import ViewSvg from "./ViewSvg.svelte";
 	import type { Scope, ViewHost } from "./host.ts";
 
 	interface Props {
 		node: ViewNode;
 		scope: Scope;
 		host: ViewHost;
+		/** How many components deep: a component that uses itself stops here. */
+		depth?: number;
 	}
 
-	let { node, scope, host }: Props = $props();
+	let { node, scope, host, depth = 0 }: Props = $props();
 
 	const p = $derived(node as Record<string, any>);
 	const shown = $derived(!node.when || Boolean(run(node.when, scope)));
@@ -38,10 +44,19 @@
 	type Tone = "neutral" | "info" | "ok" | "warn" | "danger";
 	const STATUS_TONE: Record<string, Tone> = { neutral: "neutral", info: "info", success: "ok", ok: "ok", warning: "warn", warn: "warn", danger: "danger" };
 
-	let tab = $state(0);
-	let folded = $state(false);
-	let form = $state<Record<string, unknown>>({});
-	let frameHeight = $state<number | null>(null);
+	const CARD_TONE: Record<string, string> = { default: "border-line bg-surface", subtle: "border-line bg-bg-subtle", accent: "border-accent bg-accent-subtle", info: "border-line bg-info-bg", success: "border-line bg-ok-bg", warning: "border-line bg-warn-bg", danger: "border-line bg-danger-bg" };
+
+	let tab = $state(0); // ui-state: which tab is open; no data lives here
+
+	/** `"1:2"` as grid columns; equal parts when there is no ratio. */
+	const splitColumns = (ratio: string | undefined, count: number) => (ratio ? ratio.split(":").map((n) => `minmax(0,${Number(n) || 1}fr)`) : Array.from({ length: Math.max(1, count) }, () => "minmax(0,1fr)")).join(" ");
+	const areaColumns = (areas: string[]) => `repeat(${areas[0]!.trim().split(/\s+/).length}, minmax(0,1fr))`;
+
+	/** A form's values, read from the form itself when it is sent: the fields keep them, not this component. */
+	const formValues = (el: HTMLFormElement, fields: { name: string; input: string }[]) => {
+		const data = new FormData(el);
+		return Object.fromEntries(fields.map((f) => [f.name, f.input === "multiselect" ? data.getAll(f.name).map(String) : f.input === "toggle" ? data.has(f.name) : String(data.get(f.name) ?? "")]));
+	};
 
 	const rowsOf = (src: unknown): unknown[] => {
 		const v = typeof src === "string" ? bindData(src, scope) : src;
@@ -72,31 +87,15 @@
 		const now = selectedIn(source);
 		host.onselect?.(source, now.includes(id) ? now.filter((x) => x !== id) : mode === "one" ? [id] : [...now, id]);
 	};
-	const scopeWithSelection = (source: string) => ({ ...scope, $selection: rowsOf(source).filter((row, i) => selectedIn(source).includes(rowId(row, i))) });
-
-	function frameMessages(el: HTMLIFrameElement, payload: unknown) {
-		let data = payload;
-		const send = () => el.contentWindow?.postMessage({ yard: 1, type: "data", payload: data }, "*");
-		const listen = (e: MessageEvent) => {
-			if (e.source !== el.contentWindow) return;
-			const msg = readFrameMessage(e.data);
-			if (msg?.type === "resize") frameHeight = msg.height;
-			else if (msg?.type === "call") call({ action: msg.action, with: msg.with });
-		};
-		addEventListener("message", listen);
-		el.addEventListener("load", send);
-		return {
-			update(next: unknown) {
-				data = next;
-				send();
-			},
-			destroy: () => removeEventListener("message", listen),
-		};
-	}
+	const numbersOf = (src: string | undefined, field: string | undefined): number[] => (src ? rowsOf(src).map((v) => Number(field ? fieldOf(v, field) : v)).filter(Number.isFinite) : []);
 </script>
 
 {#snippet kids(list: ViewNode[] | undefined, at: Scope = scope)}
-	{#each list ?? [] as child, i (i)}<Self node={child} scope={at} {host} />{/each}
+	{#each list ?? [] as child, i (i)}<Self node={child} scope={at} {host} {depth} />{/each}
+{/snippet}
+
+{#snippet areaKids(list: ViewNode[] | undefined)}
+	{#each list ?? [] as child, i (i)}<div class="min-w-0 @min-[40rem]:[grid-area:var(--area)]" style={child.area ? `--area:${child.area}` : undefined}><Self node={child} {scope} {host} {depth} /></div>{/each}
 {/snippet}
 
 {#snippet actionButton(raw: string | ViewAction, extra: Record<string, unknown>, variant: "primary" | "secondary" | "ghost" | "danger" = "secondary")}
@@ -111,24 +110,36 @@
 		<div class={cx("flex min-w-0 flex-col", GAP[p.gap ?? "sm"])}>{@render kids(node.children)}</div>
 	{:else if node.type === "row" || node.type === "toolbar"}
 		<div class={cx("flex min-w-0 items-center", node.type === "toolbar" || p.wrap !== false ? "flex-wrap" : "", GAP[p.gap ?? "sm"], p.align === "between" ? "justify-between" : p.align === "end" ? "justify-end" : p.align === "center" ? "justify-center" : "")} role={node.type === "toolbar" ? "toolbar" : undefined}>{@render kids(node.children)}</div>
+	{:else if node.type === "grid" && p.areas}
+		<!-- Named areas from a container 40rem wide; narrower (a phone, a side pane), one column in the written order. -->
+		<div class="@container min-w-0">
+			<div class={cx("grid min-w-0 @min-[40rem]:[grid-template-areas:var(--areas)] @min-[40rem]:[grid-template-columns:var(--cols)]", GAP[p.gap ?? "md"])} style={`--areas:${p.areas.map((row: string) => `"${row.trim()}"`).join(" ")};--cols:${areaColumns(p.areas)}`} data-view-grid-areas>{@render areaKids(node.children)}</div>
+		</div>
 	{:else if node.type === "grid"}
 		<div class={cx("grid min-w-0", GAP[p.gap ?? "md"])} style={`grid-template-columns: repeat(auto-fit, minmax(min(100%, ${p.min ?? (p.columns ? `max(${Math.floor(100 / p.columns) - 4}%, 8rem)` : "14rem")}), 1fr))`}>{@render kids(node.children)}</div>
 	{:else if node.type === "card"}
-		<div class="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3">
+		<div class={cx("flex min-w-0 flex-col gap-2 rounded-panel border p-3", CARD_TONE[p.tone ?? "default"])}>
 			{#if p.title}<div class="flex flex-col"><span class="text-body font-medium">{bindText(p.title, scope)}</span>{#if p.subtitle}<span class="text-small text-fg-muted">{bindText(p.subtitle, scope)}</span>{/if}</div>{/if}
 			{@render kids(node.children)}
 		</div>
 	{:else if node.type === "section"}
-		<section class="flex min-w-0 flex-col gap-2">
-			{#if p.title}
-				{#if p.collapsible}
-					<button type="button" class="flex items-center gap-1 text-left text-small font-medium text-fg-muted hover:text-fg" aria-expanded={!folded} onclick={() => (folded = !folded)}>{folded ? "▸" : "▾"} {bindText(p.title, scope)}</button>
-				{:else}<h3 class="text-small font-medium text-fg-muted">{bindText(p.title, scope)}</h3>{/if}
-			{/if}
-			{#if !folded}{@render kids(node.children)}{/if}
-		</section>
+		{#if p.title && p.collapsible}
+			<!-- Folding is the browser's own (<details>): nothing to keep here. -->
+			<details class="group flex min-w-0 flex-col gap-2" open={!p.collapsed}>
+				<summary class="flex cursor-pointer list-none flex-col text-left text-small font-medium text-fg-muted hover:text-fg"><span><span class="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span> {bindText(p.title, scope)}</span>{#if p.subtitle}<span class="font-normal">{bindText(p.subtitle, scope)}</span>{/if}</summary>
+				<div class="mt-2 flex min-w-0 flex-col gap-2">{@render kids(node.children)}</div>
+			</details>
+		{:else}
+			<section class="flex min-w-0 flex-col gap-2">
+				{#if p.title}<div class="flex flex-col"><h3 class="text-small font-medium text-fg-muted">{bindText(p.title, scope)}</h3>{#if p.subtitle}<span class="text-small text-fg-muted">{bindText(p.subtitle, scope)}</span>{/if}</div>{/if}
+				{@render kids(node.children)}
+			</section>
+		{/if}
 	{:else if node.type === "split"}
-		<div class="grid min-w-0 gap-3 md:grid-cols-2">{@render kids(node.children)}</div>
+		<!-- Side by side from a container 40rem wide, sized by the ratio; stacked below that. -->
+		<div class="@container min-w-0">
+			<div class="grid min-w-0 gap-3 @min-[40rem]:[grid-template-columns:var(--split)]" style={`--split:${splitColumns(p.ratio, node.children?.length ?? 2)}`} data-view-split>{@render kids(node.children)}</div>
+		</div>
 	{:else if node.type === "tabs"}
 		<div class="flex min-w-0 flex-col gap-2">
 			<div class="flex gap-1 overflow-x-auto border-b border-line" role="tablist">
@@ -334,14 +345,36 @@
 		{@const ref = bindData(p.ref, scope) ?? p.ref}
 		<button type="button" class="flex min-w-0 items-center gap-2 rounded-panel border border-line bg-surface p-2 text-left text-small hover:bg-surface-hover" onclick={() => host.onopen?.(ref)}>{p.label ? bindText(p.label, scope) : titleOf(ref) || String(ref)}</button>
 	{:else if node.type === "frame"}
-		{@const script = host.frameScript?.(bindText(p.src, scope))}
-		{#if script}
+		{@const script = p.src ? host.frameScript?.(bindText(p.src, scope)) : null}
+		{#if p.html || script}
+			<!-- Only what `data` names is sent; without it, the view's data (never the host or the session). -->
 			<div class="flex min-w-0 flex-col gap-1">
-				<iframe class="w-full rounded-panel border border-line" title={p.title ?? "Custom element"} sandbox={FRAME_SANDBOX} referrerpolicy="no-referrer" srcdoc={frameDocument({ scriptUrl: script.url, assetOrigin: script.origin, theme: host.theme ?? "light" })} style={`height:${frameHeight ?? p.height ?? 240}px`} use:frameMessages={scope}></iframe>
-				<span class="text-small text-fg-muted">Drawn by the mod</span>
+				<ViewFrame {script} html={p.html} data={p.data ? run(p.data, scope) : scope} network={host.frameNetwork ?? []} theme={host.theme ?? "light"} title={p.title ?? "Custom element"} height={p.height ?? 240} oncall={(action, args) => call({ action, with: args })} />
+				<span class="text-small text-fg-muted">Drawn by the {p.html ? "view" : "mod"} in a sandbox</span>
 			</div>
 		{:else}
 			<EmptyState>This element's file is not in the mod.</EmptyState>
+		{/if}
+	{:else if node.type === "stat"}
+		{@const value = bindData(p.value, scope)}
+		{@const delta = p.delta ? bindData(p.delta, scope) : undefined}
+		<ViewStat label={bindText(p.label, scope)} value={value ?? bindText(p.value, scope)} format={p.format} delta={delta ?? (p.delta ? bindText(p.delta, scope) : undefined)} good={p.good} trend={numbersOf(p.trend, p.trendField)} caption={p.caption ? bindText(p.caption, scope) : undefined} href={p.href ? bindText(p.href, scope) : undefined} />
+	{:else if node.type === "svg"}
+		<ViewSvg markup={p.markup} {scope} title={p.title} width={p.width} height={p.height} />
+	{:else if node.type === "canvas"}
+		<ViewCanvas ops={canvasOps(p.shapes as CanvasShape[], scope)} width={p.width ?? 300} height={p.height ?? 150} title={p.title} background={p.background} />
+	{:else if node.type === "component"}
+		{@const def = depth < 8 ? host.component?.(p.name) : null}
+		{#if def}
+			<!-- A component sees only its params: what the view passed (bound here) and its defaults. -->
+			{@const made = componentScope(def, bindArgs(p.with ?? {}, scope))}
+			{#if made.missing.length}
+				<EmptyState>{p.name} needs {made.missing.join(", ")}.</EmptyState>
+			{:else}
+				<div class="flex min-w-0 flex-col gap-2" data-view-component={p.name}>{#each def.body as child, i (i)}<Self node={child} scope={made.scope} {host} depth={depth + 1} />{/each}</div>
+			{/if}
+		{:else}
+			<EmptyState>No component {p.name} here.</EmptyState>
 		{/if}
 	{:else if node.type === "button"}
 		{@render actionButton(p as ViewAction, {}, p.variant ?? "secondary")}
@@ -357,22 +390,22 @@
 			class="flex min-w-0 flex-col gap-2"
 			onsubmit={(e) => {
 				e.preventDefault();
-				call(p.submit, { $form: { ...Object.fromEntries(p.fields.map((f: { name: string; value?: unknown }) => [f.name, f.value ?? ""])), ...form } });
+				call(p.submit, { $form: formValues(e.currentTarget, p.fields) });
 			}}
 		>
 			{#each p.fields as field (field.name)}
 				<label class="flex flex-col gap-1 text-small">
 					<span class="text-fg-muted">{field.label}{field.required ? " *" : ""}</span>
 					{#if field.input === "textarea"}
-						<textarea class="rounded-control border border-line bg-bg p-2" required={field.required} placeholder={field.placeholder} oninput={(e) => (form[field.name] = e.currentTarget.value)}>{field.value ?? ""}</textarea>
+						<textarea class="rounded-control border border-line bg-bg p-2" name={field.name} required={field.required} placeholder={field.placeholder}>{field.value ?? ""}</textarea>
 					{:else if field.input === "select" || field.input === "multiselect"}
-						<select class="h-8 rounded-control border border-line bg-bg px-2" multiple={field.input === "multiselect"} required={field.required} onchange={(e) => (form[field.name] = field.input === "multiselect" ? [...e.currentTarget.selectedOptions].map((o) => o.value) : e.currentTarget.value)}>
-							{#each field.options ?? [] as option (option)}<option value={option} selected={field.value === option}>{option}</option>{/each}
+						<select class="h-8 rounded-control border border-line bg-bg px-2" name={field.name} multiple={field.input === "multiselect"} required={field.required}>
+							{#each field.options ?? [] as option (option)}<option value={option} selected={field.value === option || (Array.isArray(field.value) && field.value.includes(option))}>{option}</option>{/each}
 						</select>
 					{:else if field.input === "toggle"}
-						<input type="checkbox" checked={Boolean(field.value)} onchange={(e) => (form[field.name] = e.currentTarget.checked)} />
+						<input type="checkbox" name={field.name} checked={Boolean(field.value)} />
 					{:else}
-						<input class="h-8 rounded-control border border-line bg-bg px-2" type={field.input === "secret" ? "password" : field.input === "date" ? "date" : field.input === "number" ? "number" : "text"} autocomplete={field.input === "secret" ? "off" : undefined} required={field.required} placeholder={field.placeholder} value={field.input === "secret" ? "" : (field.value ?? "")} oninput={(e) => (form[field.name] = e.currentTarget.value)} />
+						<input class="h-8 rounded-control border border-line bg-bg px-2" name={field.name} type={field.input === "secret" ? "password" : field.input === "date" ? "date" : field.input === "number" ? "number" : "text"} autocomplete={field.input === "secret" ? "off" : undefined} required={field.required} placeholder={field.placeholder} value={field.input === "secret" ? "" : (field.value ?? "")} />
 					{/if}
 				</label>
 			{/each}

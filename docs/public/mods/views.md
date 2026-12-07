@@ -1,12 +1,14 @@
 ---
 title: View schema
 slug: mods/views
-description: Show a list, a chart, a form or a button anywhere in Yard by declaring it in a file. No front-end code, and it looks like the rest of Yard on a desktop and a phone.
+description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, a form or a button anywhere in Yard by declaring it in a file, or have the AI draft one in a chat. No front-end code, and it looks like the rest of Yard on a desktop and a phone.
 section: Reference
 group: Mods
 order: 4
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
+  - apps/web/src/lib/chat/AgentReply.svelte
+  - scripts/lib/stateless.ts
   - packages/shared/src/view/*.ts
   - packages/shared/ui/view/*
   - apps/web/src/lib/views/*
@@ -94,14 +96,80 @@ Any element can take `when: <expression>`, and it shows only while the expressio
 
 | Group | Elements |
 | --- | --- |
-| Layout | `stack`, `row`, `grid`, `card`, `section` (collapsible), `tabs`, `split`, `divider`, `spacer`, `toolbar` |
+| Layout | `stack`, `row`, `grid` (columns or named areas), `card` (tone), `section` (subtitle, collapsible), `tabs`, `split` (ratio), `divider`, `spacer`, `toolbar` |
 | Text | `text` (style, tone, weight, font), `markdown`, `code`, `kbd` |
 | Data | `table` (selection, row actions, links), `list`, `board`, `keyvalue`, `tree`, `timeline` |
-| Charts | `chart`: `line`, `area`, `bar`, `stacked`, `pie`, `donut`, `number` (with a delta), `sparkline`, `heatmap`, `funnel`, `scatter`, `table` |
+| Charts | `chart`: `line`, `area`, `bar`, `stacked`, `pie`, `donut`, `number` (with a delta), `sparkline`, `heatmap`, `funnel`, `scatter`, `table`; `stat` (a stat box) |
 | Status | `status`, `badge`, `progress`, `meter`, `avatar`, `person`, `date` |
-| Media | `image`, `file`, `embed`, `frame` (a custom element) |
+| Media | `image`, `file`, `embed`, `svg` (a drawing), `canvas` (declared shapes), `frame` (a custom element) |
+| Reuse | `component` (a named component of this mod or another) |
 | Input | `button`, `menu`, `form`, `input`, `textarea`, `select`, `toggle`, `filter` |
 | Feedback | `empty`, `loading`, `error` |
+
+### Layouts {#layouts}
+
+A `grid` with `areas` places its children by name, like CSS grid areas. Each string is a row and each name a column, and every row names the same number of columns. A child says where it goes with `area`. Below 40rem wide, on a phone or in a narrow pane, the areas stack in order.
+
+```yaml
+- grid:
+    areas: ["head head", "chart side"]
+    children:
+      - card: { area: head, tone: accent, title: Release 4.2, children: [...] }
+      - section: { area: chart, title: Opened by day, subtitle: This week, children: [...] }
+      - stack: { area: side, children: [...] }
+```
+
+`split` takes a `ratio` such as `"2:1"` or `"1:2:1"`, and it stacks when narrow. A `card` takes a `tone` (`default`, `subtle`, `accent`, `info`, `success`, `warning`, `danger`). A `section` takes a `subtitle`, and with `collapsible: true` it folds; `collapsed: true` starts it folded.
+
+### Stat boxes {#stat}
+
+```yaml
+- stat: { label: Opened, value: "{{ len(issues) }}", delta: "+4", good: down, trend: days, trendField: opened, caption: This week }
+```
+
+`value` and `label` are required. `format` is `number`, `percent`, `money`, `bytes` or `text`. `delta` is drawn green when it goes the good way and red when it doesn't; `good: down` says that down is good. `trend` names a list (or `trendField` picks a number from each row) and is drawn as a sparkline. `href` makes the box a link. In expressions, `spark(values, width, height)` gives the points of a sparkline and `scale(v, from, to, outFrom, outTo)` maps a number from one range to another.
+
+### Drawings: svg and canvas {#drawings}
+
+`svg: { markup }` draws SVG you write in the view. It is sanitized: only drawing elements are kept (shapes, paths, text, groups, gradients, `use` of an `#id` in the same drawing). Scripts, event handlers, `style`, `foreignObject`, links and any outside or `javascript:`/`data:` reference are refused, and the view isn't loaded. Colours are token names (`fill="accent"`, `stroke="fg-muted"`), so the drawing follows light and dark. `{{ }}` reads the view's data in attributes and text, and `data-each="rows"` repeats an element once per row, with `$item` and `$index`.
+
+```yaml
+- svg:
+    title: Opened per day
+    markup: |
+      <svg viewBox="0 0 120 60">
+        <rect data-each="days" x="{{ 10 + $index * 22 }}" y="{{ 56 - $item.opened * 5 }}" width="14" height="{{ $item.opened * 5 }}" fill="accent"/>
+      </svg>
+```
+
+`canvas` draws declared shapes, with no code: `rect` (`x`, `y`, `w`, `h`, `r`), `circle` (`x`, `y`, `r`), `line` (`x`, `y`, `x2`, `y2`), `path` (`d`), `polyline` and `polygon` (`points`), and `text`. Any number can be an expression, `each` repeats a shape per row (`$item`, `$index`) and `when` shows it only while true. Colours are token names. A canvas has a `width`, a `height` (default 300 × 150), a `title` read by screen readers and a `background`.
+
+```yaml
+- canvas:
+    width: 240
+    height: 120
+    shapes:
+      - { shape: polyline, points: "spark(pluck(days, 'closed'), 240, 100)", stroke: ok, lineWidth: 2 }
+      - { shape: circle, each: days, x: "$index * 60", y: "112 - $item.closed * 10", r: 4, fill: accent }
+```
+
+### Components {#components}
+
+A mod can name components that its own views and other mods' views use. List them under `ui` in mod.json, each pointing to a file:
+
+```json
+{ "ui": { "statRow": "ui/stat-row.json" } }
+```
+
+```json
+{ "title": "Stat row",
+  "params": { "opened": { "required": true }, "closed": { "default": 0 } },
+  "body": [{ "grid": { "columns": 2, "children": [
+    { "stat": { "label": "Opened", "value": "{{ opened }}" } },
+    { "stat": { "label": "Closed", "value": "{{ closed }}" } } ] } }] }
+```
+
+A view uses it with `component: { name: statRow, with: { opened: "{{ len(issues) }}" } }`. Another mod writes `jira/statRow`. A component sees only the params it is given, never the view's data, so the same component draws the same way wherever it is used. A missing required param shows an empty state that names it. A view that uses one of its own mod's components that is not listed under `ui` isn't loaded.
 
 Values can be formatted as `number`, `percent`, `money` (or `money:EUR`), `bytes`, `date`, `datetime` or `relative`.
 
@@ -122,8 +190,30 @@ A button, a menu item, a row action or a form calls an action:
 
 ## Custom elements
 
-When the elements aren't enough, such as a 3D viewer or a map, a mod can ship a script and show it with `frame: { src: elements/map.js }`. The script runs in a sandboxed frame:
+When the elements aren't enough, such as a 3D viewer or a map, a mod can ship a script and show it with `frame: { src: elements/map.js }`, or write the page in the view with `frame: { html: "…" }`. Give one of them, not both. The page runs in a sandboxed frame:
 
 - The sandbox is `allow-scripts` only, so the frame has its own origin and can't reach your cookies, Yard's storage or the page around it.
-- Its content security policy allows only its own code and the mod's files, with no network.
-- It gets its data through `yard.on("data", …)` and calls actions with `yard.call(action, args)`, under the same rules as a button.
+- Its content security policy allows only its own code and the mod's files. It has no network, unless the mod lists hosts in its `needs` (`"network: api.example.com"`, see [the reference](reference.md)); then it can reach those hosts over https and nothing else.
+- It is sent `data` (an expression; without it, the view's data) as plain JSON: `yard.on("data", (d) => …)` gets it when the frame is ready and again whenever it changes.
+- It sets its own height: it is resized to fit its content, or it calls `yard.resize(px)`. `height` is the height until then.
+- It calls actions with `yard.call(action, args)`, under the same rules as a button.
+
+## Views in a chat {#chat}
+
+The AI in a workspace chat can draft a view in its reply, as a fenced block named `view` that holds JSON. The chat draws it in place with the same renderer as a mod's view: stat boxes, charts, a layout, a drawing. Ask for one ("show this week's signups as stat boxes and a chart") or let it offer one when a picture reads better.
+
+````markdown
+```view
+{ "title": "Signups this week",
+  "data": { "total": { "value": 412 } },
+  "body": [{ "stat": { "label": "Signups", "value": "{{ total }}", "delta": "+12%" } }] }
+```
+````
+
+A chat's view only shows what is written in it: its `data` entries are `value:` only, and its buttons don't run. When it can't be drawn, the reply says why in place of the view.
+
+Under a drawn view, **Save to mod** turns it into a draft: pick one of the workspace's mods, or name a new one. The view is added as `views/<title>.json` and listed in mod.json, for the `chat.card` and `home.card` slots. Like every change to a mod, the draft shows once someone approves it on the Mods page. Open the mod from the message that confirms the save.
+
+## Stateless components {#stateless}
+
+The components that draw views hold no data of their own. What they show comes from the view's data and the host, and what happens goes back out as events. That is why a view draws the same way in a sidebar, a doc, a chat and a phone. `bun run check:stateless` keeps it so for Yard's shared components: a view component keeps no state other than which tab is open, no shared component copies what it is given into state of its own, and none fetches or uses browser storage.

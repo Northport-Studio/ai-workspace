@@ -880,6 +880,19 @@ describe("mods in the prompt", () => {
 	});
 });
 
+describe("views in the prompt", () => {
+	test("the workspace's chat learns to draw a view, and the example it is given is one the chat draws", async () => {
+		const { VIEWS } = await import("./prompt.ts");
+		const { splitViewFences } = await import("@yard/shared/view");
+		const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], repos: [], empty: true } };
+		expect(buildPrompt(base)).toContain("# Drawing a view in your reply");
+		expect(buildPrompt({ ...base, mode: "implement", container: { slug: "shop", title: "Shop", status: "ready", instructions: "", spec: "" } })).not.toContain("# Drawing a view in your reply");
+		const example = splitViewFences(VIEWS).filter((part) => part.kind !== "text");
+		expect(example.map((part) => part.kind)).toEqual(["view"]);
+		expect(VIEWS).toContain("Save to mod");
+	});
+});
+
 describe("connecting an app to the workspace's feedback", () => {
 	const base = { mode: "implement" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "connect Yard feedback with this app", context: { refs: [], lines: [], repos: [], empty: true } };
 

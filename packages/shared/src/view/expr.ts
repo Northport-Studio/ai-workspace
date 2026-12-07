@@ -192,7 +192,26 @@ const FUNCTIONS: Record<string, (...args: unknown[]) => unknown> = {
 		const f = 10 ** (num(digits) || 0);
 		return Math.round(num(v) * f) / f;
 	},
+	/** `scale(v, 0, 100, 0, 300)`: v from one range to another, for drawing. */
+	scale: (v, d0, d1, r0, r1) => {
+		const span = num(d1) - num(d0);
+		return span === 0 ? num(r0) : num(r0) + ((num(v) - num(d0)) / span) * (num(r1) - num(r0));
+	},
+	/** `spark(values, 300, 80)`: the points of a line through the values, filling the box (y grows down). */
+	spark: (v, w, h) => sparkPoints(list(v).map(num), num(w) || 100, num(h) || 30),
 };
+
+/** The points (`"x,y x,y"`) of a line through these numbers inside a `w`×`h` box, with a pixel of room top and bottom. */
+export function sparkPoints(values: number[], w: number, h: number): string {
+	const ys = values.filter(Number.isFinite).slice(-500);
+	if (ys.length === 0) return "";
+	const lo = Math.min(...ys);
+	const hi = Math.max(...ys);
+	const step = ys.length > 1 ? w / (ys.length - 1) : 0;
+	const at = (y: number) => (hi === lo ? h / 2 : h - 1 - ((y - lo) / (hi - lo)) * (h - 2));
+	const r = (n: number) => Math.round(n * 100) / 100;
+	return ys.map((y, i) => `${r(i * step)},${r(at(y))}`).join(" ");
+}
 
 export function evaluate(node: Node, scope: Scope): unknown {
 	switch (node.t) {

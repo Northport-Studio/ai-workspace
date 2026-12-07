@@ -7,6 +7,8 @@
  * says where a mistake is (`body.1.table.columns`).
  */
 import { z } from "zod";
+import { CanvasShape } from "./canvas.ts";
+import { checkSvg, SvgError } from "./svg.ts";
 
 /** Where a view can be shown. */
 export const VIEW_SLOTS = ["sidebar.section", "pane.tab", "project.tab", "project.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "everything.view"] as const;
@@ -17,11 +19,12 @@ export const VIEW_ELEMENT_GROUPS = {
 	layout: ["stack", "row", "grid", "card", "section", "tabs", "split", "divider", "spacer", "toolbar"],
 	text: ["text", "markdown", "code", "kbd"],
 	data: ["table", "list", "board", "keyvalue", "tree", "timeline"],
-	charts: ["chart"],
+	charts: ["chart", "stat"],
 	status: ["status", "badge", "progress", "meter", "avatar", "person", "date"],
-	media: ["image", "file", "embed", "frame"],
+	media: ["image", "file", "embed", "frame", "svg", "canvas"],
 	input: ["button", "menu", "form", "input", "textarea", "select", "toggle", "filter"],
 	feedback: ["empty", "loading", "error"],
+	reuse: ["component"],
 } as const;
 export const VIEW_ELEMENTS = Object.values(VIEW_ELEMENT_GROUPS).flat() as string[];
 export type ViewElement = (typeof VIEW_ELEMENT_GROUPS)[keyof typeof VIEW_ELEMENT_GROUPS][number];
@@ -81,6 +84,8 @@ export interface ViewNode {
 	children?: ViewNode[];
 	/** Shown only when this expression is true. */
 	when?: string;
+	/** The named grid area this element fills, inside a `grid` with `areas`. */
+	area?: string;
 	[prop: string]: unknown;
 }
 
@@ -91,11 +96,18 @@ const looseString = z.string().max(4000);
 const ELEMENT_PROPS: Record<string, z.ZodObject> = {
 	stack: z.object({ gap: z.enum(["none", "xs", "sm", "md", "lg"]).optional() }),
 	row: z.object({ gap: z.enum(["none", "xs", "sm", "md", "lg"]).optional(), align: z.enum(["start", "center", "end", "between"]).optional(), wrap: z.boolean().optional() }),
-	grid: z.object({ columns: z.number().int().min(1).max(6).optional(), min: z.string().max(20).optional(), gap: z.enum(["xs", "sm", "md", "lg"]).optional() }),
-	card: z.object({ title: looseString.optional(), subtitle: looseString.optional(), href: looseString.optional() }),
-	section: z.object({ title: looseString.optional(), collapsible: z.boolean().optional() }),
+	grid: z.object({
+		columns: z.number().int().min(1).max(6).optional(),
+		min: z.string().max(20).optional(),
+		gap: z.enum(["xs", "sm", "md", "lg"]).optional(),
+		/** Named areas, one string per row (`["head head", "chart side"]`); children say which with `area`. One column on a phone. */
+		areas: z.array(z.string().regex(/^[a-z][\w-]*( +([a-z][\w-]*|\.))*$|^\.( +([a-z][\w-]*|\.))*$/, "areas are names (or .) separated by spaces")).min(1).max(12).optional(),
+	}),
+	card: z.object({ title: looseString.optional(), subtitle: looseString.optional(), href: looseString.optional(), tone: z.enum(["default", "subtle", "accent", "info", "success", "warning", "danger"]).optional() }),
+	section: z.object({ title: looseString.optional(), subtitle: looseString.optional(), collapsible: z.boolean().optional(), collapsed: z.boolean().optional() }),
 	tabs: z.object({ tabs: z.array(z.object({ label: z.string().max(80), body: z.array(z.unknown()) })).max(20) }),
-	split: z.object({ ratio: z.string().max(20).optional() }),
+	/** Two (or more) side by side; `ratio: "1:2"` sizes them. Stacked on a phone. */
+	split: z.object({ ratio: z.string().regex(/^\d{1,2}(:\d{1,2}){1,3}$/, 'ratio is like "1:2"').optional() }),
 	divider: z.object({}),
 	spacer: z.object({ size: z.enum(["xs", "sm", "md", "lg", "xl"]).optional() }),
 	toolbar: z.object({}),
@@ -120,7 +132,16 @@ const ELEMENT_PROPS: Record<string, z.ZodObject> = {
 	image: z.object({ src: looseString, alt: z.string().max(300).optional(), height: z.number().int().max(1200).optional() }),
 	file: z.object({ ref: looseString, label: looseString.optional() }),
 	embed: z.object({ ref: looseString }),
-	frame: z.object({ src: looseString, height: z.number().int().min(40).max(2000).optional(), title: z.string().max(120).optional() }),
+	/** A sandboxed page: the mod's script (`src`) or HTML written in the view (`html`), sent `data` by message. */
+	frame: z.object({ src: looseString.optional(), html: z.string().max(200_000).optional(), data: looseString.optional(), height: z.number().int().min(40).max(2000).optional(), title: z.string().max(120).optional() }),
+	/** One number that matters, with its label, change and a trend line. */
+	stat: z.object({ value: looseString, label: looseString, delta: looseString.optional(), format: z.enum(["number", "percent", "money", "bytes", "text"]).optional(), trend: looseString.optional(), trendField: z.string().max(200).optional(), good: z.enum(["up", "down"]).optional(), caption: looseString.optional(), href: looseString.optional() }),
+	/** A drawing in SVG markup, checked and bound to data (`{{ }}`, `data-each`). */
+	svg: z.object({ markup: z.string().max(100_000), title: z.string().max(120).optional(), width: z.number().int().min(1).max(4000).optional(), height: z.number().int().min(1).max(4000).optional() }),
+	/** A drawing declared as shapes read from data, drawn on a canvas. */
+	canvas: z.object({ width: z.number().int().min(1).max(4000).default(300), height: z.number().int().min(1).max(4000).default(150), title: z.string().max(120).optional(), background: z.enum(["none", "surface", "subtle", "bg"]).optional(), shapes: z.array(CanvasShape).min(1).max(200) }),
+	/** A named component (`name` from this mod, `mod/name` from another), with its params. */
+	component: z.object({ name: z.string().regex(/^([a-z][a-z0-9-]*\/)?[a-zA-Z][\w-]*$/, "a component is name or mod/name"), with: z.record(z.string().regex(/^[a-zA-Z_]\w*$/), z.unknown()).optional() }),
 	button: ViewAction.extend({ label: looseString, variant: z.enum(["primary", "secondary", "ghost", "danger"]).optional() }),
 	menu: z.object({ label: looseString, items: z.array(ViewAction).max(30) }),
 	form: z.object({ submit: ViewAction, fields: z.array(z.object({ name: z.string().max(80), label: z.string().max(120), input: z.enum(["input", "textarea", "select", "multiselect", "toggle", "date", "secret", "number"]).default("input"), options: z.array(z.string().max(120)).max(100).optional(), required: z.boolean().optional(), placeholder: z.string().max(200).optional(), value: z.unknown().optional() })).max(40) }),
@@ -179,23 +200,25 @@ function normalizeNode(raw: unknown, path: string, budget: { nodes: number }, de
 	if (typeof (raw as { type?: unknown }).type === "string") {
 		({ type, ...props } = raw as { type: string });
 	} else {
-		const keys = Object.keys(raw).filter((k) => k !== "when");
+		const keys = Object.keys(raw).filter((k) => k !== "when" && k !== "area");
 		if (keys.length !== 1) throw new ViewError(path, `expected one element name, got ${keys.join(", ") || "none"}`);
 		type = keys[0]!;
 		const value = (raw as Record<string, unknown>)[type];
-		const when = (raw as { when?: unknown }).when;
+		const { when, area } = raw as { when?: unknown; area?: unknown };
 		if (Array.isArray(value)) props = { children: value };
 		else if (typeof value === "string" || typeof value === "number") props = { [TEXT_SHORT[type] ?? "text"]: String(value) };
 		else if (value === null || value === undefined) props = {};
 		else if (typeof value === "object") props = { ...(value as Record<string, unknown>) };
 		else throw new ViewError(`${path}.${type}`, "props are an object, a list or a string");
 		if (when !== undefined) props.when = when;
+		if (area !== undefined) props.area = area;
 	}
 	const at = `${path}.${type}`;
 	const schema = ELEMENT_PROPS[type];
 	if (!schema) throw new ViewError(path, `no element "${type}"`);
-	const { children, body, when, ...rest } = props as { children?: unknown; body?: unknown; when?: unknown };
+	const { children, body, when, area, ...rest } = props as { children?: unknown; body?: unknown; when?: unknown; area?: unknown };
 	if (when !== undefined && typeof when !== "string") throw new ViewError(at, "`when` is an expression");
+	if (area !== undefined && (typeof area !== "string" || !/^[a-z][\w-]*$/.test(area))) throw new ViewError(`${at}.area`, "an area is a name from the grid's areas");
 	const parsed = schema.strict().safeParse(rest);
 	if (!parsed.success) {
 		const issue = parsed.error.issues[0]!;
@@ -203,6 +226,20 @@ function normalizeNode(raw: unknown, path: string, budget: { nodes: number }, de
 	}
 	const node: ViewNode = { type, ...(parsed.data as Record<string, unknown>) };
 	if (when) node.when = when as string;
+	if (area) node.area = area as string;
+	if (type === "frame" && !node.src === !node.html) throw new ViewError(at, "a frame has either src (the mod's script) or html");
+	if (type === "svg") {
+		try {
+			checkSvg(node.markup as string);
+		} catch (err) {
+			if (err instanceof SvgError) throw new ViewError(`${at}.markup`, err.message);
+			throw err;
+		}
+	}
+	if (type === "grid" && node.areas) {
+		const rows = (node.areas as string[]).map((row) => row.trim().split(/\s+/));
+		if (rows.some((row) => row.length !== rows[0]!.length)) throw new ViewError(`${at}.areas`, "every row names the same number of columns");
+	}
 	const kids = children ?? body;
 	if (kids !== undefined) {
 		if (!CONTAINERS.has(type)) throw new ViewError(at, `${type} holds no elements`);
@@ -230,6 +267,63 @@ export function normalizeView(input: unknown): ViewDef {
 		data: view.data ?? {},
 		body: view.body.map((node, i) => normalizeNode(node, `body.${i}`, budget, 0)),
 	};
+}
+
+/**
+ * A component: a view fragment with params that a mod names in `mod.json` (`ui: { statRow: "ui/stat-row.json" }`)
+ * and uses with `component: { name: statRow, with: { … } }`. Other mods use it as `<mod>/statRow`. Inside it, the
+ * params are its whole scope: it reads nothing else, keeps nothing, and draws the same for the same params.
+ */
+export const ComponentFile = z.object({
+	title: z.string().max(120).optional(),
+	description: z.string().max(600).optional(),
+	params: z.record(z.string().regex(/^[a-zA-Z_]\w*$/), z.object({ default: z.unknown().optional(), required: z.boolean().optional(), description: z.string().max(300).optional() })).optional(),
+	body: z.array(z.unknown()).min(1).max(100),
+});
+
+export interface ComponentDef {
+	title?: string;
+	description?: string;
+	params: Record<string, { default?: unknown; required?: boolean; description?: string }>;
+	body: ViewNode[];
+}
+
+/** Checks a component file and returns its body in long form; throws `ViewError`. */
+export function normalizeComponent(input: unknown): ComponentDef {
+	const parsed = ComponentFile.safeParse(input);
+	if (!parsed.success) {
+		const issue = parsed.error.issues[0]!;
+		throw new ViewError(issue.path.map(String).join(".") || "component", issue.message);
+	}
+	const budget = { nodes: 0 };
+	const { title, description, params, body } = parsed.data;
+	return { title, description, params: params ?? {}, body: body.map((node, i) => normalizeNode(node, `body.${i}`, budget, 0)) };
+}
+
+/** The scope a component draws with: its params' defaults, then what the caller passed (already bound). */
+export function componentScope(def: ComponentDef, given: Record<string, unknown>): { scope: Record<string, unknown>; missing: string[] } {
+	const scope: Record<string, unknown> = {};
+	const missing: string[] = [];
+	for (const [name, param] of Object.entries(def.params)) {
+		const value = given[name] ?? param.default;
+		if (value === undefined && param.required) missing.push(name);
+		scope[name] = value;
+	}
+	return { scope, missing };
+}
+
+/** Every component name a tree uses, as written (`name` or `mod/name`). */
+export function componentRefs(nodes: ViewNode[]): string[] {
+	const found = new Set<string>();
+	const walk = (list: ViewNode[]) => {
+		for (const node of list) {
+			if (node.type === "component") found.add(node.name as string);
+			if (node.children) walk(node.children);
+			if (node.type === "tabs") for (const tab of node.tabs as { body: ViewNode[] }[]) walk(tab.body);
+		}
+	};
+	walk(nodes);
+	return [...found];
 }
 
 /** Like `normalizeView`, without the throw. */

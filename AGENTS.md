@@ -79,7 +79,12 @@ the visual contract: `docs/design/`.
   `onclick`. No `export let`, no `svelte/store`.
 - **Components are stateless.** Data comes in by props; events go out by
   callback props (`onclick`, `onchange(value)`). No fetches and no global
-  state inside a component.
+  state inside a component. A shared component (`packages/shared/ui`) keeps
+  no data of its own: no `$state` copied from a prop, no fetch, socket or web
+  storage, and a view component (`packages/shared/ui/view`) keeps no `$state`
+  at all. State only the component can know (a menu that is open, the tab
+  shown, a form's draft) is marked `// ui-state: <why>` on its line.
+  `bun run check:stateless` enforces it.
 - **Logic lives in `*.svelte.ts` modules**: classes with `$state` fields,
   exported as instances or created per view.
 - Reusable components live in `packages/shared/ui`; every one must appear on

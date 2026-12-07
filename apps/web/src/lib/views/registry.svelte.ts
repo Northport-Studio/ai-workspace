@@ -3,7 +3,7 @@
  * they load (plan 3) and Yard's own features register theirs as built-in mods (plan 5); a slot only asks here.
  * docs/public/mods/views.md.
  */
-import { normalizeView, type ViewDef, type ViewSlot } from "@yard/shared/view";
+import { normalizeComponent, normalizeView, type ComponentDef, type ViewDef, type ViewSlot } from "@yard/shared/view";
 import { registerCoreActions } from "./core-actions.ts";
 
 export interface RegisteredView {
@@ -45,10 +45,36 @@ export class ViewRegistry {
 		return entry;
 	}
 
-	/** Takes every view and action of a mod away (it was turned off or removed). */
+	/** Takes every view, component and action of a mod away (it was turned off or removed). */
 	unregister(mod: string): void {
 		this.#views = this.#views.filter((v) => v.mod !== mod);
 		for (const name of [...this.#actions.keys()]) if (name.startsWith(`${mod}.`)) this.#actions.delete(name);
+		const prefix = `${mod}/`;
+		if ([...this.#components.keys()].some((k) => k.startsWith(prefix))) this.#components = new Map([...this.#components].filter(([k]) => !k.startsWith(prefix)));
+		this.#network.delete(mod);
+	}
+
+	#components = $state.raw(new Map<string, ComponentDef>());
+	readonly #network = new Map<string, string[]>();
+
+	/** Adds a mod's view component (`ui` in mod.json); a broken one throws `ViewError`. */
+	registerComponent(mod: string, name: string, raw: unknown): void {
+		const def = normalizeComponent(raw);
+		this.#components = new Map(this.#components).set(`${mod}/${name}`, def);
+	}
+
+	/** A component a view of `caller` uses: `name` is the caller's own, `mod/name` another mod's. */
+	component(name: string, caller: string): ComponentDef | null {
+		return this.#components.get(name.includes("/") ? name : `${caller}/${name}`) ?? null;
+	}
+
+	/** The hosts a mod's frames may reach (`network:` under its needs). */
+	setNetwork(mod: string, hosts: string[]): void {
+		this.#network.set(mod, hosts);
+	}
+
+	network(mod: string): string[] {
+		return this.#network.get(mod) ?? [];
 	}
 
 	/** The views that fit a slot, in the order they were registered. */
