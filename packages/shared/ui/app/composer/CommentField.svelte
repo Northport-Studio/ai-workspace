@@ -303,7 +303,7 @@
 				{disabled}
 				{autofocus}
 				ariaLabel={name}
-				class="block text-body"
+				class="block text-body max-sm:min-h-11"
 				data={{ ...data, "data-comment-text": true, "aria-autocomplete": refs.length ? "list" : undefined, "aria-controls": items.length ? listId : undefined, "aria-activedescendant": items.length ? `${listId}-${active}` : undefined, "aria-keyshortcuts": "Meta+Enter" }}
 				onfield={(el) => {
 					field = el;

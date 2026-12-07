@@ -108,17 +108,17 @@ describe("the Apps page", () => {
 		journey("apps-page", () => [alex], async () => {
 			// The header, as on the screen: the title, what the page is for, and the one primary button.
 			expect(await text(alex.locator("[data-view='apps'] h1"))).toBe("Apps");
-			expect(await text(alex.locator("[data-view='apps'] [data-apps-lead]"))).toBe("Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app.");
+			expect(await text(alex.locator("[data-view='apps'] [data-apps-lead]"))).toBe("Run what a repository contains on your computer. Every app gets a name under the computer's domain, so there is no DNS to set up per app.");
 			expect(await text(alex.locator("[data-add-app]"))).toBe("Add app");
 			// Nothing yet: no apps, no runner that hosts, so no domain and no previews. Each part says so.
 			expect(await alex.locator("[data-view='apps']").getAttribute("data-apps-count")).toBe("0");
 			expect(await text(alex.locator("[data-apps-empty]"))).toContain("No apps yet");
 			await alex.locator("[data-apps-empty]").getByRole("button", { name: "Set up with the agent" }).waitFor();
-			expect(await text(alex.locator("[data-apps-blocked]"))).toContain("Turn on hosting on one of your runners");
+			expect(await text(alex.locator("[data-apps-blocked]"))).toContain("Turn on hosting on one of your computers");
 			expect(await text(alex.locator("[data-apps-domains] h2"))).toBe("Domain");
 			expect(await text(alex.locator("[data-apps-domains]"))).toContain("Addresses are {app}-{workspace}.{domain}");
-			expect(await text(alex.locator("[data-apps-no-domain]"))).toContain("No runner hosts this workspace's apps yet");
-			expect(await text(alex.locator("[data-open-runner-settings]"))).toBe("Open runner settings");
+			expect(await text(alex.locator("[data-apps-no-domain]"))).toContain("No computer hosts this workspace's apps yet");
+			expect(await text(alex.locator("[data-open-runner-settings]"))).toBe("Open computer settings");
 			expect(await text(alex.locator("[data-apps-previews] h2"))).toBe("Project previews");
 			expect(await alex.locator("[data-apps-previews]").getAttribute("data-apps-previews")).toBe("0");
 			expect(await text(alex.locator("[data-apps-previews]"))).toContain("Who can open them");
@@ -228,7 +228,7 @@ describe("the Apps page", () => {
 			const line = await text(option(alex, DOMAIN));
 			expect(line).toContain(`*.${DOMAIN}`);
 			expect(line).toContain("Set up on preview-01");
-			expect(line).toContain("Reached at the runner directly");
+			expect(line).toContain("Reached at the computer directly");
 			expect(line).toContain("Direct");
 			expect(await alex.locator("[data-apps-domains]").getAttribute("data-apps-domain")).toBe(DOMAIN);
 			expect(await alex.locator("[data-apps-proxied]").count()).toBe(0);

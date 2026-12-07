@@ -888,7 +888,7 @@
 			}}
 			onkeydown={keydown}
 			onpaste={paste}
-			class={cx("box-border w-full resize-none overflow-y-auto border-none bg-transparent text-body text-fg outline-none placeholder:text-fg-muted", work ? "px-4 py-3" : "px-3 pb-1 pt-2.5")}
+			class={cx("box-border min-h-11 w-full resize-none overflow-y-auto border-none bg-transparent text-body text-fg outline-none placeholder:text-fg-muted", work ? "px-4 py-3" : "px-3 pb-1 pt-2.5")}
 		></textarea>
 
 		{#if attachments.length > 0}

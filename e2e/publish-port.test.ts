@@ -52,7 +52,7 @@ describe("publishing a port", () => {
 			const dialog = alex.locator(`[data-publish-dialog='${port}']`);
 			await dialog.locator("[data-publish-blocked='no_hosting_runner']").waitFor(T);
 			expect(await dialog.innerText()).toContain(`port ${port} still opens privately`);
-			expect(await dialog.getByRole("link", { name: "Open runner settings" }).getAttribute("href")).toContain("/runners");
+			expect(await dialog.getByRole("link", { name: "Open computer settings" }).getAttribute("href")).toContain("/runners");
 			await dialog.getByRole("button", { name: "Cancel" }).click();
 			await until("the dialog is closed", () => dialog.count(), (n) => n === 0);
 

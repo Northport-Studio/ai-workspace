@@ -108,7 +108,8 @@
 				</div>
 				{#key shown.key}
 					<!-- Another origin (the port's own host): its scripts run there, never on Yard's page. -->
-					<iframe title="Port {shown.port} of the project's box" src={shown.src} class="min-h-0 w-full flex-1 border-0 bg-bg" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+					<!-- At least 240px tall: a short Ports pane (the chat docked below it) scrolls rather than hiding the page. -->
+					<iframe title="Port {shown.port} of the project's box" src={shown.src} class="min-h-60 w-full flex-1 border-0 bg-bg" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
 				{/key}
 			</div>
 		{/if}

@@ -4,8 +4,7 @@ import { type E2E, startE2E } from "./harness.ts";
 import { journey, WIDE } from "./helpers.ts";
 
 /**
- * Actions: the workspace's repeatable work. The sidebar has "Actions" under Overview with how many there are, and it
- * unfolds to list them; the Actions page lists an action made through the API with its kind line and its badge; an
+ * Actions: the workspace's repeatable work. The sidebar's More has "Actions"; the Actions page lists an action made through the API with its kind line and its badge; an
  * action's form takes its inputs and Run starts it on the runner and opens the run, which ends as Succeeded.
  */
 const T = { timeout: 20_000 };
@@ -38,21 +37,18 @@ afterAll(() => e2e?.stop());
 
 describe("actions", () => {
 	test(
-		"the sidebar has Actions under Runs with its count, and it unfolds to list the actions",
+		"the Actions page opened by its address lists the action; the sidebar's More has Actions, marked as here",
 		journey("actions-sidebar", () => [alex], async () => {
 			alex = await e2e.open("alex", "/:org/w/:workspace/actions", WIDE, { docs: true });
-			const row = alex.locator("[data-nav-doc='actions']");
-			await row.waitFor(T);
-			expect((await row.locator("[data-nav-doc-count]").innerText()).trim()).toBe("1");
-			// On its page the row is unfolded: the action is a row under it, linking to its page.
-			const child = alex.locator("[data-nav-children='actions'] a", { hasText: "Greet" });
-			await child.waitFor(T);
-			expect(await child.getAttribute("href")).toBe(e2e.path("/:org/w/:workspace/actions/greet"));
-			// Pressing the row on its own page folds the list, and again unfolds it.
-			await row.locator("a").first().click();
-			await alex.locator("[data-nav-children='actions']").waitFor({ state: "detached", ...T });
-			await row.locator("a").first().click();
-			await child.waitFor(T);
+			// Opened by its address, not from a link: the list still arrives (its store was once made inside a derived).
+			await alex.locator("[data-view='actions'] [data-actions-list] [data-action-row='Greet']").waitFor(T);
+			await alex.locator("[data-sidebar-more]").click();
+			const item = alex.locator("[data-more-item='actions']");
+			await item.waitFor(T);
+			expect(await item.getAttribute("data-current")).toBe("");
+			await item.click();
+			await alex.waitForURL((url) => url.pathname.endsWith("/actions"), T);
+			await alex.locator("[data-view='actions'] [data-actions-list] [data-action-row='Greet']").waitFor(T);
 		}),
 	);
 

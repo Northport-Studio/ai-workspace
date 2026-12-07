@@ -53,7 +53,9 @@ export function registerSubscriptionRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(get, async (c) => {
 		const { ws, key } = c.req.valid("param");
 		const scope = await requireWorkspace(c, ws);
-		if (!(await existsIn(db, scope.workspace.id, key))) throw notFound("not_found");
+		// A doc is found through the search index, which a doc made a moment ago is not in yet: reading its
+		// subscription then answers "not followed" from the caller's own rows, which says nothing about the doc.
+		if (!(await existsIn(db, scope.workspace.id, key)) && !key.startsWith("doc:")) throw notFound("not_found");
 		return c.json(await subscriptionOf(db, scope.workspace.id, scope.auth.user.id, key), 200);
 	});
 
@@ -74,7 +76,11 @@ export function registerSubscriptionRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(seen, async (c) => {
 		const { ws, key } = c.req.valid("param");
 		const scope = await requireWorkspace(c, ws);
-		if (!(await existsIn(db, scope.workspace.id, key))) throw notFound("not_found");
+		if (!(await existsIn(db, scope.workspace.id, key))) {
+			// A doc not indexed yet (just made) has nothing to be unread: nothing is marked.
+			if (key.startsWith("doc:")) return c.json({ ok: true as const }, 200);
+			throw notFound("not_found");
+		}
 		if (await markSeen(db, scope.workspace.id, scope.auth.user.id, key)) changed(scope.auth.user.id, scope.workspace.id, key);
 		return c.json({ ok: true as const }, 200);
 	});

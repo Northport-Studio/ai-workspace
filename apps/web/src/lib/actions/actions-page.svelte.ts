@@ -89,7 +89,11 @@ export class ActionsPageState {
 	deleting = $state<ActionSummary | null>(null);
 	busy = $state(false);
 
-	constructor(readonly options: ActionsPageOptions) {}
+	constructor(readonly options: ActionsPageOptions) {
+		// Make the workspace's store here, not first inside `visible`'s `$derived`: state made inside a derived is not
+		// tracked by it, so the list read later would never show (the page opened by its address listed nothing).
+		actionsOf(options.workspaceId);
+	}
 
 	/** Keeps the list live and reads the runs when they change; what an `$effect` returns stops it. */
 	start(): () => void {
