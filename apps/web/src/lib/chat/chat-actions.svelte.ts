@@ -185,7 +185,11 @@ export class ChatActionsState {
 			preferences: () => preferences.value,
 			updatePreferences: (change) => preferences.update(change),
 			startChat: (text, title) => host.startProject?.(text, title) ?? Promise.resolve(null),
-			openMod: (id) => host.navigate(`${this.modsBase}/${id}/edit`),
+			// `?from=` makes the editor say where the mod was suggested.
+			openMod: (id) => {
+				const from = host.chatProject()?.title;
+				return host.navigate(`${this.modsBase}/${id}/edit${from ? `?from=${encodeURIComponent(from)}` : ""}`);
+			},
 		});
 	}
 

@@ -9,7 +9,7 @@ updated: 2026-12-07
 covers:
   - apps/api/src/lib/mods/github.ts
   - packages/shared/src/mod/lock.ts
-  - apps/web/src/lib/mods/PublishMod.svelte
+  - apps/web/src/lib/mods/publish/PublishPage.svelte
   - docker/box/yard.ts
 ---
 

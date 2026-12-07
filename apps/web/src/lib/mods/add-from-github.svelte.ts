@@ -1,5 +1,5 @@
 /**
- * Add mods from GitHub (plan 04), the system behind `AddFromGitHub.svelte`: the search for repos with the `yard-mod`
+ * Add mods from GitHub (plan 04), the system behind the Add a mod page (`add/add-mod.svelte.ts` extends it): the search for repos with the `yard-mod`
  * topic (the org's own first), the repo opened with its mods, the ones ticked, and the install for the workspace, for
  * me or for the org. Made each time the dialog opens, so it starts empty.
  */

@@ -1,5 +1,5 @@
 /**
- * Publish a mod to GitHub (plan 04), the system behind `PublishMod.svelte`: the repo and folder (a mod from GitHub
+ * Publish a mod to GitHub (plan 04), the form behind the Publish page (`publish/PublishPage.svelte`): the repo and folder (a mod from GitHub
  * goes back where it came from), the version and changelog Yard suggests, the checks, and the publish. Made each time
  * the dialog opens, from the mod as it is then; a mod from GitHub is checked straight away.
  */
