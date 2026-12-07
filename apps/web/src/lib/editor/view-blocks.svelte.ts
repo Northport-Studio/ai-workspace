@@ -9,26 +9,61 @@ import { Plugin } from "@tiptap/pm/state";
 import type { NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
 import { viewBlockAttrs, viewBlockOf, type ViewBlock } from "@yard/shared/doc";
+import { api, unwrap } from "#lib/api.ts";
 import DocViewBlock from "./DocViewBlock.svelte";
+import { entityBlock, type EntityBlock } from "./view-block.ts";
+import { viewBlockHost } from "./view-block-host.svelte.ts";
 
 export { viewBlockHost } from "./view-block-host.svelte.ts";
 
 class ViewBlockNodeView implements NodeView {
 	readonly dom: HTMLElement;
-	#props = $state<{ block: ViewBlock | null }>({ block: null });
+	#block = $state.raw<ViewBlock | null>(null);
+	/** A stored entity's block: loaded again when the block or the workspace changes. */
+	#entity = $state.raw<EntityBlock | null>(null);
+	#failed = $state(false);
 	readonly #view: Record<string, unknown>;
+	readonly #stop: () => void;
 
 	constructor(node: PmNode) {
 		this.dom = document.createElement("div");
 		this.dom.className = "doc-embed view-embed";
 		this.dom.contentEditable = "false";
-		this.#props.block = viewBlockOf(node.attrs);
-		this.#view = mount(DocViewBlock, { target: this.dom, props: this.#props });
+		this.#block = viewBlockOf(node.attrs);
+		this.#stop = $effect.root(() => {
+			$effect(() => this.#load(this.#block?.entity, viewBlockHost.workspaceId));
+		});
+		const self = this;
+		this.#view = mount(DocViewBlock, {
+			target: this.dom,
+			props: {
+				get block() {
+					return self.#block;
+				},
+				get entity() {
+					return self.#entity;
+				},
+				get failed() {
+					return self.#failed;
+				},
+			},
+		});
+	}
+
+	#load(key: string | undefined, at: string | null): (() => void) | undefined {
+		this.#entity = null;
+		this.#failed = false;
+		if (!key || !at) return;
+		let gone = false;
+		unwrap(api.GET("/v1/workspaces/{ws}/entities/{entity}", { params: { path: { ws: at, entity: key } } }))
+			.then((found) => !gone && (this.#entity = entityBlock(found)))
+			.catch(() => !gone && (this.#failed = true));
+		return () => (gone = true);
 	}
 
 	update(node: PmNode): boolean {
 		if (node.type.name !== "viewBlock") return false;
-		this.#props.block = viewBlockOf(node.attrs);
+		this.#block = viewBlockOf(node.attrs);
 		return true;
 	}
 
@@ -42,6 +77,7 @@ class ViewBlockNodeView implements NodeView {
 	}
 
 	destroy(): void {
+		this.#stop();
 		void unmount(this.#view);
 	}
 }

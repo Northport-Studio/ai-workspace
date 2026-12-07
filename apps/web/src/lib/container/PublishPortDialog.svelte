@@ -33,8 +33,8 @@
 	const first = untrack(() => (current ? { label: current.label, domain: current.domain, edge: current.edge } : (proposals[0] ?? null)));
 	let domain = $state(first?.domain ?? "");
 	let label = $state(first?.label ?? "");
-	let visibility = $state<PublishVisibility>(untrack(() => current?.visibility ?? "team"));
-	let until = $state<PublishUntil>(untrack(() => current?.until ?? "process"));
+	let visibility = $state<PublishVisibility>(untrack(() => current?.visibility ?? "team")); // ui-state: the form's draft, from the address as the dialog opened
+	let until = $state<PublishUntil>(untrack(() => current?.until ?? "process")); // ui-state: the form's draft, from the address as the dialog opened
 
 	const edgeDomain = $derived(options.runner?.edgeDomain ?? null);
 	const domainOptions = $derived(proposals.map((p) => ({ value: p.domain, label: p.edge ? `${p.domain}, a free name on the edge` : `${p.domain}, the computer's domain` })));

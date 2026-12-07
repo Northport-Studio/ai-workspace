@@ -1,42 +1,29 @@
 <script lang="ts">
 	/**
 	 * A view block in a doc: a mod's `doc.block` view, drawn by its slot, or a stored entity (a chart live or as a
-	 * snapshot, anything else as a card that opens it).
+	 * snapshot, anything else as a card that opens it). The node view (`view-blocks.svelte.ts`) loads the entity.
 	 */
 	import { Icon, ViewRenderer } from "@yard/shared/ui";
 	import type { ViewBlock } from "@yard/shared/doc";
-	import { api, unwrap } from "#lib/api.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
-	import { entityBlock, type EntityBlock } from "./view-block.ts";
+	import type { EntityBlock } from "./view-block.ts";
 	import { viewBlockHost } from "./view-block-host.svelte.ts";
 
 	interface Props {
 		block: ViewBlock | null;
+		/** The stored entity the block shows, once loaded. */
+		entity: EntityBlock | null;
+		/** The entity could not be loaded. */
+		failed: boolean;
 	}
 
-	let { block }: Props = $props();
+	let { block, entity, failed }: Props = $props();
 
 	const host = viewBlockHost;
 	const ws = $derived(host.workspaceId);
 	const known = $derived(!!block?.view && viewRegistry.forSlot("doc.block").some((v) => v.key === block.view));
-
-	let entity = $state.raw<EntityBlock | null>(null);
-	let failed = $state(false);
-
-	$effect(() => {
-		const key = block?.entity;
-		const at = ws;
-		entity = null;
-		failed = false;
-		if (!key || !at) return;
-		let gone = false;
-		unwrap(api.GET("/v1/workspaces/{ws}/entities/{entity}", { params: { path: { ws: at, entity: key } } }))
-			.then((found) => !gone && (entity = entityBlock(found)))
-			.catch(() => !gone && (failed = true));
-		return () => (gone = true);
-	});
 
 	const openHref = $derived(block?.entity ? `/everything?q=${encodeURIComponent(block.label || block.entity)}` : null);
 	const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });

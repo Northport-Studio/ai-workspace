@@ -82,9 +82,13 @@ the visual contract: `docs/design/`.
   state inside a component. A shared component (`packages/shared/ui`) keeps
   no data of its own: no `$state` copied from a prop, no fetch, socket or web
   storage, and a view component (`packages/shared/ui/view`) keeps no `$state`
-  at all. State only the component can know (a menu that is open, the tab
-  shown, a form's draft) is marked `// ui-state: <why>` on its line.
-  `bun run check:stateless` enforces it.
+  at all. An app component (`apps/web`, also a route's own components) imports
+  neither `#lib/api.ts` nor `#lib/state`, does no fetch, socket or web
+  storage, and copies no prop into `$state` unmarked: its system lives in a
+  `*.svelte.ts` next to it, made by the `+page`/`+layout` (or the parent) and
+  passed in as a prop. State only the component can know (a menu that is
+  open, the tab shown, a form's draft) is marked `// ui-state: <why>` on its
+  line. `bun run check:stateless` enforces it.
 - **Logic lives in `*.svelte.ts` modules**: classes with `$state` fields,
   exported as instances or created per view.
 - Reusable components live in `packages/shared/ui`; every one must appear on

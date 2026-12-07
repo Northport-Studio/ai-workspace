@@ -9,6 +9,7 @@
 	import { page } from "$app/state";
 	import { api, unwrap } from "#lib/api.ts";
 	import AddFromGitHub from "#lib/mods/AddFromGitHub.svelte";
+	import { AddFromGitHubState } from "#lib/mods/add-from-github.svelte.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -32,7 +33,8 @@
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let surface = $state("all");
-	let adding = $state(false);
+	/** The Add from GitHub dialog while it is open: a fresh search each time. */
+	let adding = $state<AddFromGitHubState | null>(null);
 
 	const shown = $derived(mods.filter((m) => surface === "all" || (surface === "agent" ? m.surfaces.some((s) => s.startsWith("agent.")) : m.surfaces.includes(surface))));
 	const mine = (m: ModSummary) => m.installs.find((i) => i.scope === "user");
@@ -80,7 +82,7 @@
 			<span class="text-body text-fg-muted">{mods.length}</span>
 			<span class="flex-1"></span>
 			<Button variant="ghost" size="sm" href="/docs/mods/mods">How mods work</Button>
-			{#if session.canEdit}<Button variant="secondary" size="sm" onclick={() => (adding = true)}><Icon name="github" size={16} />Add from GitHub</Button>{/if}
+			{#if session.canEdit}<Button variant="secondary" size="sm" onclick={() => (adding = new AddFromGitHubState(workspace.id))}><Icon name="github" size={16} />Add from GitHub</Button>{/if}
 		</div>
 		<p class="m-0 max-w-[68ch] text-body text-fg-muted">Mods add kinds of things, views, actions and agent rules. Changes to a mod, also an agent's, arrive as drafts: nothing is live before someone approves it. Turning a mod off hides it; its data stays.</p>
 		{#if projectName}
@@ -129,4 +131,4 @@
 	</div>
 </div>
 
-{#if adding}<AddFromGitHub workspaceId={workspace.id} onclose={() => (adding = false)} ondone={() => void load()} />{/if}
+{#if adding}<AddFromGitHub model={adding} onclose={() => (adding = null)} ondone={() => void load()} />{/if}

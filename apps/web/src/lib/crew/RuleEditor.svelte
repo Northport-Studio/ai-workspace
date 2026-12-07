@@ -32,9 +32,9 @@
 
 	// The draft starts from the rule and is the editor's own until Save.
 	// svelte-ignore state_referenced_locally
-	let draft = $state<RuleDraft>({ ...rule, agentIds: [...rule.agentIds] });
+	let draft = $state<RuleDraft>({ ...rule, agentIds: [...rule.agentIds] }); // ui-state: the rule being edited, the editor's own until Save
 	// svelte-ignore state_referenced_locally
-	let where = $state<RuleScope>(scope ?? "workspace");
+	let where = $state<RuleScope>(scope ?? "workspace"); // ui-state: where the edited rule goes, picked in the editor until Save
 	const agents = $derived(draft.agentIds.flatMap((id) => available.filter((agent) => agent.id === id)));
 	const refusal = $derived(!draft.name.trim() ? "Name the rule." : !draft.agentIds.length ? "Put at least one agent on it." : where === "workspace" && workspaceRefusal ? workspaceRefusal : null);
 	const SCOPES = [

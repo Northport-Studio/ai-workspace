@@ -13,6 +13,10 @@
 	import ModWebhooks from "#lib/mods/ModWebhooks.svelte";
 	import PublishMod from "#lib/mods/PublishMod.svelte";
 	import ReportBroken from "#lib/mods/ReportBroken.svelte";
+	import { ModSetupState } from "#lib/mods/mod-setup.svelte.ts";
+	import { ModWebhooksState } from "#lib/mods/mod-webhooks.svelte.ts";
+	import { PublishModState } from "#lib/mods/publish-mod.svelte.ts";
+	import { ReportBrokenState, type ReportTarget } from "#lib/mods/report-broken.svelte.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -30,10 +34,15 @@
 	let refining = $state<string | null>(null);
 	let note = $state("");
 	let file = $state<string | null>(null);
-	let reporting = $state<{ run?: string; webhook?: string } | null>(null);
-	let publishing = $state(false);
+	/** The Report broken and Publish dialogs while open, each made fresh when it opens. */
+	let reporting = $state<ReportBrokenState | null>(null);
+	let publishing = $state<PublishModState | null>(null);
 	let focusStep = $state<number | null>(null);
-	let hooksVersion = $state(0);
+	const workspaceId = $derived(workspace.id);
+	/** The mod's setup and webhooks sections: made again for another mod. */
+	const setup = $derived(new ModSetupState(workspaceId, modId, projectId));
+	const webhooks = $derived(new ModWebhooksState(workspaceId, modId));
+	const report = (target: ReportTarget) => (reporting = new ReportBrokenState(workspace.id, modId, target));
 
 	const open = $derived(mod?.drafts.filter((d) => d.status === "open" || d.status === "refining") ?? []);
 	const decided = $derived(mod?.drafts.filter((d) => d.status === "approved" || d.status === "rejected").slice(0, 10) ?? []);
@@ -101,6 +110,8 @@
 		void modId;
 		void load();
 	});
+	$effect(() => void setup.load());
+	$effect(() => void webhooks.load());
 </script>
 
 <svelte:head><title>{mod?.name ?? "Mod"} · Mods · {workspace.name} · Yard</title></svelte:head>
@@ -119,10 +130,10 @@
 				<Tag>{mod.source === "byyard" ? "By Yard" : mod.copiedFrom ? `Copy of ${mod.copiedFrom.id} ${mod.copiedFrom.version}` : mod.home === "project" ? "Project" : mod.home === "user" ? "Yours" : mod.home === "org" ? "Org" : "Workspace"}</Tag>
 				{#if mod.origin}<Tag>{mod.origin.repo}{mod.origin.path ? `/${mod.origin.path}` : ""} · {mod.origin.sha.slice(0, 7)}</Tag>{/if}
 				<span class="flex-1"></span>
-				<Button variant="ghost" size="sm" onclick={() => (reporting = {})}>Report broken</Button>
+				<Button variant="ghost" size="sm" onclick={() => report({})}>Report broken</Button>
 				{#if mod.copiedFrom && mod.canEdit}<Button variant="secondary" size="sm" loading={busy === "update"} onclick={() => void update()}>Check for By Yard's update</Button>{/if}
 				{#if mod.origin && mod.canEdit}<Button variant="secondary" size="sm" loading={busy === "update"} onclick={() => void update()}>Check for updates</Button>{/if}
-				{#if mod.source !== "byyard" && mod.canEdit}<Button variant="secondary" size="sm" onclick={() => (publishing = true)}><Icon name="github" size={16} />Publish</Button>{/if}
+				{#if mod.source !== "byyard" && mod.canEdit}<Button variant="secondary" size="sm" onclick={() => (publishing = new PublishModState(workspace.id, mod!))}><Icon name="github" size={16} />Publish</Button>{/if}
 				{#if mod.origin && mod.canEdit}<Button variant="ghost" size="sm" loading={busy === "remove"} onclick={() => void remove()}>Remove</Button>{/if}
 			</header>
 			{#if mod.description}<p class="m-0 max-w-[68ch] text-body text-fg-muted">{mod.description}</p>{/if}
@@ -138,8 +149,8 @@
 				{#each mod.installs.filter((i) => i.scope === "project") as i (i.scopeId)}<Tag>{i.enabled ? "On" : "Off"} in project {i.scopeId}</Tag>{/each}
 			</section>
 
-			<ModSetup workspaceId={workspace.id} {modId} {projectId} canEdit={mod.canEdit} {focusStep} onwebhooks={() => hooksVersion++} />
-			<ModWebhooks workspaceId={workspace.id} {modId} canEdit={mod.canEdit} version={hooksVersion} onreport={(webhook) => (reporting = { webhook })} />
+			<ModSetup model={setup} canEdit={mod.canEdit} {focusStep} onwebhooks={() => void webhooks.load()} />
+			<ModWebhooks model={webhooks} canEdit={mod.canEdit} onreport={(webhook) => report({ webhook })} />
 
 			<section class="flex flex-col gap-3" aria-labelledby="mod-drafts" data-mod-drafts>
 				<h2 id="mod-drafts" class="m-0 text-h3 font-semibold">Drafts {#if open.length}<span class="text-fg-muted">{open.length}</span>{/if}</h2>
@@ -214,5 +225,5 @@
 	</div>
 </div>
 
-{#if reporting}<ReportBroken workspaceId={workspace.id} {modId} target={reporting} onclose={() => (reporting = null)} onstep={(n) => (focusStep = n)} />{/if}
-{#if publishing && mod}<PublishMod workspaceId={workspace.id} {mod} onclose={() => (publishing = false)} ondone={() => void load()} />{/if}
+{#if reporting}<ReportBroken model={reporting} onclose={() => (reporting = null)} onstep={(n) => (focusStep = n)} />{/if}
+{#if publishing && mod}<PublishMod model={publishing} onclose={() => (publishing = null)} ondone={() => void load()} />{/if}

@@ -13,6 +13,8 @@
 	import GithubAccount from "#lib/repos/GithubAccount.svelte";
 	import AgentLoginTerminal from "#lib/chat/AgentLoginTerminal.svelte";
 	import ModSetup from "#lib/mods/ModSetup.svelte";
+	import { ModSetupState } from "#lib/mods/mod-setup.svelte.ts";
+	import { copyInviteLink } from "#lib/org-settings/members-section.svelte.ts";
 	import OneTimeLink from "../OneTimeLink.svelte";
 	import ConnectMachineSteps from "#lib/runners/ConnectMachineSteps.svelte";
 	import { ConnectMachineState } from "#lib/runners/connect-machine.svelte.ts";
@@ -30,6 +32,15 @@
 	];
 
 	const LOGIN_HINT = { code: "Sign in with a pasted code", device: "Sign in with a device code", none: "Add an API key" };
+
+	/** The Set up mods step: each picked mod's setup, made (and loaded) each time the step shows, once there is a workspace. */
+	const modSetups = $derived.by(() => {
+		const ws = wizard.workspace;
+		return wizard.step === STEP.mods && ws ? wizard.mods.map((mod) => new ModSetupState(ws.id, mod)) : [];
+	});
+	$effect(() => {
+		for (const setup of modSetups) void setup.load();
+	});
 
 	onMount(() => {
 		// GitHub sends the browser back here with `?github=…`: return to the step it left from.
@@ -163,7 +174,7 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if link}<OneTimeLink url={link} ondismiss={() => (link = null)} />{/if}
+				{#if link}<OneTimeLink url={link} oncopy={() => void copyInviteLink(link ?? "")} ondismiss={() => (link = null)} />{/if}
 				<div class="flex flex-wrap items-center gap-[10px]">
 					<Button variant="ghost" size="sm" disabled={wizard.busy || !wizard.name.trim()} onclick={copyLink}>Copy invite link</Button>
 					<span class="text-small text-fg-muted">Anyone with the link can join for 7 days. Invite people later too.</span>
@@ -359,9 +370,9 @@
 					</div>
 				{/if}
 			{#if wizard.workspace}
-				{#each wizard.mods as mod (mod)}
-					<div class="flex flex-col gap-[8px]" data-setup-mod={mod}>
-						<ModSetup workspaceId={wizard.workspace.id} modId={mod} canEdit />
+				{#each modSetups as setup (setup.modId)}
+					<div class="flex flex-col gap-[8px]" data-setup-mod={setup.modId}>
+						<ModSetup model={setup} canEdit />
 					</div>
 				{/each}
 				{#if wizard.mods.length === 0 && wizard.code !== "github"}

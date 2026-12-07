@@ -5,6 +5,10 @@
  *   - a component in apps/web/src/lib imports the API client (`#lib/api.ts`),
  *   - a component in apps/web/src/lib imports global state (`#lib/state/…`); `#lib/state` holds what is live, and a
  *     pure helper or constant lives in `#lib/format/…`, which a component may import,
+ *   - those two hold too for a route's own components (apps/web/src/routes, not its `+page`/`+layout`, which make the
+ *     systems and hand them down),
+ *   - a component in apps/web fetches, opens a socket or uses web storage itself, or copies a prop into a `$state`
+ *     not marked `// ui-state: <why>`,
  *   - a view component (packages/shared/ui/view) keeps a `$state` not marked `// ui-state: <why>`,
  *   - a shared component keeps a `$state` that starts from a prop, not marked `// ui-state:`,
  *   - shared UI fetches, opens a socket, or uses web storage or cookies (scripts/lib/stateless.ts),
@@ -16,7 +20,7 @@
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { sharedUiRules, specifiers } from "./lib/stateless.ts";
+import { appComponentRules, sharedUiRules, specifiers } from "./lib/stateless.ts";
 
 const root = join(import.meta.dir, "..");
 /** No component or system compares provider names: what an agent can do is read from `AGENT_CATALOG`'s capabilities. */
@@ -25,6 +29,9 @@ const BASELINE = "scripts/stateless-baseline.txt";
 const baselinePath = join(root, BASELINE);
 const WEB_LIB = join(root, "apps/web/src/lib");
 const SHARED_UI = join(root, "packages/shared/ui");
+const ROUTES = join(root, "apps/web/src/routes");
+/** A route's page, layout or error page: these make the systems and hand them to components, so they may import them. */
+const ROUTE_FILE = /(^|\/)\+(page|layout|error)(@[^/]*)?\.svelte$/;
 
 function components(dir: string, out: string[] = [], scripts = false): string[] {
 	for (const name of readdirSync(dir)) {
@@ -59,14 +66,18 @@ function violations(): Set<string> {
 		if (rel.includes("/catalog/")) continue;
 		if (PROVIDER_CHECK.test(readFileSync(file, "utf8"))) found.add(`provider-name ${rel}`);
 	}
-	for (const file of components(WEB_LIB)) {
+	const routeComponents = components(ROUTES).filter((file) => file.endsWith(".svelte") && !ROUTE_FILE.test(file));
+	for (const file of [...components(WEB_LIB), ...routeComponents]) {
 		const rel = relative(root, file);
-		for (const spec of specifiers(readFileSync(file, "utf8"))) {
+		const source = readFileSync(file, "utf8");
+		for (const spec of specifiers(source)) {
 			const lib = libPath(spec, file);
 			if (!lib) continue;
 			if (API.test(lib)) found.add(`imports-api ${rel}`);
 			if (STATE.test(lib)) found.add(`imports-state ${rel}`);
 		}
+		// A catalog story stands in for the system: it starts its demo state from the variant it is shown in.
+		if (!rel.includes("/catalog/")) for (const rule of appComponentRules(source)) found.add(`${rule} ${rel}`);
 	}
 	for (const file of components(SHARED_UI, [], true)) {
 		const rel = relative(root, file);
@@ -117,7 +128,7 @@ const WHY: Record<string, string> = {
 	"provider-name": "compares a provider's name: a control shows or hides by the catalog's capabilities (`capabilitiesOf`)",
 	"view-state": "keeps a $state in a view component: a view draws what its host gives it; mark only UI state (`// ui-state: <why>`)",
 	"prop-copy": "copies a prop into a $state, which goes stale when the prop changes: read the prop, or mark a deliberate draft `// ui-state: <why>`",
-	"io-in-ui": "fetches, opens a socket or uses web storage in shared UI: a component is given its data and a system (`*.svelte.ts`) loads it",
+	"io-in-ui": "fetches, opens a socket or uses web storage in a component: a component is given its data and a system (`*.svelte.ts`) loads it",
 };
 
 const problems: string[] = [];

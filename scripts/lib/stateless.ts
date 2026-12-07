@@ -83,7 +83,7 @@ export function stateCalls(script: string): { line: number; init: string; marked
 }
 
 /** What a shared UI script may not do: talk to the network or keep things in the browser. A system (`*.svelte.ts` in the app) does. */
-const IO = /\bfetch\s*\(|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bnew\s+WebSocket\b|\bnew\s+EventSource\b|\bdocument\.cookie\b/;
+const IO = /(?<![.\w$])fetch\s*\(|\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bnew\s+WebSocket\b|\bnew\s+EventSource\b|\bdocument\.cookie\b/;
 
 /**
  * The rules one shared UI file breaks.
@@ -99,10 +99,28 @@ export function sharedUiRules(path: string, source: string): StatelessRule[] {
 	const found = new Set<StatelessRule>();
 	if (IO.test(codeOnly(script))) found.add("io-in-ui");
 	if (!svelte) return [...found];
+	for (const rule of propCopies(script, /(^|\/)packages\/shared\/ui\/view\//.test(path))) found.add(rule);
+	return [...found];
+}
+
+/**
+ * The rules an app component (`apps/web/src/lib/**.svelte`, and a route's own components) breaks besides its imports:
+ * it fetches, opens a socket or uses web storage itself (io-in-ui), or copies a prop into a `$state` not marked as a
+ * draft (prop-copy). An unmarked `$state` of its own is not checked here yet: about a hundred app components keep one.
+ */
+export function appComponentRules(source: string): StatelessRule[] {
+	const script = scriptOf(source, true);
+	const found = new Set<StatelessRule>();
+	if (IO.test(codeOnly(script))) found.add("io-in-ui");
+	for (const rule of propCopies(script, false)) found.add(rule);
+	return [...found];
+}
+
+function propCopies(script: string, view: boolean): StatelessRule[] {
+	const found = new Set<StatelessRule>();
 	const props = propNames(script);
 	// A prop by its name (`rules`, `...given`), not a field of something else (`x.rules`).
 	const fromProp = props.length ? new RegExp(`(?<![\\w$]|(?<!\\.)\\.)(?:${props.map((p) => p.replace(/\$/g, "\\$")).join("|")})\\b`) : null;
-	const view = /(^|\/)packages\/shared\/ui\/view\//.test(path);
 	for (const call of stateCalls(script)) {
 		if (call.marked) continue;
 		if (view) found.add("view-state");

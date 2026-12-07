@@ -5,7 +5,7 @@
 	import { ROLE_LABEL } from "#lib/format/nav.ts";
 	import type { InviteRole, OrgState } from "#lib/state/orgs.svelte.ts";
 	import OneTimeLink from "../../routes/(app)/OneTimeLink.svelte";
-	import { MembersSectionView } from "./members-section.svelte.ts";
+	import { copyInviteLink, MembersSectionView } from "./members-section.svelte.ts";
 
 	interface Props {
 		orgState: OrgState;
@@ -80,7 +80,7 @@
 					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {view.inviteRole === "admin" ? "an Admin" : view.inviteRole === "viewer" ? "a Viewer, who reads everything" : "a Member"}.</span>
 				</div>
 				{#if view.createdUrl}
-					<OneTimeLink url={view.createdUrl} ondismiss={() => (view.createdUrl = null)} />
+					<OneTimeLink url={view.createdUrl} oncopy={() => void copyInviteLink(view.createdUrl ?? "")} ondismiss={() => (view.createdUrl = null)} />
 				{/if}
 			</SettingsPanel>
 
