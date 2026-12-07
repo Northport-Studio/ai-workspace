@@ -35296,7 +35296,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/workspaces/{id}/agent-usage": {
+    "/v1/workspaces/{ws}/agent-usage": {
         parameters: {
             query?: never;
             header?: never;
@@ -35309,7 +35309,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    id: string;
+                    ws: string;
                 };
                 cookie?: never;
             };

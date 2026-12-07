@@ -14,10 +14,10 @@ const ASK = "ask:";
 
 const view = createRoute({
 	method: "get",
-	path: "/workspaces/{id}/agent-usage",
+	path: "/workspaces/{ws}/agent-usage",
 	tags,
 	summary: "The caller's agent accounts with the plan limits each last reported and whether it ran out, and the workspace's chats where the caller's messages wait for a limit",
-	request: { params: z.object({ id: z.string() }) },
+	request: { params: z.object({ ws: z.string() }) },
 	responses: { 200: jsonRes(AgentUsageView), ...errorResponses },
 });
 
@@ -25,7 +25,7 @@ export function registerAgentUsageRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 
 	v1.openapi(view, async (c) => {
-		const scope = await requireWorkspace(c, c.req.valid("param").id);
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const userId = scope.auth.user.id;
 		const now = Date.now();
 		const [accounts, snaps, limits] = await Promise.all([

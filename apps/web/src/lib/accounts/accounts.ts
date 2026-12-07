@@ -1,6 +1,6 @@
 /**
  * What the AI accounts page says, from the caller's accounts (`/agent-accounts`) and what the API knows of their usage
- * (`/workspaces/{id}/agent-usage`): the plan-limit windows each account's CLI last reported during a turn, whether Yard
+ * (`/workspaces/{ws}/agent-usage`): the plan-limit windows each account's CLI last reported during a turn, whether Yard
  * holds its turns because it ran out, and the chats waiting for one. Nothing is estimated: an account that reported no
  * windows says so. Plain logic, tested on its own.
  */

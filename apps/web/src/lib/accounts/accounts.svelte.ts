@@ -1,7 +1,7 @@
 /**
  * The AI accounts page (`<base>/accounts`): the caller's agent accounts with what each has left, the chats waiting for
  * a limit with Resume now and Move to…, and signing in to another account (the same dialogs as Settings → Agents).
- * Usage comes from `/workspaces/{id}/agent-usage`; it is read again when an account reports new limits
+ * Usage comes from `/workspaces/{ws}/agent-usage`; it is read again when an account reports new limits
  * (`agent.limits`), is signed in or out (`agent.account`), and when the window comes back.
  */
 import type { AgentUsageView } from "@yard/shared/contract";
@@ -66,7 +66,7 @@ export class AccountsState {
 
 	async #readUsage(): Promise<boolean> {
 		try {
-			const usage = await unwrap(api.GET("/v1/workspaces/{id}/agent-usage", { params: { path: { id: this.#options.workspaceId } } }));
+			const usage = await unwrap(api.GET("/v1/workspaces/{ws}/agent-usage", { params: { path: { ws: this.#options.workspaceId } } }));
 			this.usage = usage;
 			usageBadge.set(this.#options.workspaceId, highestPercent(usage.accounts));
 			return true;

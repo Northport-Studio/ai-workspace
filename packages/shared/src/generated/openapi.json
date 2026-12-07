@@ -78031,7 +78031,7 @@
 				}
 			}
 		},
-		"/v1/workspaces/{id}/agent-usage": {
+		"/v1/workspaces/{ws}/agent-usage": {
 			"get": {
 				"tags": [
 					"agent accounts"
@@ -78043,7 +78043,7 @@
 							"type": "string"
 						},
 						"required": true,
-						"name": "id",
+						"name": "ws",
 						"in": "path"
 					}
 				],

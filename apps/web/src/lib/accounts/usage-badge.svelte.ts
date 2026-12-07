@@ -18,7 +18,7 @@ class UsageBadge {
 		if (!workspaceId) return undefined;
 		if (!this.#asked.has(workspaceId)) {
 			this.#asked.add(workspaceId);
-			void unwrap(api.GET("/v1/workspaces/{id}/agent-usage", { params: { path: { id: workspaceId } } }))
+			void unwrap(api.GET("/v1/workspaces/{ws}/agent-usage", { params: { path: { ws: workspaceId } } }))
 				.then((usage) => this.set(workspaceId, highestPercent(usage.accounts)))
 				.catch(() => {});
 		}
