@@ -49,7 +49,9 @@ export class AddFromGitHubState {
 			this.found = (await unwrap(api.GET("/v1/workspaces/{ws}/mod-repos/search", { params: { path: this.#path, query: { q } } }))).repos;
 		} catch (err) {
 			this.found = [];
-			toasts.show((err as Error).message || "GitHub could not be searched.", "error");
+			// GitHub's own words ("Not Found") say nothing about what failed, so name it first.
+			const said = (err as Error).message;
+			toasts.show(said && said !== "Not Found" ? `GitHub could not be searched: ${said}` : "GitHub could not be searched. Check that GitHub is connected for this org, or paste a repo address.", "error");
 		} finally {
 			this.busy = null;
 		}

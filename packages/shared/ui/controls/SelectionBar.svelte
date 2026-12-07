@@ -169,8 +169,8 @@
 	{@const DOCK_BUTTON = "inline-flex h-8 flex-none items-center justify-center gap-2 rounded-control border px-3 text-small font-medium transition-colors disabled:opacity-50 max-sm:h-11"}
 	<div
 		class={cx(
-			"absolute bottom-4 left-[min(50%,556px)] z-30 flex h-12 max-w-[calc(100%-32px)] -translate-x-1/2 animate-rise-in items-center gap-2 overflow-x-auto rounded-panel border border-line-overlay bg-surface pr-2 pl-4 text-small whitespace-nowrap shadow-overlay",
-			"max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-14 max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none",
+			"absolute inset-x-4 bottom-4 z-30 mx-auto flex h-12 w-fit max-w-[calc(100%-32px)] animate-rise-in items-center gap-2 overflow-x-auto rounded-panel border border-line-overlay bg-surface pr-2 pl-4 text-small whitespace-nowrap shadow-overlay",
+			"max-sm:inset-x-0 max-sm:bottom-0 max-sm:mx-0 max-sm:h-14 max-sm:w-auto max-sm:max-w-none max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none",
 			klass,
 		)}
 		role="toolbar"

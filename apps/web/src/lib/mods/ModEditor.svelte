@@ -133,7 +133,7 @@
 					{/if}
 					<Button variant="primary" size="sm" loading={editor.busy === "save"} disabled={!canEdit || !editor.dirty} onclick={() => void editor.save()} data-mod-editor-save><Icon name="check" size={14} />Save as draft</Button>
 				</div>
-				<div class="relative min-h-[320px] min-w-0 flex-1">
+				<div class="relative flex min-h-[320px] min-w-0 flex-1 flex-col">
 					{#if editor.open}
 						{#key editor.open}
 							<CodeEditor path={`mods/${mod.id}/${editor.open}`} value={editor.text} readOnly={!canEdit} onchange={(value) => editor.edit(value)} onsave={() => void editor.save()} />

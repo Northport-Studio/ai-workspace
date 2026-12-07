@@ -34,7 +34,7 @@ describe("the sidebar", () => {
 		"the places in order, Projects with the open project and its state word, Monitors and Apps under More; no panes",
 		journey("sidebar-places", () => [alex], async () => {
 			const ids = await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav]").evaluateAll((all) => all.map((el) => el.getAttribute("data-sidebar-nav")));
-			expect(ids).toEqual(["search", "home", "inbox", "everything"]);
+			expect(ids).toEqual(["search", "home", "inbox", "running", "everything", "accounts"]);
 			expect(await place(alex, "home").getAttribute("aria-current")).toBe("page");
 			expect(await sidebar(alex).locator("[data-sidebar-pane], [data-pane-fold]").count()).toBe(0);
 			await sidebar(alex).locator("[data-nav-kind-section='messages']").waitFor(T);

@@ -46,7 +46,10 @@
 		{:else if !mod || !form}
 			<p class="m-0 px-6 pt-6 text-body text-fg-muted">Loading…</p>
 		{:else if mod.source === "byyard"}
-			<p class="m-0 px-6 pt-6 text-body">By Yard's mods are published by Yard. Copy and change it, then publish your copy.</p>
+			<div class="flex flex-col items-start gap-3 px-6 pt-6" data-publish-byyard>
+				<p class="m-0 text-body">By Yard's mods are published by Yard. Copy and change it, then publish your copy.</p>
+				<Button variant="primary" size="sm" href={`${modsHref}/${mod.id}/edit`} data-publish-copy><Icon name="copy" size={16} />Copy and change</Button>
+			</div>
 		{:else}
 			<div class="grid gap-8 px-6 pb-16 pt-4 max-sm:px-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]" data-publish>
 				<section class="flex min-w-0 flex-col gap-6" aria-label="What goes out">
