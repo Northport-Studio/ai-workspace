@@ -147,7 +147,10 @@ describe("the sidebar", () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/pinned")}`);
 			await alex.locator(`[data-overview-section='pinned'] [data-pinned-card*='${two.id}']`).waitFor(T);
 
-			// One asks, one works; a working project's icon turns, and only that one's.
+			// One asks, one works; a working project's icon turns, and only that one's. The two made before have done their
+			// work first (each finished run is activity too), so the two started now are the latest.
+			const notes = () => Promise.all([one.id, two.id].map((id) => list.locator(`[data-nav-doc='${id}'] [data-nav-note]`).innerText().catch(() => "")));
+			await until("the two made before are done", notes, (words) => words.every((word) => word === "review"), 60_000);
 			const asking = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Asking project", instructions: "Pick.\n@@ask Which table?|assets|files", blocks: [] } });
 			const working = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Working project", instructions: "Wait.\n@@sleep 30000", blocks: [] } });
 			const rows = list;
