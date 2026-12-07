@@ -47,10 +47,6 @@ describe("chat rooms", () => {
 
 			// A doc from the sidebar (in Recents) dropped on the project's composer: attached as a link, dashed, "from Docs".
 			const doc = (await libraryOf(e2e)).docs[0]!;
-			// The page saves its visit to the project a moment after opening it (and at the latest on the reload Recents
-			// takes): wait for it, or it would write over the Recents put in place below.
-			const recent = async () => (await e2e.api<{ preferences: { recent?: { id: string }[] } }>("alex", "/v1/auth/me/preferences")).preferences.recent ?? [];
-			await until("the project's visit is saved", recent, (list) => list.some((item) => item.id === container.id));
 			const docRow = (await recentRows(e2e, alex, [{ kind: "doc", id: doc.id, label: doc.title }])).locator(`[data-nav-doc='recent:${doc.id}']`);
 			await docRow.waitFor(T);
 			await docRow.locator("a").first().dragTo(alex.locator(`${PANEL} [data-place-composer] [data-composer]`));

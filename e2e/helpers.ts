@@ -404,6 +404,11 @@ export async function libraryOf(e2e: E2E): Promise<{ docs: { id: string; title: 
  * `[data-nav-doc='recent:<id>']`, rows a drag can start from and drop onto, beside whatever page is open. Recents lists
  * five, so give at most five; opening other things later pushes these out again. The sidebar has no Pinned section any
  * more (pins are the Pinned page's cards): a sidebar row to drag from or open a menu on is a Recents row.
+ *
+ * The page saves a visit a moment after it opens something, and sends what is still waiting as it unloads: written
+ * while the page is open, the list could be overwritten by that save. So the page waits on a blank page (nothing of the
+ * app left to write) until the account's list has stopped changing, and only then is the list written and the page
+ * opened again where it was.
  */
 export async function recentRows(e2e: E2E, page: Page, items: { kind: "doc" | "prototype" | "research" | "project"; id: string; label: string }[]): Promise<Locator> {
 	const workspace = e2e.seeded.workspace!.id;
@@ -414,8 +419,19 @@ export async function recentRows(e2e: E2E, page: Page, items: { kind: "doc" | "p
 			return { kind: item.kind, id: item.id, workspace, title: item.label, at: when, count: 1, since: when };
 		})
 		.reverse();
+	const at = page.url();
+	await page.goto("about:blank");
+	const saved = async () => JSON.stringify((await e2e.api<{ preferences: { recent?: unknown } }>("alex", "/v1/auth/me/preferences")).preferences.recent ?? null);
+	let last = await saved();
+	await until("the page's last visit is saved", async () => {
+		await new Promise((resolve) => setTimeout(resolve, 800));
+		const now = await saved();
+		const still = now === last;
+		last = now;
+		return still;
+	}, Boolean);
 	await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { recent } });
-	await page.reload({ waitUntil: "domcontentloaded" });
+	await page.goto(at, { waitUntil: "domcontentloaded" });
 	await showProjects(page, "sidebar");
 	const section = page.locator("[data-sidebar='left'] [data-nav-kind-section='recent']").first();
 	await section.waitFor({ timeout: 20_000 });
