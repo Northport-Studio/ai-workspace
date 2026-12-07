@@ -436,11 +436,3 @@ export type GoalBoard = z.infer<typeof GoalBoard>;
 
 /** Moves a card: within its column, or to another with the same result as that column's button. */
 export const MoveGoalProjectBody = z.object({ column: GoalBoardColumn.optional(), position: z.number().int().min(0).max(10_000) }).meta({ id: "MoveGoalProjectBody" });
-
-/** `decided`/`total`, against `Low`/`Fair`/`Good`/`High`. */
-export function goalConfidence(readiness: number): GoalConfidence {
-	if (readiness < 0.5) return "Low";
-	if (readiness < 0.75) return "Fair";
-	if (readiness < 0.9) return "Good";
-	return "High";
-}

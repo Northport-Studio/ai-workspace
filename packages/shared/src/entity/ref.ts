@@ -65,12 +65,6 @@ export function entityKey(ref: Pick<EntityRef, "kind" | "id" | "repo">): string 
 /** The repository a ref is in or is, if any. */
 export const repoIdOf = (ref: EntityRef): string | undefined => ref.repo?.repoId ?? ref.scope?.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
 
-/** `repo` / `repo@branch` / `repo#12`, as a short label. */
-export function repoRefLabel(repoName: string, ref: EntityRepo["ref"]): string {
-	if (!ref) return repoName;
-	return ref.type === "pr" || ref.type === "issue" ? `${repoName}#${ref.number ?? ref.name}` : `${repoName}@${ref.name}`;
-}
-
 /** The repository part `entityKey` appends: `@<repoId>` and, when read at one, `:<type>:<name or number>`. */
 const KEY_REPO = /@([a-z]{2,8}_[A-Za-z0-9]+)(?::(branch|pr|commit|issue):(.+))?$/;
 

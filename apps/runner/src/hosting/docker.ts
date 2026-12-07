@@ -356,11 +356,6 @@ export async function containerName(docker: Docker, id: string): Promise<string 
 	return /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name) ? name : null;
 }
 
-/** The names of the networks a container is on (empty when it does not exist). */
-export async function containerNetworks(docker: Docker, name: string): Promise<string[]> {
-	return Object.keys((await inspectContainer(docker, name))?.ips ?? {});
-}
-
 /** Connects a container to a network; already connected is fine. */
 export async function connectNetwork(docker: Docker, network: string, container: string): Promise<void> {
 	const r = await docker.run(["network", "connect", network, container], { timeoutMs: 30_000 });

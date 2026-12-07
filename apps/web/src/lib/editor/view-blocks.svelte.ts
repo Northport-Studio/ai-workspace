@@ -3,12 +3,12 @@
  * entity. They only read, so the node is never changed from here; dropping a store entity on a doc makes one
  * (`insertEntityBlock`).
  */
-import { Extension, type Editor } from "@tiptap/core";
+import { Extension } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import type { NodeView } from "@tiptap/pm/view";
 import { mount, unmount } from "svelte";
-import { viewBlockAttrs, viewBlockOf, type ViewBlock } from "@yard/shared/doc";
+import { viewBlockOf, type ViewBlock } from "@yard/shared/doc";
 import { api, unwrap } from "#lib/api.ts";
 import DocViewBlock from "./DocViewBlock.svelte";
 import { entityBlock, type EntityBlock } from "./view-block.ts";
@@ -89,11 +89,3 @@ export const viewBlockViews = () =>
 			return [new Plugin({ props: { nodeViews: { viewBlock: (node) => new ViewBlockNodeView(node) } } })];
 		},
 	});
-
-/** Puts a view block at `pos` (or the caret). False when the block does not read. */
-export function insertViewBlock(editor: Editor, block: Partial<ViewBlock>, pos?: number): boolean {
-	const checked = viewBlockOf(block);
-	if (!checked) return false;
-	const content = { type: "viewBlock", attrs: viewBlockAttrs(checked) };
-	return pos === undefined ? editor.chain().focus().insertContent(content).run() : editor.chain().insertContentAt(pos, content).run();
-}

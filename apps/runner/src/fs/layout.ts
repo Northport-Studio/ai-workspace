@@ -19,8 +19,6 @@ import { RpcError } from "../rpc.ts";
  *   <slug>/<r>/  git worktree on branch <slug>
  */
 export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", ".yard"] as const;
-export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
-
 /**
  * The box user's own `$HOME`: tool caches and settings (`.bun`, `.npm`,
  * `.config`, shell history) go here, not into the workspace. Inside a box it

@@ -13,7 +13,10 @@ describe("the web host's frame headers", () => {
 	});
 
 	test("name no other site that may frame the app, and refuse no frame of its own", () => {
-		expect(caddyfile.match(/frame-ancestors [^;"]*/g)).toEqual(["frame-ancestors 'self'"]);
+		// The app's own CSP and the view frame's shell page (/view-frame.html) each say it once.
+		const ancestors = caddyfile.match(/frame-ancestors [^;"]*/g) ?? [];
+		expect(ancestors.length).toBeGreaterThan(0);
+		expect(ancestors.every((each) => each === "frame-ancestors 'self'")).toBe(true);
 		expect(caddyfile.match(/X-Frame-Options "[^"]*"/g)).toEqual([`X-Frame-Options "SAMEORIGIN"`]);
 	});
 });

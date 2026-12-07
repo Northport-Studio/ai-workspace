@@ -140,31 +140,7 @@ export const BLOCK_KIND: Record<string, string> = { note: "Note", image: "Image"
 /** The types of block a project's document holds that the project made rather than was given: its monitors and prototypes. */
 export const isMade = (type: string): boolean => type === "flow" || type === "cron" || type === "environment" || type === "prototype";
 
-// ── The project page: where it is, how it started, the Git steps ─────────
-
-/** The stages a project's page draws under its name, in order. */
-export const PROJECT_STAGES = ["Spec", "Work", "Review", "Merged"] as const;
-
-type StageInput = Pick<ContainerDto, "status" | "agentState"> & { repos: Pick<ContainerRepoDto, "mode" | "commits" | "dirty" | "pushed" | "unpushed" | "operation" | "worktreeRemoved" | "pr">[] };
-
-/**
- * Where a project is, as the index into `PROJECT_STAGES`. Nothing is stored for it: it follows from the status, what
- * the agent is doing and the pull requests of the worktrees.
- * Spec: the spec is being written or reviewed. Work: the agent works, stopped, or went back to work on a done project.
- * Review: the work is done and something is left to commit, push, open or merge. Merged: every pull request is merged
- * and nothing new waits to be pushed. A done project with nothing to push (no repository, nothing committed) stays at Work.
- */
-export function projectStage(container: StageInput): 0 | 1 | 2 | 3 {
-	if (container.status === "creating" || container.status === "draft") return 0;
-	if (container.status !== "done") return 1;
-	if (container.agentState === "running" || container.agentState === "background") return 1;
-	const worktrees = container.repos.filter((repo) => repo.mode === "worktree");
-	const waiting = worktrees.some((repo) => (repo.dirty > 0 && !repo.worktreeRemoved) || (!!repo.operation && !repo.worktreeRemoved) || (repo.commits > 0 && (!repo.pushed || repo.unpushed > 0) && repo.pr?.state !== "merged"));
-	const prs = worktrees.flatMap((repo) => (repo.pr ? [repo.pr] : []));
-	if (prs.length > 0 && prs.every((pr) => pr.state === "merged") && !waiting) return 3;
-	const toOpen = worktrees.some((repo) => repo.commits > 0 && repo.pr?.state !== "merged");
-	return waiting || toOpen || prs.some((pr) => pr.state === "open") ? 2 : 1;
-}
+// ── The project page: how it started, the Git steps ─────────
 
 /**
  * "Started by Henrik from 2 blocks in the canvas Dev, 3 hours ago.": only the parts that are known. Empty when none is.
@@ -248,9 +224,6 @@ export function gitLadder(repos: ContainerRepoDto[], active: boolean): GitLadder
 	const at = active ? done.indexOf(false) : -1;
 	return steps.map((step, i) => ({ ...step, state: done[i] ? "done" : i === at ? "current" : "later" }));
 }
-
-/** "6 files": how many files a project's worktrees changed, for the Changes card. */
-export const filesCount = (n: number): string => plural(n, "file");
 
 /** "4 of 9 steps" beside the Progress heading (the bar under it says how many are done and in progress); empty without a plan. */
 export const stepsDone = (done: number, total: number, unit = "steps"): string => (total > 0 ? `${done} of ${total} ${unit}` : "");
@@ -501,18 +474,6 @@ export function groupCriteria(shown: CriterionRow[], all: CriterionRow[], by: "a
 }
 
 const CRITERION_ORDER: CriterionPriority[] = ["must", "should", "nice"];
-
-/** How many criteria the Criteria card lists before "Show N more criteria". */
-export const CRITERIA_SHOWN = 6;
-
-/** Which criteria the Criteria card shows while folded: the ones still open first, filled up with met ones. In the spec's order. */
-export function criteriaWindow(rows: CriterionRow[], shown = CRITERIA_SHOWN): { rows: CriterionRow[]; more: number } {
-	if (rows.length <= shown) return { rows, more: 0 };
-	const keep = new Set(rows.flatMap((row, i) => (row.state === "met" || row.state === "skipped" ? [] : [i])).slice(0, shown));
-	for (let i = 0; i < rows.length && keep.size < shown; i++) keep.add(i);
-	const kept = rows.filter((_, i) => keep.has(i));
-	return { rows: kept, more: rows.length - kept.length };
-}
 
 /** What a project is linked to: its source doc (when it is not listed) first, then the items it was started with. */
 export interface LinkedItemRef {

@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isOrgAdmin, RequestError } from "@yard/shared";
+import { isOrgAdmin, RequestError, workspaceHref } from "@yard/shared";
 import {
 	ActiveModList,
 	CreateModDraft,
@@ -369,7 +369,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		const actor = await actorFor(c, params.ws, "view", body.project);
 		const entry = await findMod(db, actor, params.mod);
-		const next = safeNext(body.next, `/${actor.scope.org.slug}/w/${actor.scope.workspace.slug}/mods/${entry.id}`);
+		const next = safeNext(body.next, `${workspaceHref(actor.scope.org.slug, actor.scope.workspace.slug)}/mods/${entry.id}`);
 		const { url, state } = await startOAuth(deps, actor, entry, params.provider, { isAdmin: isOrgAdmin(actor.orgRole), next });
 		// The callback needs this browser: a link someone else started fails there.
 		setCookie(c, OAUTH_COOKIE, stateHash(state), { ...cookieOptions(deps.env), path: MOD_OAUTH_CALLBACK, maxAge: 10 * 60 });

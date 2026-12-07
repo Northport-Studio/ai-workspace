@@ -12,9 +12,6 @@ export const PROJECT_ROWS = 6;
 /** Things Recents lists. */
 export const RECENT_ROWS = 5;
 
-/** The sections a person can move and hide, ids first to last. Mod sections are `view:<mod>/<view>`. */
-export const CORE_SECTIONS = ["recent", "active", "messages", "unread"] as const;
-
 /** A mod's section id. */
 export const viewSectionId = (key: string): `view:${string}` => `view:${key}`;
 

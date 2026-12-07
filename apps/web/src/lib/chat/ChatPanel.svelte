@@ -1080,11 +1080,11 @@
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
 
-{#if docRepoAnchor}
 {#if viewSaver.source}
 	<SaveViewDialog saver={viewSaver} />
 {/if}
 
+{#if docRepoAnchor}
 	<Menu anchor={docRepoAnchor} placement="top-start" width={320} label="Add a repository" onclose={() => (docRepoAnchor = null)}>
 		{#each docRepoSources.repos as mounted (mounted.repo.id)}
 			<MenuItem onselect={() => ((docRepoAnchor = null), void composer.props.onrefs([{ kind: "repo", id: mounted.repo.id, repoId: mounted.repo.id, label: mounted.repo.slug }]))}><span class="font-mono" data-doc-chat-repo={mounted.repo.fullName}>{mounted.repo.fullName}</span></MenuItem>

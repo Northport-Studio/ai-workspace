@@ -115,6 +115,3 @@ export async function resolveContext(given: readonly (EntityRef | Given)[], host
 	}
 	return plan;
 }
-
-/** The things a plan holds that came from a repository: each directory name once, in order. */
-export const planRepos = (plan: Pick<ContextPlan, "files">): string[] => [...new Set(plan.files.flatMap((f) => (f.root === "repo" && f.repo ? [f.repo] : [])))];

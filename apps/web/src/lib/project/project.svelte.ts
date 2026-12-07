@@ -58,8 +58,6 @@ export interface RootChoice extends SelectOption {
 }
 type AskChip = { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } };
 
-export const LINKED_ICON = { doc: "file-text", prototype: "monitor", file: "file", project: "layers", research: "search" } as const;
-export const LINKED_KIND = { doc: "Doc", prototype: "Prototype", file: "File", project: "Project", research: "Research" } as const;
 /** Below this the chat is not a column beside the work but opens over it. */
 export const NARROW_BELOW = 900;
 const CHAT_WIDTH_KEY = "yard:project-chat-width";

@@ -5,7 +5,7 @@
  * an empty selection there means the pins (or everything), which `givenOfSheet` decides.
  */
 import { splitContextIds } from "@yard/shared/canvas";
-import type { ChatContextCanvas, ChatContextDoc, ChatContextLink, ContextEntity } from "@yard/shared/contract";
+import type { ChatContextCanvas, ChatContextDoc, ContextEntity } from "@yard/shared/contract";
 import { entityOfPath, type EntityRef, type PathLookup } from "@yard/shared/entity";
 
 export interface BodyContext {
@@ -17,21 +17,6 @@ export interface BodyContext {
 	statIds?: string[];
 	context?: ContextEntity[] | null;
 	contextPaths?: string[] | null;
-}
-
-/** A thing attached from elsewhere (`ChatContextLink`) as the thing it is. A chat is named only: it has no files. */
-export function entityOfLink(link: ChatContextLink): EntityRef {
-	const label = link.label || undefined;
-	switch (link.kind) {
-		case "block":
-			return { kind: "block", id: link.id, ...(label ? { label } : {}) };
-		case "prototype":
-			return { kind: "block", blockType: "prototype", id: link.id, ...(label ? { label } : {}) };
-		case "file":
-			return { kind: "file", id: link.id, ...(label ? { label } : {}) };
-		default:
-			return { kind: link.kind, id: link.id, ...(label ? { label } : {}) };
-	}
 }
 
 /**

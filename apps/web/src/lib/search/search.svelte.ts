@@ -1,7 +1,6 @@
 /**
  * One search over the workspace (`GET /search`): what the palette merges under its own rows, what the Search page
- * lists with its kind filters, and what Files lists with the "Files" kinds selected. Code in repositories is a group
- * of its own that runs the existing grep (`GET /fs/grep`) only when asked.
+ * lists with its kind filters, and what Files lists with the "Files" kinds selected.
  */
 import { SEARCH_FILTERS, type SearchKind, type SearchResult } from "@yard/shared/contract";
 import { entityKindOf } from "@yard/shared/entity";
@@ -12,8 +11,7 @@ import { libraryHref } from "#lib/library/screen.svelte.ts";
 
 /** How long typing pauses before the server is asked. */
 export const SEARCH_DEBOUNCE_MS = 200;
-/** Search's filters: every kind, then each group. Files is the "files" group. */
-export const SEARCH_TABS: { id: string; label: string; kinds: SearchKind[] }[] = [{ id: "all", label: "All", kinds: [] }, ...SEARCH_FILTERS];
+/** The kinds Files lists: the "files" group of Search's filters. */
 export const FILES_KINDS: SearchKind[] = SEARCH_FILTERS.find((filter) => filter.id === "files")?.kinds ?? ["file"];
 
 /** Where a result opens. */
@@ -124,46 +122,5 @@ export class ServerSearch {
 	stop(): void {
 		if (this.#timer) clearTimeout(this.#timer);
 		this.#request++;
-	}
-}
-
-/** One line of code a grep found in a repository. */
-export interface CodeMatch {
-	path: string;
-	line: number;
-	text: string;
-}
-
-/** The "Code" group: the existing grep over the workspace's repositories, run only when asked. */
-export class CodeSearch {
-	matches = $state.raw<CodeMatch[]>([]);
-	truncated = $state(false);
-	searching = $state(false);
-	error = $state<string | null>(null);
-	searchedFor = $state("");
-	#request = 0;
-
-	constructor(readonly workspaceId: () => string | null | undefined) {}
-
-	async run(query: string): Promise<void> {
-		const ws = this.workspaceId();
-		const q = query.trim().slice(0, 200);
-		if (!ws || !q) return;
-		const request = ++this.#request;
-		this.searching = true;
-		try {
-			const found = await unwrap(api.GET("/v1/workspaces/{ws}/fs/grep", { params: { path: { ws }, query: { scope: "workspace", q } } }));
-			if (request !== this.#request) return;
-			this.matches = found.matches.filter((match) => match.path.startsWith("repos/"));
-			this.truncated = found.truncated;
-			this.searchedFor = q;
-			this.error = null;
-		} catch (err) {
-			if (request !== this.#request) return;
-			this.matches = [];
-			this.error = (err as { code?: string }).code === "runner_offline" ? "The computer is offline: code cannot be searched." : (err as Error)?.message || "The search failed.";
-		} finally {
-			if (request === this.#request) this.searching = false;
-		}
 	}
 }

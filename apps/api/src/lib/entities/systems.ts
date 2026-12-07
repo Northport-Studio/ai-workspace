@@ -9,7 +9,7 @@
  */
 import type { StoredEntity } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown, type EntityEvent, type SystemDef, systemWants } from "@yard/shared/entity";
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { entity, entityComponent, eventOutbox, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
@@ -28,8 +28,6 @@ export function registerApiSystem(system: ApiSystem): () => void {
 	systems.set(system.id, system);
 	return () => systems.delete(system.id);
 }
-
-export const apiSystems = (): ApiSystem[] => [...systems.values()];
 
 type OutboxRow = typeof eventOutbox.$inferSelect;
 const toEvent = (row: OutboxRow): EntityEvent => ({ id: row.id, workspaceId: row.workspaceId, entityId: row.entityId, entityKind: row.entityKind, kind: row.kind as EntityEvent["kind"], component: row.component, payload: row.payload });
@@ -104,14 +102,6 @@ export function startOutboxWorker(ctx: ApiSystemContext, leader: (name: string, 
 	};
 	const timer = setInterval(() => void leader("entity-outbox", pass).catch(() => {}), 5_000);
 	timer.unref?.();
-}
-
-/** Pending and dead events, for health and Report broken. */
-export async function outboxBacklog(db: Db): Promise<{ pending: number; dead: number }> {
-	const [row] = await db
-		.select({ pending: sql<number>`count(*) filter (where ${eventOutbox.deliveredAt} is null and ${eventOutbox.deadAt} is null)::int`, dead: sql<number>`count(*) filter (where ${eventOutbox.deadAt} is not null)::int` })
-		.from(eventOutbox);
-	return row ?? { pending: 0, dead: 0 };
 }
 
 type Current = { kind: string; components: Map<string, { data: unknown; visibleTo: string[] | null; updatedAt: Date }> };

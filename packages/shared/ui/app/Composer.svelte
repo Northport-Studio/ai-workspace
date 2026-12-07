@@ -101,7 +101,6 @@
 	import PastedTextNotice from "./composer/PastedTextNotice.svelte";
 	import ComposerAttachmentList from "./composer/ComposerAttachmentList.svelte";
 	import { PastedText, pastedAttachment, type PasteTextRule } from "./composer/pasted-text.svelte.ts";
-	import SpecFirstToggle from "./composer/SpecFirstToggle.svelte";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
 
 	import Menu from "../controls/Menu.svelte";

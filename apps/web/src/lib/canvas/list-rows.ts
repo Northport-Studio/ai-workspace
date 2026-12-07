@@ -2,7 +2,7 @@
  * The rows of a list of blocks (`BoardList`, the sidebar's "On this tab"), from a board outline: what each block is
  * called, its kind as a word, and the quiet texts beside it.
  */
-import { boardOutline, type Block, type BlockType, type OutlineRow, type OutlineSection } from "@yard/shared/canvas";
+import { type Block, type BlockType, type OutlineRow, type OutlineSection } from "@yard/shared/canvas";
 import type { IconName, ListGroup, ListItem, StatusTone } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -109,9 +109,4 @@ function count(section: OutlineSection): string {
 /** The sections of `BoardList` for an outline. */
 export function listGroups(sections: readonly OutlineSection[], context: ListRowContext): ListGroup[] {
 	return sections.map((section) => ({ id: section.id, label: section.label, count: count(section), items: section.rows.map((row) => item(row, context)) }));
-}
-
-/** The same blocks as one tree without sections, in section order: the sidebar's "On this tab". */
-export function outlineItems(blocks: readonly Block[], context: ListRowContext): ListItem[] {
-	return boardOutline(blocks).flatMap((section) => section.rows.map((row) => item(row, context)));
 }

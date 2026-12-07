@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { contextCount, criteriaCount, criteriaRows, criteriaSummary, criteriaVerdict, criteriaWindow, filterCriteria, groupCriteria, openToList, gitLadder, linkedItemsOf, linkedLine, moreLine, projectsLinkedTo, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
+import { contextCount, criteriaCount, criteriaRows, criteriaSummary, criteriaVerdict, filterCriteria, groupCriteria, openToList, gitLadder, linkedItemsOf, linkedLine, moreLine, projectsLinkedTo, planRows, planSteps, planWindow, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
 
 type Repo = components["schemas"]["ContainerRepo"];
 
@@ -80,47 +80,6 @@ describe("the Context section", () => {
 	test("the heading counts what is linked", () => {
 		expect(contextCount(3)).toBe("3 linked");
 		expect(contextCount(0)).toBe("Nothing linked");
-	});
-});
-
-describe("where the project is", () => {
-	const pr = (state: "open" | "merged" | "closed") => ({ number: 12, url: "https://github.com/northport/atlas/pull/12", state, mergeable: "mergeable" as const, draft: false });
-	const at = (status: string, agentState: string, repos: Repo[] = []) => projectStage({ status, agentState, repos } as Parameters<typeof projectStage>[0]);
-
-	test("a spec that is written or reviewed is at Spec", () => {
-		expect(at("creating", "running")).toBe(0);
-		expect(at("draft", "idle", [repo()])).toBe(0);
-	});
-
-	test("started work is at Work, whatever the agent does, and a done project the agent is at again too", () => {
-		expect(at("ready", "running", [repo()])).toBe(1);
-		expect(at("ready", "error", [repo({ commits: 2 })])).toBe(1);
-		expect(at("ready", "awaiting_input")).toBe(1);
-		expect(at("done", "running", [repo({ commits: 2, pushed: true, pr: pr("open") })])).toBe(1);
-		expect(at("done", "background", [repo({ commits: 2 })])).toBe(1);
-	});
-
-	test("done with something to commit, push, open or merge is at Review", () => {
-		expect(at("done", "idle", [repo({ dirty: 3 })])).toBe(2);
-		expect(at("done", "idle", [repo({ commits: 2 })])).toBe(2);
-		expect(at("done", "idle", [repo({ commits: 2, pushed: true })])).toBe(2);
-		expect(at("done", "idle", [repo({ commits: 2, pushed: true, pr: pr("open") })])).toBe(2);
-		// One of two pull requests is merged: the other still waits.
-		expect(at("done", "idle", [repo({ commits: 1, pushed: true, pr: pr("merged") }), repo({ slug: "api", commits: 1, pushed: true, pr: pr("open") })])).toBe(2);
-		// New commits after a merge are pushed and opened again.
-		expect(at("done", "idle", [repo({ commits: 1, pushed: true, pr: pr("closed") })])).toBe(2);
-	});
-
-	test("every pull request merged is at Merged; a read-only checkout does not count", () => {
-		expect(at("done", "idle", [repo({ commits: 2, pushed: true, pr: pr("merged") })])).toBe(3);
-		expect(at("done", "idle", [repo({ commits: 2, pushed: true, pr: pr("merged") }), repo({ slug: "docs", mode: "readonly" })])).toBe(3);
-		expect(at("done", "idle", [repo({ commits: 2, pushed: true, pr: pr("merged") }), repo({ slug: "api" })])).toBe(3);
-	});
-
-	test("done with nothing to push stays at Work", () => {
-		expect(at("done", "idle")).toBe(1);
-		expect(at("done", "idle", [repo()])).toBe(1);
-		expect(at("done", "idle", [repo({ mode: "readonly", commits: 3 })])).toBe(1);
 	});
 });
 
@@ -228,14 +187,6 @@ describe("the Criteria card", () => {
 			["Delete asks once and offers Undo", "open"],
 			["Works with  design rules", "blocked"],
 		]);
-	});
-
-	test("folded, the open ones first, filled up with met ones, in the spec's order", () => {
-		const rows = ["met", "met", "open", "met", "open", "met"].map((state, i) => ({ text: `c${i}`, state, reason: null, tick: null }) as ReturnType<typeof criteriaRows>[number]);
-		expect(criteriaWindow(rows, 6)).toEqual({ rows, more: 0 });
-		const folded = criteriaWindow(rows, 3);
-		expect(folded.rows.map((row) => row.text)).toEqual(["c0", "c2", "c4"]);
-		expect(folded.more).toBe(3);
 	});
 });
 

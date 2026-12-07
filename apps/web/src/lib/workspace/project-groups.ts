@@ -11,9 +11,6 @@ import { containerProgress, projectTestRuns, statusShip, testCaption, testsFaili
 export type ProjectGroup = "needs_you" | "review" | "running" | "drafts";
 
 export const GROUP_ORDER: ProjectGroup[] = ["needs_you", "drafts", "review", "running"];
-export const GROUP_HEADING: Record<ProjectGroup, string> = { needs_you: "Needs you", review: "Ready for review", running: "Running", drafts: "Drafts" };
-/** The same groups as the sidebar's tree heads them: short, without counts. */
-export const SIDEBAR_HEADING: Record<ProjectGroup, string> = { needs_you: "Needs you", review: "Ready", running: "Working", drafts: "Drafts" };
 /**
  * The sections of the sidebar's Projects list, top to bottom: what needs you, then drafts (a draft waits for someone
  * to review its spec and start it, so it is not buried under the work in progress), then working, then ready.

@@ -280,11 +280,6 @@ registerStoreKind("folder", "core", { label: "Folder", icon: "folder", contextua
 // A chart of its own (`Chart`, its rows inline or from a `Query`): embedded live or as a dated snapshot (`UsedIn`).
 registerStoreKind("chart", "core", { label: "Chart", icon: "activity" });
 
-/** For tests: forget the By Yard cache so a test can point `YARD_MODS_DIR` elsewhere. */
-export function resetModCaches(): void {
-	byYardCache = null;
-}
-
 // ---------------------------------------------------------------- key–value cache
 
 const KV_MAX = 64 * 1024;

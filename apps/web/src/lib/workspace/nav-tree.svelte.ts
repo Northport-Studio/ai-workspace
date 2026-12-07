@@ -4,7 +4,7 @@
  * until they go to another item of it. Remembered in this browser, per workspace (an older tree's board folds are
  * ignored). The layout owns one, for the sidebar and a narrow window's drawer.
  */
-import type { IconName, NavKindSection } from "@yard/shared/ui";
+import type { NavKindSection } from "@yard/shared/ui";
 
 export type NavGroup = NavKindSection["id"];
 
@@ -52,10 +52,6 @@ export function paneStateOf(raw: unknown): PaneState {
 const ORDERABLE: readonly string[] = HIDEABLE;
 
 export type NavItemId = (typeof HIDEABLE)[number];
-
-/** What each folder of Resources is called, and its icon in Customize sidebar. */
-export const FOLDER_LABEL: Record<NavItemId, string> = { docs: "Docs", prototypes: "Prototypes", canvases: "Sheets", repos: "Repos", research: "Research" };
-export const FOLDER_ICON: Record<NavItemId, IconName> = { docs: "file-text", prototypes: "square-dashed", canvases: "grid", repos: "repo", research: "search" };
 
 interface Stored {
 	/** Kinds folded to their header. */

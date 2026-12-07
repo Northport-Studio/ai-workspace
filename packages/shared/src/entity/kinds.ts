@@ -168,8 +168,6 @@ export function kindOf(ref: Pick<EntityRef, "kind" | "blockType"> | KindKey): Re
 export const entityKindOf = (kind: string): ResolvedKind | undefined => kindOf(kind as KindKey);
 /** The top-level kinds, without the block sub-kinds. */
 export const registeredEntityKinds = (): EntityKind[] => [...kinds.keys()].filter((key): key is EntityKind => !key.includes(":"));
-/** Every registered key, the block sub-kinds included. */
-export const registeredKindKeys = (): KindKey[] => [...kinds.keys()];
 
 /** What cannot be done with a thing of no registered kind: nothing. */
 const NO_CAPABILITIES: KindCapabilities = { openable: false, inPlace: null, draggable: false, droppable: false, attachable: false, mentionable: false, expandable: false, keptAs: [] };
