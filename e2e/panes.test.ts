@@ -105,7 +105,8 @@ describe("split panes", () => {
 			const right = (await paneIds())[1]!;
 			const tab = strip(right).locator(`[data-tab='project:${slug}']`);
 			await tab.hover();
-			await tab.getByRole("button", { name: /close/i }).click();
+			// The close button is hidden from the accessibility tree (Delete closes a focused tab); the mouse finds it by its label.
+			await tab.locator("button[aria-label^='Close']").click();
 			await until("1 panes", paneCount, (n) => n === 1);
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await alex.locator("[data-tab-strip] [data-tab='home']").waitFor(T);
