@@ -17,8 +17,10 @@ import {
 	PublishMod,
 	ModDetail,
 	ModDraftDto,
+	ModKvList,
 	ModKvValue,
 	ModList,
+	ModRunList,
 	PendingMod,
 	ModReportDto,
 	ModRunResult,
@@ -51,7 +53,8 @@ import { disconnectOAuth, finishOAuth, MOD_OAUTH_CALLBACK, modOAuthStates, oauth
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
+import { modRuns } from "../lib/mods/runs.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
 import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
@@ -123,6 +126,9 @@ const oauthDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods
 const OAUTH_COOKIE = "yard_mod_oauth";
 const stateHash = (state: string) => createHash("sha256").update(state).digest("base64url");
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const kvList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/kv", tags, summary: "What a mod keeps that I can see (mine, the project's, the org's): keys and sizes, not values", request: { params: ModParam, query: PlaceQuery }, responses: { 200: jsonRes(ModKvList), ...errorResponses } });
+const kvClear = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/kv", tags, summary: "Clear cache: every value a mod keeps for me, the project or (admins) the org", request: { params: ModParam, query: KvQuery }, responses: { 200: jsonRes(ModKvList), ...errorResponses } });
+const runsList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/runs", tags, summary: "A mod's runs here, newest first, with who ran each, its steps and how it ended", request: { params: ModParam }, responses: { 200: jsonRes(ModRunList), ...errorResponses } });
 const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv/{key}", tags, summary: "Keep a value in a mod's key–value cache (null removes it)", request: { params: KvParam, query: KvQuery, body: jsonBody(SetModKv) }, responses: { 200: jsonRes(ModKvValue), ...errorResponses } });
 
 /**
@@ -385,6 +391,31 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const place = await kvPlace(c, params, c.req.valid("query"), false);
 		const found = await getKv(db, place, params.key);
 		return c.json({ key: params.key, value: found?.value ?? null, updatedAt: found?.updatedAt.toISOString() ?? null }, 200);
+	});
+
+	const kvListOf = async (place: { orgId: string; modId: string; userId: string; projectId?: string | null }) => {
+		const entries = await listKv(db, place);
+		return { entries: entries.map((e) => ({ ...e, updatedAt: e.updatedAt.toISOString(), expiresAt: e.expiresAt?.toISOString() ?? null })), bytes: entries.reduce((sum, e) => sum + e.bytes, 0) };
+	};
+
+	v1.openapi(kvList, async (c) => {
+		const params = c.req.valid("param");
+		const place = await kvPlace(c, params, { scope: "member", project: c.req.valid("query").project }, false);
+		return c.json(await kvListOf(place), 200);
+	});
+
+	v1.openapi(kvClear, async (c) => {
+		const place = await kvPlace(c, c.req.valid("param"), c.req.valid("query"), true);
+		await clearKv(db, place);
+		kvChanged(deps.broker, place, "*");
+		return c.json(await kvListOf(place), 200);
+	});
+
+	v1.openapi(runsList, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		const entry = await findMod(db, actor, params.mod);
+		return c.json(await modRuns(db, actor.workspaceId, entry.id), 200);
 	});
 
 	v1.openapi(kvSet, async (c) => {

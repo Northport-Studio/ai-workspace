@@ -535,6 +535,43 @@ export const ModReportDto = z
 	.meta({ id: "ModReport" });
 export type ModReportDto = z.infer<typeof ModReportDto>;
 
+// The mod page: its runs, and what it keeps in its cache
+
+/** One kept run of a mod's action or system (a `mod.run` entity), for the mod page's Runs tab. */
+export const ModRunEntry = z
+	.object({
+		/** The `mod.run` entity: what Report broken is given as `run`. */
+		id: z.string(),
+		/** The action (`jira.move`) or system that ran. */
+		name: z.string(),
+		status: z.enum(["done", "failed", "waiting"]),
+		/** What started it: `webhook`, `manual`, `project.ready`, …; null for a person or an agent running it. */
+		trigger: z.string().nullable(),
+		/** Who it ran as: a user id, null for an agent. */
+		by: z.string().nullable(),
+		byName: z.string().nullable(),
+		createdAt: z.string(),
+		/** The steps' time together. */
+		ms: z.number().int(),
+		tokens: z.number().int(),
+		error: z.string().nullable(),
+		steps: z.array(z.object({ type: z.string(), id: z.string().nullable(), ms: z.number(), ok: z.boolean(), note: z.string().nullable() })),
+	})
+	.meta({ id: "ModRunEntry" });
+export type ModRunEntry = z.infer<typeof ModRunEntry>;
+
+/** A mod's runs here, newest first (at most 100), and how many failed since midnight (UTC). */
+export const ModRunList = z.object({ runs: z.array(ModRunEntry), failedToday: z.number().int() }).meta({ id: "ModRunList" });
+export type ModRunList = z.infer<typeof ModRunList>;
+
+/** One value a mod keeps that the caller can see: their own, the project's, the org's. Its value is not sent. */
+export const ModKvEntry = z
+	.object({ scope: z.enum(KV_SCOPES), key: z.string(), bytes: z.number().int(), updatedAt: z.string(), expiresAt: z.string().nullable() })
+	.meta({ id: "ModKvEntry" });
+export type ModKvEntry = z.infer<typeof ModKvEntry>;
+export const ModKvList = z.object({ entries: z.array(ModKvEntry), bytes: z.number().int() }).meta({ id: "ModKvList" });
+export type ModKvList = z.infer<typeof ModKvList>;
+
 // GitHub
 
 const RepoName = z.string().regex(/^[\w.-]{1,100}\/[\w.-]{1,100}$/, "owner/repo");

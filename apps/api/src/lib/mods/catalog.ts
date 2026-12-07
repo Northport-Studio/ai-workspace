@@ -337,3 +337,27 @@ export async function setKv(db: Db, place: KvPlace, key: string, value: unknown,
 		.values({ orgId: place.orgId, modId: place.modId, scope: place.scope, scopeId: kvScopeId(place), key, value, expiresAt })
 		.onConflictDoUpdate({ target: [modKv.orgId, modKv.modId, modKv.scope, modKv.scopeId, modKv.key], set: { value, expiresAt, updatedAt: new Date() } });
 }
+
+/**
+ * What a mod keeps that the caller can see (the mod page's Data and cache tab): their own values, the org's, and the
+ * project's when one is given. Expired values are left out. Keys and sizes only; values are read one by one.
+ */
+export async function listKv(db: Db, place: Omit<KvPlace, "scope">): Promise<{ scope: KvPlace["scope"]; key: string; bytes: number; updatedAt: Date; expiresAt: Date | null }[]> {
+	const scopes = [and(eq(modKv.scope, "member"), eq(modKv.scopeId, place.userId)), and(eq(modKv.scope, "org"), eq(modKv.scopeId, place.orgId))];
+	if (place.projectId) scopes.push(and(eq(modKv.scope, "project"), eq(modKv.scopeId, place.projectId)));
+	const rows = await db
+		.select()
+		.from(modKv)
+		.where(and(eq(modKv.orgId, place.orgId), eq(modKv.modId, place.modId), or(...scopes)))
+		.limit(500);
+	const now = Date.now();
+	return rows
+		.filter((r) => !r.expiresAt || r.expiresAt.getTime() > now)
+		.map((r) => ({ scope: r.scope, key: r.key, bytes: new TextEncoder().encode(JSON.stringify(r.value)).length, updatedAt: r.updatedAt, expiresAt: r.expiresAt }))
+		.sort((a, b) => a.scope.localeCompare(b.scope) || a.key.localeCompare(b.key));
+}
+
+/** Clear cache: every value a mod keeps in one scope (the caller's own, the project's or the org's). */
+export async function clearKv(db: Db, place: KvPlace): Promise<void> {
+	await db.delete(modKv).where(and(eq(modKv.orgId, place.orgId), eq(modKv.modId, place.modId), eq(modKv.scope, place.scope), eq(modKv.scopeId, kvScopeId(place))));
+}

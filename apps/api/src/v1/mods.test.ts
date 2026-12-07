@@ -4,7 +4,7 @@
  * and the per-member key–value cache.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ActiveMod, ModDetail, ModDraftDto, ModRunResult, ModSummary, SearchResults, StoredEntityList } from "@yard/shared/contract";
+import type { ActiveMod, ModDetail, ModDraftDto, ModKvList, ModRunList, ModRunResult, ModSummary, SearchResults, StoredEntityList } from "@yard/shared/contract";
 import { refOfEntityKey, resolveContext } from "@yard/shared/entity";
 import { container, runner, workspace } from "../db/schema/index.ts";
 import { DocsHost } from "../lib/chat/context-host.ts";
@@ -259,6 +259,26 @@ describe("mods", () => {
 		expect((await mia.put(`${at}?scope=project`, { value: 1, project: projectId })).status).toBe(200);
 		expect((await vic.get(`${at}?scope=project&project=${projectId}`)).status).toBe(200);
 		expect((await vic.put(at, { value: "x".repeat(70_000) })).status).toBe(413);
+	});
+
+	test("the mod page lists what a mod keeps and clears it, and lists its runs with who ran them", async () => {
+		const kv = `${base}/mods/checklist/kv`;
+		await json(vic.put(`${kv}/ui.sort`, { value: "newest" }));
+		const mine = await json<ModKvList>(vic.get(kv));
+		expect(mine.entries.map((e) => `${e.scope}:${e.key}`)).toEqual(["member:ui.filters", "member:ui.sort"]);
+		expect(mine.bytes).toBeGreaterThan(0);
+		expect((await json<ModKvList>(mia.get(kv))).entries).toEqual([]);
+		expect((await json<ModKvList>(mia.get(`${kv}?project=${projectId}`))).entries.map((e) => e.scope)).toEqual(["project"]);
+		expect((await vic.delete(`${kv}?scope=org`)).status).toBe(403);
+		expect((await json<ModKvList>(vic.delete(kv))).entries).toEqual([]);
+
+		const { runs, failedToday } = await json<ModRunList>(vic.get(`${base}/mods/checklist/runs`));
+		expect(runs.length).toBeGreaterThanOrEqual(4);
+		expect(runs.every((r) => r.id.startsWith("mod.run:"))).toBe(true);
+		expect(runs.find((r) => r.name === "checklist.add" && r.status === "done")).toMatchObject({ byName: "Mia Chen", tokens: 0 });
+		expect(runs.find((r) => r.status === "failed")?.error).toContain("title is required");
+		expect(failedToday).toBeGreaterThanOrEqual(1);
+		expect(Date.parse(runs[0]!.createdAt)).toBeGreaterThanOrEqual(Date.parse(runs.at(-1)!.createdAt));
 	});
 
 	test("changing a By Yard mod makes a copy here that keeps its data", async () => {
