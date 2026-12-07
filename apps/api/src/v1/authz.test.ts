@@ -740,6 +740,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.edit", skipAllowed: true },
 	"PATCH /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", body: { data: { tags: ["authz"] } } },
 	"POST /v1/workspaces/{ws}/entities/{entity}/embed": { policy: "ws.edit", body: { place: { key: "doc:authz", label: "Authz" }, as: "live" } },
+	"POST /v1/workspaces/{ws}/context/preview": { policy: "ws.view", body: { context: [{ kind: "doc", id: "doc_authz" }], contextPaths: ["notes/a.md"], provider: "claude", model: "opus" } },
 	"DELETE /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", skipAllowed: true },
 	"GET /v1/component-types": { policy: "user" },
 	"GET /v1/workspaces/{ws}/mods": { policy: "ws.view" },

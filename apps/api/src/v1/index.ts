@@ -53,6 +53,7 @@ import { registerVaultRoutes } from "./vault.ts";
 import { registerScreenRoutes } from "./screens.ts";
 import { registerSheetRoutes } from "./sheets.ts";
 import { registerDocShareRoutes } from "./doc-shares.ts";
+import { registerContextRoutes } from "./context.ts";
 import { registerEntityRoutes } from "./entities.ts";
 import { registerModHookRoutes } from "./mod-hooks.ts";
 import { registerModRoutes } from "./mods.ts";
@@ -98,6 +99,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerSheetRoutes(v1, deps);
 	registerDocShareRoutes(v1, deps);
 	registerEntityRoutes(v1, deps);
+	registerContextRoutes(v1, deps);
 	registerModRoutes(v1, deps);
 	registerModHookRoutes(v1, deps);
 	registerInvestigationRoutes(v1, deps);

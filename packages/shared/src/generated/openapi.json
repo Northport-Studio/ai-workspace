@@ -7800,6 +7800,415 @@
 					"personal"
 				]
 			},
+			"ContextPreview": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPreviewItem"
+						}
+					},
+					"total": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"budget": {
+						"type": "integer",
+						"minimum": 1
+					},
+					"partial": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"items",
+					"total",
+					"budget",
+					"partial"
+				]
+			},
+			"ContextPreviewItem": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string",
+						"maxLength": 700
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"tokens": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"files": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"partial": {
+						"type": "boolean"
+					},
+					"hidden": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"no access",
+							"missing",
+							"not context",
+							null
+						]
+					},
+					"hiddenFields": {
+						"type": "integer",
+						"minimum": 0
+					}
+				},
+				"required": [
+					"key",
+					"title",
+					"tokens",
+					"files",
+					"partial",
+					"hidden",
+					"hiddenFields"
+				]
+			},
+			"ContextPreviewBody": {
+				"type": "object",
+				"properties": {
+					"context": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextEntity"
+						},
+						"maxItems": 100,
+						"default": []
+					},
+					"contextPaths": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ContextPath"
+						},
+						"maxItems": 100,
+						"default": []
+					},
+					"provider": {
+						"type": "string",
+						"maxLength": 40
+					},
+					"model": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"chatId": {
+						"type": "string",
+						"maxLength": 64
+					}
+				}
+			},
+			"ContextEntity": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": [
+									"doc",
+									"prototype",
+									"project",
+									"research",
+									"canvas",
+									"block",
+									"file",
+									"repo",
+									"repo-branch",
+									"repo-pr",
+									"repo-issue",
+									"repo-commit",
+									"chat",
+									"monitor",
+									"stat",
+									"action",
+									"goal",
+									"url",
+									"file-lines",
+									"upload",
+									"branch",
+									"commit",
+									"message",
+									"task",
+									"cycle",
+									"calendar-entry",
+									"conversation",
+									"conversation-message",
+									"person",
+									"date"
+								]
+							},
+							{
+								"type": "string",
+								"enum": [
+									"chart",
+									"folder"
+								]
+							},
+							{
+								"type": "string",
+								"pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+							}
+						]
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 600
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 300
+					},
+					"blockType": {
+						"type": "string",
+						"pattern": "^[a-z]{1,40}$"
+					},
+					"scope": {
+						"type": "object",
+						"properties": {
+							"sheetId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"pattern": "^sht_[0-9a-z]{26}$"
+							},
+							"containerId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 64
+							},
+							"repoId": {
+								"type": "string",
+								"maxLength": 64
+							}
+						}
+					},
+					"repo": {
+						"type": "object",
+						"properties": {
+							"repoId": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64
+							},
+							"ref": {
+								"type": "object",
+								"properties": {
+									"type": {
+										"type": "string",
+										"enum": [
+											"branch",
+											"pr",
+											"commit",
+											"issue"
+										]
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 250
+									},
+									"number": {
+										"type": "integer",
+										"exclusiveMinimum": 0
+									}
+								},
+								"required": [
+									"type",
+									"name"
+								]
+							},
+							"path": {
+								"type": "string",
+								"maxLength": 400
+							},
+							"lines": {
+								"type": "object",
+								"properties": {
+									"from": {
+										"type": "integer",
+										"minimum": 1
+									},
+									"to": {
+										"type": "integer",
+										"minimum": 1
+									}
+								},
+								"required": [
+									"from"
+								]
+							}
+						},
+						"required": [
+							"repoId"
+						]
+					},
+					"parts": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"maxItems": 50
+					},
+					"range": {
+						"$ref": "#/components/schemas/ConversationRange"
+					}
+				},
+				"required": [
+					"kind",
+					"id"
+				]
+			},
+			"ConversationRange": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"recent"
+								]
+							},
+							"count": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 1000
+							}
+						},
+						"required": [
+							"kind",
+							"count"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"today"
+								]
+							},
+							"since": {
+								"type": "string",
+								"maxLength": 40
+							}
+						},
+						"required": [
+							"kind"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"from"
+								]
+							},
+							"seq": {
+								"type": "integer",
+								"minimum": 0
+							}
+						},
+						"required": [
+							"kind",
+							"seq"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"selected"
+								]
+							},
+							"seqs": {
+								"type": "array",
+								"items": {
+									"type": "integer",
+									"minimum": 0
+								},
+								"minItems": 1,
+								"maxItems": 1000
+							}
+						},
+						"required": [
+							"kind",
+							"seqs"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"thread"
+								]
+							},
+							"seq": {
+								"type": "integer",
+								"minimum": 0
+							}
+						},
+						"required": [
+							"kind",
+							"seq"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"dates"
+								]
+							},
+							"from": {
+								"type": "string",
+								"maxLength": 40
+							},
+							"to": {
+								"type": "string",
+								"maxLength": 40
+							}
+						},
+						"required": [
+							"kind",
+							"from",
+							"to"
+						]
+					}
+				]
+			},
+			"ContextPath": {
+				"type": "string",
+				"maxLength": 400
+			},
 			"ModList": {
 				"type": "object",
 				"properties": {
@@ -7843,7 +8252,8 @@
 						"enum": [
 							"byyard",
 							"local",
-							"github"
+							"github",
+							"project"
 						]
 					},
 					"home": {
@@ -7852,7 +8262,14 @@
 							"byyard",
 							"org",
 							"workspace",
-							"user"
+							"user",
+							"project"
+						]
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
 						]
 					},
 					"on": {
@@ -8175,7 +8592,8 @@
 						"enum": [
 							"byyard",
 							"local",
-							"github"
+							"github",
+							"project"
 						]
 					},
 					"home": {
@@ -8184,7 +8602,14 @@
 							"byyard",
 							"org",
 							"workspace",
-							"user"
+							"user",
+							"project"
+						]
+					},
+					"projectId": {
+						"type": [
+							"string",
+							"null"
 						]
 					},
 					"on": {
@@ -8575,6 +9000,12 @@
 					"tokens": {
 						"type": "integer"
 					},
+					"inputTokens": {
+						"type": "integer"
+					},
+					"outputTokens": {
+						"type": "integer"
+					},
 					"ask": {
 						"type": [
 							"string",
@@ -8782,6 +9213,13 @@
 								"message"
 							]
 						}
+					},
+					"oauth": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModOAuthStatus"
+						},
+						"default": []
 					}
 				},
 				"required": [
@@ -8829,6 +9267,44 @@
 					"forMe",
 					"ready",
 					"setupStep"
+				]
+			},
+			"ModOAuthStatus": {
+				"type": "object",
+				"properties": {
+					"provider": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"person",
+							"org"
+						]
+					},
+					"connected": {
+						"type": "boolean"
+					},
+					"expiresAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"canConnect": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"provider",
+					"label",
+					"scope",
+					"connected",
+					"expiresAt",
+					"canConnect"
 				]
 			},
 			"ModWebhookList": {
@@ -9641,305 +10117,6 @@
 					"sheetId",
 					"blockId"
 				]
-			},
-			"ContextEntity": {
-				"type": "object",
-				"properties": {
-					"kind": {
-						"anyOf": [
-							{
-								"type": "string",
-								"enum": [
-									"doc",
-									"prototype",
-									"project",
-									"research",
-									"canvas",
-									"block",
-									"file",
-									"repo",
-									"repo-branch",
-									"repo-pr",
-									"repo-issue",
-									"repo-commit",
-									"chat",
-									"monitor",
-									"stat",
-									"action",
-									"goal",
-									"url",
-									"file-lines",
-									"upload",
-									"branch",
-									"commit",
-									"message",
-									"task",
-									"cycle",
-									"calendar-entry",
-									"conversation",
-									"conversation-message",
-									"person",
-									"date"
-								]
-							},
-							{
-								"type": "string",
-								"enum": [
-									"chart",
-									"folder"
-								]
-							},
-							{
-								"type": "string",
-								"pattern": "^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
-							}
-						]
-					},
-					"id": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 600
-					},
-					"label": {
-						"type": "string",
-						"maxLength": 300
-					},
-					"blockType": {
-						"type": "string",
-						"pattern": "^[a-z]{1,40}$"
-					},
-					"scope": {
-						"type": "object",
-						"properties": {
-							"sheetId": {
-								"type": [
-									"string",
-									"null"
-								],
-								"pattern": "^sht_[0-9a-z]{26}$"
-							},
-							"containerId": {
-								"type": [
-									"string",
-									"null"
-								],
-								"maxLength": 64
-							},
-							"repoId": {
-								"type": "string",
-								"maxLength": 64
-							}
-						}
-					},
-					"repo": {
-						"type": "object",
-						"properties": {
-							"repoId": {
-								"type": "string",
-								"minLength": 1,
-								"maxLength": 64
-							},
-							"ref": {
-								"type": "object",
-								"properties": {
-									"type": {
-										"type": "string",
-										"enum": [
-											"branch",
-											"pr",
-											"commit",
-											"issue"
-										]
-									},
-									"name": {
-										"type": "string",
-										"minLength": 1,
-										"maxLength": 250
-									},
-									"number": {
-										"type": "integer",
-										"exclusiveMinimum": 0
-									}
-								},
-								"required": [
-									"type",
-									"name"
-								]
-							},
-							"path": {
-								"type": "string",
-								"maxLength": 400
-							},
-							"lines": {
-								"type": "object",
-								"properties": {
-									"from": {
-										"type": "integer",
-										"minimum": 1
-									},
-									"to": {
-										"type": "integer",
-										"minimum": 1
-									}
-								},
-								"required": [
-									"from"
-								]
-							}
-						},
-						"required": [
-							"repoId"
-						]
-					},
-					"parts": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"minLength": 1,
-							"maxLength": 200
-						},
-						"maxItems": 50
-					},
-					"range": {
-						"$ref": "#/components/schemas/ConversationRange"
-					}
-				},
-				"required": [
-					"kind",
-					"id"
-				]
-			},
-			"ConversationRange": {
-				"oneOf": [
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"recent"
-								]
-							},
-							"count": {
-								"type": "integer",
-								"minimum": 1,
-								"maximum": 1000
-							}
-						},
-						"required": [
-							"kind",
-							"count"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"today"
-								]
-							},
-							"since": {
-								"type": "string",
-								"maxLength": 40
-							}
-						},
-						"required": [
-							"kind"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"from"
-								]
-							},
-							"seq": {
-								"type": "integer",
-								"minimum": 0
-							}
-						},
-						"required": [
-							"kind",
-							"seq"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"selected"
-								]
-							},
-							"seqs": {
-								"type": "array",
-								"items": {
-									"type": "integer",
-									"minimum": 0
-								},
-								"minItems": 1,
-								"maxItems": 1000
-							}
-						},
-						"required": [
-							"kind",
-							"seqs"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"thread"
-								]
-							},
-							"seq": {
-								"type": "integer",
-								"minimum": 0
-							}
-						},
-						"required": [
-							"kind",
-							"seq"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"dates"
-								]
-							},
-							"from": {
-								"type": "string",
-								"maxLength": 40
-							},
-							"to": {
-								"type": "string",
-								"maxLength": 40
-							}
-						},
-						"required": [
-							"kind",
-							"from",
-							"to"
-						]
-					}
-				]
-			},
-			"ContextPath": {
-				"type": "string",
-				"maxLength": 400
 			},
 			"InvestigationList": {
 				"type": "object",
@@ -15175,6 +15352,9 @@
 							"title"
 						]
 					},
+					"remoteSession": {
+						"$ref": "#/components/schemas/RemoteSessionCard"
+					},
 					"actionVersion": {
 						"type": "object",
 						"properties": {
@@ -16009,6 +16189,102 @@
 				"required": [
 					"finding",
 					"verdict"
+				]
+			},
+			"RemoteSessionCard": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"agent": {
+						"type": "string"
+					},
+					"computer": {
+						"type": "string"
+					},
+					"folder": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"starting",
+							"running",
+							"done",
+							"failed",
+							"stopped"
+						]
+					},
+					"text": {
+						"type": "string"
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"label": {
+									"type": "string"
+								},
+								"kind": {
+									"type": "string",
+									"enum": [
+										"read",
+										"edit",
+										"run",
+										"search",
+										"other"
+									]
+								},
+								"done": {
+									"type": "boolean"
+								},
+								"ok": {
+									"type": "boolean"
+								}
+							},
+							"required": [
+								"label",
+								"kind",
+								"done"
+							]
+						}
+					},
+					"output": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"chatId",
+					"title",
+					"agent",
+					"computer",
+					"folder",
+					"state",
+					"text",
+					"steps",
+					"output",
+					"summary",
+					"updatedAt"
 				]
 			},
 			"ChatGitEvent": {
@@ -59587,6 +59863,106 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ComponentTypeList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/context/preview": {
+			"post": {
+				"tags": [
+					"context"
+				],
+				"summary": "Estimate the tokens the given context would take, per thing and in total, against the model's budget; what the caller would not get counts 0",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ContextPreviewBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContextPreview"
 								}
 							}
 						}

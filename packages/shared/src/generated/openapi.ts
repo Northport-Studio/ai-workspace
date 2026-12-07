@@ -20607,6 +20607,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/context/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Estimate the tokens the given context would take, per thing and in total, against the model's budget; what the caller would not get counts 0 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContextPreviewBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContextPreview"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/mods": {
         parameters: {
             query?: never;
@@ -74874,6 +74970,85 @@ export interface components {
             personal: boolean;
             schema?: unknown;
         };
+        ContextPreview: {
+            items: components["schemas"]["ContextPreviewItem"][];
+            total: number;
+            budget: number;
+            partial: boolean;
+        };
+        ContextPreviewItem: {
+            key: string;
+            title: string;
+            tokens: number;
+            files: number;
+            partial: boolean;
+            /** @enum {string|null} */
+            hidden: "no access" | "missing" | "not context" | null;
+            hiddenFields: number;
+        };
+        ContextPreviewBody: {
+            /** @default [] */
+            context: components["schemas"]["ContextEntity"][];
+            /** @default [] */
+            contextPaths: components["schemas"]["ContextPath"][];
+            provider?: string;
+            model?: string;
+            chatId?: string;
+        };
+        ContextEntity: {
+            kind: ("doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "action" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message" | "task" | "cycle" | "calendar-entry" | "conversation" | "conversation-message" | "person" | "date") | ("chart" | "folder") | string;
+            id: string;
+            label?: string;
+            blockType?: string;
+            scope?: {
+                sheetId?: string | null;
+                containerId?: string | null;
+                repoId?: string;
+            };
+            repo?: {
+                repoId: string;
+                ref?: {
+                    /** @enum {string} */
+                    type: "branch" | "pr" | "commit" | "issue";
+                    name: string;
+                    number?: number;
+                };
+                path?: string;
+                lines?: {
+                    from: number;
+                    to?: number;
+                };
+            };
+            parts?: string[];
+            range?: components["schemas"]["ConversationRange"];
+        };
+        ConversationRange: {
+            /** @enum {string} */
+            kind: "recent";
+            count: number;
+        } | {
+            /** @enum {string} */
+            kind: "today";
+            since?: string;
+        } | {
+            /** @enum {string} */
+            kind: "from";
+            seq: number;
+        } | {
+            /** @enum {string} */
+            kind: "selected";
+            seqs: number[];
+        } | {
+            /** @enum {string} */
+            kind: "thread";
+            seq: number;
+        } | {
+            /** @enum {string} */
+            kind: "dates";
+            from: string;
+            to: string;
+        };
+        ContextPath: string;
         ModList: {
             mods: components["schemas"]["ModSummary"][];
         };
@@ -74885,9 +75060,10 @@ export interface components {
             icon: string | null;
             version: string;
             /** @enum {string} */
-            source: "byyard" | "local" | "github";
+            source: "byyard" | "local" | "github" | "project";
             /** @enum {string} */
-            home: "byyard" | "org" | "workspace" | "user";
+            home: "byyard" | "org" | "workspace" | "user" | "project";
+            projectId?: string | null;
             on: boolean;
             installs: {
                 /** @enum {string} */
@@ -74957,9 +75133,10 @@ export interface components {
             icon: string | null;
             version: string;
             /** @enum {string} */
-            source: "byyard" | "local" | "github";
+            source: "byyard" | "local" | "github" | "project";
             /** @enum {string} */
-            home: "byyard" | "org" | "workspace" | "user";
+            home: "byyard" | "org" | "workspace" | "user" | "project";
+            projectId?: string | null;
             on: boolean;
             installs: {
                 /** @enum {string} */
@@ -75043,6 +75220,8 @@ export interface components {
                 note: string | null;
             }[];
             tokens: number;
+            inputTokens?: number;
+            outputTokens?: number;
             ask: string | null;
         };
         ModKvValue: {
@@ -75087,6 +75266,8 @@ export interface components {
                 path: string;
                 message: string;
             }[];
+            /** @default [] */
+            oauth: components["schemas"]["ModOAuthStatus"][];
         };
         ModSecretStatus: {
             name: string;
@@ -75096,6 +75277,15 @@ export interface components {
             forMe: boolean;
             ready: boolean;
             setupStep: number | null;
+        };
+        ModOAuthStatus: {
+            provider: string;
+            label: string;
+            /** @enum {string} */
+            scope: "person" | "org";
+            connected: boolean;
+            expiresAt: string | null;
+            canConnect: boolean;
         };
         ModWebhookList: {
             webhooks: components["schemas"]["ModWebhook"][];
@@ -75269,60 +75459,6 @@ export interface components {
             sheetId: string | null;
             blockId: string;
         };
-        ContextEntity: {
-            kind: ("doc" | "prototype" | "project" | "research" | "canvas" | "block" | "file" | "repo" | "repo-branch" | "repo-pr" | "repo-issue" | "repo-commit" | "chat" | "monitor" | "stat" | "action" | "goal" | "url" | "file-lines" | "upload" | "branch" | "commit" | "message" | "task" | "cycle" | "calendar-entry" | "conversation" | "conversation-message" | "person" | "date") | ("chart" | "folder") | string;
-            id: string;
-            label?: string;
-            blockType?: string;
-            scope?: {
-                sheetId?: string | null;
-                containerId?: string | null;
-                repoId?: string;
-            };
-            repo?: {
-                repoId: string;
-                ref?: {
-                    /** @enum {string} */
-                    type: "branch" | "pr" | "commit" | "issue";
-                    name: string;
-                    number?: number;
-                };
-                path?: string;
-                lines?: {
-                    from: number;
-                    to?: number;
-                };
-            };
-            parts?: string[];
-            range?: components["schemas"]["ConversationRange"];
-        };
-        ConversationRange: {
-            /** @enum {string} */
-            kind: "recent";
-            count: number;
-        } | {
-            /** @enum {string} */
-            kind: "today";
-            since?: string;
-        } | {
-            /** @enum {string} */
-            kind: "from";
-            seq: number;
-        } | {
-            /** @enum {string} */
-            kind: "selected";
-            seqs: number[];
-        } | {
-            /** @enum {string} */
-            kind: "thread";
-            seq: number;
-        } | {
-            /** @enum {string} */
-            kind: "dates";
-            from: string;
-            to: string;
-        };
-        ContextPath: string;
         InvestigationList: {
             investigations: components["schemas"]["Investigation"][];
         };
@@ -76489,6 +76625,7 @@ export interface components {
                 chatId: string;
                 title: string;
             };
+            remoteSession?: components["schemas"]["RemoteSessionCard"];
             actionVersion?: {
                 actionId: string;
                 versionId: string;
@@ -76704,6 +76841,26 @@ export interface components {
             path?: string;
             line?: number;
             note?: string;
+        };
+        RemoteSessionCard: {
+            chatId: string;
+            title: string;
+            agent: string;
+            computer: string;
+            folder: string | null;
+            /** @enum {string} */
+            state: "starting" | "running" | "done" | "failed" | "stopped";
+            text: string;
+            steps: {
+                label: string;
+                /** @enum {string} */
+                kind: "read" | "edit" | "run" | "search" | "other";
+                done: boolean;
+                ok?: boolean;
+            }[];
+            output: string[];
+            summary: string | null;
+            updatedAt: string;
         };
         ChatGitEvent: {
             /** @enum {string} */
