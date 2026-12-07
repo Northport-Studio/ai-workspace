@@ -35,6 +35,7 @@ import { nextStep, projectGroup, projectStatus, SIDEBAR_SECTIONS } from "./proje
 import { descendants, holds, projectTree, urgentRank, type ProjectNode } from "./project-tree.ts";
 import { recordVisit } from "./recent.svelte.ts";
 import { byRecentActivity, PROJECT_ROWS, recentRows } from "./sidebar-sections.ts";
+import { refOfRow } from "#lib/chat/mentionables.ts";
 import { Selection } from "./selection.svelte.ts";
 import { relativeTime } from "./time.ts";
 import { actsOnSelection } from "./selection-menu.ts";
@@ -491,7 +492,10 @@ export class SidebarState {
 		return projectTree(open.map((entry) => ({ id: entry.container.id, parentId: entry.container.parentId, entry })));
 	});
 
-	/** Recents: the last 5 things opened in this workspace, any kind, as the rows the sidebar has for them. */
+	/**
+	 * Recents: the last 5 things opened in this workspace, any kind, as the rows the sidebar has for them. A row's id is
+	 * `recent:…` (the same thing may be a row of Projects too), so what it stands for, dragged or dropped on, is its `ref`.
+	 */
 	readonly recents = $derived.by<NavDoc[]>(() => {
 		const workspace = this.#session.workspace!.id;
 		const kinds = this.kinds;
@@ -499,11 +503,11 @@ export class SidebarState {
 		return recentRows(preferences.value.recent ?? [], workspace, (item) => {
 			if (item.kind === "project") {
 				const found = this.#projectEntries.find((entry) => entry.container.id === item.id);
-				return found ? { ...found.row, detail: undefined, note: undefined, selected: false, id: `recent:${found.row.id}` } : null;
+				return found ? { ...found.row, detail: undefined, note: undefined, selected: false, id: `recent:${found.row.id}`, ref: refOfRow(found.row) } : null;
 			}
 			const list = item.kind === "doc" ? kinds.docs : item.kind === "prototype" ? kinds.prototypes : item.kind === "research" ? kinds.research : null;
 			const row = list?.find((one) => one.id === item.id);
-			if (row) return row.archived ? null : { ...row, id: `recent:${row.id}`, depth: undefined, children: undefined, selected: false };
+			if (row) return row.archived ? null : { ...row, id: `recent:${row.id}`, depth: undefined, children: undefined, selected: false, ref: refOfRow(row) };
 			if (list) return null;
 			return { id: `recent:${item.kind}:${item.id}`, title: item.title, href: `${base}/everything?path=${encodeURIComponent(item.id)}`, icon: "file", kind: "file" };
 		});
@@ -666,7 +670,7 @@ export class SidebarState {
 	/** Whether `target` takes a drop; with the row being `dragged` in the sidebar, whether it takes that one. */
 	attachable = (target: NavDoc, dragged?: NavDoc | null): boolean => {
 		if (NO_DROP.has(target.kind ?? "doc") || !dropTargetOf(target.kind ?? "doc")) return false;
-		return !dragged || !dropRefusal({ kind: (target.kind ?? "doc") as WorkRef["kind"], id: target.id }, dragged.ref ?? ({ kind: dragged.kind ?? "doc", id: dragged.id } as WorkRef));
+		return !dragged || !dropRefusal({ kind: (target.kind ?? "doc") as WorkRef["kind"], id: target.ref?.id ?? target.id }, dragged.ref ?? ({ kind: dragged.kind ?? "doc", id: dragged.id } as WorkRef));
 	};
 
 	/** Whether `dragged` can be put before or after `target` in `section`: Active's projects, among siblings of one group. */
@@ -687,9 +691,11 @@ export class SidebarState {
 	/** A drop on a row, through the row kind's registered target: what it takes goes to its natural place, a refusal says why. */
 	async drop(target: NavDoc, ref: WorkRef): Promise<void> {
 		const kind = target.kind ?? "doc";
-		const { items: taken, refusal } = acceptedBy(kind, target.id, [itemOfWorkRef(ref)]);
+		// A row of Recents is `recent:…`: the thing it stands for is its ref.
+		const targetId = target.ref?.id ?? target.id;
+		const { items: taken, refusal } = acceptedBy(kind, targetId, [itemOfWorkRef(ref)]);
 		if (!taken.length) return this.#session.toast(refusal ?? "That cannot be dropped here.", "error");
-		await dropTargetOf(kind)?.quick(taken, { targetId: target.id });
+		await dropTargetOf(kind)?.quick(taken, { targetId });
 	}
 }
 

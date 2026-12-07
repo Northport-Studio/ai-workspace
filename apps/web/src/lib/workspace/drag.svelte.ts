@@ -239,7 +239,8 @@ export class DragSystem {
 		// A tab, or a row of the sidebar.
 		const isTab = htmlEl.hasAttribute("data-tab");
 		const kind = isTab ? htmlEl.dataset.tabKind : htmlEl.dataset.navKind;
-		const id = isTab ? htmlEl.dataset.tabTarget : htmlEl.dataset.navDoc;
+		// A row of Recents is `recent:<id>` (the same thing may be a row of Projects too): it stands for `<id>`.
+		const id = isTab ? htmlEl.dataset.tabTarget : htmlEl.dataset.navDoc?.replace(/^recent:/, "");
 		// A row of a tree, a tab dragged along its strip: not a place to drop.
 		if (!isTab && (!kind || !ATTACHABLE.includes(kind))) return null;
 		if (isTab && this.#fromStrip) return null;
