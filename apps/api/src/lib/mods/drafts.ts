@@ -6,7 +6,7 @@
 import { isOrgAdmin, RequestError, type OrgRole } from "@yard/shared";
 import type { ModDraftDto, ModFiles, ModRevisionDto } from "@yard/shared/contract";
 import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, newModNeeds } from "@yard/shared/mod";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modRevision, modSource, user } from "../../db/schema/index.ts";
 import { byYardMods, findMod, parseModFile, type ModEntry, type ModPlace } from "./catalog.ts";
@@ -104,15 +104,73 @@ export interface NewDraft {
 	origin?: { repo: string; path: string; ref: string; sha: string; files: ModFiles };
 }
 
-/** Opens a draft. Nothing changes until someone approves it. */
-export async function createDraft(db: Db, place: ModPlace, input: NewDraft): Promise<DraftRow> {
+const OPEN = ["open", "refining"] as const;
+
+/** A mod that is only a draft so far: its newest open draft, if any. */
+export async function pendingDraft(db: Db, place: ModPlace, modId: string): Promise<DraftRow | null> {
+	const [row] = await db
+		.select()
+		.from(modDraft)
+		.where(and(eq(modDraft.orgId, place.orgId), eq(modDraft.modId, modId), inArray(modDraft.status, [...OPEN])))
+		.orderBy(desc(modDraft.createdAt))
+		.limit(1);
+	return row && seesHome(place, row) ? row : null;
+}
+
+/** Mods being made that the caller can see: the newest open draft of each mod that has no folder yet. */
+export async function pendingDrafts(db: Db, place: ModPlace, existing: Set<string>): Promise<DraftRow[]> {
+	const rows = await db
+		.select()
+		.from(modDraft)
+		.where(and(eq(modDraft.orgId, place.orgId), inArray(modDraft.status, [...OPEN]), isNotNull(modDraft.home)))
+		.orderBy(desc(modDraft.createdAt))
+		.limit(200);
+	const seen = new Set<string>();
+	return rows.filter((row) => {
+		if (existing.has(row.modId) || seen.has(row.modId) || !seesHome(place, row)) return false;
+		seen.add(row.modId);
+		return true;
+	});
+}
+
+function seesHome(place: ModPlace, row: Pick<DraftRow, "home" | "homeId">): boolean {
+	if (row.home === "org") return row.homeId === place.orgId;
+	if (row.home === "user") return row.homeId === place.userId;
+	return row.homeId === place.workspaceId;
+}
+
+/**
+ * Opens a draft. Nothing changes until someone approves it. A new draft of a mod that has no folder yet builds on the
+ * newest open one (its files, its home) and replaces it, so a mod being made has one draft to look at. `replaces`
+ * names the draft this one was edited from; it is set aside the same way.
+ */
+export async function createDraft(db: Db, place: ModPlace, input: NewDraft & { replaces?: string }): Promise<DraftRow> {
 	const entry = await currentOrNull(db, place, input.modId);
 	if (Object.keys(input.changes).length === 0) throw new RequestError(400, "empty_draft", "A draft changes at least one file");
-	const homeId = input.home === "org" ? place.orgId : input.home === "user" ? place.userId : input.home === "workspace" ? place.workspaceId : null;
+	const earlier = entry ? null : await pendingDraft(db, place, input.modId);
+	let changes = input.changes;
+	let home = input.home ?? null;
+	let homeId = home === "org" ? place.orgId : home === "user" ? place.userId : home === "workspace" ? place.workspaceId : null;
+	if (earlier) {
+		changes = Object.fromEntries(Object.entries({ ...earlier.changes, ...input.changes }).filter(([, text]) => text !== null));
+		if (Object.keys(changes).length === 0) throw new RequestError(400, "empty_draft", "A draft changes at least one file");
+		if (!input.home) ({ home, homeId } = earlier);
+	} else if (!entry && !home) {
+		// A new mod with no home named: the workspace's.
+		home = "workspace";
+		homeId = place.workspaceId;
+	}
 	const [row] = await db
 		.insert(modDraft)
-		.values({ orgId: place.orgId, modId: input.modId, workspaceId: place.workspaceId, summary: input.summary, by: input.by, baseRev: input.baseRev ?? entry?.rev ?? 0, changes: input.changes, home: input.home ?? null, homeId, origin: input.origin ?? null })
+		.values({ orgId: place.orgId, modId: input.modId, workspaceId: place.workspaceId, summary: input.summary, by: input.by, baseRev: input.baseRev ?? entry?.rev ?? 0, changes, home, homeId, origin: input.origin ?? null })
 		.returning();
+	const replaced = [earlier?.id, input.replaces].filter((id): id is string => !!id && id !== row!.id);
+	if (replaced.length > 0) {
+		await db
+			.update(modDraft)
+			.set({ status: "rejected", decidedAt: new Date(), feedback: "Replaced by a newer draft" })
+			.where(and(eq(modDraft.orgId, place.orgId), eq(modDraft.modId, input.modId), inArray(modDraft.id, replaced), inArray(modDraft.status, [...OPEN])));
+	}
 	return row!;
 }
 

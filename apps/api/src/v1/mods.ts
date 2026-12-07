@@ -19,6 +19,7 @@ import {
 	ModDraftDto,
 	ModKvValue,
 	ModList,
+	PendingMod,
 	ModReportDto,
 	ModRunResult,
 	ModSetupDto,
@@ -51,7 +52,7 @@ import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { activeDto, activeMods, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
-import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
+import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
 import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
 import { startProjectEvents } from "../lib/mods/project-events.ts";
@@ -155,8 +156,64 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 
 	const changed = (place: ModPlace, modId: string) => deps.broker.publish(`ws:${place.workspaceId}`, "mods.changed", { modId });
 
+	/** What a mod being made calls itself: its draft's `mod.json`, or its id. */
+	function draftManifest(row: { modId: string; changes: Record<string, string | null> }): { name: string; description: string; icon: string | null; version: string } {
+		let manifest: Record<string, unknown> = {};
+		try {
+			manifest = JSON.parse(row.changes["mod.json"] ?? "{}") as Record<string, unknown>;
+		} catch {
+			// Not JSON yet: its draft shows the problem.
+		}
+		const text = (key: string) => (typeof manifest[key] === "string" ? (manifest[key] as string) : null);
+		return { name: text("name") ?? row.modId, description: text("description") ?? "", icon: text("icon"), version: text("version") ?? "0.0.0" };
+	}
+
+	async function pendingList(actor: ModActor, mods: { id: string }[]): Promise<z.infer<typeof PendingMod>[]> {
+		const rows = await pendingDrafts(db, actor, new Set(mods.map((m) => m.id)));
+		return Promise.all(
+			rows.map(async (row) => {
+				const dto = await draftDto(db, actor, row, null);
+				return { id: row.modId, name: draftManifest(row).name, summary: row.summary, draftId: row.id, status: row.status as "open" | "refining", by: dto.byName, problems: dto.problems.length, createdAt: dto.createdAt };
+			}),
+		);
+	}
+
 	async function detail(actor: ModActor, modId: string): Promise<z.infer<typeof ModDetail>> {
-		const entry = await findMod(db, actor, modId);
+		const entry = await findMod(db, actor, modId).catch(async (error: unknown) => {
+			const row = await pendingDraft(db, actor, modId);
+			if (!row) throw error;
+			return row;
+		});
+		if ("modId" in entry) {
+			// Being made: only its draft so far.
+			const named = draftManifest(entry);
+			const home = (entry.home ?? "workspace") as "org" | "workspace" | "user";
+			const drafts = await draftsOf(db, actor, modId);
+			return {
+				id: modId,
+				...named,
+				by: "you",
+				source: "local",
+				home,
+				projectId: null,
+				on: false,
+				installs: [],
+				surfaces: [],
+				copiedTo: null,
+				copiedFrom: null,
+				origin: null,
+				openDrafts: drafts.filter((d) => d.status === "open" || d.status === "refining").length,
+				problems: [],
+				manifest: null,
+				files: {},
+				rev: 0,
+				history: [],
+				drafts: await Promise.all(drafts.map((row) => draftDto(db, actor, row, null))),
+				canEdit: actor.canEditWorkspace,
+				canAdmin: mayChange(actor, home, entry.homeId),
+				pending: true,
+			};
+		}
 		const [summary] = await summarize(db, actor, [entry]);
 		const drafts = await draftsOf(db, actor, modId);
 		return {
@@ -181,12 +238,14 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		else forgetWorkspaceProjectMods(scope.workspace.id);
 		const actor = await actorFor(c, ws, "view", project);
 		deps.broker.publish(`ws:${actor.workspaceId}`, "mods.changed", { modId: null, projectId });
-		return c.json({ mods: await summarize(db, actor, await visibleMods(db, actor)) }, 200);
+		const mods = await visibleMods(db, actor);
+		return c.json({ mods: await summarize(db, actor, mods), pending: await pendingList(actor, mods) }, 200);
 	});
 
 	v1.openapi(list, async (c) => {
 		const actor = await actorFor(c, c.req.valid("param").ws, "view", c.req.valid("query").project);
-		return c.json({ mods: await summarize(db, actor, await visibleMods(db, actor)) }, 200);
+		const mods = await visibleMods(db, actor);
+		return c.json({ mods: await summarize(db, actor, mods), pending: await pendingList(actor, mods) }, 200);
 	});
 
 	v1.openapi(active, async (c) => {
@@ -209,6 +268,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			() => false,
 		);
 		if (exists) throw new RequestError(409, "mod_exists", `There is already a mod "${body.id}"; change it with a draft`);
+		if (await pendingDraft(db, actor, body.id)) throw new RequestError(409, "mod_exists", `A mod "${body.id}" is already being made; open it to change its draft`);
 		const files = body.files ?? {
 			"mod.json": `${JSON.stringify({ id: body.id, name: body.name, version: "0.1.0", by: "you", description: "", rules: "rules.md" }, null, 2)}\n`,
 			"rules.md": `What agents should know when ${body.name} is on.\n`,
@@ -247,11 +307,15 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(draft, async (c) => {
 		const params = c.req.valid("param");
 		const actor = await actorFor(c, params.ws, "edit");
-		const entry = await findMod(db, actor, params.mod);
-		if (entry.source === "project") throw new RequestError(409, "project_mod", `${entry.id} lives in the project's repo (.yard/mods/${entry.id}); change it there`);
 		const body = c.req.valid("json");
-		const row = await createDraft(db, actor, { modId: entry.id, summary: body.summary, changes: body.files, by: actor.userId, baseRev: body.baseRev });
-		changed(actor, entry.id);
+		const entry = await findMod(db, actor, params.mod).catch(async (error: unknown) => {
+			// A mod being made: the new draft builds on its open one.
+			if (!(await pendingDraft(db, actor, params.mod))) throw error;
+			return null;
+		});
+		if (entry?.source === "project") throw new RequestError(409, "project_mod", `${entry.id} lives in the project's repo (.yard/mods/${entry.id}); change it there`);
+		const row = await createDraft(db, actor, { modId: params.mod, summary: body.summary, changes: body.files, by: actor.userId, baseRev: body.baseRev, ...(body.replaces ? { replaces: body.replaces } : {}) });
+		changed(actor, params.mod);
 		return c.json(await draftDto(db, actor, row, entry), 200);
 	});
 

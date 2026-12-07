@@ -302,10 +302,18 @@ export const ModDetail = ModSummary.extend({
 	/** The caller may change it (drafts, approve, turn on for the org). */
 	canEdit: z.boolean(),
 	canAdmin: z.boolean(),
+	/** Still being made: no folder yet, only its draft (`files` is empty until someone approves it). */
+	pending: z.boolean().optional(),
 }).meta({ id: "ModDetail" });
 export type ModDetail = z.infer<typeof ModDetail>;
 
-export const ModList = z.object({ mods: z.array(ModSummary) }).meta({ id: "ModList" });
+/** A mod being made: its newest open draft. */
+export const PendingMod = z
+	.object({ id: z.string(), name: z.string(), summary: z.string(), draftId: z.string(), status: z.enum(["open", "refining"]), by: z.string().nullable(), problems: z.number().int(), createdAt: z.string() })
+	.meta({ id: "PendingMod" });
+export type PendingMod = z.infer<typeof PendingMod>;
+
+export const ModList = z.object({ mods: z.array(ModSummary), pending: z.array(PendingMod).optional() }).meta({ id: "ModList" });
 
 /** What a page loads to draw the mods that are on: their views, actions and kinds, parsed and checked. */
 export const ActiveMod = z
@@ -340,6 +348,8 @@ export const CreateModDraft = z.object({
 	files: z.record(ModPath, z.string().max(256_000).nullable()),
 	/** The rev it was made from: a draft from an older one still applies when the files it changes did not move. */
 	baseRev: z.number().int().optional(),
+	/** The draft this one was edited from: it is set aside ("Replaced by a newer draft"). */
+	replaces: z.string().max(64).optional(),
 });
 export const NewMod = z.object({ id: ModId, name: z.string().min(1).max(60), home: z.enum(["workspace", "org", "user"]).default("workspace"), files: z.record(ModPath, z.string().max(256_000)).optional(), summary: z.string().max(300).optional() });
 export const DecideModDraft = z.object({ decision: z.enum(["approve", "reject", "refine"]), feedback: z.string().max(4000).optional() });

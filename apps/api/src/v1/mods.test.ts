@@ -274,6 +274,44 @@ describe("mods", () => {
 		expect((await json<{ draft: unknown }>(mia.post(`${base}/mods/checklist/update`, {}))).draft).toBeNull();
 	});
 
+	test("a mod being made opens before it is approved, and each new draft replaces the one before", async () => {
+		const first = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "payout-card", name: "Payout card", summary: "First go" }));
+		expect((await mia.post(`${base}/mods`, { id: "payout-card", name: "Again" })).status).toBe(409);
+
+		const list = await json<{ mods: ModSummary[]; pending: { id: string; name: string; draftId: string }[] }>(mia.get(`${base}/mods`));
+		expect(list.mods.some((m) => m.id === "payout-card")).toBe(false);
+		expect(list.pending.find((p) => p.id === "payout-card")).toMatchObject({ name: "Payout card", draftId: first.id });
+		// A workspace mod being made shows to everyone in the workspace.
+		expect((await json<{ pending: { id: string }[] }>(alex.get(`${base}/mods`))).pending.some((p) => p.id === "payout-card")).toBe(true);
+
+		const pending = await json<ModDetail>(mia.get(`${base}/mods/payout-card`));
+		expect(pending).toMatchObject({ pending: true, rev: 0, files: {}, name: "Payout card", openDrafts: 1 });
+
+		// The second draft keeps the first one's files and sets it aside.
+		const second = await json<ModDraftDto>(mia.post(`${base}/mods/payout-card/drafts`, { summary: "Rules in plain words", files: { "rules.md": "Show the payout." }, replaces: first.id }));
+		expect(second.changes.map((c) => c.path)).toEqual(["mod.json", "rules.md"]);
+		const after = await json<ModDetail>(mia.get(`${base}/mods/payout-card`));
+		expect(after.drafts.map((d) => [d.id, d.status])).toEqual([
+			[second.id, "open"],
+			[first.id, "rejected"],
+		]);
+		expect(after.drafts[1]!.feedback).toBe("Replaced by a newer draft");
+
+		await json(mia.post(`${base}/mods/payout-card/drafts/${second.id}/decision`, { decision: "approve" }));
+		const made = await json<ModDetail>(mia.get(`${base}/mods/payout-card`));
+		expect(made.pending).toBeUndefined();
+		expect(made.files["rules.md"]).toBe("Show the payout.");
+		expect((await json<{ pending: { id: string }[] }>(mia.get(`${base}/mods`))).pending.some((p) => p.id === "payout-card")).toBe(false);
+
+		// Editing an existing mod by hand sets aside the draft it started from.
+		const agent = await json<ModDraftDto>(mia.post(`${base}/mods/payout-card/drafts`, { summary: "Agent's go", files: { "rules.md": "Agent rules" } }));
+		const mine = await json<ModDraftDto>(mia.post(`${base}/mods/payout-card/drafts`, { summary: "Tidied by hand", files: { "rules.md": "My rules" }, replaces: agent.id }));
+		const drafts = (await json<ModDetail>(mia.get(`${base}/mods/payout-card`))).drafts;
+		expect(drafts.find((d) => d.id === agent.id)!.status).toBe("rejected");
+		expect(drafts.find((d) => d.id === mine.id)!.status).toBe("open");
+		expect((await mia.get(`${base}/mods/no-such-mod`)).status).toBe(404);
+	});
+
 	test("an agent's box lists mods, runs read actions, cannot write without a person and proposes drafts", async () => {
 		const { modBoxOp } = await import("../lib/mods/box-ops.ts");
 		const { orgId } = (await t.deps.db.query.workspace.findFirst({ where: (w, { eq }) => eq(w.id, wsId) }))!;

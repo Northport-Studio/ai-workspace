@@ -8279,6 +8279,12 @@
 						"items": {
 							"$ref": "#/components/schemas/ModSummary"
 						}
+					},
+					"pending": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PendingMod"
+						}
 					}
 				},
 				"required": [
@@ -8472,6 +8478,52 @@
 					"origin",
 					"openDrafts",
 					"problems"
+				]
+			},
+			"PendingMod": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"summary": {
+						"type": "string"
+					},
+					"draftId": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"open",
+							"refining"
+						]
+					},
+					"by": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"problems": {
+						"type": "integer"
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"summary",
+					"draftId",
+					"status",
+					"by",
+					"problems",
+					"createdAt"
 				]
 			},
 			"ActiveModList": {
@@ -8843,6 +8895,9 @@
 						"type": "boolean"
 					},
 					"canAdmin": {
+						"type": "boolean"
+					},
+					"pending": {
 						"type": "boolean"
 					}
 				},
@@ -61034,6 +61089,10 @@
 									},
 									"baseRev": {
 										"type": "integer"
+									},
+									"replaces": {
+										"type": "string",
+										"maxLength": 64
 									}
 								},
 								"required": [

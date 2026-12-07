@@ -58,7 +58,8 @@ export async function modBoxOp(deps: AppDeps, caller: Caller, request: ModOp): P
 		case "mods.draft": {
 			if (!canEditWorkspace(caller.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot propose changes to mods.");
 			const entry = await findMod(deps.db, place, request.mod).catch(() => null);
-			const row = await createDraft(deps.db, place, { modId: request.mod, summary: request.summary, changes: request.files, by: caller.userId, ...(request.home ? { home: request.home } : entry ? {} : { home: "workspace" as const }) });
+			// A new mod with no home named goes to the workspace, or stays where its open draft put it.
+			const row = await createDraft(deps.db, place, { modId: request.mod, summary: request.summary, changes: request.files, by: caller.userId, ...(request.home ? { home: request.home } : {}) });
 			announce(request.mod);
 			return { draft: await draftDto(deps.db, place, row, entry) };
 		}

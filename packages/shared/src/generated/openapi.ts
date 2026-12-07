@@ -21478,6 +21478,7 @@ export interface paths {
                             [key: string]: string | null;
                         };
                         baseRev?: number;
+                        replaces?: string;
                     };
                 };
             };
@@ -75666,6 +75667,7 @@ export interface components {
         ContextPath: string;
         ModList: {
             mods: components["schemas"]["ModSummary"][];
+            pending?: components["schemas"]["PendingMod"][];
         };
         ModSummary: {
             id: string;
@@ -75707,6 +75709,17 @@ export interface components {
                 path: string;
                 message: string;
             }[];
+        };
+        PendingMod: {
+            id: string;
+            name: string;
+            summary: string;
+            draftId: string;
+            /** @enum {string} */
+            status: "open" | "refining";
+            by: string | null;
+            problems: number;
+            createdAt: string;
         };
         ActiveModList: {
             mods: components["schemas"]["ActiveMod"][];
@@ -75796,6 +75809,7 @@ export interface components {
             drafts: components["schemas"]["ModDraft"][];
             canEdit: boolean;
             canAdmin: boolean;
+            pending?: boolean;
         };
         ModRevision: {
             rev: number;
