@@ -12,8 +12,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
-import type { ActiveMod, ModFiles, ModInstallDto, ModSummary } from "@yard/shared/contract";
-import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, modSurfaces, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
+import type { ActiveMod, ModFiles, ModInstallDto, ModLink, ModSummary } from "@yard/shared/contract";
+import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
 import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
@@ -186,8 +186,27 @@ export function isOn(entry: ModEntry, installs: InstallRow[], place: ModPlace): 
 
 const installDto = (row: InstallRow): ModInstallDto => ({ scope: row.scope, scopeId: row.scopeId, enabled: row.enabled, version: row.version, settings: row.settings ?? null });
 
-export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], installs?: InstallRow[]): Promise<ModSummary[]> {
+/** The ids a mod lists under `needs` as `mod: <id>`. */
+export const neededIds = (entry: ModEntry): string[] => [...new Set(parseNeeds(entry.checked.manifest?.needs ?? []).flatMap((n) => (n.type === "mod" ? [n.id] : [])))];
+
+const linkOf = (entry: ModEntry, installs: InstallRow[], place: ModPlace): ModLink => ({ id: entry.id, name: entry.checked.manifest?.name ?? entry.id, on: isOn(entry, installs, place) });
+
+/** Mods it needs, as links: one nobody installed here is `missing`. */
+export function needsLinks(entry: ModEntry, visible: ModEntry[], installs: InstallRow[], place: ModPlace): ModLink[] {
+	return neededIds(entry).map((id) => {
+		const other = visible.find((e) => e.id === id);
+		return other ? linkOf(other, installs, place) : { id, name: id, on: false, missing: true };
+	});
+}
+
+/** Mods here that list it under `needs`. */
+export function neededByLinks(entry: ModEntry, visible: ModEntry[], installs: InstallRow[], place: ModPlace): ModLink[] {
+	return visible.filter((other) => other.id !== entry.id && neededIds(other).includes(entry.id)).map((other) => linkOf(other, installs, place));
+}
+
+export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], installs?: InstallRow[], visible?: ModEntry[]): Promise<ModSummary[]> {
 	const all = installs ?? (await installsOf(db, place.orgId));
+	const seen = visible ?? (await visibleMods(db, place));
 	const drafts = await db
 		.select({ modId: modDraft.modId, status: modDraft.status })
 		.from(modDraft)
@@ -213,6 +232,8 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 			copiedFrom: entry.copiedFrom,
 			openDrafts: drafts.filter((d) => d.modId === entry.id).length,
 			problems: entry.checked.problems,
+			needsMods: needsLinks(entry, seen, all, place),
+			neededBy: neededByLinks(entry, seen, all, place),
 		};
 	});
 }

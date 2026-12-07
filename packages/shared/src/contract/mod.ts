@@ -234,6 +234,18 @@ const ModSource = z.enum(["byyard", "local", "github", "project"]);
 export const ModInstallDto = z.object({ scope: z.enum(MOD_SCOPES), scopeId: z.string(), enabled: z.boolean(), version: z.string(), settings: z.record(z.string(), z.unknown()).nullable() });
 export type ModInstallDto = z.infer<typeof ModInstallDto>;
 
+/** Another mod in a `mod: <id>` need, one way or the other: its name and whether it is on where the caller stands. */
+export const ModLink = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		on: z.boolean(),
+		/** Not here at all (a need nobody installed): it cannot be turned on from this page. */
+		missing: z.boolean().optional(),
+	})
+	.meta({ id: "ModLink" });
+export type ModLink = z.infer<typeof ModLink>;
+
 export const ModSummary = z
 	.object({
 		id: z.string(),
@@ -261,6 +273,10 @@ export const ModSummary = z
 		origin: z.object({ repo: z.string(), path: z.string(), ref: z.string(), sha: z.string() }).nullable(),
 		openDrafts: z.number().int(),
 		problems: z.array(ModProblem),
+		/** The mods it lists under `needs` (`mod: <id>`). */
+		needsMods: z.array(ModLink).optional(),
+		/** The mods here that list it under `needs`: turning it off asks first while one of them is on. */
+		neededBy: z.array(ModLink).optional(),
 	})
 	.meta({ id: "ModSummary" });
 export type ModSummary = z.infer<typeof ModSummary>;
@@ -341,7 +357,21 @@ export const ActiveModList = z
 	})
 	.meta({ id: "ActiveModList" });
 
-export const SetModEnabled = z.object({ scope: z.enum(MOD_SCOPES), scopeId: z.string().optional(), enabled: z.boolean() });
+export const SetModEnabled = z.object({
+	scope: z.enum(MOD_SCOPES),
+	scopeId: z.string().optional(),
+	enabled: z.boolean(),
+	/** Turn it off although mods that need it are on (without it: 409 `mod_needed_by`, listing them as `mods`). */
+	confirm: z.boolean().optional(),
+	/**
+	 * Turning it on while a mod it needs is off: `true` turns those on too (at the same scope), `false` turns on only
+	 * this one. Left out: 409 `mod_needs_off`, listing them as `mods`.
+	 */
+	withNeeded: z.boolean().optional(),
+});
+/** The body of a 409 `mod_needed_by` or `mod_needs_off`: the mods the switch would leave without what they need. */
+export const ModSwitchConflict = z.object({ error: z.string(), code: z.enum(["mod_needed_by", "mod_needs_off"]), mods: z.array(ModLink) }).meta({ id: "ModSwitchConflict" });
+export type ModSwitchConflict = z.infer<typeof ModSwitchConflict>;
 export const CreateModDraft = z.object({
 	summary: z.string().min(1).max(300),
 	/** Files to write; null deletes. */

@@ -53,7 +53,7 @@ import { disconnectOAuth, finishOAuth, MOD_OAUTH_CALLBACK, modOAuthStates, oauth
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
 import { modRuns } from "../lib/mods/runs.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
@@ -245,13 +245,13 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const actor = await actorFor(c, ws, "view", project);
 		deps.broker.publish(`ws:${actor.workspaceId}`, "mods.changed", { modId: null, projectId });
 		const mods = await visibleMods(db, actor);
-		return c.json({ mods: await summarize(db, actor, mods), pending: await pendingList(actor, mods) }, 200);
+		return c.json({ mods: await summarize(db, actor, mods, undefined, mods), pending: await pendingList(actor, mods) }, 200);
 	});
 
 	v1.openapi(list, async (c) => {
 		const actor = await actorFor(c, c.req.valid("param").ws, "view", c.req.valid("query").project);
 		const mods = await visibleMods(db, actor);
-		return c.json({ mods: await summarize(db, actor, mods), pending: await pendingList(actor, mods) }, 200);
+		return c.json({ mods: await summarize(db, actor, mods, undefined, mods), pending: await pendingList(actor, mods) }, 200);
 	});
 
 	v1.openapi(active, async (c) => {
@@ -299,14 +299,34 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			if (!isOrgAdmin(actor.orgRole)) throw new RequestError(403, "forbidden", "Only org admins can turn a mod on or off for the org.");
 			scopeId = actor.orgId;
 		}
-		const version = entry.checked.manifest?.version ?? "0.0.0";
-		await db
-			.insert(modInstall)
-			// A project's own mod (its repo's `.yard/mods`) is kept as a local one.
-			.values({ orgId: actor.orgId, modId: entry.id, scope: body.scope, scopeId, source: entry.source === "project" ? "local" : entry.source, version, enabled: body.enabled, installedBy: actor.userId })
-			.onConflictDoUpdate({ target: [modInstall.orgId, modInstall.modId, modInstall.scope, modInstall.scopeId], set: { enabled: body.enabled, version, updatedAt: new Date() } });
-		changed(actor, entry.id);
-		const [summary] = await summarize(db, actor, [entry], await installsOf(db, actor.orgId));
+		// Dependencies (`mod: <id>` needs): turning off a mod others need, or on one whose needs are off, asks first.
+		const visible = await visibleMods(db, actor);
+		const before = await installsOf(db, actor.orgId);
+		const alsoOn: ModEntry[] = [];
+		if (!body.enabled) {
+			const dependents = neededByLinks(entry, visible, before, actor).filter((m) => m.on);
+			if (dependents.length && !body.confirm) {
+				const names = dependents.map((m) => m.name).join(", ");
+				throw new RequestError(409, "mod_needed_by", `${names} ${dependents.length === 1 ? "needs" : "need"} ${entry.checked.manifest?.name ?? entry.id}. Turn it off anyway?`, { mods: dependents });
+			}
+		} else {
+			const off = needsLinks(entry, visible, before, actor).filter((m) => !m.on && !m.missing);
+			if (off.length && body.withNeeded === undefined) {
+				const names = off.map((m) => m.name).join(", ");
+				throw new RequestError(409, "mod_needs_off", `${entry.checked.manifest?.name ?? entry.id} needs ${names}, which ${off.length === 1 ? "is" : "are"} off. Turn ${off.length === 1 ? "it" : "them"} on too?`, { mods: off });
+			}
+			if (body.withNeeded) alsoOn.push(...off.flatMap((m) => visible.filter((e) => e.id === m.id && !e.checked.problems.length)));
+		}
+		for (const target of [entry, ...alsoOn]) {
+			const version = target.checked.manifest?.version ?? "0.0.0";
+			await db
+				.insert(modInstall)
+				// A project's own mod (its repo's `.yard/mods`) is kept as a local one.
+				.values({ orgId: actor.orgId, modId: target.id, scope: body.scope, scopeId, source: target.source === "project" ? "local" : target.source, version, enabled: body.enabled, installedBy: actor.userId })
+				.onConflictDoUpdate({ target: [modInstall.orgId, modInstall.modId, modInstall.scope, modInstall.scopeId], set: { enabled: body.enabled, version, updatedAt: new Date() } });
+			changed(actor, target.id);
+		}
+		const [summary] = await summarize(db, actor, [entry], await installsOf(db, actor.orgId), visible);
 		return c.json(summary!, 200);
 	});
 

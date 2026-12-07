@@ -345,4 +345,43 @@ describe("mods", () => {
 		expect((await active(mia)).some((m) => m.id === "agent-notes")).toBe(false);
 		await expect(modBoxOp(t.deps, { ...caller, role: "viewer" }, { op: "mods.draft", mod: "agent-notes", summary: "x", files: { "rules.md": "x" } })).rejects.toMatchObject({ status: 403 });
 	});
+
+	test("a mod lists what it needs and what needs it, and its switch asks before leaving one without the other", async () => {
+		const manifest = { id: "list-digest", name: "List digest", version: "0.1.0", by: "you", description: "", rules: "rules.md", needs: ["mod: checklist", "mod: not-here"] };
+		const made = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "list-digest", name: "List digest", files: { "mod.json": JSON.stringify(manifest), "rules.md": "x" } }));
+		await json(mia.post(`${base}/mods/list-digest/drafts/${made.id}/decision`, { decision: "approve" }));
+		const find = async (id: string) => (await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`))).mods.find((m) => m.id === id)!;
+		const digest = await find("list-digest");
+		expect(digest.on).toBe(true);
+		expect(digest.needsMods).toEqual([
+			{ id: "checklist", name: (await find("checklist")).name, on: true },
+			{ id: "not-here", name: "not-here", on: false, missing: true },
+		]);
+		expect((await find("checklist")).neededBy).toEqual([{ id: "list-digest", name: "List digest", on: true }]);
+		expect((await json<ModDetail>(mia.get(`${base}/mods/checklist`))).neededBy?.map((m) => m.id)).toEqual(["list-digest"]);
+
+		// Turning off a mod another one needs asks first, naming it; confirm turns it off.
+		const refused = await mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false });
+		expect(refused.status).toBe(409);
+		expect(await refused.json()).toMatchObject({ code: "mod_needed_by", mods: [{ id: "list-digest", on: true }] });
+		expect((await find("checklist")).on).toBe(true);
+		expect((await json<ModSummary>(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false, confirm: true }))).on).toBe(false);
+
+		// Turning on a mod whose need is off offers to turn that on too.
+		await json(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: false }));
+		const asks = await mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true });
+		expect(asks.status).toBe(409);
+		expect(await asks.json()).toMatchObject({ code: "mod_needs_off", mods: [{ id: "checklist", on: false }] });
+		const both = await json<ModSummary>(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true, withNeeded: true }));
+		expect(both.on).toBe(true);
+		expect(both.needsMods?.[0]).toMatchObject({ id: "checklist", on: true });
+
+		// Or only this one.
+		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false, confirm: true }));
+		await json(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: false }));
+		const alone = await json<ModSummary>(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true, withNeeded: false }));
+		expect(alone.on).toBe(true);
+		expect((await find("checklist")).on).toBe(false);
+		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: true }));
+	});
 });
