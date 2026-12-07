@@ -287,8 +287,17 @@ describe("the workspace frame", () => {
 			expect(small.x).toBeGreaterThanOrEqual(smallFrame.x + 11);
 			expect(small.x + small.width).toBeLessThanOrEqual(smallFrame.x + smallFrame.width - 11);
 			await alex.setViewportSize({ width: 1100, height: 900 });
-			// A project at this width: the chat is still docked at the bottom, under the work.
+			// A project at this width, beside the sidebar, has a pane under 900px: the work fills it and the header's Chat
+			// opens the chat over the work. With the sidebar hidden the pane is wide again and the chat is docked at the bottom.
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-project-work]").waitFor(T);
+			expect(await alex.locator("[data-chat-docked]").count()).toBe(0);
+			await alex.locator("[data-project-chat-toggle='closed'] button").click();
+			await alex.locator("[data-chat-side='left'][data-chat-over]").waitFor(T);
+			await alex.locator("[data-project-chat-head]").getByRole("button", { name: "Close the chat" }).click();
+			await alex.locator("[data-chat-over]").waitFor({ state: "detached", ...T });
+			await alex.keyboard.press("Control+Backslash");
+			await sidebar.waitFor({ state: "detached", ...T });
 			await alex.locator("[data-chat-side='bottom'][data-chat-docked]").waitFor(T);
 			await alex.locator("[data-project-work]").waitFor(T);
 
@@ -1150,7 +1159,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"a workspace at its own CPU limit, then a busy machine, shows Under load on the bottom bar's status (its Runner tab says why) and Busy on the list; it stays editable",
+		"a workspace at its own CPU limit, then a busy machine, shows Under load on the bottom bar's status (its Computer tab says why) and Busy on the list; it stays editable",
 		journey("workspace-load", pages, async () => {
 			const shots = join(import.meta.dir, "..", "test-results", "screenshots", "workspace-load");
 			const status = alex.locator("[data-footer-status]");
@@ -1165,7 +1174,7 @@ describe("the workspace frame", () => {
 			const openRunner = async () => {
 				await until("the status says Under load", () => status.innerText(), (t) => t === "Under load", 60_000);
 				await status.click();
-				await card.getByRole("tab", { name: "Runner" }).click();
+				await card.getByRole("tab", { name: "Computer" }).click();
 			};
 			try {
 				// The machine is idle; this workspace's box uses 1.95 of the 2 cores it may. Two snapshots in a row count.
