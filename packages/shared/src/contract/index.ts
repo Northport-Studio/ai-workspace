@@ -40,4 +40,5 @@ export * from "./plan.ts";
 export * from "./calendar.ts";
 export * from "./entity-store.ts";
 export * from "./mod.ts";
+export * from "./mod-files.ts";
 export * from "./mod-reauth.ts";

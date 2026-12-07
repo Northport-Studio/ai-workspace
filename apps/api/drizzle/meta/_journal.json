@@ -981,6 +981,13 @@
       "when": 1796673208811,
       "tag": "0139_open_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796682836614,
+      "tag": "0140_parched_siren",
+      "breakpoints": true
     }
   ]
 }

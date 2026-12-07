@@ -31,6 +31,8 @@ export const workspace = pgTable(
 		agentsMayMessage: boolean("agents_may_message").notNull().default(true),
 		/** On: every agent edit to a doc waits for Accept. Off: edits asked for (the doc's chat, or the doc named) apply at once. A doc's `agentEdits` overrides it. */
 		askBeforeAgentDocEdits: boolean("ask_before_agent_doc_edits").notNull().default(false),
+		/** An agent's change to a mod (`drafts.ts`): `review` waits as a draft for a person; `apply` is approved at once when nothing in it needs an admin. */
+		modAiChanges: text("mod_ai_changes", { enum: ["review", "apply"] }).notNull().default("review"),
 		/** How many agent-to-agent messages a chat runs after a person's last message. */
 		agentTurnLimit: integer("agent_turn_limit").notNull().default(4),
 		/** Children at once per turn. */

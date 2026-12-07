@@ -1,0 +1,1 @@
+ALTER TABLE "workspace" ADD COLUMN "mod_ai_changes" text DEFAULT 'review' NOT NULL;
