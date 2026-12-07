@@ -18,8 +18,11 @@
 		focusStep?: number | null;
 		/** The webhooks changed (made here): the Webhooks section reloads. */
 		onwebhooks?: () => void;
+		/** A project's own mod (`.yard/mods`): the project it lives in. */
+		projectId?: string | null;
 	}
-	let { workspaceId, modId, canEdit, focusStep = null, onwebhooks }: Props = $props();
+	let { workspaceId, modId, canEdit, focusStep = null, onwebhooks, projectId = null }: Props = $props();
+	const place = $derived(projectId ? { project: projectId } : {});
 
 	let setup = $state.raw<ModSetupDto | null>(null);
 	let hooks = $state.raw<ModWebhookDto[]>([]);
@@ -33,7 +36,7 @@
 	async function load(): Promise<void> {
 		try {
 			[setup, hooks] = await Promise.all([
-				unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/setup", { params: { path } })),
+				unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/setup", { params: { path, query: place } })),
 				unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/webhooks", { params: { path } })).then((r) => r.webhooks),
 			]);
 		} catch {
@@ -58,7 +61,7 @@
 	async function saveSecret(name: string, scope: "org" | "person"): Promise<void> {
 		const value = values[name]?.trim();
 		if (!value) return;
-		const next = await act(`secret:${name}`, () => unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/secrets/{name}", { params: { path: { ...path, name } }, body: { scope, value } })), `${name} is set${scope === "org" ? " for the org" : " for you"}.`);
+		const next = await act(`secret:${name}`, () => unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/secrets/{name}", { params: { path: { ...path, name }, query: place }, body: { scope, value } })), `${name} is set${scope === "org" ? " for the org" : " for you"}.`);
 		if (next) {
 			setup = next;
 			values[name] = "";
@@ -66,7 +69,19 @@
 	}
 
 	async function clearSecret(name: string, scope: "org" | "person"): Promise<void> {
-		const next = await act(`clear:${name}`, () => unwrap(api.DELETE("/v1/workspaces/{ws}/mods/{mod}/secrets/{name}", { params: { path: { ...path, name }, query: { scope } } })), `${name} is removed.`);
+		const next = await act(`clear:${name}`, () => unwrap(api.DELETE("/v1/workspaces/{ws}/mods/{mod}/secrets/{name}", { params: { path: { ...path, name }, query: { scope, ...place } } })), `${name} is removed.`);
+		if (next) setup = next;
+	}
+
+	/** OAuth: the provider's own page signs in, then comes back to this page with `?oauth=connected|failed`. */
+	async function connect(provider: string): Promise<void> {
+		const next = `${window.location.pathname}${window.location.search}`;
+		const out = await act(`oauth:${provider}`, () => unwrap(api.POST("/v1/workspaces/{ws}/mods/{mod}/oauth/{provider}/start", { params: { path: { ...path, provider } }, body: { next, ...place } })));
+		if (out) window.location.assign(out.url);
+	}
+
+	async function disconnect(provider: string): Promise<void> {
+		const next = await act(`unlink:${provider}`, () => unwrap(api.DELETE("/v1/workspaces/{ws}/mods/{mod}/oauth/{provider}", { params: { path: { ...path, provider }, query: place } })), "Disconnected.");
 		if (next) setup = next;
 	}
 
@@ -95,7 +110,7 @@
 	});
 </script>
 
-{#if setup && (setup.steps.length || setup.secrets.length || setup.networks.length)}
+{#if setup && (setup.steps.length || setup.secrets.length || setup.networks.length || setup.oauth.length)}
 	<section class="flex flex-col gap-3" aria-labelledby="mod-setup" data-mod-setup>
 		<div class="flex flex-wrap items-center gap-2">
 			<h2 id="mod-setup" class="m-0 text-h3 font-semibold">Setup</h2>
@@ -106,6 +121,20 @@
 			{#if setup.rateLimitedUntil}<Status tone="warn" label={`Waiting: rate limited until ${until(setup.rateLimitedUntil)}`} />{/if}
 		</div>
 		{#if setup.networks.length}<p class="m-0 text-small text-fg-muted">Calls out only to {#each setup.networks as host, i (host)}{i ? ", " : ""}<code>{host}</code>{/each}, from this workspace's computer.</p>{/if}
+		{#each setup.oauth as o (o.provider)}
+			<div class="flex flex-wrap items-center gap-2 rounded-card border border-line p-4" data-mod-oauth={o.provider}>
+				<span class="font-semibold">{o.label}</span>
+				<Tag>{o.scope === "org" ? "For the org" : "Yours"}</Tag>
+				{#if o.connected}<Status tone="ok" label="Connected" />{:else}<Status tone="warn" label="Not connected" />{/if}
+				<span class="flex-1"></span>
+				{#if o.connected}
+					<Button size="sm" variant="ghost" disabled={!o.canConnect} loading={busy === `unlink:${o.provider}`} onclick={() => void disconnect(o.provider)}>Disconnect</Button>
+				{:else}
+					<Button size="sm" variant="primary" disabled={!o.canConnect} loading={busy === `oauth:${o.provider}`} onclick={() => void connect(o.provider)}>Connect {o.label}</Button>
+				{/if}
+				{#if !o.canConnect}<p class="m-0 w-full text-small text-fg-muted">Only org admins connect it.</p>{/if}
+			</div>
+		{/each}
 		<ol class="m-0 flex list-none flex-col gap-3 p-0">
 			{#each setup.steps as step, i (i)}
 				{@const n = i + 1}
@@ -136,6 +165,7 @@
 							<div class="flex flex-wrap items-center gap-2">
 								<Button size="sm" variant="secondary" loading={busy === `test:${step.action}`} onclick={() => void test(step.action)}>{step.label ?? "Test"}</Button>
 								{#if result}<Status tone={result.status === "done" ? "ok" : "danger"} label={result.status === "done" ? "Works" : (result.error ?? "Failed")} />{/if}
+								{#if result?.tokens}<span class="text-small text-fg-muted">{result.tokens} tokens ({result.inputTokens ?? 0} in, {result.outputTokens ?? 0} out)</span>{/if}
 							</div>
 							{#if result?.status === "done" && result.result !== undefined}<pre class="m-0 max-h-40 overflow-auto rounded-control bg-surface p-2 text-small">{JSON.stringify(result.result, null, 2)}</pre>{/if}
 						{:else if step.type === "webhook"}

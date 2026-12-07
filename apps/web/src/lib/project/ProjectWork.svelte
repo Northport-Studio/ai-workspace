@@ -20,6 +20,8 @@
 	import { openSettings } from "#lib/settings/tabs.ts";
 
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
+	import ProjectModSwitches from "#lib/mods/ProjectModSwitches.svelte";
+	import { ProjectModSwitches as ModSwitchesState } from "#lib/mods/project-mods.svelte.ts";
 	import ProjectOverview from "./ProjectOverview.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
 	import ProjectResources from "./ProjectResources.svelte";
@@ -38,6 +40,11 @@
 	const approvals = $derived(new ApprovalRules(container.id));
 	$effect(() => {
 		if (tab === "crew") approvals.load();
+	});
+	/** The Mods tab's switches: each mod on or off for this project. */
+	const modSwitches = $derived(new ModSwitchesState(container.workspaceId, container.id));
+	$effect(() => {
+		if (tab === "mods") void modSwitches.load();
 	});
 </script>
 
@@ -94,6 +101,7 @@
 			<ProjectConversation session={project.session} containerId={container.id} />
 		{:else if tab === "mods"}
 			<div class="flex flex-col gap-6 px-6 py-5 max-sm:px-4" data-project-mods>
+				<ProjectModSwitches switches={modSwitches.switches} loading={modSwitches.loading} error={modSwitches.error} busy={modSwitches.busy} canEdit={project.canEdit} href={(id) => `${project.base}/mods/${id}?project=${container.id}`} allHref={`${project.base}/mods?project=${container.id}`} onturn={(id, on) => void modSwitches.turn(id, on)} />
 				<ViewSlot workspaceId={container.workspaceId} slot="project.tab" context={{ project: container, me: project.session.user }} showTitle open={(ref) => { if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href); }} />
 			</div>
 		{:else if tab === "crew"}

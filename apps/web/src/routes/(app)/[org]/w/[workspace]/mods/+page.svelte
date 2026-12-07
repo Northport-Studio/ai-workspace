@@ -16,6 +16,9 @@
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const workspace = $derived(session.workspace!);
+	/** `?project=ctr_…`: the mods as that project sees them, its own `.yard/mods` among them (source Project). */
+	const projectId = $derived(page.url.searchParams.get("project"));
+	const projectName = $derived(projectId ? (session.containers.find((c) => c.id === projectId)?.title ?? "this project") : null);
 
 	const SURFACES = [
 		{ value: "all", label: "All" },
@@ -37,7 +40,7 @@
 
 	async function load(): Promise<void> {
 		try {
-			mods = (await unwrap(api.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws: workspace.id }, query: {} } }))).mods;
+			mods = (await unwrap(api.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws: workspace.id }, query: projectId ? { project: projectId } : {} } }))).mods;
 			error = null;
 		} catch (err) {
 			error = (err as Error).message || "Mods could not load.";
@@ -63,6 +66,7 @@
 	);
 	$effect(() => {
 		void workspace.id;
+		void projectId;
 		void load();
 	});
 </script>
@@ -79,6 +83,9 @@
 			{#if session.canEdit}<Button variant="secondary" size="sm" onclick={() => (adding = true)}><Icon name="github" size={16} />Add from GitHub</Button>{/if}
 		</div>
 		<p class="m-0 max-w-[68ch] text-body text-fg-muted">Mods add kinds of things, views, actions and agent rules. Changes to a mod, also an agent's, arrive as drafts: nothing is live before someone approves it. Turning a mod off hides it; its data stays.</p>
+		{#if projectName}
+			<p class="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted" data-mods-project>As {projectName} sees them, with the mods in its repo's <code>.yard/mods</code>. <a href={`${base}/mods`}>All of the workspace's</a></p>
+		{/if}
 		<div class="max-sm:overflow-x-auto"><Segmented items={SURFACES} value={surface} onchange={(v) => (surface = v)} role="tabs" size="sm" /></div>
 
 		{#if loading}
@@ -91,13 +98,13 @@
 			<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-card border border-line p-0" data-mods-list>
 				{#each shown as mod (mod.id)}
 					<li class="flex items-start gap-4 px-4 py-3 max-sm:flex-col max-sm:gap-2" data-mod-row={mod.id}>
-						<a href={`${base}/mods/${mod.id}`} class="flex min-w-0 flex-1 items-start gap-3 text-fg no-underline">
+						<a href={`${base}/mods/${mod.id}${mod.home === "project" && mod.projectId ? `?project=${mod.projectId}` : ""}`} class="flex min-w-0 flex-1 items-start gap-3 text-fg no-underline">
 							<span class="mt-0.5 flex size-8 flex-none items-center justify-center rounded-control bg-surface text-fg-muted"><Icon name="puzzle" size={16} /></span>
 							<span class="flex min-w-0 flex-col gap-1">
 								<span class="flex flex-wrap items-center gap-2">
 									<span class="font-semibold">{mod.name}</span>
 									<span class="text-small text-fg-muted">{mod.version}</span>
-									<Tag>{mod.source === "byyard" ? "By Yard" : mod.copiedFrom ? "Copy" : mod.home === "user" ? "Yours" : mod.home === "org" ? "Org" : "Workspace"}</Tag>
+									<Tag>{mod.source === "byyard" ? "By Yard" : mod.copiedFrom ? "Copy" : mod.home === "project" ? "Project" : mod.home === "user" ? "Yours" : mod.home === "org" ? "Org" : "Workspace"}</Tag>
 									{#if mod.origin}<Tag>{mod.origin.repo}</Tag>{/if}
 									{#if mod.openDrafts}<Status tone="warn" label={`${mod.openDrafts} draft${mod.openDrafts === 1 ? "" : "s"}`} />{/if}
 									{#if mod.problems.length}<Status tone="danger" label={`${mod.problems.length} problem${mod.problems.length === 1 ? "" : "s"}`} />{/if}

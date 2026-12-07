@@ -14,6 +14,8 @@ export interface WorkFacts {
 	sheets: number;
 	/** Views mods that are on add to a project tab (`project.tab`): a Mods tab while there are any. */
 	modViews?: number;
+	/** The project's mod switches (plan 16): the Mods tab shows them, so it is there even with no mod views. */
+	modSwitches?: boolean;
 }
 
 export function workTabIds(facts: WorkFacts): ProjectViewId[] {
@@ -28,7 +30,7 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 		files: true,
 		apps: true,
 		talk: true,
-		mods: (facts.modViews ?? 0) > 0,
+		mods: (facts.modViews ?? 0) > 0 || !!facts.modSwitches,
 		crew: true,
 	};
 	return PROJECT_VIEWS.filter((id) => has[id]);

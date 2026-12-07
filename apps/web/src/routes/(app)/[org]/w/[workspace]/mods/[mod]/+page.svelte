@@ -21,6 +21,8 @@
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	const workspace = $derived(session.workspace!);
 	const modId = $derived(page.params.mod ?? "");
+	/** A project's own mod (`.yard/mods`) is seen from its project: `?project=ctr_…`. */
+	const projectId = $derived(page.url.searchParams.get("project"));
 
 	let mod = $state.raw<ModDetail | null>(null);
 	let error = $state<string | null>(null);
@@ -39,7 +41,7 @@
 
 	async function load(): Promise<void> {
 		try {
-			mod = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}", { params: { path: { ws: workspace.id, mod: modId } } }));
+			mod = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}", { params: { path: { ws: workspace.id, mod: modId }, query: projectId ? { project: projectId } : {} } }));
 			file ??= files.includes("mod.json") ? "mod.json" : (files[0] ?? null);
 			error = null;
 		} catch (err) {
@@ -114,7 +116,7 @@
 			<header class="flex flex-wrap items-center gap-3">
 				<h1 class="m-0 text-h1 font-bold max-sm:text-h2">{mod.name}</h1>
 				<span class="text-body text-fg-muted">{mod.version} · rev {mod.rev}</span>
-				<Tag>{mod.source === "byyard" ? "By Yard" : mod.copiedFrom ? `Copy of ${mod.copiedFrom.id} ${mod.copiedFrom.version}` : mod.home === "user" ? "Yours" : mod.home === "org" ? "Org" : "Workspace"}</Tag>
+				<Tag>{mod.source === "byyard" ? "By Yard" : mod.copiedFrom ? `Copy of ${mod.copiedFrom.id} ${mod.copiedFrom.version}` : mod.home === "project" ? "Project" : mod.home === "user" ? "Yours" : mod.home === "org" ? "Org" : "Workspace"}</Tag>
 				{#if mod.origin}<Tag>{mod.origin.repo}{mod.origin.path ? `/${mod.origin.path}` : ""} · {mod.origin.sha.slice(0, 7)}</Tag>{/if}
 				<span class="flex-1"></span>
 				<Button variant="ghost" size="sm" onclick={() => (reporting = {})}>Report broken</Button>
@@ -136,7 +138,7 @@
 				{#each mod.installs.filter((i) => i.scope === "project") as i (i.scopeId)}<Tag>{i.enabled ? "On" : "Off"} in project {i.scopeId}</Tag>{/each}
 			</section>
 
-			<ModSetup workspaceId={workspace.id} {modId} canEdit={mod.canEdit} {focusStep} onwebhooks={() => hooksVersion++} />
+			<ModSetup workspaceId={workspace.id} {modId} {projectId} canEdit={mod.canEdit} {focusStep} onwebhooks={() => hooksVersion++} />
 			<ModWebhooks workspaceId={workspace.id} {modId} canEdit={mod.canEdit} version={hooksVersion} onreport={(webhook) => (reporting = { webhook })} />
 
 			<section class="flex flex-col gap-3" aria-labelledby="mod-drafts" data-mod-drafts>

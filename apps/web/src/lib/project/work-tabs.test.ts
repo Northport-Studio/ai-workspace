@@ -20,6 +20,12 @@ describe("the work tabs", () => {
 		expect(workTabIds({ ...none })).toEqual(["files", "apps", "talk", "crew"]);
 	});
 
+	test("Mods shows for mod views, and always once the project has its mod switches", () => {
+		expect(workTabIds({ ...none, modViews: 2 })).toEqual(["files", "apps", "talk", "mods", "crew"]);
+		expect(workTabIds({ ...none, modSwitches: true })).toEqual(["files", "apps", "talk", "mods", "crew"]);
+		expect(workTabIds({ ...none, modSwitches: false })).not.toContain("mods");
+	});
+
 	test("Overview leads whatever there is to sum up; Changes is only for a worktree", () => {
 		expect(workTabIds({ ...none, proof: true })).toEqual(["overview", "files", "apps", "talk", "crew"]);
 		expect(workTabIds({ ...none, plan: true }).slice(0, 2)).toEqual(["overview", "plan"]);

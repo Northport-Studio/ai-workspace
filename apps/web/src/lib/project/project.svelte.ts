@@ -274,6 +274,7 @@ export class ProjectPage {
 			prototypes: this.prototypeCount,
 			sheets: this.sheetItems.length,
 			modViews: viewRegistry.forSlot("project.tab").length,
+			modSwitches: true,
 		});
 	});
 	readonly tab = $derived.by((): ProjectViewId => {
