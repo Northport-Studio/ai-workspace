@@ -84,7 +84,7 @@ const filesUnder = (base: string): Record<string, string> => {
 	return out;
 };
 const serverAssets = join(work, "yard-server-assets.gz");
-writeFileSync(serverAssets, gzipSync(JSON.stringify({ web: filesUnder(webBuild), drizzle: filesUnder(join(root, "apps", "api", "drizzle")) }), { level: 9 }));
+writeFileSync(serverAssets, gzipSync(JSON.stringify({ web: filesUnder(webBuild), drizzle: filesUnder(join(root, "apps", "api", "drizzle")), mods: filesUnder(join(root, "mods")) }), { level: 9 }));
 console.log(`server assets: ${(statSync(serverAssets).size / 2 ** 20).toFixed(1)} MB`);
 
 const readme = (t: Target) => `Yard ${version} (${t.os}-${t.arch})

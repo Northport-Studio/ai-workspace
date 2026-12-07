@@ -74,6 +74,9 @@ RUN bun install --frozen-lockfile --production
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
 COPY apps/api apps/api
+# Yard's own mods (catalog.ts reads /app/mods). Without them the Mods list is
+# empty and every By Yard feature page says `No mod "<id>"`.
+COPY mods mods
 COPY --from=runner-dist /dist/runner /app/dist/runner
 
 ENV NODE_ENV=production \

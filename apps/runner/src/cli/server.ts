@@ -42,13 +42,15 @@ docs/self-hosting.md lists them. Point the desktop app or the CLI at it with: ya
 interface ServerAssets {
 	web: (path: string) => Blob | null;
 	migrationsDir: string;
+	/** Yard's own mods (the API's catalog reads YARD_MODS_DIR). */
+	modsDir: string;
 	compiled: boolean;
 }
 
 const BUNDLE_PREFIX = "yard-server-assets";
 
-/** The bundle a compiled `yard` carries: `{ web: { path: base64 }, drizzle: { path: base64 } }`, gzipped JSON. */
-async function embeddedBundle(): Promise<{ web: Record<string, string>; drizzle: Record<string, string> } | null> {
+/** The bundle a compiled `yard` carries: `{ web, drizzle, mods }`, each `{ path: base64 }`, gzipped JSON. */
+async function embeddedBundle(): Promise<{ web: Record<string, string>; drizzle: Record<string, string>; mods?: Record<string, string> } | null> {
 	const blob = Bun.embeddedFiles.find((f) => (f as Blob & { name?: string }).name?.startsWith(BUNDLE_PREFIX));
 	if (!blob) return null;
 	return JSON.parse(gunzipSync(new Uint8Array(await blob.arrayBuffer())).toString("utf8"));
@@ -60,16 +62,22 @@ const clean = (path: string) => normalize(decodeURIComponent(path)).replace(/^([
 async function loadAssets(dataDir: string): Promise<ServerAssets | string> {
 	const bundle = await embeddedBundle();
 	if (bundle) {
-		// Migrations are read from a folder: unpacked fresh at every start, so an update brings its own.
+		// Migrations and Yard's own mods are read from folders: unpacked fresh at every start, so an update brings its own.
+		const unpack = (dir: string, files: Record<string, string>) => {
+			rmSync(dir, { recursive: true, force: true });
+			mkdirSync(dir, { recursive: true });
+			for (const [path, b64] of Object.entries(files)) {
+				const target = join(dir, clean(path));
+				mkdirSync(dirname(target), { recursive: true });
+				writeFileSync(target, Buffer.from(b64, "base64"));
+			}
+		};
 		const migrationsDir = join(dataDir, "migrations");
-		rmSync(migrationsDir, { recursive: true, force: true });
-		for (const [path, b64] of Object.entries(bundle.drizzle)) {
-			const target = join(migrationsDir, clean(path));
-			mkdirSync(dirname(target), { recursive: true });
-			writeFileSync(target, Buffer.from(b64, "base64"));
-		}
+		const modsDir = join(dataDir, "mods");
+		unpack(migrationsDir, bundle.drizzle);
+		unpack(modsDir, bundle.mods ?? {});
 		const files = new Map(Object.entries(bundle.web).map(([path, b64]) => [clean(path), new Blob([Buffer.from(b64, "base64")], { type: Bun.file(path).type })]));
-		return { web: (path) => files.get(path) ?? null, migrationsDir, compiled: true };
+		return { web: (path) => files.get(path) ?? null, migrationsDir, modsDir, compiled: true };
 	}
 	const repo = resolve(import.meta.dir, "..", "..", "..", "..");
 	const build = join(repo, "apps", "web", "build");
@@ -80,6 +88,7 @@ async function loadAssets(dataDir: string): Promise<ServerAssets | string> {
 			return file.startsWith(build) && path && existsSync(file) && !path.endsWith("/") ? Bun.file(file) : null;
 		},
 		migrationsDir: join(repo, "apps", "api", "drizzle"),
+		modsDir: join(repo, "mods"),
 		compiled: false,
 	};
 }
@@ -162,6 +171,8 @@ export async function serverCommand(selfArgv: () => string[]): Promise<number> {
 		...process.env,
 		PORT: String(apiPort),
 	};
+	// The mod catalog reads this when its module loads, so it is set before the imports below.
+	process.env.YARD_MODS_DIR ??= assets.modsDir;
 	// On its own and first: the polyfill must run before the API's modules (polyfills.ts).
 	await import("../../../api/src/polyfills.ts");
 	const { loadEnv } = await import("../../../api/src/env.ts");

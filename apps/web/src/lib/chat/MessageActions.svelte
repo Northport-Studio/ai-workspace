@@ -16,6 +16,7 @@
 	import AppProposalsDialog from "./AppProposalsDialog.svelte";
 	import { NeedsCard } from "@yard/shared/ui";
 	import { page } from "$app/state";
+	import { SvelteSet } from "svelte/reactivity";
 	import { needLabel, plural } from "@yard/shared";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
@@ -65,14 +66,14 @@
 		runner: "Workspaces and agents run on a computer: a machine of yours with Docker.",
 	};
 
-	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	/** "This could be a mod": Make a mod on the Mods page, filled in with it. */
-	let notNow = $state<Record<string, boolean>>({});
+	/** "This could be a mod": Make a mod on the Mods page, filled in with it. Not now hides the card here. */
+	const notNow = new SvelteSet<string>();
 	function makeMod(action: Extract<ChatAction, { kind: "mod" }>, forWhom: "workspace" | "user"): void {
 		const query = new URLSearchParams({ make: action.what, name: action.name, for: forWhom });
 		void goto(`/${page.params.org}/w/${page.params.workspace}/mods?${query}`);
 	}
 
+	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
 	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" | "needs" | "mod" }>>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
 			? { ...action, area: action.area ?? undefined }
@@ -230,7 +231,7 @@
 					/>
 				</div>
 			{:else if action.kind === "mod"}
-				{#if !notNow[key]}
+				{#if !notNow.has(key)}
 					<div class="contents" data-mod-suggest>
 						<ActionCard
 							state="offer"
@@ -239,7 +240,7 @@
 							text={canAct ? `${action.what}\nAn agent writes it as a draft; nothing is on before someone approves it.` : action.what}
 							items={action.parts.map((part, i) => ({ id: String(i), label: part }))}
 							actions={canAct ? [{ id: "make", label: "Make the mod", primary: true }, { id: "me", label: "Just for me" }, { id: "later", label: "Not now" }] : []}
-							onaction={(id) => (id === "later" ? (notNow[key] = true) : makeMod(action, id === "me" ? "user" : "workspace"))}
+							onaction={(id) => (id === "later" ? void notNow.add(key) : makeMod(action, id === "me" ? "user" : "workspace"))}
 						/>
 					</div>
 				{/if}
