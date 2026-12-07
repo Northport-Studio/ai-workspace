@@ -92,6 +92,9 @@ window.__YARD_CONFIG__ = { apiUrl: "https://api.example.com" };
 security policy. A host with its own headers must let the app frame itself
 (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`): with `DENY` or
 `'none'`, the browser refuses docs and other pages opened in a pane.
+`/view-frame.html` (the page a mod's view `frame` loads) gets a policy of
+its own, not the app's: copy its `header /view-frame.html` block, and keep
+the app's policy off that path, or custom elements in views draw blank.
 
 ## Passkeys and two-factor sign-in
 

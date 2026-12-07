@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { actionReady, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_SANDBOX, fieldOf, formatValue, frameCsp, frameDocument, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { actionReady, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameShellMessage, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
 
 const issue = (id: string, title: string, state: string, due: string | null, level = "low") => ({ id: `jira.issue:${id}`, kind: "jira.issue", components: { Title: { data: { text: title } }, Status: { data: { state } }, ...(due ? { Due: { data: { on: due } } } : {}), "jira.Priority": { data: { level } } } });
 const issues = [issue("a", "Refunds fail", "todo", "2026-12-20", "high"), issue("b", "Slow export", "doing", "2026-12-10"), issue("c", "Old bug", "done", null)];
@@ -117,5 +119,53 @@ describe("custom elements", () => {
 		expect(readFrameMessage({ yard: 1, type: "call", action: "jira.move", with: { to: "done" } })).toEqual({ type: "call", action: "jira.move", with: { to: "done" } });
 		expect(readFrameMessage({ yard: 1, type: "eval", code: "x" })).toBeNull();
 		expect(readFrameMessage({ type: "call", action: "x" })).toBeNull();
+	});
+});
+
+describe("frame shell", () => {
+	const shellFile = join(import.meta.dir, "..", "..", "..", "..", "apps", "web", "static", ...FRAME_SHELL.split("/").filter(Boolean));
+	const shellScript = /<script>([\s\S]*?)<\/script>/.exec(readFileSync(shellFile, "utf8"))?.[1] ?? "";
+
+	/** Runs the shell's script against a stand-in window: its origin, its parent, and what it writes. */
+	function runShell(origin: string, framed = true) {
+		const parent = { origin, sent: [] as unknown[], postMessage(m: unknown) { this.sent.push(m); } };
+		const self = framed ? { origin } : parent;
+		const listeners: ((e: { source: unknown; data: unknown }) => void)[] = [];
+		const written: string[] = [];
+		const document = { open() {}, write: (h: string) => written.push(h), close() {} };
+		new Function("self", "parent", "addEventListener", "removeEventListener", "document", shellScript)(
+			self,
+			framed ? parent : self,
+			(_: string, f: (e: { source: unknown; data: unknown }) => void) => listeners.push(f),
+			(_: string, f: (e: { source: unknown; data: unknown }) => void) => listeners.splice(listeners.indexOf(f), 1),
+			document,
+		);
+		const post = (source: unknown, data: unknown) => [...listeners].forEach((f) => f({ source, data }));
+		return { parent, written, post };
+	}
+
+	test("the renderer answers the shell with the frame's document", () => {
+		expect(readFrameMessage({ yard: 1, type: "shell" })).toEqual({ type: "shell" });
+		expect(frameShellMessage("<p>x</p>")).toEqual({ yard: 1, type: "document", html: "<p>x</p>" });
+	});
+
+	test("sandboxed, the shell asks its parent and writes only the parent's document, once", () => {
+		const shell = runShell("null");
+		expect(shell.parent.sent).toEqual([{ yard: 1, type: "shell" }]);
+		shell.post({}, frameShellMessage("<p>evil</p>"));
+		shell.post(shell.parent, { yard: 1, type: "document", html: 42 });
+		expect(shell.written).toEqual([]);
+		const doc = frameDocument({ html: "<p>hi</p>", assetOrigin: null, theme: "light" });
+		shell.post(shell.parent, frameShellMessage(doc));
+		shell.post(shell.parent, frameShellMessage("<p>again</p>"));
+		expect(shell.written).toEqual([doc]);
+	});
+
+	test("outside a sandbox, or opened on its own, the shell does nothing", () => {
+		const sameOrigin = runShell("https://yard.test");
+		expect(sameOrigin.parent.sent).toEqual([]);
+		sameOrigin.post(sameOrigin.parent, frameShellMessage("<script>steal()</script>"));
+		expect(sameOrigin.written).toEqual([]);
+		expect(runShell("null", false).parent.sent).toEqual([]);
 	});
 });

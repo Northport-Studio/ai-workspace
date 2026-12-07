@@ -6,6 +6,10 @@
 import { join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The view frame shell's own policy, as deploy/Caddyfile.web sends it (plus plain http, for local mod files). */
+const FRAME_SHELL_CSP =
+	"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' https: http:; style-src 'unsafe-inline' https: http:; img-src data: blob: https: http:; font-src data: https: http:; connect-src https:; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; frame-ancestors 'self'";
+
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "build");
 const portArg = process.argv.indexOf("--port");
 const port = portArg > -1 ? Number(process.argv[portArg + 1]) : 4173;
@@ -26,9 +30,9 @@ export function serveBuild(dir: string, listenPort: number, config: { apiUrl?: s
 				const file = Bun.file(join(dir, candidate));
 				if ((await file.exists()) && (await file.stat()).isFile()) {
 					const immutable = candidate.includes("/_app/immutable/");
-					return new Response(file, {
-						headers: { "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache" },
-					});
+					const headers: Record<string, string> = { "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache" };
+					if (candidate === "/view-frame.html") headers["content-security-policy"] = FRAME_SHELL_CSP;
+					return new Response(file, { headers });
 				}
 			}
 			return new Response(Bun.file(join(dir, "200.html")), { headers: { "content-type": "text/html; charset=utf-8" } });

@@ -337,6 +337,16 @@ shares, status pages and the feedback form still refuse every frame.
   the sandbox. The web host's CSP allows `frame-src https:` for this and
   nothing else changed; whether a site refuses frames (`X-Frame-Options`,
   `frame-ancestors`) is read from its headers by the link preview, in the box.
+- A view's `frame` (a mod's custom element, or one the AI writes in a chat)
+  loads `/view-frame.html` in an iframe sandboxed `allow-scripts` only, so it
+  runs in an opaque origin: no cookies, no storage, no access to the app.
+  The page is not a `srcdoc` (that would inherit the app's CSP, which rightly
+  blocks inline code); it has a policy of its own, served with `sandbox
+  allow-scripts` and `frame-ancestors 'self'`, so even opened on its own it
+  has an opaque origin. It acts only inside a sandbox and only on its
+  parent's message: it writes the frame document it is sent over itself, and
+  that document's own CSP narrows scripts to the mod's files and network to
+  the hosts the mod lists (none by default). The app's own CSP is unchanged.
 - Prompt injection: text on the canvas and in repositories reaches agents.
   Every agent CLI runs without asking before it acts (Claude Code with
   `--permission-mode bypassPermissions`, Codex with

@@ -47,6 +47,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/api/src/lib/mods/{runner,steps,project-mods,box-ops,catalog}.ts", "apps/runner/src/mods-*.ts", "apps/web/src/lib/views/{ViewSlot.svelte,data.svelte.ts,mods.svelte.ts}"],
 		run: ["mod-runtime"],
 	},
+	{ why: "a view's frame: its shell page, its message protocol and its renderer", paths: ["apps/web/static/view-frame.html", "packages/shared/src/view/frame.ts", "packages/shared/ui/view/ViewFrame.svelte"], run: ["view-frame", "mod-runtime"] },
 	{ why: "the docs pages' text (rendered from docs/public at build time)", paths: ["docs/public/**"], run: ["smoke"] },
 	// --- no browser journey depends on these -------------------------------------------------------------------
 	{

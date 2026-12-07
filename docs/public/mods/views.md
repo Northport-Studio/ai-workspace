@@ -193,6 +193,7 @@ A button, a menu item, a row action or a form calls an action:
 When the elements aren't enough, such as a 3D viewer or a map, a mod can ship a script and show it with `frame: { src: elements/map.js }`, or write the page in the view with `frame: { html: "…" }`. Give one of them, not both. The page runs in a sandboxed frame:
 
 - The sandbox is `allow-scripts` only, so the frame has its own origin and can't reach your cookies, Yard's storage or the page around it.
+- It loads Yard's frame page (`/view-frame.html`), which is then sent your page: inline `<script>` in `html` runs, as do your mod's files. If you host Yard yourself, serve that page with its own headers (see the deploy guide), not the app's content security policy.
 - Its content security policy allows only its own code and the mod's files. It has no network, unless the mod lists hosts in its `needs` (`"network: api.example.com"`, see [the reference](reference.md)); then it can reach those hosts over https and nothing else.
 - It is sent `data` (an expression; without it, the view's data) as plain JSON: `yard.on("data", (d) => …)` gets it when the frame is ready and again whenever it changes.
 - It sets its own height: it is resized to fit its content, or it calls `yard.resize(px)`. `height` is the height until then.

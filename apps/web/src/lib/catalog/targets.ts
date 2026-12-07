@@ -411,7 +411,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-context-budget", path: "/design-system?c=ContextBudgetBar&tab=states", waitFor: "[data-context-budget='near']" },
 	{ id: "design-system-review", path: "/design-system?c=ReviewLedger", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
 	// A view's table: rows as cards on a phone (`[data-view-cards]`), a table on a wide screen.
-	{ id: "design-system-views", path: "/design-system?section=views", waitFor: "[data-component='ViewRenderer']" },
+	// It waits for the frame's document too (`data-frame-ready`), so the custom element is drawn, not blank.
+	{ id: "design-system-views", path: "/design-system?section=views", waitFor: "[data-view-frame][data-frame-ready]" },
 	// The view components' states (loading, failed, empty, long words) on the All states tab.
 	{ id: "design-system-view-states", path: "/design-system?c=ViewRenderer&tab=states", waitFor: "[data-views-story='ViewRenderer'][data-views-state='long text']" },
 	{ id: "design-system-view-stat-states", path: "/design-system?c=ViewStat&tab=states", waitFor: "[data-views-story='ViewStat'][data-views-state='long text']" },

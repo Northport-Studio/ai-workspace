@@ -6,6 +6,14 @@
  * It hears its data and answers with actions and its height through `postMessage`.
  */
 
+/**
+ * The page every frame loads: a shell of the web app's own (apps/web/static/view-frame.html). A `srcdoc` document would
+ * inherit the app's content security policy, which blocks the inline code a frame runs; a page of its own has its own
+ * policy. Sandboxed, the shell says `shell` to its parent, is sent the frame document (`frameShellMessage`) and writes
+ * it over itself; it ignores messages from anyone but its parent and does nothing outside a sandbox.
+ */
+export const FRAME_SHELL = "/view-frame.html";
+
 /** The sandbox of every frame. Never add `allow-same-origin`: with `allow-scripts` it undoes the sandbox. */
 export const FRAME_SANDBOX = "allow-scripts";
 
@@ -33,7 +41,7 @@ var fit=function(){parent.postMessage({yard:1,type:"resize",height:Math.ceil(doc
 </script>`;
 
 /**
- * The `srcdoc` of a frame: the CSP, the bridge, and either the mod's script by URL or HTML written in the view. The
+ * The document of a frame, written over the shell (`FRAME_SHELL`): the CSP, the bridge, and either the mod's script by URL or HTML written in the view. The
  * frame's code never shares a document with Yard; its height follows its content (it says so by message).
  */
 export function frameDocument(input: { scriptUrl?: string; html?: string; assetOrigin: string | null; theme: "light" | "dark"; network?: readonly string[] }): string {
@@ -41,8 +49,13 @@ export function frameDocument(input: { scriptUrl?: string; html?: string; assetO
 	return `<!doctype html><html data-theme="${input.theme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeAttr(frameCsp(input.assetOrigin, input.network))}"><meta name="color-scheme" content="${input.theme}"><style>html,body{margin:0;font:13px system-ui,sans-serif;background:transparent;color:CanvasText}</style>${BRIDGE}</head><body>${body}</body></html>`;
 }
 
+/** What the renderer sends the shell once it says `shell`: the frame's whole document. */
+export function frameShellMessage(doc: string): { yard: 1; type: "document"; html: string } {
+	return { yard: 1, type: "document", html: doc };
+}
+
 /** What a frame may say to the renderer. Anything else is ignored. */
-export type FrameMessage = { type: "call"; action: string; with: Record<string, unknown> } | { type: "resize"; height: number } | { type: "ready" };
+export type FrameMessage = { type: "shell" } | { type: "call"; action: string; with: Record<string, unknown> } | { type: "resize"; height: number } | { type: "ready" };
 
 /** Reads a message from a frame: only from that frame's window, only the shapes it may send. */
 export function readFrameMessage(data: unknown): FrameMessage | null {
@@ -51,6 +64,7 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
 	if (msg.type === "call" && typeof msg.action === "string" && msg.action.length <= 200) return { type: "call", action: msg.action, with: msg.with && typeof msg.with === "object" && !Array.isArray(msg.with) ? (msg.with as Record<string, unknown>) : {} };
 	if (msg.type === "resize" && typeof msg.height === "number" && Number.isFinite(msg.height)) return { type: "resize", height: Math.max(40, Math.min(2000, Math.round(msg.height))) };
 	if (msg.type === "ready") return { type: "ready" };
+	if (msg.type === "shell") return { type: "shell" };
 	return null;
 }
 

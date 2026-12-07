@@ -378,7 +378,15 @@ for (const target of targets) {
 			}
 		}
 		const file = `${target.id}.${viewport.id}.${theme}.png`;
+		// A view's frame has an opaque origin, and Chromium paints a cross-origin frame only while it is on screen: a
+		// full-page shot leaves one below the fold blank. With frames on the page, the window is as tall as the page.
+		const frames = !target.marketing && (await page.locator("[data-view-frame]").count()) > 0;
+		if (frames) {
+			await page.setViewportSize({ width: size.width, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+			await page.waitForTimeout(300);
+		}
 		await page.screenshot({ path: join(outDir, file), fullPage: !target.marketing });
+		if (frames) await page.setViewportSize(size);
 		// Marketing shots go where the site serves them from; the page itself drops the mouse first.
 		if (target.marketing) {
 			await page.mouse.move(0, 0);
