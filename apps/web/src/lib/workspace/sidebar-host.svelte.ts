@@ -35,6 +35,7 @@ import { unreadFor } from "./unread.svelte.ts";
 import { PlacesNotes } from "./places-notes.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
+import { runningCount } from "#lib/running/running.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -226,6 +227,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
+		{ id: "running", label: "Running", icon: "play", href: `${base}/running`, count: runningCount(session.containers, appsRunning) || undefined, current: place === "running", data: { "data-sidebar-running": "" } },
 		{ id: "everything", label: "Everything", icon: "folder", href: `${base}/everything`, current: place === "files" || place === "search", data: { "data-sidebar-everything": "" } },
 	]);
 

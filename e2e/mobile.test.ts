@@ -489,13 +489,13 @@ test(
 );
 
 test(
-	"a phone's bar along the bottom: Home, Inbox, Everything, Chats and Search, the one on screen marked, one tap each",
+	"a phone's bar along the bottom: Home, Everything, Running and Ask AI, the one on screen marked, one tap each",
 	journey("mobile-tabbar", () => [page], async () => {
 		page = await e2e.open("alex", "/:org/w/:workspace", PHONE, { touch: true });
 		const p = page;
 		const bar = p.locator("[data-phone-tabbar]");
 		await bar.waitFor(T);
-		expect(await bar.locator("[data-phone-tab]").count()).toBe(5);
+		expect(await bar.locator("[data-phone-tab]").count()).toBe(4);
 		// Every target is at least 44px tall, and the bar is on screen at the bottom.
 		const box = (await bar.boundingBox())!;
 		expect(box.y + box.height).toBeLessThanOrEqual(PHONE.height + 1);
@@ -504,17 +504,16 @@ test(
 		await bar.locator("[data-phone-tab='everything']").tap();
 		await p.locator("[data-view='everything']").waitFor(T);
 		expect(await bar.locator("[data-phone-tab='everything']").getAttribute("aria-current")).toBe("page");
-		await bar.locator("[data-phone-tab='inbox']").tap();
-		await p.waitForURL(/\/inbox$/, T);
-		await bar.locator("[data-phone-tab='chats']").tap();
+		await bar.locator("[data-phone-tab='running']").tap();
+		await p.locator("[data-view='running']").waitFor(T);
+		expect(await bar.locator("[data-phone-tab='running']").getAttribute("aria-current")).toBe("page");
+		await bar.locator("[data-phone-tab='ask']").tap();
 		await p.waitForURL(/\/inbox\?filter=messages/, T);
-		expect(await bar.locator("[data-phone-tab='chats']").getAttribute("aria-current")).toBe("page");
+		expect(await bar.locator("[data-phone-tab='ask']").getAttribute("aria-current")).toBe("page");
 		// The workspace's address can open the last tab; Home from the bar is Home.
 		await bar.locator("[data-phone-tab='home']").tap();
 		await p.waitForURL((url) => url.pathname.endsWith(`/w/${e2e.seeded.workspace!.slug}`), T);
 		expect(await bar.locator("[data-phone-tab='home']").getAttribute("aria-current")).toBe("page");
-		await bar.locator("[data-phone-tab='search']").tap();
-		await p.getByRole("dialog", { name: "Search and run" }).waitFor(T);
 		expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 		await p.context().close();
 	}),

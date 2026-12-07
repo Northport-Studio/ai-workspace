@@ -10,6 +10,7 @@ describe("placeOf", () => {
 		expect(placeOf(`${base}/investigate`, base)).toBe("other");
 		expect(placeOf(`${base}/projects`, base)).toBe("projects");
 		expect(placeOf(`${base}/canvases`, base)).toBe("canvases");
+		expect(placeOf(`${base}/running`, base)).toBe("running");
 	});
 
 	test("Files is a page, a prototype's own page is not the Prototypes overview", () => {
