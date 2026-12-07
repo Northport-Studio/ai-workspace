@@ -5,11 +5,14 @@ description: The mods that ship with Yard, what each one does, and what happens 
 section: Reference
 group: Mods
 order: 2
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - mods/*/mod.json
+  - mods/*/views/page.json
   - packages/shared/src/mod/features.ts
+  - apps/api/src/lib/features.ts
   - apps/web/src/lib/mods/FeatureOff.svelte
+  - apps/web/src/lib/views/PageSlot.svelte
 ---
 
 # Mods by Yard
@@ -62,7 +65,19 @@ An old link to a page of a feature that is off says so:
 
 > Plan is turned off here. Turn the Plan mod on in Mods to use it again; nothing it kept was removed.
 
-An agent that runs one of its commands is told the same. Turn the mod on again and everything is back.
+An agent that runs one of its commands is told the same. Turn the mod on again and everything is back, at the same addresses.
+
+### Its pages are the mod's view
+
+A feature's page is a view of its mod: `views/page.json`, in the `pane.tab` slot, with the id `page`. Yard draws its own page in that view. When the mod is off, the view is gone and the page says the feature is off. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here.
+
+### Its API answers 404
+
+When a feature is off, every REST route that belongs to it answers `404` with the code `feature_off`, whoever calls it. This includes API keys and agents. Whether a feature is off is decided where the request's rows are: their workspace, their organization, the person calling, and the project for `/v1/containers/{id}/…` routes. Nothing in the request itself can turn it back on.
+
+Some public addresses go away too. A status page, its feed and its badge answer `404` while Health checks is off. A hosted feedback form answers `404` while Feedback is off. So does a flow's webhook URL. The confirm and unsubscribe links in status emails keep working.
+
+Routes that belong to the core keep working. These include projects, the agent, entities, files, the Library list, the inbox and the sign-in ticket for app hosts.
 
 ## Changing one
 

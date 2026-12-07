@@ -5,5 +5,6 @@
   "by": "yard",
   "icon": "sheet",
   "feature": "canvas",
+  "views": ["views/page.json"],
   "description": "Sheets of notes, specs, charts and prototypes laid out side by side. A project's own canvas stays either way."
 }

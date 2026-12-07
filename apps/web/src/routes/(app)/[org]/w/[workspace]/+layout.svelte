@@ -45,7 +45,7 @@
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
 	import { featureOfPath, homeHref, placeOf } from "#lib/workspace/places.ts";
 	import type { FeatureKey } from "@yard/shared/mod";
-	import FeatureOff from "#lib/mods/FeatureOff.svelte";
+	import PageSlot from "#lib/views/PageSlot.svelte";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
 	import { RunningApps } from "#lib/apps/running.svelte.ts";
@@ -245,12 +245,9 @@
 		void session?.openContainerDto?.id;
 		untrack(() => void mods?.load());
 	});
-	// A page of one of Yard's features whose mod is off here (plan 05) says so instead of showing.
+	// A page of one of Yard's features is its mod's page view; with the mod off here it says so instead (plan 17).
 	const featuresOff = $derived(mods?.featuresOff ?? new Set<FeatureKey>());
-	const featureOff = $derived.by(() => {
-		const feature = featureOfPath(page.url.pathname, viewBase);
-		return feature && featuresOff.has(feature) ? feature : null;
-	});
+	const pageFeature = $derived(featureOfPath(page.url.pathname, viewBase));
 	let frameEl = $state<HTMLElement>();
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
@@ -869,10 +866,10 @@
 						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:pane/size]", session!.chatPin?.fill && !embedded ? "hidden" : "flex"]} style={zoom !== 100 ? `zoom:${zoom / 100}` : undefined} data-content data-pane-zoomed={zoom !== 100 ? zoom : undefined}>
 							{#if setup}
 								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
-							{:else if featureOff}
-								<FeatureOff feature={featureOff} base={viewBase} />
 							{:else}
-								{#key panes?.reloads[paneId] ?? 0}{@render children()}{/key}
+								<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase}>
+									{#key panes?.reloads[paneId] ?? 0}{@render children()}{/key}
+								</PageSlot>
 							{/if}
 						</div>
 						<!-- A split pane's frame keeps its page's chat: a project opened in a pane has its chat there. -->

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { flow, flowRun } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { requireFeatureAt } from "../lib/features.ts";
 import { importFlow } from "../lib/monitors/import/index.ts";
 import { requireMonitorRow } from "../lib/monitors/scope.ts";
 import { registerMonitorSourceRoutes } from "./monitors-sources.ts";
@@ -112,6 +113,8 @@ export function registerMonitorFlowRoutes(v1: App, deps: AppDeps): void {
 		const [row] = await deps.db.select().from(flow).where(eq(flow.webhookToken, token));
 		// A draft has no webhook URL: its token answers like one that does not exist.
 		if (!row?.liveAt) throw notFound("flow_not_found");
+		// With Health checks off in its workspace the URL is not there.
+		await requireFeatureAt(c, "health", row);
 		if (!row.steps.length) throw new RequestError(400, "no_steps", "This flow has no steps.");
 		// Answer as soon as the run started; it goes on (its result shows in the app and alerts as usual).
 		const started = await new Promise<string>((resolve, reject) => {

@@ -5,5 +5,6 @@
   "by": "yard",
   "icon": "table",
   "feature": "insights",
+  "views": ["views/page.json"],
   "description": "Charts and numbers from your databases, read-only. A query an agent writes waits for a person; a chart can be dropped into a doc, a chat or a project."
 }

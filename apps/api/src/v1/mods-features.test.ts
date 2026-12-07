@@ -63,6 +63,18 @@ describe("Yard's features as mods", () => {
 		expect(await off()).toEqual([]);
 	});
 
+	test("a feature's page is its mod's page view: on, the view is there; off, it goes (plan 17)", async () => {
+		const pageOf = async () => {
+			const { mods } = await json<{ mods: { id: string; views: { path: string; view: { id?: string; slots: unknown } }[] }[] }>(alex.get(`${base}/active-mods`));
+			return mods.find((m) => m.id === "actions")?.views.find((v) => v.path === "views/page.json") ?? null;
+		};
+		expect(await pageOf()).toMatchObject({ view: { id: "page", slots: ["pane.tab"] } });
+		await turn("actions", false);
+		expect(await pageOf()).toBeNull();
+		await turn("actions", true);
+		expect(await pageOf()).not.toBeNull();
+	});
+
 	test("turning Health checks off takes its commands and rules away, and the core keeps working; on brings them back", async () => {
 		const before = await box({ op: "monitors.flows.list" });
 		expect(before).not.toBe("feature_off");

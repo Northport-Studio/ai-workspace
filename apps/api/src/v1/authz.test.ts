@@ -14,6 +14,7 @@ import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { createEntity } from "../lib/entities/store.ts";
+import { FEATURE_DEFS, FEATURES, featureOfRoute, featureOfSheet, type FeatureKey } from "@yard/shared/mod";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
 type Policy =
@@ -900,7 +901,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/status/{slug}/summary.json": { policy: "public" },
 	"GET /v1/status/{slug}/feed.atom": { policy: "public" },
 	"GET /v1/status/{slug}/badge.svg": { policy: "public" },
-	"POST /v1/status/{slug}/subscribe": { policy: "public" },
+	"POST /v1/status/{slug}/subscribe": { policy: "public", body: { email: "reader@example.com" } },
 	"GET /v1/status/confirm/{token}": { policy: "public" },
 	"GET /v1/status/unsubscribe/{token}": { policy: "public" },
 	"POST /v1/status/unsubscribe/{token}": { policy: "public" },
@@ -1147,6 +1148,7 @@ beforeAll(async () => {
 		"id@terminals": "trm_none",
 		"id@uploads": "upl_none",
 		"id@status-pages": stp.id,
+		"slug@status": stp.slug,
 		"id@status-components": stc.id,
 		"id@incidents": inc.id,
 		"id@maintenance": mnt.id,
@@ -1262,4 +1264,59 @@ describe("authorization matrix", () => {
 		const res = await t.request(`/v1/orgs/${ids.org}`, { method: "PATCH", cookie: people.admin.cookie, origin: "https://evil.example", json: { name: "Owned" } });
 		expect(res.status).toBe(403);
 	});
+});
+
+/**
+ * Plan 17: a By Yard feature that is off answers 404 on every route of it, whoever calls; on again, the same calls get
+ * what they got before. Which routes are whose is `FEATURE_DEFS[…].routes`; the sample requests are the ones above.
+ */
+describe("a feature that is off", () => {
+	const routesOf = (feature: FeatureKey) =>
+		Object.entries(ROUTES).filter(([key]) => {
+			const [method, path] = key.split(" ") as [string, string];
+			// The sheet in the samples is a canvas: its routes are Canvas's.
+			return (featureOfRoute(method, path) ?? (path.startsWith("/v1/sheets/") ? featureOfSheet("canvas") : null)) === feature;
+		});
+	const callerOf = (route: Route): Actor | null => {
+		if (route.policy === "public") return "anon";
+		const ok = (["admin", "member", "viewer", "outsider"] as Actor[]).find((a) => EXPECT[route.policy as Exclude<Policy, "public">][a] === "ok");
+		return ok ?? null;
+	};
+	const turn = async (feature: FeatureKey, enabled: boolean) => {
+		const res = await people.admin.put(`/v1/workspaces/${ids.ws}/mods/${FEATURE_DEFS[feature].mod}/enabled`, { scope: "org", enabled });
+		expect(res.status).toBe(200);
+	};
+
+	test("every feature with routes has some in the table", () => {
+		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length) expect(routesOf(feature).length).toBeGreaterThan(0);
+	});
+
+	for (const feature of FEATURES) {
+		test(`${feature}: off answers 404 on each of its routes, on brings them back`, async () => {
+			const routes = routesOf(feature);
+			await turn(feature, false);
+			const wrong: string[] = [];
+			const off = new Map<string, string>();
+			try {
+				for (const [key, route] of routes) {
+					const actor = callerOf(route);
+					if (!actor) continue;
+					const got = await call(key, route, actor);
+					if (got.status !== 404 || got.code !== "feature_off") off.set(key, `${key} as ${actor} while off: ${got.status} ${got.code}`);
+				}
+			} finally {
+				await turn(feature, true);
+			}
+			for (const [key, route] of routes) {
+				const actor = callerOf(route);
+				if (!actor) continue;
+				const got = await call(key, route, actor);
+				if (got.code === "feature_off") wrong.push(`${key} as ${actor} while on: ${got.status} ${got.code}`);
+				// A sample row the matrix above already deleted is not found either way: there is nothing to hide.
+				const missing = got.status === 404 && /_not_found$/.test(got.code);
+				if (off.has(key) && !missing) wrong.push(off.get(key)!);
+			}
+			expect(wrong).toEqual([]);
+		}, 60_000);
+	}
 });

@@ -85,4 +85,24 @@ describe("actions", () => {
 			expect(await view.locator("[data-run-log='hello'] pre").innerText()).toContain("hello Ada");
 		}),
 	);
+
+	test(
+		"the page is the Actions mod's view: with the mod off it says so and the API answers 404; on again, both are back",
+		journey("actions-feature-off", () => [alex], async () => {
+			const turn = (enabled: boolean) => e2e.api("alex", `/v1/workspaces/${ws}/mods/actions/enabled`, { method: "PUT", json: { scope: "org", enabled } });
+			await alex.goto(alex.url().replace(/\/actions\/.*$/, "/actions"));
+			await alex.locator("[data-page-view='actions/page'] [data-view='actions'] [data-action-row='Greet']").waitFor(T);
+			await turn(false);
+			try {
+				// The mods load again on `mods.changed`: the page goes without a reload.
+				await alex.locator("[data-feature-off='actions']").waitFor(T);
+				expect(await alex.locator("[data-view='actions']").count()).toBe(0);
+				await expect(e2e.api("alex", `/v1/workspaces/${ws}/actions`)).rejects.toThrow(/404/);
+			} finally {
+				await turn(true);
+			}
+			await alex.locator("[data-page-view='actions/page'] [data-view='actions'] [data-action-row='Greet']").waitFor(T);
+			expect((await e2e.api<{ actions: unknown[] }>("alex", `/v1/workspaces/${ws}/actions`)).actions.length).toBeGreaterThan(0);
+		}),
+	);
 });

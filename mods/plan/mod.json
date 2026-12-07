@@ -5,5 +5,6 @@
   "by": "yard",
   "icon": "sliders",
   "feature": "plan",
+  "views": ["views/page.json"],
   "description": "Tasks, cycles and the calendar. Turn it off to plan in Jira or Linear instead."
 }

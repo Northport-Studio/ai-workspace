@@ -21,6 +21,8 @@ export class ModLoader {
 	/** Yard's features whose mod is off here (plan 05): their sidebar rows and pages go. Empty until loaded: on. */
 	featuresOff = $state.raw<ReadonlySet<FeatureKey>>(new Set());
 	error = $state<string | null>(null);
+	/** The mods here were read at least once: the registry holds what is on. */
+	loaded = $state(false);
 	/** The mods whose views and actions this loader registered. */
 	#loaded = new Set<string>();
 	#off: (() => void) | null = null;
@@ -61,6 +63,7 @@ export class ModLoader {
 			const off = read.featuresOff ?? [];
 			if (off.length !== this.featuresOff.size || off.some((f) => !this.featuresOff.has(f))) this.featuresOff = new Set(off);
 			this.error = null;
+			this.loaded = true;
 		} catch (err) {
 			if (reading === this.#reading) this.error = (err as Error).message || "Mods could not load.";
 		}
@@ -73,7 +76,10 @@ export class ModLoader {
 			this.registry.unregister(mod.id);
 			for (const { path, view } of mod.views) {
 				try {
-					this.registry.register(mod.id, view, path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, ""));
+					// The API sends each view checked: its slots as `slots`, which the file calls `slot`.
+					const checked = view as { slot?: unknown; slots?: unknown };
+					const raw = checked.slot === undefined && checked.slots ? { ...checked, slot: checked.slots } : view;
+					this.registry.register(mod.id, raw, path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, ""));
 				} catch {
 					// The API checked it; a view the web's renderer refuses stays out, the Mods page names it.
 				}

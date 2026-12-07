@@ -8,6 +8,7 @@ import type { Db } from "../db/client.ts";
 import { canvasSheet, org, orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
+import { requireFeatureOn } from "./features.ts";
 import type { OrgRow } from "./scope.ts";
 
 export type WorkspaceRow = typeof workspace.$inferSelect;
@@ -154,6 +155,7 @@ export async function requireSheet(c: Context<AppEnv>, sheetId: string, need: "v
 
 	if (need === "edit" && !canEditWorkspace(access.sheetRole)) throw new RequestError(403, "forbidden", "You have view-only access to this canvas.");
 	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this canvas can delete it.");
+	await requireFeatureOn(c, { orgId: access.org.id, workspaceId: access.workspace.id, userId: auth.user.id }, access.sheet.kind);
 	return { auth, ...access };
 }
 
@@ -170,6 +172,8 @@ export async function requireWorkspace(c: Context<AppEnv>, workspaceId: string, 
 	if (!access) throw notFound("workspace_not_found");
 
 	if (!satisfies(access.role, need)) throw new RequestError(403, "forbidden", need === "own" ? "Only workspace owners can do this." : "You have view-only access to this workspace.");
+	// A route of one of Yard's features whose mod is off here answers 404 (`features.ts`).
+	await requireFeatureOn(c, { orgId: access.org.id, workspaceId: access.workspace.id, userId: auth.user.id });
 	return { auth, ...access };
 }
 

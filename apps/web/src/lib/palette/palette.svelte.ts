@@ -87,7 +87,11 @@ const COMMAND_FEATURE: Partial<Record<string, FeatureKey>> = {
 	"action:apps": "hosting",
 	"action:monitors": "health",
 	"action:feedback-inbox": "feedback",
+	"action:new-note": "canvas",
 };
+/** Rows of one kind that are a feature's: its docs, prototypes and canvases. */
+const KIND_FEATURE: Partial<Record<string, FeatureKey>> = { doc: "docs", prototype: "prototypes", canvas: "canvas" };
+const commandFeature = (id: string): FeatureKey | undefined => COMMAND_FEATURE[id] ?? KIND_FEATURE[id.slice(0, id.indexOf(":"))];
 
 /** At most this many files by name while searching (workspace files, uploads, project folders). */
 const FILE_ROWS = 12;
@@ -436,7 +440,7 @@ export class CommandPalette {
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
 		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });
 		const off = this.context.featuresOff?.() ?? new Set<FeatureKey>();
-		return off.size ? commands.filter((command) => !off.has(COMMAND_FEATURE[command.id] as FeatureKey)) : commands;
+		return off.size ? commands.filter((command) => !off.has(commandFeature(command.id) as FeatureKey)) : commands;
 	}
 
 	/** Organisation pages: open a workspace, go to a settings page, create a workspace, sign out. */

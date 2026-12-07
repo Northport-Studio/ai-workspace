@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, featureOfOp, featureOffMessage, featureOfPlace } from "./index.ts";
+import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, featureOfOp, featureOffMessage, featureOfPlace, featureOfRoute, featureOfSheet } from "./index.ts";
 
 const parse = (_path: string, text: string) => Bun.YAML.parse(text);
 
@@ -39,6 +39,40 @@ describe("Yard's features as mods (plan 05)", () => {
 		expect(claimed.problems.map((p) => p.path)).toContain("mod.json#feature");
 		const copy = checkModFiles({ "mod.json": JSON.stringify({ id: "health-checks", name: "Health checks", version: "1.0.1", feature: "health" }) }, parse, "health-checks");
 		expect(copy.problems).toEqual([]);
+	});
+
+	test("a REST route belongs to its feature; the core's and look-alikes belong to none (plan 17)", () => {
+		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/actions")).toBe("actions");
+		expect(featureOfRoute("post", "/v1/actions/{id}/runs")).toBe("actions");
+		expect(featureOfRoute("GET", "/v1/workspaces/:ws/monitors/flows")).toBe("health");
+		expect(featureOfRoute("GET", "/v1/status/{slug}/history")).toBe("health");
+		expect(featureOfRoute("GET", "/v1/status/unsubscribe/{token}")).toBeNull();
+		expect(featureOfRoute("GET", "/v1/containers/{id}/apps")).toBe("hosting");
+		expect(featureOfRoute("PATCH", "/v1/tasks/{id}")).toBe("plan");
+		expect(featureOfRoute("POST", "/v1/workspaces/{ws}/sheets")).toBe("canvas");
+		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/sheets")).toBeNull();
+		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/docs")).toBe("docs");
+		// A prefix holds what is under it, not a longer name.
+		expect(featureOfRoute("GET", "/v1/actions-library")).toBeNull();
+		expect(featureOfRoute("POST", "/v1/feedback")).toBeNull();
+		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/containers")).toBeNull();
+		expect(featureOfSheet("canvas")).toBe("canvas");
+		expect(featureOfSheet("tab")).toBe("docs");
+		expect(featureOfSheet("investigation")).toBeNull();
+	});
+
+	test("each feature with a page has its page view in its mod (plan 17)", () => {
+		const root = join(import.meta.dir, "../../../../mods");
+		for (const key of FEATURES) {
+			if (!FEATURE_DEFS[key].places.length) continue;
+			const dir = join(root, FEATURE_DEFS[key].mod);
+			const manifest = JSON.parse(readFileSync(join(dir, "mod.json"), "utf8")) as { views?: string[] };
+			expect(manifest.views).toContain("views/page.json");
+			const files = { "mod.json": readFileSync(join(dir, "mod.json"), "utf8"), "views/page.json": readFileSync(join(dir, "views/page.json"), "utf8") };
+			const checked = checkModFiles(files, parse, FEATURE_DEFS[key].mod);
+			expect(checked.problems).toEqual([]);
+			expect(checked.views.map((v) => ({ path: v.path, id: v.view.id, slots: v.view.slots }))).toEqual([{ path: "views/page.json", id: "page", slots: ["pane.tab"] }]);
+		}
 	});
 
 	test("the message says what is off and that nothing was removed", () => {

@@ -10,6 +10,7 @@ import { audit } from "../lib/admin.ts";
 import { type FeedbackDraft, feedbackPageCsp, renderFeedbackForm, renderFeedbackMessage } from "../lib/feedback-form-page.ts";
 import { addEntry, addEntryLink, addFollowUps, connectedWorkspace, connectionDto, connectWorkspace, entryDto, entryDtos, formDto, formOf, listEntries, publicFormDto, publishedForm, requireEntry, saveForm, updateEntries, updateEntry, type FormRow } from "../lib/feedback-inbox.ts";
 import { takeBack, takeBackToken } from "../lib/feedback-take-back.ts";
+import { requireFeatureAt } from "../lib/features.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
 import { clientIp, requireInstanceAdmin } from "../middleware/auth.ts";
@@ -124,11 +125,11 @@ export function registerFeedbackInboxRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(publicForm, async (c) => {
 		await deps.limiter.hit(`feedback-read-ip:${clientIp(c)}`, READ_LIMIT);
-		return c.json(publicFormDto(deps, await publishedForm(deps, c.req.valid("param").slug)), 200);
+		return c.json(publicFormDto(deps, await openForm(c, deps, c.req.valid("param").slug)), 200);
 	});
 
 	v1.openapi(submit, async (c) => {
-		const form = await publishedForm(deps, c.req.valid("param").slug);
+		const form = await openForm(c, deps, c.req.valid("param").slug);
 		return c.json({ id: await takeSubmission(c, deps, form, "api", c.req.valid("json")) }, 200);
 	});
 
@@ -161,6 +162,13 @@ function html(c: Context<AppEnv>, body: string, status: 200 | 400 | 404 | 429 = 
 	return c.body(body, status, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": feedbackPageCsp(), "Cache-Control": "no-store" });
 }
 
+/** A published form; with Feedback off in its workspace it is not there (404 `feature_off`). */
+async function openForm(c: Context<AppEnv>, deps: AppDeps, slug: string): Promise<FormRow> {
+	const row = await publishedForm(deps, slug);
+	await requireFeatureAt(c, "feedback", row);
+	return row;
+}
+
 const notFoundPage = () => renderFeedbackMessage({ title: "Not found", heading: "No feedback form here", text: "This form does not exist or is not published.", tone: "warn" });
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -168,7 +176,7 @@ export function registerFeedbackFormHtmlRoutes(app: App, deps: AppDeps): void {
 	app.get("/feedback/:slug", async (c) => {
 		try {
 			await deps.limiter.hit(`feedback-read-ip:${clientIp(c)}`, READ_LIMIT);
-			const form = publicFormDto(deps, await publishedForm(deps, c.req.param("slug")));
+			const form = publicFormDto(deps, await openForm(c, deps, c.req.param("slug")));
 			if (c.req.query("sent") !== undefined) return html(c, renderFeedbackMessage({ title: form.title, heading: form.title, text: "Feedback sent. Thank you.", tone: "ok", link: { href: `/feedback/${encodeURIComponent(form.slug)}`, label: "Send more feedback" } }));
 			return html(c, renderFeedbackForm(form));
 		} catch (err) {
@@ -182,7 +190,7 @@ export function registerFeedbackFormHtmlRoutes(app: App, deps: AppDeps): void {
 	app.post("/feedback/:slug", async (c) => {
 		let row: FormRow;
 		try {
-			row = await publishedForm(deps, c.req.param("slug"));
+			row = await openForm(c, deps, c.req.param("slug"));
 		} catch (err) {
 			if (err instanceof RequestError && err.status === 404) return html(c, notFoundPage(), 404);
 			throw err;
