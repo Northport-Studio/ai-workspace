@@ -6,6 +6,7 @@
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import Shot from "#lib/marketing/Shot.svelte";
 	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
+	import Horizon from "#lib/marketing/Horizon.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 
@@ -42,12 +43,14 @@
 <Seo title={SITE.title} description={SITE.description} path="/" {schema} />
 
 <!-- Plain words and the real product: one marked word, an example of what a workspace looks like right now, a tour of
-     the places with their keys, the commands behind the buttons. No gradients or glows. -->
+     the places with their keys, the commands behind the buttons. The hero band ends on the brand's horizon (a striped
+     sun setting behind mown lawn stripes). No gradients or glows. -->
 <div class="min-h-dvh bg-bg-subtle text-fg">
 	<SiteHeader {signedIn} />
 	<main class="text-reading">
-		<section class="bg-bg pb-14 pt-10 md:pb-20 md:pt-20" aria-labelledby="hero">
-			<div class={COLUMN}>
+		<section class="relative overflow-hidden bg-bg pb-28 pt-10 md:pb-[200px] md:pt-20" aria-labelledby="hero">
+			<Horizon class="absolute inset-0" />
+			<div class="{COLUMN} relative">
 				<div class="grid items-center gap-10 min-[1000px]:grid-cols-[minmax(0,1fr)_440px] min-[1000px]:gap-14">
 					<div>
 						<h1 id="hero" class="m-0 max-w-[13em] text-h1 font-bold md:text-display" aria-label={HERO.headline}>
@@ -79,6 +82,7 @@
 							{/each}
 						</ul>
 					</figure>
+
 				</div>
 				<figure class="m-0 mt-12 md:mt-14" data-bid="scene-container">
 					<Shot name={HERO.shot.name} alt={HERO.shot.alt} theme={appearance.theme} eager raised />

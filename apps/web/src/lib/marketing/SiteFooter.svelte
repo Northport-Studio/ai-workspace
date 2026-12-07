@@ -22,8 +22,10 @@
 </script>
 
 <!-- The public pages' footer, on stone across the window: mount it outside the page column. The theme switch is three
-     pressed buttons (Tab moves between them); the chosen one is a lichen fill. -->
-<footer class="frame-stone border-t border-line bg-bg text-body text-fg-muted" data-site-footer>
+     pressed buttons (Tab moves between them); the chosen one is a lichen fill. It opens on the brand's stripe trim. -->
+<footer class="frame-stone bg-bg text-body text-fg-muted" data-site-footer>
+	<!-- The brand trim: the sunset and the lawn as six flat bands, like the stripes on an 80s sports bag. -->
+	<div class="brand-stripes h-3" aria-hidden="true"></div>
 	<div class={["mx-auto box-content flex flex-wrap items-center gap-x-6 gap-y-3 px-4 pb-8 pt-4 sm:min-h-[72px] sm:py-3", wide ? "max-w-[1440px] md:px-6" : "max-w-[1080px] md:px-8"]}>
 		<Logo href="/" label="Yard home" />
 		<nav aria-label="Footer" class="flex flex-wrap gap-x-1 gap-y-1">

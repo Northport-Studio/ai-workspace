@@ -93,8 +93,18 @@
 	--color-accent-text: var(--accent-text);
 	--color-accent-subtle: var(--accent-subtle);
 	--color-focus: var(--focus);
-	/* The logo mark: olive on white, lichen on stone and dark. */
-	--color-logo: var(--logo);
+	/* The wordmark's letters and shadow (Logo): granite on white, cream on stone and dark, on a tomato shadow. */
+	--color-logo-word: var(--logo-word);
+	--color-logo-drop: var(--logo-drop);
+	/* Backyard '86 (below): the logo's colours, for the logo and the brand's decoration only. */
+	--color-brand-sun: var(--brand-sun);
+	--color-brand-orange: var(--brand-orange);
+	--color-brand-tomato: var(--brand-tomato);
+	--color-brand-lichen: var(--brand-lichen);
+	--color-brand-turf: var(--brand-turf);
+	--color-brand-pine: var(--brand-pine);
+	--color-brand-cream: var(--brand-cream);
+	--color-brand-dusk: var(--brand-dusk);
 	--color-logo-claude: var(--logo-claude);
 	--color-logo-openai: var(--logo-openai);
 	--color-logo-cursor: var(--logo-cursor);
@@ -198,7 +208,8 @@
 	--accent-text: #4f630c;
 	--accent-subtle: #f0f6d6;
 	--focus: #4f630c;
-	--logo: #4f630c;
+	--logo-word: var(--brand-ink);
+	--logo-drop: var(--brand-tomato);
 	/* The agents' marks. `currentColor`: a one-colour mark follows the text it sits by, on stone too. */
 	--logo-claude: #d97757;
 	--logo-openai: currentColor;
@@ -275,7 +286,8 @@
 		--accent-text: #cfe36f;
 		--accent-subtle: #262e17;
 		--focus: #c6dd5e;
-		--logo: #c6dd5e;
+		--logo-word: var(--brand-cream);
+	--logo-drop: var(--brand-tomato);
 		--ok: #5fd6b0;
 		--ok-bg: #10261f;
 		--ok-text: #79e0bf;
@@ -342,7 +354,8 @@
 	--accent-text: #cfe36f;
 	--accent-subtle: #262e17;
 	--focus: #c6dd5e;
-	--logo: #c6dd5e;
+	--logo-word: var(--brand-cream);
+	--logo-drop: var(--brand-tomato);
 	--ok: #5fd6b0;
 	--ok-bg: #10261f;
 	--ok-text: #79e0bf;
@@ -408,7 +421,8 @@
 	--accent-text: #c6dd5e;
 	--accent-subtle: #2c3520;
 	--focus: #c6dd5e;
-	--logo: #c6dd5e;
+	--logo-word: var(--brand-cream);
+	--logo-drop: var(--brand-tomato);
 	--ok: #5fd6b0;
 	--ok-bg: #10261f;
 	--ok-text: #79e0bf;
@@ -470,6 +484,35 @@
 }
 .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
 	color: var(--text);
+}
+
+/* Brand: Backyard '86 (docs/design/tokens.md, "Brand"). The logo's flat screen-print colours, the same in every theme
+   like the agents' marks: a sunset (sun, orange, tomato) over a mown lawn (lichen, turf, pine), on cream paper and
+   granite ink. Only the logo and the brand trim (`.brand-stripes`) use them; never text, statuses or controls. */
+:root {
+	--brand-sun: #f7c548;
+	--brand-orange: #f28c28;
+	--brand-tomato: #e2552e;
+	--brand-lichen: #c6dd5e;
+	--brand-turf: #6ba34a;
+	--brand-pine: #2f6b3a;
+	--brand-cream: #f4ead2;
+	--brand-ink: #1e2421;
+	--brand-dusk: #2b4f5c;
+}
+
+/* The brand trim: the sunset and the lawn as six flat bands, top to bottom, like the stripes on an 80s sports bag.
+   Hard stops, so every band is one flat colour. Decoration only: it never marks a state. */
+.brand-stripes {
+	background: linear-gradient(
+		to bottom,
+		var(--brand-sun) 0 16.66%,
+		var(--brand-orange) 16.66% 33.33%,
+		var(--brand-tomato) 33.33% 50%,
+		var(--brand-lichen) 50% 66.66%,
+		var(--brand-turf) 66.66% 83.33%,
+		var(--brand-pine) 83.33% 100%
+	);
 }
 
 /* Font (Appearance): the interface's text, everywhere but code, which keeps the mono font. */
