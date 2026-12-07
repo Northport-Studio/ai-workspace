@@ -128,7 +128,7 @@ describe("the workbench", () => {
 		expect(bench.target).toBe("org");
 		answers["PUT /v1/workspaces/{ws}/mods/{mod}/enabled"] = detail();
 		await bench.install();
-		expect(calls.find((c) => c.path.endsWith("/enabled"))?.body).toEqual({ scope: "org", enabled: true });
+		expect(calls.find((c) => c.path.endsWith("/enabled"))?.body).toEqual({ scope: "org", enabled: true, withNeeded: true });
 
 		const notAdmin = await made({}, false);
 		expect(notAdmin.bench.target).toBe("workspace");
