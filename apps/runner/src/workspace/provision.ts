@@ -25,7 +25,7 @@ export async function provisionWorkspace(
 ): Promise<WorkspaceAccount> {
 	// Mapped before but its home is gone: recreating it empty would let the next sync replace the bucket's copy with nothing.
 	const existing = deps.accounts.lookup(input.workspaceId);
-	if (existing && !existsSync(existing.home)) throw new RpcError("home_missing", "This workspace's files are missing on its runner. Restore it from storage or from the runner's archive; it was not recreated empty.");
+	if (existing && !existsSync(existing.home)) throw new RpcError("home_missing", "This workspace's files are missing on its computer. Restore it from storage or from the computer's archive; it was not recreated empty.");
 	const account = await deps.accounts.ensureWorkspace({ workspaceId: input.workspaceId, orgId: input.orgId });
 	// A changed GPU setting only takes effect on a fresh box.
 	const gpuChanged = input.gpu !== undefined && deps.boxes.setGpu(input.workspaceId, input.gpu);

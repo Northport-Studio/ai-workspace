@@ -3,6 +3,7 @@ export const covers = [
 	"AvatarStack",
 	"Button",
 	"Checkbox",
+	"Dot",
 	"Icon",
 	"IconButton",
 	"Logo",

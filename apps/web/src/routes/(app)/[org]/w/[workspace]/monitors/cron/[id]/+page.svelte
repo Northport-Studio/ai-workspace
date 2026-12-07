@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* A cron monitor: its executions, runtime, ping URL and schedule. */
 	import { onDestroy, untrack } from "svelte";
+	import { copyText } from "#lib/format/nav.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Button, ChangedFilesNotice, ConfirmDialog, EmptyState, HistoryBars, Icon, IconButton, LineChart, Menu, MenuDivider, MenuItem, PingUrl, Spinner, Status } from "@yard/shared/ui";
@@ -60,12 +61,8 @@
 	let confirmDelete = $state(false);
 
 	async function copy(text: string, what: string) {
-		try {
-			await navigator.clipboard.writeText(text);
-			shell.toast(`${what} copied.`);
-		} catch {
-			shell.toast("The clipboard is not available here; select the text instead.", "error");
-		}
+		if (await copyText(text)) shell.toast(`${what} copied.`);
+		else shell.toast("The clipboard is not available here; select the text instead.", "error");
 	}
 	async function remove() {
 		confirmDelete = false;

@@ -1,11 +1,11 @@
-# Runners
+# Computers
 
-A runner is the machine that hosts workspaces: their files, containers, git
+A computer is the machine that hosts workspaces: their files, containers, git
 worktrees, terminals and agents. The API never runs any of that. You can use
-an official runner or register your own on a server, a cloud VM or the PC
+an official computer or register your own on a server, a cloud VM or the PC
 under your desk.
 
-A runner **dials out** to the API over one WebSocket. It needs no inbound
+A computer **dials out** to the API over one WebSocket. It needs no inbound
 port, no public IP and no TLS certificate.
 
 ## The `yard` CLI
@@ -13,8 +13,8 @@ port, no public IP and no TLS certificate.
 Yard reaches a machine in three steps: **install** `yard` (it asks for
 nothing), **connect** the machine with one code confirmed in the browser,
 and **choose** there what it may do. The same tool is the terminal client
-(`yard workspace …`), the runner (`yard runner …`) and a whole instance
-(`yard server`); `yard update` updates it. Runners installed as
+(`yard workspace …`), the computer's service (`yard runner …`) and a whole instance
+(`yard server`); `yard update` updates it. Computers installed as
 `yard-runner` keep working: the installer leaves a `yard-runner` link to
 `yard`, and the old commands (`yard-runner start`, …) mean the same as
 `yard runner start`.
@@ -34,7 +34,7 @@ Code     K7QM-4P2X
 Open     https://useyard.app/connect?code=K7QM-4P2X  (opened in your browser)
 ✓ Confirmed
 ✓ Terminal   yard commands act as you, Alex Kim <alex@northport.dev> (key in the keychain)
-✓ Runner     your own runner
+✓ Computer   runs workspaces for you
   1. Data directory ✓ ~/.yard
   …
 ```
@@ -46,17 +46,17 @@ do:
 - **Use Yard from the terminal**, always: `yard` commands act as you, with a
   personal API key (scopes read, write, runners) named after the machine.
   Account → API keys lists and revokes it.
-- **Run workspaces on it**, if you want: **only me** (a personal runner, for
+- **Run workspaces on it**, if you want: **only me** (a personal computer, for
   your own workspaces in any organization) and/or **an organization you
-  administer** (that organization's runner), and **allow it in workspaces**
+  administer** (that organization's computer), and **allow it in workspaces**
   you can edit, so they send it remote runs.
 
 The CLI key is kept in the macOS Keychain or libsecret where there is one,
 else in `~/.config/yard/credentials.json` (0600); `YARD_CREDENTIAL_STORE=file`
 forces the file, `YARD_CONFIG_DIR` moves it. One profile per server. When
-you chose to run workspaces, `yard connect` goes on with the runner's
+you chose to run workspaces, `yard connect` goes on with the computer's
 guided setup (`yard runner up`, [Install](#install)); on a machine that
-runs already it adds the new runners as organizations of the one there.
+runs already it adds the new organizations to the computer there.
 `--json` prints one event per line for Yard for desktop
 ([JSON events](#json-events)). `yard login` and `yard runner connect` are
 the same command; `yard login --with-key` reads an existing key from stdin
@@ -71,8 +71,8 @@ server this machine last connected to, then the official
 still work), what was saved, then the official one. `--api` is an older
 name for `--server`.
 
-A token is only needed by scripts that enrol a runner without a browser
-(`yard runner up --token …`, from Yard → Runners → Register runner); one-time
+A token is only needed by scripts that enrol a computer without a browser
+(`yard runner up --token …`, from Yard → Computers, in the workspace sidebar); one-time
 connect keys for headless machines are on the [roadmap](roadmap.md).
 
 ### JSON events
@@ -85,7 +85,7 @@ text goes to stderr):
 | `connect` | `code`, `verifyUrl`, `expiresAt`: show them, open the link |
 | `connected` | `runners` (`name`, `scope`, `orgName` each; empty when the machine only got the terminal), `cliKey` (`"keychain"`, `"file"`, or null when no key was kept), `server` |
 | `next` | `text`, `error`: why it stopped |
-| `step`, `detail`, `progress` | the runner's setup steps, as `yard runner up --json` |
+| `step`, `detail`, `progress` | the computer's setup steps, as `yard runner up --json` |
 | `done` | `ok`, `exitCode`, always last |
 
 ### Working with workspaces from a terminal
@@ -134,7 +134,7 @@ meanwhile; binary files are uploaded on the canvas for now.
 
 [//]: # "sizing:start"
 
-**CPU and memory:** at least 2 CPUs and 4 GB of memory, for one agent at a time; 4 CPUs and 8 GB recommended. The runner, an idle workspace and monitors take about 1 CPU and 2 GB; each agent working at the same time needs about 1 CPU and 2 GB more, and the sizes below leave room for its builds and tests.
+**CPU and memory:** at least 2 CPUs and 4 GB of memory, for one agent at a time; 4 CPUs and 8 GB recommended. Yard itself, an idle workspace and monitors take about 1 CPU and 2 GB; each agent working at the same time needs about 1 CPU and 2 GB more, and the sizes below leave room for its builds and tests.
 
 | Size | Agents at once | CPUs | Memory | Disk | Hetzner | DigitalOcean | Vultr |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -202,18 +202,18 @@ to be on the machine.
    service, online), each marked done or failed:
 
    ```
-   Setting up a Yard runner · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1
+   Setting up Yard on this computer · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1
      1. Data directory ✓ ~/.yard
    Run as a background service, started at boot? (Enter for yes, n for no):
    Mode  1) Docker, recommended: a container per workspace   2) Direct, no containers  (Enter for 1):
-     2. Token          ✓ checked and saved (runner rnr_…)
+     2. Token          ✓ checked and saved (computer rnr_…)
      3. Mode           ✓ docker: one container per workspace
      4. Docker         ✓ docker 29.8.2
      5. Box image      ✓ yard-box:latest present
      6. Service        ✓ yard-runner installed, enabled at boot, started
-     7. Online         … waiting for the runner to connect
+     7. Online         … waiting for this computer to connect
      7. Online         ✓ connected to https://api.useyard.app as rnr_…
-   Setup complete. This runner shows as online under Yard → Runners.
+   Setup complete. This computer shows as online under Yard → Computers.
    ```
 
    Every question says what Enter does (`--service`, `--mode`, `--yes`
@@ -255,7 +255,7 @@ to be on the machine.
 
 4. The runner turns **online** in Yard, and `yard status` says so.
 
-By hand: download the archive for the platform from the Runners page (or
+By hand: download the archive for the platform from the Computers page (or
 from `https://api.useyard.app/v1/runner/releases`), unpack it and run
 `./yard connect`.
 
@@ -517,7 +517,7 @@ so Docker cannot see this runner's files and no workspace can start. Remove RUNN
 ```
 
 The runner still comes online. It logs `data_dir_not_shared`, reports the
-message as `capabilities.dataDirProblem` (the Runners page shows it in red on
+message as `capabilities.dataDirProblem` (the Computers page shows it in red on
 the runner's row, in its settings and in the Register dialog's wait step),
 and `DockerDriver.ensure` refuses every box with it (`box_mounts_unseen`)
 before running `docker run`. A `docker run` that still fails this way
@@ -678,7 +678,7 @@ workspaces as Windows programs as the person's own account. The code is in
 
 A runner checks the API it is enrolled with for a newer build when it starts
 and every few hours. When there is one it logs `update_available`,
-`yard runner status` says so, and the Runners page shows it next to the
+`yard runner status` says so, and the Computers page shows it next to the
 runner. Then:
 
 ```sh
@@ -697,7 +697,7 @@ while no terminal or agent turn is running, and exits so its service manager
 started from a checkout is updated with `git pull` instead.
 
 An online runner can also be updated from the app: **Update** next to it on
-the Runners page (org admins) or under Admin → Runners. It installs the build
+the Computers page (org admins) or under Admin → Computers. It installs the build
 the same way and restarts; a runner started from a terminal starts the new
 executable in that terminal. Runners from before this button need one
 `yard update` on the machine first.
@@ -765,7 +765,7 @@ file that a running deployment should pick up** (a new mount, variable or
 setting), in both copies. The runner reports the version it was deployed from
 (`capabilities.composeFile`; files from before it existed count as 1),
 `/v1/runner/releases` serves the current one as `composeVersion`, and the
-Runners page asks the person to redeploy a runner whose file is older.
+Computers page asks the person to redeploy a runner whose file is older.
 
 ## Personal runners
 
@@ -774,7 +774,7 @@ their desk. Anyone signed in makes one: `yard connect` on the machine and
 **run workspaces on it → only me** on the connect page (or Runners →
 Register runner → Personal, or `POST /v1/me/runners`). It belongs to the
 account, not to an organization: it shows
-up on the Runners page of every organization the person is in, and nowhere
+up on the Computers page of every organization the person is in, and nowhere
 for anyone else.
 
 - **Only the owner uses it.** Only they can put a workspace on it (creating,
@@ -1234,6 +1234,28 @@ A project that needs a machine like this only to check its work (a Windows
 or macOS window, a GPU) does not have to move its whole workspace: see
 [Remote runs](#remote-runs).
 
+## Mod script steps
+
+From 0.64.0 a mod's `script` step runs on the workspace's computer
+(`mods.script`, `apps/runner/src/mods-script.ts`); the API refuses it with
+"Update the workspace's computer" on an older one. Each step is a fresh job
+of the workspace's box (started if it was not): none of the workspace's
+files, its own `/tmp`, no network unless the mod lists hosts. From 0.66.0 a
+step with hosts gets `allow` (the mod's `network:` hosts) and
+`allowPrivate`, and its calls go through a proxy the runner starts for that
+step (`apps/runner/src/egress-proxy.ts`), named in `HTTP_PROXY`,
+`HTTPS_PROXY` and `ALL_PROXY`; the API refuses such a step on an older
+runner. With Docker the job runs on `yard-egress-<ws>`, an `--internal`
+bridge, and the proxy listens on its gateway, so the proxy is the only way
+out; the network is removed with the box's. If the proxy or the network
+cannot be set up the step fails with `egress_unavailable` and the script
+does not run. The process driver only sets the variables. A small
+bootstrap writes the mod's files to a new folder in that `/tmp`, runs
+`bun <run>` with the step's input as JSON on stdin and passes on what it
+prints, within the step's time limit and 1 MB each way. Secrets in the input
+arrive sealed, are opened on the computer, filled in just before the script
+starts and masked in its output.
+
 ## Remote runs
 
 A project can run commands on another runner of its organization, for checks
@@ -1255,7 +1277,7 @@ yard needs set machine --gpu --why "the CUDA tests"
 desktop is not a need: every Docker box has one (`yard-display`).
 
 **Which runners take runs.** A runner takes remote runs from the workspaces
-that allow it: in **Workspace settings → Runners**, or with **Connect** on
+that allow it: in **Workspace settings → Computers**, or with **Connect** on
 the Needs card in the chat (which connects a new machine and allows it in
 one go; so does **allow it in workspaces** on the connect page). Any editor
 of the workspace may allow an organization's runner or an official runner;
@@ -1319,6 +1341,36 @@ answering is ended by the API after its time limit and five minutes more.
 Remote runs need the organization's storage bucket (`409 storage_required`
 without one) and runner 0.53.0 or later on both sides
 (`409 runner_update_required`).
+
+### Remote agent sessions
+
+From 0.62.0 an agent called onto another computer (`yard agent call` with a
+computer) runs its whole turn there: `agent.turn` with `session: { id,
+sources, gpu?, kvm? }`, opened by the API to that runner over the same stream
+as any turn, so its events reach the chat like any other. The session id is
+the child chat's id.
+
+**Folder.** Each session works in `sessions/<id>` in the home of the
+`ws_remotesessions` account, in that account's box (no workspace's home, no
+Docker socket; a GPU or `/dev/kvm` only when the agent's need asks). The id
+must match `^[A-Za-z0-9_-]{1,64}$`; a `sessions/` that is a symlink is
+refused, and the folder is made, filled and cleaned only by commands run inside
+the box as its user. On the first turn each source (a packed worktree, as for
+a remote run) is downloaded and unpacked into `sessions/<id>/<repo>`, which
+becomes a git repository of its own on the branch `yard-session` with the
+project's state as its first commit. A source that cannot be fetched leaves no
+folder behind. Later turns reuse the folder (the API sends no sources once it
+knows the folder). The first event of every turn is `folder { path, repos }`;
+the agent is told the folder in a note added to its prompt.
+
+**Card.** The API follows the child chat's events and rewrites one system
+message in the parent chat (`meta.remoteSession`), at most once a second, then
+once more with the end state and a summary. The folder is stored on the child
+chat (`chat.remote_session`).
+
+**Cleanup.** The housekeeping sweep removes session folders unused for longer
+than `archiveDays` (0 keeps them); a folder with a turn running is never
+removed.
 
 ## KVM and the Android emulator
 
@@ -1631,7 +1683,7 @@ official** (shown to instance admins only) submits it with a tier, what its
 hosting becomes, the domains to give back and a note (`POST
 /v1/orgs/{org}/runners/{id}/promotion`, `POST
 /v1/me/runners/{id}/promotion`; `DELETE` on the same path withdraws it).
-The request waits in **Admin → Runners** → *Requests to become official*,
+The request waits in **Admin → Computers** → *Requests to become official*,
 where any instance admin, the submitter included, reviews what changes and
 confirms or declines it (`GET /v1/admin/runner-promotions`, `POST
 …/{id}/confirm`, `POST …/{id}/decline`). Every step is in the audit log; a
@@ -1674,7 +1726,7 @@ a fresh challenge from the API with the key before the API says `welcome`.
 - **Another machine:** a different key, or the same key with a different
   machine id (a data directory copied elsewhere), is held: connected, but
   given no work and no workspaces. The org's admins (instance admins for an
-  official runner) are notified, and the Runners page shows "connected from
+  official runner) are notified, and the Computers page shows "connected from
   another machine" with **Approve this machine** (the runner is pinned to it
   and goes live without reconnecting) and **Reject** (the connection is
   closed with code 4013, the runner stops instead of retrying, and that
@@ -1703,7 +1755,7 @@ presence, chat) stays on the API, which remains their authority.
    `--listen 0.0.0.0:443 --cert cert.pem --key key.pem`; then restart the
    runner (`yard runner service restart`). `yard runner doctor` shows the
    listener; `yard runner direct off` stops it.
-2. On the Runners page → the runner's **Settings** → **Own address**:
+2. On the Computers page → the runner's **Settings** → **Own address**:
    `https://runner-1.example.com`. The API fetches
    `/.well-known/yard-runner?nonce=…` there and checks the answer is signed
    with the device key the runner is pinned to; only a pinned runner can
@@ -1768,7 +1820,7 @@ removed when its last app stops, and the runner sweeps its own project
 networks that no app is on (labels `yard.hosting=1`, `yard.runner=<id>` and,
 with several orgs, `yard.org`) at start and on the health check, and once more
 before giving up when no address is left. The error then says so plainly
-("The runner has no network addresses left for this project…"), and the
+("The computer has no network addresses left for this project…"), and the
 hosting doctor's `network-pool` check shows how full the range is. Code:
 `apps/runner/src/net-pool.ts`.
 

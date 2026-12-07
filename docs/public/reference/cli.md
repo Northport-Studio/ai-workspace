@@ -1,10 +1,10 @@
 ---
 title: CLI reference
 slug: reference/cli
-description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
+description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-12-03
+updated: 2026-12-07
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -16,8 +16,8 @@ covers:
 ---
 
 This page lists every `yard` command. To install the CLI and sign in, see
-[Install the yard CLI](../install/cli.md); to set up a runner, see
-[Connect a runner](../install/runner.md).
+[Install the yard CLI](../install/cli.md); to set up a computer, see
+[Connect a computer](../install/runner.md).
 
 `yard help` (or `yard --help`, `yard -h`) prints a summary of the commands.
 
@@ -26,14 +26,14 @@ This page lists every `yard` command. To install the CLI and sign in, see
 | Command | What it does |
 | --- | --- |
 | `yard version` | Print the version. Also `yard --version` and `yard -v`. |
-| `yard update` | Install the newest build from the API this machine is connected to as a runner (else `https://api.useyard.app`), and restart every runner service on this machine. |
+| `yard update` | Install the newest build from the API this machine is connected to as a computer (else `https://api.useyard.app`), and restart every computer service on this machine. |
 | `yard update --check` | Only say whether a newer build exists. |
 | `yard update --force` | Download, verify and install the newest build even when it is the version already running, then restart the service. Use it to repair an install. With `--check` it only reports. |
 
 When the folder `yard` is installed in is not on your `PATH`, `yard update`,
 `yard version` and `yard runner up` end with the line that adds it for your
 shell; see ["yard: command not found"](../install/cli.md#yard-command-not-found).
-A runner started from a source checkout is not updated this way, with or
+A computer started from a source checkout is not updated this way, with or
 without `--force`: update the checkout.
 
 On a machine that only uses the CLI, `yard update` installs the newest
@@ -44,8 +44,8 @@ again](../install/cli.md#updating).
 
 | Command | What it does |
 | --- | --- |
-| `yard connect` | Connect this machine: shows a code to confirm in the browser, where you choose what it may do. Always keeps a personal API key (`read`, `write`, `runners`) so `yard` commands act as you; with **Run workspaces on it**, also sets up the runner (as `yard runner up`). `yard login` and `yard runner connect` are the same command. |
-| `yard status` | Which Yard (and whether it is the official one), who you are signed in as, and this machine's runner. Takes `--json`. |
+| `yard connect` | Connect this machine: shows a code to confirm in the browser, where you choose what it may do. Always keeps a personal API key (`read`, `write`, `runners`) so `yard` commands act as you; with **Run workspaces on it**, also sets up the computer (as `yard runner up`). `yard login` and `yard runner connect` are the same command. |
+| `yard status` | Which Yard (and whether it is the official one), who you are signed in as, and this machine's computer. Takes `--json`. |
 | `yard login --with-key` | Sign in with an existing API key, read from standard input or `YARD_API_KEY` (CI). |
 | `yard whoami` | Who you are signed in as, on which server, and the organization in use. |
 | `yard logout` | Revoke the CLI's key and forget it on this computer. |
@@ -56,21 +56,21 @@ again](../install/cli.md#updating).
 | --- | --- |
 | `--server <url>` | The Yard to connect to; a bare host is fine (`yard.example.com`). Default: `YARD_SERVER`, then the server this machine last connected to, then `https://api.useyard.app`. `--api` is an older name. |
 | `--no-browser` | Print the confirmation address without opening a browser. |
-| `--json` | One JSON object per line on stdout: `connect` (`code`, `verifyUrl`, `expiresAt`), `connected` (`runners`, `cliKey`: `keychain`, `file` or null, `server`), the runner's setup events, and `done`. |
-| `--add` | Runners only, for a runner already on this machine: serve more organizations. |
-| `--no-start` | Save what was confirmed, and leave starting the runner to its service or container. |
-| `--mode`, `--service`, `--data-dir`, … | Passed on to the runner's setup ([yard runner up](#yard-runner-up)). |
+| `--json` | One JSON object per line on stdout: `connect` (`code`, `verifyUrl`, `expiresAt`), `connected` (`runners`, `cliKey`: `keychain`, `file` or null, `server`), the computer's setup events, and `done`. |
+| `--add` | Computers only, for a computer already on this machine: serve more organizations. |
+| `--no-start` | Save what was confirmed, and leave starting the computer to its service or container. |
+| `--mode`, `--service`, `--data-dir`, … | Passed on to the computer's setup ([yard runner up](#yard-runner-up)). |
 
 `yard whoami` takes `--json`.
 
 ## Common flags
 
 The commands under Connect and sign-in, Organizations and Workspaces
-accept (runner commands take `--server` too):
+accept (computer commands take `--server` too):
 
 | Flag | What it does |
 | --- | --- |
-| `--server <url>` | Which Yard to talk to. Default: `YARD_SERVER`, then the server this machine last connected to (for runner commands: the one the runner is enrolled with), then `https://api.useyard.app`. `--api` is an older name. |
+| `--server <url>` | Which Yard to talk to. Default: `YARD_SERVER`, then the server this machine last connected to (for computer commands: the one the computer is enrolled with), then `https://api.useyard.app`. `--api` is an older name. |
 | `--org <slug>` | Which organization to use for this command, instead of the one picked with `yard org use`. |
 
 When you belong to only one organization, it is used without asking.
@@ -90,8 +90,8 @@ in the organization, as `yard workspace list` shows it, or by its id
 
 | Command | What it does |
 | --- | --- |
-| `yard workspace list` | Workspaces in the organization, with their status and runner. Also plain `yard workspace`. Takes `--json`. |
-| `yard workspace status <ws>` | A workspace's status, its runner and your role in it. Takes `--json`. |
+| `yard workspace list` | Workspaces in the organization, with their status and computer. Also plain `yard workspace`. Takes `--json`. |
+| `yard workspace status <ws>` | A workspace's status, its computer and your role in it. Takes `--json`. |
 | `yard workspace shell <ws>` | Open a shell in the workspace's container, in this terminal. |
 | `yard workspace pull <ws> [path]` | Copy a file or folder from the workspace to this computer. Without a path, the whole workspace. |
 | `yard workspace push <ws> <local> [path]` | Copy a local file or folder into the workspace, optionally to `path`. |
@@ -109,26 +109,132 @@ them in Yard instead). If a file was changed in the workspace in the
 meantime, the changes are merged rather than overwritten. Folders named
 `.git` and `node_modules` are skipped.
 
-## Runner
+## Entities {#entity}
 
-Commands for running a runner on this machine. The same commands also work
+`yard entity` reads and changes a workspace's [entities](../features/entities.md):
+docs, chats, monitors, projects, tasks and what mods add. Name the workspace
+with `--workspace <slug>`; inside a workspace's box, `$YARD_WORKSPACE` is used.
+An entity's id is its kind and its own id, such as `monitor:cron_…` or
+`stat:ent_…`, as `yard entity list` shows it.
+
+| Command | What it does |
+| --- | --- |
+| `yard entity list` | Entities newest first: id, state and title. Takes `--kind <kind>`, `--place <key>` (what was put into a place, such as `project:ctr_…`), `--q <words>`, `--limit <n>` and `--json`. |
+| `yard entity get <id>` | One entity and each of its components as JSON. Takes `--json`. |
+| `yard entity set <id> <Component> <json>` | Set one component, such as `yard entity set stat:ent_… Status '{"state":"done"}'`. Takes `--version <n>`: if the component changed since that version, nothing is written. |
+| `yard entity delete <id>` | Delete an entity. |
+
+Docs, chats, monitors, projects and tasks are listed here but changed where
+they live, in Yard or with their own command; `set` and `delete` say so.
+A component you cannot see (one narrowed to other people) is not shown.
+
+## Search {#search}
+
+`yard search "<words>"` [searches](../features/search.md) the workspace as the
+search box in Yard does. Each result is printed with its key (such as
+`doc:doc_…` or `file:uploads/…`), its kind and its title. `--kinds doc,task,…`
+narrows it, `--limit <n>` sets how many come back, `--cursor <c>` fetches the
+next page (the command prints it) and `--json` prints JSON. The keys work in
+`yard context` and in `yard agent run --context`.
+
+## Mods and features {#mod}
+
+`yard mod` works with the workspace's [mods](../mods/mods.md), as its
+**Mods** page in Yard does. Name the workspace with `--workspace <slug>`;
+inside a workspace's box, `$YARD_WORKSPACE` is used. `--project <slug>` looks
+at one project.
+
+| Command | What it does |
+| --- | --- |
+| `yard mod list` | Every mod you can see here: on or off, id, version, source (By Yard, GitHub, the workspace), and its open drafts and problems. |
+| `yard mod reload [--project <slug>]` | Read a project's [`.yard/mods`](../mods/config-files.md#project-mods) again now, or every project's without `--project`. |
+| `yard mod show <mod>` | Its version and source, where it is turned on, its open drafts and its problems. |
+| `yard mod on\|off <mod>` | Turn it on or off for the workspace. `--for project --project <slug>`, `--for me` or `--for org` turns it on or off there instead. |
+| `yard mod run <mod>.<action>` | Run one of its actions. Each `--param key=value` is one input (values that read as JSON are taken as JSON). An action that asks first only runs with `--yes`, which gets a one-time approval for these inputs as you. A failed run exits with 1. |
+| `yard mod draft list <mod>` | Changes proposed to it that wait for a person, with the files each changes. |
+| `yard mod draft approve\|reject <mod> <draft>` | Approve a draft (it goes live) or reject it. `yard mod draft refine <mod> <draft> --feedback "…"` sends it back with what to change. |
+| `yard mod setup <mod>` | Its setup steps, its secrets and whether each is set, and its services and whether each is connected. |
+| `yard mod secret set\|unset <mod> <NAME>` | Set a secret from standard input (`printf %s "$KEY" \| yard mod secret set …`) or remove it. `--for me` (the default) or `--for org`. |
+| `yard mod connect <mod>` | Opens the mod's setup page in your browser to connect its service: signing in to another service only works in the browser. `--no-browser` prints the address. |
+| `yard mod webhooks <mod>` | Its webhooks and where each one sends. |
+| `yard mod report <mod>` | Ask Yard what went wrong, with `--run <id>`, `--entity <key>`, `--webhook <id>` or `--note "…"`. |
+| `yard mod add <owner/repo>` | Install mods from a GitHub repository. `--ref`, `--mod <folder>` (repeatable) and `--for me\|workspace\|project\|org`. |
+| `yard mod remove <mod>` | Remove a mod installed from GitHub. |
+
+`yard feature list` shows Yard's own features (each one a [By Yard mod](../mods/by-yard.md)) and
+whether each is on in the workspace. `yard feature on|off <feature>` turns
+one on or off for the workspace, or with `--for org` for the organization.
+Every command takes `--json`.
+
+## Agents {#agent}
+
+`yard agent` works with the workspace's [agents](../features/agents.md).
+
+| Command | What it does |
+| --- | --- |
+| `yard agent list` | The agents: name, provider, model, and the tags that say what each is for. |
+| `yard agent show <name\|id>` | One agent: its instructions, tags, computer and notes. |
+| `yard agent run <name\|id> "<task>"` | Give it a task in your chat, or the project's chat with `--project <slug>`. `--new` starts a new chat (`--title "…"` names it). Each `--context <key>` gives it one thing as context. It prints the chat's address in Yard; follow the reply there. |
+
+## Context {#context}
+
+`yard context` works with [what an agent is given](../context/what-the-ai-gets.md).
+Things are named by their keys, as `yard search` prints them. A project keeps
+what it was given (its **Context**). A chat is given context with each
+message, through `yard agent run --context`.
+
+| Command | What it does |
+| --- | --- |
+| `yard context list --project <slug>` | What the project was given, and what pulled each one in. |
+| `yard context add <key>… --project <slug>` | Give the project things, each with what it depends on. `--path <file>` (repeatable) gives it a file under the workspace's home. |
+| `yard context forget <key>… --project <slug>` | Take given things out again. |
+| `yard context preview <key>…` | How many tokens an agent would get of them, against its budget: the same figures as the [chips and budget bar](../features/chat.md#context-size) in the composer. Takes `--path`, `--provider` and `--model`. |
+
+## Computers {#computers}
+
+`yard computer list` lists your organizations' [computers](../computers/what-a-computer-is.md)
+and your own: online or not, whose, how many workspaces and what each has.
+`yard computer show <name|id>` shows one: its system, CPUs, memory, Docker,
+graphics card, agent command lines and Git, and what runs on it now. Both
+take `--json`. They need an API key with the `runners` scope; `yard connect`
+gives the terminal one.
+
+## What the CLI and the app cover {#coverage}
+
+| Feature | In Yard (web) and its API | `yard` CLI | Yard for desktop |
+| --- | --- | --- | --- |
+| Workspaces | Workspace pages · `/v1/orgs/{org}/workspaces` | `yard workspace` | **Workspaces** |
+| Entities | Pages, Everything · `/v1/workspaces/{ws}/entities` | `yard entity` | Not shown |
+| Search | Search box · `/v1/workspaces/{ws}/entities/search` | `yard search` | Not shown |
+| Mods | **Mods** · `/v1/workspaces/{ws}/mods` | `yard mod` | Links to each workspace's **Mods** |
+| Features | **Mods → By Yard** · `/v1/workspaces/{ws}/active-mods` | `yard feature` | Not shown |
+| Agents | **Settings → Agents**, chat · `/v1/workspaces/{ws}/agents`, `/v1/chats/{id}/messages` | `yard agent` | Not shown |
+| Context | Project **Context**, chat chips · `/v1/containers/{id}/links`, `/v1/workspaces/{ws}/context/preview` | `yard context`, `yard agent run --context` | Not shown |
+| Computers | **Computers** · `/v1/orgs/{org}/runners`, `/v1/me/runners` | `yard computer` | **This computer**, and a link to **Computers** |
+| This computer's capabilities | **Computers** · the computer's details | `yard computer show` | **What this computer has** |
+| Agent sessions on a computer | Not shown | Not shown | **Agent sessions here** |
+| Adding this computer | **Computers → Register computer**, the connect page | `yard connect` | Setup screen, **Run workspaces on this computer** |
+
+## Computer {#runner}
+
+Commands for running a computer on this machine. The same commands also work
 without `runner` (`yard up`, `yard start`, …) and under the older name
 `yard-runner`.
 
 | Command | What it does |
 | --- | --- |
-| `yard runner up` | Prepare this machine, connect the runner and run it. |
+| `yard runner up` | Prepare this machine, connect the computer and run it. |
 | `yard runner setup` | Check Docker and build or pull the workspace image. |
-| `yard runner enroll --token <token>` | Connect this machine to Yard with a runner token, without starting it. |
-| `yard runner start` | Run the runner in this terminal, with the saved settings. Also logs to `<data-dir>/logs/runner.log`; `--debug` logs every git command with git's own trace. |
-| `yard runner status` | The saved settings, whether the runner is running and connected, every organization it serves with its state (`connected`, `connecting`, `failed` and why), and whether a newer build exists (JSON). |
-| `yard runner list` | Every runner service on this machine, with its data directory and state. Takes `--json`. |
-| `yard runner config show` | The runner's settings and where each one comes from. Takes `--json`. |
+| `yard runner enroll --token <token>` | Connect this machine to Yard with a computer token, without starting it. |
+| `yard runner start` | Run the computer in this terminal, with the saved settings. Also logs to `<data-dir>/logs/runner.log`; `--debug` logs every git command with git's own trace. |
+| `yard runner status` | The saved settings, whether the computer is running and connected, every organization it serves with its state (`connected`, `connecting`, `failed` and why), and whether a newer build exists (JSON). |
+| `yard runner list` | Every computer service on this machine, with its data directory and state. Takes `--json`. |
+| `yard runner config show` | The computer's settings and where each one comes from. Takes `--json`. |
 | `yard runner config set token\|mode\|api\|data-dir\|home-root <value>` | Change one setting (`home-root`: the folder for new workspaces). The service is restarted and followed until it is online; `--no-restart` only saves it. |
-| `yard runner add-org <org-id> <token>` | Let this runner serve another organization too (a **multi runner machine**). It starts within seconds, with no restart. Run again for an organization already added, it checks the new and the saved token with Yard: a rotated token is updated, a removed runner is replaced and its directory released, a runner that still works only with `--replace`. A token Yard refuses, or no answer from Yard, changes nothing. |
+| `yard runner add-org <org-id> <token>` | Let this computer serve another organization too (a **multi computer machine**). It starts within seconds, with no restart. Run again for an organization already added, it checks the new and the saved token with Yard: a rotated token is updated, a removed computer is replaced and its directory released, a computer that still works only with `--replace`. A token Yard refuses, or no answer from Yard, changes nothing. |
 | `yard runner remove-org <org-id>` | Stop serving an organization. Its data stays under `<data-dir>/orgs/<org-id>`. |
-| `yard runner org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the runner first, then start the previous version. |
-| `yard runner adopt-data-dir --yes` | Let the next runner to connect claim this data directory, when the runner it belonged to is gone for good. |
+| `yard runner org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the computer first, then start the previous version. |
+| `yard runner adopt-data-dir --yes` | Let the next computer to connect claim this data directory, when the computer it belonged to is gone for good. |
 | `yard runner adopt-data-dir --org <org-id> --yes` | The same for one added organization's directory, `<data-dir>/orgs/<org-id>`. The running service opens its session again within seconds. |
 | `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and hosting's listen address and any clash with a direct address (JSON). |
 | `yard runner check [--mode docker\|direct]` | What this computer has and lacks to host workspaces: room to work, free disk, Git, the container engine (Docker Desktop, OrbStack, Colima, Rancher Desktop), WSL and virtualization on Windows, the workspace image. Each problem names its error code and guide. Exits 0 when the computer can host workspaces. Takes `--json`. |
@@ -137,24 +243,24 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `--json` on `up`, `setup`, `check`, `install` | One JSON object per line on stdout (`step`, `detail`, `progress`, `check`, `install`, `next` with the error code and guide, `done`), never a question; text for people goes to stderr. This is what Yard for desktop reads. |
 | `yard runner help` | Print the command summary. Also `yard runner` and `yard runner --help`. |
 
-One runner serves several organizations (`add-org`), so a machine rarely
-needs more than one. For several runners on one machine, give each its own
-data directory with `--data-dir <path>` on every runner command; each gets its
-own service. `up` and `start` never run two runners on one data directory.
+One computer serves several organizations (`add-org`), so a machine rarely
+needs more than one. For several computers on one machine, give each its own
+data directory with `--data-dir <path>` on every computer command; each gets its
+own service. `up` and `start` never run two computers on one data directory.
 
 ### yard runner up
 
 | Flag | What it does |
 | --- | --- |
 | `--server <url>` | The Yard to connect to, with `--token`. Default: `YARD_SERVER`, then the saved one, then `https://api.useyard.app`. |
-| `--token <token>` | The runner's token, from **Register runner** on the Runners page. Not needed after `yard connect`, which hands it over. |
+| `--token <token>` | The computer's token, from **Register computer** on the Computers page. Not needed after `yard connect`, which hands it over. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
 | `--home-root <folder>` | The folder for workspaces (default `<data dir>/home`; on Windows in direct mode the first run asks, Enter for `%USERPROFILE%\yard`). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
 | `--service` or `--no-service` | Install and start the background service instead of running in this terminal, or do not. Without either, it asks. |
 | `--install-docker` or `--no-install-docker` | Install Docker when it is missing (Linux), or do not. Without either, it asks. |
 | `--wait <seconds>` | How long to wait for the service to come online. |
-| `--verbose` | Also show the runner's log and what the host commands said. |
+| `--verbose` | Also show the computer's log and what the host commands said. |
 | `--rebuild` | Build the workspace image again. |
 | `--no-gpu` | Do not build the GPU image. |
 | `--insecure` | Allow a plain `http://` API address. |
@@ -171,14 +277,14 @@ own service. `up` and `start` never run two runners on one data directory.
 | Flag | What it does |
 | --- | --- |
 | `--server <url>` | The Yard to connect to. Default: `YARD_SERVER`, then the saved one, then `https://api.useyard.app`. |
-| `--token <token>` | The runner's token (required). |
+| `--token <token>` | The computer's token (required). |
 | `--insecure` | Allow a plain `http://` API address. |
 
 ### yard runner service
 
 The background service: launchd on macOS, systemd on Linux, and on Windows
-a Scheduled Task that starts the runner when you sign in (in your desktop
-session, so a direct-mode runner can open windows and take screenshots).
+a Scheduled Task that starts the computer when you sign in (in your desktop
+session, so a direct-mode computer can open windows and take screenshots).
 
 | Command | What it does |
 | --- | --- |
@@ -188,7 +294,7 @@ session, so a direct-mode runner can open windows and take screenshots).
 | `yard runner service start` | Start the service. |
 | `yard runner service stop` | Stop the service. It starts again at the next login or boot. |
 | `yard runner service restart` | Restart the service. |
-| `yard runner service logs` | Show the service's log, or a terminal runner's log file when no service is installed. |
+| `yard runner service logs` | Show the service's log, or a terminal computer's log file when no service is installed. |
 
 Flags:
 
@@ -200,10 +306,10 @@ Flags:
 
 ### yard runner direct
 
-Serve terminals and file downloads to browsers on the runner's own https
-address. An organization admin then sets the address in the runner's
-Settings on the Runners page. Restart the runner after changing this. See
-[A runner's own address](../install/runner.md#own-address).
+Serve terminals and file downloads to browsers on the computer's own https
+address. An organization admin then sets the address in the computer's
+Settings on the Computers page. Restart the computer after changing this. See
+[A computer's own address](../install/runner.md#own-address).
 
 | Command | What it does |
 | --- | --- |
@@ -221,8 +327,8 @@ Flags of `direct set`:
 
 ### yard runner hosting {#hosting}
 
-Hosting runs a project's apps on this runner, behind a proxy on this
-machine. It is turned on and configured in the runner's settings in Yard
+Hosting runs a project's apps on this computer, behind a proxy on this
+machine. It is turned on and configured in the computer's settings in Yard
 (domain, TLS mode, max apps, free subdomain on yrd.sh); these commands cover
 only the parts that stay on the machine. See [Apps](../features/apps.md).
 `yard runner hosting`, `yard runner hosting help` and
@@ -230,16 +336,16 @@ only the parts that stay on the machine. See [Apps](../features/apps.md).
 
 | Command | What it does |
 | --- | --- |
-| `yard runner hosting status` | What the runner last reported (domain, TLS, proxy, ports, tunnel) and the settings on this machine (JSON). |
-| `yard runner hosting doctor` | Check that `<domain>` and a random `*.<domain>` name resolve to the same place, the `_yard-verify.<domain>` TXT record, Docker (and why it does not answer: not on PATH, no permission on the socket, the daemon not running, a timeout), what the running runner itself last saw of Docker and its proxy (with a warning when that differs from this check), the proxy image, that ports 443 and 80 (for http-01) are free or the proxy's (another container that holds one, such as `coolify-proxy`, is named, with how to move the listen address), a clash with a direct address, the Cloudflare token file for dns-01, the tunnel to the edge (or, in proxy mode, the certificate the edge pins), and the last error. Exits non-zero when something is wrong. |
+| `yard runner hosting status` | What the computer last reported (domain, TLS, proxy, ports, tunnel) and the settings on this machine (JSON). |
+| `yard runner hosting doctor` | Check that `<domain>` and a random `*.<domain>` name resolve to the same place, the `_yard-verify.<domain>` TXT record, Docker (and why it does not answer: not on PATH, no permission on the socket, the daemon not running, a timeout), what the running computer itself last saw of Docker and its proxy (with a warning when that differs from this check), the proxy image, that ports 443 and 80 (for http-01) are free or the proxy's (another container that holds one, such as `coolify-proxy`, is named, with how to move the listen address), a clash with a direct address, the Cloudflare token file for dns-01, the tunnel to the edge (or, in proxy mode, the certificate the edge pins), and the last error. Exits non-zero when something is wrong. |
 | `yard hosting doctor [--json] [--apply]` (also `yard runner hosting doctor`) | Read-only diagnosis of hosting behind another proxy: states the deployment mode first, then an ok/warn/fail/skipped checklist, the proposed change as a diff and any manual steps. `--json` prints the report as data. Nothing is changed unless `--apply` is given, and the route is tested again after. See [Hosting behind another proxy](../install/behind-proxy.md). |
-| `yard runner hosting set …` | Save the settings that stay on this machine. Restart the runner (`yard runner service restart`) to apply them. |
+| `yard runner hosting set …` | Save the settings that stay on this machine. Restart the computer (`yard runner service restart`) to apply them. |
 
 Flags of `hosting set`:
 
 | Flag | What it does |
 | --- | --- |
-| `--listen <host:port>` | Where the proxy listens. Wins over **Listen address** in the runner's Hosting settings in Yard; without either, `0.0.0.0:443`. `--listen yard` drops the saved address, so the one set in Yard applies. |
+| `--listen <host:port>` | Where the proxy listens. Wins over **Listen address** in the computer's Hosting settings in Yard; without either, `0.0.0.0:443`. `--listen yard` drops the saved address, so the one set in Yard applies. |
 | `--cert <file>` | A certificate file, for TLS `manual`. Given together with `--key`. |
 | `--key <file>` | The certificate's private key file. Given together with `--cert`. |
 | `--acme-email <email>` | The Let's Encrypt account for TLS `http01` and `dns01`. |
@@ -248,22 +354,22 @@ Flags of `hosting set`:
 | `--tunnel-port <port>` | The local port the tunnel to yrd.sh is served on (127.0.0.1). Default: `7481`. |
 
 DNS: `<domain>` and `*.<domain>` point at this machine, and
-`_yard-verify.<domain>` has the TXT record shown in the runner's Hosting
+`_yard-verify.<domain>` has the TXT record shown in the computer's Hosting
 settings. With a free subdomain on yrd.sh in tunnel mode, no DNS and no open
 port are needed. A direct address and hosting cannot both listen on 443:
 move one.
 
-Apps need Docker on the machine. The runner runs Traefik in a container on
+Apps need Docker on the machine. The computer runs Traefik in a container on
 the `--listen` address and each app in a container of its own.
 
 ### yard hoster
 
 `yard hoster` was the command of a separate hoster daemon. Hosting is now
-part of the runner, and `yard hoster` stays for one release as an alias that
+part of the computer, and `yard hoster` stays for one release as an alias that
 prints the new command: `status` and `doctor` run `yard runner hosting
 status|doctor`, `start` runs `yard runner start`, and `up` says to set up a
-runner and turn on Hosting in its settings. A hoster's settings
-(`hoster.json`) move into the runner's settings on its first start.
+computer and turn on Hosting in its settings. A hoster's settings
+(`hoster.json`) move into the computer's settings on its first start.
 
 ## Inside a Yard box
 
@@ -289,8 +395,19 @@ everything it can do needs edit access to the workspace anyway.
 | `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
 | `yard goal …` | Removed: every `yard goal` command answers "Goals were removed from Yard". |
 | `yard crew run <rule> "<task>" [--agent <name>] [--role <role>] [--wait] [--key <key>]`, `yard crew status`, `yard crew cancel` | Hand part of the work to a crew rule: a child chat that gets only its task, within the workspace's limits. |
+| `yard agent call <agent> --task <file>\|- [--computer <name>\|any] [--wait [--timeout <s>]] [--key <key>]`, `yard agent list` | Have one of the workspace's agents do a task, by name: a child chat of this one under its name, whose end wakes the caller. An agent that runs on another computer works there through `yard remote run`; `no_computer` when none that fits is online. Needs runner 0.59.0. See [Agents](../features/agents.md#lead) and [Agents calling agents](../projects/agents-calling-agents.md). |
+| `yard context [show]`, `yard context add <path>…` | From a project's box: `yard context` (or `show`) lists what the project was given as context, each thing with its files here and what pulled it in. `add` links files of the workspace home into the project as the things they are, with what they depend on: `docs/<slug>.md`, `canvas/<note>.md`, `prototypes/<slug>/…`, `uploads/…` (a leading `./`, `~/workspace/` or `~/` is dropped; other paths are refused). It prints what was added, or "Nothing new" when it is there already. `add` needs edit access. See [Drag in context](../context/drag-in.md#from-a-terminal). |
+| `yard mod list` | The mods on here, their kinds and the actions you may call; an action that writes is marked as asking first. |
+| `yard mod show <mod>` | A mod's files and problems. |
+| `yard mod run <action> [--param k=v]…` | Run a mod's action. One that writes waits for a person. |
+| `yard mod draft <mod> [<dir>] --summary "<what changed>"` | Propose a mod's folder as a draft. A person approves, refines or rejects it on the mod's page; until then it is not live. See [Change a mod, approve or reject](../mods/drafts.md). |
+| `yard mod add <owner/repo> [--ref <ref>] [--mod <path>]… [--for me\|workspace\|org]` | Install a repository's mods (all, or those named) and what they need, for you (the default), the workspace or the organization. `.yard/mods.lock` follows, when the workspace has a repository. See [Add a mod from GitHub](../mods/from-github.md). |
+| `yard mod update <mod>` | A GitHub mod's newer version, as a draft a person approves. |
+| `yard mod remove <mod>` | Remove a mod installed from GitHub. |
+| `yard mod check <mod> [<dir>]` | Run the checks publishing runs, on a mod's folder. |
+| `yard mod publish <mod> [--repo owner/name] [--path <folder>] [--version x.y.z] [--changelog "…"] [--yes]` | Show the version, changelog and checks. With `--yes` it commits, tags `<id>-v<version>` and makes a release. See [Publish your mod](../mods/publish.md). |
 | `yard preview [<port>]` | The ports something in this project's box listens on, each with its private address, or the address of one port. People who can see the project open it signed in to Yard; a dev server on `127.0.0.1` works too, hot reload included. |
-| `yard preview publish <port> [--public] [--label <name>] [--domain <domain>] [--until process\|box\|manual]`, `yard preview unpublish <port>` | Give a port an address of its own on this box's runner, for the team or, with `--public`, for anyone, or take it away. Agents do this only when a person asks. |
+| `yard preview publish <port> [--public] [--label <name>] [--domain <domain>] [--until process\|box\|manual]`, `yard preview unpublish <port>` | Give a port an address of its own on this box's computer, for the team or, with `--public`, for anyone, or take it away. Agents do this only when a person asks. |
 | `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]` | From the workspace's box: make a canvas of the workspace, listed under **Canvases**, and print its id, its directory, `~/workspace/sheets/<id>`, where the `yard-canvas` commands work, and its address. With `--doc` it is also placed in that doc of the workspace as `[[canvas:<id>]](title)`, at the end of the section `--after` names, or at the end of the doc. Needs edit access to the workspace; at most ten per turn or terminal. |
 | `yard project note (<project>\|--parent\|--siblings\|--children) --title "<title>" (--file <path>\|-)` | From a project's box: put a Markdown note on another open project's canvas (or on each of its family's), ending with a line naming the sending project. It appears as `canvas/<name>.md` in that project, placed where it covers nothing; nothing is posted in its chat. Needs edit access; at most ten per turn or terminal. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
@@ -308,7 +425,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard app config set <repo> <file.json>` | Save an app for this project only (`{ "name", "spec" }`, or `{ "apps": [...] }`); people promote it. Agents propose apps as chat cards instead, and use this only when asked. |
 | `yard app ticket <url>` | A short-lived `x-yard-ticket` header that opens one of the project's team apps (`yard-shot` uses it by itself). |
 | `yard criteria [--project <name>]` | The spec's acceptance criteria, numbered, with a tick on the ticked ones and the commits each stored tick was verified on; the `Open:` reason under an open one; each one's priority, area and tags when the spec has them (`(must · Behaviour · #e2e)`); the count, with the open must-haves (only they hold up the merge); and the last `yard check`. `--json` gives each item's `priority`, `area` and `tags`. |
-| `yard criteria tick <n> [--note "<how>"]` | Tick criterion `n` in spec.md. Yard keeps the tick with the `HEAD` of each worktree in the project's directory (and the note), so it survives the runner losing its copy of spec.md, and the project's counts change at once. |
+| `yard criteria tick <n> [--note "<how>"]` | Tick criterion `n` in spec.md. Yard keeps the tick with the `HEAD` of each worktree in the project's directory (and the note), so it survives the computer losing its copy of spec.md, and the project's counts change at once. |
 | `yard criteria open <n> "<reason>"` | Untick criterion `n` and put the reason under it (`- Open: …`). A tick Yard kept for it no longer holds. |
 | `yard spec status [--project <name>]` | The project's state (`Draft`, `Working`, `Done`) and how many criteria are ticked, e.g. `Draft · 5/5 criteria ticked`, with `(done when this turn ends)` when an agent asked for Done, or `(a draft again when this turn ends)`. `--json` prints `{ ok, data: { status, label, criteria, pending } }`. |
 | `yard spec status done [--project <name>]` | Mark the project done. Refused while criteria that hold the merge are open (every open one, or the open must-haves of a spec that ranks its criteria) and nobody accepted them as is (it names them), while the project is set up or its spec written, and for a member who can only read the workspace. From an agent's turn it is applied when that turn ends without an error, a stop or a question, and no worktree is removed. From a person's terminal it is **Mark done**, at once. |
@@ -320,14 +437,14 @@ everything it can do needs edit access to the workspace anyway.
 | `yard tests compare <repo> [--cached] [--for "<criterion>"]` | Run the checkout's tests and sort the failures into new, also failing on main, and fixed; waits up to 30 minutes. Exits non-zero on new failures or a command with no result. `--for` marks that spec criterion blocked by the base branch when only the base's failures remain. |
 | `yard tests base <repo> [--setup "<install>"] [-- <command…>]` | Run your last failing `yard run` in that repository (or the last run of the command after `--`) again at the head of the base branch, in the same directory, and list which of its failures fail there too and which are new. The result is kept with the run. `--setup` installs the dependencies first when the repository has no test config (`--setup true` when it needs none). Exits non-zero on new failures or when the base run has no result. |
 | `yard run [--timeout <minutes>] [--memory [<size>]] -- <command…>` | Run a slow command (tests above all) with its output kept for Yard, so the project shows how far the run is: tests done of the total and the failing ones by name. The output and the exit code stay the command's. `$YARD_TEST_PROGRESS` names a file the command may write its own progress to. See [Test progress](../features/test-progress.md). |
-| `yard run [--memory [<size>]] -- <command…>` | Run a command, with its container's memory limit raised to `<size>` (`8g`, `6144m`; by default the workspace's **Check runs may use up to**) while it runs, when the workspace allows it and the runner has room. The command always runs; `yard run` ends with its exit code. See [agents](../features/agents.md#when-a-command-runs-out-of-memory). |
-| `yard feedback ["<title>"] --details "<text>" [--area environment]` | Tell the people who build Yard what this environment lacks, with the runner's details, as sent by an agent on behalf of the person whose turn it is. Only when the organization turned on **Let agents send feedback about the environment to Yard**; at most five per turn. See [feedback](../features/feedback.md#agents-sending-it-themselves). |
+| `yard run [--memory [<size>]] -- <command…>` | Run a command, with its container's memory limit raised to `<size>` (`8g`, `6144m`; by default the workspace's **Check runs may use up to**) while it runs, when the workspace allows it and the computer has room. The command always runs; `yard run` ends with its exit code. See [agents](../features/agents.md#when-a-command-runs-out-of-memory). |
+| `yard feedback ["<title>"] --details "<text>" [--area environment]` | Tell the people who build Yard what this environment lacks, with the computer's details, as sent by an agent on behalf of the person whose turn it is. Only when the organization turned on **Let agents send feedback about the environment to Yard**; at most five per turn. See [feedback](../features/feedback.md#agents-sending-it-themselves). |
 | `yard feedback connect` | This workspace's feedback form, for connecting an app to its [Feedback inbox](../features/feedback-inbox.md#connect-your-app): published or a draft (or none yet), the address the app's server posts entries to (`YARD_FEEDBACK_URL`), whether it asks for an email address, and the fields an entry takes. Reads only. |
 | `yard flow list` | The workspace's [flows](../features/monitors.md): health, schedule, step count and last run. |
 | `yard flow show <flw_…>` | A flow's steps and its last run, step by step, with why a failing step failed. |
 | `yard flow create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…` | Create a flow from `{ "name", "steps": […], "schedule", "active", "environmentId" }` (the environment by name or id). Prints its id and the commands to run it and put it on the canvas. `--draft` makes a [draft](../features/monitors.md#drafts) with its block on the canvas the turn was sent from (or the canvas `--sheet` names), connected to its repositories; in a project's box it is always a draft of the project. `--source` (repeatable) records a [file it was written from](../features/monitors.md#linked-files). Needs edit access. |
 | `yard flow update <flw_…> <file.json> [--source <repo>:<path>]…` | Change the fields the file holds. New steps mark the flow's linked files as checked; `--source` links more. Needs edit access. |
-| `yard flow run <flw_…> [--env <name>]` | Run it now on the workspace's runner and print each step: status, response code and time, and for a failing step its error, failed assertions and the start of the body. Exits non-zero unless it passed. Recorded as an `agent` run from an agent's turn. Needs edit access. |
+| `yard flow run <flw_…> [--env <name>]` | Run it now on the workspace's computer and print each step: status, response code and time, and for a failing step its error, failed assertions and the start of the body. Exits non-zero unless it passed. Recorded as an `agent` run from an agent's turn. Needs edit access. |
 | `yard flow runs <flw_…>` | Its recent runs. |
 | `yard cron list\|show <cmon_…>\|create <file.json>` | [Cron monitors](../features/monitors.md#cron-monitors): their status, one with its ping URL and executions, or a new one from `{ "name", "schedule", "graceSeconds", "maxRuntimeSeconds" }`. `create` takes `--draft`, `--sheet` and `--source` like `yard flow create`; a draft gets its ping URL when it is turned on. |
 | `yard env list` | Monitor environments and their variables; a secret shows only that it is set. |
@@ -342,9 +459,10 @@ everything it can do needs edit access to the workspace anyway.
 | `yard edit [--file <path>]` | Checked edits to many files in one call. Blocks come on stdin (or in `<path>`): a line `<<<<edit <path>`, the old text, `====edit`, the new text, `>>>>edit`. Text is literal. Without `--all` the old text must match exactly once; with `--all` (the path may then be a glob, which skips `.git` and `node_modules`) every match is replaced and there must be at least one. Nothing is written unless every block matches: it then prints one line per file (`a.ts: 2 edits, +3 -1`), else what did not match, with exit code 1. Works without a session; `yard edit --help` prints the format. |
 | `yard pg start\|url\|reset\|stop` | A PostgreSQL server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `DATABASE_URL` (`postgres://yard@127.0.0.1:<port>/yard`), `url` prints it again, `reset` empties the database, `stop` stops it. Its data is kept in `~/.cache/yard/pg/<box>`; it belongs to the box, not to the agent turn that started it (the turn does not wait on it, and the next turn does not stop it), and it stops with the box. |
 | `yard redis start\|url\|reset\|stop` | A Redis server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `REDIS_URL` (`redis://127.0.0.1:<port>/0`), `url` prints it again, `reset` empties it (`FLUSHALL`), `stop` stops it. Its data is kept in `~/.cache/yard/redis/<box>`; like `yard pg`, it belongs to the box, not to the turn, and it stops with the box. |
-| `yard needs set desktop\|machine [--os windows\|macos\|linux] [--real-screen] [--gpu] [--kvm] --why "<text>"`, `yard needs show` | What a project needs from a machine its box is not. It is saved on the project and a card in its chat lets a person pick one of the organization's runners to run its checks on (Remote runs in the runner guide). |
-| `yard remote runners\|run [--timeout <min>] -- <command…>\|status [<run>]\|cancel <run>` | Run a command on the runner picked for the project, against its worktrees as they are now (uncommitted changes too). The log streams back and the exit code is yard's; what the command writes to `$YARD_OUT` comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. 30 minutes by default, at most 120. |
-| `yard android setup\|start\|shot -o <file.png>\|install-expo-go [--sdk <n>]\|stop` | An Android emulator in this box, to look at a React Native or Expo app's screens. `setup` downloads a JDK, the Android command-line tools, the emulator and an Android 14 system image into `~/.cache/yard/android` (a few GB, once per workspace; run again, it downloads nothing). `start` boots an emulator on the virtual display and waits for it; it needs `/dev/kvm`, which a box has only when **Android emulator (KVM)** is on in the workspace's Runner settings, on a runner whose machine has KVM, and otherwise it refuses at once. `shot` saves a picture of its screen, `install-expo-go` installs the Expo Go that matches the app's `expo` version (then `npx expo start --android`), `stop` stops it. |
+| `yard needs set desktop\|machine [--os windows\|macos\|linux] [--real-screen] [--gpu] [--kvm] --why "<text>"`, `yard needs show` | What a project needs from a machine its box is not. It is saved on the project and a card in its chat lets a person pick one of the organization's computers to run its checks on (Remote runs in the computer guide). |
+| `yard remote runners\|run [--timeout <min>] -- <command…>\|status [<run>]\|cancel <run>` | `runners` lists the computers a project can use (`yard computers` is an alias). `run` runs a command on the computer picked for the project, against its worktrees as they are now (uncommitted changes too). The log streams back and the exit code is yard's; what the command writes to `$YARD_OUT` comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. 30 minutes by default, at most 120. See [Work on another computer](../projects/another-computer.md). |
+| `yard computers` | The same as `yard remote runners` (`yard remote computers` too): the organization's computers this project can use, with their state (confirmed, should work, fits but not allowed here yet, does not match), whether each is online, its platform and a note. `*` marks the one picked for this project's remote runs. |
+| `yard android setup\|start\|shot -o <file.png>\|install-expo-go [--sdk <n>]\|stop` | An Android emulator in this box, to look at a React Native or Expo app's screens. `setup` downloads a JDK, the Android command-line tools, the emulator and an Android 14 system image into `~/.cache/yard/android` (a few GB, once per workspace; run again, it downloads nothing). `start` boots an emulator on the virtual display and waits for it; it needs `/dev/kvm`, which a box has only when **Android emulator (KVM)** is on in the workspace's Computer settings, on a computer whose machine has KVM, and otherwise it refuses at once. `shot` saves a picture of its screen, `install-expo-go` installs the Expo Go that matches the app's `expo` version (then `npx expo start --android`), `stop` stops it. |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person
@@ -354,7 +472,7 @@ Next to `yard`, `yard-shot` takes screenshots: `yard-shot url <url>` (http
 and https only), `yard-shot file <file.html>` and `yard-shot dir <folder>
 [--path /page.html]` (a local file or folder, served on 127.0.0.1 inside the
 box for the picture), and `yard-shot screen` (the virtual display; on a
-Windows runner in direct mode the PC's desktop, `--monitor <n>` one monitor
+Windows computer in direct mode the PC's desktop, `--monitor <n>` one monitor
 and `--window "<part of the title>"` one window); each with `-o <file.png>`.
 
 Agents are asked to tick each criterion with `yard criteria tick` as soon as
@@ -388,9 +506,9 @@ box's own project's comments, and do not work in the workspace's box.
 | `YARD_API_KEY` | sign-in, org, workspace | An API key to use instead of the saved one; also read by `yard login --with-key`. |
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
 | `YARD_CREDENTIAL_STORE` | `yard connect`, `yard login` | `file`: keep the key in a file even where there is a keychain. |
-| `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
-| `RUNNER_DATA_DIR` | runner | Where the runner keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several runners on one server](../install/runner.md#several-compose-runners)). |
-| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | runner | The same as the flags of `yard runner hosting set`; they win over the saved ones. `RUNNER_HOSTING_LISTEN` also wins over **Listen address** in the runner's Hosting settings in Yard. |
+| `RUNNER_TOKEN` | computer | Connect the computer from its environment instead of saved settings. |
+| `RUNNER_DATA_DIR` | computer | Where the computer keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several computers on one server](../install/runner.md#several-compose-runners)). |
+| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | computer | The same as the flags of `yard runner hosting set`; they win over the saved ones. `RUNNER_HOSTING_LISTEN` also wins over **Listen address** in the computer's Hosting settings in Yard. |
 
-The runner reads more settings from its environment; see
-[Connect a runner](../install/runner.md#settings).
+The computer reads more settings from its environment; see
+[Connect a computer](../install/runner.md#settings).

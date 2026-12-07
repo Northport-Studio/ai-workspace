@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, libraryOf, navSection, openDoc, pinnedSection, resourcesFolder, toast } from "./helpers.ts";
+import { journey, libraryOf, navSection, openDoc, recentsSection, resourcesFolder, toast } from "./helpers.ts";
 
 /**
  * Resources and the one drag behaviour: the repositories as rows with a filter, a file at a branch or worktree in a
@@ -74,17 +74,12 @@ async function selectLines(p: Page, from: number, to: number): Promise<void> {
 
 describe("resources and dragging", () => {
 	test(
-		"the Files list has each repository and a search, a pinned one shows its branch; its page opens on the overview with its files a tab away, and a file opens in a tab at a branch or a worktree",
+		"Everything lists each repository with a search; its page opens on the overview with its files a tab away, and a file opens in a tab at a branch or a worktree",
 		journey("drag-resources", () => [page], async () => {
 			page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			const p = page;
 			await p.locator("[data-sidebar='left']").first().waitFor(T);
-			// Pinned, a repository is one row of the sidebar: its branch beside it, no files under it.
-			const atlasId = e2e.seeded.repos!.atlas!.id;
-			const pin = (await pinnedSection(e2e, p, [{ kind: "repo", id: atlasId, label: "atlas" }])).locator(`[data-nav-doc='${atlasId}']`);
-			await pin.locator("[data-nav-branch]").waitFor(T);
-			expect(await pin.locator("[data-nav-unfolds]").count()).toBe(0);
-			// The Files list lists every repository.
+			// Everything lists every repository.
 			const list = await resourcesFolder(p, "repos");
 			const repoRows = () => list.locator("[data-nav-kind='repo']");
 			const atlas = repoRows().filter({ hasText: "atlas" }).first();
@@ -180,15 +175,20 @@ describe("resources and dragging", () => {
 	test(
 		"samples of the matrix: rows, tabs, a branch and a message on a chat, your context and a project; refusals say why",
 		journey("drag-matrix", () => [page], async () => {
+			// Docs open as their pages (not a board's canvas), so one is in Recents.
+			page = await e2e.open("alex", "/:org/w/:workspace", WIDE, { docs: true });
 			const p = page;
 			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
-			// A doc pinned: its row in the sidebar is there beside the project's chat.
+			// A doc opened lately: its row in the sidebar's Recents is there beside the project's chat.
 			const pinnedDoc = (await libraryOf(e2e)).docs.find((doc) => !(doc as { archived?: boolean }).archived)!;
-			const pinned = await pinnedSection(e2e, p, [{ kind: "doc", id: pinnedDoc.id, label: pinnedDoc.title }]);
+			const pinned = await recentsSection(e2e, p, [pinnedDoc]);
 			await p.goto(`${base}/repos/atlas/file?path=README.md`);
 			await p.locator("[data-file-body] .view-line").first().waitFor(T);
 			const fileTab = p.locator("[data-tab-strip] [data-tab^='repo-file:'][data-tab-active]");
 			await fileTab.waitFor(T);
+			// Kept (double-clicked), so the project opened below does not take the preview tab's place.
+			await fileTab.dblclick();
+			await p.locator("[data-tab-strip] [data-tab='repo-file:atlas:README.md']:not([data-tab-preview])").waitFor(T);
 
 			// The tab of a project, and the handle on hover with its grab cursor.
 			await p.goto(`${base}/c/${project().slug}`);
@@ -204,25 +204,44 @@ describe("resources and dragging", () => {
 			expect(await otherTab.evaluate((el) => getComputedStyle(el).cursor)).toBe("grab");
 			expect(await otherTab.locator("[data-drag-handle]").evaluate((el) => getComputedStyle(el).opacity)).not.toBe("0");
 
-			// A file's tab on the chat: Drop to attach to this chat, a chip.
+			// A file's tab on the chat: added as context, the tab staying where it is; a chip.
 			const chipsBefore = await p.locator("[data-content-frame] [data-composer-chip]").count();
 			const box = p.locator("[data-content-frame] [data-field='box']").first();
 			const onChat = await drag(p, otherTab, box);
-			expect(onChat.words).toContain("Drop to attach to this chat");
+			expect(onChat.words).toContain("Add as context. The tab stays where it is.");
 			// A file goes with the message, as a file.
 			await box.getByText("README.md").first().waitFor(T);
 
 			// A doc's row on the chat, and a chip on your context.
 			await p.locator("[data-sidebar='left']").first().waitFor(T);
-			const docRow = pinned.locator(`[data-nav-doc='${pinnedDoc.id}']`);
+			const docRow = pinned.locator(`[data-nav-doc='recent:${pinnedDoc.id}']`);
 			await docRow.waitFor(T);
 			await docRow.locator("a").first().dragTo(box);
 			await until("another chip", () => p.locator("[data-content-frame] [data-composer-chip]").count(), (n) => n === chipsBefore + 1);
+			// The chip says how much of the model's context it takes, and the bar under the chips adds them up.
+			await p.locator(`[data-content-frame] [data-composer-chip='${pinnedDoc.id}'] [data-composer-chip-size]`).waitFor(T);
+			const budget = p.locator("[data-content-frame] [data-context-budget]").first();
+			await budget.waitFor(T);
+			expect(await budget.innerText()).toMatch(/tokens/);
 
-			// A sidebar project takes a doc, and says so.
+			// A sidebar project takes a doc, and says so, with Undo.
 			const projects = await navSection(p, "projects");
 			const row = projects.locator(`[data-nav-doc='${project().id}']`);
 			await row.waitFor(T);
+			const contextKeys = async () => ((await e2e.api<{ context?: { key: string }[] }>("alex", `/v1/containers/${project().id}`)).context ?? []).map((entry) => entry.key);
+			const hadIt = (await contextKeys()).some((key) => key.includes(pinnedDoc.id));
+			const onProject = await drag(p, docRow.locator("a").first(), row);
+			expect(onProject.state).toBe("takes");
+			const added = toast(p, "added to the context of");
+			await added.waitFor(T);
+			// Undo takes out again what the drop gave the project.
+			if (!hadIt) {
+				await until("the project has the doc", contextKeys, (keys) => keys.some((key) => key.includes(pinnedDoc.id)), 20_000);
+				const undo = added.locator("[data-toast-action]");
+				await undo.click();
+				await added.waitFor({ state: "detached", ...T });
+				await until("the doc is out again", contextKeys, (keys) => !keys.some((key) => key.includes(pinnedDoc.id)), 20_000);
+			}
 			// A chip of the composer drags as what it is, onto the context box (there while anything is dragged).
 			const chip = p.locator("[data-content-frame] [data-composer-chip]").last();
 			const address = p.url();
@@ -234,6 +253,9 @@ describe("resources and dragging", () => {
 
 			// A refusal says why, on a tab that takes nothing and on a thing dropped on itself.
 			const moreTab = p.locator("[data-tab-strip] [data-tab='page:history']");
+			// The project's tab is kept (double-clicked), so History opens beside it rather than in its place.
+			await projectTab.dblclick();
+			await p.locator(`[data-tab-strip] [data-tab='project:${project().slug}']:not([data-tab-preview])`).waitFor(T);
 			await p.goto(`${base}/history`);
 			await p.locator("[data-tab-strip] [data-tab='page:history']").waitFor(T);
 			await navSection(p, "projects");
@@ -307,16 +329,16 @@ describe("resources and dragging", () => {
 		journey("drag-targets", () => [page], async () => {
 			page = await e2e.open("alex", "/:org/w/:workspace", WIDE, { docs: true });
 			const p = page;
-			// Two docs pinned: their rows in the sidebar stay beside every page.
+			// Two docs opened lately: their rows in the sidebar's Recents stay beside every page.
 			const pins = (await libraryOf(e2e)).docs.filter((doc) => !(doc as { archived?: boolean }).archived).slice(0, 2);
-			const docs = await pinnedSection(e2e, p, pins.map((doc) => ({ kind: "doc", id: doc.id, label: doc.title })));
+			const docs = await recentsSection(e2e, p, pins);
 			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
 			await p.goto(`${base}/c/${project().slug}`);
 			const tab = p.locator(`[data-tab-strip] [data-tab='project:${project().slug}']`);
 			await tab.waitFor(T);
 			await p.locator("[data-sidebar='left']").first().waitFor(T);
 			const doc = docs.locator("[data-nav-doc][data-nav-kind='doc']").first();
-			const docId = (await doc.getAttribute("data-nav-doc"))!;
+			const docId = (await doc.getAttribute("data-nav-doc"))!.replace(/^recent:/, "");
 
 			// Over a row of the sidebar the mark is that row alone, with its words beside it: the rows around it stay in sight.
 			const rows = docs.locator("[data-nav-doc][data-nav-kind='doc']");
@@ -344,18 +366,19 @@ describe("resources and dragging", () => {
 			await until("the project has the doc", () => e2e.api<{ context?: { key: string }[] }>("alex", `/v1/containers/${project().id}`), (c) => !!c.context?.some((entry) => entry.key.includes(docId)), 20_000);
 			expect(await p.getByRole("alertdialog").count()).toBe(0);
 
-			// On a doc: a file of a repository (its tab, kept open) is a reference in its text.
+			// On a doc: a file of a repository (its tab, kept open) is a reference in its text; the tab stays.
 			await p.goto(`${base}/repos/atlas/file?path=README.md`);
 			await p.locator("[data-view='repo-file']").waitFor(T);
 			const file = p.locator("[data-tab-strip] [data-tab='repo-file:atlas:README.md']");
 			await file.dblclick();
 			await p.locator("[data-tab-strip] [data-tab='repo-file:atlas:README.md']:not([data-tab-preview])").waitFor(T);
-			await docs.locator(`[data-nav-doc='${docId}'] a`).first().click();
+			await docs.locator(`[data-nav-doc='recent:${docId}'] a`).first().click();
 			const body = p.locator("[data-doc-page] [data-doc-body]");
 			await body.locator(".paper-doc").waitFor(T);
 			const onDoc = await drag(p, file, body.locator(".paper-doc > :first-child"));
-			expect(onDoc.words).toContain("Drop to reference in this doc");
+			expect(onDoc.words).toContain("Add as context. The tab stays where it is.");
 			await until("it is in the doc", () => body.innerText(), (text) => text.includes("README"), 15_000);
+			expect(await file.count()).toBe(1);
 
 			// On a sheet: a block at the drop.
 			const sheet = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/sheets`, { json: { name: "Gathered", kind: "canvas" } });
@@ -375,14 +398,16 @@ describe("resources and dragging", () => {
 		journey("drag-whole-matrix", () => [page], async () => {
 			page = await e2e.open("alex", "/:org/w/:workspace", WIDE, { docs: true });
 			const p = page;
-			// A doc and the atlas repository pinned: rows of the sidebar beside the project's chat.
+			// A doc opened lately: a row of the sidebar's Recents beside the project's chat.
 			const pinnedDoc = (await libraryOf(e2e)).docs.find((doc) => !(doc as { archived?: boolean }).archived)!;
-			const pinned = await pinnedSection(e2e, p, [{ kind: "doc", id: pinnedDoc.id, label: pinnedDoc.title }, { kind: "repo", id: e2e.seeded.repos!.atlas!.id, label: "atlas" }]);
+			const pinned = await recentsSection(e2e, p, [pinnedDoc]);
 			const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
 			const ws = e2e.seeded.workspace!.id;
 			const repo = e2e.seeded.repos!.atlas!;
-			// Another project: a project cannot be dropped on itself.
-			const other = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { title: "Matrix target", instructions: "Matrix target", flow: "direct", links: [], repos: [] } });
+			// Another project: a project cannot be dropped on itself. Its spec waits for review, so it stays among the open
+			// projects of the sidebar (a direct one the scripted agent finishes at once, and a finished one leaves them).
+			const other = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { title: "Matrix target", instructions: "Matrix target", links: [], repos: [] } });
+			await until("the other project's spec waits", () => e2e.api<{ containers: { id: string; status: string }[] }>("alex", `/v1/workspaces/${ws}/containers`), ({ containers }) => containers.some((one) => one.id === other.id && one.status === "draft"), 60_000);
 
 			// What each source really carries, read off where it lives.
 			const carried = (from: Locator) =>
@@ -398,20 +423,15 @@ describe("resources and dragging", () => {
 			const items: Record<string, Record<string, unknown>> = {};
 			const projects = await navSection(p, "projects");
 			items.project = await carried(projects.locator(`[data-nav-doc='${project().id}'] a`).first());
-			const docs = pinned;
-			const docRow = docs.locator("[data-nav-kind='doc'] a").first();
+			const docRow = pinned.locator(`[data-nav-doc='recent:${pinnedDoc.id}'] a`).first();
 			items.doc = await carried(docRow);
-			const list = pinned;
-			const atlas = list.locator("[data-nav-kind='repo']", { hasText: "atlas" }).first();
-			items.repository = await carried(atlas.locator("a").first());
+			expect(items.doc.id).toBe(pinnedDoc.id);
 			items.tab = await carried(p.locator(`[data-tab-strip] [data-tab='project:${project().slug}'] a`).first());
 			const chat = p.locator("[data-content-frame] [data-field='box']").last();
 			const message = p.locator("[data-chat-message='user'], [data-chat-message='agent']").first();
 			await message.waitFor(T);
 			items.message = await carried(message.locator("[data-drag-handle]"));
-			await docRow.waitFor({ state: "attached", ...T }).catch(() => {});
-			const onChat = pinned;
-			await onChat.locator("[data-nav-kind='doc'] a").first().dragTo(chat);
+			await docRow.dragTo(chat);
 			const chipEl = p.locator("[data-content-frame] [data-composer-chip][data-resource-item]").first();
 			await chipEl.waitFor(T);
 			items.chip = await carried(chipEl);
@@ -429,6 +449,11 @@ describe("resources and dragging", () => {
 			const fileRow = p.locator("[data-repo-files] [draggable='true']", { hasText: "README" }).first();
 			await fileRow.waitFor(T);
 			items.file = await carried(fileRow);
+			// A repository: its row on Everything (the sidebar lists no repositories).
+			const everything = await resourcesFolder(p, "repos");
+			const atlas = everything.locator(`[data-file-list-row='repo:${repo.id}']`).first();
+			await atlas.waitFor(T);
+			items.repository = await carried(atlas);
 			// An upload (the uploads folder of the workspace's files).
 			items.upload = { type: "upload", id: "uploads/sketch.png", label: "sketch.png", source: { path: "uploads/sketch.png" } };
 			// Selected words and lines, as the selection menu makes them.
@@ -490,8 +515,7 @@ describe("resources and dragging", () => {
 			// By a real drag: a doc's row on the chat, a file's tab on the chat.
 			const chips = () => p.locator("[data-content-frame] [data-composer-chip]").count();
 			const before = await chips();
-			const again = pinned;
-			await again.locator("[data-nav-kind='doc'] a").first().dragTo(chat);
+			await pinned.locator("[data-nav-kind='doc'] a").first().dragTo(chat);
 			await until("the doc is a chip", chips, (n) => n === before + 1);
 			await p.goto(`${base}/repos/atlas/file?path=README.md`);
 			await p.locator("[data-view='repo-file']").waitFor(T);
@@ -552,8 +576,10 @@ describe("resources and dragging", () => {
 			await p.keyboard.press("Escape");
 			const chip = p.locator("[data-content-frame] [data-composer-chip][data-resource-item]").first();
 			if (!(await chip.count())) {
-				const docs = p.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']").first();
-				await docs.locator("[data-nav-kind='doc'] a").first().dragTo(p.locator("[data-content-frame] [data-field='box']").last());
+				const doc = (await libraryOf(e2e)).docs.find((one) => !(one as { archived?: boolean }).archived)!;
+				const docs = await recentsSection(e2e, p, [doc]);
+				await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/c/${project().slug}`);
+				await docs.locator(`[data-nav-doc='recent:${doc.id}'] a`).first().dragTo(p.locator("[data-content-frame] [data-field='box']").last());
 			}
 			await chip.focus();
 			await p.keyboard.press("Alt+a");

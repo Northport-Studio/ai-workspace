@@ -4,6 +4,7 @@
  * workspace (`SheetsState.library`) and from the canvases.
  */
 import type { NavDoc, OverviewItem } from "@yard/shared/ui";
+import { plural } from "@yard/shared";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
@@ -15,8 +16,6 @@ export interface OverviewRow {
 	nav: NavDoc;
 	card: OverviewItem;
 }
-
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** Every doc of the workspace, archived ones last. */
 export function docRows(session: WorkspaceSession, base: string): OverviewRow[] {

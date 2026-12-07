@@ -45,7 +45,7 @@ describe("workspace provisioning", () => {
 		expect(again.home).toBe(home);
 		expect((await t.call("git.log", { root })).commits.length).toBe(2);
 		expect(readFileSync(join(home, ".git", "info", "exclude"), "utf8")).toContain("!/canvas");
-		expect(t.call("fs.read", { root: { workspaceId: "ws_other", scope: "workspace" }, path: "canvas/note.md" })).rejects.toThrow(/not on this runner/);
+		expect(t.call("fs.read", { root: { workspaceId: "ws_other", scope: "workspace" }, path: "canvas/note.md" })).rejects.toThrow(/not on this computer/);
 	});
 });
 

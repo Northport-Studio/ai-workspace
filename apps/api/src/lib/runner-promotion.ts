@@ -32,8 +32,8 @@ export class RunnerPromotions {
 
 	async submit(row: RunnerRow, actorId: string, body: SubmitRunnerPromotionBody): Promise<PromotionRow> {
 		const { db, devices } = this.deps;
-		if (row.scope === "official") throw new RequestError(409, "already_official", `${row.name} is an official runner already.`);
-		if (await this.openFor(row.id)) throw new RequestError(409, "promotion_open", `${row.name} already waits for confirmation in Admin → Runners.`);
+		if (row.scope === "official") throw new RequestError(409, "already_official", `${row.name} is an official computer already.`);
+		if (await this.openFor(row.id)) throw new RequestError(409, "promotion_open", `${row.name} already waits for confirmation in Admin → Computers.`);
 		if (await devices.pendingChange(row.id)) throw new RequestError(409, "device_change_pending", `${row.name} connected from another machine. Approve or reject that first.`);
 		await this.assertDomains(row, body.releaseDomains);
 		try {
@@ -44,7 +44,7 @@ export class RunnerPromotions {
 			return created!;
 		} catch {
 			// Two submits at once: the partial unique index lets one through.
-			throw new RequestError(409, "promotion_open", `${row.name} already waits for confirmation in Admin → Runners.`);
+			throw new RequestError(409, "promotion_open", `${row.name} already waits for confirmation in Admin → Computers.`);
 		}
 	}
 
@@ -119,10 +119,10 @@ export class RunnerPromotions {
 		if (p.decision) throw new RequestError(409, "promotion_closed", "This request was already decided.");
 		const [r] = await db.select().from(runner).where(eq(runner.id, p.runnerId));
 		if (!r) throw new RequestError(404, "runner_not_found");
-		if (r.scope === "official") throw new RequestError(409, "already_official", `${r.name} is an official runner already.`);
+		if (r.scope === "official") throw new RequestError(409, "already_official", `${r.name} is an official computer already.`);
 		const name = body.name ?? r.name;
 		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "official"), eq(runner.name, name), ne(runner.id, r.id)));
-		if (clash) throw new RequestError(409, "name_taken", `An official runner is called ${name} already. Give this one another name.`);
+		if (clash) throw new RequestError(409, "name_taken", `An official computer is called ${name} already. Give this one another name.`);
 		await this.assertDomains(r, body.releaseDomains);
 		const live = (await db.select({ id: hostedInstance.id }).from(hostedInstance).where(and(eq(hostedInstance.runnerId, r.id), inArray(hostedInstance.state, [...LIVE_STATES, "sleeping"])))).length;
 		if (body.hosting === "edge") {
@@ -216,13 +216,13 @@ export class RunnerPromotions {
 			result.hosting === "keep"
 				? "Its apps keep running there."
 				: result.hosting === "off"
-					? `Its hosting is off: ${result.stoppedApps} app${result.stoppedApps === 1 ? " was" : "s were"} stopped with their data kept and start on another runner next time.`
+					? `Its hosting is off: ${result.stoppedApps} app${result.stoppedApps === 1 ? " was" : "s were"} stopped with their data kept and start on another computer next time.`
 					: "It is now the public edge: it forwards free subdomains and runs no apps.";
-		const domains = result.releasedDomains.length ? ` Given back: ${result.releasedDomains.join(", ")}; they can be added to another runner.` : "";
-		const body = `${r.name} is now an official runner${result.runner.name !== r.name ? ` (${result.runner.name})` : ""}, shared with every organization its tier allows. Its workspaces stay on it. ${apps}${domains}`;
+		const domains = result.releasedDomains.length ? ` Given back: ${result.releasedDomains.join(", ")}; they can be added to another computer.` : "";
+		const body = `${r.name} is now an official computer${result.runner.name !== r.name ? ` (${result.runner.name})` : ""}, shared with every organization its tier allows. Its workspaces stay on it. ${apps}${domains}`;
 		for (const userId of new Set([p.requestedBy, ...former])) {
 			const href = userId === p.requestedBy ? ADMIN_RUNNERS_HREF : o ? orgRunnersHref(o.slug) : ADMIN_RUNNERS_HREF;
-			await notify(this.deps, { userId, workspaceId: null, kind: "done", title: `Runner ${r.name} is official now`, body, href }).catch((err) => console.error(JSON.stringify({ tag: "promotion_notify_failed", error: String(err) })));
+			await notify(this.deps, { userId, workspaceId: null, kind: "done", title: `Computer ${r.name} is official now`, body, href }).catch((err) => console.error(JSON.stringify({ tag: "promotion_notify_failed", error: String(err) })));
 		}
 	}
 }

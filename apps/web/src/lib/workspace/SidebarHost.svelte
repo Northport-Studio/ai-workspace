@@ -4,14 +4,17 @@
 	 * `sidebar-host.svelte.ts`; this draws the switcher, the places, the foot (Workspace settings, More in workspace, the
 	 * account and its bell), and the bars and dialogs of what is selected.
 	 */
-	import { ActionSheet, AccountPanel, ContextTray, ContextSwitcher, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
-	import type { NavItemId } from "./nav-tree.svelte.ts";
+	import { ActionSheet, AccountPanel, ContextTray, ContextSwitcher, Dot, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import type { NavKindSection } from "@yard/shared/ui";
+	import { viewSectionId } from "./sidebar-sections.ts";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import ProjectBulkDialogs from "./ProjectBulkDialogs.svelte";
 	import { bulkActions } from "./project-bulk.svelte.ts";
 	import { sidebarHost, type SidebarHostProps } from "./sidebar-host.svelte.ts";
 	import { withMessages } from "./messages-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
+	import ViewSlot from "#lib/views/ViewSlot.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 
 	let props: SidebarHostProps = $props();
 	const host = sidebarHost(() => props);
@@ -29,6 +32,15 @@
 		select: (item, section) => (selectableHere(item.kind, section) ? () => props.sidebar.select(item, "pick", section as never) : null),
 	});
 	const FOOT_ROW = "mx-2 flex items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover";
+	/** Each view a mod adds to `sidebar.section` is a section of its own, folded, moved and hidden like Yard's. */
+	const modSections = $derived<NavKindSection[]>(viewRegistry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
+	/** Every section before the person's order and hiding. */
+	const allSections = $derived([...host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list), ...modSections]);
+	/** The foot's rows above Workspace settings (plan 6): Mods and Computers; Agents (plan 10) follows them and opens its settings tab. */
+	const footRows = $derived([
+		{ id: "mods", label: "Mods", icon: "puzzle" as const, href: `${props.base}/mods`, current: props.place === "mods" },
+		{ id: "computers", label: "Computers", icon: "monitor" as const, href: `${props.base}/computers`, current: props.place === "computers" },
+	]);
 </script>
 
 {#snippet switcher()}
@@ -69,6 +81,15 @@
 {/snippet}
 
 {#snippet foot()}
+	{#each footRows as row (row.id)}
+		<a href={row.href} class={[FOOT_ROW, "no-underline", variant === "drawer" ? "min-h-10" : "min-h-8", row.current && "bg-surface-active"]} aria-current={row.current ? "page" : undefined} data-sidebar-foot={row.id} onclick={(event) => (event.preventDefault(), onnavigate(row.href))}>
+			<Icon name={row.icon} size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">{row.label}</span>
+		</a>
+	{/each}
+	<!-- Agents (plan 10): their specs, tags, first tasks, computers and the lead, in Workspace settings. -->
+	<button type="button" class={[FOOT_ROW, variant === "drawer" ? "min-h-10" : "min-h-8"]} data-sidebar-foot="agents" onclick={() => host.openSettings("agents")}>
+		<Icon name="users" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Agents</span>
+	</button>
 	<div class="flex items-center gap-1 pr-2">
 		<button type="button" class={[FOOT_ROW, "mr-0 min-w-0 flex-1", variant === "drawer" ? "min-h-10" : "min-h-8"]} data-sidebar-foot="settings" onclick={() => host.openSettings("general")}>
 			<Icon name="gear" size={16} class="flex-none" /><span class="min-w-0 flex-1 truncate">Workspace settings</span>
@@ -85,7 +106,7 @@
 				onclick={(event) => (host.moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}
 			>
 				<Icon name="dots" size={16} />
-				{#if session.feedbackNew}<span class="absolute right-1 top-1 size-2 rounded-full bg-info" aria-hidden="true"></span>{/if}
+				{#if session.feedbackNew}<Dot tone="info" class="absolute right-1 top-1" />{/if}
 			</button>
 		</span>
 	</div>
@@ -111,6 +132,10 @@
 	</div>
 {/snippet}
 
+{#snippet modSection(id: string)}
+	<ViewSlot workspaceId={workspace.id} slot="sidebar.section" only={id.slice("view:".length)} context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && onnavigate(ref.href)} />
+{/snippet}
+
 {#snippet selectionBar()}
 	{#if sidebar.picked.length}
 		<div class="fixed bottom-2 left-2 z-40 w-[256px]" data-selection-projects><SelectionBar label="Selected projects" count={sidebar.picked.length} actions={canEdit ? bulkActions(sidebar.picked) : []} running={sidebar.bulk.running ?? (store?.busy?.startsWith("queue:") ? "queue" : null)} onaction={(id) => sidebar.bulk.ask(id, sidebar.picked)} onclear={() => sidebar.selection.clear()} /></div>
@@ -126,7 +151,7 @@
 	onnew={canEdit && session.work ? onnew : undefined}
 	newKeys={host.newKeys}
 	places={host.places}
-	sections={host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list)}
+	sections={host.shownSections(allSections)}
 	{foot}
 	selection={selectionBar}
 	onkindfold={(kind) => sidebar.fold(kind)}
@@ -162,7 +187,7 @@
 {/if}
 
 {#if host.customizing}
-	<SidebarCustomizeDialog items={host.customizable} ontoggle={(id, hidden) => sidebar.tree.setHidden(id as NavItemId, hidden)} onmove={(ids, id, by) => sidebar.tree.move(ids, id, by)} onreset={() => (sidebar.tree.showAll(), sidebar.tree.resetOrder())} onclose={() => (host.customizing = false)} />
+	<SidebarCustomizeDialog items={host.customizable(allSections)} ontoggle={(id, hidden) => host.hideSection(id, hidden)} onmove={(ids, id, by) => host.moveSection(ids, id, by)} onreset={() => host.resetSections()} onclose={() => (host.customizing = false)} />
 {/if}
 
 <ProjectBulkDialogs bulk={sidebar.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => host.openSettings("general")} />

@@ -1,0 +1,1 @@
+ALTER TABLE "mod_draft" ADD COLUMN "origin" jsonb;

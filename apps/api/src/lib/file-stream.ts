@@ -21,7 +21,7 @@ export function tooLargeForLink(links: LinkRegistry, runnerId: string, what: "do
 	return new RunnerCallError(
 		"too_large",
 		links.isLocal(runnerId)
-			? `This file is too large to ${what} from this runner's version (at most ${SINGLE_FRAME_FILE_BYTES / 1024 / 1024} MB). Update the runner to ${FILE_STREAM_RUNNER_VERSION} or later.`
+			? `This file is too large to ${what} from this computer's version (at most ${SINGLE_FRAME_FILE_BYTES / 1024 / 1024} MB). Update the computer to ${FILE_STREAM_RUNNER_VERSION} or later.`
 			: `This file is too large to ${what} through this server right now (at most ${SINGLE_FRAME_FILE_BYTES / 1024 / 1024} MB). Try again in a moment.`,
 	);
 }
@@ -54,7 +54,7 @@ export async function readRunnerFile(links: LinkRegistry, runnerId: string, root
 	});
 	stream.onEnd((info) => {
 		// The last chunk and the end arrive together; a stream that ends without `end` was cut off.
-		if (!finished && !failure) failure = new RunnerCallError("runner_disconnected", info.error ?? "The runner stopped sending the file.");
+		if (!finished && !failure) failure = new RunnerCallError("runner_disconnected", info.error ?? "The computer stopped sending the file.");
 		kick();
 	});
 	const next = () => new Promise<void>((resolve) => (wake = resolve));
@@ -109,7 +109,7 @@ export async function writeRunnerFile(links: LinkRegistry, runnerId: string, roo
 		kick();
 	});
 	stream.onEnd((info) => {
-		if (!outcome) outcome = new RunnerCallError("runner_disconnected", info.error ?? "The runner stopped taking the file.");
+		if (!outcome) outcome = new RunnerCallError("runner_disconnected", info.error ?? "The computer stopped taking the file.");
 		kick();
 	});
 	const wait = async (ready: () => boolean) => {

@@ -1,0 +1,8 @@
+steps:
+  - type: script
+    id: counted
+    run: scripts/count.ts
+    with: { notes: $notes }
+    timeout: 30
+  - type: return
+    value: $counted

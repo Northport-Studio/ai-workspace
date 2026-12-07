@@ -4,7 +4,7 @@ slug: api
 description: Yard's HTTP API, generated from its OpenAPI document; authenticating with API keys, scopes, limits and errors.
 section: Reference
 order: 1
-updated: 2026-11-25
+updated: 2026-12-07
 covers:
   - apps/api/src/app.ts
   - apps/api/src/lib/api-keys.ts
@@ -46,7 +46,7 @@ revoked. The `yard` CLI gets its own key when you run `yard login`.
 | --- | --- |
 | `read` | `GET` requests. |
 | `write` | Every other method. |
-| `runners` | Managing runners (`/v1/orgs/{org}/runners`). |
+| `runners` | Managing computers (`/v1/orgs/{org}/runners`). |
 
 Some things can never be done with a key, whatever its scopes: managing
 keys, sessions, passwords, passkeys and two-step sign-in, agent sign-ins,
@@ -68,4 +68,6 @@ human-readable `error` and a stable `code`, for example
 
 - `403`: signed in, but not allowed (a missing scope, a role too low).
 - `404`: not found, also when something exists in an organization you
-  cannot see.
+  cannot see. A route of a feature that is turned off in its workspace
+  answers `404` with the code `feature_off`; see
+  [Mods by Yard](mods/by-yard.md#feature-off).

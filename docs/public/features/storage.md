@@ -5,7 +5,7 @@ description: Where workspace files are kept in your R2, S3 or GCS buckets, which
 section: How-to
 group: Connect and configure
 order: 15
-updated: 2026-11-02
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/org-settings/StorageSection.svelte
   - apps/web/src/lib/settings/BucketsPanel.svelte
@@ -18,9 +18,9 @@ covers:
   - apps/api/src/v1/storage.ts
 ---
 
-A workspace's files live on its runner. Yard also keeps a copy of them in
-an object storage bucket, so they survive a runner going away, can be read
-while the runner is offline, and can move to another runner.
+A workspace's files live on its computer. Yard also keeps a copy of them in
+an object storage bucket, so they survive a computer going away, can be read
+while the computer is offline, and can move to another computer.
 
 Storage settings are for organization admins, under **Settings**, **Storage & git**.
 
@@ -43,17 +43,17 @@ secret access key. Choose **Save**, then **Test connection**: Yard writes a
 test object, reads it back and deletes it, and says which step failed if one
 does.
 
-The secret key is sealed in your browser to your organization's vault: only its runners can open it, Yard's servers cannot. A runner of the organization signs
+The secret key is sealed in your browser to your organization's vault: only its computers can open it, Yard's servers cannot. A computer of the organization signs
 every upload and download link, so one of them must be online for files to
 move. The key is never shown again; leave the field empty to keep the stored
 one. Use a key that can only read and write that
 one bucket.
 
 The bucket also carries a project's source when you start its
-[apps](/docs/features/apps) on another runner than the workspace's own: a
+[apps](/docs/features/apps) on another computer than the workspace's own: a
 packed copy of the worktree, under `orgs/<org>/hosted/`, replaced at each
-start. Apps on the workspace's own runner need no bucket; without one, apps
-on another runner cannot start yet.
+start. Apps on the workspace's own computer need no bucket; without one, apps
+on another computer cannot start yet.
 
 ## Buckets
 
@@ -96,7 +96,7 @@ files are kept.
 Archived workspaces are listed under **Archived** on the organization's
 workspaces page. While they are kept, **View** opens a read-only copy of the
 workspace from storage, and workspace owners can **Recover** the workspace onto
-a runner or **Delete** it. Deleted projects are
+a computer or **Delete** it. Deleted projects are
 covered in [projects and specs](projects-and-specs.md#close-reopen-or-delete).
 
 ## Workspace history

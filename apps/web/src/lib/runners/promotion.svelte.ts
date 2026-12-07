@@ -16,8 +16,8 @@ export type PromotionScope = { kind: "org"; org: string; id: string } | { kind: 
 
 export const HOSTING_CHOICES: { value: PromotionHosting; label: string; hint: string }[] = [
 	{ value: "keep", label: "Keep hosting", hint: "Its apps keep running and keep their addresses. It hosts for every organization its tier allows (official hosting)." },
-	{ value: "off", label: "Turn hosting off", hint: "Its apps stop with their data kept and start on another runner next time. Its domains and published ports are removed." },
-	{ value: "edge", label: "Make it the public edge", hint: "It forwards free subdomains and runs no apps. Only while nothing runs on it and no other runner is the edge." },
+	{ value: "off", label: "Turn hosting off", hint: "Its apps stop with their data kept and start on another computer next time. Its domains and published ports are removed." },
+	{ value: "edge", label: "Make it the public edge", hint: "It forwards free subdomains and runs no apps. Only while nothing runs on it and no other computer is the edge." },
 ];
 
 /** The submit form on a runner's settings, and its open request. */
@@ -95,8 +95,8 @@ export class ConfirmForm {
 	get blocker(): string | null {
 		const p = this.promotion.preview;
 		if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(this.name.trim())) return "A name of lowercase letters, numbers and dashes.";
-		if (p.nameTaken && this.name.trim() === this.promotion.runner.name) return `An official runner is called ${this.promotion.runner.name} already: give this one another name.`;
-		if (this.hosting === "edge" && p.edgeTaken) return "Another runner is the public edge already.";
+		if (p.nameTaken && this.name.trim() === this.promotion.runner.name) return `An official computer is called ${this.promotion.runner.name} already: give this one another name.`;
+		if (this.hosting === "edge" && p.edgeTaken) return "Another computer is the public edge already.";
 		if (this.hosting === "edge" && p.runningApps > 0) return `It runs ${p.runningApps} app${p.runningApps === 1 ? "" : "s"}: the edge runs none. Keep hosting or turn it off.`;
 		return null;
 	}

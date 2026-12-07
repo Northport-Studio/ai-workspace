@@ -39,7 +39,7 @@
 		<DialogHeader {title} />
 		<DialogBody>
 			<TextField label="Name" size="sm" value={name} />
-			<Select label="Runner" full value={runner} options={RUNNERS} onchange={(v) => (runner = v)} />
+			<Select label="Computer" full value={runner} options={RUNNERS} onchange={(v) => (runner = v)} />
 			<div class="flex items-center gap-[12px] rounded-panel bg-bg px-[12px] py-[10px]">
 				<div class="flex flex-1 flex-col gap-[2px]">
 					<span class="text-small">Delete project worktrees when done</span>

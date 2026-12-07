@@ -37,7 +37,7 @@ const POLL_MS = 2_000;
 const short = (sha: string) => sha.slice(0, 7);
 const noConfig = (slug: string) =>
 	new RequestError(409, "no_test_config", `Yard has no test config for ${slug}, so it has no baseline. Set one up: yard tests config set ${slug} <file.json> (the commands, their output format and an optional setup).`);
-const outdated = () => new RequestError(409, "runner_outdated", `This workspace's runner is too old to run tests: update the runner (${TESTS_RUNNER_VERSION} or newer) to use test baselines.`);
+const outdated = () => new RequestError(409, "runner_outdated", `This workspace's computer is too old to run tests: update the computer (${TESTS_RUNNER_VERSION} or newer) to use test baselines.`);
 
 /** What `tests.run` is asked to run: a test config's commands, or an agent's own command (`checkOnBase`). */
 interface RunSpec {
@@ -253,7 +253,7 @@ export class TestBaselines {
 	}
 
 	runnerOf(ws: TestWorkspace): string {
-		if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so no tests can run.");
+		if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's computer is offline, so no tests can run.");
 		const version = this.deps.links.version(ws.runnerId);
 		if (version && compareVersions(version, TESTS_RUNNER_VERSION) < 0) throw outdated();
 		return ws.runnerId;
@@ -371,7 +371,7 @@ export class TestBaselines {
 		if (!head) throw new RequestError(409, "repo_not_ready", `The workspace's copy of ${slug} has not been fetched yet, so there is no base to run on.`);
 		const runnerId = this.runnerOf(ws);
 		const version = this.deps.links.version(runnerId);
-		if (version && compareVersions(version, BASE_CHECK_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `This workspace's runner is too old to run a command on the base: update the runner (${BASE_CHECK_RUNNER_VERSION} or newer).`);
+		if (version && compareVersions(version, BASE_CHECK_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `This workspace's computer is too old to run a command on the base: update the computer (${BASE_CHECK_RUNNER_VERSION} or newer).`);
 
 		if (this.#onBase.has(run.id)) throw new RequestError(409, "already_checking", `This run is being checked on ${branch} already.`);
 		const at = (state: TestRunBase["state"], rest: Partial<TestRunBase> = {}): TestRunBase => ({ branch, sha: head, state, alsoOnBase: [], new: [], why: null, checkedAt: new Date().toISOString(), ...rest });

@@ -293,7 +293,7 @@ export function uploadsOf(doc: Y.Doc): Block[] {
 }
 
 /** Lowercase words joined by dashes: a doc's file name (`docs/<id prefix>-<slug>.md`) and a folder name the agent makes. */
-export function slugify(title: string, fallback = "untitled"): string {
+export function docFileSlug(title: string, fallback = "untitled"): string {
 	const slug = title
 		.normalize("NFKD")
 		.replace(/[̀-ͯ]/g, "")
@@ -317,7 +317,7 @@ export function docSlugs(docs: readonly DocMeta[]): Map<string, string> {
 	const out = new Map<string, string>();
 	const used = new Set<string>();
 	for (const meta of docs) {
-		const base = `${docFilePrefix(meta.id)}-${slugify(meta.title || "untitled")}`;
+		const base = `${docFilePrefix(meta.id)}-${docFileSlug(meta.title || "untitled")}`;
 		let slug = base;
 		for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
 		used.add(slug);

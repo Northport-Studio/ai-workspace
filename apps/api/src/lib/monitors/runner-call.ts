@@ -12,7 +12,7 @@ type Methods = typeof runnerMethods;
 type MonitorMethod = "monitor.run" | "insight.query";
 
 export const runnerOutdated = () =>
-	new RequestError(409, "runner_outdated", `This workspace's runner is too old to run monitors: update the runner (${MONITORS_RUNNER_VERSION} or newer).`);
+	new RequestError(409, "runner_outdated", `This workspace's computer is too old to run monitors: update the computer (${MONITORS_RUNNER_VERSION} or newer).`);
 
 export interface MonitorRunner {
 	runnerId: string;
@@ -31,8 +31,8 @@ export async function monitorRunner(deps: Pick<AppDeps, "db" | "links">, workspa
 		.from(workspace)
 		.leftJoin(runner, eq(runner.id, workspace.runnerId))
 		.where(eq(workspace.id, workspaceId));
-	if (!row?.runnerId) throw new RequestError(409, "runner_offline", "This workspace has no runner, so monitors cannot run.");
-	if (!deps.links.isOnline(row.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so monitors cannot run.");
+	if (!row?.runnerId) throw new RequestError(409, "runner_offline", "This workspace has no computer, so monitors cannot run.");
+	if (!deps.links.isOnline(row.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's computer is offline, so monitors cannot run.");
 	const version = deps.links.version(row.runnerId) ?? row.version;
 	if (version && compareVersions(version, MONITORS_RUNNER_VERSION) < 0) throw runnerOutdated();
 	return { runnerId: row.runnerId, allowPrivate: row.scope !== "official" };

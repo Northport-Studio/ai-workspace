@@ -10,7 +10,7 @@
  * a `public_host` row too: the edge's namespace, the org's label limit and its usage are all keyed by that label.
  */
 import { createHmac } from "node:crypto";
-import { compareVersions, RequestError } from "@yard/shared";
+import { compareVersions, fullSlug, RequestError } from "@yard/shared";
 import type { BoxPort, PublishedPort, PublishOptions, PublishPortBody, PublishLabel } from "@yard/shared/contract";
 import { channels, type PublishedRoute, type UnpublishReason, validEdgeLabel } from "@yard/shared/protocol";
 import { and, count, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
@@ -30,7 +30,6 @@ type Row = typeof publishedPort.$inferSelect;
 type RunnerRow = typeof runner.$inferSelect;
 type WorkspaceRow = typeof workspace.$inferSelect;
 
-const tidy = (x: string) => x.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 const isLocal = (d: string) => d === "localhost" || d.endsWith(".localhost") || d.endsWith(".test");
 
 /** Where a project's ports can be published, or why not. */
@@ -72,16 +71,16 @@ export class PublishedPorts {
 		// The box runs here, so an official runner with hosting (official hosting) serves its ports too; never the edge.
 		const mayHost = r && !r.hostingEdge && (r.scope !== "org" || r.orgId === ws.orgId);
 		if (!r || !mayHost || !r.hostingEnabled) {
-			return blocked("no_hosting_runner", "No runner of this workspace hosts apps yet. Publishing serves the port from the runner that holds the project's box, with hosting on. An admin turns hosting on in the runner's settings.");
+			return blocked("no_hosting_runner", "No computer of this workspace hosts apps yet. Publishing serves the port from the computer that holds the project's box, with hosting on. An admin turns hosting on in the computer's settings.");
 		}
 		const version = links.version(r.id) ?? r.version;
-		if (version && compareVersions(version, PUBLISH_RUNNER_VERSION) < 0) return blocked("runner_update", `Update the runner ${r.name} to publish ports (it runs ${version}; publishing needs ${PUBLISH_RUNNER_VERSION}).`, r);
-		if (!hosting.canHost(r)) return blocked("hosting_down", `The runner ${r.name} is not connected right now.`, r);
+		if (version && compareVersions(version, PUBLISH_RUNNER_VERSION) < 0) return blocked("runner_update", `Update the computer ${r.name} to publish ports (it runs ${version}; publishing needs ${PUBLISH_RUNNER_VERSION}).`, r);
+		if (!hosting.canHost(r)) return blocked("hosting_down", `The computer ${r.name} is not connected right now.`, r);
 		const state = hosting.state(r.id);
-		if (state && state.proxy !== "up") return blocked("hosting_down", `Hosting on the runner ${r.name} is not running: ${state.lastError ?? "its proxy is down"}.`, r);
+		if (state && state.proxy !== "up") return blocked("hosting_down", `Hosting on the computer ${r.name} is not running: ${state.lastError ?? "its proxy is down"}.`, r);
 		const domains = await hosting.usableDomains(r);
 		const edgeDomain = r.hostingPublicSubdomains ? await hosting.edgeDomain() : null;
-		if (domains.length === 0 && !edgeDomain) return blocked("no_domain", `The runner ${r.name} has no verified domain and no free names on the edge yet.`, r);
+		if (domains.length === 0 && !edgeDomain) return blocked("no_domain", `The computer ${r.name} has no verified domain and no free names on the edge yet.`, r);
 		const [apps] = await db.select({ n: count() }).from(hostedInstance).where(and(eq(hostedInstance.runnerId, r.id), inArray(hostedInstance.state, [...LIVE_STATES])));
 		const [ports] = await db.select({ n: count() }).from(publishedPort).where(and(eq(publishedPort.runnerId, r.id), isNotNull(publishedPort.publishedAt)));
 		const info = { id: r.id, name: r.name, domains, edgeDomain, apps: (apps?.n ?? 0) + (ports?.n ?? 0), maxApps: state?.maxApps ?? 0 };
@@ -110,9 +109,9 @@ export class PublishedPorts {
 		const [held] = await this.deps.db.select({ label: publicHost.label }).from(publicHost).innerJoin(publishedPort, eq(publishedPort.id, publicHost.publishedPortId)).where(and(eq(publishedPort.containerId, row.id), eq(publishedPort.port, port)));
 		if (held) return held.label;
 		const [o] = await this.deps.db.select({ slug: org.slug, readable: org.publicReadableNames }).from(org).where(eq(org.id, orgId));
-		const base = tidy(`${row.slug.slice(0, 40)}-${port}`);
+		const base = fullSlug(`${row.slug.slice(0, 40)}-${port}`);
 		if (o?.readable) {
-			const readable = tidy(`${base}-${o.slug}`).slice(0, 63).replace(/-+$/, "");
+			const readable = fullSlug(`${base}-${o.slug}`).slice(0, 63).replace(/-+$/, "");
 			if (validEdgeLabel(readable)) return readable;
 		}
 		const digest = createHmac("sha256", this.labelKey).update(`${row.id}:${port}`).digest();
@@ -124,7 +123,7 @@ export class PublishedPorts {
 	/** What the dialog proposes under each domain: the address it had last time first. */
 	async proposals(row: ContainerRow, port: number, place: Place, ws: Pick<WorkspaceRow, "orgId">, last: Row | undefined): Promise<PublishLabel[]> {
 		const out: PublishLabel[] = [];
-		const own = tidy(`${row.slug.slice(0, 50)}-${port}`) || `port-${port}`;
+		const own = fullSlug(`${row.slug.slice(0, 50)}-${port}`) || `port-${port}`;
 		for (const domain of place.domains) out.push({ label: last && !last.edge && last.domain === domain ? last.label : own, domain, edge: false });
 		if (place.edgeDomain) out.push({ label: await this.edgeLabelFor(row, port, ws.orgId), domain: place.edgeDomain, edge: true });
 		if (last) out.sort((a, b) => Number(b.domain === last.domain && b.edge === last.edge) - Number(a.domain === last.domain && a.edge === last.edge));
@@ -146,7 +145,7 @@ export class PublishedPorts {
 			edge: row.edge,
 			visibility: row.visibility,
 			until: row.until,
-			runner: r ?? { id: row.runnerId, name: "a runner" },
+			runner: r ?? { id: row.runnerId, name: "a computer" },
 			publishedBy: by ?? null,
 			publishedAt: (row.publishedAt ?? row.updatedAt).toISOString(),
 			command: row.command,
@@ -167,10 +166,10 @@ export class PublishedPorts {
 		if (!listening && !existing?.publishedAt) throw new RequestError(409, "not_listening", `Nothing listens on port ${port} in this project's box.`);
 		const domain = body.domain.toLowerCase();
 		const edge = domain === place.edgeDomain && !place.domains.includes(domain);
-		if (!edge && !place.domains.includes(domain)) throw new RequestError(400, "invalid_domain", `The runner ${place.runner.name} does not serve ${domain}.`);
+		if (!edge && !place.domains.includes(domain)) throw new RequestError(400, "invalid_domain", `The computer ${place.runner.name} does not serve ${domain}.`);
 		const label = body.label.toLowerCase();
 		if (edge && !validEdgeLabel(label)) throw new RequestError(400, "invalid_label", `${label} cannot be a free name: it is reserved, spells a brand or has two dashes in a row.`);
-		if (!edge && (OWN_NAMES.has(label) || label.startsWith("doctor-"))) throw new RequestError(400, "invalid_label", `${label} is a name the runner uses for its own pages.`);
+		if (!edge && (OWN_NAMES.has(label) || label.startsWith("doctor-"))) throw new RequestError(400, "invalid_label", `${label} is a name the computer uses for its own pages.`);
 		const host = `${label}.${domain}`;
 		await this.assertFree(host, label, edge, existing?.id ?? null, ws.orgId, row.id, port);
 
@@ -215,7 +214,7 @@ export class PublishedPorts {
 		} catch (err) {
 			// Not served: not published either.
 			await db.update(publishedPort).set({ publishedAt: null, unpublishedAt: new Date(), unpublishedReason: "hosting_off" }).where(eq(publishedPort.id, saved.id));
-			throw new RequestError(502, "publish_failed", `The runner ${place.runner.name} could not publish the port: ${(err as Error).message ?? String(err)}`.slice(0, 300));
+			throw new RequestError(502, "publish_failed", `The computer ${place.runner.name} could not publish the port: ${(err as Error).message ?? String(err)}`.slice(0, 300));
 		}
 		if (edge || existing?.edge) hosting.scheduleEdgeSync();
 		await audit(this.deps, null, { actorId: userId, action: existing?.publishedAt ? "port.changed" : "port.published", targetKind: "container", targetId: row.id, payload: { port, host, visibility: body.visibility, until: body.until } });
@@ -241,7 +240,7 @@ export class PublishedPorts {
 		const [mine] = await db.select({ id: publicHost.id }).from(publicHost).innerJoin(publishedPort, eq(publishedPort.id, publicHost.publishedPortId)).where(and(eq(publishedPort.containerId, containerId), eq(publishedPort.port, port)));
 		if (!mine) {
 			const usage = await hosting.usageOf(orgId);
-			if (usage.labels >= usage.labelLimit) throw new RequestError(409, "label_limit", `Your organization holds ${usage.labels} free names, its limit: publish under the runner's own domain, or free a name first.`);
+			if (usage.labels >= usage.labelLimit) throw new RequestError(409, "label_limit", `Your organization holds ${usage.labels} free names, its limit: publish under the computer's own domain, or free a name first.`);
 		}
 	}
 

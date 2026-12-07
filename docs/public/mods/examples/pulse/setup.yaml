@@ -1,0 +1,10 @@
+steps:
+  - type: text
+    text: "Pulse needs no keys to count notes and ask your agent. The Acme sign-in below only shows how a mod asks people to connect a service; nothing in this mod calls Acme."
+  - type: secret
+    name: ACME_CLIENT_ID
+    label: Acme app's client id
+    help: Only needed before **Connect Acme** works.
+  - type: test
+    action: pulse.last
+    label: Read the last pulse

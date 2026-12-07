@@ -1,7 +1,22 @@
 <script lang="ts">
-	import { AgentMessageCard, FindingsTable, SecondOpinionCard, StepsCard, type StepsCardStep } from "@yard/shared/ui";
+	import { AgentMessageCard, FindingsTable, RemoteSessionCard, SecondOpinionCard, StepsCard, type RemoteSessionState, type StepsCardStep } from "@yard/shared/ui";
 
-	let { kind }: { kind: "AgentMessageCard" | "SecondOpinionCard" | "StepsCard" | "FindingsTable" } = $props();
+	let { kind, phase = "running" }: { kind: "AgentMessageCard" | "SecondOpinionCard" | "RemoteSessionCard" | "StepsCard" | "FindingsTable"; phase?: RemoteSessionState } = $props();
+	let remoteOpen = $state(false);
+	const remote = $derived({
+		title: "Run the Android tests on the emulator",
+		agent: "Opus",
+		computer: "studio-mac",
+		folder: phase === "starting" ? null : "/home/yard/sessions/7f3c2a90-1d4e-4b8a-9c11-0a2b3c4d5e6f",
+		state: phase,
+		text: phase === "starting" ? "" : "The emulator is up. Running the instrumented tests for the uploads module now.",
+		steps: phase === "starting" ? [] : [
+			{ label: "git status", done: true, ok: true },
+			{ label: "./gradlew connectedDebugAndroidTest", done: phase !== "running", ok: phase !== "failed" },
+		],
+		output: phase === "starting" ? [] : ["> Task :app:connectedDebugAndroidTest", "UploadsTest > resumesAfterCrash PASSED", "UploadsTest > retriesOn413 PASSED"],
+		summary: phase === "done" ? "All 42 instrumented tests pass. The changes are in its folder, on the branch yard-session." : phase === "failed" ? "The emulator did not boot within 5 minutes." : phase === "stopped" ? "Stopped." : null,
+	});
 	let steps = $state<StepsCardStep[]>([
 		{ id: "a", title: "Check the routes for races", task: "Check the routes", agent: "Opus", state: "proposed", chatId: null },
 		{ id: "b", title: "Check the client's retries", task: "Check the retries", agent: "Codex", state: "proposed", chatId: null },
@@ -19,6 +34,8 @@
 		<SecondOpinionCard agent={{ provider: "codex", name: "Codex" }} first="Claude" state="answered" onsend={() => {}} onfollowup={() => {}} ondismiss={() => {}}>
 			<p class="m-0 text-body text-fg">The offset is stored after the chunk is written.</p>
 		</SecondOpinionCard>
+	{:else if kind === "RemoteSessionCard"}
+		<RemoteSessionCard session={remote} expanded={remoteOpen} ontoggle={() => (remoteOpen = !remoteOpen)} onstop={() => {}} onopen={() => {}} />
 	{:else if kind === "StepsCard"}
 		<StepsCard {steps} {agents} canEdit onchange={(next) => (steps = next)} onstart={() => {}} />
 	{:else}

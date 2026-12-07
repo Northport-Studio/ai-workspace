@@ -7,6 +7,7 @@ import type { Db } from "../db/client.ts";
 import { org, orgMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { roleThroughKey } from "./api-keys.ts";
+import { requireFeatureOn } from "./features.ts";
 
 export type OrgRow = typeof org.$inferSelect;
 
@@ -35,6 +36,8 @@ export async function requireOrgMember(c: Context<AppEnv>, orgRef: string): Prom
 	const found = await findMembership(c.get("deps").db, auth.user.id, orgRef);
 	const role = found && roleThroughKey(auth.apiKey, found.org.id, found.role);
 	if (!found || !role) throw notFound("org_not_found");
+	// An org route of a feature (`/orgs/{org}/doc-shares`) goes with the org's and the person's installs.
+	await requireFeatureOn(c, { orgId: found.org.id, workspaceId: "", userId: auth.user.id });
 	return { auth, org: found.org, role };
 }
 

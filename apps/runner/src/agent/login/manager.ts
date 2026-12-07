@@ -114,7 +114,7 @@ export class LoginManager {
 
 	async start(loginId: string, provider: AgentProvider, sink: LoginSink): Promise<void> {
 		if (provider === "fake" && !this.deps.enableFake) {
-			sink.emit({ type: "error", message: "The fake agent is not enabled on this runner." });
+			sink.emit({ type: "error", message: "The fake agent is not enabled on this computer." });
 			return sink.end();
 		}
 		// API keys only: where its CLI keeps a sign-in is not known, so one person's could end up serving another's turn.

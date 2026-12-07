@@ -9,7 +9,7 @@
  */
 import { refsOfItem, type DragItem } from "@yard/shared/ui";
 import type { DropVerdict, PaneDropAsk } from "./drag.svelte.ts";
-import { closePane, insertPane, MAX_PANES, moveTab, nextInPane, paneById, paneOfTab, panesOf, readLayout, resetLayout, resizeSplit, setActive, sideWords, single, splitPane, syncTabs, zoneAt, type PaneLeaf, type PaneNode, type PaneSide } from "./layout.ts";
+import { closePane, insertPane, MAX_PANES, moveTab, nextInPane, PANE_ZOOM, paneById, paneOfTab, panesOf, readLayout, resetLayout, resizeSplit, setActive, sideWords, single, splitPane, stepZoom, syncTabs, tidyZooms, zoneAt, type PaneLeaf, type PaneNode, type PaneSide, type PaneZooms } from "./layout.ts";
 import { tabOf, type OpenTabs } from "./tabs.svelte.ts";
 
 /** The window name of a page shown in a split pane that is not the focused one. */
@@ -58,6 +58,10 @@ export class PaneLayout {
 	focused = $state("p1");
 	/** A line is being dragged: frames let the pointer through. */
 	resizing = $state(false);
+	/** Each pane's own zoom (none at 100 %), kept with the layout. */
+	zooms = $state.raw<PaneZooms>({});
+	/** How often a pane was reloaded from its menu: what it shows is drawn again when this changes. */
+	reloads = $state.raw<Record<string, number>>({});
 
 	#deps: PaneLayoutDeps;
 	#key: string;
@@ -80,6 +84,7 @@ export class PaneLayout {
 		if (stored) {
 			this.tree = stored.tree;
 			this.focused = stored.focused;
+			this.zooms = stored.zoom ?? {};
 		}
 		// A new address takes over a preview tab of the focused pane only, never one shown in another pane.
 		deps.tabs.previewWhere = (key) => !this.split || (paneOfTab(this.tree, key)?.id ?? this.focused) === this.focused;
@@ -107,7 +112,7 @@ export class PaneLayout {
 	flush(): void {
 		clearTimeout(this.#timer);
 		try {
-			localStorage.setItem(this.#key, JSON.stringify({ tree: this.tree, focused: this.focused }));
+			localStorage.setItem(this.#key, JSON.stringify({ tree: this.tree, focused: this.focused, ...(Object.keys(this.zooms).length ? { zoom: this.zooms } : {}) }));
 		} catch {
 			// Storage is blocked or full: the layout lasts as long as the page.
 		}
@@ -119,7 +124,43 @@ export class PaneLayout {
 		for (const id of this.#loaded.keys()) if (!paneById(tree, id) || id === focused) this.#loaded.delete(id);
 		this.tree = tree;
 		this.focused = focused;
+		this.zooms = tidyZooms(this.zooms, tree);
 		this.#save();
+	}
+
+	// ── A pane's ⋯ menu ─────────────────────────────────────────────────
+	zoomOf(paneId: string): number {
+		return this.zooms[paneId] ?? PANE_ZOOM.normal;
+	}
+
+	/** ⌘+ / ⌘− / ⌘0 on a pane (the focused one, from the keys): one step in or out, or back to 100 %. */
+	zoom(paneId: string, direction: 1 | -1 | 0): void {
+		const next = stepZoom(this.zoomOf(paneId), direction);
+		const { [paneId]: _, ...rest } = this.zooms;
+		this.zooms = next === PANE_ZOOM.normal ? rest : { ...rest, [paneId]: next };
+		this.#save();
+	}
+
+	/** Draws what the pane shows again: the page under the router is mounted anew, a frame loads again. */
+	reload(paneId: string): void {
+		this.reloads = { ...this.reloads, [paneId]: (this.reloads[paneId] ?? 0) + 1 };
+		this.#loaded.delete(paneId);
+	}
+
+	/** The address of what the pane shows, for Open in a new window. */
+	hrefOfPane(paneId: string): string {
+		const pane = paneById(this.tree, paneId);
+		return `${this.#deps.base()}${this.#hrefOf(pane?.active ?? null) ?? ""}`;
+	}
+
+	/** Open in a new window: what the pane shows, in a browser window of its own. */
+	openWindow(paneId: string): void {
+		window.open(this.hrefOfPane(paneId), "_blank", "noopener,popup,width=1100,height=800");
+	}
+
+	/** Move to new pane: the tab on screen goes to a new pane at the right (it has another tab to keep here). */
+	canMoveOut(paneId: string): boolean {
+		return this.canSplit(paneId);
 	}
 
 	#hrefOf(key: string | null): string | null {
@@ -302,6 +343,8 @@ export class PaneLayout {
 			const slug = this.#deps.projectSlug(ref.id);
 			return slug ? `/c/${encodeURIComponent(slug)}` : null;
 		}
+		// A store entity (a task, a chart, a mod's kind) has no page of its own: Everything, searched to it, in that pane.
+		if (ref.kind === "entity") return `/everything?q=${encodeURIComponent(ref.label || ref.id)}`;
 		const href = KIND_HREF[ref.kind]?.(ref.id) ?? null;
 		return href && tabOf(href) ? href : null;
 	}

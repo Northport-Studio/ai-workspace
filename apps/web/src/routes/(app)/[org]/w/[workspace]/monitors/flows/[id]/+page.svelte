@@ -118,7 +118,7 @@
 		history.pickedId = null;
 		try {
 			const result = await store.runFlow(flow.id);
-			if (result.status !== "passed") shell.toast(`${flow.name}: ${result.status === "inconclusive" ? "inconclusive, the runner could not tell" : "failed"}.`, result.status === "inconclusive" ? "default" : "error");
+			if (result.status !== "passed") shell.toast(`${flow.name}: ${result.status === "inconclusive" ? "inconclusive, the computer could not tell" : "failed"}.`, result.status === "inconclusive" ? "default" : "error");
 		} catch (err) {
 			shell.toast(`${flow.name} could not run: ${(err as Error).message}`, "error");
 		}

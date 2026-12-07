@@ -3,6 +3,7 @@
  * The same selection runs in the browser (the picker's and the chip's size) and in the API (the file the agent
  * reads), so what the chip says is what the agent gets. A chosen message always brings its thread.
  */
+import { plural } from "../format.ts";
 
 /** The last `count` messages (the default, 50), today's, from one message on, picked ones, one thread, or between two times. */
 export type ConversationRange =
@@ -139,8 +140,6 @@ export function rangeSize<M extends RangeMessage & { replies?: number }>(message
 	const roots = rangeRoots(messages, range, now);
 	return { messages: roots.reduce((sum, m) => sum + 1 + (m.replies ?? 0), 0), threads: roots.filter((m) => (m.replies ?? 0) > 0).length };
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const day = (iso: string): string => new Date(at(iso)).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 

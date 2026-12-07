@@ -396,7 +396,7 @@ export class Insights {
 		checkSql(text);
 		const target = await monitorRunner(this.deps, source.workspaceId);
 		const out = await callMonitor(this.deps, target.runnerId, "insight.query", { workspaceId: source.workspaceId, mode: "query", ...(await this.connection(source, target.runnerId)), sslMode: source.sslMode, allowSelfSigned: source.allowSelfSigned, allowPrivate: target.allowPrivate, sql: text, maxRows: MAX_ROWS, timeoutMs: QUERY_TIMEOUT_MS }, QUERY_TIMEOUT_MS + 20_000).catch(rethrowQuery);
-		if (!out.result) throw new RequestError(502, "insight_failed", "The runner returned no rows.");
+		if (!out.result) throw new RequestError(502, "insight_failed", "The computer returned no rows.");
 		return out.result;
 	}
 
@@ -586,7 +586,7 @@ export class Insights {
 		const title = titleOf(input.question);
 		let blockId = input.blockId;
 		if (!blockId) {
-			if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so the stat cannot be put on the board now.");
+			if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so the stat cannot be put on the board now.");
 			blockId = await rooms.edit(docIds.sheet(ws.id, input.sheetId), ws.runnerId, (doc) => {
 				const spot = emptySpot(readBlocks(doc), 300, 200);
 				return addBlock(doc, { type: "stat", ...spot, title, sourceId: source.id, question: input.question, ...(input.viz ? { viz: input.viz } : {}), by: person.name, byId: person.id }, "api").id;

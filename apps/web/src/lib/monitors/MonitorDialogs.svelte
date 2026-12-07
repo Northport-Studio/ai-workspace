@@ -6,7 +6,7 @@
 	 */
 	import { Button, DialogBody, DialogFooter, DialogHeader, Icon, Modal, Segmented, Select, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { IMPACT, INCIDENT_STATUS } from "@yard/shared/status";
-	import { count } from "./format.ts";
+	import { plural } from "@yard/shared";
 	import { HEALTH_METHODS, type HandKind, type MonitorsViewState } from "./view.svelte.ts";
 
 	interface Props {
@@ -23,7 +23,7 @@
 	const cronReady = $derived(!!view.name.trim() && !!view.schedule.trim());
 	const healthReady = $derived(!!view.name.trim() && !!view.address.trim() && view.everyMinutesValue !== null);
 	const HAND: Record<HandKind, { create: string; note: string }> = {
-		health: { create: "Add health check", note: "One request to any address. It passes when the answer is 200, and runs on your runner from the moment you add it." },
+		health: { create: "Add health check", note: "One request to any address. It passes when the answer is 200, and runs on your computer from the moment you add it." },
 		flow: { create: "Create flow", note: "Several requests in a row, each checked, with values passed from one to the next. Its steps are added in the editor." },
 		cron: { create: "Create cron monitor", note: "Your job calls its ping URL when it runs. You hear about it when a ping is late or reports a failure." },
 	};
@@ -43,7 +43,7 @@
 
 {#if kind === "hand"}
 	<Modal width={560} label="Write a check by hand" sheet onclose={() => view.close()} data-monitor-dialog="hand" data-hand-kind={view.handKind}>
-		<DialogHeader title="Write a check by hand" description="A check runs on your runner, against any address it can reach." />
+		<DialogHeader title="Write a check by hand" description="A check runs on your computer, against any address it can reach." />
 		<DialogBody>
 			<div class="flex flex-col gap-2">
 				<Segmented
@@ -138,7 +138,7 @@
 			{#if view.imported}
 				<div class="flex flex-col gap-2" data-import-result>
 					<TextField label="Name" value={view.name} oninput={(v) => (view.name = v)} />
-					<span class="text-small text-fg">{count(view.imported.steps.length, "step")}: {view.imported.steps.slice(0, 4).map((s) => `${s.method} ${s.url}`).join(", ")}{view.imported.steps.length > 4 ? ", …" : ""}</span>
+					<span class="text-small text-fg">{plural(view.imported.steps.length, "step")}: {view.imported.steps.slice(0, 4).map((s) => `${s.method} ${s.url}`).join(", ")}{view.imported.steps.length > 4 ? ", …" : ""}</span>
 					{#each view.imported.warnings as warning, i (i)}<span class="text-small text-warn-text">{warning}</span>{/each}
 				</div>
 			{/if}

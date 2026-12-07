@@ -265,7 +265,7 @@ export class Hosting {
 	/** `hosting.edgeTicket`: a customer runner in tunnel mode asks to open its tunnel. */
 	private async edgeTicket(runnerId: string): Promise<{ edgeUrl: string; ticket: string }> {
 		const [row] = await this.deps.db.select().from(runner).where(eq(runner.id, runnerId));
-		if (!row?.hostingEnabled || !row.hostingPublicSubdomains || row.hostingPublicMode !== "tunnel") throw new RequestError(409, "no_public_subdomains", "This runner does not use free subdomains through a tunnel.");
+		if (!row?.hostingEnabled || !row.hostingPublicSubdomains || row.hostingPublicMode !== "tunnel") throw new RequestError(409, "no_public_subdomains", "This computer does not use free subdomains through a tunnel.");
 		const edgeDomain = await this.edgeDomain();
 		if (!edgeDomain) throw new RequestError(409, "edge_offline", "The public edge is offline.");
 		const payload: Omit<EdgeTicketPayload, "kid"> = { tid: crypto.randomUUID(), aud: "edge", sub: runnerId, labels: await this.labelsOf(runnerId), exp: Math.floor(Date.now() / 1000) + TICKET_TTL_S };
@@ -285,7 +285,7 @@ export class Hosting {
 		if (this.usedTickets.has(t.tid)) throw new RequestError(403, "ticket_refused", "This tunnel ticket was already used.");
 		this.usedTickets.set(t.tid, t.exp * 1000);
 		const [row] = await this.deps.db.select().from(runner).where(eq(runner.id, t.sub));
-		if (!row?.hostingEnabled || !row.hostingPublicSubdomains || row.hostingPublicMode !== "tunnel") throw new RequestError(403, "ticket_refused", "This runner does not use a tunnel.");
+		if (!row?.hostingEnabled || !row.hostingPublicSubdomains || row.hostingPublicMode !== "tunnel") throw new RequestError(403, "ticket_refused", "This computer does not use a tunnel.");
 		return { runnerId: t.sub, labels: await this.labelsOf(t.sub) };
 	}
 

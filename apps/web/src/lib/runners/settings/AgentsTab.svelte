@@ -24,8 +24,8 @@
 	let { limitText, limitValue, saved, limitNote = null, limitBusy = false, onlimitinput, onsavelimit, loadForm, loadBusy = false, onsaveload }: Props = $props();
 </script>
 
-<SettingsSection title="Agents at once" description="How many agent turns this runner runs at the same time. Further ones wait in the queue; the chat shows their position.">
-	<SettingRow label="Agents at once" description="Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU.">
+<SettingsSection title="Agents at once" description="How many agent turns this computer runs at the same time. Further ones wait in the queue; the chat shows their position.">
+	<SettingRow label="Agents at once" description="Empty: the computer's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU.">
 		<div class="flex flex-wrap items-center gap-[6px]" data-runner-limit>
 			<TextField size="sm" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={onlimitinput} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
 			<Button variant="secondary" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === saved} onclick={onsavelimit}>Save</Button>
@@ -34,6 +34,6 @@
 	</SettingRow>
 </SettingsSection>
 
-<SettingsSection title="Load" description="Above either threshold, new agent turns wait in this runner's queue (the chat says why and where they are) and start one at a time once the load is down. Turns already running finish.">
+<SettingsSection title="Load" description="Above either threshold, new agent turns wait in this computer's queue (the chat says why and where they are) and start one at a time once the load is down. Turns already running finish.">
 	<RunnerLoadSettings form={loadForm} busy={loadBusy} onsave={onsaveload} />
 </SettingsSection>

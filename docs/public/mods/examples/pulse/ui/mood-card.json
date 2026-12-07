@@ -1,0 +1,22 @@
+{
+  "title": "Mood card",
+  "description": "The mood in a word, its score as a meter, and why.",
+  "params": {
+    "mood": { "required": true, "description": "One word." },
+    "score": { "default": 0, "description": "0 to 10." },
+    "why": { "default": "" }
+  },
+  "body": [
+    {
+      "card": {
+        "title": "Mood",
+        "tone": "accent",
+        "children": [
+          { "text": { "text": "{{ mood }}", "style": "heading" } },
+          { "meter": { "value": "{{ score }}", "max": "10", "label": "{{ score }} / 10" } },
+          { "text": { "text": "{{ why }}", "tone": "muted", "when": "why" } }
+        ]
+      }
+    }
+  ]
+}

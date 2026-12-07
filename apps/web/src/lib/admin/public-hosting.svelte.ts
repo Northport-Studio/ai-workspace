@@ -18,7 +18,7 @@ export const LIMIT_FIELDS: { key: keyof EdgeLimits; label: string; hint: string;
 	{ key: "ipPerMinute", label: "Requests per minute per address", hint: "One visitor's address, across every name" },
 	{ key: "labelPerMinute", label: "Requests per minute per name", hint: "All visitors of one app" },
 	{ key: "streamsPerTunnel", label: "Open requests per tunnel", hint: "At most 256" },
-	{ key: "tunnelsPerMinute", label: "New tunnels per minute per runner", hint: "Reconnects included" },
+	{ key: "tunnelsPerMinute", label: "New tunnels per minute per computer", hint: "Reconnects included" },
 	{ key: "orgMonthlyBytes", label: "Traffic per organization per month", hint: "In GB; over it the edge answers 429 until next month", unit: "GB" },
 	{ key: "orgLabels", label: "Free names per organization", hint: "A start that needs another is refused" },
 	{ key: "maxBodyBytes", label: "Largest request body", hint: "In MB", unit: "MB" },

@@ -251,9 +251,9 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		if (ws.status === "archived" || (ws.status === "ready" && ws.runnerId && !links.isOnline(ws.runnerId))) {
 			if (!BlockPath.safeParse(path).success) throw new RequestError(400, "invalid_path", "Invalid path.");
 			const url = await storage.sign({ orgId: scope.org.id, workspaceId: ws.id }, "GET", keys.workspace(scope.org.id, ws.id, `files/${container ? `${container}/` : ""}${path}`), 120);
-			if (!url) throw new RequestError(409, ws.status === "archived" ? "workspace_archived" : "runner_offline", ws.status === "archived" ? "This workspace is archived and the organization has no storage bucket, so its files cannot be shown. Recover it to see them." : "The runner for this workspace is offline and the organization has no storage bucket, so its files are not available until it is back.");
+			if (!url) throw new RequestError(409, ws.status === "archived" ? "workspace_archived" : "runner_offline", ws.status === "archived" ? "This workspace is archived and the organization has no storage bucket, so its files cannot be shown. Recover it to see them." : "The computer for this workspace is offline and the organization has no storage bucket, so its files are not available until it is back.");
 			const stored = await fetch(url).catch(() => null);
-			if (!stored?.ok || !stored.body) throw new RequestError(404, "not_found", "This file had not been synced to storage when the runner went offline.");
+			if (!stored?.ok || !stored.body) throw new RequestError(404, "not_found", "This file had not been synced to storage when the computer went offline.");
 			return new Response(stored.body, { headers });
 		}
 
@@ -286,7 +286,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 			rows.map(async ({ ws, runnerName }) => {
 				const online = !!ws.runnerId && links.isOnline(ws.runnerId);
 				const base = { id: ws.id, name: ws.name, slug: ws.slug, runner: ws.runnerId ? { id: ws.runnerId, name: runnerName ?? "", online } : null };
-				if (!online || ws.status !== "ready") return { ...base, usage: null, error: online ? null : "The runner is offline." };
+				if (!online || ws.status !== "ready") return { ...base, usage: null, error: online ? null : "The computer is offline." };
 				try {
 					const projects = await deps.containers.list(ws.id);
 					const [got, kills] = await Promise.all([links.call(ws.runnerId!, "workspace.usage", { workspaceId: ws.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 20_000 }), recentOomKills(db, ws.id, projects)]);

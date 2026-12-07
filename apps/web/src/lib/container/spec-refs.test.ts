@@ -10,7 +10,7 @@ import type { SpecReferenceHost, SpecReferences as SpecReferencesType } from "./
 
 mock.module("$app/navigation", () => ({ goto: async () => {} }));
 // The canvas module pulls in the whole board; the spec only needs its three formatters.
-mock.module("#lib/canvas/canvas.svelte.ts", () => ({ displayUrl: (url: string) => url, fileKind: () => "File", formatBytes: (n: number) => `${n} B` }));
+mock.module("#lib/canvas/canvas.svelte.ts", () => ({ displayUrl: (url: string) => url, fileKind: () => "File" }));
 
 let SpecReferences: typeof SpecReferencesType;
 beforeAll(async () => {

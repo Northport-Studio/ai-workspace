@@ -16,7 +16,7 @@
 	import AppProposalsDialog from "./AppProposalsDialog.svelte";
 	import { NeedsCard } from "@yard/shared/ui";
 	import { page } from "$app/state";
-	import { needLabel } from "@yard/shared";
+	import { needLabel, plural } from "@yard/shared";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
 
@@ -61,8 +61,8 @@
 	const TEXT: Record<Exclude<ConnectAction["target"], "integration">, string> = {
 		agent: "Chats and projects run with your own agent account: sign in once, or use an API key.",
 		github: "Private repositories, pushes and pull requests then work as your GitHub account.",
-		storage: "The organization's bucket keeps workspaces backed up, and readable while a runner is offline.",
-		runner: "Workspaces and agents run on a runner: a machine of yours with Docker.",
+		storage: "The organization's bucket keeps workspaces backed up, and readable while a computer is offline.",
+		runner: "Workspaces and agents run on a computer: a machine of yours with Docker.",
 	};
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
@@ -73,8 +73,6 @@
 
 	/** Actions that can become a suggestion, in order: the message counts what was sent from it the same way. */
 	const suggestable = (action: ChatAction) => action.kind === "feedback" || (action.kind === "connect" && action.target === "integration");
-
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 	/** A spec card's text: the start of the instructions, then what the project gets. */
 	function specText(action: SpecAction): string {
@@ -233,7 +231,7 @@
 					state={sent ? "sent" : canAct ? "form" : "offer"}
 					eyebrow={environment ? "Missing in the environment" : sent ? "Suggested to the Yard team" : "Feedback"}
 					title={sent ? draft.title : environment ? "Tell the Yard team what is missing" : "Suggest this to the Yard team"}
-					text={!canAct ? "Someone who can write in this chat can send it." : environment ? "It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." : "It goes to the people who build Yard, with your name and email. Add anything that helps."}
+					text={!canAct ? "Someone who can write in this chat can send it." : environment ? "It goes to the people who build Yard, with your name, your email and the details of this workspace's computer, so they can add it. Add anything that helps." : "It goes to the people who build Yard, with your name and email. Add anything that helps."}
 					formTitle={draft.title}
 					formBody={draft.body}
 					sending={state.sending === key}

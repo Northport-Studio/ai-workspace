@@ -58,6 +58,8 @@
 	border-radius: var(--radius-control);
 	background: var(--bg-subtle);
 	padding: 1px 5px;
+	/* A long path or command breaks on a phone instead of widening the page. */
+	overflow-wrap: anywhere;
 }
 
 .prose .code-block {

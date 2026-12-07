@@ -1,0 +1,8 @@
+steps:
+  - type: kv
+    op: set
+    scope: org
+    key: site
+    value: { host: $site, transition: $transition, projects: $projects }
+  - type: return
+    value: { site: $site, transition: $transition, projects: $projects }

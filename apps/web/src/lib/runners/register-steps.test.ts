@@ -39,7 +39,7 @@ describe("the register dialog's steps", () => {
 		const steps = registerSteps("single", "compose", created);
 		expect(steps.find((s) => s.id === "compose-env")!.note).toContain("Leave RUNNER_DATA_DIR unset");
 		const more = steps.find((s) => s.id === "second-runner")!;
-		expect(more.title).toBe("Advanced: a second runner on this server");
+		expect(more.title).toBe("Advanced: a second computer on this server");
 		const text = more.items!.join("\n");
 		expect(text).toContain("Its own token");
 		expect(text).toContain("docker compose -p yard-runner-2");
@@ -64,7 +64,7 @@ describe("the register dialog's steps", () => {
 
 	test("single runner machine never shows add-org; both tabs have their fixed names", () => {
 		for (const platform of ["unix", "windows", "installed", "compose"] as const) expect(JSON.stringify(registerSteps("single", platform, created, "org_42"))).not.toContain("add-org");
-		expect(MACHINE_MODES.map((m) => m.label)).toEqual(["Single runner machine", "Multi runner machine"]);
+		expect(MACHINE_MODES.map((m) => m.label)).toEqual(["New computer", "Shared computer"]);
 	});
 
 	test("a second runner on the same machine is an advanced option, and the old 'next to it' note is gone", () => {
@@ -82,7 +82,7 @@ describe("the register dialog's steps", () => {
 		expect(setupAgain(runner({ setupPending: true }))).toMatchObject({ tab: undefined, notice: expect.stringContaining("yard connect") });
 		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "waiting")).toEqual({
 			notice: expect.stringContaining("Not connected"),
-			vaultLabel: "Vault · waiting for a key (runner offline)",
+			vaultLabel: "Vault · waiting for a key (computer offline)",
 			tab: "security",
 		});
 	});

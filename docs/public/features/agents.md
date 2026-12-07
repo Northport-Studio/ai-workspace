@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-04
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -18,6 +18,9 @@ covers:
   - apps/web/src/lib/chat/AgentPickerPopover.svelte
   - apps/api/src/lib/crew.ts
   - apps/api/src/lib/chat/delegation.ts
+  - apps/api/src/lib/chat/remote-sessions.ts
+  - apps/runner/src/remote/session.ts
+  - packages/shared/ui/app/RemoteSessionCard.svelte
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
   - docker/box/yard-oom.sh
@@ -40,7 +43,7 @@ Yard works with **Claude Code**, **Codex** and **Cursor**, and with **Grok**
 as Experimental, through the generic ACP bridge and an API key only. They do the writing in [chats](chat.md) and the building in
 [projects](projects-and-specs.md).
 
-On a Windows runner in [direct mode](../install/runner.md#windows-direct)
+On a Windows computer in [direct mode](../install/runner.md#windows-direct)
 agents run on the PC itself, in Git Bash: the programs they start open their
 windows on your screen, and they look at them with `yard-shot screen
 --window "<title>"`.
@@ -59,10 +62,10 @@ Under **Account settings**, **Agents**, choose **Add agent**. For each agent you
 **Sign in** with your account or **Use an API key**.
 
 Signing in runs the agent's own sign-in on one of your organization's
-runners, so a runner must be online. Started from a workspace's chat, it
-runs on that workspace's runner when that one is online; otherwise on your
-own runner first, then your organization's, then an official one. If it
-fails, **Start again** lets you pick another runner.
+computers, so a computer must be online. Started from a workspace's chat, it
+runs on that workspace's computer when that one is online; otherwise on your
+own computer first, then your organization's, then an official one. If it
+fails, **Start again** lets you pick another computer.
 
 1. Choose **Open the sign-in page** and approve Yard there.
 2. **Claude Code** and **Cursor** show a code: paste it into Yard and choose
@@ -73,8 +76,8 @@ fails, **Start again** lets you pick another runner.
 If your connection drops for a moment, the sign-in waits for you. If it
 takes too long, choose **Start again**.
 
-An API key, like a sign-in, is sealed to your organization's vault: only its runners can open it, Yard's servers cannot.
-The runner opens it only for the turn. It is never shown again. A key account is
+An API key, like a sign-in, is sealed to your organization's vault: only its computers can open it, Yard's servers cannot.
+The computer opens it only for the turn. It is never shown again. A key account is
 marked "API key" and has **Replace key** instead of **Sign in again**.
 
 You can connect more than one account of the same agent, and bind them to a
@@ -130,6 +133,69 @@ level deep; both are settings on the **Agents** tab. When the next turn runs on
 another agent or account, it is told what it has not seen, and the chat shows
 that as a line.
 
+### Specs, tags, first tasks and the lead {#lead}
+
+Each agent on the **Agents** tab also has:
+
+- a **spec**: how it works and what it is good at, sent with every turn it runs;
+- **Give it first**: tasks it gets before the others, one per line ("3D
+  models", "Windows builds"). The list is not exclusive: the lead still picks
+  by the task;
+- **tags** such as `3d`, `windows` or `review`;
+- **Runs on**: a computer's name, or what it needs (`windows`, `gpu`). Empty
+  means the workspace's own computer;
+- **notes** for people, which are never sent to an agent;
+- **The lead**: the agent that hands work on in a project. A workspace has one.
+  Making another agent the lead takes the role from the old one.
+
+The **Agents** row at the foot of the sidebar opens this tab. Rules made before
+these fields existed carry over once: each agent on a rule gets the rule's name
+as a tag, and the first line of the rule's instructions as a first task. A tag
+you remove stays removed.
+
+In a chat with two or more agents, the agent is told who the others are and what
+each gets first. It hands a task to one by name with
+[`yard agent call <agent> --task <file>`](../reference/cli.md#inside-a-yard-box).
+The task runs in a child chat of the same conversation, under that agent's name,
+and its end wakes the caller, just like `yard crew run`. If the agent runs on
+another computer, it works there in a [live session](#remote-sessions). If no computer that fits is
+online, the call fails with `no_computer` and names the one that is offline;
+the lead then asks you whether to wait or to have the work done on the
+workspace's computer (`--computer any`). `yard agent list` shows the agents and
+their specs.
+
+### An agent on another computer {#remote-sessions}
+
+An agent whose **Runs on** names another computer (or what it needs, like
+`windows` or `gpu`) works on that computer in a session of its own when
+another agent [calls it](../projects/agents-calling-agents.md) (see also
+[Work on another computer](../projects/another-computer.md#agent-sessions)):
+
+- **Live in the chat.** The chat that called it shows a card that follows the
+  session while it runs: what the agent is saying, its last steps, and the last
+  lines its commands printed. **Stop** ends it. When it ends, the card shows a
+  summary of the reply (or why it failed); **Show details** opens the rest
+  again, and **Open its chat** opens the session's own chat.
+- **Its own folder.** The session works in `sessions/<session>` under that
+  computer's data folder, shown on the card. Each of the project's
+  repositories is in it as a git repository of its own, on the branch
+  `yard-session`, whose first commit is the project's state, so `git diff`
+  there shows what the agent changed. It never touches the project's own
+  checkout, and two sessions never share a folder. Later messages in the same
+  session work in the same folder.
+- **Kept for review.** The folder stays after the session ends. Nothing in it
+  reaches the project by itself: the agent says in its reply what it changed
+  and where. Folders unused for longer than the computer keeps archives
+  (`archiveDays`, 30 days by default) are removed; one with a session running
+  is never removed.
+
+This needs the other computer on 0.62.0 or later. With an older one, that
+computer becomes the project's remote computer instead, and the agent runs its
+builds there with `yard remote run`. Bringing the project's repositories along
+needs a [storage bucket](../projects/another-computer.md), as remote runs do. If
+the computer is offline when you send a message in the session, the message
+fails and says so; send it again once the computer is back.
+
 ### Who builds, who reviews, ask before {#review}
 
 The top of the **Agents** tab has four rows, and changes save as you make them:
@@ -183,8 +249,8 @@ to the default, and the chat says so.
 
 ## Agents run only in containers
 
-An agent never runs on Yard's servers or directly on the runner machine. It
-runs inside a container on the workspace's runner. Your sign-in is handed
+An agent never runs on Yard's servers or directly on the computer. It
+runs inside a container on the workspace's computer. Your sign-in is handed
 to the container for one turn and removed when the turn ends.
 
 There are two kinds of agent:
@@ -263,7 +329,7 @@ memory limit. A workspace without a memory limit has nothing to borrow:
 `yard run --memory` then says the command can use what the machine has,
 and runs it. The container's limit is raised in place while the command
 runs (it does not restart) and goes back afterwards, after an hour at the
-latest. It is raised only when the runner has the extra memory free, plus
+latest. It is raised only when the computer has the extra memory free, plus
 1 GB, and is not under heavy load; otherwise the command runs at the normal
 limit and says why. The command always runs, and `yard run` ends with its
 exit code.
@@ -372,7 +438,7 @@ the message also lands on its canvas as a note, so its agent has it in full
 when someone starts the project.
 
 Because each message carries its own context, a conversation can continue
-with another person's account, another agent, or on another runner.
+with another person's account, another agent, or on another computer.
 
 ### Which repositories the agent reads
 
@@ -433,15 +499,15 @@ each one under the agent's last reply, with a **Stop** button for each.
   stop it first.
 - A restart of Yard does not end the work: the project still reads
   **Working in background**, and a turn the restart cut off carries on once
-  the runner is connected.
+  the computer is connected.
 - Before a new session starts in a project, processes an earlier session
   left behind are stopped, so they do not fight the new one for ports, the
   database or memory. The chat says which ones were stopped. Work a chat is
   still waiting on, in this or another chat of the project, is kept.
-- A turn cut off by its runner carries on by itself, up to three times. The
-  chat line says why when Yard knows: **the runner stopped answering for
-  35 s**, **the runner restarted** (**after it was killed for memory** when
-  it was), or **the box ran out of memory**; otherwise **the runner lost its
+- A turn cut off by its computer carries on by itself, up to three times. The
+  chat line says why when Yard knows: **the computer stopped answering for
+  35 s**, **the computer restarted** (**after it was killed for memory** when
+  it was), or **the box ran out of memory**; otherwise **the computer lost its
   connection**, or **the box stopped unexpectedly** when its container ended
   without Yard stopping it. The agent that carries on is told which of its
   commands were stopped; checks started with `yard run` keep running, and a
@@ -452,7 +518,7 @@ each one under the agent's last reply, with a **Stop** button for each.
   which they are followed like any other process).
 
 A process that clears its own environment, or a service started outside the
-container (an app the runner's hosting runs), is not followed.
+container (an app the computer's hosting runs), is not followed.
 
 ## When an account runs out of usage
 
@@ -486,5 +552,5 @@ with an offer to connect something that is missing. See
 The workspace agent asks what is open about a doc in the doc itself
 instead, in the section the question is about; questions about anything else still come
 as the form in the chat. See [questions from the agent](notes.md#questions).
-This needs runner 0.31.0 or later; with an older runner the agent asks in
+This needs a computer on 0.31.0 or later; with an older computer the agent asks in
 the chat.

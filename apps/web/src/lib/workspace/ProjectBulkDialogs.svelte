@@ -39,7 +39,7 @@
 {#if bulk.starting}
 	<ConfirmDialog
 		title={`Start ${bulk.starting.length} projects?`}
-		body={`That is ${bulk.starting.length} agents at work at once, each in its own box, on its own account's usage. They wait in the runner's queue when it is busy.`}
+		body={`That is ${bulk.starting.length} agents at work at once, each in its own box, on its own account's usage. They wait in the computer's queue when it is busy.`}
 		confirmLabel={`Start ${bulk.starting.length}`}
 		busy={bulk.running === "start"}
 		onconfirm={() => void bulk.start()}

@@ -72,7 +72,7 @@ describe("hosting doctor: mode", () => {
 		const { docker } = fakeDocker([coolifyProxy]);
 		const { report } = await runDoctor(envOf(docker, { probe: async () => badRoute }));
 		expect(report.mode).toBe("coolify");
-		expect(report.modeSummary).toContain("runner runs directly on the host");
+		expect(report.modeSummary).toContain("Yard runs directly on the host");
 		expect(report.modeSummary).toContain("coolify-proxy");
 		const p = report.proposal!;
 		expect(p.changes.find((c) => c.kind === "listen")).toMatchObject({ before: "127.0.0.1:8443", after: "10.0.5.1:8443" });
@@ -98,7 +98,7 @@ describe("hosting doctor: mode", () => {
 		const { docker } = fakeDocker([]);
 		const { report } = await runDoctor(envOf(docker, { hostProcess: async (_h, p) => (p === 443 ? "nginx" : null) }));
 		expect(report.mode).toBe("host-proxy");
-		expect(report.modeSummary).toBe("runner runs directly on the host; proxy is nginx on 443");
+		expect(report.modeSummary).toBe("Yard runs directly on the host; proxy is nginx on 443");
 		expect(report.proposal).toBeNull();
 		expect(report.checks.filter((c) => c.status === "fail")).toEqual([]);
 		expect(JSON.stringify(report)).not.toMatch(/172\.17|bridge|compose/i);

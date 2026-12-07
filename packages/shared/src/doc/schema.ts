@@ -461,6 +461,26 @@ const SchemaBlock = Node.create({
 	renderText: ({ node }) => String(node.attrs.tables ?? ""),
 });
 
+/** A mod's view or a stored entity drawn in the doc (`view-block.ts`). Editors draw it live; elsewhere it reads as its label. */
+const ViewBlockNode = Node.create({
+	name: "viewBlock",
+	group: "attachment",
+	atom: true,
+	selectable: true,
+	draggable: false,
+	addAttributes: () => ({
+		view: text("view", "data-view"),
+		entity: text("entity", "data-entity"),
+		kind: text("kind", "data-kind"),
+		label: text("label", "data-label"),
+		mode: text("mode", "data-mode"),
+		at: text("at", "data-at"),
+	}),
+	parseHTML: () => [{ tag: "div[data-view-block]" }],
+	renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-view-block": "" })],
+	renderText: ({ node }) => String(node.attrs.label || node.attrs.view || node.attrs.entity || ""),
+});
+
 /** The pick written into a doc in a question's place (see above), with the question and when it was picked. */
 const Answered = Mark.create({
 	name: "answered",
@@ -580,6 +600,7 @@ export const docExtensions = (): Extensions => [
 	Answered,
 	Decisions,
 	SchemaBlock,
+	ViewBlockNode,
 ];
 
 export const docSchema = getSchema(docExtensions());

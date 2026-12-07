@@ -30,7 +30,7 @@
 	<Logo size={40} markOnly />
 	<div class="flex flex-col gap-2">
 		<h1 class="m-0 text-h1 font-bold">Yard is installed</h1>
-		<p class="m-0 text-fg-muted">Connect this computer to your account to use Yard from its terminal and, if you want, run workspaces on it.</p>
+		<p class="m-0 text-fg-muted">Add this computer to your workspace: use Yard from its terminal and, if you want, run workspaces and agents on it. In Get started this is the Computer step; signing in to an AI comes next.</p>
 	</div>
 
 	{#if connecting}

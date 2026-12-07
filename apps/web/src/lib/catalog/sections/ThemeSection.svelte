@@ -22,6 +22,7 @@
 		ChatMessage,
 		Composer,
 		ContextSwitcher,
+		Dot,
 		Icon,
 		IconButton,
 		PresenceStack,
@@ -170,7 +171,7 @@
 
 				<div class="relative flex min-h-0 flex-1" data-workspace-row>
 					<Sidebar onnew={noop} newKeys="Ctrl J" {places} {sections} onkindfold={noop} onnavigate={noop}>
-						{#snippet switcher()}<span class="flex h-9 min-w-0 items-center gap-2 px-2 text-body font-semibold"><span class="size-2 flex-none rounded-full bg-ok" aria-hidden="true"></span><span class="truncate">Asset library</span></span>{/snippet}
+						{#snippet switcher()}<span class="flex h-9 min-w-0 items-center gap-2 px-2 text-body font-semibold"><Dot tone="ok" /><span class="truncate">Asset library</span></span>{/snippet}
 						{#snippet foot()}<span class="mx-2 flex h-8 items-center gap-2 px-2 text-small font-medium"><Icon name="gear" size={16} class="flex-none" />Workspace settings</span><span class="mx-2 flex h-8 items-center gap-2 px-2 text-small font-medium"><Icon name="user" size={16} class="flex-none" />Hannah Weber</span>{/snippet}
 					</Sidebar>
 

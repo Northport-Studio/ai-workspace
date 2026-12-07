@@ -23,6 +23,11 @@
 		fixed?: boolean;
 		/** It has a choice to make again (a conversation's range): clicking its name reopens it (`onopen`). */
 		choose?: boolean;
+		/**
+		 * How much of the model's context it takes, said short ("3.2k" tokens), and why when the agent would get none
+		 * of it (`hidden`: "not yours to open"). Comes from the caller (`POST …/context/preview`); the chip only shows it.
+		 */
+		size?: { label: string; title?: string; hidden?: boolean };
 	}
 </script>
 
@@ -95,6 +100,9 @@
 			data-composer-linked={chip.linked ? chip.linked.from : undefined}
 		>
 			{#snippet trailing()}
+				{#if chip.size}
+					<span class={["flex-none font-mono text-small tabular-nums", "text-fg-muted", chip.size.hidden && "line-through"]} title={chip.size.title} data-composer-chip-size={chip.size.label}>{chip.size.label}</span>
+				{/if}
 				{#if chip.branch}
 					<button
 						type="button"

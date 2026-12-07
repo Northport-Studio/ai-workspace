@@ -5,6 +5,7 @@
 	 * workspaces as one list (its runner, what is going on in it, when it was last edited), the archived ones folded.
 	 */
 	import { page } from "$app/state";
+	import { plural } from "@yard/shared";
 	import { Banner, Button, ResourceRow, ConfirmDialog, Icon, Spinner, Status, type StatusTone } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -68,8 +69,6 @@
 	const onlineRunners = $derived(nav ? nav.runners.runners.filter((r) => r.online).length : 0);
 	const hostingCount = $derived(nav ? nav.runners.runners.filter((r) => r.hosting.enabled && !r.hosting.edge).length : 0);
 
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 	/**
 	 * What is going on in a workspace, in a few words, after how many projects it has: "3 projects · 1 needs you, 1
 	 * working", "1 project · Nothing running"; or what keeps it from working. As before the round-38 pass, "need you"
@@ -77,7 +76,7 @@
 	 * under Needs you above, but it is not running and does not make the workspace's row say so.
 	 */
 	function summaryOf(w: WorkspaceDto): { label: string; tone?: StatusTone; title?: string } {
-		if (w.status === "provisioning") return { label: "Setting up", tone: "info", title: `Setting up on ${w.runner?.name ?? "its runner"}` };
+		if (w.status === "provisioning") return { label: "Setting up", tone: "info", title: `Setting up on ${w.runner?.name ?? "its computer"}` };
 		if (w.status === "error") return { label: "Setup failed", tone: "danger", title: w.error ?? undefined };
 		const projects = (nav?.projects[w.id] ?? []).filter((p) => !p.closedAt);
 		const count = (group: ReturnType<typeof projectGroup>) => projects.filter((p) => projectGroup(p) === group).length;
@@ -88,7 +87,7 @@
 		if (!parts.length && w.agentWorking) parts.push("Working");
 		const total = w.containerCount ? plural(w.containerCount, "project") : "No projects";
 		const say = (rest: string) => `${total} · ${rest}`;
-		if (!w.runner?.online) return { label: say(parts.length ? `${parts.join(", ")}, runner offline` : "Runner offline"), tone: "neutral" };
+		if (!w.runner?.online) return { label: say(parts.length ? `${parts.join(", ")}, computer offline` : "Computer offline"), tone: "neutral" };
 		// A runner under load (this workspace's limit or the whole machine): a warning, beside what is running.
 		if (w.runner.load && w.runner.load !== "normal") return { label: say(parts.length ? `${parts.join(", ")}, busy` : "Busy"), tone: "warn", title: "Under high load" };
 		return { label: say(parts.length ? parts.join(", ") : "Nothing running") };
@@ -98,7 +97,7 @@
 <svelte:head><title>Workspaces, {org.org?.name ?? "Yard"}</title></svelte:head>
 
 <div class="mx-auto flex w-full max-w-[1016px] flex-col gap-8" data-page="workspaces">
-	<header class="flex items-center justify-between gap-4">
+	<header class="flex flex-wrap items-center justify-between gap-4">
 		<h1 class="m-0 text-h1 font-bold">Workspaces</h1>
 		<Button variant="primary" onclick={openNew}><Icon name="plus" size={18} />New workspace</Button>
 	</header>
@@ -145,10 +144,10 @@
 		{:else if list.workspaces.length === 0}
 			<div class="flex flex-col items-start gap-4 rounded-panel border border-line p-6" data-workspaces-empty>
 				<p class="m-0 max-w-[60ch] text-body">
-					A workspace is a shared board for one product or team: its notes, files and repositories. Projects start from it, and a coding agent builds each one in its own container on a runner.
+					A workspace is a shared board for one product or team: its notes, files and repositories. Projects start from it, and a coding agent builds each one in its own container on a computer.
 				</p>
 				{#if (nav?.runners.loaded ?? false) && onlineRunners === 0}
-					<Button variant="primary" href="{base}/runners">Connect a runner</Button>
+					<Button variant="primary" href="{base}/runners">Connect a computer</Button>
 				{:else}
 					<Button variant="primary" onclick={openNew}>New workspace</Button>
 				{/if}
@@ -163,7 +162,7 @@
 								<span class="min-w-0 truncate text-body font-medium">{w.name}</span>
 								<span class="flex-none text-small text-fg-muted" data-workspace-repos={w.repoCount}>{w.repoCount ? plural(w.repoCount, "repository", "repositories") : "No repositories"}</span>
 							</span>
-							<span class="col-start-1 min-w-0 truncate font-mono text-small text-fg-muted sm:col-start-auto">{w.runner?.name ?? "No runner"}</span>
+							<span class="col-start-1 min-w-0 truncate font-mono text-small text-fg-muted sm:col-start-auto">{w.runner?.name ?? "No computer"}</span>
 							<span class="col-start-1 min-w-0 text-small sm:col-start-auto" title={summary.title}>{#if summary.tone}<Status variant="plain" label={summary.label} tone={summary.tone} />{:else}<span class="text-fg-muted">{summary.label}</span>{/if}</span>
 							<span class="col-start-2 row-start-1 text-right text-small text-fg-muted sm:col-start-auto sm:row-start-auto">{relativeTime(w.updatedAt)}</span>
 						</a>
@@ -208,8 +207,8 @@
 	{/if}
 
 	<footer class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4 text-small text-fg-muted" data-home-footer>
-		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg"><Icon name="server" size={16} />{plural(onlineRunners, "runner")} online</a>
-		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg" data-home-hosting><Icon name="globe" size={16} />{plural(hostingCount, "runner")} with hosting</a>
+		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg"><Icon name="server" size={16} />{plural(onlineRunners, "computer")} online</a>
+		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg" data-home-hosting><Icon name="globe" size={16} />{plural(hostingCount, "computer")} with hosting</a>
 	</footer>
 </div>
 

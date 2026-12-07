@@ -52,7 +52,7 @@ describe("promoting a runner", () => {
 			await tab.getByLabel("Note for the confirming admin").fill("Our GPU box, for everyone");
 			await keepShot(alex, "promotion-make-official");
 			await tab.getByRole("button", { name: /Submit .* for confirmation/ }).click();
-			await toast(alex, "waits for confirmation in Admin → Runners").waitFor(T);
+			await toast(alex, "waits for confirmation in Admin → Computers").waitFor(T);
 			await tab.locator("[data-promotion-open]").waitFor(T);
 			await keepShot(alex, "promotion-waiting");
 

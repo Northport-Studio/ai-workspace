@@ -33,7 +33,7 @@ describe("runner settings", () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org")}?runner=${id}&runner-tab=network`, { waitUntil: "domcontentloaded" });
 			await alex.locator(`${DIALOG}[data-runner-settings-tab='network'] [data-runner-direct]`).waitFor(T);
 			expect((await tabs(alex)).map((t) => t.replace(/\s*\d+$/, ""))).toEqual(["General", "Agents and load", "Queue", "Hosting", "Network", "Machine and token"]);
-			expect(await alex.title()).toBe("Network · Runner settings");
+			expect(await alex.title()).toBe("Network · Computer settings");
 
 			const steps = await alex.evaluate(() => history.length);
 			await alex.locator("#runner-settings-tab-queue").click();
@@ -101,7 +101,7 @@ describe("runner settings", () => {
 
 			// Remove runner, on General: asks first, then closes the dialog.
 			await dialog.locator("button:text-is('Remove')").click();
-			await confirm("Remove runner \"alex-laptop\"?", "Remove runner").click();
+			await confirm("Remove computer \"alex-laptop\"?", "Remove computer").click();
 			await toast(alex, "Removed alex-laptop").waitFor(T);
 			await alex.locator(DIALOG).waitFor({ state: "detached", ...T });
 
@@ -132,7 +132,7 @@ describe("runner settings", () => {
 
 				hannah = await e2e.open("hannah", `/:org?runner=${id}`);
 				const dialog = hannah.locator(`${DIALOG}[data-runner-settings-readonly]`);
-				await dialog.locator("[data-runner-readonly-banner] >> text=Organization admins change the settings of this runner").waitFor(T);
+				await dialog.locator("[data-runner-readonly-banner] >> text=Organization admins change the settings of this computer").waitFor(T);
 				await dialog.locator("[data-runner-glance]").waitFor(T);
 				expect((await tabs(hannah)).map((t) => t.replace(/\s*\d+$/, ""))).toEqual(["General", "Queue"]);
 				expect(await dialog.locator("[data-runner-settings-footer]").innerText()).toBe("Read only");

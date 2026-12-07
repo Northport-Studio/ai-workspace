@@ -87,7 +87,7 @@ export function formatConfigView(view: ConfigView): string[] {
 		row("data directory", view.dataDir.value, view.dataDir.source),
 		row("api", view.api.value, view.api.source),
 		row("token", token, view.token.source),
-		row("runner", view.runner.id ?? "not connected yet"),
+		row("computer", view.runner.id ?? "not connected yet"),
 		row("mode", view.mode.value, view.mode.source),
 		row("workspaces", view.homeRoot.value, view.homeRoot.source),
 		row("debug", view.debug.value, view.debug.source),
@@ -101,7 +101,7 @@ export function formatConfigView(view: ConfigView): string[] {
 export function envWinsNotice(key: ConfigKey, env: Record<string, string | undefined>, where: string | null): string | null {
 	const name = envOverride(key, env);
 	if (!name) return null;
-	return `${name} is set in this runner's environment${where ? ` (${where})` : ""}, and the environment wins over saved settings. Change ${name} there instead${key === "token" ? ", or remove it so the saved token is used" : ""}.`;
+	return `${name} is set in this computer's environment${where ? ` (${where})` : ""}, and the environment wins over saved settings. Change ${name} there instead${key === "token" ? ", or remove it so the saved token is used" : ""}.`;
 }
 
 export type TokenCheck = { ok: true; runnerId: string; /** The organization the token belongs to, when the API says (org runners only). */ org?: string | null } | { ok: false; refused: boolean; reason: string };

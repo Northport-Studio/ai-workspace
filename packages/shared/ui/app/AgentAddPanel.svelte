@@ -34,7 +34,7 @@
 		{#if onsignin}
 			<div class={CARD} data-agent-add-way="login">
 				<span class={TITLE}>Sign in with {agentName}</span>
-				<span class="{TEXT} flex-1">Uses your {agentName} account. Its own sign-in runs on one of your runners; nothing is typed into Yard except a code.</span>
+				<span class="{TEXT} flex-1">Uses your {agentName} account. Its own sign-in runs on one of your computers; nothing is typed into Yard except a code.</span>
 				<Button variant="secondary" size="sm" class="self-start" disabled={busy} onclick={() => onsignin()}>Sign in</Button>
 			</div>
 		{/if}

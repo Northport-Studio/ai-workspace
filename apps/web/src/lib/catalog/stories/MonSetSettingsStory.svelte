@@ -45,7 +45,7 @@
 	let tab = $state<string | null>(null);
 	const TABS = [
 		{ value: "general", label: "General" },
-		{ value: "runner", label: "Runner" },
+		{ value: "runner", label: "Computer" },
 		{ value: "resources", label: "Resources" },
 		{ value: "processes", label: "Processes" },
 		{ value: "projects", label: "Projects", count: 3 },
@@ -95,8 +95,8 @@
 		{ key: "a:", workspace: "Asset library", href: "#ContainerUsageTable", project: null, runner: "northport-gpu-01", runnerOnline: true, state: "running", cpu: 0.21, cpuText: "0.8 of 4", memory: 0.3, memoryText: "1.2 GB of 4 GB", diskText: "6.1 GB" },
 		{ key: "a:bulk", workspace: "Asset library", href: "#ContainerUsageTable", project: "bulk-select-for-assets", runner: "northport-gpu-01", runnerOnline: true, state: "running", cpu: 0.93, cpuText: "3.7 of 4", memory: 0.78, memoryText: "3.1 GB of 4 GB", diskText: "2.6 GB" },
 		{ key: "a:thumbs", workspace: "Asset library", href: "#ContainerUsageTable", project: "thumbnail-cache", runner: "northport-gpu-01", runnerOnline: true, state: "stopped", cpu: null, cpuText: "None", memory: null, memoryText: "None", diskText: "820 MB" },
-		{ key: "b:", workspace: "Marketing site", href: "#ContainerUsageTable", project: null, runner: "yard-server-01", runnerOnline: true, state: "unmeasured", note: "CPU and memory are not measured on this runner (direct mode)", cpu: null, cpuText: "None", memory: null, memoryText: "None", diskText: "940 MB" },
-		{ key: "c:", workspace: "Billing", href: "#ContainerUsageTable", project: null, runner: "northport-mac-02", runnerOnline: false, state: "offline", note: "Its runner is offline, so nothing can be measured.", cpu: null, cpuText: "None", memory: null, memoryText: "None", diskText: "" },
+		{ key: "b:", workspace: "Marketing site", href: "#ContainerUsageTable", project: null, runner: "yard-server-01", runnerOnline: true, state: "unmeasured", note: "CPU and memory are not measured on this computer (direct mode)", cpu: null, cpuText: "None", memory: null, memoryText: "None", diskText: "940 MB" },
+		{ key: "c:", workspace: "Billing", href: "#ContainerUsageTable", project: null, runner: "northport-mac-02", runnerOnline: false, state: "offline", note: "Its computer is offline, so nothing can be measured.", cpu: null, cpuText: "None", memory: null, memoryText: "None", diskText: "" },
 	];
 
 	const CPU = [0.4, 0.5, 0.4, 0.9, 1.6, 2.2, 2.1, 1.8, 2.4, 3.1, 2.8, 2.2, 1.4, 1.1, 1.3, 2.1];

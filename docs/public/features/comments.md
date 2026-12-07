@@ -5,7 +5,7 @@ description: Discuss blocks and passages of a spec in comment threads, attach fi
 section: How-to
 group: Plan in docs
 order: 13
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -96,7 +96,7 @@ app: authors can edit their comments (an edited comment is marked
 | Viewer | Read every thread. No box to write in. |
 | Not in the workspace | Nothing: threads are not visible. |
 
-Comments are written from the canvas and the spec, so while the runner is
+Comments are written from the canvas and the spec, so while the computer is
 offline you can read them but not add new ones. Roles are explained in
 [sharing and roles](sharing-and-roles.md).
 

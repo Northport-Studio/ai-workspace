@@ -459,17 +459,17 @@ describe("with no runner holding the org vault online", () => {
 		const res = await sam.request(`/v1/workspaces/${ws2}/uploads`, { json: { name: "plan.txt", size: 10 } });
 		const body = await refusal(res);
 		expect(body).toMatchObject({ status: 409, code: "vault_unavailable" });
-		expect(body.error).toMatch(/runner/i);
+		expect(body.error).toMatch(/computer/i);
 		// The bucket test says the same, at its signing step.
 		const tested = await sam.json<{ ok: boolean; step: string; detail: string }>(`/v1/orgs/${org2}/storage/buckets/${(await sam.json<{ buckets: { id: string; name: string }[] }>(`/v1/orgs/${org2}/storage/buckets`)).buckets.find((b) => b.name === "Harbor files")!.id}/test`, { method: "POST", json: {} });
 		expect(tested).toMatchObject({ ok: false, step: "sign" });
-		expect(tested.detail).toMatch(/runner/i);
+		expect(tested.detail).toMatch(/computer/i);
 	});
 
 	test("a test alert is not sent: it waits, with vault_unavailable", async () => {
 		const tested = await sam.json<{ ok: boolean; error: string }>(`/v1/monitors/alert-channels/${channelId}/test`, { method: "POST", json: {} });
 		expect(tested.ok).toBe(false);
-		expect(tested.error).toContain("No runner with vault access is online");
+		expect(tested.error).toContain("No computer with vault access is online");
 		// The route shows the message; the delivery itself carries the code.
 		const schema = (await import(join(apiSrc, "db", "schema", "index.ts"))) as Schema;
 		const [row] = await stack.api.deps.db.select().from(schema.monitorAlertChannel).where(sql`${schema.monitorAlertChannel.id} = ${channelId}`);

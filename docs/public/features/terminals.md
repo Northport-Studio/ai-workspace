@@ -1,11 +1,11 @@
 ---
 title: Terminals
 slug: features/terminals
-description: Open a shell in a workspace or a project's container from a tab, and connect terminals straight to a runner.
+description: Open a shell in a workspace or a project's container from a tab, and connect terminals straight to a computer.
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/terminal/TerminalPanel.svelte
@@ -15,7 +15,7 @@ covers:
 ---
 
 Every workspace has a terminal: a shell inside the same container the
-agents use, on the workspace's runner. Nothing runs on your computer or on
+agents use, on the workspace's computer. Nothing runs on the device you browse from or on
 Yard's servers.
 
 ## Open a terminal
@@ -81,14 +81,14 @@ terminal can no longer edit the workspace, the terminal ends. The prompt names y
 workspace, for example `alex@asset-library`, so it is clear whose shell it
 is.
 
-A workspace on someone's own computer (a personal runner set up with Yard
+A workspace on someone's own computer (a personal computer set up with Yard
 for desktop) may ask its owner first: at the **Workspaces I approved** and
 **Ask me first** levels, a terminal opened by anyone else waits until the
 owner allows it on that computer, and fails with "Waiting for the owner of
 this computer to approve" when they do not answer within 5 minutes. A
 paused computer opens no terminals. See [Yard for desktop](/docs/install/desktop#control).
 
-When the runner goes offline the panel says "Runner offline. The terminal
+When the computer goes offline the panel says "Computer offline. The terminal
 comes back when it reconnects." A dropped connection is retried by itself;
 if the shell exits, choose **Reconnect** to start a new one.
 
@@ -123,24 +123,24 @@ The `yard` command-line tool can open the same shell from a local terminal
 with `yard workspace shell`. See [installing the CLI](../install/cli.md)
 and the [CLI reference](../reference/cli.md).
 
-## Direct runner domains
+## Direct computer domains {#direct-runner-domains}
 
 Normally a terminal's traffic passes through Yard's API on its way to the
-runner. An organization admin can give a runner an address of its own, so
+computer. An organization admin can give a computer an address of its own, so
 browsers connect to it directly:
 
-1. On the runner machine, run `yard runner direct set --listen <host:port>`
+1. On the computer, run `yard runner direct set --listen <host:port>`
    (with `--cert` and `--key`, or behind your own HTTPS proxy).
-2. In Yard, choose the runner in the **Runners** menu (or **Settings** on
-   it on the Runners page) to open its settings, and enter
+2. In Yard, choose the computer in the **Computers** menu (or **Settings** on
+   it on the Computers page) to open its settings, and enter
    its https address under **Own address**. Choose **Save**, then **Check**.
 
-The settings say whether the address "answers as this runner". This works
-only for runners that are pinned to their machine. File downloads use the
+The settings say whether the address "answers as this computer". This works
+only for computers that are pinned to their machine. File downloads use the
 same address.
 
 A terminal that connects directly shows "Direct". When the address cannot
 be reached, the terminal falls back to the usual route through the API by
 itself, so nothing breaks for people outside your network.
 
-See [installing a runner](../install/runner.md) for setting up runners.
+See [connecting a computer](../install/runner.md) for setting up computers.

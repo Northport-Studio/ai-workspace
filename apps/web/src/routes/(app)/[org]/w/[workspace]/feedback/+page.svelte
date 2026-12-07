@@ -9,7 +9,7 @@
 	import { replaceState } from "$app/navigation";
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRunnerLine } from "@yard/shared";
-	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, RemovedRow, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, collapse, contextMenuAt, flip, type MenuPoint, type StatusTone } from "@yard/shared/ui";
+	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, Dot, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, RemovedRow, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, collapse, contextMenuAt, flip, type MenuPoint, type StatusTone } from "@yard/shared/ui";
 	import MakeFeedbackDialog from "#lib/feedback/MakeFeedbackDialog.svelte";
 	import { FeedbackMakeDialog } from "#lib/feedback/make-dialog.svelte.ts";
 	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "#lib/feedback/inbox.svelte.ts";
@@ -324,7 +324,7 @@
 									<div class={["flex min-w-0 flex-1 flex-col gap-[4px]", inbox.canEdit && "pt-[5px]"]}>
 										<!-- The title first, with its state beside it: a dot while it is new, the state's chip after that. -->
 										<div class="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px]">
-											{#if e.status === "new"}<span class="inline-block size-2 flex-none rounded-full bg-info" role="img" aria-label="New" data-tip="New"></span>{/if}
+											{#if e.status === "new"}<Dot tone="info" label="New" data-tip="New" />{/if}
 											<span class="min-w-0 text-body font-medium text-fg [overflow-wrap:anywhere]">{feedbackHeadline(e)}</span>
 											{#if e.status !== "new"}<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />{/if}
 											{#if e.context?.area === "environment"}<Tag>Environment</Tag>{/if}

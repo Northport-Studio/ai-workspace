@@ -7,6 +7,19 @@ new, add it.
 
 ## Open work
 
+### Get started (onboarding), the rest
+
+- Storage is no longer a step: the bucket and how long deleted things are kept are set later under Settings, Storage
+  & git. Bring it back as an optional step if teams miss it.
+- The workspace is made at the Computer step (it needs a computer to live on), not when it is named: leaving before
+  then keeps the organization and the picks (in this browser), not a workspace.
+- Tools Yard has no mod for yet (Linear, GitLab, Slack, Figma, Stripe, Postgres, Sentry) are treated as custom tools:
+  an agent checks each one. Write By Yard mods for them and they move to Set up mods.
+- "Download as zip" builds the zip in the browser (stored, up to 2,000 files and 200 MB). A server-side zip route
+  would lift the limits and stream.
+- Yard's cloud computer is not offered in the Computer step yet; it lists your own computers and the official ones.
+- Measure by hand: Yard Desktop on a fresh laptop connects as a computer in under two minutes.
+
 ### Connecting machines through the browser (yard connect)
 
 - No browser journey covers `/connect` and the setup wizard's runner step yet (API and CLI are tested in
@@ -110,6 +123,21 @@ below (the number in brackets is how those checks refer to it).
 
 ### Planned
 
+### Mods, the rest
+
+Mods step 1 (local and By Yard mods, drafts, views, `yard mod`) and step 2 (secrets, outside calls, signed webhooks, schedules, Report broken, mods from GitHub with `.yard/mods.lock`, publishing, project events, the Jira mod) are built: docs/public/mods/mods.md. Still open:
+
+- **`script` and `ai` steps, OAuth, per-project mods (built).** `script` runs as a fresh job in the project's box; `ai` asks the agent as the person who ran it, with a checked schema; `needs: oauth:` signs in with PKCE and keeps refreshed tokens as sealed secrets; a project turns mods on and off under "Mods for this project" in its menu, and each view a mod adds to a project is a tab of its own, under the name the mod gives it; its own `.yard/mods` folder is read, by the chat too. The Pulse mod (docs/public/mods/examples/pulse) is the worked example. A run that writes or reaches an `ask` step now needs a server-issued approval (5 minutes, single use, bound to the action, its inputs, the place and the person, only for someone who may run it); `approved: true` alone is refused, and the web confirm, ⌘K and `yard mod run --yes` get one. Still open: an approval proves a fresh yes from the person's session or API key, not that a human clicked (a script with their key can mint one); `yard mod connect` opens a browser rather than a device flow; the web confirm change has no `bun run capture` screenshot yet. The Jira mod now also syncs every 5 minutes (`jira.poll`, a `script` step that pages Jira's `search/jql` from a cursor kept per workspace, plus **Sync Jira now**); its interval is fixed in `mod.json`, and a mod that is on by default runs no schedule until someone flips its switch.
+- **Jira's own webhook signature (`jira-jwt`).** The Jira mod checks the HMAC `X-Hub-Signature` that Jira's admin webhooks send; Connect apps' JWT is not checked.
+- **The Jira site has no setup field.** `setup.yaml` has no plain-text step, so the site and the transition are set with the **Set the Jira site** action from ⌘K. A `text input` setup step would put them on the setup page.
+- **Schedules for a person's own install.** Only org and workspace installs run on a schedule.
+- **Webhooks Yard sends out** (to a service, on a thing's change) are not built.
+- **Report broken** copies the report for an agent; it does not open an agent chat with it, and the report is not kept.
+- **Outside calls.** `http` steps and `script` steps share one allowlist on the computer (runner 0.66.0, `apps/runner/src/egress-proxy.ts`): only the mod's hosts (ports 443/80 unless written), names resolved and pinned by the runner, private/loopback/link-local refused unless listed as themselves (or on a self-hosted computer; metadata never), 403 and an `egress_blocked` log line otherwise. A script with hosts gets `HTTP(S)_PROXY`/`ALL_PROXY` and, with Docker, runs on an `--internal` network `yard-egress-<ws>` whose only way out is the proxy on its gateway. Still open: the Docker network part is untested here (no Docker in CI boxes), including a host firewall that drops the gateway's INPUT; Docker Desktop (Mac, Windows) cannot bind the gateway, so network scripts fail closed there; the process driver only sets the variables, so a script there can ignore them; `needs: oauth:` token swaps still use their own host check.
+- **`.yard/mods.lock`** is written again from what is installed each time; a lock edited by hand to pin a version is not read back to install that version.
+- **Yard's features as mods (plan 05), the rest.** Actions, Insights, Health checks, Feedback, Prototypes, App hosting, Plan, Messages, Canvas and Docs are By Yard mods (`"feature"` in `mod.json`): turning one off takes away its sidebar and ⌘K rows, its pages, its box commands and its agent rules. Each declares a page view now, and its REST routes answer 404 `feature_off` while it is off. Still open: status-email links and `/hosted/auth/ticket` stay open with the feature off; the page views host Yard's own Svelte pages inside the slot; their tables are not moved into mod entities; a copy's rules are not yet read into the prompt in place of Yard's; and the other services' mods (Linear, Stripe and the rest) are not built.
+- **Manual check: Jira for real.** With an Atlassian site: set up the Jira mod (email, token, **Test the key**), make the webhook and add it to Jira for issue events, change an issue (it arrives, and a second change updates it), start a project from it, and check the issue moves on in Jira once the project starts. Then expire the token and check **Report broken** opens the token's setup step. Polling: run **Set the Jira site** with a project key, set the email and token and **Test the key**, turn Jira's **Workspace** switch off and on (so the sync has someone to run as), then run **Sync Jira now** from ⌘K or wait 5 minutes; the issues changed in the last 30 days arrive, and the run's log shows the JQL and how many it made. Change an issue in Jira without the webhook and check the next sync updates it, once; change it again with the webhook on and check one thing stays, with the newest title. Then put a wrong token in and check the sync fails and **Report broken** opens setup step 4.
+
 ### Runner drops during heavy work, the rest
 
 - Turns were cut off ("the runner lost its connection") while agents ran `svelte-check`, `bun run build:web` and Playwright journeys in their box. Since 0.37.2 each drop says why (`runner_link_closed` on the API, `runner_previous_exit` and `event_loop_stalled` on the runner, a chat line that names the cause), pongs no longer wait on stats or on reading a check's log, a `yard run` is no longer declared dead on one unreadable heartbeat, and the runner is the kernel's last pick when the machine runs out of memory. Still open: confirm the cause on a production runner from those logs once it happens again, and fix what they name; boxes made before 0.37.2 get `--oom-score-adj 500` only when they are made again.
@@ -135,6 +163,8 @@ below (the number in brackets is how those checks refer to it).
 - **(126)** One health indicator and an action history in the footer. "API … ms · runner … ms" becomes one dot with a word (Healthy / Slow / Runner offline) that opens a popover: round trips to the API and the runner, the runner's name, version and last seen, the socket's state and reconnects, storage sync. Next to it, "History" opens the canvas's undo and redo steps as a list (who, what, when; your steps and others' marked), where a step can be undone, or the canvas taken back to it, as one new step. The history is kept per canvas for the session, and from the workspace history commits beyond that
 
 ### Agents that share a workspace
+
+- **Agents (plan 10), the rest.** Agents have a spec (the old instructions field), tags, first tasks, notes, a computer and a lead; crew rules carry over to tags and first tasks when the agents are first read; `yard agent call|list` (runner 0.59.0) runs a task as a child chat under the agent's name, and an agent on another computer gets the project's remote computer set and works through `yard remote run`. A live remote session now runs on that computer in a folder of its own (`sessions/<chat id>`, runner 0.62.0). Still open: every session there shares one `ws_remotesessions` account; repositories are copied into the folder rather than checked out as worktrees; changes made in the session are not brought back to the project's branch; the Accounts and Running pages (who is signed in where, what each agent is doing now) are still the Agents settings tab and the chat's children; crew rules are kept beside the agents rather than removed, and `yard crew run` stays as an alias for one release.
 
 - **(127)** Another account when one cannot go on. Already in step 110: an expired account in use falls back to another signed-in account of the same agent, and "Sign in again" signs the same account in again. Still to do: when the chat's own account is signed out or out of usage, the chat says so and offers (like writing into someone else's chat) "Continue with Claude 2": a new turn under the other account that re-reads the chat as text and loses the agent's own context; for usage limits also "Wait": the message is queued and sent when the limit resets (the reset time from the provider's error when it says one). Verify on the deployed API that an expired "Claude" with a signed-in "Claude 2" sends through "Claude 2"
 - **(128)** Merge projects into a new one. Select two or more projects (sidebar or canvas) and "Merge into a new project…": a new project whose worktrees start from merges of their branches per repository (git merge in the box; clean merges done, conflicts left for the agent and the conflict review of step 115), whose canvas and files are the union of theirs (same-named files merged or both kept), with a chat seeded from their specs and chats as text, so its agent can finish the merge and write one spec
@@ -303,6 +333,15 @@ The workspace's reviewer and its Ask before list are on the Agents tab ([agents.
 
 - The bar's phone and narrow-window layout was not redesigned with it: a phone keeps one organisation / workspace switcher, no runner pill (a strip only while the runner is in trouble) and no Settings menu (the organisation's links stay in its account panel), and a narrow window keeps every control at full width. Design how the breadcrumb, the runner pill and Settings fold there.
 - The runner card has no "Organisation runner: Default" line: organisations have no default runner yet.
+
+### Entities, drag in context, components: the rest
+
+- **Entities (ECS step 2).** Docs, chats and monitors are entities (read-only adapters), and `yard entity list|get|set|delete` works. Search is one entity system: every writer reports `entityChanged`/`entityRemoved`, `core.search` indexes, `core.realtime` sends `entity.changed` (a project's rename and a scheduler's status included), `GET /entities/search` serves ⌘K, Everything and `yard search` (`/search` is a deprecated alias), and hrefs come from the kind registry (`entityHref`); `resultHref`, `SearchKind` and the per-kind Everything rows are gone. Still open: `reindexVisibility` (a conversation's members) updates `search_document` directly; `monitor.changed` and `container.status` stay for their own pages; `comment` and `cycle-goal` have no kind descriptor (a comment opens through its Preview, a goal through its cycle).
+- **Drag in context.** Dropping on a project row, chip sizes and the budget bar are built. Nine e2e files still use the removed Pinned sidebar section (`pinnedSection`) and need the same repair `e2e/drag.test.ts` had.
+- **Views and components.** Grid, card, section, tabs, stat, sanitized SVG, canvas, a sandboxed frame and a mod's own components render in mods and in chat (```view blocks). The frame was checked in Chromium only. `/design-system?c=Composer` (the chat composer, 16 states) and `?c=Picker` (11 states) cover their real states; the other Composer stories (Home, new project, over a doc) and the canvas's `Picker: …` lists are titled apart but still not reachable: the viewer opens one story per component, so give each its own entry or merge them.
+- **Stateless components.** `check:stateless` runs in CI with no baseline for fetches, sockets, storage and copied props. About 100 components still hold unmarked `$state`, 40 make their own state class and 22 use module-level instances; move them to state classes a few areas at a time.
+- **CLI and desktop.** `yard agent run` does not wait for the reply; the desktop app has no screens for mods, entities or agents (its Overview links to the web pages).
+- **Cleanup, the rest.** Shared helpers replaced local copies and dead code was removed. Status tones now come from one map (`packages/shared/ui/tone.ts`: `statusTone`, `toneNamed`, `TONE_BG`/`TONE_TEXT`/`TONE_CHIP`) and status dots are the shared `Dot`. Still open: dots that are not status tones are still inline: the accent "new/live" dots (`bg-accent-text`, `bg-accent`), the 7px dirty dot in `Tabs`, the unread dot on the current sidebar row (`bg-accent-contrast`), the "left"/"skipped"/"open" dots in `PlanBar` and `PlanTab`, and the legend squares on the status page.
 
 ### A simpler workspace, the rest
 
@@ -874,6 +913,18 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-12-06 — the docs hub, the phone's bottom bar, a mod's kind everywhere
+
+- **Push notifications for questions and approvals (mobile plan).** Not built: Web Push needs VAPID keys, a new secret, which was not added without asking. The manifest and icons are in place, so the app installs; add the keys, a service worker and a subscription endpoint, then send on an agent's question and a draft waiting for approval.
+- **The phone's bottom bar in a browser.** `e2e/mobile.test.ts` ("a phone's bar along the bottom") taps each of Home, Inbox, Everything, Chats and Search at 390×844; it passes with the rest of `e2e/mobile.test.ts` and `e2e/chat-dock.test.ts` (8 of 8). On a real phone, check the bar sits above the home indicator (`--safe-bottom`) and does not hide the chat field.
+- **A mod's kind dropped on a sidebar row.** Into a chat it works; onto a project, doc or prototype row it is refused, because those kinds' `accepts` lists (`packages/shared/src/entity/builtin.ts`) name only Yard's kinds. Decide whether a project takes any contextual kind.
+- **"The whole workspace" as default context in a workspace chat.** The setting is applied only to a project's chat (`engine.ts` around the default-context branch); `features/chat.md` and `features/account-preferences.md` describe it for every chat.
+- **Journeys still written for the old sidebar.** `sidebar-rail`, `sidebar-panes`, `sidebar-steady`, `walkthrough`, `drops` and `redesign-criteria` look for the Runs section (`[data-nav-kind-section='runs']`), the Pinned fold and a Projects place row, which the new sidebar dropped (Monitors, Apps and Pinned are in More now). `mobile` and `chat-dock` were brought up to date; point the others at More and Everything.
+- **Phone screenshot pass (390×844, light).** 328 of the 332 non-marketing phone targets pass with no horizontal scroll and no tap target under 44px. The four that do not are `action-form`, `action-workflow`, `action-tool` and `action-versions`: their demo actions (`act_menu`, `act_publish`) exist only in the capture mocks, so the action chat's `POST /v1/actions/:id/chat` (`apps/web/src/lib/actions/action-chat.ts`) answers 404 and logs a console error. They need the demo actions seeded, or that call mocked. Twelve targets are now `only: "desktop"` (each says why in `targets.ts`).
+- **`container-criterion-skipped` not reached in either size.** The seeded project's scripted agent meets every criterion, so none is open to skip. It needs a seed with an open criterion.
+- **Connect a machine's default.** `apps/web/src/lib/runners/connect-machine.svelte.ts:49` chooses its way in the constructor: if the releases have not loaded yet, it picks the command line (Windows or Unix) and stays there even when the releases then offer the desktop app. Minor; not changed.
+- **Docs pages flagged by `bun run check:docs`.** 18 older pages cover code changed after their `updated` date; read each against its code and bump the date.
 
 ### Round of 2026-12-04 — Tauri desktop apps in the box
 

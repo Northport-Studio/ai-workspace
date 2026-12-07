@@ -20,7 +20,7 @@ export interface RepoStatus {
 }
 
 export function repoStatus(mounted: Pick<WorkspaceRepo, "state" | "error" | "errorAt" | "checkedAt"> | null | undefined, runner: { offline: boolean; since?: string | null }, now = Date.now()): RepoStatus {
-	if (runner.offline) return { state: "offline", busy: null, error: "The runner is offline.", detail: runner.since ? `since ${relativeTime(runner.since, now)}` : null };
+	if (runner.offline) return { state: "offline", busy: null, error: "The computer is offline.", detail: runner.since ? `since ${relativeTime(runner.since, now)}` : null };
 	if (!mounted) return { state: null, busy: null, error: null, detail: null };
 	switch (mounted.state) {
 		case "cloning":

@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, WIDE } from "./helpers.ts";
+import { journey, moreItem, WIDE } from "./helpers.ts";
 
 /**
- * The sidebar's Pinned heading and the overview's Pinned cards count the same pins; the composer has no chip for them
+ * The Pinned row of the sidebar's More menu and the overview's Pinned cards count the same pins; the composer has no chip for them
  * (pins are bookmarks, never context).
  * A doc pinned on a board tab that was merged into the workspace's document (its pin still names the tab) is a card
  * and opens editable; a pin whose target is gone is a muted card of its own, counted nowhere, and Unpin takes it off.
@@ -49,7 +49,7 @@ afterAll(() => e2e?.stop());
 
 describe("pins agree", () => {
 	test(
-		"sidebar and overview count the two live pins and the composer has none of them; the gone one is a muted card that Unpin removes; the old board's doc opens editable",
+		"More and the overview count the two live pins and the composer has none of them; the gone one is a muted card that Unpin removes; the old board's doc opens editable",
 		journey("pins-agree", () => [alex], async () => {
 			// Home's composer reads no pins: no chip for them. The Pinned page has a card each.
 			const composer = alex.locator("[data-view='home'] [data-composer='start']").first();
@@ -58,11 +58,17 @@ describe("pins agree", () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/pinned")}`);
 			const overview = alex.locator("[data-view='pinned'] [data-overview-section='pinned']");
 			const cardCount = () => overview.locator("[data-overview-pinned-count]").innerText();
-			const sidebarCount = () => alex.locator("[data-sidebar='left'] [data-nav-kind-section='pinned'] [data-nav-count]").first().innerText();
+			// Pinned left the sidebar for More (plan 6): its row there says how many.
+			const sidebarCount = async () => {
+				const text = await (await moreItem(alex, "pinned")).innerText();
+				await alex.keyboard.press("Escape");
+				await alex.locator("[data-more-item='pinned']").waitFor({ state: "detached", ...T });
+				return text.replace(/\D+/g, "");
+			};
 
 			await until("the overview shows two pins", cardCount, (n) => n.trim() === "2", 30_000);
 			expect(await overview.locator(`[data-pinned-card='doc:${docId}']`).count()).toBe(1);
-			await until("the sidebar counts two", sidebarCount, (n) => n.trim() === "2");
+			await until("More counts two", sidebarCount, (n) => n.trim() === "2");
 
 			// The gone pin: muted, named, and only to be unpinned.
 			const missing = overview.locator(`[data-pinned-missing='doc:${GONE}']`);

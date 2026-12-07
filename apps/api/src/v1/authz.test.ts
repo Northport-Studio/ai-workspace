@@ -9,10 +9,12 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, goalChange, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createEntity } from "../lib/entities/store.ts";
+import { FEATURE_DEFS, FEATURES, featureOfRoute, featureOfSheet, type FeatureKey } from "@yard/shared/mod";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
 type Policy =
@@ -640,6 +642,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/merge-queue/resume": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/links": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/context/forget": { policy: "ws.edit", body: { keys: ["chart:ent_authz"] } },
 	"GET /v1/containers/{id}/attachments": { policy: "ws.view" },
 	"POST /v1/containers/{id}/attachments": { policy: "ws.edit", body: { path: ".yard/attachments/0a1b2c3d-brief.pdf" } },
 	"DELETE /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit" },
@@ -733,6 +736,51 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/docs/{doc}/share/reset": { policy: "ws.edit" },
 	"DELETE /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/doc-shares": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/entities": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/entities/search": { policy: "ws.view", query: "q=brief" },
+	"POST /v1/workspaces/{ws}/entities": { policy: "ws.edit", body: { kind: "stat", components: { Title: { text: "Made in the authz test" } } } },
+	"GET /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.view" },
+	"DELETE /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.edit", skipAllowed: true },
+	"PATCH /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", body: { data: { tags: ["authz"] } } },
+	"POST /v1/workspaces/{ws}/entities/{entity}/embed": { policy: "ws.edit", body: { place: { key: "doc:authz", label: "Authz" }, as: "live" } },
+	"POST /v1/workspaces/{ws}/context/preview": { policy: "ws.view", body: { context: [{ kind: "doc", id: "doc_authz" }], contextPaths: ["notes/a.md"], provider: "claude", model: "opus" } },
+	"DELETE /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/component-types": { policy: "user" },
+	"GET /v1/workspaces/{ws}/mods": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/active-mods": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/mods/{mod}": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/reload": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods": { policy: "ws.edit", body: { id: "authz-new", name: "Authz new" } },
+	"PUT /v1/workspaces/{ws}/mods/{mod}/enabled": { policy: "ws.edit", body: { scope: "workspace", enabled: true } },
+	"POST /v1/workspaces/{ws}/mods/{mod}/drafts": { policy: "ws.edit", body: { summary: "Kinder rules", files: { "rules.md": "Be kind." } } },
+	"POST /v1/workspaces/{ws}/mods/{mod}/drafts/{draft}/decision": { policy: "ws.edit", body: { decision: "refine", feedback: "Shorter" } },
+	"POST /v1/workspaces/{ws}/mods/{mod}/restore": { policy: "ws.edit", body: { rev: 1 } },
+	"POST /v1/workspaces/{ws}/mods/{mod}/update": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/mod-actions/{action}/run": { policy: "ws.view", body: {} },
+	"POST /v1/workspaces/{ws}/mod-actions/{action}/approvals": { policy: "ws.view", body: {} },
+	"GET /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view", body: { value: { status: ["todo"] } } },
+	"GET /v1/workspaces/{ws}/mods/{mod}/setup": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/mods/{mod}/secrets/{name}": { policy: "ws.view", body: { scope: "person", value: "authz-secret-value" } },
+	"DELETE /v1/workspaces/{ws}/mods/{mod}/secrets/{name}": { policy: "ws.view", query: "scope=person" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/oauth/{provider}/start": { policy: "ws.view", body: {} },
+	"DELETE /v1/workspaces/{ws}/mods/{mod}/oauth/{provider}": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/mods/{mod}/webhooks": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks": { policy: "ws.edit", body: { system: "inbound", scope: "workspace" } },
+	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/rotate": { policy: "ws.view", body: {} },
+	"DELETE /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events/{event}/replay": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/systems/{system}/run": { policy: "ws.edit", body: {} },
+	"POST /v1/workspaces/{ws}/mods/{mod}/report": { policy: "ws.view", body: {} },
+	// These three ask GitHub, which the test cannot reach (mods-github.test.ts covers them against a fake).
+	"POST /v1/workspaces/{ws}/mod-repos/inspect": { policy: "ws.view", body: { repo: "northport/authz-mods" }, skipAllowed: true },
+	"POST /v1/workspaces/{ws}/mod-repos/install": { policy: "ws.view", body: { repo: "northport/authz-mods", for: "me" }, skipAllowed: true },
+	"GET /v1/workspaces/{ws}/mod-repos/search": { policy: "ws.view", skipAllowed: true },
+	"POST /v1/workspaces/{ws}/mod-repos/lock": { policy: "ws.edit" },
+	"DELETE /v1/workspaces/{ws}/mods/{mod}": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/{mod}/publish/plan": { policy: "ws.view", body: { repo: "northport/authz-mods" } },
+	"POST /v1/workspaces/{ws}/mods/{mod}/publish": { policy: "ws.edit", body: { repo: "northport/authz-mods" } },
 	"GET /v1/orgs/{org}/doc-shares": { policy: "org.admin" },
 	"POST /v1/workspaces/{ws}/migrate-docs": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/docs/name-suggestions": { policy: "ws.edit", body: { text: "Which editor do we pick for the docs: a comparison of three." } },
@@ -858,7 +906,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/status/{slug}/summary.json": { policy: "public" },
 	"GET /v1/status/{slug}/feed.atom": { policy: "public" },
 	"GET /v1/status/{slug}/badge.svg": { policy: "public" },
-	"POST /v1/status/{slug}/subscribe": { policy: "public" },
+	"POST /v1/status/{slug}/subscribe": { policy: "public", body: { email: "reader@example.com" } },
 	"GET /v1/status/confirm/{token}": { policy: "public" },
 	"GET /v1/status/unsubscribe/{token}": { policy: "public" },
 	"POST /v1/status/unsubscribe/{token}": { policy: "public" },
@@ -914,7 +962,9 @@ const ROUTES: Record<string, Route> = {
 const SELF_AUTHENTICATING = [
 	"GET /v1/github/app/installed", // single-use signed state
 	"GET /v1/github/oauth/callback", // single-use signed state
+	"GET /v1/mods/oauth/callback", // single-use state, bound to the browser that started it
 	"POST /v1/github/webhook", // HMAC signature
+	"POST /v1/hooks/{id}", // a mod webhook: its own signature (HMAC, Stripe, Jira JWT)
 	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
 ];
 
@@ -973,6 +1023,7 @@ beforeAll(async () => {
 	const [apr] = await db.insert(approvalRule).values({ containerId: ctr!.id, ownerId: people.member.id, forUserId: owner.id, scope: "project" }).returning();
 	const [cyc] = await db.insert(cycle).values({ workspaceId: ws!.id, name: "Cycle 1", startsOn: "2026-01-05", endsOn: "2026-01-30", createdBy: owner.id }).returning();
 	const [cgl] = await db.insert(cycleGoal).values({ cycleId: cyc!.id, area: "Frontend", title: "Ship it", position: 0 }).returning();
+	const ent = await createEntity(db, { orgId: org.id, workspaceId: ws!.id, kind: "doc", components: { Title: { text: "Entity" }, Tags: { tags: ["a"] } }, by: owner.id, createdBy: owner.id });
 	const [tsk] = await db.insert(task).values({ workspaceId: ws!.id, number: 1, title: "First task", position: 0, createdBy: owner.id }).returning();
 	// The member's private calendar entry: everyone else is told it does not exist.
 	const [cal] = await db.insert(calendarEntry).values({ workspaceId: ws!.id, ownerId: people.member.id, title: "Dentist", startsAt: new Date("2026-12-16T09:00:00Z"), endsAt: new Date("2026-12-16T10:00:00Z") }).returning();
@@ -1073,6 +1124,8 @@ beforeAll(async () => {
 		"id@alert-channels": mach!.id,
 		"id@cron": cmon!.id,
 		"id@sources": isrc!.id,
+		entity: ent.id,
+		type: "Tags",
 		"id@monitors-sources": msrc!.id,
 		"id@insights-boards": ibrd!.id,
 		"id@cards": icrd!.id,
@@ -1101,6 +1154,7 @@ beforeAll(async () => {
 		"id@terminals": "trm_none",
 		"id@uploads": "upl_none",
 		"id@status-pages": stp.id,
+		"slug@status": stp.slug,
 		"id@status-components": stc.id,
 		"id@incidents": inc.id,
 		"id@maintenance": mnt.id,
@@ -1115,7 +1169,20 @@ beforeAll(async () => {
 	// A runner id the workspace does not allow: a call past the gate finds nothing (404).
 	ids["runner@runners"] = "rnr_nope";
 	ids["project@projects"] = (await t.deps.db.insert(container).values({ workspaceId: ids.ws!, slug: "goal-card", title: "A card", instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId: gl!.id, goalPosition: 0 }).returning())[0]!.id;
-	ids["change@changes"] = (await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
+	// A workspace's own mod with one version, and a draft of it, for the mods routes.
+	const authzMod = { "mod.json": JSON.stringify({ id: "authz", name: "Authz", version: "1.0.0", rules: "rules.md" }), "rules.md": "Be brief." };
+	await t.deps.db.insert(modSource).values({ orgId: ids.org!, modId: "authz", home: "workspace", homeId: ids.ws!, files: authzMod, rev: 1 });
+	await t.deps.db.insert(modRevision).values({ orgId: ids.org!, modId: "authz", rev: 1, files: authzMod, message: "First" });
+	ids["mod@mods"] = "authz";
+	ids["draft@drafts"] = (await t.deps.db.insert(modDraft).values({ orgId: ids.org!, modId: "authz", workspaceId: ids.ws!, summary: "Shorter rules", baseRev: 1, changes: { "rules.md": "Be very brief." } }).returning())[0]!.id;
+	ids["key@kv"] = "ui.filters";
+	ids["name@secrets"] = "AUTHZ_KEY";
+	ids["hook@webhooks"] = "hk_authz_missing";
+	ids["event@events"] = "1";
+	ids["system@systems"] = "inbound";
+	ids["provider@oauth"] = "github";
+	ids["action@mod-actions"] = "checklist.open";
+	ids["change@changes"] =(await t.deps.db.insert(goalChange).values({ goalId: gl!.id, kind: "plan", summary: "First plan", undo: { plan: { stages: [] } } }).returning())[0]!.id;
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
 });
 afterAll(() => t.close());
@@ -1157,7 +1224,7 @@ describe("authorization matrix", () => {
 		expect(unlisted).toEqual([]);
 		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
 		expect(stale).toEqual([]);
-		expect(SELF_AUTHENTICATING).toHaveLength(4);
+		expect(SELF_AUTHENTICATING).toHaveLength(6);
 	});
 
 	test("people who must be refused are refused, with the status that gives nothing away", async () => {
@@ -1204,4 +1271,59 @@ describe("authorization matrix", () => {
 		const res = await t.request(`/v1/orgs/${ids.org}`, { method: "PATCH", cookie: people.admin.cookie, origin: "https://evil.example", json: { name: "Owned" } });
 		expect(res.status).toBe(403);
 	});
+});
+
+/**
+ * Plan 17: a By Yard feature that is off answers 404 on every route of it, whoever calls; on again, the same calls get
+ * what they got before. Which routes are whose is `FEATURE_DEFS[…].routes`; the sample requests are the ones above.
+ */
+describe("a feature that is off", () => {
+	const routesOf = (feature: FeatureKey) =>
+		Object.entries(ROUTES).filter(([key]) => {
+			const [method, path] = key.split(" ") as [string, string];
+			// The sheet in the samples is a canvas: its routes are Canvas's.
+			return (featureOfRoute(method, path) ?? (path.startsWith("/v1/sheets/") ? featureOfSheet("canvas") : null)) === feature;
+		});
+	const callerOf = (route: Route): Actor | null => {
+		if (route.policy === "public") return "anon";
+		const ok = (["admin", "member", "viewer", "outsider"] as Actor[]).find((a) => EXPECT[route.policy as Exclude<Policy, "public">][a] === "ok");
+		return ok ?? null;
+	};
+	const turn = async (feature: FeatureKey, enabled: boolean) => {
+		const res = await people.admin.put(`/v1/workspaces/${ids.ws}/mods/${FEATURE_DEFS[feature].mod}/enabled`, { scope: "org", enabled });
+		expect(res.status).toBe(200);
+	};
+
+	test("every feature with routes has some in the table", () => {
+		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length) expect(routesOf(feature).length).toBeGreaterThan(0);
+	});
+
+	for (const feature of FEATURES) {
+		test(`${feature}: off answers 404 on each of its routes, on brings them back`, async () => {
+			const routes = routesOf(feature);
+			await turn(feature, false);
+			const wrong: string[] = [];
+			const off = new Map<string, string>();
+			try {
+				for (const [key, route] of routes) {
+					const actor = callerOf(route);
+					if (!actor) continue;
+					const got = await call(key, route, actor);
+					if (got.status !== 404 || got.code !== "feature_off") off.set(key, `${key} as ${actor} while off: ${got.status} ${got.code}`);
+				}
+			} finally {
+				await turn(feature, true);
+			}
+			for (const [key, route] of routes) {
+				const actor = callerOf(route);
+				if (!actor) continue;
+				const got = await call(key, route, actor);
+				if (got.code === "feature_off") wrong.push(`${key} as ${actor} while on: ${got.status} ${got.code}`);
+				// A sample row the matrix above already deleted is not found either way: there is nothing to hide.
+				const missing = got.status === 404 && /_not_found$/.test(got.code);
+				if (off.has(key) && !missing) wrong.push(off.get(key)!);
+			}
+			expect(wrong).toEqual([]);
+		}, 60_000);
+	}
 });

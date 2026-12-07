@@ -128,12 +128,12 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 		},
 		async workspaceNames(ids) {
 			const client = await authed();
-			const out: Record<string, string> = {};
+			const out: Record<string, string | { name: string; slug: string }> = {};
 			await Promise.all(
 				ids.map(async (ws) => {
 					const got = await client.GET("/v1/workspaces/{ws}", { params: { path: { ws } } }).catch(() => null);
-					const name = (got?.data as { name?: string } | undefined)?.name;
-					if (name) out[ws] = name;
+					const w = got?.data as { name?: string; slug?: string } | undefined;
+					if (w?.name) out[ws] = w.slug ? { name: w.name, slug: w.slug } : w.name;
 				}),
 			);
 			return out;

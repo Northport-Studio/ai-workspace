@@ -41,6 +41,13 @@ export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
 	{ why: "the legal pages' text (rendered from docs/legal at build time)", paths: ["docs/legal/*.md"], run: ["smoke"] },
 	{ why: "the desktop install page, whose Download section the desktop-download journey reads", paths: ["docs/public/install/desktop.md"], run: ["smoke", "desktop-download"] },
+	{ why: "the example mod that mod-runtime installs in a project's .yard/mods and runs", paths: ["docs/public/mods/examples/**"], run: ["mod-runtime"] },
+	{
+		why: "mods at run time: a project's .yard/mods, the steps (script on the computer, ai through the agent, kv, call, create), the run log's tokens, the box's yard mod run, and a mod's view in a project's Mods tab",
+		paths: ["apps/api/src/lib/mods/{runner,steps,project-mods,box-ops,catalog}.ts", "apps/runner/src/mods-*.ts", "apps/web/src/lib/views/{ViewSlot.svelte,data.svelte.ts,mods.svelte.ts}"],
+		run: ["mod-runtime"],
+	},
+	{ why: "a view's frame: its shell page, its message protocol and its renderer", paths: ["apps/web/static/view-frame.html", "packages/shared/src/view/frame.ts", "packages/shared/ui/view/ViewFrame.svelte"], run: ["view-frame", "mod-runtime"] },
 	{ why: "the docs pages' text (rendered from docs/public at build time)", paths: ["docs/public/**"], run: ["smoke"] },
 	// --- no browser journey depends on these -------------------------------------------------------------------
 	{
@@ -663,7 +670,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/crew/reviewer.ts", "packages/shared/ui/app/composer/AskBeforeField.svelte", "packages/shared/ui/container/ReviewerStatus.svelte", "apps/api/src/lib/diff-reviewer.ts", "apps/api/src/v1/crew.ts"],
 		run: ["agents-review", "crew", "diff-review", "merge-queue"],
 	},
-	{ why: "cards of agents working together: messages, second opinions, steps and findings", paths: ["apps/web/src/lib/chat/{AgentMessageCard,SecondOpinionCard,StepsCard,FindingsTable}*", "packages/shared/ui/app/{AgentMessageCard,SecondOpinionCard,StepsCard,FindingsTable}.svelte", "apps/web/src/lib/chat/together.svelte.ts"], run: ["crew"] },
+	{ why: "cards of agents working together: messages, second opinions, steps and findings", paths: ["apps/web/src/lib/chat/{AgentMessageCard,SecondOpinionCard,StepsCard,FindingsTable}*", "packages/shared/ui/app/{AgentMessageCard,SecondOpinionCard,RemoteSessionCard,StepsCard,FindingsTable}.svelte", "apps/web/src/lib/chat/together.svelte.ts"], run: ["crew"] },
 	{ why: "the chats of the docs, per doc: the chat column beside a doc (⌘. hides it), its tabs and history", paths: ["apps/web/src/lib/library/{doc-chats.svelte.ts,DocChatsHead.svelte}"], run: ["doc-chats", "composer", "work-dock", "doc-page"] },
 	{
 		why: "a doc's header and what hangs under it: Add repo, the linked work of projects started from the doc, the agent's questions in the doc",

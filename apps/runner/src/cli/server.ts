@@ -197,10 +197,10 @@ Yard ${RUNNER_VERSION} (beta) is running.
 
   Open      ${webUrl}
   API       ${apiUrl}
-  Data      ${dataDir}${existsSync(join(dataDir, LOCAL_RUNNER_FILE)) && runner ? `\n  Runner    this machine (${runnerMode})` : ""}
+  Data      ${dataDir}${existsSync(join(dataDir, LOCAL_RUNNER_FILE)) && runner ? `\n  Computer  this machine (${runnerMode})` : ""}
 
 Create an account at ${webUrl}; the first person can make themselves the instance admin at ${webUrl}/admin.
-${runner ? "" : "Add a runner in Admin → Runners, or start this again with --runner to run one on this machine.\n"}Press Ctrl+C to stop.`);
+${runner ? "" : "Add a computer in Admin → Computers, or start this again with --runner to run workspaces on this machine.\n"}Press Ctrl+C to stop.`);
 
 	await new Promise<void>((done) => {
 		process.on("SIGINT", done);

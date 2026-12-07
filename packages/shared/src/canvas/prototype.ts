@@ -5,6 +5,7 @@
  * Pure, shared by the box tool, the runner, the API and the web app.
  */
 import { z } from "zod";
+import { plural } from "../format.ts";
 import { BlockId, BlockPath, NO_CHANGES, PrototypeChanges, ROUND_COMMENTS, type CommentAttachment, type PrototypeComment, type PrototypeScreen } from "./model.ts";
 
 /** The manifest's name inside a prototype's folder. */
@@ -243,7 +244,6 @@ export function splitContextIds(ids: readonly string[]): { ids: string[]; screen
 
 // ── Texts ────────────────────────────────────────────────────────────────
 
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g, " ");
 
 /** What the composer's prototype mode chose for a run: what kind of thing, how many directions, how finished, and which extra states. */
@@ -285,7 +285,7 @@ export const PROTOTYPE_NO_CONTEXT = "No context was given: no linked blocks, no 
 export function prototypeRequestMessage(input: { what: string; from?: string; phone?: boolean; blocks?: readonly string[]; attachments?: number }, prefs?: PrototypePrefs | null): string {
 	const lines = [`Make a prototype: ${input.what.trim()}`];
 	if (input.from?.trim()) lines.push("", `Start from this page: ${input.from.trim()}`);
-	if (input.blocks?.length) lines.push("", `It is made from ${count(input.blocks.length, "block", "blocks")} on the board, listed as context: ${input.blocks.map((title) => `“${title}”`).join(", ")}.`);
+	if (input.blocks?.length) lines.push("", `It is made from ${plural(input.blocks.length, "block", "blocks")} on the board, listed as context: ${input.blocks.map((title) => `“${title}”`).join(", ")}.`);
 	if (!input.from?.trim() && !input.blocks?.length && !input.attachments) lines.push("", PROTOTYPE_NO_CONTEXT);
 	if (input.phone) lines.push("", "Also render every screen at phone size (390x844).");
 	const chosen = prototypePrefsText(prefs);
@@ -412,7 +412,7 @@ export function prototypeRefineMessage(input: {
 	const comments = input.comments.filter((c) => !droppedIds.has(c.screen));
 	const overall = input.overall?.trim() ?? "";
 	const attachments = input.attachments ?? [];
-	const from = [comments.length || !overall ? count(comments.length, "comment", "comments") : "", overall ? "an overall comment" : ""].filter(Boolean).join(" and ");
+	const from = [comments.length || !overall ? plural(comments.length, "comment", "comments") : "", overall ? "an overall comment" : ""].filter(Boolean).join(" and ");
 	const lines = [`Refine the prototype “${input.title}”: make round ${next} in ${roundDir(input.dir, next)}/ from ${from} on round ${input.round}.`, ""];
 	if (input.commentsFile) lines.push(`The comments are too many for this message, so they are in ${input.commentsFile}: read all of that file before you start.`, "");
 	else lines.push(...refineCommentLines(comments, kept, overall));
@@ -421,7 +421,7 @@ export function prototypeRefineMessage(input: {
 	const untouched = kept.filter((screen) => !comments.some((c) => c.screen === screen.id));
 	const message = (shorter: { log: boolean; lists: boolean }): string => {
 		const out = [...lines];
-		const copied = shorter.lists ? `the ${count(untouched.length, "screen", "screens")} of this round without a comment and not listed as left out below` : untouched.map((screen) => screen.name).join(", ");
+		const copied = shorter.lists ? `the ${plural(untouched.length, "screen", "screens")} of this round without a comment and not listed as left out below` : untouched.map((screen) => screen.name).join(", ");
 		if (untouched.length) out.push(`Without a comment, to copy unchanged: ${copied}. ${SHARED_CHANGE_RULE}${whole.length ? " The comments on the whole round count for these screens too." : ""}`);
 		if (dropped.length) out.push(`Not kept, so left out of round ${next} (do not copy, rework or render ${dropped.length === 1 ? "it" : "them"}): ${dropped.map((screen) => (shorter.lists ? screen.id : screen.name)).join(", ")}.`);
 		const logged = !!input.changes && input.changes.changed.length + input.changes.untouched.length > 0;

@@ -11,6 +11,7 @@ import { toasts } from "#lib/state/toasts.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "./composer-attachments.svelte.ts";
 import { mergeLiveText } from "./feed.ts";
 import { contextFields, sendContext } from "./send-context.ts";
+import { chatContextRefs } from "./context-size.svelte.ts";
 
 export type ChatDto = components["schemas"]["Chat"];
 export type ChatSummaryDto = components["schemas"]["ChatSummary"];
@@ -128,7 +129,8 @@ export interface ChatContextBlock {
  * whole where the chat can), or a project, goal, repository or chat (told to the agent as a link).
  */
 export interface ChatDroppedDoc {
-	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file" | "action" | "conversation";
+	/** `entity`: a thing of the entity store (a task, a chart, a mod's issue) by its key, written as a file from its components. */
+	kind: "doc" | "canvas" | "project" | "goal" | "repo" | "chat" | "research" | "file" | "action" | "conversation" | "entity";
 	/** The doc's id, the canvas tab's sheet id, the project's, goal's, repository's, chat's or conversation's id. */
 	id: string;
 	label: string;
@@ -137,6 +139,10 @@ export interface ChatDroppedDoc {
 	/** A conversation: which of its messages go in (the last 50 until one is chosen), and how many that is, once known. */
 	range?: ConversationRange;
 	size?: number;
+	/** A store entity: how many of its personal fields this chat does not read (`personal-context.ts`). */
+	hidden?: number;
+	/** A chart: read live, or a dated snapshot (`id` is then the snapshot's). */
+	as?: "live" | "snapshot";
 }
 
 /** A block or repository linked to the project from its chat: a chip until the next message, which names it as newly added. */
@@ -190,11 +196,11 @@ let counter = 0;
 function problemOf(err: unknown): SendProblem {
 	if (err instanceof ApiRequestError) {
 		if (err.code === "agent_not_connected") return { code: err.code, message: err.message || "Connect an agent account first." };
-		if (err.code === "runner_offline") return { code: err.code, message: "The runner is offline, so the agent cannot run. Your message was not sent." };
+		if (err.code === "runner_offline") return { code: err.code, message: "The computer is offline, so the agent cannot run. Your message was not sent." };
 		if (err.code === "container_deleted") return { code: err.code, message: "This project was deleted. Its chat is read-only." };
 		if (err.code === "container_closed") return { code: err.code, message: "This project is closed. Its chat is read-only until it is reopened." };
-		if (err.code === "vault_missing") return { code: err.code, message: "This runner has no vault access, so it cannot open the agent's sign-in. An org admin approves it on the Runners page." };
-		if (err.code === "vault_unavailable" || err.code === "runner_outdated") return { code: err.code, message: err.message || "No runner that can open this organization's secrets is online." };
+		if (err.code === "vault_missing") return { code: err.code, message: "This computer has no vault access, so it cannot open the agent's sign-in. An org admin approves it on the Computers page." };
+		if (err.code === "vault_unavailable" || err.code === "runner_outdated") return { code: err.code, message: err.message || "No computer that can open this organization's secrets is online." };
 		if (err.code === "not_your_chat") return { code: err.code, message: err.message || "This is someone else's chat. Only its owner can continue it." };
 		if (err.status === 403) return { code: "forbidden", message: "You can read this chat but not send messages." };
 		if (err.status === 429) return { code: "rate_limited", message: "You are sending messages too quickly. Wait a moment and try again." };
@@ -207,8 +213,8 @@ function problemOf(err: unknown): SendProblem {
 function terminalRefusal(err: unknown): string {
 	if (!(err instanceof ApiRequestError)) return errorText(err);
 	if (err.code === "agent_unsupported") return "Only Claude Code and Codex run in a terminal. Pick one of them for this chat.";
-	if (err.code === "runner_offline") return "The runner is offline, so the agent cannot run in a terminal.";
-	if (err.code === "runner_update_required") return err.message || "This runner is too old to run the agent in a terminal. Update it first.";
+	if (err.code === "runner_offline") return "The computer is offline, so the agent cannot run in a terminal.";
+	if (err.code === "runner_update_required") return err.message || "This computer is too old to run the agent in a terminal. Update it first.";
 	if (err.code === "container_unstarted") return err.message || "This project's box has not started yet. Try again once it is set up.";
 	if (err.code === "not_your_chat") return "Only this chat's owner can open its agent in a terminal.";
 	return errorText(err);
@@ -730,7 +736,7 @@ export class ChatController {
 		this.dropped = [];
 		// Blocks picked here, blocks of other tabs, and what was dropped on the composer: things, read with what they depend on.
 		const given = sendContext(
-			[...this.context.map((block) => ({ kind: "block", id: block.id, label: block.label, ...(block.sheetId !== undefined ? { sheetId: block.sheetId } : {}) })), ...monitors.map((monitor) => ({ kind: "monitor", id: monitor.id })), ...dropped.map((d) => ({ kind: d.kind, id: d.id, label: d.label, ...(d.kind === "repo" ? { repoId: d.id } : {}), ...(d.range ? { range: d.range } : {}) }))],
+			chatContextRefs({ context: this.context, monitors, dropped }).map((one) => one.ref),
 			files.flatMap((file) => (file.path ? [file.path] : [])),
 		);
 		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;

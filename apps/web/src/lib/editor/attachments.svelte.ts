@@ -4,6 +4,7 @@
  * shared schema; this is only the browser side.
  */
 import { Extension } from "@tiptap/core";
+import { formatBytes } from "@yard/shared";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import type { NodeView } from "@tiptap/pm/view";
@@ -33,13 +34,6 @@ export interface EditorFiles {
 	githubInApp?(url: string): string | null;
 }
 
-export function formatSize(bytes: unknown): string {
-	if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return "";
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 const kindLabel = (name: string): string => (name.includes(".") ? (name.split(".").pop() ?? "") : "").toUpperCase().slice(0, 8) || "File";
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
@@ -62,7 +56,7 @@ function cardProps(node: PmNode, files: EditorFiles | null, compact: boolean): C
 	const valid = isWorkspacePath(path);
 	const title = text(attrs.title) || (valid ? baseName(path) : "") || "Attachment";
 	if (node.type.name === "noteImage") return { kind: "image", title, src: valid && files ? files.url(path) : undefined, meta: valid ? path : "Not a file in this workspace", compact };
-	return { kind: "file", title, meta: valid ? [kindLabel(title), formatSize(attrs.size)].filter(Boolean).join(", ") : "Not a file in this workspace", compact };
+	return { kind: "file", title, meta: valid ? [kindLabel(title), formatBytes(attrs.size)].filter(Boolean).join(", ") : "Not a file in this workspace", compact };
 }
 
 class AttachmentView implements NodeView {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { dock, journey, keepShot, libraryOf, navSection, openDock, openDoc, openFilesPage, newDocFromSidebar, pinnedSection } from "./helpers.ts";
+import { dock, journey, keepShot, libraryOf, navSection, openDock, openDoc, openFilesPage, newDocFromSidebar, recentRows } from "./helpers.ts";
 
 /**
  * The workspace's docs: opened once, the workspace's own canvas becomes a doc (a group becomes a heading and a Cards
@@ -25,7 +25,7 @@ const file = (path: string) => e2e.api<{ content: string }>("alex", `/v1/workspa
 /** The file the doc "Main" is kept in (`docs/<id prefix>-main.md`), from the workspace's index of docs. */
 const mainFile = async () => (JSON.parse((await file(".yard/docs.json")).content) as { title: string; file: string }[]).find((d) => d.title === "Main")!.file;
 /** The workspace's docs on the Files page's list (archived ones only when searched for). */
-const FILES_LIST = "[data-view='files'] [data-files-list]";
+const FILES_LIST = "[data-view='everything'] [data-files-list]";
 const docRows = () => alex.locator(`${FILES_LIST} [data-file-list-row^='doc:']`);
 const docTitles = () => docRows().evaluateAll((els) => els.map((el) => el.querySelector("[data-list-title]")?.textContent?.trim() ?? ""));
 /** A doc's row on the Files list, by its title. */
@@ -385,13 +385,13 @@ describe("docs", () => {
 	test(
 		"the open doc is not ticked, and the next doc opened leaves it so; opening a file shows it in the file dialog over the doc, with the chats unchanged; ticking a doc picks it whole and puts it in the composer's context, also with another doc open; Clear unticks everything; Add this doc adds the open one",
 		journey("docs-preview-tick", () => [alex], async () => {
-			// The docs pinned: their rows in the sidebar stay beside the open doc, with their tick.
+			// The docs opened lately: their rows in the sidebar's Recents stay beside the open doc, with their tick.
 			const library = (await libraryOf(e2e)).docs;
 			const second = library.find((doc) => doc.title !== "Main")!;
-			const pinned = await pinnedSection(e2e, alex, library.filter((doc) => doc.title === "Main" || doc.id === second.id).map((doc) => ({ kind: "doc", id: doc.id, label: doc.title })));
+			const pinned = await recentRows(e2e, alex, library.filter((doc) => doc.title === "Main" || doc.id === second.id).map((doc) => ({ kind: "doc" as const, id: doc.id, label: doc.title })));
 			const docRow = (title: string) => pinned.locator("[data-nav-doc]").filter({ hasText: title }).first();
 			const tickOf = (title: string) => docRow(title).getAttribute("data-tick");
-			const idOf = (title: string) => docRow(title).getAttribute("data-nav-doc");
+			const idOf = async (title: string) => (await docRow(title).getAttribute("data-nav-doc"))?.replace(/^recent:/, "");
 			// Opened from those rows, so the doc page (and what it has picked) stays.
 			const openNavDoc = async (title: string) => {
 				await docRow(title).locator("a").first().click();

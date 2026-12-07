@@ -1,0 +1,32 @@
+steps:
+  # The script runs through the read-only action, so it can be tested on its own.
+  - type: call
+    id: counted
+    action: pulse.count
+    with: { notes: $notes }
+  - type: ai
+    id: mood
+    prompt: |
+      {{ hint }}
+      Here are {{ $counted.lines }} notes from the team, one per line. Name the overall mood in one word, score it from 0 (awful) to 10 (great), and say why in one sentence.
+      {{ notes }}
+    schema:
+      type: object
+      required: [mood, score]
+      properties: { mood: { type: string }, score: { type: number }, why: { type: string } }
+    timeout: 60
+  - type: kv
+    op: set
+    key: last
+    value: { lines: $counted.lines, words: $counted.words, perLine: $counted.perLine, mood: $mood.mood, score: $mood.score, why: $mood.why }
+  - type: create
+    id: check
+    kind: pulse.check
+    components:
+      Title: { text: "Pulse: {{ $mood.mood }} ({{ $mood.score }}/10)" }
+      Status: { state: done, label: "{{ $mood.mood }}" }
+  - type: query
+    id: checks
+    kind: pulse.check
+  - type: return
+    value: { check: $check.id, mood: $mood.mood, score: $mood.score, lines: $counted.lines, words: $counted.words, checks: "{{ len($checks) }}" }

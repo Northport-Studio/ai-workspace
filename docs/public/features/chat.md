@@ -5,12 +5,14 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-12-04
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/chat/**
+  - apps/web/src/lib/everything/embed.ts
   - apps/web/src/lib/chat/ChatPanel.svelte
   - apps/web/src/lib/workspace/PageChat.svelte
   - apps/web/src/lib/workspace/PageWithChat.svelte
+  - apps/web/src/lib/project/chat-dock.ts
   - apps/web/src/lib/workspace/chat-pin.ts
   - apps/web/src/lib/library/DocChatsHead.svelte
   - packages/shared/ui/app/ChatHead.svelte
@@ -156,8 +158,13 @@ sheet over the page.
 ## Project chat and chats beside things
 
 There is no workspace chat. Anything you start from the workspace overview or the context box is a project, with
-its chat on the right of its page. A doc, a file, a sheet and a block each have a chat beside
-them, about that thing. Old chats with no place of their own became projects, folded under
+its chat docked at the bottom of its pane, under the work. It takes most of the pane (about three fifths), so
+the messages have room above the box. Drag the chat's top edge to make it taller or shorter, and double-click the
+edge to go back to the default height. Click the **Chat** bar to fold it
+to one line, which keeps your draft. This browser remembers the height and whether the chat is folded. Closing the
+project's pane closes its chat with it. On a narrow window the chat and the work take turns. A doc, a file, a
+sheet and a block each have a chat beside them, about that thing. People and groups are not here: they open from
+the [chat button](inbox.md#chat-button). Old chats with no place of their own became projects, folded under
 **Earlier** until their next message.
 
 In a project's chat, a file, doc or other thing named in a reply opens over the chat, not in a new tab
@@ -241,11 +248,34 @@ after the first show what the agent will also look at:
 - Blocks are context only when you select them (or pick them with **+**):
   nothing goes along by itself. Each message tells the agent which doc or
   canvas it was sent from, so one chat follows you from page to page. Your
-  sidebar **Pinned** items are yours to open quickly; they go along only when
-  you add one (the work composer's `@` lists them first).
+  pins (**Pinned**, under **More in workspace** at the foot of the sidebar)
+  are yours to open quickly; they go along only when you add one (the work
+  composer's `@` lists them first).
 
 For repositories, the lines you highlighted are marked as worth particular
 attention.
+
+### Context size {#context-size}
+
+Each chip says about how much of the model's context it takes, in tokens
+("3.2k"); hover it for the number. Under the chips a slim bar shows the total
+against the context window of the model you picked ("14k / 200k tokens"). The
+bar turns amber from 80% of the window and red past it: remove a chip, or pick
+a smaller range of a conversation, before you send.
+
+A chip the agent would get nothing of says **0**, struck through: a thing you
+may not open, one that is gone, or one set not to be context. Its hover says
+which. Personal fields left out do not count. When the computer is offline,
+the files it would read cannot be measured yet: the chip and the bar then
+say "at least" (a **+** after the number).
+
+The sizes are estimates (about four characters a token), made from the same
+files the message would give. They are worked out again a moment after you
+add or remove a chip, or change the model. The API answers the same numbers
+at `POST /v1/workspaces/{ws}/context/preview`, and `yard context` in a
+terminal lists what a project was given. See [Drag in
+context](../context/drag-in.md#size) and [What the AI
+gets](../context/what-the-ai-gets.md#size).
 
 ### A conversation as context {#conversation-context}
 
@@ -290,6 +320,7 @@ depends on. What each thing is as files:
 | A code excerpt or repository | The repository's checkout, with the excerpt's lines named |
 | A monitor or stat | A file Yard writes for the turn (a stat's values of "Only people" columns are left out of it) |
 | A conversation | A file Yard writes for the turn with the messages you chose ([above](#conversation-context)) |
+| A task, a chart, or a thing a mod adds (a Jira issue) | A file Yard writes from its fields ([below](#things-and-personal-data)) |
 
 The same thing gives the same files wherever you give it: in the workspace
 chat, a doc's chat, a prototype's own chat, an investigation or a new
@@ -297,6 +328,24 @@ project, and whether it came as a chip, a drop or a pick in **Edit context**. A 
 may not open is named as left out, with nothing of it given. A message can
 also give files by their path; each is read as the thing it is (a doc's
 file is the doc).
+
+### Tasks, charts and what mods add {#things-and-personal-data}
+
+Anything listed in [Everything](everything.md) can go into a chat: drag its
+row onto the composer, choose **Add as context** in its row menu, select
+rows and choose **Add to chat**, or press `⇥` on it in `⌘K`. A mod's kind
+works this way as soon as the mod is on.
+
+Fields marked as someone's personal data (an issue's reporter, say) are left
+out of the file. The agent is told how many were left out. The chip says
+**N personal hidden**: choose it to let the AI read them **in this chat
+only**. Other chats still do not get them until someone allows them there.
+
+A chart goes in **Live**: the agent reads its data as it is when the message
+is sent. Choose the chip to take a **snapshot** instead, dated today, which
+stays as it was when the data changes. Either way the chart lists the place
+under **Used in** (Everything shows "Used in 3", or "Snapshot" and its date
+for a snapshot).
 
 On Insights the first chip is **Stats: Every canvas**: the agent gets each
 stat's title, its query and its last result. Values of columns set to "Only
@@ -325,9 +374,9 @@ spec it was made from, or its report) links them into that project, as
 dropping them on its row in the sidebar does; hold `⌥` (Alt) to attach them
 to the next message in that project's chat instead. They upload into the workspace and the agent can open them. A file
 can be at most 50 MB, or 200 MB when the organization has a storage bucket.
-Attached files open and download at any of those sizes. A runner older than
+Attached files open and download at any of those sizes. A computer older than
 0.57.0 hands out at most 10 MB of a file and says so instead; update the
-runner for larger ones.
+computer for larger ones.
 In a [doc](canvas.md#docs)'s chats, what you attach also lands in the
 workspace's [Uploads](canvas.md#uploads).
 Files already in the workspace or a project are attached by typing `@` and
@@ -365,11 +414,12 @@ newly added.
   [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
   conversation, `/compact` summarizes it and continues in a fresh chat, and `/discard` empties the message, its attachments and
   context.
-- Type `@` and part of a name to attach anything listed under **Resources**
-  in the sidebar (docs, prototypes, sheets, repositories, research) or a
-  file from the chat's directory (the workspace, or the project with its
-  worktrees). Resources come first, each with its kind's icon and folder;
-  this place's own things lead, then each folder in order. A name
+- Type `@` and part of a name to attach any doc, prototype, sheet,
+  repository or research of the workspace, or a file from the chat's
+  directory (the workspace, or the project with its worktrees). Things come
+  before files, each with its kind's icon and name at the right ("Docs",
+  "Sheets", "Repos"); this place's own things lead, then each kind in
+  turn. A name
   matches from its start or from the start of any word (`@road` finds
   "Product roadmap"). A resource you pick becomes a chip, the same as
   dragging its row onto the composer; a read-only chat offers none.
@@ -409,12 +459,12 @@ list above the composer and leaves the running turn alone. Queued messages
 start one at a time, in the order they were sent, when the turn ends, also
 after **Stop**. Take one back with ×, or all of yours with **Clear all**
 (shown with two or more; the workspace owner clears everyone's). When the
-runner is busy with other turns, the chat shows your place in its queue ("Queued: position 1 on the runner"). **Start
-now** next to it runs your turn right away, on top of what the runner is
-already doing. **Change limit** opens the runner's settings on **Agents and load**, where **Agents
+computer is busy with other turns, the chat shows your place in its queue ("Queued: position 1 on the computer"). **Start
+now** next to it runs your turn right away, on top of what the computer is
+already doing. **Change limit** opens the computer's settings on **Agents and load**, where **Agents
 at once** says how many turns it runs before the next ones wait; the link
-shows for people who manage the runner (organization admins, or its owner
-for a personal runner). On a runner Yard shares between organizations,
+shows for people who manage the computer (organization admins, or its owner
+for a personal computer). On a computer Yard shares between organizations,
 turns start in order and neither link shows.
 
 ### Steering a queued message
@@ -428,22 +478,22 @@ goes on from there; nothing is lost and no new turn starts. To skip the
 queue for a new message, press **Steer** next to **Queue**, or
 `⌘/Ctrl+Enter`; `Enter` still queues.
 
-Steering works with Claude Code, on runners from version 0.17.0. It is not
-offered while the turn waits in the runner's queue, for Codex or Cursor
+Steering works with Claude Code, on computers from version 0.17.0. It is not
+offered while the turn waits in the computer's queue, for Codex or Cursor
 (their CLIs read nothing after the prompt), or for messages waiting for AI
 usage, "carry on" turns and spec or implementation runs. If the agent
 cannot take the message at that moment (its turn is just ending), it stays
 queued and runs next, and a notice says so. You steer your own messages;
 the workspace owner can steer anyone's.
 
-When the runner's machine is overloaded (its CPU or memory is over the
-threshold set in the runner's settings), new turns wait too, and the chat
-says so: "The runner is under heavy load (CPU 94%). Your message is queued
+When the computer is overloaded (its CPU or memory is over the
+threshold set in the computer's settings), new turns wait too, and the chat
+says so: "The computer is under heavy load (CPU 94%). Your message is queued
 (position 3) and will start automatically." The line keeps your place up to
-date and changes to "Runner load is back to normal. Your message has
-started." when it starts. The queued line and the composer show **Runner
+date and changes to "Computer load is back to normal. Your message has
+started." when it starts. The queued line and the composer show **Computer
 busy** meanwhile. **Start now** still works, but asks first, because it adds
-to the load. When the runner pauses a workspace that nobody is using to free
+to the load. When the computer pauses a workspace that nobody is using to free
 the machine, its chat says so, and again when it restarts by itself.
 
 If your agent account runs out of AI usage, the turn does not fail: the
@@ -453,38 +503,38 @@ when the limit resets, or press **Resume** in the chat once usage is back.
 
 A reply that ended with an error has **Retry**: it sends the same message
 again, and the agent carries on from the conversation so far. The
-**Resources** tab of the workspace settings lists the workspace's turns on its runner (running, waiting,
+**Resources** tab of the workspace settings lists the workspace's turns on its computer (running, waiting,
 failed), with **Retry all failed**.
 
-The work goes on when you close the page. When the runner's connection
-drops for a moment (its machine slept, the network blinked), the agent keeps
-working, and the chat picks it up again once the runner is back, for up to
-five minutes. A turn that is cut off anyway (the runner or Yard restarted,
-or the runner stayed away longer) carries on by itself once the runner is
+The work goes on when you close the page. When the computer's connection
+drops for a moment (it slept, the network blinked), the agent keeps
+working, and the chat picks it up again once the computer is back, for up to
+five minutes. A turn that is cut off anyway (the computer or Yard restarted,
+or the computer stayed away longer) carries on by itself once the computer is
 back, ahead of anything sent meanwhile; a turn you stopped does not.
-Messages that were already queued when the runner went offline
-run once it is back. While the runner is offline, the chat is read-only.
+Messages that were already queued when the computer went offline
+run once it is back. While the computer is offline, the chat is read-only.
 
 A turn that keeps being cut off is carried on three times in a row at most.
 While it is, one line in the chat counts the attempts ("Retrying when the
-runner is back (attempt 2 of 3)") and is rewritten in place; the replies
-in between show no error and no **Retry**. A runner that drops off just as a
-turn starts ("The runner disconnected.") counts as a cut-off too. When the
+computer is back (attempt 2 of 3)") and is rewritten in place; the replies
+in between show no error and no **Retry**. A computer that drops off just as a
+turn starts ("The computer disconnected.") counts as a cut-off too. When the
 attempts run out, the line says Yard stopped retrying, and the reply ends
 with "The agent stopped with an error." and the reason, with, for the chat's
 owner, **Resume** beside **Retry**. **Resume** picks up where the agent left off: the agent is
 told to check what it already did and finish the rest, and your message is
-not sent again. **Retry** sends the message again. Pressed while the runner
-is still offline, **Resume** waits in the queue and starts when the runner is
+not sent again. **Retry** sends the message again. Pressed while the computer
+is still offline, **Resume** waits in the queue and starts when the computer is
 back. **Retry** after a continuation failed sends the message you wrote, not
 Yard's "carries on" line; when you wrote nothing since the last reply that
 went through, it carries the turn on once more instead. In a project, **Resume** on the project's page and **Resume** on its
 row on the Projects page do the same.
 
-By default Yard also does this by itself: when the runner reconnects, chats
+By default Yard also does this by itself: when the computer reconnects, chats
 whose turn was cut off carry on, once per reconnect, so a turn that keeps
-taking its runner down does not loop. Turn it off in the workspace settings,
-under **General**, **Automation**: **Carry on interrupted work when the runner
+taking its computer down does not loop. Turn it off in the workspace settings,
+under **General**, **Automation**: **Carry on interrupted work when the computer
 is back**; the chat then waits for its owner to press **Resume**.
 
 ## AI usage
@@ -541,6 +591,17 @@ project's report open the same way. From the viewer you can:
   send them together.
 
 Hold ⌘ or Ctrl when clicking to open the file instead of the lightbox.
+
+### A view in a reply {#views}
+
+In a chat beside a doc, a sheet or a file (the workspace agent's, not a
+project's), the agent can draw a view in its reply when a picture
+reads better: stat boxes, a chart, a laid-out summary, a drawing. Ask for one
+("show this week's signups as stat boxes and a chart"). It is drawn with the
+same renderer as a mod's views, from the numbers written in it. **Save to
+mod** under it turns it into a draft of one of the workspace's mods, or of a
+new one, to approve on the Mods page. See [Views in a
+chat](../mods/views.md#chat).
 
 ### Files to download {#files-to-download}
 
@@ -662,7 +723,7 @@ workspace, are shown with it.
 An agent can also end with an action card:
 
 - **Connect** cards lead to what is missing (an agent, GitHub, storage or a
-  runner) and say "Connected ✓" once it is.
+  computer) and say "Connected ✓" once it is.
 - **Suggest this to the Yard team** opens a short form, pre-filled, that
   sends a feature request to the people who run Yard. The same goes for an
   integration Yard does not have yet ("Suggest it"). See
@@ -684,9 +745,9 @@ An agent can also end with an action card:
   one the agent suggests first. Each makes its result with the
   investigation's tab as context and the card's title as the request.
 - **Change a setting** cards point to a workspace setting that would let
-  the agent do what you asked, for example turning on the runner's GPU or
-  moving the workspace to another runner. **Open settings** opens the
-  workspace settings on the right tab (Runner or Resources). If you cannot
+  the agent do what you asked, for example turning on the computer's GPU or
+  moving the workspace to another computer. **Open settings** opens the
+  workspace settings on the right tab (Computer or Resources). If you cannot
   change workspace settings, the card says that a workspace owner or admin
   can, without the button.
 
@@ -704,11 +765,11 @@ in this order:
    card.
 3. To offer a **Missing in the environment** card: a pre-filled report to
    the Yard team, naming what is missing and the command that failed. Yard
-   adds the runner's details itself, so the team can add what is missing
+   adds the computer's details itself, so the team can add what is missing
    (for example to the box image) without anyone logging into the
    machine. See [feedback](feedback.md#suggestions-from-the-chat).
 
-Agents never ask you to log into the runner machine, change its Docker
+Agents never ask you to log into the computer, change its Docker
 setup or use administrator commands to work around it.
 
 ## The agent in a terminal {#agent-terminal}
@@ -747,7 +808,7 @@ composer:
 - Closing the terminal's tab only puts it away: the session keeps running.
   **Show terminal** brings it back, redrawn for your window, after a reload
   too. **End session** (above the composer, or in the tab's menu) closes the CLI
-  to free the runner.
+  to free the computer.
 
 When the CLI exits (**End session**, Ctrl+C twice, `/exit`, or 10 minutes
 with nobody watching and the agent idle), the chat says the session ended.
@@ -766,7 +827,7 @@ Messages you send meanwhile are typed into the terminal once it is open.
 **Don't open** takes the request back.
 
 Other people see that the agent runs in a terminal and can watch it, but cannot type in
-it. Cursor has no terminal mode. On runners older than 0.36.0, messages you
+it. Cursor has no terminal mode. On computers older than 0.36.0, messages you
 send while the terminal waits for a turn run after the terminal session ends.
 
 ## Keeping a conversation
@@ -785,6 +846,11 @@ you press **Send**, and you can also **Ask a follow-up** or **Dismiss** it.
 When an agent proposes steps you can change their words, who does each and what waits for what, then **Start** them.
 Each runs as a child thread under the project in the sidebar, with **Stop**. Findings show who found what, with the
 reviewer's verdict.
+
+An agent called onto another computer works there in a live session: the calling chat shows a card that follows it
+while it runs, with **Stop**, and keeps a summary with **Show details** and **Open its chat** when it ends. See
+[An agent on another computer](agents.md#remote-sessions) and [Agents calling
+agents](../projects/agents-calling-agents.md).
 
 The two rings beside the model are this chat's context and your subscription's fullest window. Each is only there when
 the agent reported it. Press one for the numbers per model and period, with `/compact` and `/clear`.

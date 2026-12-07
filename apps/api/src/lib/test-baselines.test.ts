@@ -124,7 +124,7 @@ describe("re-checking blocked criteria when the base branch moves", () => {
 	test("an older runner is told to update", async () => {
 		t.deps.links.version = () => "0.14.0";
 		try {
-			await expect(t.deps.testBaselines.ensure(ws, repoRow, "f".repeat(40))).rejects.toMatchObject({ status: 409, code: "runner_outdated", message: expect.stringContaining("update the runner (0.18.0 or newer) to use test baselines") });
+			await expect(t.deps.testBaselines.ensure(ws, repoRow, "f".repeat(40))).rejects.toMatchObject({ status: 409, code: "runner_outdated", message: expect.stringContaining("update the computer (0.18.0 or newer) to use test baselines") });
 		} finally {
 			t.deps.links.version = () => "0.18.0";
 		}

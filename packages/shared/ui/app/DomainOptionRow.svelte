@@ -36,7 +36,7 @@
 		<span class="block truncate font-mono text-small font-medium text-fg">*.{domain}</span>
 		<span class="block truncate text-small text-fg-muted">Set up on {runner}</span>
 	</span>
-	<span class="min-w-0 flex-1 text-small text-fg-muted max-sm:order-last max-sm:basis-full max-sm:pl-7">{reach === "tunnel" ? "Reached through a Yard tunnel" : "Reached at the runner directly"}</span>
+	<span class="min-w-0 flex-1 text-small text-fg-muted max-sm:order-last max-sm:basis-full max-sm:pl-7">{reach === "tunnel" ? "Reached through a Yard tunnel" : "Reached at the computer directly"}</span>
 	<span class="flex flex-none justify-end sm:w-[220px]">
 		{#if proxiedBy}
 			<Status variant="plain" tone="warn" label="Proxied by {proxiedBy}" />

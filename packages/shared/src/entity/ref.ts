@@ -8,6 +8,10 @@
 /** The kinds of the registry (`kinds.ts`). Open for new kinds: a string that is not here is `unknown`. */
 export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "chat", "monitor", "stat", "action", "goal", "url", "file-lines", "upload", "branch", "commit", "message", "task", "cycle", "calendar-entry", "conversation", "conversation-message", "person", "date"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
+/** The core's kinds kept only in the entity store (`registerStoreKind`): no table, no descriptor of their own. */
+export const CORE_STORE_KINDS = ["chart", "folder"] as const;
+/** A mod's kind: `<mod>.<name>`. */
+export const MOD_KIND_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 
 /**
  * `branch` and `commit` are the plain names of `repo-branch` and `repo-commit`, which stored pins, drag items and
@@ -61,12 +65,6 @@ export function entityKey(ref: Pick<EntityRef, "kind" | "id" | "repo">): string 
 /** The repository a ref is in or is, if any. */
 export const repoIdOf = (ref: EntityRef): string | undefined => ref.repo?.repoId ?? ref.scope?.repoId ?? (ref.kind === "repo" ? ref.id : undefined);
 
-/** `repo` / `repo@branch` / `repo#12`, as a short label. */
-export function repoRefLabel(repoName: string, ref: EntityRepo["ref"]): string {
-	if (!ref) return repoName;
-	return ref.type === "pr" || ref.type === "issue" ? `${repoName}#${ref.number ?? ref.name}` : `${repoName}@${ref.name}`;
-}
-
 /** The repository part `entityKey` appends: `@<repoId>` and, when read at one, `:<type>:<name or number>`. */
 const KEY_REPO = /@([a-z]{2,8}_[A-Za-z0-9]+)(?::(branch|pr|commit|issue):(.+))?$/;
 
@@ -78,7 +76,8 @@ export function refOfEntityKey(key: string): EntityRef | null {
 	const colon = key.indexOf(":");
 	if (colon <= 0) return null;
 	const kind = key.slice(0, colon) as EntityKind;
-	if (!(ENTITY_KINDS as readonly string[]).includes(kind)) return null;
+	// A mod's kind (`jira.issue`) is a kind too: the registry knows it once the mod is on. So are the core's store kinds.
+	if (!(ENTITY_KINDS as readonly string[]).includes(kind) && !(CORE_STORE_KINDS as readonly string[]).includes(kind) && !/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(kind)) return null;
 	let id = key.slice(colon + 1);
 	const at = KEY_REPO.exec(id);
 	let repo: EntityRepo | undefined;

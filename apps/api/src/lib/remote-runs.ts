@@ -176,7 +176,7 @@ export class RemoteRuns {
 		if (before !== key) {
 			const row = await this.deps.chats.primary(ws.id, ctr.id, ctr.createdBy);
 			if (!row.closedAt) {
-				const text = metHere ? `This project needs a ${needLabel(need)}: this workspace's runner already has it.` : `This project needs a ${needLabel(need)} to check its work. Connect a runner that fits, or connect a new machine.`;
+				const text = metHere ? `This project needs a ${needLabel(need)}: this workspace's computer already has it.` : `This project needs a ${needLabel(need)} to check its work. Connect a computer that fits, or connect a new machine.`;
 				await this.deps.chats.post(row, { role: "system", text, meta: { actions: [{ kind: "needs", need }] } });
 				posted = true;
 			}
@@ -193,7 +193,7 @@ export class RemoteRuns {
 	 * `yard remote run` (null: none). Said in the chat; the agent is told on its next turn (the prompt names the runner).
 	 */
 	async chooseRunner(ws: WorkspaceRow, ctr: ContainerRow, runnerId: string | null, actor: RemoteActor, scope: "workspace" | "project" = "workspace"): Promise<{ id: string; name: string } | null> {
-		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot pick a runner for its projects.");
+		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot pick a computer for its projects.");
 		let chosen: { id: string; name: string } | null = null;
 		if (runnerId) {
 			const found = await this.allow(ws, runnerId, scope === "project" ? ctr.id : null, actor, "chat");
@@ -204,7 +204,7 @@ export class RemoteRuns {
 		if (!row.closedAt)
 			await this.deps.chats.post(row, {
 				role: "system",
-				text: chosen ? `${chosen.name} is allowed ${scope === "project" ? "for this project" : `in ${ws.name}`}: \`yard remote run -- <command>\` runs there.` : "No runner is picked for remote runs any more.",
+				text: chosen ? `${chosen.name} is allowed ${scope === "project" ? "for this project" : `in ${ws.name}`}: \`yard remote run -- <command>\` runs there.` : "No computer is picked for remote runs any more.",
 			});
 		this.publishNeeds(ctr.id);
 		return chosen;
@@ -223,11 +223,11 @@ export class RemoteRuns {
 	 * runners and official ones; a personal runner only its owner, unless the workspace already allows it.
 	 */
 	async allow(ws: WorkspaceRow, runnerId: string, containerId: string | null, actor: RemoteActor, source: "settings" | "chat" | "connect"): Promise<RemoteRunner> {
-		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot allow runners in it.");
-		if (runnerId === ws.runnerId) throw new RequestError(409, "runner_is_home", "This is the workspace's own runner: its projects already run there.");
+		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot allow computers in it.");
+		if (runnerId === ws.runnerId) throw new RequestError(409, "runner_is_home", "This is the workspace's own computer: its projects already run there.");
 		const offered = await this.eligibleRunners(ws, null, actor.userId);
 		const found = offered.find((r) => r.id === runnerId);
-		if (!found) throw new RequestError(404, "runner_not_found", "There is no such runner you can use in this workspace.");
+		if (!found) throw new RequestError(404, "runner_not_found", "There is no such computer you can use in this workspace.");
 		if (containerId) {
 			const [ctr] = await this.deps.db.select({ id: container.id }).from(container).where(and(eq(container.id, containerId), eq(container.workspaceId, ws.id)));
 			if (!ctr) throw new RequestError(404, "container_not_found", "There is no such project in this workspace.");
@@ -243,10 +243,10 @@ export class RemoteRuns {
 
 	/** Takes a runner's allowance away; projects that picked it stop sending runs there. */
 	async disallow(ws: WorkspaceRow, runnerId: string, actor: RemoteActor): Promise<void> {
-		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its runners.");
+		if (!canEditWorkspace(actor.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its computers.");
 		const { db } = this.deps;
 		const gone = await db.delete(workspaceRunner).where(and(eq(workspaceRunner.workspaceId, ws.id), eq(workspaceRunner.runnerId, runnerId))).returning();
-		if (!gone.length) throw new RequestError(404, "runner_not_found", "This workspace does not allow that runner.");
+		if (!gone.length) throw new RequestError(404, "runner_not_found", "This workspace does not allow that computer.");
 		const picked = await db.update(container).set({ remoteRunnerId: null }).where(and(eq(container.workspaceId, ws.id), eq(container.remoteRunnerId, runnerId))).returning({ id: container.id });
 		for (const p of picked) this.publishNeeds(p.id);
 		this.publishWorkspace(ws.id);
@@ -311,18 +311,18 @@ export class RemoteRuns {
 		const targetId = input.runnerId ?? ctr.remoteRunnerId ?? offered.find((r) => (r.state === "confirmed" || r.state === "reported") && r.online && !r.outdated)?.id;
 		if (!targetId) {
 			const names = offered.filter((r) => r.state === "not-allowed").map((r) => r.name);
-			throw new RequestError(409, "needs_runner", `This workspace allows no runner that fits this project's need. A person presses Connect on the Needs card in the project's chat${names.length ? `; runners that fit: ${names.join(", ")}` : "; no runner fits yet: they can connect a new machine there"}.`);
+			throw new RequestError(409, "needs_runner", `This workspace allows no computer that fits this project's need. A person presses Connect on the Needs card in the project's chat${names.length ? `; computers that fit: ${names.join(", ")}` : "; no computer fits yet: they can connect a new machine there"}.`);
 		}
 		const target = offered.find((r) => r.id === targetId);
-		if (!target) throw new RequestError(404, "runner_not_found", "The runner picked for this project is not one you can use: pick another on the Needs card.");
-		if (!target.online) throw new RequestError(409, "runner_offline", `${target.name} is offline: start it, or pick another runner.`);
+		if (!target) throw new RequestError(404, "runner_not_found", "The computer picked for this project is not one you can use: pick another on the Needs card.");
+		if (!target.online) throw new RequestError(409, "runner_offline", `${target.name} is offline: start it, or pick another computer.`);
 		if (target.outdated) throw new RequestError(409, "runner_update_required", `${target.name} is too old to take remote runs: update it (yard update).`);
-		if (target.state === "not-allowed") throw new RequestError(409, "runner_not_allowed", `${target.name} is not allowed in this workspace. A person presses Connect on the Needs card, or allows it in Workspace settings → Runners.`);
+		if (target.state === "not-allowed") throw new RequestError(409, "runner_not_allowed", `${target.name} is not allowed in this workspace. A person presses Connect on the Needs card, or allows it in Workspace settings → Computers.`);
 		if (target.state === "missing") {
 			const fix = target.fix ? ` ${target.fix}.` : "";
 			throw new RequestError(409, "need_not_met", `${target.name} does not meet this project's need: ${target.missing.join(", ")}.${fix}`);
 		}
-		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so the project's files cannot be packed.");
+		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's computer is offline, so the project's files cannot be packed.");
 		const running = await db.select({ id: remoteRun.id }).from(remoteRun).where(and(eq(remoteRun.containerId, ctr.id), inArray(remoteRun.state, ["queued", "running"])));
 		if (running.length >= REMOTE_RUNS_PER_PROJECT) throw new RequestError(409, "too_many_runs", `This project already has ${running.length} remote runs going; wait for one to end, or cancel it (yard remote cancel <run>).`);
 
@@ -363,12 +363,22 @@ export class RemoteRuns {
 	 * source too large, or no bucket, refuses the run before anything is sent.
 	 */
 	private async pack(ws: WorkspaceRow, ctr: ContainerRow, runId: string): Promise<{ repo: string; url: string; sha: string }[]> {
+		const out = await this.packSources(ws, ctr, runId);
+		await this.deps.db.update(remoteRun).set({ sourceSha: out.map((s) => `${s.repo}:${s.sha}`).join(",") }).where(eq(remoteRun.id, runId));
+		return out;
+	}
+
+	/**
+	 * The project's worktrees packed into the bucket under `id` (a run's, or a remote agent session's chat), each with a
+	 * signed GET for the runner that unpacks them.
+	 */
+	async packSources(ws: WorkspaceRow, ctr: ContainerRow, id: string): Promise<{ repo: string; url: string; sha: string }[]> {
 		const { links, storage } = this.deps;
 		const where = { orgId: ws.orgId, workspaceId: ws.id };
 		const repos = (await this.deps.containers.reposOf(ctr.id)).filter((r) => r.link.mode === "worktree" && !r.link.stats?.removed);
 		const out: { repo: string; url: string; sha: string }[] = [];
 		for (const { repo } of repos) {
-			const key = keys.remote(ws.orgId, runId, repo.slug);
+			const key = keys.remote(ws.orgId, id, repo.slug);
 			const put = await storage.sign(where, "PUT", key, 1800);
 			if (!put) throw new RequestError(409, "storage_required", "Remote runs travel through a storage bucket: set one up in Settings → Storage.");
 			const packed = await links.call(ws.runnerId!, "container.sourceArchive", { workspaceId: ws.id, slug: ctr.slug, repo: repo.slug, url: put, maxBytes: SOURCE_MAX_BYTES }, { timeoutMs: PACK_TIMEOUT_MS }).catch((err) => {
@@ -378,7 +388,6 @@ export class RemoteRuns {
 			const get = await storage.sign(where, "GET", key, 3 * 3600);
 			out.push({ repo: repo.slug, url: get!, sha: packed.sha });
 		}
-		await this.deps.db.update(remoteRun).set({ sourceSha: out.map((s) => `${s.repo}:${s.sha}`).join(",") }).where(eq(remoteRun.id, runId));
 		return out;
 	}
 
@@ -451,7 +460,7 @@ export class RemoteRuns {
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = await db.select().from(container).where(eq(container.id, row.containerId));
 		if (!ws?.runnerId || !ctr) throw new Error("the project is gone");
-		if (!links.isOnline(ws.runnerId)) throw new Error("this workspace's runner is offline");
+		if (!links.isOnline(ws.runnerId)) throw new Error("this workspace's computer is offline");
 		const url = await storage.sign({ orgId: ws.orgId, workspaceId: ws.id }, "GET", keys.remoteOutput(ws.orgId, row.id), 1800);
 		if (!url) throw new Error("no storage bucket");
 		return links.call(ws.runnerId, "container.remoteArtifacts", { workspaceId: ws.id, slug: ctr.slug, runId: row.id, url, maxBytes: REMOTE_OUTPUT_MAX_BYTES }, { timeoutMs: PACK_TIMEOUT_MS });
@@ -484,7 +493,7 @@ export class RemoteRuns {
 	private watch(runId: string, ms: number): void {
 		const timer = setTimeout(() => {
 			this.watchdogs.delete(runId);
-			void this.serial(runId, () => this.finish(runId, { state: "error", exitCode: null, error: "The runner stopped answering before the run ended." }));
+			void this.serial(runId, () => this.finish(runId, { state: "error", exitCode: null, error: "The computer stopped answering before the run ended." }));
 		}, ms);
 		timer.unref?.();
 		this.watchdogs.set(runId, timer);

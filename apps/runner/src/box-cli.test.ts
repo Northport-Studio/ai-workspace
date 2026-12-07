@@ -767,7 +767,7 @@ describe("the yard command in a box", () => {
 		// A command this runner does not know: as a newer `yard` than the runner would send it, it names the runner's version.
 		const unknown = await ask(box, { session: genuine, request: { op: "shell", command: "id" } });
 		expect(unknown).toMatchObject({ ok: false, code: "runner_too_old" });
-		expect(unknown.error).toMatch(/^This command needs a newer runner \(yours is \d+\.\d+\.\d+\)\. Update the runner/);
+		expect(unknown.error).toMatch(/^This command needs a newer Yard on this computer \(yours is \d+\.\d+\.\d+\)\. Update it/);
 		expect(unknown.error).not.toContain("discriminator");
 		expect(await ask(box, { session: genuine, request: { op: "worktrees.add", repo: "../repos" } })).toMatchObject({ ok: false, code: "invalid_request" });
 	}, 60_000);

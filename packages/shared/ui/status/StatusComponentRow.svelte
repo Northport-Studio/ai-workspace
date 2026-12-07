@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { COMPONENT_STATE, type ComponentState, type DayState, dayBars, formatUptime, problemDays, TONE_ICON } from "../../src/status/index.ts";
 	import Status from "../Status.svelte";
+	import { TONE_BG } from "../tone.ts";
 
 	interface Props {
 		name: string;
@@ -18,7 +19,8 @@
 	const bars = $derived(dayBars(days));
 	const bad = $derived(problemDays(days));
 	const bad30 = $derived(problemDays(days.slice(-30)));
-	const BAR = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-gray-5" } as const;
+	/** A day with no data is a light grey bar. */
+	const BAR = { ...TONE_BG, neutral: "bg-gray-5" };
 	const daysWith = (n: number) => (n ? `, ${n} ${n === 1 ? "day" : "days"} with problems` : "");
 </script>
 

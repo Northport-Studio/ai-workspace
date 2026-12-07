@@ -11,6 +11,7 @@
  *  - A new trailing parameter with a default: folded only when every call leaves it out.
  */
 import { createHash } from "node:crypto";
+import { plural } from "@yard/shared";
 import type { ReviewGroup, ReviewHunk, ReviewProof } from "@yard/shared/contract";
 import { buildHunk, countOps, diffLines } from "./lines.ts";
 import { flatten, type Sym } from "./symbols.ts";
@@ -61,7 +62,6 @@ interface Side {
 
 const key = (s: Sym) => `${s.kind}:${s.name}`;
 const nonEmpty = (lines: string[]) => lines.map((l) => l.trim()).filter((l) => l && l !== "{" && l !== "}" && l !== ");" && l !== ")");
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function symbolLabel(language: string, sym: Sym): string {
 	if (sym.kind === "module") return "top level";

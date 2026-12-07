@@ -2,17 +2,17 @@ import type { ViewTab } from "@yard/shared/ui";
 import { KEYS } from "#lib/hotkey-match.ts";
 
 /** The work tabs of a project (which of them it shows: `project/work-tabs.ts`). The bare address is its first one. */
-export type ProjectViewId = "overview" | "changes" | "context" | "plan" | "screens" | "sheet" | "files" | "apps" | "talk" | "crew";
+export type ProjectViewId = "overview" | "changes" | "context" | "plan" | "screens" | "sheet" | "files" | "apps" | "talk" | "mods" | "crew";
 /** The sections of a project's page an address may name (`#context`); each lives on a tab (`sectionTab`). */
 export type ProjectSectionId = "spec" | "worktrees" | "context" | "made";
 export const PROJECT_SECTIONS: ProjectSectionId[] = ["spec", "worktrees", "context", "made"];
 
 const key = (index: number): string => KEYS.views[index] ?? "";
 
-export const PROJECT_VIEWS: ProjectViewId[] = ["overview", "changes", "context", "plan", "screens", "sheet", "files", "apps", "talk", "crew"];
-/** `talk`: the project's one conversation everyone writes in (its agents' own sessions are the chat pane). */
-export const PROJECT_VIEW_LABEL: Record<ProjectViewId, string> = { overview: "Overview", changes: "Changes", context: "Context", plan: "Plan", screens: "Screens", sheet: "Sheet", files: "Files", apps: "Apps", talk: "Chat", crew: "Crew" };
-export const PROJECT_VIEW_ICON: Record<ProjectViewId, NonNullable<ViewTab["icon"]>> = { overview: "home", changes: "branch", context: "paperclip", plan: "list", screens: "monitor", sheet: "grid", files: "folder", apps: "globe", talk: "chat", crew: "users" };
+export const PROJECT_VIEWS: ProjectViewId[] = ["overview", "changes", "context", "plan", "screens", "sheet", "files", "apps", "talk", "mods", "crew"];
+/** `talk`: the project's one conversation everyone writes in (its agents' own sessions are the chat pane). `mods`: the views mods add to a project tab. */
+export const PROJECT_VIEW_LABEL: Record<ProjectViewId, string> = { overview: "Overview", changes: "Changes", context: "Context", plan: "Plan", screens: "Screens", sheet: "Sheet", files: "Files", apps: "Apps", talk: "Chat", mods: "Mods", crew: "Crew" };
+export const PROJECT_VIEW_ICON: Record<ProjectViewId, NonNullable<ViewTab["icon"]>> = { overview: "home", changes: "branch", context: "paperclip", plan: "list", screens: "monitor", sheet: "grid", files: "folder", apps: "globe", talk: "chat", mods: "puzzle", crew: "users" };
 /** Tab names from before these, and the tab each one is now (linked docs are on Context since the Docs tab went; Context was Attached). */
 const OLD_VIEWS: Record<string, ProjectViewId | null> = { page: null, attached: "context", docs: "context", git: "changes", ports: "apps", progress: "plan", canvas: "context", spec: "plan", terminal: null };
 

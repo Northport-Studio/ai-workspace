@@ -74,6 +74,11 @@ describe("the Screens tab", () => {
 			await alex.locator("[data-project-screens]").getByText("One screen", { exact: true }).click();
 			await view.waitFor(T);
 
+			// The project's chat is docked under the screen: fold it to one line, so the screen has the pane's height.
+			const dock = alex.locator("[data-chat-side='bottom'][data-chat-docked]");
+			if ((await dock.getAttribute("data-chat-window")) !== "folded") await dock.locator("[data-project-chat-fold]").click();
+			await alex.locator("[data-chat-side='bottom'][data-chat-window='folded']").waitFor(T);
+
 			// A pin.
 			const frame = view.locator("[data-zoom-frame]");
 			await frame.waitFor(T);
@@ -111,6 +116,8 @@ describe("the Screens tab", () => {
 			const label = alex.locator("[data-project-screens] [data-refine]");
 			await until("Refine counts all three", () => label.innerText(), (text) => text.includes("3 comments"));
 			await label.getByRole("button").click();
+			// The message is in the chat: open it again.
+			if ((await dock.getAttribute("data-chat-window")) === "folded") await dock.locator("[data-project-chat-fold]").click();
 			await until("the message says where and what", () => alex.locator("body").innerText(), (text) => text.includes("area from") && text.includes("about the words") && text.includes("pin at"), 30_000);
 		}),
 	);

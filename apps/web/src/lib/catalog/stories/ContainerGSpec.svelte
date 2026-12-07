@@ -141,7 +141,7 @@
 		{#if p.summary === "loading"}
 			<ProjectSpecSummary title="" loading />
 		{:else if p.summary === "error"}
-			<ProjectSpecSummary title={p.title} error="spec.md cannot be opened right now: the runner is offline." />
+			<ProjectSpecSummary title={p.title} error="spec.md cannot be opened right now: the computer is offline." />
 		{:else if p.summary === "empty"}
 			<ProjectSpecSummary title={p.title} empty="The spec is empty. Open it and write what should be built." onopen={() => (note = "open spec")} />
 		{:else}

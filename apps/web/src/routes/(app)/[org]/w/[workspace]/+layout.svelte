@@ -3,11 +3,15 @@
 	import { afterNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { slugify } from "@yard/shared/canvas";
+	import { docFileSlug } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, Menu, MenuItem, OfflineBanner, PaneGrid, PaneTabs, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, contextMenuAt, type MenuPoint, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, Dot, Drawer, Icon, Menu, MenuItem, OfflineBanner, PaneGrid, PaneTabs, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, contextMenuAt, type MenuPoint, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
 	import { isSplitFrame, PaneLayout, postSplitAt, SPLIT_FRAME, splitMessage } from "#lib/workspace/layout.svelte.ts";
-	import { paneOfTab, type PaneNode } from "#lib/workspace/layout.ts";
+	import { MAX_PANES, paneOfTab, panesOf, type PaneNode } from "#lib/workspace/layout.ts";
+	import ChatDock from "#lib/messages/ChatDock.svelte";
+	import { chatBoxes } from "#lib/messages/chat-boxes.svelte.ts";
+	import { viewBlockHost } from "#lib/editor/view-block-host.svelte.ts";
+	import { chatList, type ChatListProject } from "#lib/messages/chat-list.ts";
 	import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 	import { runnersPillOf } from "#lib/workspace/top-bar.ts";
 	import { api } from "#lib/api.ts";
@@ -21,6 +25,7 @@
 	import { hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import TrayDock from "#lib/everything/TrayDock.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { BOTTOM_PANEL, CHAT_FLOAT, chatDocks, chatFloatWidth, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
@@ -38,7 +43,9 @@
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
-	import { homeHref, placeOf } from "#lib/workspace/places.ts";
+	import { featureOfPath, homeHref, placeOf } from "#lib/workspace/places.ts";
+	import type { FeatureKey } from "@yard/shared/mod";
+	import PageSlot from "#lib/views/PageSlot.svelte";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
 	import { RunningApps } from "#lib/apps/running.svelte.ts";
@@ -50,6 +57,7 @@
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
+	import PhoneTabBar from "#lib/workspace/PhoneTabBar.svelte";
 	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
@@ -71,6 +79,7 @@
 	import { conversationDock } from "#lib/messages/dock.svelte.ts";
 	import DockedConversation from "#lib/messages/DockedConversation.svelte";
 	import { followable, unreadFor } from "#lib/workspace/unread.svelte.ts";
+	import { ModLoader } from "#lib/views/mods.svelte.ts";
 
 	let { children } = $props();
 
@@ -219,6 +228,26 @@
 		void current.runnerOnline;
 		untrack(() => current.blockIndex.sync());
 	});
+	// The mods on here fill the view slots (sidebar, project tab, doc block): one loader per workspace, read again for the open project.
+	let mods = $state.raw<ModLoader | null>(null);
+	$effect(() => {
+		const id = workspace?.id;
+		if (!id) return;
+		const current = session;
+		const loader = untrack(() => new ModLoader(id, () => current?.openContainerDto?.id ?? null));
+		mods = loader;
+		return () => {
+			loader.destroy();
+			if (mods === loader) mods = null;
+		};
+	});
+	$effect(() => {
+		void session?.openContainerDto?.id;
+		untrack(() => void mods?.load());
+	});
+	// A page of one of Yard's features is its mod's page view; with the mod off here it says so instead (plan 17).
+	const featuresOff = $derived(mods?.featuresOff ?? new Set<FeatureKey>());
+	const pageFeature = $derived(featureOfPath(page.url.pathname, viewBase));
 	let frameEl = $state<HTMLElement>();
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
@@ -334,6 +363,10 @@
 			{ keys: ["Mod+\\", "Mod+B"], label: "Show or hide the sidebar", group: "Workspace", run: () => void (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },
 			{ keys: KEYS.compose, label: "New project", group: "Workspace", whileTyping: true, when: () => !!session?.work, run: () => newProject(session!.work!.dock === "closed" ? seed() : []) },
 			{ keys: KEYS.pinTab, label: "Pin or unpin the tab", group: "Workspace", when: () => !!tabs?.active, run: () => tabs?.pin(tabs.active, !tabs.tabs.find((tab) => tab.key === tabs?.active)?.pinned) },
+			// A pane's own zoom: the focused pane, not the browser's page.
+			{ keys: ["Mod+=", "Mod++"], label: "Zoom the pane in", group: "Panes", when: () => !!panes && !viewport.phone, run: () => panes?.zoom(panes.focused, 1) },
+			{ keys: "Mod+-", label: "Zoom the pane out", group: "Panes", when: () => !!panes && !viewport.phone, run: () => panes?.zoom(panes.focused, -1) },
+			{ keys: "Mod+0", label: "Pane back to 100 %", group: "Panes", when: () => !!panes && !viewport.phone, run: () => panes?.zoom(panes.focused, 0) },
 		]),
 	);
 	// Anything that starts work anywhere (a row's menu, the palette, a page's button) lands in Home's start box: the draft comes along.
@@ -390,6 +423,8 @@
 		canTerminal: () => canTerminal,
 		newWorkspace: () => nav.openNew(),
 		share: () => (shareOpen = true),
+		mods: () => mods?.mods ?? [],
+		featuresOff: () => featuresOff,
 		signOut: async () => {
 			if (await auth.signOut()) await goto("/signin");
 		},
@@ -427,6 +462,18 @@
 			conversationDock.leaving = null;
 			closeTab(`conversation:${leaving}`);
 		});
+	});
+	// The floating chat button and the people's and groups' boxes docked beside it (plan 8).
+	$effect(() => {
+		if (conversationList && !embedded) chatBoxes.bind(conversationList);
+	});
+	// Views and entities drawn inside docs (plan 9): which workspace they read, and where a click in them goes.
+	$effect(() => {
+		viewBlockHost.workspaceId = workspaceId;
+		viewBlockHost.open = (ref) => {
+			const href = typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" ? ref.href : null;
+			if (href) void go(href.startsWith("/") && !href.startsWith(viewBase) ? `${viewBase}${href}` : href);
+		};
 	});
 	function undock(): void {
 		const id = conversationDock.id;
@@ -496,6 +543,19 @@
 			? untrack(() => new PaneLayout(auth.user!.id, workspaceId!, { tabs, base: () => viewBase, go, phone: () => viewport.phone, projectSlug: (id) => session?.containers.find((c) => c.id === id || c.slug === id)?.slug ?? null }))
 			: null,
 	);
+	// What the chat button lists: the projects open (with their pane), people and groups.
+	const chats = $derived(
+		chatList({
+			tabs: tabs?.tabs ?? [],
+			panes: panes ? panesOf(panes.tree) : [],
+			focused: panes?.focused ?? null,
+			conversations: conversationList?.conversations ?? [],
+		}),
+	);
+	function openProjectChat(project: ChatListProject): void {
+		if (project.pane && panes) panes.focus(project.pane.id, project.key);
+		else void go(`${viewBase}${project.href}`);
+	}
 	$effect(() => {
 		const system = panes;
 		const list = tabs;
@@ -647,7 +707,7 @@
 			},
 			doc: (id) => {
 				const found = current?.sheets?.library.docs.find((doc) => doc.id === id);
-				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${slugify(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
+				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${docFileSlug(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
 			},
 			feedbackNew: () => current?.feedbackNew,
 		});
@@ -731,6 +791,7 @@
 					admin={orgAdmin}
 					base={viewBase}
 					{place}
+					{featuresOff}
 					{variant}
 					width={variant === "beside" ? navSidebarWidth(rowWidth, layout!.sidebarWidth) : undefined}
 					resize={variant === "beside" ? sidebarResize : undefined}
@@ -755,7 +816,7 @@
 							{#if drawerMode || !layout!.sidebarOpen}
 								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-small font-medium text-fg hover:bg-surface-hover", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout!.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout!.drawer = true) : layout!.setSidebar(true))}>
 									<Icon name="menu" size={viewport.phone ? 20 : 16} />{#if !viewport.phone}Menu{/if}
-									{#if sidebar?.needsYou}<span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
+									{#if sidebar?.needsYou}<Dot tone="warn" class="absolute right-1.5 top-1.5" />{/if}
 								</button>
 							{/if}
 					{/snippet}
@@ -763,7 +824,7 @@
 							{#if tabMenu}
 								{@const open = tabs?.tabs.find((tab) => tab.key === tabMenu?.key)}
 								{@const inPane = open && panes ? paneOfTab(panes.tree, open.key) : null}
-								{@const canSplit = !!inPane && inPane.tabs.length > 1 && !viewport.phone && (panes?.panes.length ?? 0) < 8}
+								{@const canSplit = !!inPane && inPane.tabs.length > 1 && !viewport.phone && (panes?.panes.length ?? 0) < MAX_PANES}
 								{#if open}
 									<Menu anchor={tabMenu.anchor} point={tabMenu.point} placement="bottom-start" width={220} label={`Tab ${open.label}`} data={{ "data-tab-menu": open.key }} onclose={() => (tabMenu = null)}>
 										<MenuItem onselect={() => tabs?.pin(open.key, !open.pinned)}>{#snippet leading()}<Icon name="pin" size={16} class="flex-none text-fg-muted" />{/snippet}{open.pinned ? "Unpin tab" : "Pin tab"}</MenuItem>
@@ -799,13 +860,16 @@
 					{/if}
 					{/snippet}
 					{#snippet work(paneId: string)}
+					{@const zoom = panes && !embedded ? panes.zoomOf(paneId) : 100}
 					<div class="flex min-h-0 min-w-0 flex-1 flex-row" data-work-row>
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame data-pane-body data-pane={paneId}>
-						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:pane/size]", session!.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
+						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:pane/size]", session!.chatPin?.fill && !embedded ? "hidden" : "flex"]} style={zoom !== 100 ? `zoom:${zoom / 100}` : undefined} data-content data-pane-zoomed={zoom !== 100 ? zoom : undefined}>
 							{#if setup}
 								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
-								{@render children()}
+								<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase}>
+									{#key panes?.reloads[paneId] ?? 0}{@render children()}{/key}
+								</PageSlot>
 							{/if}
 						</div>
 						<!-- A split pane's frame keeps its page's chat: a project opened in a pane has its chat there. -->
@@ -826,7 +890,7 @@
 							{#snippet pane(id)}
 								{@const leaf = system.panes.find((at) => at.id === id)}
 								{@const focused = id === system.focused}
-								<PaneTabs pane={id} {focused} canSplit={system.canSplit(id)} canClose onsplit={(side) => system.splitActive(id, side)} onclosepane={() => system.close(id)} onreset={() => system.reset()} onfocus={(event) => pressPane(id, event)}>
+								<PaneTabs pane={id} {focused} canSplit={system.canSplit(id)} canClose zoom={system.zoomOf(id)} onsplit={(side) => system.splitActive(id, side)} onmove={() => system.splitActive(id, "right")} onzoom={(direction) => system.zoom(id, direction)} onreload={() => system.reload(id)} onwindow={() => system.openWindow(id)} oncloseothers={leaf?.active ? () => system.closeOthers(id, leaf.active!) : undefined} onclosepane={() => system.close(id)} onreset={() => system.reset()} onfocus={(event) => pressPane(id, event)}>
 									{#if id === firstPane}{@render sidebarButton()}{/if}
 									<Tabs items={paneItems(id)} value={focused ? tabValue : (leaf?.active ?? "home")} variant="strip" label="Tabs of this pane" class="min-w-0 flex-1 border-b-0" onchange={focused ? undefined : (key) => (key === "home" ? system.focus(id, null) : system.show(id, key))} onclose={closeTab} onmove={(from, to) => system.moveTo(from, id, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={id === firstPane && session?.canEdit ? () => newProject() : undefined} data-pane-tabs={id} />
 									{#snippet end()}{#if id === topRightPane}{@render stripEnd()}{/if}{/snippet}
@@ -835,8 +899,11 @@
 									{@render work(id)}
 								{:else}
 									{@const label = tabs?.tabs.find((tab) => tab.key === leaf?.active)?.label ?? "Home"}
+									{@const zoom = system.zoomOf(id)}
 									<div class="relative flex min-h-0 min-w-0 flex-1 bg-bg" data-pane-body>
-										<iframe name={SPLIT_FRAME} title={label} src={leaf ? system.srcOf(leaf) : viewBase} class={["size-full border-0", (drag?.dragging || system.resizing) && "pointer-events-none"]} data-split-frame={id}></iframe>
+										{#key system.reloads[id] ?? 0}
+											<iframe name={SPLIT_FRAME} title={label} src={leaf ? system.srcOf(leaf) : viewBase} class={["size-full border-0", (drag?.dragging || system.resizing) && "pointer-events-none"]} style={zoom !== 100 ? `zoom:${zoom / 100}` : undefined} data-split-frame={id}></iframe>
+										{/key}
 									</div>
 								{/if}
 							{/snippet}
@@ -844,11 +911,22 @@
 					{:else}
 						{#if !settingUp && !embedded}
 							<!-- The tabs: Menu (the sidebar as a drawer, on a narrow window or a phone, or hidden by ⌘B), Home, the open pages, +. -->
-							<div class="flex flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
-								{@render sidebarButton()}
-								<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
-								{@render stripEnd()}
-							</div>
+							{@const one = panes?.focused ?? "p1"}
+							{#if panes && !viewport.phone}
+								{@const system = panes}
+								<!-- One pane: its strip has the pane's zoom and ⋯ too (Split right / down make the second pane). -->
+								<PaneTabs pane={one} canSplit={(tabs?.tabs.length ?? 0) > 1 && !!tabs?.active} zoom={system.zoomOf(one)} onsplit={(side) => tabs?.active && system.splitWith(one, side, { key: tabs.active })} onmove={() => tabs?.active && system.splitWith(one, "right", { key: tabs.active })} onzoom={(direction) => system.zoom(one, direction)} onreload={() => system.reload(one)} onwindow={() => window.open(page.url.href, "_blank", "noopener,popup,width=1100,height=800")} oncloseothers={tabs?.active ? () => closeOtherTabs(tabs!.active!) : undefined}>
+									{@render sidebarButton()}
+									<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
+									{#snippet end()}{@render stripEnd()}{/snippet}
+								</PaneTabs>
+							{:else}
+								<div class="flex flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
+									{@render sidebarButton()}
+									<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
+									{@render stripEnd()}
+								</div>
+							{/if}
 						{/if}
 						{@render banners()}
 						{@render work(panes?.focused ?? "p1")}
@@ -858,7 +936,10 @@
 						{#if layout.panel && (layout.panel === "git" || canTerminal)}
 							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
 						{/if}
-						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
+						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} chats={{ unread: chats.unread, open: chatBoxes.listOpen, toggle: () => (chatBoxes.listOpen = !chatBoxes.listOpen) }} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
+						{#if viewport.phone}
+							<PhoneTabBar base={viewBase} {place} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} unread={conversationList?.unread ?? 0} onsearch={() => palette.show()} />
+						{/if}
 					{/if}
 				</div>
 			</div>
@@ -901,7 +982,7 @@
 			{#if confirmReset}
 				<ConfirmDialog
 					title="Reset workspace files?"
-					body={`${workspace?.runner?.name ?? "The runner"} moves what is left of this workspace's files to its trash (kept for a day) and starts them again empty. Its repositories, projects, canvas and settings are kept: repositories are cloned again and projects set up again.`}
+					body={`${workspace?.runner?.name ?? "The computer"} moves what is left of this workspace's files to its trash (kept for a day) and starts them again empty. Its repositories, projects, canvas and settings are kept: repositories are cloned again and projects set up again.`}
 					confirmLabel="Reset files"
 					tone="danger"
 					busy={session?.resetting ?? false}
@@ -936,6 +1017,11 @@
 				{/key}
 			{/if}
 			<PaletteHost {palette} />
+			<TrayDock {session} />
+			<!-- A phone has Chats in its bottom bar instead: a conversation opens full screen in Inbox. -->
+			{#if !embedded && !settingUp && conversationList && !viewport.phone}
+				<ChatDock boxes={chatBoxes} list={chats} phone={viewport.phone} onproject={openProjectChat} onopentab={(id) => (chatBoxes.close(id), void go(`${viewBase}/inbox?c=${id}`))} />
+			{/if}
 		{/if}
 	{/key}
 </div>

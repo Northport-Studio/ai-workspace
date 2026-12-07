@@ -19,7 +19,8 @@ import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
 import { actionEvents, actionMethods } from "./actions.ts";
-import { remoteEvents, remoteMethods } from "./remote.ts";
+import { RemoteSessionParams, remoteEvents, remoteMethods } from "./remote.ts";
+import { modsMethods } from "./mods.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -252,6 +253,8 @@ export const runnerMethods = {
 	...actionMethods,
 	/** Remote runs (docs/runner.md → Remote runs): only runners that report `capabilities.remoteRuns` know these. */
 	...remoteMethods,
+	/** Mods step 3 (0.64.0+): `script` steps and OAuth tokens. */
+	...modsMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -545,6 +548,34 @@ export const runnerMethods = {
 		}),
 	),
 
+	/**
+	 * A mod's `http` step (plan 04), from this computer. `⟦yard-secret:NAME⟧` tokens in the URL, headers, body and auth
+	 * are filled with the opened values just before the call; every hop (redirects too) must be a host in `allow`, or
+	 * the call is refused with `blocked_host`. The answer comes back with each secret value masked. Since 0.58.0.
+	 */
+	"mods.http": defineMethod(
+		z.object({
+			workspaceId: z.string(),
+			modId: z.string(),
+			request: z.object({
+				method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
+				url: z.string().max(4000),
+				headers: z.record(z.string(), z.string().max(8000)),
+				body: z.string().max(1_000_000).nullable(),
+				/** Built into `Authorization` here, after the secrets are in (a Basic header is encoded from them). */
+				auth: z.union([z.object({ basic: z.object({ user: z.string().max(500), password: z.string().max(500) }) }), z.object({ bearer: z.string().max(500) })]).nullable(),
+			}),
+			/** Secret values sealed to the org vault: opened here, never written down. */
+			sealedSecrets: z.record(z.string(), SealedValue),
+			/** Values of secrets kept before the vault was sealed (still per call, never on disk). */
+			plainSecrets: z.record(z.string(), z.string()),
+			allow: z.array(z.string().max(300)).max(100),
+			allowPrivate: z.boolean(),
+			timeoutMs: z.number().int().min(1000).max(60_000),
+			maxBytes: z.number().int().min(1).max(5_000_000),
+		}),
+		z.object({ status: z.number().int(), headers: z.record(z.string(), z.string()), body: z.string(), truncated: z.boolean(), ms: z.number().int() }),
+	),
 	/**
 	 * Runs a flow (or one step of it, `only`) inside the workspace's box with `yard-check` (docs/monitors.md). The
 	 * environment's values, secrets included, travel in these params only: never written to a file, and masked in
@@ -883,6 +914,13 @@ export const AgentTurnParams = z.object({
 	keepBackground: z.array(z.string()).max(200).optional(),
 	/** Read the models the CLI offers this account after the turn and report them (`models` event): the API has none, or old ones. */
 	discoverModels: z.boolean().optional(),
+	/**
+	 * A remote agent session (plan 20): the turn runs on this computer for a workspace that lives on another one. It
+	 * runs in the box of the account that belongs to no workspace (as remote runs do), in `sessions/<id>` of its home:
+	 * made on the first turn, with each packed repository unpacked there as a git repository of its own, and kept
+	 * afterwards for review. `workspaceId` and `container` then only name where the turn belongs. Runners from 0.62.0.
+	 */
+	session: RemoteSessionParams.optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 

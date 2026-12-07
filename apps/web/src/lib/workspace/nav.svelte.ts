@@ -1,4 +1,5 @@
 import { getContext, setContext } from "svelte";
+import { plural } from "@yard/shared";
 import type { NavMenuAction, NavMenuGroup, NavMenuItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { OrgSummary } from "#lib/state/auth.svelte.ts";
@@ -15,7 +16,6 @@ import { needsYouEntries, sortNeedsYou, waitsOnYou } from "./home-lists.ts";
 /** The top bar's menus: the breadcrumb's two switchers, Settings, and the menus of a level (Runners; Projects, Files). */
 export type MenuName = "org" | "workspace" | "runners" | "settings" | "projects" | "files";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const matches = (query: string, ...text: (string | null | undefined)[]) => {
 	const q = query.trim().toLowerCase();
 	return !q || text.some((t) => t?.toLowerCase().includes(q));
@@ -187,14 +187,14 @@ export class WorkspaceNav {
 							? { label: "Working", tone: "info" as const }
 							: ws.runner?.online
 								? { label: "Ready", tone: "ok" as const }
-								: { label: "Runner offline", tone: "neutral" as const };
+								: { label: "Computer offline", tone: "neutral" as const };
 		return {
 			id: ws.id,
 			name: ws.name,
 			href: `/${orgSlug}/w/${ws.slug}`,
 			status,
 			detail: `${plural(ws.containerCount, "active project")}, ${plural(ws.repoCount, "repository", "repositories")}`,
-			meta: ws.runner ? `Runner ${ws.runner.name}` : "No runner",
+			meta: ws.runner ? `Computer ${ws.runner.name}` : "No computer",
 			current: ws.id === currentId,
 		};
 	}

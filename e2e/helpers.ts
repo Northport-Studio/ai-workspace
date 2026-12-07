@@ -3,7 +3,7 @@
  * blocks on it, and keeping a picture when a test fails.
  */
 import type { Locator, Page } from "@playwright/test";
-import { type E2E, snapshotFailure, type Who } from "./harness.ts";
+import { type E2E, snapshotFailure, until, type Who } from "./harness.ts";
 
 /** A block drawn on the canvas itself (not a tile inside a context or container). */
 export const TOP = "[data-canvas-layer] > [data-bid]";
@@ -399,28 +399,76 @@ export async function libraryOf(e2e: E2E): Promise<{ docs: { id: string; title: 
 }
 
 /**
- * Pins these (doc, prototype, research, project, repo) for alex, in this order, and returns the sidebar's Pinned
- * section unfolded on `page` (reloaded so the pins are read): its rows are `[data-nav-doc='<id>']`, rows a drag can
- * start from and drop onto, beside whatever page is open.
+ * Puts these (doc, prototype, research, project; the last one given is the latest) in alex's Recents in place of what
+ * was there, and returns the sidebar's Recents section on `page` (reloaded so the list is read): its rows are
+ * `[data-nav-doc='recent:<id>']`, rows a drag can start from and drop onto, beside whatever page is open. Recents lists
+ * five, so give at most five; opening other things later pushes these out again. The sidebar has no Pinned section any
+ * more (pins are the Pinned page's cards): a sidebar row to drag from or open a menu on is a Recents row.
+ *
+ * The page saves a visit a moment after it opens something, and sends what is still waiting as it unloads: written
+ * while the page is open, the list could be overwritten by that save. So the page waits on a blank page (nothing of the
+ * app left to write) until the account's list has stopped changing, and only then is the list written and the page
+ * opened again where it was.
  */
-export async function pinnedSection(e2e: E2E, page: Page, pins: { kind: string; id: string; label: string }[]): Promise<Locator> {
-	await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [e2e.seeded.workspace!.id]: pins } } });
-	await page.reload({ waitUntil: "domcontentloaded" });
+export async function recentRows(e2e: E2E, page: Page, items: { kind: "doc" | "prototype" | "research" | "project"; id: string; label: string }[]): Promise<Locator> {
+	const workspace = e2e.seeded.workspace!.id;
+	const now = Date.now();
+	const recent = items
+		.map((item, at) => {
+			const when = new Date(now - (items.length - at) * 1000).toISOString();
+			return { kind: item.kind, id: item.id, workspace, title: item.label, at: when, count: 1, since: when };
+		})
+		.reverse();
+	const at = page.url();
+	await page.goto("about:blank");
+	const saved = async () => JSON.stringify((await e2e.api<{ preferences: { recent?: unknown } }>("alex", "/v1/auth/me/preferences")).preferences.recent ?? null);
+	let last = await saved();
+	await until("the page's last visit is saved", async () => {
+		await new Promise((resolve) => setTimeout(resolve, 800));
+		const now = await saved();
+		const still = now === last;
+		last = now;
+		return still;
+	}, Boolean);
+	await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { recent } });
+	await page.goto(at, { waitUntil: "domcontentloaded" });
 	await showProjects(page, "sidebar");
-	const section = page.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']").first();
-	const fold = section.locator("[data-nav-section-fold='pinned']");
-	await fold.waitFor({ timeout: 20_000 });
-	if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-	for (const pin of pins) await section.locator(`[data-nav-doc='${pin.id}']`).waitFor({ timeout: 20_000 });
+	const section = page.locator("[data-sidebar='left'] [data-nav-kind-section='recent']").first();
+	await section.waitFor({ timeout: 20_000 });
+	if ((await section.getAttribute("data-folded")) !== null) await section.locator("[data-nav-section-fold='recent']").first().click();
+	for (const item of items) await section.locator(`[data-nav-doc='recent:${item.id}']`).waitFor({ timeout: 20_000 });
+	return section;
+}
+
+/**
+ * Opens these docs on `page` (the last one given is the latest) and returns the sidebar's Recents section: its rows are
+ * `[data-nav-doc='recent:<id>']`, rows a drag can start from and drop onto, beside whatever page is open next. Recents
+ * lists five: opening more things pushes these out again. Waits until the account has the visits, so a reload keeps them.
+ */
+export async function recentsSection(e2e: E2E, page: Page, docs: { id: string }[]): Promise<Locator> {
+	const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+	const section = page.locator("[data-sidebar='left'] [data-nav-kind-section='recent']").first();
+	for (const doc of docs) {
+		await page.goto(`${base}/docs/${encodeURIComponent(doc.id)}`, { waitUntil: "domcontentloaded" });
+		await page.locator(`[data-doc-page='${doc.id}']`).waitFor({ timeout: 20_000 });
+		await showProjects(page, "sidebar");
+		await section.locator(`[data-nav-doc='recent:${doc.id}']`).waitFor({ timeout: 20_000 });
+	}
+	await until(
+		"the visits are kept",
+		() => e2e.api<{ preferences: { recent?: { id: string }[] } }>("alex", "/v1/auth/me/preferences"),
+		({ preferences }) => docs.every((doc) => preferences.recent?.some((item) => item.id === doc.id)),
+		20_000,
+	);
 	return section;
 }
 
 export async function filesList(page: Page): Promise<Locator> {
-	const list = page.locator("[data-view='files'] [data-files-list]").first();
+	const list = page.locator("[data-view='everything'] [data-files-list]").first();
 	if (!(await list.count())) {
-		// The sidebar's Files place (in the drawer on a narrow window or a phone).
+		// The sidebar's Everything place (in the drawer on a narrow window or a phone).
 		await showProjects(page, "sidebar");
-		await page.locator("[data-sidebar='left'] [data-sidebar-places] [data-sidebar-nav='files']").first().click();
+		await page.locator("[data-sidebar='left'] [data-sidebar-nav='everything']").first().click();
 	}
 	await list.waitFor({ timeout: 20_000 });
 	return list;
@@ -447,10 +495,10 @@ export async function navSection(page: Page, section: "docs" | "prototypes" | "p
  * `findInFiles`.
  */
 export async function openFilesPage(page: Page): Promise<Locator> {
-	const tree = page.locator("[data-view='files'] [data-workbench-tree]").first();
+	const tree = page.locator("[data-view='everything'] [data-workbench-tree]").first();
 	if (!(await tree.count())) {
-		await viaPalette(page, "Go to files");
-		await page.locator("[data-view='files'] [data-files-browse]").click({ timeout: 20_000 });
+		await viaPalette(page, "Go to Everything");
+		await page.locator("[data-view='everything'] [data-files-browse]").click({ timeout: 20_000 });
 	}
 	await tree.locator("[role='treeitem']").first().waitFor({ timeout: 20_000 });
 	return tree;
@@ -458,7 +506,7 @@ export async function openFilesPage(page: Page): Promise<Locator> {
 
 /** "Find a file" on the Files page: the hits of the workspace's own files for what is typed, as the list shows them. */
 export async function findInFiles(page: Page, query: string): Promise<Locator> {
-	const finder = page.locator("[data-view='files'] [data-file-finder]").first();
+	const finder = page.locator("[data-view='everything'] [data-file-finder]").first();
 	await finder.getByRole("combobox").fill(query);
 	const hits = finder.getByRole("group", { name: "Workspace files" }).getByRole("option");
 	await hits.first().waitFor({ timeout: 20_000 });
@@ -466,7 +514,7 @@ export async function findInFiles(page: Page, query: string): Promise<Locator> {
 }
 
 /**
- * A command of the palette (the sidebar's search, ⌘K), by its title: "Go to files", "Go to monitors". The places that
+ * A command of the palette (the sidebar's search, ⌘K), by its title: "Go to Everything", "Go to monitors". The places that
  * are not rows of the sidebar are reached this way, without leaving the app.
  */
 export async function viaPalette(page: Page, command: string): Promise<void> {

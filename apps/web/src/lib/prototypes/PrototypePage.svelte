@@ -110,7 +110,7 @@
 			<IconButton label="Next screen" size={44} disabled={index >= proto.thumbs.length} onclick={() => step(1)}><Icon name="chevron-right" size={18} /></IconButton>
 		{:else}
 			<button type="button" class="relative grid size-11 flex-none place-items-center rounded-control border-none bg-transparent text-fg" aria-label="The prototype's chat" data-phone-chats onclick={frame.openChats}><Icon name="chat" size={18} /></button>
-			<IconButton label="Files" size={44} onclick={() => void goto(`${base}/files`)}><Icon name="folder" size={18} /></IconButton>
+			<IconButton label="Files" size={44} onclick={() => void goto(`${base}/everything?kind=files`)}><Icon name="folder" size={18} /></IconButton>
 		{/if}
 	</header>
 {/snippet}

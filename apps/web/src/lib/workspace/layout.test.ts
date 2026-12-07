@@ -1,6 +1,17 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { closePane, insertPane, moveTab, nextInPane, panesOf, readLayout, resetLayout, resizeSplit, single, splitPane, syncTabs, zoneAt, type PaneNode, type PaneSplit } from "./layout.ts";
+import { closePane, insertPane, MAX_PANES, moveTab, nextInPane, panesOf, readLayout, resetLayout, resizeSplit, single, splitPane, stepZoom, syncTabs, tidyZooms, zoneAt, type PaneNode, type PaneSplit } from "./layout.ts";
+
+describe("zoom", () => {
+	test("steps in and out stop at 50 and 200 %, 0 goes back to 100 %", () => {
+		expect(stepZoom(100, 1)).toBe(110);
+		expect(stepZoom(100, -1)).toBe(90);
+		expect(stepZoom(200, 1)).toBe(200);
+		expect(stepZoom(50, -1)).toBe(50);
+		expect(stepZoom(133, 0)).toBe(100);
+		expect(stepZoom(133, 1)).toBe(150);
+	});
+});
 
 const tabsOf = (tree: PaneNode) => panesOf(tree).map((pane) => [pane.id, pane.tabs.join(","), pane.active]);
 
@@ -94,6 +105,19 @@ describe("stored", () => {
 	test("a stored layout reads back", () => {
 		const two = splitPane(single(["a", "b"], "a"), "p1", "right", ["b"]).tree;
 		expect(readLayout(JSON.stringify({ tree: two, focused: "p2" }))).toEqual({ tree: two, focused: "p2" });
+	});
+
+	test("each pane's zoom reads back, within 50–200 %, for panes the tree has", () => {
+		const two = splitPane(single(["a", "b"], "a"), "p1", "right", ["b"]).tree;
+		expect(readLayout(JSON.stringify({ tree: two, focused: "p1", zoom: { p1: 150, p2: 100, p7: 80 } }))).toEqual({ tree: two, focused: "p1", zoom: { p1: 150 } });
+		expect(tidyZooms({ p1: 400, p2: 10, p3: "x" }, two)).toEqual({ p1: 200, p2: 50 });
+	});
+
+	test("more than four panes is not a layout to trust", () => {
+		const children = Array.from({ length: MAX_PANES + 1 }, (_, at) => single([`t${at}`], `t${at}`, `p${at + 1}`));
+		const tree = { kind: "split", id: "s1", axis: "x", children, sizes: children.map(() => 1) };
+		expect(readLayout(JSON.stringify({ tree, focused: "p1" }))).toBeNull();
+		expect(readLayout(JSON.stringify({ tree: { ...tree, children: children.slice(0, MAX_PANES), sizes: [1, 1, 1, 1] }, focused: "p1" }))).not.toBeNull();
 	});
 
 	test("what cannot be trusted is dropped", () => {

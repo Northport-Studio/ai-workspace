@@ -30,7 +30,7 @@
 	const settings = $derived(apps.settings);
 	const hostedOn = $derived(apps.hostedOn);
 	const runnerOptions = $derived([
-		{ value: AUTOMATIC, label: !settings?.runnerId && hostedOn ? `${hostedOn.name}, chosen for you` : "Chosen for you", hint: "This workspace's runner if it hosts, else one of the organization's" },
+		{ value: AUTOMATIC, label: !settings?.runnerId && hostedOn ? `${hostedOn.name}, chosen for you` : "Chosen for you", hint: "This workspace's computer if it hosts, else one of the organization's" },
 		...(settings?.runners ?? []).map((runner) => ({ value: runner.id, label: runner.kind === "official" ? `${runner.name} (official)` : runner.name, hint: runner.online ? "Online" : "Offline" })),
 	]);
 	const VISIBILITY = [
@@ -56,7 +56,7 @@
 					apps.groups.map((group) => ({ slug: group.repo, base: apps.environments.repos.find((repo) => repo.slug === group.repo)?.base })),
 					hostedOn?.name ?? null,
 				)
-			: "Run what a repository contains on your runner. Every app gets a name under the runner's domain, so there is no DNS to set up per app.",
+			: "Run what a repository contains on your computer. Every app gets a name under the computer's domain, so there is no DNS to set up per app.",
 	);
 
 	// The workspace's environments: its apps again, from a branch per repository, with no project.
@@ -107,7 +107,7 @@
 					<div data-apps-blocked>
 						<Banner tone="amber">
 							{apps.blocked}
-							{#snippet action()}<Button variant="secondary" size="sm" onclick={openRunnerSettings}>Open runner settings</Button>{/snippet}
+							{#snippet action()}<Button variant="secondary" size="sm" onclick={openRunnerSettings}>Open computer settings</Button>{/snippet}
 						</Banner>
 					</div>
 				{/if}
@@ -280,7 +280,7 @@
 							</div>
 						{:else}
 							<p class="m-0 px-4 py-3 text-body text-fg-muted" data-apps-no-domain>
-								{hostedOn ? `${hostedOn.name} has no verified domain yet, so apps get no address. Add a domain in its settings, or turn on the free subdomain there.` : "No runner hosts this workspace's apps yet. Turn on Hosting on one of your runners and give it a domain."}
+								{hostedOn ? `${hostedOn.name} has no verified domain yet, so apps get no address. Add a domain in its settings, or turn on the free subdomain there.` : "No computer hosts this workspace's apps yet. Turn on Hosting on one of your computers and give it a domain."}
 							</p>
 						{/if}
 						{#if proxied && hostedOn}
@@ -290,8 +290,8 @@
 							</div>
 						{/if}
 						<div class="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
-							<p class="m-0 min-w-0 flex-1 basis-[260px] text-small text-fg-muted">Addresses are <span class="font-mono">{"{app}-{workspace}.{domain}"}</span>. A domain is set up once per runner, with one wildcard record. A runner can have several.</p>
-							<span class="flex flex-none" data-open-runner-settings><Button variant="ghost" size="sm" onclick={openRunnerSettings}><Icon name="server" size={16} class="flex-none text-fg-muted" />Open runner settings</Button></span>
+							<p class="m-0 min-w-0 flex-1 basis-[260px] text-small text-fg-muted">Addresses are <span class="font-mono">{"{app}-{workspace}.{domain}"}</span>. A domain is set up once per computer, with one wildcard record. A computer can have several.</p>
+							<span class="flex flex-none" data-open-runner-settings><Button variant="ghost" size="sm" onclick={openRunnerSettings}><Icon name="server" size={16} class="flex-none text-fg-muted" />Open computer settings</Button></span>
 						</div>
 					</div>
 				</section>
@@ -423,7 +423,7 @@
 
 {#if envs.resetting}
 	{@const target = envs.resetting}
-	<ConfirmDialog title="Reset {target.name} in {target.envName}?" body="Removes its container, image and logs on the runner, in this environment only." confirmLabel="Reset" tone="danger" busy={envs.appBusy(target) === "reset"} onconfirm={() => void envs.confirmReset()} oncancel={() => (envs.resetting = null)}>
+	<ConfirmDialog title="Reset {target.name} in {target.envName}?" body="Removes its container, image and logs on the computer, in this environment only." confirmLabel="Reset" tone="danger" busy={envs.appBusy(target) === "reset"} onconfirm={() => void envs.confirmReset()} oncancel={() => (envs.resetting = null)}>
 		<div class="flex items-center gap-2 text-body text-fg" data-keep-data>
 			<Checkbox checked={envs.keepData} label="Keep data" onchange={(checked) => (envs.keepData = checked)} />
 			<span>Keep its data: database volumes, credentials and its free subdomain</span>
@@ -504,7 +504,7 @@
 
 {#if apps.resetting}
 	{@const target = apps.resetting}
-	<ConfirmDialog title="Reset {target.name}?" body="Removes its container, image and logs on the runner. The config stays, and the app can be started again." confirmLabel="Reset" tone="danger" busy={apps.busy.get(`${target.repo}/${target.name}`) === "reset"} onconfirm={() => void apps.confirmReset()} oncancel={() => (apps.resetting = null)}>
+	<ConfirmDialog title="Reset {target.name}?" body="Removes its container, image and logs on the computer. The config stays, and the app can be started again." confirmLabel="Reset" tone="danger" busy={apps.busy.get(`${target.repo}/${target.name}`) === "reset"} onconfirm={() => void apps.confirmReset()} oncancel={() => (apps.resetting = null)}>
 		<div class="flex items-center gap-2 text-body text-fg" data-keep-data>
 			<Checkbox checked={apps.keepData} label="Keep data" onchange={(checked) => (apps.keepData = checked)} />
 			<span>Keep its data: database volumes, credentials and its free subdomain</span>

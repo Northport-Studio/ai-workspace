@@ -1052,7 +1052,7 @@ export class WorkspaceSession {
 
 	/** Opens the terminal of what is open, under the work: the project on its page, else the workspace's. */
 	openTerminal(): void {
-		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The runner is offline, so there is no terminal.");
+		if (!this.canEdit) return this.toast(this.runnerOnline ? "Viewers cannot open a terminal." : "The computer is offline, so there is no terminal.");
 		this.layout?.openPanel("terminal");
 	}
 
@@ -1430,7 +1430,7 @@ export class WorkspaceSession {
 			query.set("root", own ? repo : `repo:${repo}`);
 			query.set("path", path);
 			if (line) query.set("line", String(line));
-			const base = own ? session.containerHref(container!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
+			const base = own ? session.containerHref(container!) : `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/everything`;
 			return { href: `${base}?${query}`, worktree: !!own };
 		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),

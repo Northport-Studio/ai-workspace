@@ -5,7 +5,7 @@ description: How a workspace saves every change to git, and how to save by hand,
 section: How-to
 group: Run a project
 order: 11
-updated: 2026-11-03
+updated: 2026-12-06
 covers:
   - apps/web/src/routes/(app)/*/w/*/history/**
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte
@@ -19,7 +19,7 @@ covers:
   - apps/runner/src/git/ops.ts
 ---
 
-Everything in a workspace is plain files in a git repository on its runner:
+Everything in a workspace is plain files in a git repository on its computer:
 docs and notes as Markdown, uploads as they are, and the layout of each
 canvas. Every
 change is saved there, so you can always look back and go back.
@@ -45,7 +45,7 @@ Click **● N unsaved** to open **Save to history**. It lists what changed. Add
 an optional description and press **Save** (or `Enter`). Use this when you
 want a named point to come back to, such as "Before the redesign".
 
-Viewers cannot save. While the runner is offline, Save explains that the
+Viewers cannot save. While the computer is offline, Save explains that the
 changes are kept and can be saved once it is back. The same holds while the
 connection lags: the workspace switcher reads **Lagging, read-only** until it
 recovers.
@@ -64,7 +64,7 @@ Every entry except the current one has **Revert**. Yard asks first, then
 puts the workspace back to how it was at that entry. The revert is saved as a
 new entry, so nothing in the history is lost, and you can revert the revert.
 
-Viewers cannot revert, and history is not available while the runner is
+Viewers cannot revert, and history is not available while the computer is
 offline.
 
 ## Undo reaches into history
@@ -75,11 +75,11 @@ agents, undoing each as a new entry. A message names what was undone, and
 **Redo** puts it back. Typing inside a note has the note's own Undo while the
 cursor is in it.
 
-## Changes made while the runner was away
+## Changes made while the computer was away {#changes-made-while-the-runner-was-away}
 
-If the runner goes offline while edits are on their way, they are kept, and
-the Resources header shows **● N changes waiting for the runner**. When the runner is
-back, Yard first saves an entry called "Before changes made while the runner
+If the computer goes offline while edits are on their way, they are kept, and
+the Resources header shows **● N changes waiting for the computer**. When the computer is
+back, Yard first saves an entry called "Before changes made while the computer
 was away", then applies the edits. A message says how many were applied,
 with **Undo** to return to that entry.
 

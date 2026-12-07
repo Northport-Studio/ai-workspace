@@ -39,6 +39,8 @@ import Resources from "./sections/Resources.svelte";
 import { covers as resourcesCovers } from "./sections/resources.covers.ts";
 import Actions from "./sections/Actions.svelte";
 import { covers as actionsCovers } from "./sections/actions.covers.ts";
+import Views from "./sections/Views.svelte";
+import { covers as viewsCovers } from "./sections/views.covers.ts";
 
 export interface CatalogSection {
 	id: string;
@@ -50,7 +52,7 @@ export interface CatalogSection {
 }
 
 export const CATALOG: CatalogSection[] = [
-	{ id: "tokens", title: "Tokens", blurb: "Colour, type and elevation. Components use these and nothing else.", component: Tokens, covers: [] },
+	{ id: "tokens", title: "Tokens", blurb: "Colour, type, radius, shadow and motion. Components use these and nothing else.", component: Tokens, covers: [] },
 	{ id: "primitives", title: "Primitives", blurb: "Buttons, fields, badges and the dialog shell.", component: Primitives, covers: primitivesCovers },
 	{ id: "controls", title: "Controls & overlays", blurb: "Menus, selects, tabs, toasts, option rows and resizable panes.", component: Controls, covers: controlsCovers },
 	{ id: "app", title: "App chrome", blurb: "Header, sidebars, chat, footer, org pages.", component: App, covers: appCovers },
@@ -59,7 +61,7 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "files", title: "Files", blurb: "The file tree of the sidebar and the Files views, with what a row can do.", component: Files, covers: filesCovers },
 	{ id: "conflicts", title: "Conflicts", blurb: "Two changes to one file that could not be merged: the list, a clash shown against where both started, and pictures side by side.", component: Conflicts, covers: conflictsCovers },
 	{ id: "settings", title: "Settings", blurb: "The workspace settings dialog: its tab rail, live usage (tiles, meters, sparklines, the storage bar), limits, the process table and project rows.", component: Settings, covers: settingsCovers },
-	{ id: "apps", title: "Apps", blurb: "A project's apps on a runner with hosting: a row per app, its logs, the data browser and env values.", component: Apps, covers: appsCovers },
+	{ id: "apps", title: "Apps", blurb: "A project's apps on a computer with hosting: a row per app, its logs, the data browser and env values.", component: Apps, covers: appsCovers },
 	{ id: "monitors", title: "Monitors", blurb: "Flows, cron monitors and environments: the flow editor's parts, a run's steps, ping snippets, charts and the monitor blocks of the board.", component: Monitors, covers: monitorsCovers },
 	{ id: "status", title: "Status pages", blurb: "The public status page: the overall banner, a component with its 90 days of checks, incidents and maintenance.", component: StatusSection, covers: statusCovers },
 	{ id: "boards", title: "Boards: docs and files", blurb: "A board as docs: its side nav of docs and files by kind, the composer that floats over a doc, blocks placed in a doc, Uploads with Move to…, the filing rules and the spec written from what is picked.", component: Boards, covers: boardsCovers },
@@ -70,5 +72,6 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", component: Prototypes, covers: prototypesCovers },
 	{ id: "resources", title: "Resources", blurb: "What every page is built from: a reference as a chip or row (draggable by what its kind says), tabs, the picker, the card, agents and usage, the drop zone and the one set of view states.", component: Resources, covers: resourcesCovers },
 	{ id: "actions", title: "Actions", blurb: "A workspace's repeatable work: the rows of the Actions page, a workflow's steps, a run's timeline, an action's form fields, versions with their diffs, secrets, the toolbox and the cards an action leaves in a chat.", component: Actions, covers: actionsCovers },
+	{ id: "views", title: "Views", blurb: "What a mod or a feature declares instead of coding: layout, text, tables, boards, charts, status, forms and buttons that call actions, drawn from its data.", component: Views, covers: viewsCovers },
 	{ id: "themes", title: "Light and dark", blurb: "The workspace's doc view in both themes, built from the real components.", component: ThemeSection, covers: [] },
 ];

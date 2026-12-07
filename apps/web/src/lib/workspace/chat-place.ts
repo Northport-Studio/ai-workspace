@@ -44,6 +44,8 @@ const PLACE: Record<WorkspacePlace, string> = {
 	insights: "the stats on this page",
 	apps: "what you select",
 	feedback: "what you select",
+	mods: "this mod, and what you select",
+	computers: "the computer you select",
 
 	history: "what you select",
 	terminal: "what you select",

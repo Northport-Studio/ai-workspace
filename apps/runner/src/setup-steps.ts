@@ -111,10 +111,10 @@ export function tildePath(path: string, home: string): string {
 	return path === h ? "~" : path.startsWith(`${h}/`) ? `~${path.slice(h.length)}` : path;
 }
 
-/** The setup's one header line: what runs, which build from where, as whom. `Setting up a Yard runner · yard 0.12.2 (~/.yard/bin/yard) · alex@box` */
+/** The setup's one header line: what runs, which build from where, as whom. `Setting up Yard on this computer · yard 0.12.2 (~/.yard/bin/yard) · alex@box` */
 export function headerLine(input: { version: string; exe: string | null; user: string; host: string; home: string }): string {
 	const exe = input.exe ? ` (${tildePath(input.exe, input.home)})` : "";
-	return `Setting up a Yard runner · yard ${input.version}${exe} · ${input.user}@${input.host}`;
+	return `Setting up Yard on this computer · yard ${input.version}${exe} · ${input.user}@${input.host}`;
 }
 
 /** What the setup knows about this session before it asks anything. */
@@ -210,14 +210,14 @@ export function failureCause(input: { exitCode: number | null; logs: string[]; t
 	const text = input.logs.join("\n");
 	const d = input.dataDirFlag ?? "";
 	if (/rejected this runner's token|token_rejected|token was refused/i.test(text))
-		return { cause: "the API refused this runner's token (it was deleted, or replaced in Yard → Runners)", fix: `create a new token in Yard → Runners, then: yard runner config set token <token>${d}`, code: "YRD-TOKEN-001" };
-	if (/not enrolled/i.test(text)) return { cause: "this runner is not enrolled: no token is saved for it", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
-	if (/belongs to runner|data_dir_owned_by_other_runner/i.test(text))
-		return { cause: "its data directory belongs to another runner", fix: `give this runner its own data directory (yard runner up --data-dir <path>), or, if that runner is gone for good: yard runner adopt-data-dir --yes${d}`, code: "YRD-DATADIR-001" };
+		return { cause: "the API refused this computer's token (it was deleted, or replaced in Yard → Computers)", fix: `create a new token in Yard → Computers, then: yard runner config set token <token>${d}`, code: "YRD-TOKEN-001" };
+	if (/not enrolled/i.test(text)) return { cause: "this computer is not enrolled: no token is saved for it", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
+	if (/belongs to (runner|computer)|data_dir_owned_by_other_runner/i.test(text))
+		return { cause: "its data directory belongs to another computer", fix: `give this computer its own data directory (yard runner up --data-dir <path>), or, if that computer is gone for good: yard runner adopt-data-dir --yes${d}`, code: "YRD-DATADIR-001" };
 	if (/an admin refused this machine|link_pending_approval/i.test(text))
-		return { cause: "this runner was registered from another machine: an admin has to approve this one in Yard → Runners", fix: `approve it in Yard → Runners, then: yard runner service status${d}` };
-	if (/too old for the API|versionMismatch|protocol/i.test(text)) return { cause: "this runner is too old for the API", fix: "yard update" };
-	if (input.exitCode === 78) return { cause: "the token was refused, or this runner is not enrolled (exit code 78)", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
+		return { cause: "this computer was registered from another machine: an admin has to approve this one in Yard → Computers", fix: `approve it in Yard → Computers, then: yard runner service status${d}` };
+	if (/too old for the API|versionMismatch|protocol/i.test(text)) return { cause: "this computer is too old for the API", fix: "yard update" };
+	if (input.exitCode === 78) return { cause: "the token was refused, or this computer is not enrolled (exit code 78)", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
 	const last = lastErrorLine(input.logs);
 	if (input.timedOut)
 		return {
@@ -226,7 +226,7 @@ export function failureCause(input: { exitCode: number | null; logs: string[]; t
 			code: "YRD-ONLINE-001",
 		};
 	return {
-		cause: `the runner stopped${input.exitCode !== null ? ` with exit code ${input.exitCode}` : ""}${last ? `: ${last}` : ""}`,
+		cause: `the computer stopped${input.exitCode !== null ? ` with exit code ${input.exitCode}` : ""}${last ? `: ${last}` : ""}`,
 		fix: `yard runner service logs -n 100${d}, fix what it says, then: yard runner up${d}`,
 		code: "YRD-SERVICE-001",
 	};

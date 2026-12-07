@@ -83,7 +83,7 @@
 				{/if}
 			{/key}
 		{:else}
-			<TerminalFrame message="Runner offline. The terminal comes back when it reconnects." />
+			<TerminalFrame message="Computer offline. The terminal comes back when it reconnects." />
 		{/if}
 	{:else}
 		<div class="flex flex-col gap-[6px] px-[12px] py-[8px]" data-git-panel>

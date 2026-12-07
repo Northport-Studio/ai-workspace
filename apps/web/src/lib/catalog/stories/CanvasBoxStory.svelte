@@ -76,8 +76,8 @@
 	<div class="self-start" style="width:{a.width}px;height:{a.tall ? 360 : 'auto'}{a.tall ? 'px' : ''}">
 		{#if s === "clone failed"}
 			<RepoBlock name={a.name} branch={a.branch} error="Clone failed: the GitHub app has no access to this repository" errorDetail="12m ago, checked just now" onmenu={none} onexplore={none} />
-		{:else if s === "runner offline"}
-			<RepoBlock name={a.name} branch={a.branch} error="The runner is offline." errorDetail="since 2m ago" onmenu={none} onexplore={none} />
+		{:else if s === "computer offline"}
+			<RepoBlock name={a.name} branch={a.branch} error="The computer is offline." errorDetail="since 2m ago" onmenu={none} onexplore={none} />
 		{:else if s === "cloning"}
 			<RepoBlock name={a.name} branch={a.branch} syncing rows={[]} rowsNote="The files show once the clone is done." onnewproject={none} onmenu={none} onexplore={none} />
 		{:else if s === "fetching"}

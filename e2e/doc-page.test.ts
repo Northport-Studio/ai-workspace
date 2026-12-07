@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, drag, grip, navSection, dock, journey, keepShot, libraryOf, openCanvas, openDoc, openDock, pinnedSection, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
+import { boxOf, drag, grip, navSection, dock, journey, keepShot, libraryOf, openCanvas, openDoc, openDock, recentRows, TOP, newDocFromSidebar, viaPalette } from "./helpers.ts";
 
 /**
  * The doc page and what hangs off it: the header (the repository selector, whose choices stay on the doc, "Add
@@ -182,10 +182,10 @@ describe("the doc page", () => {
 			if (await dialog.count()) await closeFile();
 
 			// The upload is a file of the uploads folder (the Uploads page, where its row opened the dialog away from a
-			// doc, went: its address opens that folder on the Files page).
+			// doc, went: its address opens that folder on the Everything page).
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/uploads")}`);
-			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
-			await alex.locator("[data-view='files'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='use-me.md']").first().waitFor(T);
+			await alex.waitForURL((url) => url.pathname.endsWith("/everything") && url.searchParams.get("dir") === "uploads", T);
+			await alex.locator("[data-view='everything'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='use-me.md']").first().waitFor(T);
 			await alex.goBack();
 			await alex.waitForSelector(DOC_READY, T);
 		}),
@@ -199,9 +199,9 @@ describe("the doc page", () => {
 				await newDocFromSidebar(alex);
 				await until("an untitled doc opens", () => alex.locator("[data-doc-crumb]").innerText(), (title) => title === "Untitled");
 			}
-			// Main pinned: its row in the sidebar, beside every page.
+			// Main in Recents: its row in the sidebar, beside every page.
 			const main = (await libraryOf(e2e)).docs.find((doc) => doc.title === "Main")!;
-			const row = (await pinnedSection(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }])).locator(`[data-nav-doc='${main.id}']`);
+			const row = (await recentRows(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }])).locator(`[data-nav-doc='recent:${main.id}']`);
 			const docId = main.id;
 			const open = async () => {
 				await row.hover();
@@ -279,27 +279,18 @@ describe("the doc page", () => {
 	);
 
 	test(
-		"a doc row and a repository row dragged onto the start box each become a context chip",
+		"a doc row of the sidebar dragged onto the start box becomes a context chip",
 		journey("doc-page-drag", () => [alex], async () => {
-			// Main and the atlas repository pinned: their rows in the sidebar, beside the open start box.
+			// Main in Recents: its row in the sidebar, beside the open start box. (The sidebar has no repository rows any
+			// more: a repository is dragged from Everything, in e2e/drag.test.ts.)
 			const main = (await libraryOf(e2e)).docs.find((doc) => doc.title === "Main")!;
-			const atlas = e2e.seeded.repos!.atlas!;
-			const pinned = await pinnedSection(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }, { kind: "repo", id: atlas.id, label: "atlas" }]);
+			const recent = await recentRows(e2e, alex, [{ kind: "doc", id: main.id, label: main.title }]);
 			await openDock(alex);
 			const zone = dock(alex);
-			const row = pinned.locator(`[data-nav-doc='${main.id}']`);
+			const row = recent.locator(`[data-nav-doc='recent:${main.id}']`);
 			const docId = main.id;
 			await row.locator("a").first().dragTo(zone);
 			await until("the dragged doc is a chip", chipIds, (ids) => ids.includes(`doc:${docId}`));
-
-			// A repository's row (a repository does not unfold into its files), dragged the same way.
-			const repoRow = pinned.locator("[data-nav-kind='repo']").filter({ hasText: "atlas" }).first();
-			await repoRow.waitFor(T);
-			expect(await repoRow.locator("[data-nav-unfolds]").count()).toBe(0);
-			const before = (await chipIds()).length;
-			await repoRow.locator("a").first().dragTo(zone);
-			// The repository is a chip, once (it may already be one: the composer's repository).
-			await until("the dragged repository is a chip", chipIds, (now) => now.includes(`repo:${atlas.id}`) && now.length >= before);
 			await keepShot(alex, "doc-page-drag");
 			await closeDock();
 		}),

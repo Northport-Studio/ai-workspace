@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { findInFiles, journey, keepShot, libraryOf, openDoc, pinnedSection, openDock, openFilesPage, newDocFromSidebar } from "./helpers.ts";
+import { findInFiles, journey, keepShot, libraryOf, openDoc, recentRows, openDock, openFilesPage, newDocFromSidebar } from "./helpers.ts";
 
 /**
  * Chats belong to the doc they were started on: a question from a doc's composer makes a chat stored with that doc,
@@ -79,9 +79,9 @@ describe("chats per doc", () => {
 			expect(await alex.locator("[data-chat-history]").innerText()).toContain("A chat belongs to the doc it was started on, and opens with it.");
 			await alex.keyboard.press("Escape");
 			await alex.locator("[aria-label='All chats by doc']").click();
-			// Counted on the doc's row in the sidebar (pinned, so the sidebar lists it).
-			await pinnedSection(e2e, alex, [{ kind: "doc", id: docId!, label: "Doc" }]);
-			await until("the doc's row counts its chat", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='${docId}'] [data-nav-doc-chats] >> nth=0`).innerText(), (n) => n.trim() === "1");
+			// Counted on the doc's row in the sidebar (in Recents, so the sidebar lists it).
+			await recentRows(e2e, alex, [{ kind: "doc", id: docId!, label: "Main" }]);
+			await until("the doc's row counts its chat", () => alex.locator(`[data-sidebar='left'] [data-nav-doc='recent:${docId}'] [data-nav-doc-chats] >> nth=0`).innerText(), (n) => n.trim() === "1");
 			// Opened from the doc page's "All chats by doc": it is the panel's open tab.
 			if (!(await alex.locator("[data-chat-history]").count())) await alex.locator("[aria-label='All chats by doc']").click();
 			await alex.locator(`[data-chat-history] [data-history-chat='${chat!.id}']`).click();

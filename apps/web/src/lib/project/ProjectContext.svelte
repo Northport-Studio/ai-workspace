@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* Context: what the project was given and linked, its repositories, and what it made. */
 	import { goto } from "$app/navigation";
+	import { plural } from "@yard/shared";
 	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, Card, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow, ViewState } from "@yard/shared/ui";
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
@@ -18,7 +19,6 @@
 	const view = $derived(project.view);
 	const canEdit = $derived(project.canEdit);
 	const narrow = $derived(project.phone);
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11";
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	let fileInput = $state<HTMLInputElement | null>(null);
@@ -111,7 +111,7 @@
 		{#if canEdit}
 			{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
 			{#if container.status !== "creating"}
-				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The runner is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
+				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The computer is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
 					{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
 				</button>
 			{/if}
@@ -131,7 +131,7 @@
 	{#if !view || (view.canvas.sync !== "synced" && project.contextBlocks.length === 0)}
 		<ViewState viewState={view?.canvas.sync === "unavailable" ? "error" : "loading"} size="sm">
 			{#snippet loading()}<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />{view ? "Reading what the project links." : "Setting up the project: its directory and the blocks it links."}</p>{/snippet}
-			{#snippet error()}<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the runner is offline." : "."}</p>{/snippet}
+			{#snippet error()}<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the computer is offline." : "."}</p>{/snippet}
 			{#snippet children()}{/snippet}
 		</ViewState>
 	{/if}

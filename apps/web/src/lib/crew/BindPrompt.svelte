@@ -2,6 +2,7 @@
 	/* The one prompt a member with no account bound here sees: an account of theirs to bind, or where to sign one in. */
 	import { Banner, Button, Icon, IconButton, Select } from "@yard/shared/ui";
 	import type { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
+	import { bindPromptClosed, closeBindPrompt } from "./bind-prompt.ts";
 	import { CrewState } from "./crew.svelte.ts";
 
 	interface Props {
@@ -14,25 +15,14 @@
 	// svelte-ignore state_referenced_locally
 	const crew = new CrewState({ workspaceId, toast });
 	$effect(() => void crew.load());
-	const KEY = "yard:bind-prompt-closed";
-	const read = () => {
-		try {
-			return !!localStorage.getItem(`${KEY}:${workspaceId}`);
-		} catch {
-			return false;
-		}
-	};
-	let closed = $state(read());
+	// svelte-ignore state_referenced_locally
+	let closed = $state(bindPromptClosed(workspaceId)); // ui-state: "Not now" pressed, here or before in this browser
 	const options = $derived(agent.accounts.accounts.filter((account) => account.status === "active").map((account) => ({ value: account.id, label: account.label })));
 	let picked = $state("");
 	const shown = $derived(!closed && crew.loaded && agent.accounts.loaded && crew.accounts.length === 0);
 	function close() {
 		closed = true;
-		try {
-			localStorage.setItem(`${KEY}:${workspaceId}`, "1");
-		} catch {
-			// It asks again in this browser.
-		}
+		closeBindPrompt(workspaceId);
 	}
 </script>
 

@@ -1,15 +1,16 @@
 /**
- * What keeps `search_document` in step: docs once their writing pauses (`doc-links.ts`), comments as they are
- * written, projects as they change (`containers.ts`), uploads as they land; and the backfill for what was there
- * before the index.
+ * The entities that live outside the store and have no adapter, as their changes reach `core.search` and the other
+ * systems (`entities/systems.ts`, `entityChanged`): docs once their writing pauses (`doc-links.ts`), comments as
+ * they are written, uploads as they land; and the backfill of what a workspace held before search, written straight
+ * to `core.search`'s rows (`indexEntity`) so old rows do not flood the outbox.
  */
 import { docPageText, docIds, readDocs } from "@yard/shared/canvas";
 import { and, eq, isNull } from "drizzle-orm";
 import { comment, commentThread, container, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { docTextListeners } from "./doc-links.ts";
-import { linksGone, subjectOfAnchor, syncCommentLinks } from "./links.ts";
-import { indexEntry, unindex } from "./search.ts";
+import { entityChanged, entityRemoved, indexAdapted, indexEntity, type SearchRow } from "./entities/systems.ts";
+import { subjectOfAnchor, syncCommentLinks } from "./links.ts";
 import { noteActivity } from "./subscriptions.ts";
 import type { Db } from "../db/client.ts";
 
@@ -19,8 +20,18 @@ let registered = false;
 export function registerSearchIndexers(): void {
 	if (registered) return;
 	registered = true;
-	docTextListeners.push((db, { workspaceId, docId, title, text }) => indexEntry(db, { workspaceId, key: `doc:${docId}`, kind: "doc", title: title || "Untitled", body: text }));
+	docTextListeners.push((db, { workspaceId, docId, title, text }) => entityChanged({ db }, { workspaceId, id: `doc:${docId}`, event: "component.set", search: { title: title || "Untitled", body: text } }));
 }
+
+/** What search keeps of a comment: what it is on, its words and its author. */
+async function commentRow(db: Db, input: { thread: typeof commentThread.$inferSelect; body: string; userId?: string | null }): Promise<SearchRow> {
+	const [author] = input.userId ? await db.select({ name: user.name }).from(user).where(eq(user.id, input.userId)) : [];
+	const anchor = input.thread.anchor;
+	const title = anchor.kind === "entity" ? `Comment on ${anchor.label ?? anchor.ref}` : anchor.kind === "text" || anchor.kind === "diff" ? `Comment on “${anchor.quote.slice(0, 80)}”` : "Comment";
+	return { title, body: input.body, by: author?.name ?? null };
+}
+
+const uploadRow = (input: { path: string; by?: string | null; text?: string | null }): SearchRow => ({ title: input.path.split("/").pop() ?? input.path, body: [input.path, input.text ?? ""].join("\n"), by: input.by ?? null });
 
 /** A comment written or changed: its links, and its words for search. */
 export async function commentWritten(db: Db, input: { thread: typeof commentThread.$inferSelect; commentId: string; body: string; userId?: string | null; backfill?: boolean }): Promise<void> {
@@ -28,20 +39,19 @@ export async function commentWritten(db: Db, input: { thread: typeof commentThre
 	// A new or changed comment is news on what it is on (a doc, a task, a project), for those who follow it.
 	if (subjectKey && !input.backfill) await noteActivity(db, { workspaceId: input.thread.workspaceId, key: subjectKey, by: input.userId ?? null });
 	await syncCommentLinks(db, { workspaceId: input.thread.workspaceId, commentId: input.commentId, subjectKey, body: input.body, userId: input.userId });
-	const [author] = input.userId ? await db.select({ name: user.name }).from(user).where(eq(user.id, input.userId)) : [];
-	const anchor = input.thread.anchor;
-	const title = anchor.kind === "entity" ? `Comment on ${anchor.label ?? anchor.ref}` : anchor.kind === "text" || anchor.kind === "diff" ? `Comment on “${anchor.quote.slice(0, 80)}”` : "Comment";
-	await indexEntry(db, { workspaceId: input.thread.workspaceId, key: `comment:${input.commentId}`, kind: "comment", title, body: input.body, by: author?.name ?? null });
+	const id = `comment:${input.commentId}`;
+	const search = await commentRow(db, input);
+	if (input.backfill) await indexEntity(db, input.thread.workspaceId, id, null, search);
+	else await entityChanged({ db }, { workspaceId: input.thread.workspaceId, id, event: "component.set", search });
 }
 
 export async function commentRemoved(db: Db, workspaceId: string, commentId: string): Promise<void> {
-	await linksGone(db, workspaceId, `comment:${commentId}`);
-	await unindex(db, workspaceId, `comment:${commentId}`);
+	await entityRemoved({ db }, workspaceId, `comment:${commentId}`);
 }
 
 /** An upload landed in the workspace: found by its name. */
 export async function uploadIndexed(db: Db, input: { workspaceId: string; path: string; by?: string | null; text?: string | null }): Promise<void> {
-	await indexEntry(db, { workspaceId: input.workspaceId, key: `file:${input.path}`, kind: "file", title: input.path.split("/").pop() ?? input.path, body: [input.path, input.text ?? ""].join("\n"), by: input.by ?? null });
+	await entityChanged({ db }, { workspaceId: input.workspaceId, id: `file:${input.path}`, event: "component.set", search: uploadRow(input) });
 }
 
 /**
@@ -54,7 +64,7 @@ export async function backfillSearch(deps: Pick<AppDeps, "db" | "rooms" | "links
 	const [ws] = await db.select().from(workspace).where(eq(workspace.id, workspaceId));
 	if (!ws) return out;
 	for (const row of await db.select().from(container).where(eq(container.workspaceId, workspaceId))) {
-		await indexEntry(db, { workspaceId, key: `project:${row.id}`, kind: "project", title: row.title, body: row.slug, updatedAt: row.updatedAt });
+		await indexEntity(db, workspaceId, `project:${row.id}`, null, { title: row.title, body: row.slug, updatedAt: row.updatedAt });
 		out.projects++;
 	}
 	const comments = await db.select({ c: comment, t: commentThread }).from(comment).innerJoin(commentThread, eq(commentThread.id, comment.threadId)).where(and(eq(commentThread.workspaceId, workspaceId), isNull(comment.deletedAt)));
@@ -62,17 +72,19 @@ export async function backfillSearch(deps: Pick<AppDeps, "db" | "rooms" | "links
 		await commentWritten(db, { thread: t, commentId: c.id, body: c.body, userId: c.userId, backfill: true });
 		out.comments++;
 	}
+	// Conversations and monitors are entities (`entities/adapters.ts`): found by their names.
+	for (const kind of ["conversation", "monitor"]) await indexAdapted(db, workspaceId, kind);
 	if (!ws.runnerId || !deps.links.isOnline(ws.runnerId)) return out;
 	const pages = await deps.rooms.read(docIds.workspace(workspaceId), ws.runnerId, (doc) => readDocs(doc).map((meta) => ({ id: meta.id, title: meta.title ?? "", text: docPageText(doc, meta.id) })));
 	for (const page of pages) {
-		await indexEntry(db, { workspaceId, key: `doc:${page.id}`, kind: "doc", title: page.title || "Untitled", body: page.text });
+		await indexEntity(db, workspaceId, `doc:${page.id}`, null, { title: page.title || "Untitled", body: page.text });
 		out.docs++;
 	}
 	const listed = await deps.links.call(ws.runnerId, "git.files", { root: { workspaceId, scope: "workspace" } }, { timeoutMs: 60_000 });
 	for (const file of listed.files) {
 		const path = typeof file === "string" ? file : (file as { path: string }).path;
 		if (!path.startsWith("uploads/")) continue;
-		await uploadIndexed(db, { workspaceId, path });
+		await indexEntity(db, workspaceId, `file:${path}`, null, uploadRow({ path }));
 		out.files++;
 	}
 	return out;

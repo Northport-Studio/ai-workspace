@@ -5,6 +5,7 @@
  * the sidebar, the doc column and the pages with a chat of their own never disagree about which room is shown.
  */
 import type { IconName } from "@yard/shared/ui";
+import { plural } from "@yard/shared";
 
 export type ChatRoomKind = "project" | "doc" | "prototype" | "canvas";
 
@@ -50,7 +51,6 @@ export interface ChatRoomInput {
 }
 
 const tail = (name: string) => name.trim() || "Untitled";
-const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 /** The room the chat panel shows, from what the session knows. */
 export function roomOf(input: ChatRoomInput): ChatRoom {
@@ -77,7 +77,7 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	}
 	if (input.project) {
 		const name = tail(input.project.title);
-		const held = [input.project.repos ? count(input.project.repos, "repository", "repositories") : "", input.project.blocks ? count(input.project.blocks, "block", "blocks") : ""].filter(Boolean).join(", ");
+		const held = [input.project.repos ? plural(input.project.repos, "repository", "repositories") : "", input.project.blocks ? plural(input.project.blocks, "block", "blocks") : ""].filter(Boolean).join(", ");
 		return { kind: "project", tag: "Project", id: input.project.id, name, path: [{ label: ws }, { label: "Projects" }, { label: name }], reads: { what: "this project", after: held ? `: ${held}.` : "." }, placeholder: `Message the ${name} project…`, back: false, intro: `Project agent for "${name}". I work only inside this project's worktrees.` };
 	}
 	if (input.doc) {

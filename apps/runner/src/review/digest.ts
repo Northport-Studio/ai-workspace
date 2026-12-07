@@ -8,6 +8,7 @@
  * the tests feed it fixtures; `ReviewDigester.compute` feeds it from git in the box.
  */
 import { createHash } from "node:crypto";
+import { plural } from "@yard/shared";
 import type { ReviewChange, ReviewDigest, ReviewGroup, ReviewHunk, ReviewMeaning, ReviewProof, ReviewReach, ReviewStats } from "@yard/shared/contract";
 import { gitattributesGenerated, LOCKFILE } from "@yard/shared/review";
 import type { BoxSpec } from "../box/driver.ts";
@@ -54,7 +55,6 @@ export interface DigestSource {
 export const DIGEST_LIMITS = { files: 2000, lines: 50_000, fileBytes: 1024 * 1024, fileLines: 20_000, hunkLines: 80_000 };
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 24);
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 interface Draft extends Omit<ReviewChange, "risk" | "reach"> {
 	callNames: string[];

@@ -12,8 +12,8 @@ export const DEMO_VAULT = {
 export const DEMO_VAULT_STUCK = {
 	...DEMO_VAULT,
 	holders: [
-		{ ...DEMO_VAULT.holders[0]!, loaded: false, error: "The runner could not open the key (unwrap_failed)." },
-		{ runnerId: "rnr_demo_waiting", name: "northport-02", scope: "org", online: true, ready: false, loaded: false, error: "northport-01 could not share the key: vault_missing: This runner has no vault access (vlt_demo00000000000000000000).", fingerprint: "7wq1-a0zd-mm4e-t2kc-9fbx", approvedBy: "usr_demo", createdAt: "2026-10-19T09:00:00.000Z" },
+		{ ...DEMO_VAULT.holders[0]!, loaded: false, error: "The computer could not open the key (unwrap_failed)." },
+		{ runnerId: "rnr_demo_waiting", name: "northport-02", scope: "org", online: true, ready: false, loaded: false, error: "northport-01 could not share the key: vault_missing: This computer has no vault access (vlt_demo00000000000000000000).", fingerprint: "7wq1-a0zd-mm4e-t2kc-9fbx", approvedBy: "usr_demo", createdAt: "2026-10-19T09:00:00.000Z" },
 	],
 	pending: [],
 	reachable: false,

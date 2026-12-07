@@ -69,7 +69,7 @@ export function cloneError(message: string, fullName: string): string {
 	}
 	// The lfs filter is required by git's config, but git-lfs is not installed where git runs.
 	if (/git-lfs['"]? (was )?not found|git-lfs: command not found|'lfs' is not a git command|smudge filter lfs failed|filter-process: git-lfs/i.test(message)) {
-		return `${fullName} uses Git LFS, and git-lfs is not installed on the runner's machine. Install it (git lfs install), then fetch the repository again.`;
+		return `${fullName} uses Git LFS, and git-lfs is not installed on the computer. Install it (git lfs install), then fetch the repository again.`;
 	}
 	return message;
 }
@@ -187,7 +187,7 @@ export class Repos {
 	 */
 	async release(ws: { id: string; runnerId: string | null }, row: RepoRow): Promise<{ released: boolean; kept: "in_use" | "on_canvas" | null; message: string | null }> {
 		const { db, rooms, links } = this.deps;
-		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so its documents cannot be read.");
+		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so its documents cannot be read.");
 		const sheets = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id));
 		for (const docId of [docIds.workspace(ws.id), ...sheets.map((sheet) => docIds.sheet(ws.id, sheet.id))]) {
 			const shown = await rooms.read(docId, ws.runnerId, (doc) => readBlocks(doc).some((block) => (block.type === "repo" || block.type === "code") && block.repoId === row.id));
@@ -347,14 +347,16 @@ export class Repos {
 		await db.update(workspaceRepo).set({ syncingAt: new Date(), ...(userId ? { syncedBy: userId } : {}) }).where(where);
 		announce();
 		try {
-			if (!ws.runnerId) throw new Error("the workspace has no runner");
+			if (!ws.runnerId) throw new Error("the workspace has no computer");
 			const token = fromBox ? await this.boxReadToken(ws.orgId, row.fullName) : await this.readToken(ws.orgId, userId, row.fullName);
 			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
 			// Usable but incomplete (its Git LFS files were not downloaded): ready, with the warning as its error text.
 			await db.update(workspaceRepo).set({ status: "ready", error: result.warning ?? null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
-			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
-			if (result.head && result.head !== before?.head) for (const hook of this.headChanged) hook(ws, { ...row, defaultBranch: result.defaultBranch }, result.head);
-			for (const hook of this.synced) hook(ws, { ...row, defaultBranch: result.defaultBranch });
+			// A computer that did not say its default branch leaves the one we know.
+			const defaultBranch = result.defaultBranch || row.defaultBranch;
+			if (defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch }).where(eq(repo.id, row.id));
+			if (result.head && result.head !== before?.head) for (const hook of this.headChanged) hook(ws, { ...row, defaultBranch }, result.head);
+			for (const hook of this.synced) hook(ws, { ...row, defaultBranch });
 		} catch (err) {
 			const error = cloneError(err instanceof Error ? err.message : String(err), row.fullName).slice(0, 300);
 			// The same failure again keeps the time it first happened; anything else starts now.

@@ -153,7 +153,7 @@ describe("deciding", () => {
 		const placed = await ops.post(`/v1/orgs/${other}/workspaces`, { name: "Placed", runnerId: id });
 		expect(placed.status).toBe(200);
 		// The former org's admins are told.
-		const told = await t.deps.db.select().from(notification).where(eq(notification.title, "Runner big-box is official now"));
+		const told = await t.deps.db.select().from(notification).where(eq(notification.title, "Computer big-box is official now"));
 		expect(told.length).toBeGreaterThan(0);
 	});
 

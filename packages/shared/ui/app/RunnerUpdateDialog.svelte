@@ -29,7 +29,7 @@
 	const title = $derived(`Update "${runner}"?`);
 	const body = $derived(
 		!listed
-			? `This runner${version ? ` (v${version})` : ""} can't say what is running. Stopping it ends whatever is running.`
+			? `This computer${version ? ` (v${version})` : ""} can't say what is running. Stopping it ends whatever is running.`
 			: `Something is running on it. ${whenIdle ? "Update when idle waits for it to end, then updates. " : ""}Stop and update ends it now${turns ? "; agent turns resume after the update, terminals and background work do not" : "; terminals and background work do not start again by themselves"}.`,
 	);
 	const canWait = $derived(listed && whenIdle);

@@ -27,10 +27,10 @@
 	const hint = $derived(HOSTING_CHOICES.find((c) => c.value === form.hosting)?.hint ?? "");
 </script>
 
-<SettingsSection title="Make official" description="Offer this runner to every organization on this instance, as an official runner. The machine keeps its token and its workspaces: nothing to set up again.">
+<SettingsSection title="Make official" description="Offer this computer to every organization on this instance, as an official computer. The machine keeps its token and its workspaces: nothing to set up again.">
 	{#if open}
 		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-promotion-open>
-			<span class="text-body font-medium">Waiting for confirmation in Admin → Runners</span>
+			<span class="text-body font-medium">Waiting for confirmation in Admin → Computers</span>
 			<span class="text-small text-fg-muted">{open.requestedBy} submitted it {open.since}. Any instance admin can confirm or decline it, you too.</span>
 			<div class="flex flex-wrap gap-[8px]">
 				<span data-promotion-admin-link><Button variant="secondary" size="sm" href={adminHref}>Open the request</Button></span>
@@ -38,7 +38,7 @@
 			</div>
 		</div>
 	{:else}
-		<SettingRow label="Tier" description="A label for the runner: standard or pro. Both are offered to every organization.">
+		<SettingRow label="Tier" description="A label for the computer: standard or pro. Both are offered to every organization.">
 			<Segmented items={[{ value: "standard", label: "Standard" }, { value: "pro", label: "Pro" }]} value={form.tier} onchange={(v) => (form.tier = v as "standard" | "pro")} label="Tier" />
 		</SettingRow>
 		{#if hostingOn}
@@ -50,7 +50,7 @@
 			{#if domains.length && form.hosting !== "off"}
 				<div class="flex flex-col gap-[8px] rounded-panel border border-line bg-surface px-4 py-3" data-promotion-domains>
 					<span class="text-body font-medium">Domains</span>
-					<span class="text-small text-fg-muted">A kept domain serves every organization's apps on this runner. One given back is removed here, and {owner} can add it to another runner.</span>
+					<span class="text-small text-fg-muted">A kept domain serves every organization's apps on this computer. One given back is removed here, and {owner} can add it to another computer.</span>
 					{#each domains as domain (domain)}
 						<div class="flex flex-wrap items-center gap-[10px] border-t border-line pt-[8px]" data-promotion-domain={domain}>
 							<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{domain}</span>
@@ -61,7 +61,7 @@
 				</div>
 			{/if}
 		{/if}
-		<TextArea label="Note for the confirming admin" placeholder="Why this runner, what it is good for" rows={2} value={form.note} oninput={(v) => (form.note = v)} />
+		<TextArea label="Note for the confirming admin" placeholder="Why this computer, what it is good for" rows={2} value={form.note} oninput={(v) => (form.note = v)} />
 		{#if form.error}<Banner tone="red">{form.error}</Banner>{/if}
 		<div class="flex justify-end">
 			<Button variant="primary" size="sm" loading={form.busy === "submit"} disabled={form.busy !== null} onclick={onsubmit}>Submit {runnerName} for confirmation</Button>

@@ -24,7 +24,7 @@ afterAll(() => e2e?.stop());
 const sidebar = (page: Page) => page.locator("[data-sidebar='left']").first();
 const box = (page: Page) => sidebar(page).locator("[data-context-box]");
 /** The docs on the Files page's list (the sidebar lists projects and pins, not docs). */
-const docRows = (page: Page) => page.locator("[data-view='files'] [data-files-list] [data-nav-kind='doc']");
+const docRows = (page: Page) => page.locator("[data-view='everything'] [data-files-list] [data-nav-kind='doc']");
 
 /** A drag as its events with one payload (a headless browser does not pause over a target). */
 async function drag(page: Page, from: Locator, to: () => Locator): Promise<void> {
@@ -38,10 +38,13 @@ async function drag(page: Page, from: Locator, to: () => Locator): Promise<void>
 	await page.evaluate(() => window.dispatchEvent(new DragEvent("dragend")));
 }
 
-/** The first doc or repository of the Files list, dropped into the context box: its key. */
+/**
+ * The first doc or repository of Everything's list, dropped into the context box: its key. Everything has no
+ * Repositories chip (a repository is one of its Files, which show as a tree), so a repository is found under All.
+ */
 async function gather(page: Page, chip: "docs" | "repos" = "docs"): Promise<string> {
-	await resourcesFolder(page, chip);
-	const row = page.locator(`[data-view='files'] [data-files-list] [data-nav-kind='${chip === "docs" ? "doc" : "repo"}']`).first();
+	await resourcesFolder(page, chip === "docs" ? "docs" : "recent");
+	const row = page.locator(`[data-view='everything'] [data-files-list] [data-nav-kind='${chip === "docs" ? "doc" : "repo"}']`).first();
 	await row.waitFor(T);
 	const key = `${chip === "docs" ? "doc" : "repo"}:${await row.getAttribute("data-nav-doc")}`;
 	await drag(page, row.locator("a").first(), () => sidebar(page).locator("[data-drop-target='context']"));

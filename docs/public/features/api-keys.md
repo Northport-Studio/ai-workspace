@@ -5,7 +5,7 @@ description: Create, rotate and revoke personal and organization API keys, choos
 section: How-to
 group: Connect and configure
 order: 14
-updated: 2026-12-03
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
@@ -46,7 +46,7 @@ person's own settings, notifications or invites.
 | --- | --- |
 | **Read** | Listing and opening organizations, workspaces, files and chats. |
 | **Write** | Changing things: files, canvases, chats, and settings the owner may change. |
-| **Runners** | Registering and managing runners. |
+| **Computers** (`runners`) | Registering and managing computers. |
 
 Give a key only the scopes it needs. A new key starts with **Read**.
 

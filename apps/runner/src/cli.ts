@@ -34,6 +34,11 @@ import { readPreviousExit } from "./previous-exit.ts";
 import { loginCommand, logoutCommand, openBrowser, whoamiCommand } from "./cli/login.ts";
 import { connectRunner, forgetConnection, localIdFor, saveConnections } from "./cli/connect.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
+import { entityCommand } from "./cli/entity.ts";
+import { featureCommand, modCommand } from "./cli/mod.ts";
+import { computerCommand } from "./cli/computer.ts";
+import { agentCommand } from "./cli/agent.ts";
+import { contextCommand, searchCommand } from "./cli/context.ts";
 import { hosterAlias } from "./cli/hoster.ts";
 import { hostingClash, hostingCommand } from "./cli/hosting.ts";
 import { DEFAULT_API_URL, serverLabel } from "./cli/util.ts";
@@ -93,44 +98,44 @@ Getting started:
                                                   browser and choose what it may do. yard commands then act as you, and,
                                                   if you chose it, it runs workspaces (just you, or organizations you run).
                                                   yard login and yard runner connect do the same.
-  yard status [--json]                            Which Yard, who you are signed in as, and this machine's runner
+  yard status [--json]                            Which Yard, who you are signed in as, and this computer
 
 Usage:
   yard runner up [--token <token>] [--server <url>] [--mode docker|direct] [--home-root <folder>] [--service | --no-service]
                  [--install-docker | --no-install-docker] [--wait <seconds>] [--yes] [--verbose]
-                                                  Set up this machine step by step, enrol, and start the runner.
+                                                  Set up this computer step by step, enrol it, and start it.
                                                   Asks for what is missing; run it again to carry on after a failure.
-                                                  --verbose also shows the runner's log and what host commands said.
+                                                  --verbose also shows Yard's log and what host commands said.
   yard runner setup [--rebuild]                   Check Docker (offers to install it on Linux) and build or pull the box image
   yard runner enroll --token <token> [--server <url>]
                                                   Register this machine with an API
   yard runner start [--debug]                     Connect and serve workspaces (in this terminal; also logged to <data-dir>/logs/runner.log).
                                                   --debug logs every git command with its timing and git's own trace
   yard runner service install | uninstall [--no-wait]
-                                                  Keep the runner running in the background (launchd on macOS, systemd on Linux)
+                                                  Keep this computer serving Yard in the background (launchd on macOS, systemd on Linux)
   yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
   yard runner service start | stop | restart [--no-wait]
                                                   Control the background service; start and restart follow it until it is online
-  yard runner service logs [-f] [-n <lines>]      Show (or follow) the runner's log (the service's, or a terminal runner's file)
-  yard runner list [--json]                       Every runner service on this machine, with its data directory and state
-  yard runner config show [--json]                This runner's settings and where each comes from
+  yard runner service logs [-f] [-n <lines>]      Show (or follow) Yard's log (the service's, or the file of one started in a terminal)
+  yard runner list [--json]                       Every Yard service on this machine, with its data directory and state
+  yard runner config show [--json]                This computer's settings and where each comes from
   yard runner config set token|mode|api|data-dir|home-root|debug|gpu|display <value> [--no-restart]
                                                   Change one setting; the service is restarted and followed until online.
                                                   gpu auto|off|"<name>" and display auto|on|off report the GPU and desktop
                                                   session by hand when detection misses them (direct mode)
   yard runner direct set --listen <host:port> [--cert <file> --key <file>]
-                                                  Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
+                                                  Serve browsers on this computer's own address (an org admin sets the URL on the Computers page)
   yard runner direct off                          Stop serving browsers directly
-  yard runner hosting status | doctor             This runner's hosting (turned on in its settings in Yard): what it reports,
+  yard runner hosting status | doctor             This computer's hosting (turned on in its settings in Yard): what it reports,
                                                   and DNS, the TXT record, Docker, ports and the edge tunnel checked
   yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>] [--dns-token-file <file>]
                                                   Hosting's settings that stay on this machine
-  yard connect --add                              Runners only, for a runner already here: serve more organizations
-  yard connect --no-start                         Save what was confirmed; the runner starts with its service or container
-  yard runner add-org <org-id> <token>            Add an organization to this runner: it serves it too, within seconds, no restart.
+  yard connect --add                              Workspaces only, for a computer already set up: serve more organizations
+  yard connect --no-start                         Save what was confirmed; Yard starts with its service or container
+  yard runner add-org <org-id> <token>            Add an organization to this computer: it serves it too, within seconds, no restart.
                                                   Again for an org already added: checks both tokens and replaces a stale one (--replace for a live one)
   yard runner remove-org <org-id>                 Stop serving an organization; its data stays under <data-dir>/orgs/<org-id>
-  yard runner org-layout rollback                 Restore the state taken before the per-org layout (stop the runner first,
+  yard runner org-layout rollback                 Restore the state taken before the per-org layout (stop Yard first,
                                                   then start the previous version)
   yard runner doctor                              Check this machine can host workspaces
   yard runner doctor --fix                        Check git, git-lfs and an agent CLI (direct mode), and offer to install what is missing
@@ -139,21 +144,22 @@ Usage:
   yard runner install docker|git|python|wsl [--yes] [--json]
                                                   Install what check found missing (winget, the Docker Desktop download, get.docker.com)
   yard runner config set control ask|approved|org What Yard may do on this computer without asking you (local control)
-  yard runner config set auto-update on|off       Desktop runners: install signed updates by themselves (on), or only offer them (off)
+  yard runner config set auto-update on|off       The desktop app: install signed updates by themselves (on), or only offer them (off)
   yard runner status                              Show the saved configuration
-  yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
+  yard runner adopt-data-dir --yes                Let the next computer to connect claim this data directory (it belonged to another one)
   yard runner adopt-data-dir --org <id> --yes     The same for one added org's directory (<data-dir>/orgs/<id>)
   yard update [--check] [--force]                 Install the newest build (from the API this machine is enrolled with, else api.useyard.app)
-                                                  and restart every runner service on this machine. --force installs it again
+                                                  and restart every Yard service on this machine. --force installs it again
   yard version
 
 Running your own Yard:
   yard server [--runner] [--data-dir <dir>] [--port 8080] [--api-port 8787] [--host 127.0.0.1] [--public-url <url>] [--api-url <url>]
-                                                  The whole instance (API, web app, database) on this machine; --runner adds a runner.
+                                                  The whole instance (API, web app, database) on this machine; --runner also runs
+                                                  workspaces on it.
                                                   yard server --help for every option (docs/self-hosting.md)
 
-  One runner process serves many organizations (yard runner add-org). A machine rarely needs more than one runner;
-  for an advanced setup with several, every runner command takes --data-dir <path> to pick the runner, each with its
+  One computer serves many organizations (yard runner add-org). A machine rarely needs to be more than one computer;
+  for an advanced setup with several, every yard runner command takes --data-dir <path> to pick one, each with its
   own service (default: /var/lib/yard as root on Linux, ~/.yard otherwise).
 
 Working with Yard:
@@ -165,17 +171,32 @@ Working with Yard:
   yard workspace shell <ws> [--project <slug>]    A shell in the workspace's box, here
   yard workspace pull <ws> [path] [--to dir]      Copy files from the workspace
   yard workspace push <ws> <local> [path]         Copy text files into the workspace (changes there are merged)
+  yard entity list [--kind k] [--json] --workspace <ws>
+                                                  Entities: docs, chats, monitors, projects, tasks, what mods add
+  yard entity get <id> | yard entity delete <id>  (--workspace, or $YARD_WORKSPACE in a box)
+  yard entity set <id> <Component> <json>         Set one component: yard entity set stat:ent_… Title '{"text":"MRR"}'
+  yard search "<words>" [--kinds doc,task,…]      Search the workspace; prints each thing's key for --context
+  yard mod list | show | on | off | run | draft | setup | secret | connect | webhooks | report | add | remove
+                                                  The workspace's mods: yard mod help for each
+  yard feature list | on <feature> | off <feature>
+                                                  Yard's features (By Yard mods): Actions, Insights, Health checks, …
+  yard agent list | show <agent> | run <agent> "<task>" [--project <slug>] [--context <key>]…
+                                                  The workspace's agents, and giving one a task
+  yard context list | add | forget --project <slug> | preview <key>…
+                                                  What a project was given, and what context would cost in tokens
+  yard computer list | show <name>                The computers you and the organization can use, what each has and runs
+  (These take --workspace <ws>, or $YARD_WORKSPACE in a box. Add --json for the API's answer.)
 
-Hosting apps: turn on Hosting in a runner's settings in Yard; see yard runner hosting --help.
+Hosting apps: turn on Hosting in a computer's settings in Yard (Computers); see yard runner hosting --help.
 
-Runner modes:
+Modes (how this computer runs workspaces):
   docker   (default, recommended) every workspace runs in its own container.
   direct   (discouraged) no containers: agents, terminals and repository code
            run as processes on this machine. Asks for confirmation; --yes skips it.
 
-Several runners on one machine (say one per organization): give each its own data directory. yard runner up offers
-that when this machine already has a runner and the token is another one's; start and up never run two runners on
-one data directory.
+Several computers on one machine (say one per organization): give each its own data directory. yard runner up offers
+that when this machine is already set up and the token is another computer's; start and up never run two on one
+data directory.
 
 --server defaults to YARD_SERVER, then the server this machine last connected to, then the official ${DEFAULT_API_URL};
 give it only for a self-hosted Yard (a bare host is fine: --server yard.example.com).
@@ -234,8 +255,8 @@ const dataDirFlag = (dataDir: string) => (resolve(dataDir) === resolve(defaultDa
 function orgsStatus(orgs: NonNullable<ReturnType<typeof loadPersistedConfig>>["orgs"] & {}, runtime: RuntimeStatus | null) {
 	return orgs.map((o) => {
 		const live = runtime?.orgs?.find((l) => l.id === o.id);
-		const state = live ? (live.connected ? "connected" : "connecting") : o.failed ? "failed" : runtime ? "not open" : "runner not running";
-		return { id: o.id, state, runnerId: live?.runnerId ?? null, since: live?.changedAt ?? o.failed?.at ?? null, ...(o.failed && !live ? { reason: o.failed.reason, fix: `yard runner add-org ${o.id} <token>   (a new token from Yard → Runners; it replaces the old one)` } : {}) };
+		const state = live ? (live.connected ? "connected" : "connecting") : o.failed ? "failed" : runtime ? "not open" : "Yard not running";
+		return { id: o.id, state, runnerId: live?.runnerId ?? null, since: live?.changedAt ?? o.failed?.at ?? null, ...(o.failed && !live ? { reason: o.failed.reason, fix: `yard runner add-org ${o.id} <token>   (a new token from Yard → Computers; it replaces the old one)` } : {}) };
 	});
 }
 
@@ -289,7 +310,7 @@ function apiUrlProblem(apiUrl: string): string | null {
 		return `not a URL: ${apiUrl}`;
 	}
 	const local = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
-	if (parsed.protocol !== "https:" && !local && !has("insecure")) return "refusing a non-HTTPS API URL (the runner token would travel in the clear). Pass --insecure to allow it.";
+	if (parsed.protocol !== "https:" && !local && !has("insecure")) return "refusing a non-HTTPS API URL (the computer's token would travel in the clear). Pass --insecure to allow it.";
 	return null;
 }
 
@@ -313,7 +334,7 @@ async function checkToken(config: RunnerConfig, apiUrl: string, token: string, o
 		if (link.refusal) return { ok: false, refused: true, reason: link.refusal };
 		// The API knows the token, but this runner is connected already (its service, still on the old settings).
 		if (link.duplicate) return { ok: true, runnerId: readOwner(options.ownerDir ?? config.dataDir)?.runnerId ?? (options.ownerDir ? null : readRuntimeStatus(config.dataDir)?.runnerId) ?? "connected elsewhere" };
-		if (link.pendingApproval) return { ok: false, refused: false, reason: "an admin has to approve this machine on the Runners page first" };
+		if (link.pendingApproval) return { ok: false, refused: false, reason: "an admin has to approve this machine on the Computers page first" };
 		return { ok: false, refused: false, reason: `could not reach ${apiUrl}` };
 	} finally {
 		link.stop();
@@ -347,7 +368,7 @@ async function connectCommand(): Promise<number> {
 	const saved = loadPersistedConfig(config.dataDir);
 	const adding = has("add");
 	if (adding && !saved?.token) {
-		fail("No runner here yet to add organizations to. Connect it first: yard connect");
+		fail("This computer does not run workspaces yet, so no organizations can be added. Connect it first: yard connect");
 		return 1;
 	}
 	const hasRunner = !!saved?.token && !has("yes");
@@ -388,10 +409,10 @@ async function connectCommand(): Promise<number> {
 	// Written by hand rather than through emitSetup: `cliKey` is this command's own field (where the CLI key was kept, null when none was).
 	if (jsonMode()) process.stdout.write(`${JSON.stringify({ type: "connected", runners: regs.map((r) => ({ name: r.name, scope: r.scope, orgName: r.orgName })), cliKey, server: api })}\n`);
 	if (!regs.length) {
-		say(`  ${"Runner".padEnd(11)}not chosen: this machine does not run workspaces (yard connect again to change that)`);
+		say(`  ${"Computer".padEnd(11)}not chosen: this machine does not run workspaces (yard connect again to change that)`);
 		return 0;
 	}
-	say(`✓ ${"Runner".padEnd(11)}${regs.map((r) => (r.scope === "personal" ? "your own runner" : `${r.orgName}'s runner`)).join(", ")}`);
+	say(`✓ ${"Computer".padEnd(11)}runs workspaces for ${regs.map((r) => (r.scope === "personal" ? "you" : r.orgName)).join(", ")}`);
 	const at = new Date().toISOString();
 	// The other organizations first: a runner that keeps running in this terminal (`up` without a service) does not return.
 	mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
@@ -399,7 +420,7 @@ async function connectCommand(): Promise<number> {
 		const local = localIdFor(r);
 		addOrg(config.dataDir, local, r.token);
 		saveConnections(config.dataDir, [{ runnerId: r.runnerId, name: r.name, scope: r.scope, orgId: r.orgId, orgSlug: r.orgSlug, orgName: r.orgName, local, at }]);
-		say(`  Added ${r.orgName ?? r.name}: the runner serves it ${otherInstance(config.dataDir) !== null ? "within a few seconds" : "once it starts"}.`);
+		say(`  Added ${r.orgName ?? r.name}: this computer serves it ${otherInstance(config.dataDir) !== null ? "within a few seconds" : "once it starts"}.`);
 	}
 	if (!main) return 0;
 	saveConnections(config.dataDir, [{ runnerId: main.runnerId, name: main.name, scope: main.scope, orgId: main.orgId, orgSlug: main.orgSlug, orgName: main.orgName, local: PRIMARY_ORG, at }]);
@@ -409,7 +430,7 @@ async function connectCommand(): Promise<number> {
 			fail(`Not enrolled: ${enrolled.reason}`);
 			return 1;
 		}
-		say(`  Saved in ${config.dataDir}${enrolled.confirmed ? ` (runner ${enrolled.runnerId})` : ""}: the runner connects when it starts.`);
+		say(`  Saved in ${config.dataDir}${enrolled.confirmed ? ` (computer ${enrolled.runnerId})` : ""}: this computer connects when Yard starts.`);
 		return 0;
 	}
 	// `up` reads the API from --api next to a token: the one this connection was made with.
@@ -471,7 +492,7 @@ async function overviewCommand(config: RunnerConfig): Promise<number> {
 			: `set up, not running (yard runner service start${dataDirFlag(config.dataDir)})`;
 	say(`${"Server".padEnd(9)}${serverLabel(server)} (${official ? "official" : "self-hosted"})`);
 	say(`${"You".padEnd(9)}${user ? `${user.name} <${user.email}>` : signedOut}`);
-	say(`${"Runner".padEnd(9)}${runnerLine}`);
+	say(`${"Computer".padEnd(9)}${runnerLine}`);
 	for (const o of runner.orgs) say(`${"".padEnd(9)}+ org ${o.id}: ${o.state}`);
 	return 0;
 }
@@ -496,9 +517,9 @@ async function addOrgCommand(dataDir: string, apiUrl: string, id: string, token:
 	}
 	applyAddOrg(dataDir, id, token, plan);
 	const running = otherInstance(dataDir);
-	const session = running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when the runner starts.";
-	const released = "release" in plan && plan.release ? ` orgs/${id} belonged to runner ${plan.release}; it is released, so this token's runner claims it.` : "";
-	if (plan.action === "update") return `Org ${id} updated with the new token${plan.replaces ? ` (it replaces runner ${plan.replaces})` : ""}.${released} ${session}`;
+	const session = running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when Yard starts.";
+	const released = "release" in plan && plan.release ? ` orgs/${id} belonged to computer ${plan.release}; it is released, so this token's computer claims it.` : "";
+	if (plan.action === "update") return `Org ${id} updated with the new token${plan.replaces ? ` (it replaces computer ${plan.replaces})` : ""}.${released} ${session}`;
 	return `Org ${id} added (${listOrgs(dataDir).length} extra).${released} ${session}`;
 }
 
@@ -519,7 +540,7 @@ async function enroll(config: RunnerConfig, apiUrl: string, token: string): Prom
 		if (owner?.runnerId && owner.runnerId !== result.runnerId)
 			return {
 				ok: false,
-				reason: `${config.dataDir} belongs to runner ${owner.runnerId}, not to this token's runner ${result.runnerId}. Give this runner its own data directory (--data-dir <path>), or, when ${owner.runnerId} is gone for good: yard runner adopt-data-dir --yes${dataDirFlag(config.dataDir)}`,
+				reason: `${config.dataDir} belongs to computer ${owner.runnerId}, not to this token's computer ${result.runnerId}. Give this computer its own data directory (--data-dir <path>), or, when ${owner.runnerId} is gone for good: yard runner adopt-data-dir --yes${dataDirFlag(config.dataDir)}`,
 			};
 	}
 	updatePersistedConfig(config.dataDir, { apiUrl, token, enrolledAt: result.ok ? new Date().toISOString() : undefined });
@@ -764,7 +785,7 @@ const POSIX_DIRECT_WARNING = (posixUsers: boolean) => `
   workspace cannot read another's files or this runner's data, but nothing
   else separates it from the machine.`
 			: `On this machine they run as YOUR user
-  account (${process.env.USER ?? "the account running the runner"}): they can read and change your files.`
+  account (${process.env.USER ?? "the account running Yard"}): they can read and change your files.`
 	}
   Agent CLIs (claude, codex, cursor-agent) must be installed on this
   machine, and may pick up accounts already signed in on it.
@@ -914,8 +935,8 @@ async function toolsStep(then: string, options: { offer?: boolean } = {}): Promi
 	let checks = await detect();
 	say(detailLine("tools on this machine:"));
 	for (const line of toolLines(checks)) say(detailLine(`  ${line}`));
-	if (found.add.length) say(detailLine(`  git-lfs is in ${found.add[0]}, which this PATH lacks: the runner adds that folder to its own PATH and uses it.`));
-	if (!found.gitLfs && found.msys2) say(detailLine(`  only an MSYS2 git-lfs is here (${found.msys2}): the runner's Git for Windows cannot use it. Install Git LFS for Windows: winget install --id GitHub.GitLFS -e`));
+	if (found.add.length) say(detailLine(`  git-lfs is in ${found.add[0]}, which this PATH lacks: Yard adds that folder to its own PATH and uses it.`));
+	if (!found.gitLfs && found.msys2) say(detailLine(`  only an MSYS2 git-lfs is here (${found.msys2}): the Git for Windows Yard uses cannot use it. Install Git LFS for Windows: winget install --id GitHub.GitLFS -e`));
 	const offer = (options.offer ?? true) && hasTerminal() && !has("yes");
 	if (offer && checks.some((c) => !c.ok)) {
 		let installed = false;
@@ -1188,12 +1209,12 @@ async function waitFor(check: () => boolean | Promise<boolean>, ms: number): Pro
 
 /** What to do when a different runner (another token, say another organization's) holds this data directory. */
 const sharedDataDirFix = (dataDir: string) =>
-	`a different runner (another token) uses ${dataDir}, and two runners cannot share a data directory. Give each runner on this machine its own: set RUNNER_DATA_DIR, e.g. RUNNER_DATA_DIR=${dataDir}/runner-2 (with the compose file, a folder under the mounted /var/lib/yard)`;
+	`a different computer (another token) uses ${dataDir}, and two cannot share a data directory. Give each one on this machine its own: set RUNNER_DATA_DIR, e.g. RUNNER_DATA_DIR=${dataDir}/runner-2 (with the compose file, a folder under the mounted /var/lib/yard)`;
 
 /** Says once that this runner waits for the one holding the data directory (`runner_waiting`), or that it is another runner's (`data_dir_taken`). */
 function logWaiting(dataDir: string, holder: number, token: string | null): void {
 	if (heldByOtherRunner(dataDir, token)) log.error("data_dir_taken", { pid: holder, note: `${sharedDataDirFix(dataDir)}. This one waits until that one stops.` });
-	else log.warn("runner_waiting", { pid: holder, note: "another runner is running from this data directory (two would take turns on the link); this one starts when it stops" });
+	else log.warn("runner_waiting", { pid: holder, note: "Yard is already running from this data directory (two would take turns on the link); this one starts when it stops" });
 }
 
 /** Waits until no other runner holds this data directory, saying once that it does. */
@@ -1235,7 +1256,7 @@ const linkLine = (status: RuntimeStatus) =>
 /** What `start` and `up` say instead of starting a second runner. */
 function alreadyRunning(holder: number, service: ServiceManager | null, status: RuntimeStatus | null, shared?: { dataDir: string; token: string | null }): void {
 	if (shared && heldByOtherRunner(shared.dataDir, shared.token)) say(`Not starting: ${sharedDataDirFix(shared.dataDir)}.`);
-	say(`A runner is already running on this data directory (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
+	say(`Yard is already running on this data directory (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
 	if (status) say(`  link:    ${linkLine(status)}`);
 	if (service) {
 		say("  status:  yard runner service status");
@@ -1249,7 +1270,7 @@ function alreadyRunning(holder: number, service: ServiceManager | null, status: 
 
 /** A runner nothing supervises starts its new executable itself, in the same terminal, and passes on how that one ends. */
 async function restartSelf(): Promise<number> {
-	log.info("restarting", { note: "starting the updated runner in place" });
+	log.info("restarting", { note: "starting the updated build in place" });
 	const child = Bun.spawn([...selfArgv(), "start"], { stdio: ["inherit", "inherit", "inherit"], env: process.env });
 	for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => child.kill(sig));
 	return await child.exited;
@@ -1259,7 +1280,7 @@ async function restartSelf(): Promise<number> {
 async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: string) => void } = {}): Promise<number> {
 	const by = startedBy();
 	if (!config.apiUrl || !config.token) {
-		fail("this runner is not enrolled. Run: yard runner up --token <token> [--api <url>]");
+		fail("this computer is not enrolled. Run: yard runner up --token <token> [--api <url>]");
 		return configExit();
 	}
 	redact(config.token);
@@ -1326,7 +1347,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	if (process.platform === "darwin" && config.keepAwake) {
 		try {
 			Bun.spawn(["caffeinate", "-i", "-w", String(process.pid)], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).unref();
-			log.info("keep_awake", { note: "holding a no-idle-sleep assertion while the runner runs (RUNNER_KEEP_AWAKE=0 turns this off)" });
+			log.info("keep_awake", { note: "holding a no-idle-sleep assertion while Yard runs (RUNNER_KEEP_AWAKE=0 turns this off)" });
 		} catch {
 			// No caffeinate: the link still reconnects after a sleep.
 		}
@@ -1347,7 +1368,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		for (const { runner: session } of sessions.runners()) session.reportControl();
 	};
 	const controlSocket = new ControlSocket(config.dataDir, control, () => machineStatus({ runtime, runners: [{ org: config.orgId ?? "default", runner }, ...sessions.runners()] }));
-	await controlSocket.listen().catch((err) => log.warn("control_socket_failed", { error: String(err instanceof Error ? err.message : err), note: "the desktop app cannot reach this runner; local control still applies" }));
+	await controlSocket.listen().catch((err) => log.warn("control_socket_failed", { error: String(err instanceof Error ? err.message : err), note: "the desktop app cannot reach Yard here; local control still applies" }));
 	const state: { outcome: "stopped" | "fatal" | "updated" } = { outcome: "stopped" };
 	/** Who starts the new executable once this one stops. */
 	const restartBy: "service" | "container" | "self" = by ? "service" : existsSync("/.dockerenv") ? "container" : "self";
@@ -1378,7 +1399,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			},
 			onFatal: (reason) => {
 				state.outcome = "fatal";
-				if (/protocol/.test(reason)) fail("this runner is too old for the API. Run: yard update");
+				if (/protocol/.test(reason)) fail("Yard on this computer is too old for the API. Run: yard update");
 				resolve();
 			},
 		});
@@ -1402,10 +1423,10 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		};
 		// Asked for by an admin in the app.
 		runner.selfUpdate = async (force = false) => {
-			if (!compiled) throw new RpcError("update_unavailable", `This runner runs from a checkout. Update it on its machine: ${checkoutUpdateLine(checkoutRoot ?? ".")}, then restart the runner (or run: yard update --pull).`);
+			if (!compiled) throw new RpcError("update_unavailable", `Yard on this computer runs from a checkout. Update it there: ${checkoutUpdateLine(checkoutRoot ?? ".")}, then restart Yard (or run: yard update --pull).`);
 			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update is already being installed.");
 			// Asked to anyway (the person saw what stops): the turns are carried on by the API once the runner is back.
-			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this computer. Try again when it is idle.");
 			if (force) log.info("update_forced", { work: runner.boxes.busyWork().length });
 			const update = await checkForUpdate(config.apiUrl!);
 			if (!update) throw new RpcError("up_to_date", `yard ${RUNNER_VERSION} is already the newest build.`);
@@ -1420,7 +1441,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		// Asked for by an admin in the app: the same exit as after an update, on the build already installed.
 		runner.selfRestart = async (force = false) => {
 			if (installing || state.outcome === "updated") throw new RpcError("update_in_progress", "An update or restart is already under way.");
-			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this runner. Try again when it is idle.");
+			if (!force && runner.boxes.anyBusy()) throw new RpcError("runner_busy", "A command or an agent turn is running on this computer. Try again when it is idle.");
 			if (force) log.info("restart_forced", { work: runner.boxes.busyWork().length });
 			log.info("restart_requested", { restart: restartBy });
 			state.outcome = "updated";
@@ -1436,7 +1457,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 				if (!update) return;
 				if (noticed !== update.latest) {
 					noticed = update.latest;
-					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: compiled ? "yard update" : `${checkoutUpdateLine(checkoutRoot ?? ".")} (or: yard update --pull), then restart the runner` });
+					log.warn("update_available", { current: update.current, latest: update.latest, kind: update.kind, run: compiled ? "yard update" : `${checkoutUpdateLine(checkoutRoot ?? ".")} (or: yard update --pull), then restart Yard` });
 				}
 				if (config.desktop && compiled && !installing && state.outcome !== "updated") {
 					// No prompt: when idle, or new turns wait after 24 hours (`desktop-update.ts`). Unless the person turned
@@ -1474,7 +1495,7 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 		};
 		// "Update now" from the desktop app while automatic updates are off: this version installs, this once.
 		controlSocket.onUpdateNow = async () => {
-			if (!config.desktop || !compiled) throw new Error("only a desktop runner's installed build updates from here");
+			if (!config.desktop || !compiled) throw new Error("only the desktop app's installed build updates from here");
 			const update = await checkForUpdate(config.apiUrl!);
 			if (!update) return { upToDate: true, version: RUNNER_VERSION };
 			saveHistory(config.dataDir, { ...loadHistory(config.dataDir), installNow: update.latest });
@@ -1553,7 +1574,7 @@ async function update(config: RunnerConfig): Promise<number> {
 	const t = currentTarget();
 	const restarted = await restartAllServices(hostExec, t);
 	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard runner service status${dataDirFlag(r.instance.dataDir)}`);
-	if (!restarted.length) say("restart the runner to use it (stop the running one, then: yard runner start)");
+	if (!restarted.length) say("restart Yard to use it (stop the running one, then: yard runner start)");
 	sayPathNotice();
 	return 0;
 }
@@ -1567,10 +1588,10 @@ async function updateCheckout(available: AvailableUpdate, same: boolean): Promis
 	const root = checkoutRoot ?? process.cwd();
 	const commands = checkoutUpdateCommands(root);
 	if (!has("pull")) {
-		say(`${same ? `${available.latest} cannot be reinstalled` : `${available.latest} is available`}, but this runner runs from a checkout (${root}), so yard update cannot swap it.`);
+		say(`${same ? `${available.latest} cannot be reinstalled` : `${available.latest} is available`}, but Yard here runs from a checkout (${root}), so yard update cannot swap it.`);
 		say("Update the checkout with:");
 		for (const line of commands) say(`  ${line}`);
-		say("then restart the runner. Or run: yard update --pull (does the same and restarts the runner's service)");
+		say("then restart Yard. Or run: yard update --pull (does the same and restarts the service)");
 		return 1;
 	}
 	const git = (args: string[]) => hostExec(["git", "-C", root, ...args], { timeoutMs: 5 * 60_000 });
@@ -1598,7 +1619,7 @@ async function updateCheckout(available: AvailableUpdate, same: boolean): Promis
 	const t = currentTarget();
 	const restarted = await restartAllServices(hostExec, t);
 	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard runner service status${dataDirFlag(r.instance.dataDir)}`);
-	if (!restarted.length) say("updated; restart the runner to use it (stop the running one, then start it again)");
+	if (!restarted.length) say("updated; restart Yard to use it (stop the running one, then start it again)");
 	return 0;
 }
 
@@ -1607,7 +1628,7 @@ function manageLines(config: RunnerConfig): string[] {
 	const d = dataDirFlag(config.dataDir);
 	const lines = [`  status: yard runner service status${d} · logs: yard runner service logs -f${d} · settings: yard runner config show${d}`];
 	const all = installedServices();
-	if (all.length > 1) lines.push(`  this machine runs ${all.length} runners: ${all.map((s) => s.instance.dataDir).join(", ")} (yard runner list)`);
+	if (all.length > 1) lines.push(`  this machine runs ${all.length} computers: ${all.map((s) => s.instance.dataDir).join(", ")} (yard runner list)`);
 	return lines;
 }
 
@@ -1657,7 +1678,7 @@ async function service(config: RunnerConfig, options: { guided?: boolean } = {})
 	}
 	const code = await followService(config, inst, { since, logOffset });
 	if (code === 0) {
-		say(options.guided ? "Setup complete. This runner shows as online under Yard → Runners." : "The runner is online.");
+		say(options.guided ? "Setup complete. This computer shows as online under Yard → Computers." : "This computer is online.");
 		for (const line of manageLines(config)) say(line);
 	}
 	return code;
@@ -1700,7 +1721,7 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 	const t = currentTarget();
 	const d = dataDirFlag(config.dataDir);
 	const waitSeconds = Math.max(5, Number(arg("wait") ?? 90) || 90);
-	say(stepLine("Online", "waiting", "waiting for the runner to connect"));
+	say(stepLine("Online", "waiting", "waiting for this computer to connect"));
 	const argv = serviceManager(t) === "systemd" ? logsCommand(config.dataDir, t, { follow: true, since: from.since }, inst) : serviceManager(t) === "schtasks" ? logsCommand(config.dataDir, t, { follow: true, lines: 0 }, inst) : ["tail", "-c", `+${from.logOffset + 1}`, "-F", logFile(config.dataDir)];
 	// The runner's own lines since the restart: shown only when it does not come online (or with --verbose).
 	const seen: string[] = [];
@@ -1779,7 +1800,7 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 	const failure = failureCause({ exitCode: state.lastExitCode, logs, timedOut: outcome === "timeout", waitSeconds, dataDirFlag: d });
 	// What it logged since the restart, else the journal's last lines; systemd's own unit messages left out either way.
 	const shown = (seen.length ? seen : logs).filter((line) => !isServiceManagerLine(line)).slice(-20);
-	fail(stepLine("Online", "failed", "the runner did not come online"));
+	fail(stepLine("Online", "failed", "this computer did not come online"));
 	fail(detailLine(`why: ${failure.cause}`));
 	if (shown.length && !verbose()) {
 		fail(detailLine("last log lines:"));
@@ -1817,10 +1838,10 @@ async function listCommand(): Promise<number> {
 		return 0;
 	}
 	if (!rows.length) {
-		say(`No runner service is installed on this machine (${serviceKind(t)}). Set one up with: yard runner up --token <token>`);
+		say(`No Yard service is installed on this machine (${serviceKind(t)}). Set one up with: yard runner up --token <token>`);
 		return 0;
 	}
-	say(`${rows.length} runner${rows.length === 1 ? "" : "s"} on this machine (${serviceKind(t)}):`);
+	say(`${rows.length} computer${rows.length === 1 ? "" : "s"} on this machine (${serviceKind(t)}):`);
 	for (const r of rows) {
 		say(`  ${r.dataDir}`);
 		say(`    service ${r.service} · ${r.state}${r.enabled ? " · enabled" : ""}${r.link ? ` · ${r.link}` : ""}${r.enrolled ? "" : " · not enrolled"}`);
@@ -1891,23 +1912,23 @@ async function serviceStatusCommand(config: RunnerConfig): Promise<number> {
 		return report.running ? 0 : 3;
 	}
 	if (!manager) {
-		say(`There is no background service on ${process.platform}: run the runner in a terminal with: yard runner start`);
-		if (holder !== null) say(`A runner is running on this machine (pid ${holder}).`);
+		say(`There is no background service on ${process.platform}: run Yard in a terminal with: yard runner start`);
+		if (holder !== null) say(`Yard is running on this machine (pid ${holder}).`);
 		return 3;
 	}
 	say(`Background service ${serviceName(inst, t)} (${serviceKind(t)}) for ${config.dataDir}`);
 	if (!installed) {
 		say(`  installed  no. Install it with: yard runner service install${d}`);
-		if (holder !== null) say(`  a runner is running in a terminal (pid ${holder})${runtime ? `, ${linkLine(runtime)}` : ""}`);
+		if (holder !== null) say(`  Yard is running in a terminal (pid ${holder})${runtime ? `, ${linkLine(runtime)}` : ""}`);
 		return 3;
 	}
 	say(`  installed  ${file}${state?.enabled === true ? (manager === "launchd" ? ` · starts at ${t.root ? "boot" : "login"}` : " · enabled, starts at boot") : state?.enabled === false ? " · disabled" : ""}`);
 	if (state?.running) say(`  state      running · pid ${state.pid}${since ? ` · since ${when(since)}` : ""}${state.restarts ? ` · ${manager === "launchd" ? `${state.restarts} run${state.restarts === 1 ? "" : "s"}` : `${state.restarts} restart${state.restarts === 1 ? "" : "s"}`}` : ""}`);
 	else say(`  state      ${state?.loaded ? state.state : "stopped (not loaded)"}${state?.lastExitCode ? ` · last exit code ${state.lastExitCode}` : ""}`);
-	if (waiting) say(`  waiting    a runner started in a terminal (pid ${holder}) holds this machine; the service takes over when it stops`);
-	else if (!state?.running && holder !== null) say(`  note       a runner is running in a terminal (pid ${holder})`);
-	if (runtime) say(`  link       ${runtime.pid === state?.pid || !state?.running ? "" : `(the terminal runner) `}${linkLine(runtime)}`);
-	else if (state?.running && !waiting) say("  link       unknown (this runner version writes no status)");
+	if (waiting) say(`  waiting    Yard started in a terminal (pid ${holder}) holds this machine; the service takes over when it stops`);
+	else if (!state?.running && holder !== null) say(`  note       Yard is running in a terminal (pid ${holder})`);
+	if (runtime) say(`  link       ${runtime.pid === state?.pid || !state?.running ? "" : `(the one in a terminal) `}${linkLine(runtime)}`);
+	else if (state?.running && !waiting) say("  link       unknown (this version writes no status)");
 	say(`  log        ${manager === "launchd" ? logTarget : `the journal (${logsCommand(config.dataDir, t, { follow: true }, inst).slice(0, 4).join(" ")})`} · follow: yard runner service logs -f${d}`);
 	if (logs.length) {
 		say("");
@@ -1924,7 +1945,7 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 	const d = dataDirFlag(config.dataDir);
 	const manager = serviceManager(t);
 	if (!manager) {
-		fail(`there is no background service on ${process.platform}: run the runner in a terminal with: yard runner start`);
+		fail(`there is no background service on ${process.platform}: run Yard in a terminal with: yard runner start`);
 		return 1;
 	}
 	if (!existsSync(serviceFile(t, inst))) {
@@ -1951,7 +1972,7 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 	if (action !== "stop" && holder !== null && holder !== before.pid) {
 		// The service would start, find this machine taken and wait: say so instead of looking like it started.
 		alreadyRunning(holder, null, readRuntimeStatus(config.dataDir));
-		say(`The background service would only wait for it. Stop that runner first, then: yard runner service start${d}`);
+		say(`The background service would only wait for it. Stop that one first, then: yard runner service start${d}`);
 		return 0;
 	}
 	const since = new Date();
@@ -1988,7 +2009,7 @@ async function serviceControlCommand(config: RunnerConfig, action: ServiceAction
 		return 0;
 	}
 	const code = await followService(config, inst, { since, logOffset });
-	if (code === 0) say("The runner is online.");
+	if (code === 0) say("This computer is online.");
 	return code;
 }
 
@@ -2027,7 +2048,7 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	if (!serviceManager(t) || !existsSync(serviceFile(t, inst))) {
 		if (existsSync(logFile(config.dataDir))) return printLogFile(logFile(config.dataDir), Number.isFinite(lines) ? lines : 50, follow);
 		if (serviceManager(t)) {
-			say(`no service is installed and no log yet at ${logFile(config.dataDir)}. A runner started with yard runner start writes it.`);
+			say(`no service is installed and no log yet at ${logFile(config.dataDir)}. Yard started with yard runner start writes it.`);
 			return 0;
 		}
 	}
@@ -2064,7 +2085,7 @@ function directCommand(config: RunnerConfig): number {
 	const action = process.argv[3];
 	if (action === "off") {
 		updatePersistedConfig(config.dataDir, { direct: undefined });
-		say("direct serving is off. Restart the runner (yard runner service restart) to stop listening.");
+		say("direct serving is off. Restart Yard (yard runner service restart) to stop listening.");
 		return 0;
 	}
 	if (action !== "set") {
@@ -2090,7 +2111,7 @@ function directCommand(config: RunnerConfig): number {
 	}
 	updatePersistedConfig(config.dataDir, { direct: { listen, ...(cert && key ? { cert: resolve(cert), key: resolve(key) } : {}) } });
 	say(`saved: listen on ${listen}${cert ? " with your certificate" : " (put an https proxy or tunnel in front)"}.`);
-	say("Restart the runner (yard runner service restart), then an org admin sets the https address on the Runners page → Settings.");
+	say("Restart Yard (yard runner service restart), then an org admin sets the https address on the Computers page → Settings.");
 	return 0;
 }
 
@@ -2171,7 +2192,7 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	}
 	if (!token || currentToken(current, token) === saved?.token) return { dir: current };
 	const second = secondRunnerDir(current, token);
-	if (second.existing) return { dir: second.dir, note: "this token's runner, set up earlier" };
+	if (second.existing) return { dir: second.dir, note: "this token's computer, set up earlier" };
 	if (owner?.runnerId) {
 		// A new token for the same runner (rotated in Yard) is an update, not another runner. Asked without the device
 		// key first: another runner's token must not get pinned to this directory's key, which would hold it for an
@@ -2179,19 +2200,19 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 		const api = serverFor(saved?.apiUrl);
 		let check = await checkToken(loadConfig(), api, token, { device: false });
 		if (!check.ok && check.refused && /refused this machine/.test(check.reason)) check = await checkToken(loadConfig(), api, token);
-		if (check.ok && check.runnerId === owner.runnerId) return { dir: current, note: "a new token for the runner that is here" };
+		if (check.ok && check.runnerId === owner.runnerId) return { dir: current, note: "a new token for the computer that is here" };
 		if (!check.ok && check.refused) {
-			failStep("Token", check.reason, [], "check the token in Yard → Runners (Register runner makes a new one), then run this again");
+			failStep("Token", check.reason, [], "check the token in Yard → Computers (Register computer makes a new one), then run this again");
 			return 1;
 		}
 	}
-	if (has("replace")) return { dir: current, note: "replacing the runner that was here" };
+	if (has("replace")) return { dir: current, note: "replacing the computer that was here" };
 	const t = currentTarget();
 	const inst = findInstance(current, t);
 	const state = serviceManager(t) && existsSync(serviceFile(t, inst)) ? await serviceState(hostExec, t, inst) : null;
 	const runnerId = owner?.runnerId ?? readRuntimeStatus(current)?.runnerId;
-	say(`This machine already has a runner in ${current}`);
-	say(`  ${[runnerId ? `runner ${runnerId}` : "a runner", saved?.apiUrl ? `connected to ${saved.apiUrl}` : null, state ? `service ${serviceName(inst, t)} (${state.running ? "running" : state.state})` : "no service"].filter(Boolean).join("  ·  ")}`);
+	say(`This machine is already set up as a computer, in ${current}`);
+	say(`  ${[runnerId ? `computer ${runnerId}` : "a computer", saved?.apiUrl ? `connected to ${saved.apiUrl}` : null, state ? `service ${serviceName(inst, t)} (${state.running ? "running" : state.state})` : "no service"].filter(Boolean).join("  ·  ")}`);
 	const replaceSteps = owner?.runnerId ? commandChain(["yard runner service stop", "yard runner adopt-data-dir --yes", "yard runner up --token <token> --replace"]) : "yard runner up --token <token> --replace";
 	const secondCommand = `yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`;
 	// The org the token belongs to: what `add-org` needs. Asked without the device key, so nothing is pinned by asking.
@@ -2200,20 +2221,20 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	if (!who.ok && who.refused && /refused this machine/.test(who.reason)) who = await checkToken(loadConfig(), api, token);
 	const orgId = who.ok ? who.org : null;
 	if (!orgId) {
-		failStep("Data directory", `this token's organization could not be resolved${who.ok ? " (a personal or official runner has none)" : `: ${who.reason}`}`, [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], "to add an organization to the existing runner: yard runner add-org <org-id> <token>");
+		failStep("Data directory", `this token's organization could not be resolved${who.ok ? " (a personal or official computer has none)" : `: ${who.reason}`}`, [`to add a second computer:  ${secondCommand}`, `to replace that computer:  ${replaceSteps}`], "to add an organization to the existing computer: yard runner add-org <org-id> <token>");
 		return 1;
 	}
 	const addCommand = `yard runner add-org ${orgId} <token>${dataDirFlag(current)}`;
 	say("What should this token do?");
-	say(`  1) Add this org (${orgId}) to the existing runner: no new service, no restart (recommended)`);
-	say(`  2) Add a second runner next to it, in ${second.dir} (advanced)`);
-	say(`  3) Replace that runner: move its service to this token (its workspaces stay in ${current})`);
+	say(`  1) Add this org (${orgId}) to the existing computer: no new service, no restart (recommended)`);
+	say(`  2) Add a second computer next to it, in ${second.dir} (advanced)`);
+	say(`  3) Replace that computer: move its service to this token (its workspaces stay in ${current})`);
 	let answer: string | null;
 	if (has("yes")) answer = "1";
 	else {
 		answer = ask(prompt("Choose 1, 2 or 3", "Enter for 1")) ;
 		if (answer === null) {
-			failStep("Data directory", "nothing was changed: there is no terminal to ask on", [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], `to add this org to the existing runner: ${addCommand}`);
+			failStep("Data directory", "nothing was changed: there is no terminal to ask on", [`to add a second computer:  ${secondCommand}`, `to replace that computer:  ${replaceSteps}`], `to add this org to the existing computer: ${addCommand}`);
 			return 1;
 		}
 		if (answer.trim() === "") answer = "1";
@@ -2222,7 +2243,7 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 		try {
 			say(stepLine("Data directory", "done", await addOrgCommand(current, api, orgId, token, has("replace"))));
 		} catch (error) {
-			failStep("Data directory", error instanceof Error ? error.message : String(error), [`to add a second runner:  ${secondCommand}`, `to replace that runner:  ${replaceSteps}`], addCommand);
+			failStep("Data directory", error instanceof Error ? error.message : String(error), [`to add a second computer:  ${secondCommand}`, `to replace that computer:  ${replaceSteps}`], addCommand);
 			return 1;
 		}
 		return 0;
@@ -2232,26 +2253,26 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 			// Its workspaces belong to that runner: the new one would be refused the data directory at its first connection.
 			// Asked here, the steps are done here: its service stopped, the directory released, then this runner takes it.
 			const pid = runningInstance(current);
-			say(`The workspaces in ${current} belong to runner ${owner.runnerId}, which ${pid !== null ? `is running on this machine now (pid ${pid})` : "is not running on this machine now"}.`);
-			if (yes(ask(yesNoPrompt(pid !== null ? "Stop it and let this token's runner take the data directory over?" : "Let this token's runner take the data directory over?")))) {
+			say(`The workspaces in ${current} belong to computer ${owner.runnerId}, which ${pid !== null ? `is running on this machine now (pid ${pid})` : "is not running on this machine now"}.`);
+			if (yes(ask(yesNoPrompt(pid !== null ? "Stop it and let this token's computer take the data directory over?" : "Let this token's computer take the data directory over?")))) {
 				if (pid !== null && state?.running && (await serviceControlCommand(loadConfig(), "stop")) !== 0) {
-					failStep("Data directory", `the service of runner ${owner.runnerId} did not stop`, [], replaceSteps);
+					failStep("Data directory", `the service of computer ${owner.runnerId} did not stop`, [], replaceSteps);
 					return 1;
 				}
 				const still = runningInstance(current);
 				if (still !== null) {
-					failStep("Data directory", `a runner still runs from ${current} (pid ${still}): stop it first`, [], replaceSteps);
+					failStep("Data directory", `Yard still runs from ${current} (pid ${still}): stop it first`, [], replaceSteps);
 					return 1;
 				}
 				releaseOwner(current);
-				return { dir: current, note: `replacing runner ${owner.runnerId}: ${pid !== null ? "it was stopped and " : ""}its data directory released` };
+				return { dir: current, note: `replacing computer ${owner.runnerId}: ${pid !== null ? "it was stopped and " : ""}its data directory released` };
 			}
-			failStep("Data directory", `the workspaces in ${current} belong to runner ${owner.runnerId}`, ["Release them first, only if that runner is gone for good."], replaceSteps);
+			failStep("Data directory", `the workspaces in ${current} belong to computer ${owner.runnerId}`, ["Release them first, only if that computer is gone for good."], replaceSteps);
 			return 1;
 		}
-		return { dir: current, note: "replacing the runner that was here" };
+		return { dir: current, note: "replacing the computer that was here" };
 	}
-	return { dir: second.dir, note: `a second runner on this machine, next to ${current}` };
+	return { dir: second.dir, note: `a second computer on this machine, next to ${current}` };
 }
 
 /**
@@ -2276,7 +2297,7 @@ async function up(given?: string): Promise<number> {
 		// A container's pid 1 (a redeploy starting the new container before the old one stops) or a service: refusing means
 		// exiting, and Docker or the service manager would start this again in a loop. Wait, then go on as on a free machine.
 		const token = tokenArg ?? before.token;
-		say(heldByOtherRunner(before.dataDir, token) ? `${sharedDataDirFix(before.dataDir)}. Waiting for it to stop…` : `another runner (pid ${holder}) still uses this data directory: waiting for it to stop…`);
+		say(heldByOtherRunner(before.dataDir, token) ? `${sharedDataDirFix(before.dataDir)}. Waiting for it to stop…` : `another Yard process (pid ${holder}) still uses this data directory: waiting for it to stop…`);
 		await waitForOtherRunner(before.dataDir, holder, token);
 	}
 	const user = accountName();
@@ -2340,7 +2361,7 @@ async function up(given?: string): Promise<number> {
 	// 2. Token: checked and saved before anything that can fail, so it is never asked for twice.
 	let token = tokenArg ? currentToken(before.dataDir, tokenArg) : null;
 	if (!token && !before.token) {
-		token = tty ? askSecret(prompt("Runner token", "from Yard → Runners → Register runner; typing is hidden; Enter without one: connect with a code instead (yard connect)")) : null;
+		token = tty ? askSecret(prompt("Computer token", "from Yard → Computers → Register computer; typing is hidden; Enter without one: connect with a code instead (yard connect)")) : null;
 		if (!token) {
 			failStep("Token", "not connected yet", ["Connect this machine with a code confirmed in the browser, no token to copy."], `yard connect${d}`);
 			return 1;
@@ -2352,10 +2373,10 @@ async function up(given?: string): Promise<number> {
 		else {
 			const enrolled = await enroll(before, apiUrl, token);
 			if (!enrolled.ok) {
-				failStep("Token", enrolled.reason, ["Nothing else was changed."], `check the token in Yard → Runners (Register runner makes a new one), then: yard runner up --token <token>${d}`);
+				failStep("Token", enrolled.reason, ["Nothing else was changed."], `check the token in Yard → Computers (Register computer makes a new one), then: yard runner up --token <token>${d}`);
 				return 1;
 			}
-			say(stepLine("Token", "done", enrolled.confirmed ? `checked and saved (runner ${enrolled.runnerId})` : `saved, not confirmed yet: ${enrolled.reason}. It is confirmed when the runner connects.`));
+			say(stepLine("Token", "done", enrolled.confirmed ? `checked and saved (computer ${enrolled.runnerId})` : `saved, not confirmed yet: ${enrolled.reason}. It is confirmed when this computer connects.`));
 		}
 	} else say(stepLine("Token", "done", before.tokenFromEnv ? "from the environment (RUNNER_TOKEN)" : `saved earlier${saved?.enrolledAt ? "" : ", not confirmed yet"}`));
 	if (!loadConfig().apiUrl) {
@@ -2381,11 +2402,11 @@ async function up(given?: string): Promise<number> {
 	// 6, 7. Service, and online
 	if (asService) return service(config, { guided: true });
 	say(stepLine("Service", "skipped", serviceManager(t) ? "runs in this terminal (add --service to keep it running in the background)" : `no background service on ${process.platform}: runs in this terminal`));
-	say(stepLine("Online", "waiting", "connecting… (Ctrl-C stops the runner)"));
+	say(stepLine("Online", "waiting", "connecting… (Ctrl-C stops Yard)"));
 	return start(config, {
 		onConnected: (runnerId) => {
 			say(stepLine("Online", "done", `connected to ${config.apiUrl} as ${runnerId}`));
-			say("Setup complete. This runner shows as online under Yard → Runners while this terminal runs it (Ctrl-C stops it).");
+			say("Setup complete. This computer shows as online under Yard → Computers while this terminal runs it (Ctrl-C stops it).");
 		},
 	});
 }
@@ -2394,7 +2415,7 @@ async function up(given?: string): Promise<number> {
 async function runningWorkspaces(config: RunnerConfig): Promise<string[]> {
 	if (config.mode === "direct") {
 		const holder = runningInstance(config.dataDir);
-		return holder !== null ? [`every workspace of the running runner (pid ${holder}): in direct mode they run as its own processes`] : [];
+		return holder !== null ? [`every workspace Yard runs here now (pid ${holder}): in direct mode they run as its own processes`] : [];
 	}
 	const owner = readOwner(config.dataDir);
 	const res = await hostExec(["docker", "ps", "--filter", "label=yard.box", ...(owner ? ["--filter", `label=yard.runner=${owner.instanceId}`] : []), "--format", '{{.Label "yard.workspace"}}'], { timeoutMs: 15_000 });
@@ -2440,7 +2461,7 @@ async function configCommand(): Promise<number> {
 			fail(result.error);
 			return 1;
 		}
-		say(`control: ${result.level}, ${CONTROL_LEVEL_TEXT[result.level]}.${result.live ? "" : " Saved; it applies when the runner starts."}`);
+		say(`control: ${result.level}, ${CONTROL_LEVEL_TEXT[result.level]}.${result.live ? "" : " Saved; it applies when Yard starts."}`);
 		return 0;
 	}
 	// Desktop runners' automatic updates. Read at every update check: no restart.
@@ -2450,7 +2471,7 @@ async function configCommand(): Promise<number> {
 			return 1;
 		}
 		if (loadPersistedConfig(config.dataDir)?.desktop !== true) {
-			fail(`auto-update is a desktop runner's setting; other runners use RUNNER_AUTO_UPDATE=1 (docs/runner.md)${d}`);
+			fail(`auto-update is the desktop app's setting; other computers use RUNNER_AUTO_UPDATE=1 (docs/runner.md)${d}`);
 			return 1;
 		}
 		setAutoUpdate(config.dataDir, value === "on");
@@ -2462,7 +2483,7 @@ async function configCommand(): Promise<number> {
 		fail(usage);
 		return 1;
 	}
-	const envWins = key === "data-dir" ? null : envWinsNotice(key, process.env, "this shell, or the compose file or unit that starts the runner");
+	const envWins = key === "data-dir" ? null : envWinsNotice(key, process.env, "this shell, or the compose file or unit that starts Yard");
 	if (envWins) {
 		fail(envWins);
 		return 1;
@@ -2484,13 +2505,13 @@ async function configCommand(): Promise<number> {
 		const result = await checkToken(config, apiUrl, token);
 		const owner = readOwner(config.dataDir);
 		if (result.ok && owner?.runnerId && owner.runnerId !== result.runnerId)
-			return { ok: false, refused: true, reason: `that token is runner ${result.runnerId}'s, and ${config.dataDir} belongs to runner ${owner.runnerId}. Set up a second runner instead: yard runner up --token <token>` };
+			return { ok: false, refused: true, reason: `that token is computer ${result.runnerId}'s, and ${config.dataDir} belongs to computer ${owner.runnerId}. Set up a second computer instead: yard runner up --token <token>` };
 		return result;
 	};
 	const save = (patch: Parameters<typeof updatePersistedConfig>[1]) => updatePersistedConfig(config.dataDir, patch);
 
 	if (key === "token" || key === "api") {
-		const token = key === "token" ? (value ?? (hasTerminal() ? askSecret("New runner token: ") : null)) : config.token;
+		const token = key === "token" ? (value ?? (hasTerminal() ? askSecret("New computer token: ") : null)) : config.token;
 		if (!token) {
 			fail(key === "token" ? `usage: yard runner config set token <token>${d}` : `not enrolled yet: yard runner up --token <token>${d}`);
 			return 1;
@@ -2503,10 +2524,10 @@ async function configCommand(): Promise<number> {
 		}
 		const result = await setToken({ token, apiUrl, check, save });
 		if (!result.ok) {
-			fail(`not saved: ${result.refused ? result.reason : `${result.reason}, so the ${key} could not be checked`}. The runner keeps its current settings.`);
+			fail(`not saved: ${result.refused ? result.reason : `${result.reason}, so the ${key} could not be checked`}. This computer keeps its current settings.`);
 			return 1;
 		}
-		say(`${key === "token" ? "token" : `api ${apiUrl}`} checked and saved (runner ${result.runnerId}).`);
+		say(`${key === "token" ? "token" : `api ${apiUrl}`} checked and saved (computer ${result.runnerId}).`);
 		return apply();
 	}
 
@@ -2518,12 +2539,12 @@ async function configCommand(): Promise<number> {
 		}
 		const mode = parsed.data;
 		if (mode === config.mode) {
-			say(`this runner already runs in ${mode} mode.`);
+			say(`this computer already runs in ${mode} mode.`);
 			return 0;
 		}
 		const busy = await runningWorkspaces(config);
 		if (busy.length) {
-			fail(`workspaces are running on this runner: ${busy.join(", ")}.`);
+			fail(`workspaces are running on this computer: ${busy.join(", ")}.`);
 			fail(`Stop them first (in Yard, or: yard runner service stop${d}). Their data stays where it is.`);
 			return 1;
 		}
@@ -2573,8 +2594,8 @@ async function configCommand(): Promise<number> {
 		save(key === "gpu" ? { gpu: wanted === "auto" ? undefined : wanted } : { display: wanted === "auto" ? undefined : (wanted as "on" | "off") });
 		const found = await detectCapabilities({ ...config, declared: DECLARED_AUTO });
 		const detected = key === "gpu" ? (found.gpu.length ? found.gpu.join(", ") : "none") : found.display ? "a desktop session" : "no desktop session";
-		say(wanted === "auto" ? `${key}: detected again (now: ${detected}).` : `${key}: ${wanted}, set by hand (detected: ${detected}). Yard shows it as set by hand; remote runs that need it are offered this runner.`);
-		if (key === "display" && wanted === "on" && config.mode === "direct" && process.platform === "win32") say("Windows: programs open their windows only while the runner runs in your signed-in session (its logon task), not as a service.");
+		say(wanted === "auto" ? `${key}: detected again (now: ${detected}).` : `${key}: ${wanted}, set by hand (detected: ${detected}). Yard shows it as set by hand; remote runs that need it are offered this computer.`);
+		if (key === "display" && wanted === "on" && config.mode === "direct" && process.platform === "win32") say("Windows: programs open their windows only while Yard runs in your signed-in session (its logon task), not as a service.");
 		return apply();
 	}
 
@@ -2595,11 +2616,11 @@ async function configCommand(): Promise<number> {
 		}
 		const busy = await runningWorkspaces(config);
 		if (busy.length) {
-			fail(`workspaces are running on this runner: ${busy.join(", ")}. Stop them first (in Yard, or: yard runner service stop${d}).`);
+			fail(`workspaces are running on this computer: ${busy.join(", ")}. Stop them first (in Yard, or: yard runner service stop${d}).`);
 			return 1;
 		}
 		save({ homeRoot: target });
-		say(`new workspaces go to ${target}. Workspaces already in ${config.homeRoot} are not moved: move their folders there yourself while the runner is stopped.`);
+		say(`new workspaces go to ${target}. Workspaces already in ${config.homeRoot} are not moved: move their folders there yourself while Yard is stopped.`);
 		return apply();
 	}
 
@@ -2615,15 +2636,15 @@ async function configCommand(): Promise<number> {
 	}
 	const target = checked.dir;
 	if (target === config.dataDir) {
-		say(`the runner already uses ${target}.`);
+		say(`Yard already uses ${target}.`);
 		return 0;
 	}
 	if (!serviceManager(t)) {
-		fail(`there is no background service on ${process.platform}: start the runner with --data-dir ${target} instead.`);
+		fail(`there is no background service on ${process.platform}: start Yard with --data-dir ${target} instead.`);
 		return 1;
 	}
 	if (!isYardDataDir(target) || !loadPersistedConfig(target)?.token) {
-		say(`${target} has no runner yet: a service there would start as a new runner that is not enrolled. ${config.dataDir} is left as it is (nothing is moved).`);
+		say(`${target} has no computer set up yet: a service there would start as a new computer that is not enrolled. ${config.dataDir} is left as it is (nothing is moved).`);
 		say(`Set one up there with: yard runner up --data-dir ${target}`);
 		if (installed) say(`and remove this one's service afterwards if it should stop: yard runner service uninstall${d}`);
 		return 1;
@@ -2676,12 +2697,12 @@ async function isolateCommand(): Promise<number> {
 		const t = currentTarget();
 		const inst = findInstance(config.dataDir, t);
 		if (existsSync(serviceFile(t, inst)) && (await serviceState(hostExec, t, inst)).running) return serviceControlCommand(config, "restart");
-		say("It applies when the runner next starts.");
+		say("It applies when Yard next starts.");
 		return 0;
 	};
 	if (sub === "on" || sub === "more") {
 		if (config.mode !== "direct") {
-			fail(`this runner runs workspaces in containers already; workspace accounts are for direct mode. Switch with: yard runner config set mode direct${d}`);
+			fail(`this computer runs workspaces in containers already; workspace accounts are for direct mode. Switch with: yard runner config set mode direct${d}`);
 			return 1;
 		}
 		if (sub === "on" && saved) {
@@ -2768,6 +2789,13 @@ async function main(): Promise<number> {
 	if (top === "server") return serverCommand(selfArgv);
 	if (top === "org") return orgCommand();
 	if (top === "workspace" || top === "ws") return workspaceCommand();
+	if (top === "entity" || top === "entities") return entityCommand();
+	if (top === "mod" || top === "mods") return modCommand();
+	if (top === "feature" || top === "features") return featureCommand();
+	if (top === "computer" || top === "computers") return computerCommand();
+	if (top === "agent" || top === "agents") return agentCommand();
+	if (top === "context") return contextCommand();
+	if (top === "search") return searchCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
 		say(USAGE);
 		return 0;
@@ -2816,7 +2844,7 @@ async function main(): Promise<number> {
 					say("Docker mode: the box image brings git, git-lfs and the agent CLIs. Rebuild it with: yard runner up --rebuild");
 					return 0;
 				}
-				const ok = await toolsStep(`restart the runner so it uses them: yard runner service restart${dataDirFlag(config.dataDir)}`);
+				const ok = await toolsStep(`restart Yard so it uses them: yard runner service restart${dataDirFlag(config.dataDir)}`);
 				return ok ? 0 : 1;
 			}
 			const image = config.driver === "docker" ? await hostExec(["docker", "image", "inspect", "--format", "{{.Id}}", config.boxImage]) : null;
@@ -2860,60 +2888,60 @@ async function main(): Promise<number> {
 			if (org) {
 				// An org added with `add-org`: its own directory. The running service opens its session again by itself.
 				if (!listOrgs(config.dataDir).some((o) => o.id === org)) {
-					fail(`org ${org} is not added to this runner (yard runner status lists the orgs)`);
+					fail(`org ${org} is not added to this computer (yard runner status lists the orgs)`);
 					return 1;
 				}
 				const dir = orgNamespace(config.dataDir, org).dir;
 				const held = readOwner(dir);
 				if (!held?.runnerId) {
-					say(`${dir} is not claimed by any runner yet; org ${org}'s next connection claims it.`);
+					say(`${dir} is not claimed by any computer yet; org ${org}'s next connection claims it.`);
 					return 0;
 				}
 				if (!has("yes")) {
-					say(`${dir} belongs to runner ${held.runnerId} (claimed ${held.claimedAt ?? "earlier"} on ${held.host || "another host"}).`);
-					say(`Org ${org}'s runner would take over every workspace in it. Only do this when ${held.runnerId} is gone for good.`);
+					say(`${dir} belongs to computer ${held.runnerId} (claimed ${held.claimedAt ?? "earlier"} on ${held.host || "another host"}).`);
+					say(`Org ${org}'s computer would take over every workspace in it. Only do this when ${held.runnerId} is gone for good.`);
 					say("Run again with --yes to go ahead.");
 					return 1;
 				}
 				releaseOwner(dir);
 				const running = otherInstance(config.dataDir);
-				say(`Released ${dir}: org ${org}'s runner claims it ${running !== null ? `when the running service (pid ${running}) opens its session again, within a few seconds` : "when the runner starts"}.`);
+				say(`Released ${dir}: org ${org}'s computer claims it ${running !== null ? `when the running service (pid ${running}) opens its session again, within a few seconds` : "when Yard starts"}.`);
 				return 0;
 			}
 			const owner = readOwner(config.dataDir);
 			if (!owner?.runnerId) {
-				say(`${config.dataDir} is not claimed by any runner yet; the next one to connect claims it.`);
+				say(`${config.dataDir} is not claimed by any computer yet; the next one to connect claims it.`);
 				return 0;
 			}
 			const holder = runningInstance(config.dataDir);
 			if (holder !== null) {
-				fail(`a runner is running from ${config.dataDir} (pid ${holder}); stop it first.`);
+				fail(`Yard is running from ${config.dataDir} (pid ${holder}); stop it first.`);
 				return 1;
 			}
 			if (!has("yes")) {
-				say(`${config.dataDir} belongs to runner ${owner.runnerId} (claimed ${owner.claimedAt ?? "earlier"} on ${owner.host || "another host"}).`);
-				say("The next runner to connect from it would take over every workspace in it. Only do this when that runner is gone for good.");
+				say(`${config.dataDir} belongs to computer ${owner.runnerId} (claimed ${owner.claimedAt ?? "earlier"} on ${owner.host || "another host"}).`);
+				say("The next computer to connect from it would take over every workspace in it. Only do this when that computer is gone for good.");
 				say("Run again with --yes to go ahead.");
 				return 1;
 			}
 			releaseOwner(config.dataDir);
-			say(`Released ${config.dataDir}: the next runner to connect claims it.`);
+			say(`Released ${config.dataDir}: the next computer to connect claims it.`);
 			return 0;
 		}
 		case "org-layout": {
 			const config = loadConfig();
 			if (process.argv[3] !== "rollback") {
-				fail("usage: yard runner org-layout rollback   (restores the state taken before the per-org layout; stop the runner first, then start the previous version)");
+				fail("usage: yard runner org-layout rollback   (restores the state taken before the per-org layout; stop Yard first, then start the previous version)");
 				return 1;
 			}
 			const running = otherInstance(config.dataDir);
 			if (running !== null) {
-				fail(`a runner is running on this data directory (pid ${running}). Stop it first.`);
+				fail(`Yard is running on this data directory (pid ${running}). Stop it first.`);
 				return 1;
 			}
 			try {
 				rollbackOrgLayout(config.dataDir);
-				say(`Restored the single-org layout in ${config.dataDir} from backup-pre-orgs. Start the previous version of the runner now.`);
+				say(`Restored the single-org layout in ${config.dataDir} from backup-pre-orgs. Start the previous version of Yard now.`);
 				return 0;
 			} catch (error) {
 				fail(error instanceof Error ? error.message : String(error));
@@ -2930,7 +2958,7 @@ async function main(): Promise<number> {
 					removeOrg(config.dataDir, id);
 					forgetConnection(config.dataDir, id);
 					const running = otherInstance(config.dataDir);
-					say(`Org ${id} removed from this runner${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
+					say(`Org ${id} removed from this computer${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
 				} else {
 					const t = token ?? process.env.RUNNER_ORG_TOKEN;
 					if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token> [--replace]   (or RUNNER_ORG_TOKEN)");
@@ -2971,7 +2999,7 @@ async function main(): Promise<number> {
 			if (running !== null) {
 				// Its handshake would be refused while the running one holds the link on this token, and a new token would not reach it.
 				if (token === current.token && apiUrl === current.apiUrl) say(`already enrolled with this token, and running (pid ${running}).`);
-				else fail(`a runner is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --token <token> [--api <url>] --service`);
+				else fail(`Yard is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --token <token> [--api <url>] --service`);
 				return token === current.token && apiUrl === current.apiUrl ? 0 : 1;
 			}
 			const enrolled = await enroll(current, apiUrl, token);

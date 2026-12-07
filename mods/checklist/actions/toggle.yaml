@@ -1,0 +1,7 @@
+steps:
+  - type: set
+    entity: $item
+    components:
+      Status: { state: "{{ done ? 'done' : 'todo' }}", label: "{{ done ? 'Done' : 'To do' }}", tone: "{{ done ? 'success' : 'neutral' }}" }
+  - type: return
+    value: { item: $item, done: $done }

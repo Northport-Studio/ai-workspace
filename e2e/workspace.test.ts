@@ -28,7 +28,7 @@ afterAll(() => e2e?.stop());
 
 const T = { timeout: 15_000 };
 /** The tabs of the workspace settings, as the dialog lists them. */
-const SETTINGS_TABS = ["General", "Agents", "Runners", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"];
+const SETTINGS_TABS = ["General", "Agents", "Computers", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"];
 const pages = () => [alex, hannah];
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const canvasStatus = (page: Page) => page.locator("[data-canvas-status]").innerText().catch(() => "");
@@ -138,7 +138,7 @@ describe("the workspace frame", () => {
 			// The runners are the pill at the end of the tab strip: this workspace's runner, the organisation's others, each opening its settings.
 			expect(await alex.locator("[data-footer-runner]").count()).toBe(0);
 			await alex.locator("[data-tabs-runners] [data-runners-pill]").click();
-			const panel = alex.getByRole("dialog", { name: "Runners" });
+			const panel = alex.getByRole("dialog", { name: "Computers" });
 			await panel.locator("[data-runners-workspace] [data-runner='northport-gpu-01']").waitFor(T);
 			await panel.locator("[data-runner-list] [data-runner='yard-server-01'][data-online='false']").waitFor(T);
 			expect(await panel.locator("[data-runner-list] [data-runner='northport-gpu-01'] a").getAttribute("href")).toMatch(/[?&]runner=/);
@@ -287,9 +287,18 @@ describe("the workspace frame", () => {
 			expect(small.x).toBeGreaterThanOrEqual(smallFrame.x + 11);
 			expect(small.x + small.width).toBeLessThanOrEqual(smallFrame.x + smallFrame.width - 11);
 			await alex.setViewportSize({ width: 1100, height: 900 });
-			// A project at this width: the chat is still a column at the left, beside the work.
+			// A project at this width, beside the sidebar, has a pane under 900px: the work fills it and the header's Chat
+			// opens the chat over the work. With the sidebar hidden the pane is wide again and the chat is docked at the bottom.
 			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${e2e.seeded.container!.slug}`, { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-chat-side='left'][data-chat-docked]").waitFor(T);
+			await alex.locator("[data-project-work]").waitFor(T);
+			expect(await alex.locator("[data-chat-docked]").count()).toBe(0);
+			await alex.locator("[data-project-chat-toggle='closed'] button").click();
+			await alex.locator("[data-chat-side='left'][data-chat-over]").waitFor(T);
+			await alex.locator("[data-project-chat-head]").getByRole("button", { name: "Close the chat" }).click();
+			await alex.locator("[data-chat-over]").waitFor({ state: "detached", ...T });
+			await alex.keyboard.press("Control+Backslash");
+			await sidebar.waitFor({ state: "detached", ...T });
+			await alex.locator("[data-chat-side='bottom'][data-chat-docked]").waitFor(T);
 			await alex.locator("[data-project-work]").waitFor(T);
 
 			// Back to how a new browser has them, for the tests that follow.
@@ -449,7 +458,7 @@ describe("the workspace frame", () => {
 				await sidebar.locator("[data-nav-kind-section='active']").waitFor(T);
 				// The files too.
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
-				await page.locator("[data-view='files']").waitFor(T);
+				await page.locator("[data-view='everything']").waitFor(T);
 				const files = await boxOf(sidebar);
 				expect({ x: files.x, width: files.width }).toEqual({ x: open.x, width: open.width });
 				// Hidden there, it is hidden on the board too, also after a reload; ☰ shows it again.
@@ -847,8 +856,8 @@ describe("the workspace frame", () => {
 				await search.fill(`workspace settings ${tab}`);
 				await until(`${tab} is listed`, () => palette.locator("[role='option']").allInnerTexts(), (titles) => titles.some((title) => title.includes(`Workspace settings: ${tab}`)));
 			}
-			await search.fill("workspace settings runners");
-			expect(await selectedRow()).toContain("Workspace settings: Runners");
+			await search.fill("workspace settings computers");
+			expect(await selectedRow()).toContain("Workspace settings: Computers");
 			await alex.keyboard.press("Enter");
 			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
 			expect(new URL(alex.url()).search).toBe("?settings=runner");
@@ -1106,7 +1115,7 @@ describe("the workspace frame", () => {
 			await alex.locator("[data-offline-banner]").waitFor(T);
 			expect(await banner.innerText()).toContain("northport-gpu-01");
 			// The canvas says so itself, top centre (the banner above stays as it is).
-			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline, read-only"));
+			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Computer offline, read-only"));
 			expect(await tools(alex).locator("[data-tool='add']").isDisabled()).toBe(true);
 			// The canvas menu's Add entries are off too; Select all and Fit to screen still work.
 			// A spot of the board itself, clear of blocks and of what floats over it (the projects rail, the chat).
@@ -1150,7 +1159,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"a workspace at its own CPU limit, then a busy machine, shows Under load on the bottom bar's status (its Runner tab says why) and Busy on the list; it stays editable",
+		"a workspace at its own CPU limit, then a busy machine, shows Under load on the bottom bar's status (its Computer tab says why) and Busy on the list; it stays editable",
 		journey("workspace-load", pages, async () => {
 			const shots = join(import.meta.dir, "..", "test-results", "screenshots", "workspace-load");
 			const status = alex.locator("[data-footer-status]");
@@ -1165,7 +1174,7 @@ describe("the workspace frame", () => {
 			const openRunner = async () => {
 				await until("the status says Under load", () => status.innerText(), (t) => t === "Under load", 60_000);
 				await status.click();
-				await card.getByRole("tab", { name: "Runner" }).click();
+				await card.getByRole("tab", { name: "Computer" }).click();
 			};
 			try {
 				// The machine is idle; this workspace's box uses 1.95 of the 2 cores it may. Two snapshots in a row count.
@@ -1199,7 +1208,7 @@ describe("the workspace frame", () => {
 				await openRunner();
 				await card.locator("[data-health-load][data-load-source='machine']").waitFor({ timeout: 60_000 });
 				expect(await card.locator("[data-health-load]").innerText()).toContain("High CPU");
-				expect(await card.innerText()).toContain("The runner's machine is busy");
+				expect(await card.innerText()).toContain("The computer is busy");
 				await card.screenshot({ path: join(shots, "health-card-machine.png") });
 				await closeCard();
 

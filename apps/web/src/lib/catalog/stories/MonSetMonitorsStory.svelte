@@ -338,11 +338,11 @@
 		{#if a.state === "loading"}
 			<LinkedFiles files={[]} loading />
 		{:else if a.state === "error"}
-			<LinkedFiles files={[]} error="the runner is offline" />
+			<LinkedFiles files={[]} error="the computer is offline" />
 		{:else if a.state === "none linked"}
 			<LinkedFiles files={[]} canEdit={a.canEdit} onlink={noop} />
 		{:else if a.state === "not checked"}
-			<LinkedFiles files={LINKED.slice(2, 3)} summary="1 in 1 repository" note="The files could not be checked just now: the runner is offline." />
+			<LinkedFiles files={LINKED.slice(2, 3)} summary="1 in 1 repository" note="The files could not be checked just now: the computer is offline." />
 		{:else}
 			<LinkedFiles files={LINKED} summary="4 in 2 repositories" canEdit={a.canEdit} onlink={noop} onunlink={noop} />
 		{/if}

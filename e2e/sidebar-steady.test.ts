@@ -6,7 +6,7 @@ import { journey, navSection, sidebarView } from "./helpers.ts";
 
 /**
  * One sidebar for the whole workspace: going between a sheet, a prototype, a doc and a project keeps the very same
- * element on the page, the same list in it, Pinned as it was unfolded, and no row goes away on the way.
+ * element on the page, the same list in it, its sections folded or unfolded as they were, and no row goes away on the way.
  * The tabs above the work have one width, cut long names, and show a card instead of a browser tip.
  */
 let e2e: E2E;
@@ -47,13 +47,13 @@ describe("a steady sidebar", () => {
 			const project = e2e.seeded.container!;
 
 			await alex.goto(`${e2e.baseUrl}${base}/canvases/${sheet.id}`, { waitUntil: "domcontentloaded" });
-			// The sidebar's list: Active, Pinned (unfolded, the prototype pinned in it) and Runs.
-			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "prototype", id: protoId, label: "Steady prototype" }] } } });
+			// The sidebar's list: Projects unfolded with its rows, Recents folded (what is visited on the way goes into it).
 			const list = await navSection(alex, "projects");
 			await list.locator("[data-nav-doc]").first().waitFor(T);
-			const pinsFold = alex.locator("[data-sidebar='left'] [data-nav-section-fold='pinned']");
-			if ((await pinsFold.getAttribute("aria-expanded")) === "false") await pinsFold.click();
-			await alex.locator(`[data-sidebar='left'] [data-nav-kind-section='pinned'] [data-nav-doc='${protoId}']`).waitFor(T);
+			const recentsFold = alex.locator("[data-sidebar='left'] [data-nav-section-fold='recent']");
+			if ((await recentsFold.getAttribute("aria-expanded")) === "true") await recentsFold.click();
+			await alex.locator("[data-sidebar='left'] [data-nav-kind-section='recent'][data-folded]").waitFor(T);
+			expect(await alex.locator("[data-sidebar='left'] [data-nav-kind-section='active'][data-folded]").count()).toBe(0);
 
 			const scroller = await alex.locator("[data-sidebar='left'] [data-sidebar-list]").elementHandle();
 			const sidebar = await alex.locator("[data-sidebar='left']").elementHandle();
@@ -82,8 +82,8 @@ describe("a steady sidebar", () => {
 				}, href);
 				await alex.locator(ready).first().waitFor(T);
 				await alex.waitForTimeout(400);
-				const state = await alex.evaluate(([bar, scroll]) => ({ sameBar: bar === document.querySelector("[data-sidebar='left']"), sameList: scroll === document.querySelector("[data-sidebar='left'] [data-sidebar-list]"), pins: document.querySelector("[data-nav-section-fold='pinned']")?.getAttribute("aria-expanded") }), [sidebar, scroller] as const);
-				expect({ at: name, ...state }).toEqual({ at: name, sameBar: true, sameList: true, pins: "true" });
+				const state = await alex.evaluate(([bar, scroll]) => ({ sameBar: bar === document.querySelector("[data-sidebar='left']"), sameList: scroll === document.querySelector("[data-sidebar='left'] [data-sidebar-list]"), recents: document.querySelector("[data-nav-section-fold='recent']")?.getAttribute("aria-expanded"), projects: document.querySelector("[data-nav-kind-section='active']")?.hasAttribute("data-folded") }), [sidebar, scroller] as const);
+				expect({ at: name, ...state }).toEqual({ at: name, sameBar: true, sameList: true, recents: "false", projects: false });
 			}
 			expect(await alex.evaluate(() => (window as unknown as { lostRows: string[] }).lostRows)).toEqual([]);
 		}),
@@ -97,7 +97,7 @@ describe("a steady sidebar", () => {
 			const slug = e2e.seeded.container!.slug;
 			const strip = alex.locator("[data-tab-strip]");
 			const tab = (key: string) => strip.locator(`[data-tab='${key}']`);
-			const projectRow = alex.locator(`[data-sidebar='left'] a[href$='/c/${slug}']`);
+			const projectRow = alex.locator(`[data-sidebar='left'] [data-nav-kind-section='active'] a[href$='/c/${slug}']`);
 			const stays = (key: string) => strip.locator(`[data-tab='${key}']:not([data-tab-preview])`).waitFor(T);
 			const clear = async () => {
 				await alex.evaluate(() => {

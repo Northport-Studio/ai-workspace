@@ -135,9 +135,6 @@ export const ActionRepo = z
 	.meta({ id: "ActionRepo" });
 export type ActionRepo = z.infer<typeof ActionRepo>;
 
-/** `$YARD_REPO_<NAME>` for a repository: its name upper-cased, every other character an underscore. */
-export const repoEnvName = (slug: string) => `YARD_REPO_${slug.replace(/^.*\//, "").toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
-
 /** A step's `repo` (`godot-game@v0.9.3`) as a repository and ref. */
 export function parseStepRepo(text: string): ActionRepo {
 	const at = text.lastIndexOf("@");
@@ -195,9 +192,6 @@ export type ActionManifestInput = z.input<typeof ActionManifest>;
 export function manifestProblems(error: z.ZodError): string[] {
 	return error.issues.map((issue) => `${issue.path.length ? `${issue.path.join(".")}: ` : ""}${issue.message}`);
 }
-
-/** Whether a step needs an agent when it runs. */
-export const usesAgent = (m: Pick<ActionManifest, "steps">) => m.steps.some((s) => s.kind === "agent");
 
 // ---------------------------------------------------------------------------
 // API shapes

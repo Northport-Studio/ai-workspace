@@ -5,7 +5,7 @@
 import type { Reference } from "../doc/schema.ts";
 import { registeredEntityKinds } from "./kinds.ts";
 import type { ConversationRange } from "./conversation-range.ts";
-import { canonicalKind, ENTITY_KINDS, type EntityKind, type EntityRef } from "./ref.ts";
+import { canonicalKind, ENTITY_KINDS, refOfEntityKey, type EntityKind, type EntityRef } from "./ref.ts";
 
 const KINDS = new Set<string>(ENTITY_KINDS);
 /** One of the listed kinds, or one registered since: a kind added to the registry loads like the rest. */
@@ -35,6 +35,11 @@ export interface FlatRef {
 }
 
 export function entityOfFlat(flat: FlatRef): EntityRef | null {
+	// Anything in the entity store (a task, a chart, a mod's `jira.issue`) by its key: `<kind>:<id>`.
+	if (flat.kind === "entity") {
+		const stored = refOfEntityKey(flat.id);
+		return stored ? { ...stored, ...(flat.label !== undefined ? { label: flat.label } : {}) } : null;
+	}
 	let given: string = flat.kind;
 	// A ref in a repository is its own kind; a repo with a ref is a branch or pull request.
 	if (given === "repo" && flat.ref) given = flat.ref.type === "pr" ? "repo-pr" : flat.ref.type === "issue" ? "repo-issue" : flat.ref.type === "commit" ? "repo-commit" : "repo-branch";

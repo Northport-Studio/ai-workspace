@@ -40,8 +40,8 @@ describe("yard android", () => {
 	test("start without /dev/kvm refuses at once, names the setting and a move, and starts nothing", () => {
 		const r = cli({}, "start");
 		expect(r.code).toBe(1);
-		expect(r.out).toContain('turn on "Android emulator (KVM)" in the workspace\'s Runner settings');
-		expect(r.out).toContain("move the workspace to a runner whose machine has KVM");
+		expect(r.out).toContain('turn on "Android emulator (KVM)" in the workspace\'s Computer settings');
+		expect(r.out).toContain("move the workspace to a computer that has KVM");
 		expect(r.ms).toBeLessThan(5_000);
 		expect(existsSync(join(dir, "boxes"))).toBe(false);
 	});

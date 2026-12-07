@@ -261,6 +261,20 @@ The web app is built from four layers (decision 25): an **entity** is one ref sh
 holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
 takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
 
+### The entity store (decision 27)
+
+On the server, an entity is a row in `entity` with typed **components** in `component` (one row per
+type, jsonb checked against the type's zod schema from `packages/shared/src/entity/components.ts`,
+with a `version` for optimistic writes and an optional `visible_to` that narrows it to some people).
+Every write appends to `event_outbox` in the same transaction; **systems**
+(`apps/api/src/lib/entities/systems.ts`, `SystemDef` in `packages/shared/src/entity/systems.ts`) run
+for the events of entities that have the components they read: search indexes `Title`/`Text`, links
+follow references in `Text`, the relay sends `entity.changed`. Routes deliver their own entity's events
+before they answer; a leader-elected worker delivers the rest every 5 s, in order per entity, and marks
+an event dead after five failures. Kinds with a table of their own (projects, tasks) show through
+read-only adapters (`adapters.ts`) instead of being copied. Routes: `/v1/workspaces/{ws}/entities`
+and `/v1/component-types`.
+
 ## Links, search, messages, plan and calendar
 
 Everything a team makes is an entity (`doc:<id>`, `task:<id>`, `cycle:<id>`, `calendar-entry:<id>`,
@@ -270,7 +284,7 @@ requests), and four Postgres tables relate them across features:
 | Table | What it holds | Written by | Read by |
 | --- | --- | --- | --- |
 | `entity_link` (`db/schema/link.ts`) | One link between two things, with the `relation` (`mentions`, `references`, `attached`, `started_from`) and the `origin_key` where it was made | `lib/links.ts` `replaceLinks` per origin: doc saves (`lib/doc-links.ts`, once writing pauses), comments, messages, tasks, calendar entries; `POST /links` (Attach) | `GET /links?ref=` (the Linked panel), filtered by what the caller may open |
-| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the workspace), a weighted `tsvector` and trigram titles | `lib/search-index.ts`: docs from the API's replica, comments, messages, tasks, cycles and goals, calendar entries, projects, uploads; a backfill for what existed | `GET /search`, which the palette, the Search page and Files share |
+| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the workspace), a weighted `tsvector` and trigram titles | The entity system `core.search` (`lib/entities/systems.ts`), fed by `entityChanged`/`entityRemoved` from docs (the API's replica), comments, messages, tasks, cycles and goals, calendar entries, projects, monitors, uploads; `lib/search-index.ts` backfills what existed | `GET /entities/search` (`lib/entities/search.ts`), which ⌘K, Everything and `yard search` share; `GET /search` is its deprecated alias |
 | `conversation*` (`db/schema/conversation.ts`) | Direct messages, channels and a project's shared conversation; messages with `seq`, threads, reactions, read position per member | `v1/conversations.ts`, `lib/conversations.ts` | members only (a project conversation: the workspace); events `conversation.*` go to members |
 | `cycle`, `cycle_goal`, `task` (`db/schema/plan.ts`), `calendar_entry` (`db/schema/calendar.ts`) | The plan and each person's calendar | `v1/{cycles,tasks,calendar}.ts` | the Plan and Calendar places; `yard task` in a box; the calendar adds cycle key dates and my tasks' due dates without storing them |
 

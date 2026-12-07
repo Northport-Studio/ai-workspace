@@ -1,54 +1,30 @@
 /**
- * One search over the workspace (`GET /search`): what the palette merges under its own rows, what the Search page
- * lists with its kind filters, and what Files lists with the "Files" kinds selected. Code in repositories is a group
- * of its own that runs the existing grep (`GET /fs/grep`) only when asked.
+ * The entity search (`GET /entities/search`): one search over every entity with a `Title`, which the palette merges
+ * under its own rows, the Search page lists with its kind filters, and Files and Everything look inside with. Where a
+ * result opens is its kind's (`entityHref`); results are asked again when an entity changes (`entity.changed`).
  */
-import { SEARCH_FILTERS, type SearchKind, type SearchResult } from "@yard/shared/contract";
-import { entityKindOf } from "@yard/shared/entity";
+import type { SearchResult } from "@yard/shared/contract";
+import { ENTITY_SEARCH_FILTERS, entityKindOf } from "@yard/shared/entity";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
-import { libraryHref } from "#lib/library/screen.svelte.ts";
+import { modKindWord } from "#lib/everything/filters.ts";
+import { hub } from "#lib/realtime/hub.ts";
 
 /** How long typing pauses before the server is asked. */
 export const SEARCH_DEBOUNCE_MS = 200;
-/** Search's filters: every kind, then each group. Files is the "files" group. */
-export const SEARCH_TABS: { id: string; label: string; kinds: SearchKind[] }[] = [{ id: "all", label: "All", kinds: [] }, ...SEARCH_FILTERS];
-export const FILES_KINDS: SearchKind[] = SEARCH_FILTERS.find((filter) => filter.id === "files")?.kinds ?? ["file"];
+/** How long changes settle before the shown results are asked again. */
+const CHANGED_MS = 400;
+/** The kinds Files lists: the "files" group of Search's filters. */
+export const FILES_KINDS: string[] = ENTITY_SEARCH_FILTERS.find((filter) => filter.id === "files")?.kinds ?? ["file"];
 
-/** Where a result opens. */
-export function resultHref(result: Pick<SearchResult, "ref">, base: string, projectSlug: (id: string) => string | undefined = () => undefined): string {
-	const at = result.ref.indexOf(":");
-	const kind = result.ref.slice(0, at);
-	const id = result.ref.slice(at + 1);
-	switch (kind) {
-		case "doc":
-			return libraryHref(base, null, { doc: id });
-		case "file":
-			return `${base}/files?path=${encodeURIComponent(id)}`;
-		case "project": {
-			const slug = projectSlug(id);
-			return slug ? `${base}/c/${slug}` : `${base}/projects`;
-		}
-		case "task":
-		case "cycle":
-		case "cycle-goal":
-			return `${base}/plan?ref=${encodeURIComponent(result.ref)}`;
-		case "calendar-entry":
-			return `${base}/calendar?ref=${encodeURIComponent(result.ref)}`;
-		case "date":
-			return `${base}/calendar?day=${encodeURIComponent(id)}`;
-		case "conversation-message":
-		case "conversation":
-			return `${base}/inbox?ref=${encodeURIComponent(result.ref)}`;
-		default:
-			return `${base}/search?ref=${encodeURIComponent(result.ref)}`;
-	}
-}
 
 /** The icon and word of a result's kind. */
 export function resultKind(result: Pick<SearchResult, "kind">): { label: string; icon: IconName } {
 	const kind = entityKindOf(result.kind);
-	return { label: kind?.label ?? result.kind, icon: (kind?.icon ?? "file") as IconName };
+	if (kind) return { label: kind.label, icon: kind.icon as IconName };
+	// A mod's kind (`jira.issue`): the browser's registry has only Yard's own, so its word and the mods' icon.
+	const word = modKindWord(result.kind);
+	return word ? { label: word, icon: "puzzle" } : { label: result.kind, icon: "file" };
 }
 
 /** A snippet split at its «match» marks, for drawing the match bold. */
@@ -57,10 +33,14 @@ export function snippetParts(snippet: string | null): { text: string; match: boo
 	return snippet.split(/[«»]/).map((text, i) => ({ text, match: i % 2 === 1 })).filter((part) => part.text);
 }
 
-/** The server's results for one query and set of kinds, asked again as either changes, older requests dropped. */
-export class ServerSearch {
+/**
+ * The entity search's results for one query and set of kinds, asked again as either changes, older requests dropped.
+ * While something is searched for it listens for `entity.changed` (the workspace's, and the user's own for what only
+ * they may find) and asks again, so a renamed project or a monitor gone late shows as it now is.
+ */
+export class EntitySearch {
 	query = $state("");
-	kinds = $state<SearchKind[]>([]);
+	kinds = $state<string[]>([]);
 	results = $state.raw<SearchResult[]>([]);
 	cursor = $state<string | null>(null);
 	searching = $state(false);
@@ -69,11 +49,16 @@ export class ServerSearch {
 	searchedFor = $state("");
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#request = 0;
+	#off: (() => void) | null = null;
+	#listening: string | null = null;
 
-	constructor(readonly workspaceId: () => string | null | undefined) {}
+	constructor(
+		readonly workspaceId: () => string | null | undefined,
+		readonly userId: () => string | null | undefined = () => null,
+	) {}
 
 	/** Sets what to look for; the server is asked once typing pauses. */
-	set(query: string, kinds: SearchKind[] = this.kinds): void {
+	set(query: string, kinds: string[] = this.kinds): void {
 		this.query = query;
 		this.kinds = kinds;
 		if (this.#timer) clearTimeout(this.#timer);
@@ -83,9 +68,11 @@ export class ServerSearch {
 			this.cursor = null;
 			this.searchedFor = "";
 			this.searching = false;
+			this.#unlisten();
 			return;
 		}
 		this.searching = true;
+		this.#listen();
 		this.#timer = setTimeout(() => void this.run(), SEARCH_DEBOUNCE_MS);
 	}
 
@@ -100,7 +87,7 @@ export class ServerSearch {
 		this.searching = true;
 		try {
 			const kinds = this.kinds.length ? this.kinds.join(",") : undefined;
-			const found = await unwrap(api.GET("/v1/workspaces/{ws}/search", { params: { path: { ws }, query: { q, kinds, cursor: more ? (this.cursor ?? undefined) : undefined } } }));
+			const found = await unwrap(api.GET("/v1/workspaces/{ws}/entities/search", { params: { path: { ws }, query: { q, kinds, cursor: more ? (this.cursor ?? undefined) : undefined } } }));
 			if (request !== this.#request) return;
 			this.results = more ? [...this.results, ...found.results] : found.results;
 			this.cursor = found.cursor;
@@ -117,46 +104,28 @@ export class ServerSearch {
 	stop(): void {
 		if (this.#timer) clearTimeout(this.#timer);
 		this.#request++;
+		this.#unlisten();
 	}
-}
 
-/** One line of code a grep found in a repository. */
-export interface CodeMatch {
-	path: string;
-	line: number;
-	text: string;
-}
-
-/** The "Code" group: the existing grep over the workspace's repositories, run only when asked. */
-export class CodeSearch {
-	matches = $state.raw<CodeMatch[]>([]);
-	truncated = $state(false);
-	searching = $state(false);
-	error = $state<string | null>(null);
-	searchedFor = $state("");
-	#request = 0;
-
-	constructor(readonly workspaceId: () => string | null | undefined) {}
-
-	async run(query: string): Promise<void> {
+	#listen(): void {
 		const ws = this.workspaceId();
-		const q = query.trim().slice(0, 200);
-		if (!ws || !q) return;
-		const request = ++this.#request;
-		this.searching = true;
-		try {
-			const found = await unwrap(api.GET("/v1/workspaces/{ws}/fs/grep", { params: { path: { ws }, query: { scope: "workspace", q } } }));
-			if (request !== this.#request) return;
-			this.matches = found.matches.filter((match) => match.path.startsWith("repos/"));
-			this.truncated = found.truncated;
-			this.searchedFor = q;
-			this.error = null;
-		} catch (err) {
-			if (request !== this.#request) return;
-			this.matches = [];
-			this.error = (err as { code?: string }).code === "runner_offline" ? "The runner is offline: code cannot be searched." : (err as Error)?.message || "The search failed.";
-		} finally {
-			if (request === this.#request) this.searching = false;
-		}
+		if (!ws || this.#listening === ws) return;
+		this.#unlisten();
+		this.#listening = ws;
+		const on = (event: { name: string }) => {
+			if (event.name !== "entity.changed" || !this.searchedFor) return;
+			// A first page is asked again; pages already added stay until the next query.
+			if (this.#timer) clearTimeout(this.#timer);
+			this.#timer = setTimeout(() => void this.run(), CHANGED_MS);
+		};
+		const userId = this.userId();
+		const offs = [hub.subscribe(`ws:${ws}`, on), ...(userId ? [hub.subscribe(`user:${userId}`, on)] : [])];
+		this.#off = () => offs.forEach((off) => off());
+	}
+
+	#unlisten(): void {
+		this.#off?.();
+		this.#off = null;
+		this.#listening = null;
 	}
 }

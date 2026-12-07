@@ -1,0 +1,58 @@
+{
+  "id": "jira",
+  "name": "Jira",
+  "version": "1.1.0",
+  "by": "yard",
+  "icon": "ticket",
+  "description": "Jira issues in the workspace, kept fresh by Jira's webhook and a sync every 5 minutes. Start a project from an issue; the issue moves on when the project is ready.",
+  "needs": ["network: *.atlassian.net", "secret: JIRA_EMAIL person", "secret: JIRA_TOKEN person"],
+  "entities": { "jira.issue": ["Title", "Link", "Status"] },
+  "kv": { "site": { "scope": "org" }, "sync": { "scope": "org" } },
+  "setup": "setup.yaml",
+  "systems": {
+    "jira.inbound": { "on": ["webhook"], "steps": "systems/inbound.yaml", "webhook": { "verify": "hmac-sha256", "header": "x-hub-signature" } },
+    "jira.poll": { "on": ["every 5 min"], "steps": "systems/poll.yaml" }
+  },
+  "actions": {
+    "jira.site": {
+      "label": "Set the Jira site",
+      "description": "The site (acme.atlassian.net), the projects the sync reads, and the transition id that moves an issue on when its project is ready.",
+      "params": {
+        "site": { "type": "text", "required": true, "description": "acme.atlassian.net" },
+        "projects": { "type": "text", "description": "Project keys the sync reads, such as ENG, OPS. Every project the key can see when empty" },
+        "transition": { "type": "text", "description": "The transition id issues move by when their project is ready" }
+      },
+      "steps": "actions/site.yaml",
+      "write": true,
+      "tool": false
+    },
+    "jira.me": {
+      "label": "Test the Jira key",
+      "description": "Who Jira says you are, with your key. Reads only.",
+      "steps": "actions/me.yaml"
+    },
+    "jira.sync": {
+      "label": "Sync Jira now",
+      "description": "Reads the issues changed in Jira since the last sync, with your key, and saves them. The first sync reads the last 30 days. Also runs by itself every 5 minutes.",
+      "steps": "actions/sync.yaml",
+      "write": true,
+      "tool": false
+    },
+    "jira.upsert": {
+      "label": "Save Jira issues",
+      "description": "Saves issues as Jira's API gives them, one jira.issue per key, never older over newer. The webhook and the sync use it.",
+      "params": { "issues": { "type": "text", "required": true, "description": "A list of Jira issues (key, self, fields)" } },
+      "steps": "actions/upsert.yaml",
+      "write": true,
+      "tool": false
+    },
+    "jira.move": {
+      "label": "Move the issue on",
+      "description": "Moves the issue a project was started from by the site's transition. Runs by itself when the project is ready.",
+      "for": "jira.issue",
+      "on": ["project.ready"],
+      "steps": "actions/move.yaml",
+      "write": true
+    }
+  }
+}

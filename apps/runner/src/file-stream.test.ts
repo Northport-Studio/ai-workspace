@@ -137,7 +137,7 @@ describe("a runner without the file streams", () => {
 			writeFileSync(join(home, "uploads", "eleven.bin"), randomBytes(11 * 1024 * 1024));
 			const refused = await alex.request(fileUrl("uploads/eleven.bin"));
 			expect(refused.status).toBe(413);
-			expect(await refused.text()).toContain("Update the runner");
+			expect(await refused.text()).toContain("Update the computer");
 			expect(online()).toBe(true);
 		} finally {
 			conn.version = version;

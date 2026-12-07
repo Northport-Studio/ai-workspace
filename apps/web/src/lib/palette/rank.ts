@@ -2,7 +2,7 @@
  * The command palette's search: which commands a query finds, best first, gathered into their sections. Pure, so it
  * is unit-tested on its own; `palette.svelte.ts` builds the commands.
  */
-import type { IconName } from "@yard/shared/ui";
+import type { IconName, WorkRef } from "@yard/shared/ui";
 
 export interface PaletteCommand {
 	id: string;
@@ -21,7 +21,84 @@ export interface PaletteCommand {
 	keywords?: string;
 	/** Listed when nothing is typed. */
 	suggested?: boolean;
+	/** Which chip it is under (plan 7); its section's when absent (`kindOfSection`). */
+	kind?: PaletteKind;
+	/** When it last changed (ISO): of two equal matches the recent one goes first. */
+	at?: string;
+	/** The project it belongs to: what is in the open project goes first. */
+	project?: string;
+	/** Its address, for ⌘↵ (open in a new pane) and Copy link. */
+	href?: string;
+	/** What a chat takes of it, for ⇥ (add to the chat) and the tray. */
+	ref?: WorkRef;
 	run: () => void;
+}
+
+/** The palette's chips (plan 7): what each row is. */
+export type PaletteKind = "project" | "file" | "doc" | "chat" | "person" | "action" | "mod";
+export type PaletteScope = "all" | PaletteKind;
+
+export const PALETTE_CHIPS: { id: PaletteScope; label: string }[] = [
+	{ id: "all", label: "All" },
+	{ id: "project", label: "Projects" },
+	{ id: "file", label: "Files" },
+	{ id: "doc", label: "Docs" },
+	{ id: "chat", label: "Chats" },
+	{ id: "person", label: "People" },
+	{ id: "action", label: "Actions" },
+	{ id: "mod", label: "Mods" },
+];
+
+const SECTION_KIND: Record<string, PaletteKind> = { Projects: "project", Files: "file", Docs: "doc", Prototypes: "doc", Sheets: "doc", Blocks: "doc", Chats: "chat", People: "person", Actions: "action", Settings: "action", Mods: "mod", Workspaces: "project" };
+
+/** What a row is: its own kind, else its section's; the server's rows (Everywhere) count as docs. */
+export const kindOf = (command: PaletteCommand): PaletteKind => command.kind ?? SECTION_KIND[command.section] ?? "doc";
+
+/**
+ * A `/` prefix narrows to one chip: `/f hero`, `/files hero`, `/people sam`. The word may be any start of the
+ * chip's name; `/` alone, or a word no chip starts with, is searched as typed.
+ */
+export function parseScope(query: string): { scope: PaletteScope | null; rest: string } {
+	const match = /^\/(\w+)(?:\s+|$)/.exec(query);
+	if (!match) return { scope: null, rest: query };
+	const word = match[1]!.toLowerCase();
+	const chip = PALETTE_CHIPS.find((c) => c.id !== "all" && c.label.toLowerCase().startsWith(word));
+	return chip ? { scope: chip.id, rest: query.slice(match[0].length) } : { scope: null, rest: query };
+}
+
+/** What lifts a match (plan 7): the recent and what is in the open project. */
+export interface RankBoost {
+	now?: number;
+	openProject?: string | null;
+}
+
+const DAY = 86_400_000;
+/** At most this many points for being changed just now, halving about every five days. */
+const RECENT_POINTS = 4;
+const OPEN_PROJECT_POINTS = 3;
+
+/** The points a row gets beyond its match. */
+export function boostOf(command: PaletteCommand, boost: RankBoost): number {
+	let points = 0;
+	const at = command.at ? Date.parse(command.at) : NaN;
+	if (!Number.isNaN(at)) {
+		const age = Math.max(0, (boost.now ?? Date.now()) - at) / DAY;
+		points += RECENT_POINTS * Math.exp(-age / 7);
+	}
+	if (boost.openProject && command.project === boost.openProject) points += OPEN_PROJECT_POINTS;
+	return points;
+}
+
+/** How many rows of each chip match `query` (the chips' counts). */
+export function countKinds(commands: PaletteCommand[], query: string): Record<PaletteScope, number> {
+	const counts = Object.fromEntries(PALETTE_CHIPS.map((chip) => [chip.id, 0])) as Record<PaletteScope, number>;
+	const q = query.trim();
+	for (const command of commands) {
+		if (q ? commandScore(command, q) === null : !command.suggested) continue;
+		counts[kindOf(command)]++;
+		counts.all++;
+	}
+	return counts;
 }
 
 export interface PaletteSection {
@@ -88,11 +165,14 @@ export function commandScore(command: PaletteCommand, query: string): number | n
  * What the palette lists for `query`. Nothing typed: the suggested commands (recent projects, then the quick
  * actions), in the order given. Otherwise the matches, each section's best first, the sections ordered by their best.
  */
-export function rank(commands: PaletteCommand[], query: string): PaletteSection[] {
+export function rank(commands: PaletteCommand[], query: string, boost: RankBoost = {}): PaletteSection[] {
 	const q = query.trim();
 	if (!q) return group(commands.filter((command) => command.suggested));
 	const scored = commands
-		.map((command, index) => ({ command, index, score: commandScore(command, q) }))
+		.map((command, index) => {
+			const score = commandScore(command, q);
+			return { command, index, score: score === null ? null : score + boostOf(command, boost) };
+		})
 		.filter((entry): entry is { command: PaletteCommand; index: number; score: number } => entry.score !== null)
 		.sort((a, b) => b.score - a.score || a.index - b.index);
 	return group(scored.map((entry) => entry.command), SECTION_LIMIT);

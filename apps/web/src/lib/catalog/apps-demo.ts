@@ -27,6 +27,7 @@ const spec = (over: Record<string, unknown>) => ({
 	volumes: [],
 	visibility: "team",
 	disabled: false,
+	deviceLinks: [],
 	...over,
 });
 

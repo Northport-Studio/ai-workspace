@@ -148,9 +148,6 @@ const MAINTENANCE: Record<"scheduled" | "in_progress" | "completed", StatusWord>
 
 export const maintenanceStatus = (state: keyof typeof MAINTENANCE): StatusWord => MAINTENANCE[state];
 
-/** `n thing` / `n things`. */
-export const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
-
 /** An ISO time as a `datetime-local` value, in the browser's time zone. */
 export function toLocalInput(iso: string | null | undefined): string {
 	if (!iso) return "";

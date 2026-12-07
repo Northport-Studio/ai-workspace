@@ -20,7 +20,7 @@ export interface MonitorRef {
 	id: string;
 }
 
-const outdated = () => new RequestError(409, "runner_outdated", `This workspace's runner is too old to check linked files: update it to ${LINKED_FILES_RUNNER_VERSION} or newer.`);
+const outdated = () => new RequestError(409, "runner_outdated", `This workspace's computer is too old to check linked files: update it to ${LINKED_FILES_RUNNER_VERSION} or newer.`);
 
 /** Whether the file differs from the one the monitor was written from. One never seen on the workspace's copy has not changed. */
 export const sourceChanged = (row: Pick<SourceRow, "linkedBlob" | "currentBlob" | "checkedAt">): boolean => row.checkedAt !== null && row.linkedBlob !== null && row.currentBlob !== row.linkedBlob;
@@ -143,7 +143,7 @@ export class MonitorSources {
 		const rows = await db.select().from(monitorSource).where(where);
 		if (!rows.length) return;
 		const [host] = await db.select({ runnerId: workspace.runnerId, version: runner.version }).from(workspace).leftJoin(runner, eq(runner.id, workspace.runnerId)).where(eq(workspace.id, workspaceId));
-		if (!host?.runnerId || !links.isOnline(host.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so the linked files could not be checked. They are checked after the next fetch.");
+		if (!host?.runnerId || !links.isOnline(host.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's computer is offline, so the linked files could not be checked. They are checked after the next fetch.");
 		const version = links.version(host.runnerId) ?? host.version;
 		if (version && compareVersions(version, LINKED_FILES_RUNNER_VERSION) < 0) throw outdated();
 		const paths = [...new Map(rows.map((row) => [row.path, { path: row.path, ...(row.linkedBlob ? { known: row.linkedBlob } : {}) }])).values()];

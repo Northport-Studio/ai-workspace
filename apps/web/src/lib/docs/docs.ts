@@ -6,7 +6,10 @@
  * the build instead of shipping a broken page.
  */
 import { createMarkdown, parseFrontMatter } from "#lib/marketing/markdown.ts";
+import type { IconName } from "@yard/shared/ui";
+import { fullSlug } from "@yard/shared";
 import { DEMO_IDS } from "./demos/index.ts";
+import { TOPICS, topicOf, type DocTopic } from "./topics.ts";
 
 /** The sidebar's sections, in Diátaxis order: learn, then do, then look up, then set up. */
 export const SECTIONS = ["Start", "Tutorials", "How-to", "Reference", "Install"] as const;
@@ -84,7 +87,7 @@ md.core.ruler.push("heading_ids", (state) => {
 		const text = (inline.children ?? []).filter((t) => t.type === "text" || t.type === "code_inline").map((t) => t.content).join("");
 		let id = open.attrGet("id");
 		if (!id) {
-			const base = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "section";
+			const base = fullSlug(text) || "section";
 			id = base;
 			for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
 			open.attrSet("id", id);
@@ -191,7 +194,8 @@ function read(path: string, source: string): DocPage {
 	const covers = data.covers;
 	if (!Array.isArray(covers) || covers.length === 0) throw new Error(`${file}: front matter needs a \`covers\` list`);
 	const env: Env = { file, slug, headings: [] };
-	const parts = render(body, env);
+	// The page shows its title as its heading: a body that starts with `# Title` too would say it twice.
+	const parts = render(body.replace(/^\s*# [^\n]*\n/, ""), env);
 	const words = plain(parts);
 	return { slug, title: text("title"), description: text("description"), section, group, order, updated, covers, parts, headings: env.headings, text: words, minutes: Math.max(1, Math.round(words.split(" ").length / 200)) };
 }
@@ -211,12 +215,30 @@ function plain(parts: DocPart[]): string {
 		.trim();
 }
 
-const groupIndex = (page: DocPage) => (page.group ? HOWTO_GROUPS.indexOf(page.group as (typeof HOWTO_GROUPS)[number]) : -1);
+/** A page's topic, which every page needs: the hub links every page through its topic. */
+function topic(page: DocPage): DocTopic {
+	const found = topicOf(page.slug);
+	if (!found) throw new Error(`docs/public/${page.slug}.md: the page is in no topic; add its slug to TOPICS in apps/web/src/lib/docs/topics.ts`);
+	return found;
+}
+
+/** Reading order: by topic, then where the topic lists the page (its own `order` for the pages a prefix brings in). */
+const rank = (page: DocPage): [number, number] => {
+	const t = topic(page);
+	const at = t.slugs.indexOf(page.slug);
+	return [TOPICS.indexOf(t), at < 0 ? t.slugs.length + page.order : at];
+};
 
 const pages: DocPage[] = Object.entries(sources)
 	.filter(([path]) => !path.endsWith("/README.md"))
 	.map(([path, source]) => read(path, source))
-	.sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || groupIndex(a) - groupIndex(b) || a.order - b.order || a.title.localeCompare(b.title));
+	.sort((a, b) => {
+		const [ta, ia] = rank(a);
+		const [tb, ib] = rank(b);
+		return ta - tb || ia - ib || a.title.localeCompare(b.title);
+	});
+
+for (const t of TOPICS) for (const slug of t.slugs) if (!slugs.has(slug)) throw new Error(`apps/web/src/lib/docs/topics.ts: ${t.label} lists ${slug}, which is not a page of docs/public`);
 
 export const docPages = (): DocPage[] => pages;
 
@@ -224,30 +246,32 @@ export function docPage(slug: string): DocPage | undefined {
 	return pages.find((p) => p.slug === slug);
 }
 
-/** A headed list in the sidebar: a section, or one How-to task ("How-to: plan in docs"). */
+/** A group in the sidebar and a card on the hub: one topic with its pages in reading order. */
 export interface DocNavSection {
+	id: string;
 	/** Its heading. */
 	label: string;
-	section: Section;
+	icon: IconName;
+	blurb: string;
+	lookup: boolean;
 	pages: { slug: string; title: string }[];
 }
 
-/** Where a page is listed: its section, or for a How-to page its task ("How-to: run a project"). */
-export function docPlace(page: Pick<DocPage, "section" | "group">): string {
-	return page.section === "How-to" && page.group ? `How-to: ${page.group.charAt(0).toLowerCase()}${page.group.slice(1)}` : page.section;
+/** Where a page is listed: its topic ("Mods", "Computers"). */
+export function docPlace(page: Pick<DocPage, "slug">): string {
+	return topicOf(page.slug)?.label ?? "Docs";
 }
 
-/** The sidebar: headed lists in reading order, Start, Tutorials, each How-to task, Reference, Install. */
+/** The sidebar and the hub: every topic in order, each with its pages. */
 export function docNav(): DocNavSection[] {
-	const lists: DocNavSection[] = [];
-	for (const page of pages) {
-		const label = docPlace(page);
-		const last = lists.at(-1);
-		const entry = { slug: page.slug, title: page.title };
-		if (last?.label === label) last.pages.push(entry);
-		else lists.push({ label, section: page.section, pages: [entry] });
-	}
-	return lists;
+	return TOPICS.map((t) => ({
+		id: t.id,
+		label: t.label,
+		icon: t.icon,
+		blurb: t.blurb,
+		lookup: !!t.lookup,
+		pages: pages.filter((page) => topic(page) === t).map((page) => ({ slug: page.slug, title: page.title })),
+	}));
 }
 
 /** One searchable entry per page and per heading, built when the site is built. */

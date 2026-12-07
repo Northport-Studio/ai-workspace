@@ -1,9 +1,9 @@
-import { indexEntry, unindex } from "./search.ts";
+import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { noteProjectState } from "./subscriptions.ts";
 import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
-import { listAttachments } from "./container-attachments.ts";
+import { attachmentsOf } from "./container-attachments.ts";
 import { SINGLE_FRAME_FILE_BYTES } from "./file-stream.ts";
 import { docHome, docsPlace, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, keepsDocs, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief, titleOfBlock } from "@yard/shared/canvas";
@@ -20,12 +20,12 @@ import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, or, sql
 import type { z } from "zod";
 import type * as Y from "yjs";
 import { CreateContainerBody } from "@yard/shared/contract";
-import { linksGone, syncLinks } from "./links.ts";
+import { syncLinks } from "./links.ts";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { pullHead, pullsRepo, readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
-import { CARRY_ON_MARK, type TurnEnd } from "./chat/engine.ts";
+import { CARRY_ON_MARK, type ChatRow, type TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { containerStatusInfo, criteriaHolding, criteriaRanked, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable, updatePull } from "./github/pulls.ts";
@@ -34,7 +34,7 @@ import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inb
 import { notify, settle, subjects } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
-import { checkParent, childCountOf, liftChildren, openChildren } from "./sub-projects.ts";
+import { checkParent, childCountsOf, liftChildren, openChildren } from "./sub-projects.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 
@@ -45,7 +45,7 @@ const MIN_FOLLOW_UP_VERSION = "0.43.0";
 export type ContainerRow = typeof container.$inferSelect;
 
 /** What a project cut off mid-setup by a restart says. It is set up again by itself once its runner is back. */
-const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the runner is back; Retry if it does not.";
+const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the computer is back; Retry if it does not.";
 /** The live line reaches the pages at most this often. */
 const ACTIVITY_MS = 1_000;
 /** A project created without starting starts once its spec.md has been left alone this long after an edit. */
@@ -264,11 +264,11 @@ export function setupErrorText(step: string, err: unknown): string {
 	const quoting = (text: string) => (said && !text.includes(said) ? `${text} (git said: ${said})` : text);
 	// Stopped by the runner's time limit: what a killed git printed last says nothing about why.
 	if (code === "git_timeout") return `${step}: ${message} A very large checkout can take that long; retry, and if it happens again send the Details.`;
-	if (code === "home_missing" || /files are missing on its runner/i.test(message)) return `${step}: this workspace's files are missing on its runner. Reset them from the workspace's page (Reset workspace files), then retry.`;
-	if (code === "runner_offline" || /runner is offline|runner disconnected/i.test(message)) return `${step}: the runner went offline. Retry once it is back.`;
-	if (code === "agent_not_connected" || /(claude|codex|cursor-agent)(\.exe)?['"]?: (command )?not found|no agent cli/i.test(message)) return `${step}: no agent CLI is installed on the runner's machine. Install Claude Code or Codex there (yard runner doctor --fix), then retry.`;
+	if (code === "home_missing" || /files are missing on its (runner|computer)/i.test(message)) return `${step}: this workspace's files are missing on its computer. Reset them from the workspace's page (Reset workspace files), then retry.`;
+	if (code === "runner_offline" || /(runner|computer) is offline|(runner|computer) disconnected/i.test(message)) return `${step}: the computer went offline. Retry once it is back.`;
+	if (code === "agent_not_connected" || /(claude|codex|cursor-agent)(\.exe)?['"]?: (command )?not found|no agent cli/i.test(message)) return `${step}: no agent CLI is installed on the computer. Install Claude Code or Codex there (yard runner doctor --fix), then retry.`;
 	// Git LFS failures by what git-lfs said (runner 0.55.0+): "install git-lfs" only when it is really missing.
-	if (code === "git_lfs_missing") return quoting(`${step}: git-lfs is not installed where the runner runs git${detail?.path ? " (its PATH is under Details)" : ""}. Install it on the runner's machine (with Git for Windows' Git LFS, or winget install --id GitHub.GitLFS -e, brew install git-lfs, apt install git-lfs), then retry.`);
+	if (code === "git_lfs_missing") return quoting(`${step}: git-lfs is not installed where Yard runs git on the computer${detail?.path ? " (its PATH is under Details)" : ""}. Install it on the computer (with Git for Windows' Git LFS, or winget install --id GitHub.GitLFS -e, brew install git-lfs, apt install git-lfs), then retry.`);
 	if (code === "git_lfs_auth") return quoting(`${step}: GitHub refused the Git LFS download for this repository. Check that Yard's GitHub access covers it, then retry.`);
 	if (code === "git_lfs_not_found") return quoting(`${step}: some Git LFS files of this repository are not on GitHub (they were pushed without their LFS objects). Push them from a machine that has them (git lfs push --all origin), then retry.`);
 	if (code === "git_lfs_other") return quoting(`${step}: Git LFS could not check out the files.`);
@@ -374,14 +374,57 @@ export class Containers {
 	 * follows). `repo.slug` is the checkout's directory: a follow-up's differs from the repository's (`mainWorktreeSlug`).
 	 */
 	private async repoRows(containerId: string) {
-		const rows = await this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, containerId)).orderBy(sql`${containerRepo.deployOrder} nulls last`, repo.slug, sql`${containerRepo.part} nulls first`);
-		return rows.map(({ link, repo: r }) => ({ link, repo: link.dir ? { ...r, slug: link.dir } : r }));
+		return (await this.repoRowsOf([containerId])).get(containerId) ?? [];
+	}
+
+	/** `repoRows` of many projects in one query, by project. */
+	private async repoRowsOf(containerIds: readonly string[]) {
+		const byContainer = new Map<string, { link: typeof containerRepo.$inferSelect; repo: typeof repo.$inferSelect }[]>();
+		if (!containerIds.length) return byContainer;
+		const rows = await this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(inArray(containerRepo.containerId, [...containerIds])).orderBy(sql`${containerRepo.deployOrder} nulls last`, repo.slug, sql`${containerRepo.part} nulls first`);
+		for (const { link, repo: r } of rows) {
+			const list = byContainer.get(link.containerId) ?? [];
+			list.push({ link, repo: link.dir ? { ...r, slug: link.dir } : r });
+			byContainer.set(link.containerId, list);
+		}
+		return byContainer;
 	}
 
 	async toDto(row: ContainerRow): Promise<Container> {
+		return (await this.toDtos([row]))[0]!;
+	}
+
+	/**
+	 * The `Container` of each row, in order. Each thing a project shows beside its row is read for all of them in one
+	 * query, not one per project: listing a workspace's hundreds of projects stays a dozen queries.
+	 */
+	async toDtos(rows: readonly ContainerRow[]): Promise<Container[]> {
+		if (!rows.length) return [];
 		const { db, chats } = this.deps;
-		const repos = await this.repoRows(row.id);
-		const [creator] = row.createdBy ? await db.select({ id: user.id, name: user.name }).from(user).where(eq(user.id, row.createdBy)) : [];
+		const ids = rows.map((r) => r.id);
+		const creatorIds = [...new Set(rows.flatMap((r) => (r.createdBy ? [r.createdBy] : [])))];
+		const [reposOf, creators, backgrounds, criteria, childCounts, places, apps, attachments] = await Promise.all([
+			this.repoRowsOf(ids),
+			creatorIds.length ? db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, creatorIds)) : [],
+			chats.containerBackgrounds(ids),
+			this.storedCriteriaOf(ids),
+			childCountsOf(db, ids),
+			this.deps.mergeQueue.placesOf(rows),
+			db.select({ containerId: appConfig.containerId, n: count() }).from(appConfig).where(and(eq(appConfig.scope, "container"), inArray(appConfig.containerId, ids), eq(appConfig.disabled, false))).groupBy(appConfig.containerId),
+			attachmentsOf(db, ids),
+		]);
+		const primaries = new Map<string, ChatRow>();
+		for (const workspaceId of new Set(rows.map((r) => r.workspaceId))) for (const [id, c] of await chats.primaries(workspaceId, rows.filter((r) => r.workspaceId === workspaceId))) primaries.set(id, c);
+		const appCounts = new Map(apps.map((a) => [a.containerId, a.n]));
+		const creatorOf = new Map(creators.map((u) => [u.id, u]));
+		return Promise.all(rows.map((row) => this.dtoOf(row, { repos: reposOf.get(row.id) ?? [], creator: row.createdBy ? creatorOf.get(row.createdBy) : undefined, background: backgrounds.get(row.id) ?? [], criteria: criteria.get(row.id) ?? { ticks: [], lastCheck: null }, chatId: primaries.get(row.id)!.id, childCount: childCounts.get(row.id) ?? { open: 0, total: 0 }, mergeQueue: places.get(row.id) ?? null, projectApps: appCounts.get(row.id) ?? 0, attachments: attachments.get(row.id) ?? [] })));
+	}
+
+	private async dtoOf(
+		row: ContainerRow,
+		read: { repos: Awaited<ReturnType<Containers["repoRows"]>>; creator: { id: string; name: string } | undefined; background: ChatBackgroundProcess[]; criteria: Pick<Container["criteria"], "ticks" | "lastCheck">; chatId: string; childCount: Container["childCount"]; mergeQueue: Container["mergeQueue"]; projectApps: number; attachments: Container["attachments"] },
+	): Promise<Container> {
+		const { repos, creator } = read;
 		return {
 			id: row.id,
 			workspaceId: row.workspaceId,
@@ -398,12 +441,12 @@ export class Containers {
 			activity: this.activityOf(row),
 			setup: this.setupOf(row),
 			plan: row.plan,
-			background: await chats.containerBackground(row.id),
+			background: read.background,
 			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
 			progress: row.progress ?? null,
 			reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null,
-			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen.map(withCriterionDefaults), skipped: row.criteriaSkipped ?? [], breakdown: row.criteriaBreakdown ?? null, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...(await this.storedCriteria(row.id)) },
-			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
+			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen.map(withCriterionDefaults), skipped: row.criteriaSkipped ?? [], breakdown: row.criteriaBreakdown ?? null, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...read.criteria },
+			chatId: read.chatId,
 			blockId: row.blockId,
 			links: row.links,
 			chatLogBlockId: row.chatLogBlockId,
@@ -414,13 +457,13 @@ export class Containers {
 			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
 			parentId: row.parentId ?? null,
-			childCount: await childCountOf(db, row.id),
+			childCount: read.childCount,
 			unstarted: row.unstarted,
 			convertedAt: row.convertedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
 			limits: { cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb },
 			verificationDepth: row.verificationDepth ?? null,
-			mergeQueue: await this.deps.mergeQueue.placeOf(row),
+			mergeQueue: read.mergeQueue,
 			review: row.review ? (({ fingerprint: _read, ...shown }) => shown)(row.review) : null,
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
@@ -453,8 +496,8 @@ export class Containers {
 			})),
 			additions: row.additions,
 			deletions: row.deletions,
-			projectApps: (await db.select({ n: count() }).from(appConfig).where(and(eq(appConfig.scope, "container"), eq(appConfig.containerId, row.id), eq(appConfig.disabled, false))))[0]?.n ?? 0,
-			attachments: await listAttachments(db, row.id),
+			projectApps: read.projectApps,
+			attachments: read.attachments,
 			createdBy: creator ?? null,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
@@ -470,9 +513,14 @@ export class Containers {
 		const background = this.backgrounds.get(row.id);
 		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
-		// Search finds a project by its title; a tick changes nothing it reads.
-		// A deleted project also leaves every link it was on.
-		if (!tick) void (deleted ? Promise.all([unindex(this.deps.db, row.workspaceId, `project:${row.id}`), linksGone(this.deps.db, row.workspaceId, `project:${row.id}`)]) : indexEntry(this.deps.db, { workspaceId: row.workspaceId, key: `project:${row.id}`, kind: "project", title: row.title, body: row.slug, updatedAt: row.updatedAt })).catch(() => {});
+		// The project entity changed (renamed, its state): search finds it by its title and slug, open tabs hear
+		// `entity.changed`; a tick changes nothing they read. A deleted project also leaves every link it was on.
+		if (!tick)
+			void (
+				deleted
+					? entityRemoved(this.deps, row.workspaceId, `project:${row.id}`)
+					: entityChanged(this.deps, { workspaceId: row.workspaceId, id: `project:${row.id}`, event: "component.set", search: { title: row.title, body: row.slug, updatedAt: row.updatedAt } })
+			).catch(() => {});
 		// The project settling into a state is news for its owner and contributors (their unread dots).
 		if (!tick && !deleted)
 			void noteProjectState(this.deps.db, row)
@@ -551,11 +599,18 @@ export class Containers {
 		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
 		// The detail belongs to the error it came with: a new error (or none) without one clears it.
 		if ("error" in values && !("errorDetail" in values)) values = { ...values, errorDetail: null };
+		const before = values.status ? (await this.deps.db.select({ status: container.status }).from(container).where(eq(container.id, id)))[0]?.status : undefined;
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
 		if (!options.quiet) this.announce(row);
+		if (values.status && before !== row.status) {
+			for (const hook of this.statusHooks) void hook(row, before ?? null).catch((err) => console.error(JSON.stringify({ tag: "project_status_hook_failed", containerId: row.id, error: String(err) })));
+		}
 		return row;
 	}
+
+	/** Called when a project's status changes (mods' `on: [project.ready]` actions, `lib/mods/project-events.ts`). Never awaited by the change. */
+	readonly statusHooks: ((row: ContainerRow, before: ContainerRow["status"] | null) => Promise<void>)[] = [];
 
 	/** The workspace's reviewer on the project's diff (`DiffReviewer`): stored and told to everyone with the project open. */
 	setReview(id: string, review: ContainerRow["review"]): Promise<ContainerRow> {
@@ -568,7 +623,7 @@ export class Containers {
 
 	/** The workspace's runner, or a 409 when it cannot be reached. */
 	private runnerOf(ws: WorkspaceRow): string {
-		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so it is read-only.");
+		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so it is read-only.");
 		return ws.runnerId;
 	}
 
@@ -671,7 +726,9 @@ export class Containers {
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
 		// Blocks named with their tab (`blocks`, or given as things): those of this tab are given like `blockIds`, the others from their own tab.
-		const asked = placeFieldsOf({ contextBlockIds: body.blockIds, blocks: body.blocks, context: body.context });
+		// The stored thing it was started from (a `jira.issue`) is context like any other.
+		const fromContext = body.from ? [{ kind: body.from.kind as NonNullable<typeof body.context>[number]["kind"], id: body.from.id }] : [];
+		const asked = placeFieldsOf({ contextBlockIds: body.blockIds, blocks: body.blocks, context: body.context || fromContext.length ? [...(body.context ?? []), ...fromContext] : undefined });
 		const picked = byTab(place.sheetId, asked.contextBlockIds ?? [], asked.blocks);
 		for (const tab of picked.others) if (!(await sheetPlace(db, creator.id, ws.id, tab.sheetId))) throw new RequestError(404, "sheet_not_found", "One of the blocks is on a tab that is gone, or that you may not open.");
 		const docsHome = await docsPlace(db, creator.id, ws.id, place.sheetId);
@@ -764,6 +821,9 @@ export class Containers {
 		if (body.docId) {
 			const key = `project:${row!.id}`;
 			await syncLinks(db, { workspaceId: ws.id, originKey: `${key}#started_from`, fromKey: key, targets: [{ key: `doc:${body.docId}`, relation: "started_from", quote: body.fromQuote?.trim() || null }], userId: creator.id });
+		} else if (body.from) {
+			const key = `project:${row!.id}`;
+			await syncLinks(db, { workspaceId: ws.id, originKey: `${key}#started_from`, fromKey: key, targets: [{ key: `${body.from.kind}:${body.from.id}`, relation: "started_from" }], userId: creator.id });
 		}
 
 		const saved = await this.set(row!.id, { links: linkable, context: resolved.plan.manifest });
@@ -850,7 +910,7 @@ export class Containers {
 		// Asked from a box: the installation's token only. The fetch goes to the stored URL, never to `origin`.
 		const token = fromBox ? await repos.boxReadToken(ws.orgId, r.fullName) : await repos.readToken(ws.orgId, actor.id, r.fullName);
 		const runnerId = this.runnerOf(ws);
-		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's runner is offline, so the branch cannot be checked. Try again once it is back.");
+		if (!links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The workspace's computer is offline, so the branch cannot be checked. Try again once it is back.");
 		const found = await links.call(runnerId, "repo.branches", { workspaceId: ws.id, slug: r.slug, auth: token ? { token, url: r.cloneUrl } : undefined }, { timeoutMs: 6 * 60_000 });
 		return found.branches.includes(branch);
 	}
@@ -1364,13 +1424,20 @@ export class Containers {
 
 	/** The ticks stored on the API that still hold, and the last check: what the DTO shows beside the counts. */
 	private async storedCriteria(containerId: string): Promise<Pick<Container["criteria"], "ticks" | "lastCheck">> {
+		return (await this.storedCriteriaOf([containerId])).get(containerId) ?? { ticks: [], lastCheck: null };
+	}
+
+	/** `storedCriteria` of many projects in two queries; a project with neither ticks nor a check is left out. */
+	private async storedCriteriaOf(containerIds: readonly string[]): Promise<Map<string, Pick<Container["criteria"], "ticks" | "lastCheck">>> {
 		const { db } = this.deps;
-		const ticks = await db.select().from(containerCriterion).where(and(eq(containerCriterion.containerId, containerId), isNull(containerCriterion.revokedAt))).orderBy(asc(containerCriterion.tickedAt));
-		const [last] = await db.select().from(containerCheck).where(eq(containerCheck.containerId, containerId)).orderBy(desc(containerCheck.createdAt)).limit(1);
-		return {
-			ticks: ticks.map((t) => ({ text: t.text, tickedAt: t.tickedAt.toISOString(), commits: t.commits })),
-			lastCheck: last ? { command: last.command, ok: last.ok, exitCode: last.exitCode, at: last.createdAt.toISOString(), commits: last.commits } : null,
-		};
+		const byContainer = new Map<string, Pick<Container["criteria"], "ticks" | "lastCheck">>();
+		if (!containerIds.length) return byContainer;
+		const of = (id: string) => byContainer.get(id) ?? byContainer.set(id, { ticks: [], lastCheck: null }).get(id)!;
+		const ticks = await db.select().from(containerCriterion).where(and(inArray(containerCriterion.containerId, [...containerIds]), isNull(containerCriterion.revokedAt))).orderBy(asc(containerCriterion.tickedAt));
+		for (const t of ticks) of(t.containerId).ticks!.push({ text: t.text, tickedAt: t.tickedAt.toISOString(), commits: t.commits });
+		const lasts = await db.selectDistinctOn([containerCheck.containerId]).from(containerCheck).where(inArray(containerCheck.containerId, [...containerIds])).orderBy(containerCheck.containerId, desc(containerCheck.createdAt));
+		for (const last of lasts) of(last.containerId).lastCheck = { command: last.command, ok: last.ok, exitCode: last.exitCode, at: last.createdAt.toISOString(), commits: last.commits };
+		return byContainer;
 	}
 
 	/** The spec's text, read from the live document. */
@@ -1693,7 +1760,7 @@ export class Containers {
 		} catch (err) {
 			if (inserted.length) await db.delete(containerRepo).where(and(eq(containerRepo.containerId, row.id), inArray(containerRepo.repoId, inserted)));
 			for (const p of promoted) await db.update(containerRepo).set({ mode: "readonly", branch: p.branch }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, p.repoId)));
-			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_update_required", "This workspace's runner is too old to add repositories to a project; update it and try again.");
+			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_update_required", "This workspace's computer is too old to add repositories to a project; update it and try again.");
 			throw err;
 		}
 		for (const { link, repo: r } of existing.filter(({ repo: r }) => restored.includes(r.id))) {
@@ -1837,7 +1904,7 @@ export class Containers {
 			if (ws.autoPush && end.mode !== "spec-draft" && (await unpushed())) await say(`Nothing was pushed automatically: ${why}`);
 		};
 		if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) {
-			await notPushed("the workspace's runner is offline. Push from the Git panel once it is back.");
+			await notPushed("the workspace's computer is offline. Push from the Git panel once it is back.");
 			return;
 		}
 		const runnerId = ws.runnerId;
@@ -1948,7 +2015,7 @@ export class Containers {
 	async setLimits(row: ContainerRow, limits: { cpus: number | null; memoryMb: number | null; shmMb: number | null }): Promise<ContainerRow> {
 		if (row.limitCpus === limits.cpus && row.limitMemoryMb === limits.memoryMb && row.shmMb === limits.shmMb) return row;
 		const ws = await this.workspaceOf(row);
-		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer is offline, so this cannot be changed right now.");
 		const next = await this.set(row.id, { limitCpus: limits.cpus, limitMemoryMb: limits.memoryMb, shmMb: limits.shmMb });
 		await this.deps.links.call(ws.runnerId, "workspace.provision", await provisionInput(this.deps.db, ws), { timeoutMs: 180_000 });
 		this.announce(next);
@@ -2235,6 +2302,35 @@ export class Containers {
 		const current = await this.withoutFrame(row);
 		await this.deps.rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => deleteBlocks(doc, [blockId]));
 		await this.set(row.id, { links: current.links.filter((id) => id !== blockId) });
+	}
+
+	/**
+	 * Takes given things out of the project again by their manifest keys (a drop's Undo): out of the row's Context
+	 * and `.yard/context.json`, and the files Yard wrote for them (`.yard/run/…`) removed. Files copied in are kept:
+	 * the agent may have changed them.
+	 */
+	async forget(row: ContainerRow, keys: readonly string[]): Promise<number> {
+		const { links } = this.deps;
+		const drop = new Set(keys);
+		const current = await this.withoutFrame(row);
+		const gone = current.context.filter((entry) => drop.has(entry.key));
+		if (!gone.length) return 0;
+		await this.set(row.id, { context: current.context.filter((entry) => !drop.has(entry.key)) });
+		const runnerId = this.runnerOf(await this.workspaceOf(row));
+		if (!runnerId || !links.isOnline(runnerId)) return gone.length;
+		const root = { workspaceId: row.workspaceId, scope: "container" as const, container: row.slug };
+		const kept = new Set(current.context.filter((entry) => !drop.has(entry.key)).flatMap((entry) => entry.files));
+		for (const path of new Set(gone.flatMap((entry) => entry.files))) if (path.startsWith(".yard/run/") && !kept.has(path)) await links.call(runnerId, "fs.remove", { root, path }).catch(() => {});
+		const read = await links.call(runnerId, "fs.read", { root, path: ".yard/context.json" }).catch(() => null);
+		const manifest = (() => {
+			try {
+				return read && read.encoding === "utf8" && !read.truncated ? (JSON.parse(read.content) as { key?: string }[]) : null;
+			} catch {
+				return null;
+			}
+		})();
+		if (Array.isArray(manifest)) await links.call(runnerId, "fs.write", { root, path: ".yard/context.json", content: `${JSON.stringify(manifest.filter((entry) => !drop.has(entry?.key ?? "")), null, 2)}\n` }).catch(() => {});
+		return gone.length;
 	}
 
 	/**
@@ -3136,7 +3232,7 @@ export class Containers {
 			const losing = fresh.filter(({ link }) => link.mode === "worktree" && link.stats && (link.stats.dirty > 0 || link.stats.unpushed > 0) && link.prState !== "merged");
 			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.map((l) => l.repo.slug).join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or delete anyway.`);
 		}
-		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
+		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The computer is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
 
 		for (const chatRow of chatRows) await chats.close(chatRow.id);
 		await this.deps.monitors.drafts.settle(row, options.actorId ?? null, options.outputs, "delete");

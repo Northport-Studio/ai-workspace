@@ -339,10 +339,10 @@
 		canvas.lagging
 			? "The connection is lagging. Nothing can be changed until it recovers, so nothing typed is lost on the way."
 			: canvas.showingSnapshot
-			? "This is the last synced copy of the canvas. It can be edited again when the runner is back."
+			? "This is the last synced copy of the canvas. It can be edited again when the computer is back."
 			: canvas.sync === "unavailable"
-				? "There is no copy of the canvas to show until the runner is back."
-				: "Changes are not saved until the runner is back.",
+				? "There is no copy of the canvas to show until the computer is back."
+				: "Changes are not saved until the computer is back.",
 	);
 	/** What the chip beside the controls says. Not while the runner is offline: the pill at the top of the canvas says that, and only that. */
 	const status = $derived.by((): { text: string; tone: "plain" | "busy" } | null => {

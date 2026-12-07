@@ -152,6 +152,52 @@ describe("a conversation docked beside a page", () => {
 	);
 
 	test(
+		"the chat button lists open projects, people and groups; a group opens as a box bottom right that stays after a reload",
+		journey("chat-boxes", () => [alex], async () => {
+			// The conversation the tests above docked beside the page goes, so the project is wide enough for its chat at the bottom.
+			await alex.evaluate((key) => localStorage.removeItem(key), `yard.dock.${ws()}`);
+			await alex.goto(at(`/c/${e2e.seeded.container!.slug}`), { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-chat-side='bottom'][data-chat-docked]").waitFor(T);
+			await alex.locator("[data-chat-button]").click(T);
+			const list = alex.locator("[data-chat-list]");
+			await list.waitFor(T);
+			// The project open in the tab strip is listed; pressing it brings its pane (here the only one) back.
+			await list.locator(`[data-chat-list-project='${e2e.seeded.container!.slug}']`).waitFor(T);
+			await list.locator(`[data-chat-list-conversation='${channel.id}']`).waitFor(T);
+			expect(await list.innerText()).toContain("#frontend");
+			await shot(alex, "chat-list-button");
+
+			await list.locator(`[data-chat-list-conversation='${channel.id}']`).click();
+			const box = alex.locator(`[data-chat-box='${channel.id}']`);
+			await box.waitFor(T);
+			await list.waitFor({ state: "detached", timeout: 10_000 });
+			await until("its messages", () => box.locator("[data-chat-box-messages]").innerText(), (text) => text.includes("I'll try it today"), 20_000);
+			// Bottom right, clear of the window's edges.
+			const rect = (await box.boundingBox())!;
+			expect(rect.x + rect.width).toBeLessThanOrEqual(WIDE.width);
+			expect(rect.y + rect.height).toBeLessThanOrEqual(WIDE.height);
+			await shot(alex, "chat-box");
+
+			// Sent from the box, it is in the conversation.
+			await box.locator("[data-message-composer]").fill("From the box");
+			await box.locator("[data-message-composer]").press("Enter");
+			await until("the message sent", () => box.locator("[data-chat-box-messages]").innerText(), (text) => text.includes("From the box"), 20_000);
+
+			// Still there after a reload; minimised it is a tab, which opens it again; closed it is gone.
+			await alex.reload();
+			await box.waitFor(T);
+			await box.getByRole("button", { name: "Minimise", exact: true }).click();
+			const tab = alex.locator(`[data-chat-box-tab='${channel.id}']`);
+			await tab.waitFor(T);
+			await tab.locator("button").first().click();
+			await box.waitFor(T);
+			await box.locator("[data-chat-box-close]").click();
+			await box.waitFor({ state: "detached", timeout: 10_000 });
+		}),
+		180_000,
+	);
+
+	test(
 		"at 390px the docked conversation is a sheet",
 		journey("chat-dock-phone", () => [alex], async () => {
 			await alex.evaluate(([key, id]) => localStorage.setItem(key, id), [`yard.dock.${ws()}`, channel.id] as const);

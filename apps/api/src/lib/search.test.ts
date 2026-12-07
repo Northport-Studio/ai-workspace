@@ -32,7 +32,7 @@ describe("search", () => {
 	});
 	afterAll(() => t.close());
 
-	const find = async (who: TestUser, q: string, kinds?: string) => (await (await who.get(`/v1/workspaces/${wsId}/search?q=${encodeURIComponent(q)}${kinds ? `&kinds=${kinds}` : ""}`)).json()) as SearchResults;
+	const find = async (who: TestUser, q: string, kinds?: string) => (await (await who.get(`/v1/workspaces/${wsId}/entities/search?q=${encodeURIComponent(q)}${kinds ? `&kinds=${kinds}` : ""}`)).json()) as SearchResults;
 
 	test("words become a prefix query, and the snippet marks the match", () => {
 		expect(tsQueryOf("Check out!")).toBe("check:* & out:*");
@@ -74,6 +74,6 @@ describe("search", () => {
 		await indexEntry(t.deps.db, { workspaceId: wsId, key: "conversation-message:cvm_1", kind: "conversation-message", title: "Message", body: "dentist on Tuesday?", visibleTo: [sam.id] });
 		expect((await find(alex, "dentist")).results.map((r) => r.ref)).toEqual(["calendar-entry:cal_1"]);
 		// Sam is not a member: 404. Even as one, the private entry would be left out (visible_to).
-		expect((await sam.get(`/v1/workspaces/${wsId}/search?q=dentist`)).status).toBe(404);
+		expect((await sam.get(`/v1/workspaces/${wsId}/entities/search?q=dentist`)).status).toBe(404);
 	});
 });

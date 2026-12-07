@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, userId } from "./helpers.ts";
+import { journey, libraryOf, moreItem, recentsSection, userId } from "./helpers.ts";
 
 /**
- * The sidebar of places (round 38): New, then Home, Projects, Files and Search; Active (the open projects with
- * their state in a word, Show N more / Show less past the first eight), Pinned folded to its count (and kept folded or open across a reload),
- * Resources (a folder each for Docs, Prototypes, Sheets and Repos, folded until opened, rows draggable), Runs;
- * Workspace settings and More in workspace at its foot, which reaches every place the old panes and More reached.
- * `/uploads` is the uploads/ folder of Files.
+ * The sidebar of places (plan 6): New, the ⌘K field, then Home, Inbox and Everything; Recents (the last things opened,
+ * folding and kept folded or open across a reload), Projects (the open projects with their state in a word, Show all /
+ * Show less past the first six; its heading opens the projects list), Messages and the sections mods add; Mods,
+ * Computers, Agents, Workspace settings and More in workspace at its foot. More reaches every place the old places,
+ * Runs and Pinned did (Calendar, Plan, Pinned, Monitors, Apps…). `/uploads` is the uploads/ folder of Everything.
  */
 let e2e: E2E;
 let alex: Page;
@@ -24,34 +24,42 @@ afterAll(() => e2e?.stop());
 
 const sidebar = (page: Page) => page.locator("[data-sidebar='left']").first();
 const place = (page: Page, id: string) => sidebar(page).locator(`[data-sidebar-places] [data-sidebar-nav='${id}']`);
+const closeMore = async (page: Page) => {
+	await page.keyboard.press("Escape");
+	await page.locator("[data-more-item]").first().waitFor({ state: "detached", ...T });
+};
 
 describe("the sidebar", () => {
 	test(
-		"the places in order, Active with the open project and its state word, Runs; no panes",
+		"the places in order, Projects with the open project and its state word, Monitors and Apps under More; no panes",
 		journey("sidebar-places", () => [alex], async () => {
 			const ids = await sidebar(alex).locator("[data-sidebar-places] [data-sidebar-nav]").evaluateAll((all) => all.map((el) => el.getAttribute("data-sidebar-nav")));
-			expect(ids).toEqual(["home", "inbox", "calendar", "plan", "projects", "files", "search"]);
+			expect(ids).toEqual(["search", "home", "inbox", "everything"]);
 			expect(await place(alex, "home").getAttribute("aria-current")).toBe("page");
 			expect(await sidebar(alex).locator("[data-sidebar-pane], [data-pane-fold]").count()).toBe(0);
+			await sidebar(alex).locator("[data-nav-kind-section='messages']").waitFor(T);
 			const sections = await sidebar(alex).locator("[data-nav-kind-section]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-kind-section")));
-			expect(sections).toEqual(["active", "messages", "pinned", "docs", "prototypes", "canvases", "repos", "runs"]);
+			expect(sections.slice(0, 3)).toEqual(["recent", "active", "messages"]);
+			for (const gone of ["pinned", "docs", "prototypes", "canvases", "repos", "runs"]) expect(sections).not.toContain(gone);
 			const project = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-nav-doc='${e2e.seeded.container!.id}']`);
 			await project.waitFor(T);
 			expect((await project.locator("[data-nav-note]").innerText()).trim()).toMatch(/^(asks|failed|working|ready|review|draft|stopped)$/);
-			// Few open projects: no Show more, and no link away to the Projects page; the Projects place goes there.
+			// Few open projects: no Show all; the Projects heading goes to the projects list.
 			expect(await sidebar(alex).locator("[data-nav-section-more='active']").count()).toBe(0);
-			await place(alex, "projects").click();
+			await sidebar(alex).locator("[data-nav-section-link='active']").click();
 			await alex.locator("[data-view='projects']").waitFor(T);
-			expect(await place(alex, "projects").getAttribute("aria-current")).toBe("page");
-			for (const id of ["monitors", "apps"]) await sidebar(alex).locator(`[data-nav-kind-section='runs'] [data-nav-doc='${id}']`).waitFor(T);
+			// Monitors and Apps (the old Runs section) are rows of More in workspace.
+			for (const id of ["monitors", "apps"]) await moreItem(alex, id);
+			await closeMore(alex);
 			await place(alex, "inbox").click();
 			await alex.locator("[data-view='inbox']").waitFor(T);
-			await place(alex, "calendar").click();
+			await (await moreItem(alex, "calendar")).click();
 			await alex.locator("[data-calendar]").waitFor(T);
-			await place(alex, "plan").click();
+			await (await moreItem(alex, "plan")).click();
 			await alex.waitForURL(/\/plan/, T);
-			await place(alex, "files").click();
-			await alex.locator("[data-view='files']").waitFor(T);
+			await place(alex, "everything").click();
+			await alex.locator("[data-view='everything']").waitFor(T);
+			expect(await place(alex, "everything").getAttribute("aria-current")).toBe("page");
 			await place(alex, "search").click();
 			await alex.getByRole("dialog", { name: "Search and run" }).waitFor(T);
 			await alex.keyboard.press("Escape");
@@ -61,11 +69,11 @@ describe("the sidebar", () => {
 	);
 
 	test(
-		"Active past eight open projects: Show N more lists them in place, stays unfolded after a reload, Show less folds them",
+		"Projects past six open projects: Show all lists them in place, stays unfolded after a reload, Show less folds them",
 		journey("sidebar-active-more", () => [alex], async () => {
 			const workspaceId = e2e.seeded.workspace!.id;
 			const made: string[] = [];
-			for (let at = 0; at < 9; at++) {
+			for (let at = 0; at < 7; at++) {
 				const created = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: `Extra project ${at + 1}`, instructions: `Extra project ${at + 1}.`, blockIds: [], repos: [] } });
 				made.push(created.id);
 			}
@@ -73,12 +81,14 @@ describe("the sidebar", () => {
 				const active = sidebar(alex).locator("[data-nav-kind-section='active']");
 				const rows = active.locator("[data-nav-doc]");
 				const toggle = active.locator("[data-nav-section-more='active']");
-				const { containers } = await e2e.api<{ containers: { id: string; status: string }[] }>("alex", `/v1/workspaces/${workspaceId}/containers`);
-				const open = containers.filter((c) => c.status !== "closed").length;
-				await until("Show N more under Active", () => toggle.innerText().catch(() => ""), (text) => text.trim() === `Show ${open - 8} more`, 60_000);
+				const total = active.locator("[data-nav-section-link='active'] [data-nav-count]");
+				// Every project listed is open and not done: the heading's count is how many there are.
+				await until("Show all under Projects", () => toggle.innerText().catch(() => ""), (text) => text.trim() === "Show all", 60_000);
+				const open = Number((await total.innerText()).trim());
+				expect(open).toBeGreaterThan(6);
 				expect(await toggle.evaluate((el) => el.tagName)).toBe("BUTTON");
 				expect(await toggle.getAttribute("aria-expanded")).toBe("false");
-				expect(await rows.count()).toBe(8);
+				expect(await rows.count()).toBe(6);
 				await alex.screenshot({ path: "test-results/screenshots/sidebar-active-more.png" });
 				const at = alex.url();
 				// By keyboard: it is a button, Enter unfolds it in place.
@@ -93,7 +103,7 @@ describe("the sidebar", () => {
 				await until("still unfolded after a reload", () => rows.count(), (n) => n === open, 60_000);
 				expect((await toggle.innerText()).trim()).toBe("Show less");
 				await toggle.click();
-				await until("folded back to eight", () => rows.count(), (n) => n === 8);
+				await until("folded back to six", () => rows.count(), (n) => n === 6);
 				expect(await toggle.getAttribute("aria-expanded")).toBe("false");
 			} finally {
 				for (const id of made) await e2e.api("alex", `/v1/containers/${id}/close?force=true`, { method: "POST" }).catch(() => undefined);
@@ -103,77 +113,69 @@ describe("the sidebar", () => {
 	);
 
 	test(
-		"Pinned starts folded to its count, unfolds, and stays as left after a reload",
-		journey("sidebar-pinned-fold", () => [alex], async () => {
-			const fold = sidebar(alex).locator("[data-nav-section-fold='pinned']");
+		"Recents folds, and stays as left after a reload",
+		journey("sidebar-recents-fold", () => [alex], async () => {
+			const section = sidebar(alex).locator("[data-nav-kind-section='recent']");
+			const fold = section.locator("[data-nav-section-fold='recent']");
 			await fold.waitFor(T);
-			expect(await fold.getAttribute("aria-expanded")).toBe("false");
-			await fold.click();
+			if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
 			expect(await fold.getAttribute("aria-expanded")).toBe("true");
+			await fold.click();
+			expect(await fold.getAttribute("aria-expanded")).toBe("false");
+			expect(await section.getAttribute("data-folded")).toBe("");
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await fold.waitFor(T);
-			expect(await fold.getAttribute("aria-expanded")).toBe("true");
-			await fold.click();
 			expect(await fold.getAttribute("aria-expanded")).toBe("false");
+			await fold.click();
+			expect(await fold.getAttribute("aria-expanded")).toBe("true");
 		}),
 	);
 
 	test(
-		"Resources: a folder per kind under one heading, folded to its count; unfolded it lists its rows, which drag and open, and stays open after a reload",
-		journey("sidebar-resources", () => [alex], async () => {
-			const list = sidebar(alex).locator("[data-sidebar-list]");
-			expect((await list.locator("[data-nav-group='docs']").innerText()).trim()).toBe("Resources");
-			const folders = await list.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder")));
-			expect(folders).toEqual(["docs", "prototypes", "canvases", "repos"]);
-			const docs = list.locator("[data-nav-section-fold='docs']");
-			expect(await docs.getAttribute("aria-expanded")).toBe("false");
-			expect(Number((await docs.locator("[data-nav-count]").innerText()).trim())).toBeGreaterThan(0);
-			expect(await list.locator("[data-nav-folder-add='docs'] button").getAttribute("aria-label")).toBe("New doc");
-			await docs.click();
-			const doc = list.locator("[data-nav-kind-section='docs'] [data-nav-doc]").first();
-			await doc.waitFor(T);
-			expect(await list.locator("[data-nav-kind-section='docs'] [draggable='true']").count()).toBeGreaterThan(0);
-			// ⌘/Ctrl-click selects a doc row, and the sidebar's bulk bar counts it; Clear lets it go.
-			await doc.locator("a").first().click({ modifiers: ["ControlOrMeta"] });
-			const rowsBar = alex.locator("[data-selection-rows] [data-selection-bar='1']");
-			await rowsBar.waitFor(T);
-			await rowsBar.locator("[data-selection-clear]").click();
-			await rowsBar.waitFor({ state: "detached", ...T });
-			// Repos' ⋯: connect one, or manage them in Settings.
-			await list.locator("[data-nav-folder-menu='repos'] button").click();
-			const reposMenu = alex.locator("[data-nav-folder-menu-open='repos']");
-			for (const item of ["connect", "manage"]) await reposMenu.locator(`[data-nav-folder-menu-item='${item}']`).waitFor(T);
-			await alex.keyboard.press("Escape");
-			await reposMenu.waitFor({ state: "detached", ...T });
-			await alex.reload({ waitUntil: "domcontentloaded" });
-			await docs.waitFor(T);
-			expect(await docs.getAttribute("aria-expanded")).toBe("true");
-			const home = alex.url();
-			await doc.click();
-			await until("the doc opened", () => Promise.resolve(alex.url()), (url) => url !== home);
-			await until("its row is the current one", () => doc.getAttribute("data-current"), (current) => current === "");
-			await docs.click();
-			expect(await docs.getAttribute("aria-expanded")).toBe("false");
+		"Recents lists what was opened, rows that drag and open; a project row ⌘/Ctrl-clicked is selected; Customize sidebar hides and moves sections",
+		journey("sidebar-recents", () => [alex], async () => {
+			const doc = (await libraryOf(e2e)).docs.find((one) => !(one as { archived?: boolean }).archived)!;
+			const recents = await recentsSection(e2e, alex, [doc]);
+			const row = recents.locator(`[data-nav-doc='recent:${doc.id}']`);
+			await row.waitFor(T);
+			expect(await recents.locator("[draggable='true']").count()).toBeGreaterThan(0);
+			// ⌘/Ctrl-click selects a project row, and the sidebar's bulk bar counts it; Clear lets it go.
+			const project = sidebar(alex).locator(`[data-nav-kind-section='active'] [data-nav-doc='${e2e.seeded.container!.id}']`);
+			await project.locator("a").first().click({ modifiers: ["ControlOrMeta"] });
+			const bar = alex.locator("[data-selection-projects] [data-selection-bar]");
+			await bar.waitFor(T);
+			expect(Number(await bar.getAttribute("data-selection-bar"))).toBeGreaterThan(0);
+			await bar.locator("[data-selection-clear]").click();
+			await bar.waitFor({ state: "detached", ...T });
+			// A Recents row opens what it stands for, and is the current one.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
+			await alex.locator("[data-view='home']").waitFor(T);
+			await row.locator("a").first().click();
+			await alex.locator(`[data-doc-page='${doc.id}']`).waitFor(T);
+			await until("its row is the current one", () => row.getAttribute("data-current"), (current) => current === "");
 
-			// Customize sidebar (from More in workspace) hides a folder and moves another; Show all brings them back.
-			await sidebar(alex).locator("[data-sidebar-more]").click();
-			await alex.locator("[data-more-item='customize']").click();
+			// Customize sidebar (from More in workspace) hides a section and moves another; Show all brings them back.
+			const list = sidebar(alex).locator("[data-sidebar-list]");
+			const order = () => list.locator(":scope > [data-nav-kind-section]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-kind-section")));
+			const first = await order();
+			expect(first.slice(0, 3)).toEqual(["recent", "active", "messages"]);
+			await (await moreItem(alex, "customize")).click();
 			const dialog = alex.getByRole("dialog", { name: "Customize sidebar" });
 			await dialog.waitFor(T);
-			await dialog.getByRole("switch", { name: "Show Sheets" }).click();
-			await dialog.getByRole("button", { name: "Move Repos up" }).click();
-			await until("Sheets is hidden and Repos comes before it", () => list.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder"))), (ids) => ids.join() === "docs,prototypes,repos");
+			await dialog.getByRole("switch", { name: "Show Recents" }).click();
+			await dialog.getByRole("button", { name: "Move Messages up" }).click();
+			await until("Recents is hidden and Messages comes before Projects", order, (ids) => !ids.includes("recent") && ids.indexOf("messages") < ids.indexOf("active"));
 			await dialog.getByRole("button", { name: "Show all" }).click();
-			await until("every folder is back in the first order", () => list.locator("[data-nav-folder]").evaluateAll((all) => all.map((el) => el.getAttribute("data-nav-folder"))), (ids) => ids.join() === "docs,prototypes,canvases,repos");
+			await until("every section is back in the first order", order, (ids) => ids.slice(0, 3).join() === first.slice(0, 3).join());
 			await alex.keyboard.press("Escape");
 			await dialog.waitFor({ state: "detached", ...T });
-			await alex.goto(`${e2e.baseUrl}${new URL(alex.url()).pathname.replace(/\/w\/([^/]+).*/, "/w/$1")}`);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
 			await alex.locator("[data-view='home']").waitFor(T);
 		}),
 	);
 
 	test(
-		"Workspace settings opens the settings; More in workspace reaches repositories, insights, feedback, history, people and settings, and makes a doc",
+		"Workspace settings opens the settings; More in workspace reaches repositories, insights, feedback, history, pinned, people and settings, and makes a doc",
 		journey("sidebar-foot", () => [alex], async () => {
 			await sidebar(alex).locator("[data-sidebar-foot='settings']").click();
 			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
@@ -184,16 +186,16 @@ describe("the sidebar", () => {
 			await more.click();
 			expect(await more.getAttribute("aria-expanded")).toBe("true");
 			const items = await alex.locator("[data-more-item]").evaluateAll((all) => all.map((el) => el.getAttribute("data-more-item")));
-			for (const id of ["repositories", "insights", "feedback", "history", "new-doc", "customize", "people", "settings"]) expect(items).toContain(id);
+			for (const id of ["repositories", "insights", "feedback", "history", "pinned", "new-doc", "customize", "people", "settings"]) expect(items).toContain(id);
 			await alex.locator("[data-more-item='insights']").click();
 			await until("it went to Insights", () => Promise.resolve(alex.url()), (url) => /\/insights$/.test(url));
 			await alex.goto(`${e2e.baseUrl}${new URL(alex.url()).pathname.replace(/\/insights$/, "")}/uploads`);
-			await until("it went to Files", () => Promise.resolve(alex.url()), (url) => /\/files\?dir=uploads$/.test(url));
+			await until("it went to the uploads folder of Everything", () => Promise.resolve(alex.url()), (url) => /\/everything\?dir=uploads$/.test(url));
 		}),
 	);
 
 	test(
-		"with messages, an entry today and a cycle: Inbox counts unread, Calendar says N today, Plan names the cycle, Messages lists unread conversations bold first",
+		"with messages, an entry today and a cycle: Inbox counts unread, Calendar says N today and Plan names the cycle in More, Messages lists unread conversations bold first",
 		journey("sidebar-suite", () => [alex], async () => {
 			const ws = e2e.seeded.workspace!.id;
 			const hannah = await userId(e2e, "hannah");
@@ -210,10 +212,15 @@ describe("the sidebar", () => {
 			await e2e.api("alex", `/v1/workspaces/${ws}/calendar/entries`, { json: { title: "Design review", startsAt: at(10), endsAt: at(11) } });
 
 			await alex.reload({ waitUntil: "domcontentloaded" });
-			const count = (id: string) => place(alex, id).locator("[data-nav-count]");
-			await until("Inbox counts the unread", async () => (await count("inbox").count()) && (await count("inbox").innerText()), (text) => text === "3");
-			await until("Calendar says 1 today", async () => (await count("calendar").count()) && (await count("calendar").innerText()), (text) => text === "1 today");
-			await until("Plan names the cycle", async () => (await count("plan").count()) && (await count("plan").innerText()), (text) => text === "Cycle 14");
+			const count = place(alex, "inbox").locator("[data-nav-count]");
+			await until("Inbox counts the unread", async () => (await count.count()) && (await count.innerText()), (text) => text === "3");
+			const aside = async (id: string) => {
+				const text = (await (await moreItem(alex, id)).innerText()).trim();
+				await closeMore(alex);
+				return text;
+			};
+			await until("Calendar says 1 today", () => aside("calendar"), (text) => text.endsWith("1 today"));
+			await until("Plan names the cycle", () => aside("plan"), (text) => text.endsWith("Cycle 14"));
 			const rows = sidebar(alex).locator("[data-nav-kind-section='messages'] [data-nav-doc]");
 			await until("three conversations", () => rows.count(), (n) => n === 3);
 			const titles = (await rows.allInnerTexts()).map((t) => t.trim().split("\n")[0]);

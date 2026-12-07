@@ -1,0 +1,7 @@
+{
+  "issues": [
+    { "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields", "id": "10014", "self": "https://northport.atlassian.net/rest/api/3/issue/10014", "key": "SHOP-14", "fields": { "summary": "Gift cards expire a day early", "updated": "2026-12-07T10:15:30.123+0000", "status": { "self": "https://northport.atlassian.net/rest/api/3/status/10000", "description": "", "iconUrl": "https://northport.atlassian.net/images/icons/statuses/generic.png", "name": "To Do", "id": "10000", "statusCategory": { "self": "https://northport.atlassian.net/rest/api/3/statuscategory/2", "id": 2, "key": "new", "colorName": "blue-gray", "name": "To Do" } } } },
+    { "expand": "operations,versionedRepresentations,editmeta,changelog,customfield_10010.requestTypePractice,renderedFields", "id": "10012", "self": "https://northport.atlassian.net/rest/api/3/issue/10012", "key": "SHOP-12", "fields": { "summary": "Checkout breaks on Safari 17", "updated": "2026-12-07T10:40:12.000+0000", "status": { "self": "https://northport.atlassian.net/rest/api/3/status/10001", "description": "", "iconUrl": "https://northport.atlassian.net/images/icons/statuses/generic.png", "name": "Done", "id": "10001", "statusCategory": { "self": "https://northport.atlassian.net/rest/api/3/statuscategory/3", "id": 3, "key": "done", "colorName": "green", "name": "Done" } } } }
+  ],
+  "isLast": true
+}

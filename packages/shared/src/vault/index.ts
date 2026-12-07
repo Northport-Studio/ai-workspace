@@ -95,10 +95,6 @@ export async function publicKeyOf(privateKey: CryptoKey): Promise<string> {
 	return jwk.x;
 }
 
-export function isPublicKey(value: string): boolean {
-	return /^[A-Za-z0-9_-]{43}$/.test(value);
-}
-
 /**
  * A short, readable fingerprint of a public key for people to compare (on the Runners page and in org settings):
  * the first 100 bits of SHA-256 in base32, in groups of four, e.g. `k3f9-2mdx-q8vt-0hra-p5nc`.
@@ -139,10 +135,6 @@ export function envelopeVaultId(envelope: string): string | null {
 	} catch {
 		return null;
 	}
-}
-
-export function isSealed(value: unknown): value is string {
-	return typeof value === "string" && envelopeVaultId(value) !== null;
 }
 
 async function aesKey(shared: ArrayBuffer, ephemeralPublic: Uint8Array, recipientPublic: Uint8Array): Promise<CryptoKey> {

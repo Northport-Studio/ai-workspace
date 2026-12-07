@@ -48,14 +48,14 @@ export class MemoryHeadroom {
 		const extra = (memoryMb - now) * MB;
 		const available = this.deps.available();
 		if (!this.deps.loadOk() || available === null || available < extra + MARGIN_BYTES) {
-			const why = !this.deps.loadOk() ? "the runner is under heavy load" : available === null ? "the runner cannot tell how much memory it has free" : `the runner has ${memorySize(Math.max(0, available))} free and keeps 1 GB for itself`;
+			const why = !this.deps.loadOk() ? "the computer is under heavy load" : available === null ? "the computer cannot tell how much memory it has free" : `the computer has ${memorySize(Math.max(0, available))} free and keeps 1 GB for itself`;
 			return { applied: false, memoryMb: now, reason: "no_headroom", message: `Not raised: ${why}. The command runs at the normal ${memorySize(now * MB, true)} limit.` };
 		}
 		const ok = await this.deps.driver.setMemory(spec, `${memoryMb}m`).catch((err) => {
 			log.warn("box_memory_raise_failed", { boxId: spec.id, error: String(err) });
 			return false;
 		});
-		if (!ok) return { applied: false, memoryMb: now, reason: this.deps.driver.name === "docker" ? "failed" : "unsupported", message: this.deps.driver.name === "docker" ? "The runner could not change the box's limit." : "This runner works without containers: there is no limit to raise." };
+		if (!ok) return { applied: false, memoryMb: now, reason: this.deps.driver.name === "docker" ? "failed" : "unsupported", message: this.deps.driver.name === "docker" ? "The computer could not change the box's limit." : "This computer works without containers: there is no limit to raise." };
 		if (current) clearTimeout(current.cap);
 		const cap = setTimeout(() => void this.restore(spec.id, "cap"), this.deps.capMs ?? CAP_MS);
 		cap.unref?.();

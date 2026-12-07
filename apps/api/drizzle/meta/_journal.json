@@ -932,6 +932,55 @@
       "when": 1796393429113,
       "tag": "0132_tricky_winter_soldier",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1796577399078,
+      "tag": "0133_zippy_anita_blake",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796579463113,
+      "tag": "0134_windy_zarek",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1796588374572,
+      "tag": "0135_colossal_adam_warlock",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796589331251,
+      "tag": "0136_easy_spot",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1796591745407,
+      "tag": "0137_sudden_shiver_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1796610153705,
+      "tag": "0138_right_sinister_six",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796673208811,
+      "tag": "0139_open_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

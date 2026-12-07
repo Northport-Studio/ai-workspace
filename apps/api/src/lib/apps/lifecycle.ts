@@ -10,7 +10,7 @@
  * customer apps: an org needs a runner of its own with hosting on.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { compareVersions, RequestError } from "@yard/shared";
+import { compareVersions, fullSlug, RequestError } from "@yard/shared";
 import type { AppEnvVar, AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
 import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, maskSealed, parseAppRef, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
 import { newId } from "@yard/shared";
@@ -131,9 +131,9 @@ function dbParams(creds: AppDbCredentials | null): { db: DbCredentials | null; s
 export function hostingProblem(name: string, state: Pick<HostingState, "docker" | "dockerReason" | "proxy" | "lastError"> | null, capabilityDocker: boolean): string | null {
 	if (!(state?.docker ?? capabilityDocker)) {
 		const why = state?.dockerReason ? `: ${state.dockerReason.replace(/[.\s]+$/, "")}` : "";
-		return `The runner ${name} cannot run apps: Docker is not available on it${why} (yard runner hosting doctor).`;
+		return `The computer ${name} cannot run apps: Docker is not available on it${why} (yard runner hosting doctor).`;
 	}
-	if (state?.proxy === "down" && state.lastError) return `Hosting on the runner ${name} could not start: ${state.lastError.replace(/[.\s]+$/, "")}. The runner retries by itself (yard runner hosting doctor).`;
+	if (state?.proxy === "down" && state.lastError) return `Hosting on the computer ${name} could not start: ${state.lastError.replace(/[.\s]+$/, "")}. The computer retries by itself (yard runner hosting doctor).`;
 	return null;
 }
 
@@ -466,22 +466,21 @@ export class Apps {
 			const limits = await hosting.limits();
 			const [held] = await db.select({ n: count() }).from(publicHost).where(eq(publicHost.orgId, ctx.ws.orgId));
 			if ((held?.n ?? 0) + missing.length > limits.orgLabels) {
-				throw new RequestError(409, "public_name_limit", `This organization already has ${held?.n ?? 0} of its ${limits.orgLabels} free names on ${ctx.edge.domain}. Reset an app that has one, or give the runner a domain of your own.`);
+				throw new RequestError(409, "public_name_limit", `This organization already has ${held?.n ?? 0} of its ${limits.orgLabels} free names on ${ctx.edge.domain}. Reset an app that has one, or give the computer a domain of your own.`);
 			}
 		}
 		const repoSlug = this.slugOf(ctx, app.repoId);
 		const several = publicPorts(app.spec).length > 1;
-		const tidy = (x: string) => x.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 		for (const p of missing) {
-			const base = tidy([app.name, several ? p.name : null].filter(Boolean).join("-"));
+			const base = fullSlug([app.name, several ? p.name : null].filter(Boolean).join("-"));
 			// An app of the workspace itself asks for `<app>-<workspace>` first, as under a domain of its own; taken, it gets a suffix.
-			const readable = !ctx.row ? tidy([base, ctx.environment?.slug, ctx.ws.slug].filter(Boolean).join("-")) : o?.readable ? tidy([base, repoSlug, ctx.orgSlug].join("-")) : null;
+			const readable = !ctx.row ? fullSlug([base, ctx.environment?.slug, ctx.ws.slug].filter(Boolean).join("-")) : o?.readable ? fullSlug([base, repoSlug, ctx.orgSlug].join("-")) : null;
 			const link = isLink(p);
 			for (let attempt = 0; attempt < 8; attempt++) {
 				const suffix = randomLabelPart(link ? LINK_LABEL_CHARS : attempt < 4 ? 8 : 12);
 				const label = link
-					? `${tidy(base.slice(0, 63 - suffix.length - 1)) || "app"}-${suffix}`
-					: tidy(readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`);
+					? `${fullSlug(base.slice(0, 63 - suffix.length - 1)) || "app"}-${suffix}`
+					: fullSlug(readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`);
 				if (!validEdgeLabel(label)) continue;
 				const [made] = await db.insert(publicHost).values({ label, orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, environmentId: ctx.environment?.id ?? null, repoId: app.repoId, appName: app.name, port: p.name }).onConflictDoNothing().returning();
 				const kept = made ?? (await db.select().from(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, app.repoId), eq(publicHost.appName, app.name), eq(publicHost.port, p.name))))[0];
@@ -539,13 +538,13 @@ export class Apps {
 	private blockedReason(ctx: ProjectContext): string | null {
 		const h = ctx.host;
 		const { hosting, links } = this.deps;
-		if (!h) return "No runner of this organization runs apps. Turn on hosting on one of your runners (Settings → Runners → Hosting).";
-		if (!h.hostingEnabled) return `Hosting is off on the runner ${h.name}. Turn it on in the runner's settings, or choose another runner for apps.`;
-		if (!links.isOnline(h.id)) return `The runner ${h.name} is offline.`;
-		if (!hosting.supported(h)) return `The runner ${h.name} is too old to run apps: update it (yard update).`;
+		if (!h) return "No computer of this organization runs apps. Turn on hosting on one of your computers (Settings → Computers → Hosting).";
+		if (!h.hostingEnabled) return `Hosting is off on the computer ${h.name}. Turn it on in the computer's settings, or choose another computer for apps.`;
+		if (!links.isOnline(h.id)) return `The computer ${h.name} is offline.`;
+		if (!hosting.supported(h)) return `The computer ${h.name} is too old to run apps: update it (yard update).`;
 		const problem = hostingProblem(h.name, hosting.state(h.id), h.hostingCapabilities?.docker ?? false);
 		if (problem) return problem;
-		if (this.packerOutdated(ctx)) return ctx.environment && ctx.branches.size > 0 ? `This workspace's runner (${ctx.packerVersion}) is too old to run an environment from another branch than the base branch. Update it to ${ENVIRONMENTS_RUNNER_VERSION} or later (yard update).` : `This workspace's runner (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update). Project previews still start.`;
+		if (this.packerOutdated(ctx)) return ctx.environment && ctx.branches.size > 0 ? `This workspace's computer (${ctx.packerVersion}) is too old to run an environment from another branch than the base branch. Update it to ${ENVIRONMENTS_RUNNER_VERSION} or later (yard update).` : `This workspace's computer (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update). Project previews still start.`;
 		return null;
 	}
 
@@ -654,7 +653,7 @@ export class Apps {
 		const already = (a: MergedApp) => rows.some((r) => mine.has(r.id) && r.repoId === a.repoId && r.appName === a.name);
 		const adding = starting.filter((a) => !already(a)).length;
 		if (adding > 0 && rows.length + adding > cap)
-			throw new RequestError(409, "official_hosting_full", `${h.name} runs at most ${cap} app${cap === 1 ? "" : "s"} per organization, and this organization runs ${rows.length} there. Stop one first, or turn on hosting on a runner of your own.`);
+			throw new RequestError(409, "official_hosting_full", `${h.name} runs at most ${cap} app${cap === 1 ? "" : "s"} per organization, and this organization runs ${rows.length} there. Stop one first, or turn on hosting on a computer of your own.`);
 	}
 
 	private usableHost(ctx: ProjectContext): RunnerRow {
@@ -714,7 +713,7 @@ export class Apps {
 			const stored = await sealed.put("org", ctx.ws.orgId, name, vault.id, { id, sealed: made.sealed });
 			return { key: `db:${row!.id}`, user, database, secret: { sealed: forRunnerRow(stored) } };
 		}
-		if (env.CUSTOMER_SECRETS_SEALED) throw new RequestError(409, vault ? "runner_outdated" : "vault_not_set_up", vault ? `${maker.name} is too old to make database credentials: update it.` : "Connect a runner to this organization first: database credentials are kept in its vault.");
+		if (env.CUSTOMER_SECRETS_SEALED) throw new RequestError(409, vault ? "runner_outdated" : "vault_not_set_up", vault ? `${maker.name} is too old to make database credentials: update it.` : "Connect a computer to this organization first: database credentials are kept in its vault.");
 		const value: DbCredentials = { user, password: randomBytes(18).toString("base64url"), database };
 		await secrets.put("org", ctx.ws.orgId, name, JSON.stringify(value));
 		return { key: `db:${row!.id}`, user, database, secret: { plain: JSON.stringify(value) } };
@@ -736,8 +735,8 @@ export class Apps {
 	private async source(ctx: ProjectContext, repoSlug: string, host: RunnerRow): Promise<{ url: string; sha: string }> {
 		const { storage, links } = this.deps;
 		const runnerId = ctx.ws.runnerId;
-		if (!runnerId || !links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so the source cannot be packed.");
-		if (this.packerOutdated(ctx)) throw new RequestError(409, "runner_update_required", `This workspace's runner (${ctx.packerVersion}) is too old to run ${ctx.environment && ctx.branches.size > 0 ? "an environment from another branch than the base branch" : "an app from the workspace's own copy of a repository"}. Update it to ${this.packerNeeds(ctx)} or later (yard update).`);
+		if (!runnerId || !links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so the source cannot be packed.");
+		if (this.packerOutdated(ctx)) throw new RequestError(409, "runner_update_required", `This workspace's computer (${ctx.packerVersion}) is too old to run ${ctx.environment && ctx.branches.size > 0 ? "an environment from another branch than the base branch" : "an app from the workspace's own copy of a repository"}. Update it to ${this.packerNeeds(ctx)} or later (yard update).`);
 		const slug = ctx.row?.slug ?? null;
 		const repoId = ctx.repos.find((r) => r.repo.slug === repoSlug)?.repo.id ?? "";
 		const branch = ctx.environment ? ctx.branches.get(repoId) : undefined;
@@ -756,9 +755,9 @@ export class Apps {
 		const key = keys.hosted(ctx.ws.orgId, ctx.key, repoSlug);
 		const where = { orgId: ctx.ws.orgId, workspaceId: ctx.ws.id };
 		const put = await storage.sign(where, "PUT", key, 1800);
-		if (!put) throw new RequestError(409, "storage_required", `The apps run on ${host.name}, another runner than this workspace's, so the source travels through a storage bucket: set one up in Settings → Storage, or turn on hosting on this workspace's own runner.`);
+		if (!put) throw new RequestError(409, "storage_required", `The apps run on ${host.name}, another computer than this workspace's, so the source travels through a storage bucket: set one up in Settings → Storage, or turn on hosting on this workspace's own computer.`);
 		const packed = await pack(put).catch((err) => {
-			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_outdated", "This workspace's runner is too old to pack sources for apps: update the runner (0.10.0 or newer).");
+			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_outdated", "This workspace's computer is too old to pack sources for apps: update the computer (0.10.0 or newer).");
 			throw err;
 		});
 		const get = await storage.sign(where, "GET", key, 3600);
@@ -1181,7 +1180,7 @@ export class Apps {
 		for (const inst of await this.instancesFor(ctx, target)) {
 			if (inst.state === "stopped") continue;
 			if (links.isOnline(inst.runnerId)) await links.call(inst.runnerId, "app.stop", { instanceId: inst.id });
-			else if (target) throw new RequestError(409, "hosting_unavailable", "The runner these apps run on is offline.");
+			else if (target) throw new RequestError(409, "hosting_unavailable", "The computer these apps run on is offline.");
 			const [next] = await db.update(hostedInstance).set({ state: "stopped", error: null }).where(eq(hostedInstance.id, inst.id)).returning();
 			await this.announce(next!);
 		}
@@ -1222,7 +1221,7 @@ export class Apps {
 			if (links.isOnline(inst.runnerId)) await links.call(inst.runnerId, "app.reset", { instanceId: inst.id, volumes, keepData: options.keepData }, { timeoutMs: 120_000 }).catch((err) => {
 				if (!options.force) throw err;
 			});
-			else if (!options.force) throw new RequestError(409, "hosting_unavailable", "The runner these apps run on is offline, so they cannot be reset now.");
+			else if (!options.force) throw new RequestError(409, "hosting_unavailable", "The computer these apps run on is offline, so they cannot be reset now.");
 			await db.delete(hostedInstance).where(eq(hostedInstance.id, inst.id));
 			this.placeOf.delete(inst.id);
 			await this.announce(null, { containerId: ctx.row?.id ?? null, workspaceId: ctx.ws.id, environmentId: ctx.environment?.id ?? null, repo: slug, name: inst.appName });
@@ -1252,7 +1251,7 @@ export class Apps {
 		const [app] = this.pick(ctx, target);
 		const inst = ctx.instances.find((i) => i.repoId === app!.repoId && i.appName === app!.name);
 		if (!inst) throw new RequestError(409, "app_not_started", `${target.repo}/${target.name} has not been started in this ${ctx.row ? "project" : "workspace"}.`);
-		if (!this.deps.links.isOnline(inst.runnerId)) throw new RequestError(409, "hosting_unavailable", "The runner this app runs on is offline.");
+		if (!this.deps.links.isOnline(inst.runnerId)) throw new RequestError(409, "hosting_unavailable", "The computer this app runs on is offline.");
 		return { ctx, app: app!, inst };
 	}
 

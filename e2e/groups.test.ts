@@ -36,7 +36,7 @@ interface Ctr {
 	links: string[];
 }
 
-const OFFLINE = "The runner is offline — changes cannot be saved right now";
+const OFFLINE = "The computer is offline — changes cannot be saved right now";
 
 beforeAll(async () => {
 	e2e = await startE2E();
@@ -970,7 +970,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await pill(alex).waitFor({ timeout: 20_000 });
 			// Exactly this, with a spinner beside it: it is offline and read-only. The rest is the banner's to say.
 			const said = (await pill(alex).innerText()).trim();
-			expect(said).toBe("Runner offline, read-only");
+			expect(said).toBe("Computer offline, read-only");
 			expect(await pill(alex).getByRole("status", { name: "Working" }).count()).toBe(1);
 			// Red-toned (the chip it replaces was amber): its text is the tokens' danger red.
 			const dangerText = await alex.evaluate(() => {
@@ -1006,7 +1006,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await alex.mouse.up();
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			// What is on screen is still the live canvas (the server's copy), not an older stored one: the pill's tooltip says which.
-			expect(await pill(alex).locator("> div").getAttribute("title")).toBe("Changes are not saved until the runner is back.");
+			expect(await pill(alex).locator("> div").getAttribute("title")).toBe("Changes are not saved until the computer is back.");
 			expect(await byId(alex, ids.research).count()).toBe(1);
 
 			// Further edits are refused: keys, a new drag, the tools.
@@ -1058,14 +1058,14 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("zoomed back to where it was", () => viewOf(alex), (v) => v.zoom === viewBefore.zoom && Math.abs(v.x - viewBefore.x) < 1 && Math.abs(v.y - viewBefore.y) < 1);
 			// The other person's canvas says the same.
 			await pill(hannah).waitFor({ timeout: 20_000 });
-			expect((await pill(hannah).innerText()).trim()).toBe("Runner offline, read-only");
+			expect((await pill(hannah).innerText()).trim()).toBe("Computer offline, read-only");
 			expect(await cursorOf(hannah.locator("[data-canvas-surface]"))).toBe("not-allowed");
 
 			// A project has no board: its page says the runner is offline in a banner over its sections, and nothing can be added to it.
 			const project = await e2e.open("alex", `/:org/w/:workspace/c/${e2e.seeded.container!.slug}`, WIDE);
 			await project.locator("[data-project-page]").waitFor({ timeout: 20_000 });
 			// The seeded project is still a draft, so its page is the spec: the banner names the spec.
-			await project.locator("[data-project-page]").getByText("The runner is offline. This is the spec as it was last known; nothing can be started or changed until the runner is back.").waitFor({ timeout: 20_000 });
+			await project.locator("[data-project-page]").getByText("The computer is offline. This is the spec as it was last known; nothing can be started or changed until the computer is back.").waitFor({ timeout: 20_000 });
 			expect(await pill(project).count()).toBe(0);
 			expect(await project.locator("[data-view='container'] [data-canvas]").count()).toBe(0);
 			await project.context().close();
@@ -1144,7 +1144,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// The runner is back: the held move is applied, and the page says so with a way back.
 			await e2e.stack.runner.start();
 			for (const page of [alex, hannah, late]) await until("editable again", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 30_000);
-			await toast(late, /Applied \d+ changes? made while the runner was away/).waitFor({ timeout: 30_000 });
+			await toast(late, /Applied \d+ changes? made while the computer was away/).waitFor({ timeout: 30_000 });
 			for (const page of [alex, hannah, late]) expect(await posOf(page, ids.thread)).toEqual(moved);
 			await until("the runner has the held move", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.thread && b.x === moved.x && b.y === moved.y), 15_000);
 			// The late tab's document is whole again: what it does now reaches the others and the runner.

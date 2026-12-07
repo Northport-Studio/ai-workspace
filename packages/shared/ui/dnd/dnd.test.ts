@@ -170,3 +170,19 @@ describe("a repository ref as a work ref", () => {
 		expect(workRefOfItem({ type: "repo-branch", id: "x", label: "x", source: {} })).toBeNull();
 	});
 });
+
+describe("a thing of the entity store dragged as context", () => {
+	test("an Everything row of a mod's kind drops into a composer as a chip and is sent as that kind", async () => {
+		const { itemOfWorkRef, refsOfDrop } = await import("../app/composer/work.ts");
+		const { contextEntityOf, ContextEntity } = await import("../../src/contract/context.ts");
+		const { entityOfFlat } = await import("../../src/entity/adapters.ts");
+		const data = transfer();
+		setItemDrag(data, itemOfWorkRef({ kind: "entity", id: "jira.issue:PAY-12", label: "PAY-12 Refund fails" }));
+		const refs = refsOfDrop(data);
+		expect(refs).toEqual([expect.objectContaining({ kind: "entity", id: "jira.issue:PAY-12", label: "PAY-12 Refund fails" })]);
+		const entity = entityOfFlat(refs[0]!);
+		expect(entity).toMatchObject({ kind: "jira.issue", id: "PAY-12", label: "PAY-12 Refund fails" });
+		expect(ContextEntity.safeParse(contextEntityOf(entity!)).success).toBe(true);
+		expect(ContextEntity.safeParse({ kind: "not a kind", id: "x" }).success).toBe(false);
+	});
+});

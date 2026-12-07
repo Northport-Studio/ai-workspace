@@ -16,6 +16,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { CanvasPreviewState, CanvasSummaries } from "#lib/canvas/canvas-preview.svelte.ts";
 import { tabHref } from "#lib/workspace/places.ts";
 import { canvasEmbed } from "./canvas-embed.ts";
+import { embedEntity } from "#lib/everything/embed.ts";
 import { RepoCodePicker } from "./code-picker.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { blockIcon, formatBytes, type LibraryState } from "./library.svelte.ts";
@@ -285,6 +286,11 @@ export class DocPageState {
 		placeInCards: (ids, cardsIndex, at) => this.placeInCards(ids, cardsIndex, at),
 		filesIntoCards: (files, cardsIndex, at) => this.filesIntoCards(files, cardsIndex, at),
 		card: (ref) => this.card(ref),
+		entityPlaced: (key, label) => {
+			const docId = this.library.docId;
+			const ws = this.session.workspace?.id;
+			if (docId && ws) void embedEntity(ws, key, { key: `doc:${docId}`, label }, "live");
+		},
 		refuse: (item) => (item.type === "doc" && item.id === this.library.docId ? "A doc cannot reference itself." : null),
 		repoSlug: (repoId) => this.repoSlug(repoId),
 		sheetId: () => this.library.host.homeId(),

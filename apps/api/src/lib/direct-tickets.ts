@@ -115,7 +115,7 @@ export class DirectTickets {
 			.set({ usedAt: new Date() })
 			.where(and(eq(directTicket.id, ticketId), eq(directTicket.runnerId, runnerId), isNull(directTicket.usedAt)))
 			.returning();
-		if (!claimed) throw new RequestError(403, "ticket_refused", "This ticket was already used or is not for this runner.");
+		if (!claimed) throw new RequestError(403, "ticket_refused", "This ticket was already used or is not for this computer.");
 		if (claimed.expiresAt < new Date()) throw new RequestError(403, "ticket_expired", "This ticket has expired.");
 		const access = await workspaceAccess(db, claimed.userId, claimed.workspaceId);
 		if (!access || access.workspace.runnerId !== runnerId) throw new RequestError(403, "ticket_refused", "This person no longer has access to that workspace here.");
@@ -137,15 +137,15 @@ export class DirectTickets {
 		let status: "ok" | "unreachable" = "unreachable";
 		let error: string | null = null;
 		try {
-			if (!row.devicePublicKey) throw new Error("the runner is not pinned to a machine");
+			if (!row.devicePublicKey) throw new Error("the computer is not pinned to a machine");
 			const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url");
 			const res = await fetcher(`${row.directUrl}/.well-known/yard-runner?nonce=${nonce}`, { signal: AbortSignal.timeout(5_000) });
 			if (!res.ok) throw new Error(`answered ${res.status}`);
 			const body = (await res.json()) as { runnerId?: string; signature?: string };
-			if (body.runnerId !== row.id || !body.signature) throw new Error("answered as another runner");
+			if (body.runnerId !== row.id || !body.signature) throw new Error("answered as another computer");
 			const key = await crypto.subtle.importKey("raw", Buffer.from(row.devicePublicKey, "base64"), { name: "Ed25519" }, false, ["verify"]);
 			const good = await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(body.signature, "base64"), new TextEncoder().encode(directProofMessage(nonce)));
-			if (!good) throw new Error("the signature is not this runner's");
+			if (!good) throw new Error("the signature is not this computer's");
 			status = "ok";
 		} catch (err) {
 			error = err instanceof Error ? err.message : String(err);

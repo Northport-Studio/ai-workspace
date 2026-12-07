@@ -6,12 +6,14 @@
 	 * project shows read-only as `ClosedProject`.
 	 */
 	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
+	import { plural } from "@yard/shared";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, IconButton, Icon, ImageLightbox, Menu, MenuItem, Modal, ProjectContextBar, ProjectHeader, ResizeHandle, Select, Spinner } from "@yard/shared/ui";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
+	import { CHAT_BOTTOM } from "#lib/project/chat-dock.ts";
 	import { ProjectPage } from "#lib/project/project.svelte.ts";
 	import ProjectMenu from "#lib/project/ProjectMenu.svelte";
 	import ProjectNextStep from "#lib/project/ProjectNextStep.svelte";
@@ -30,18 +32,18 @@
 	project.start();
 	const container = $derived(project.container);
 	const closed = $derived(project.closed);
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 	let titleInput = $state<HTMLInputElement | null>(null);
 	$effect(() => {
 		if (project.renaming) titleInput?.select();
 	});
-	const placeholder = $derived(project.askedChips.length ? "Ask about this change" : project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the runner is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
+	const placeholder = $derived(project.askedChips.length ? "Ask about this change" : project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the computer is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
 	const place = $derived(chatPlaceLabel({ place: "project", project: true, focus: session.chatFocus }));
 
-	// The chat column, dragged by its right edge.
+	// The chat, docked at the bottom of the pane and dragged by its top edge.
 	let rowWidth = $state(0);
+	let bodyHeight = $state(0);
 	let origin = 0;
-	const chatWidth = $derived(project.columnWidth(rowWidth));
+	const chatHeight = $derived(project.chatHeightIn(bodyHeight));
 	// Dropped on the context row: files from the device are attached.
 	let dropping = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
@@ -118,15 +120,29 @@
 					<Button variant="secondary" onclick={() => (project.pane = "chat")}>Answer</Button>
 				</div>
 			{/if}
-			<div class="relative flex min-h-0 min-w-0 flex-1" bind:clientWidth={rowWidth} data-project-body>
-				{#if !project.narrow}
-					<section aria-label="Chat" class={["relative flex min-h-0 flex-col bg-bg", project.big ? "min-w-0 flex-1" : "flex-none border-r border-line"]} style={project.big ? undefined : `width:${chatWidth}px`} data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="left" data-chat-big={project.big ? "" : undefined}>
+			<div class={["relative flex min-h-0 min-w-0 flex-1", !project.narrow && !project.big && "flex-col"]} bind:clientWidth={rowWidth} bind:clientHeight={bodyHeight} data-project-body>
+				{#if !project.narrow && project.big}
+					<section aria-label="Chat" class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="bottom" data-chat-big>
 						{@render chat()}
-						{#if !project.big}
-							<ResizeHandle direction="horizontal" side="right" overlay class="absolute inset-y-0 -right-[3px] z-10 w-[5px]" label="Resize chat and work" value={chatWidth} min={320} max={Math.round(rowWidth * 0.6)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "right" }} ondragstart={() => (origin = chatWidth)} ondrag={(dx) => project.setChatWidth(origin + dx)} onreset={() => project.setChatWidth(null)} />
-						{/if}
 					</section>
-					{#if !project.big}<ProjectWork {project} />{/if}
+				{:else if !project.narrow}
+					<!-- The work on top, the project's chat docked at the bottom of the pane: it goes when the pane goes. -->
+					<ProjectWork {project} />
+					{@const folded = project.chatDock.folded}
+					<section aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-t border-line bg-bg" style={folded ? undefined : `height:${chatHeight}px`} data-chat-window={folded ? "folded" : "open"} data-chat-docked data-chat-pinned data-chat-side="bottom">
+						{#if !folded}
+							<ResizeHandle direction="vertical" overlay class="absolute inset-x-0 -top-[3px] z-10 h-[5px]" label="Resize chat and work" value={chatHeight} min={CHAT_BOTTOM.min} max={Math.round(bodyHeight * CHAT_BOTTOM.max)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "top" }} ondragstart={() => (origin = chatHeight)} ondrag={(dy) => project.setChatHeight(origin - dy)} onreset={() => project.setChatHeight(null)} />
+						{/if}
+						<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-small" data-project-chat-bar>
+							<button type="button" class="flex min-w-0 flex-1 items-center gap-2 border-none bg-transparent p-0 text-left text-fg" aria-expanded={!folded} onclick={() => project.toggleChatFold()} data-project-chat-fold>
+								<Icon name="chat" size={14} class="flex-none text-fg-muted" />
+								<span class="font-semibold">Chat</span>
+								<span class="min-w-0 truncate text-fg-muted">{project.agentLabel}{project.question ? " asks a question" : ""}</span>
+							</button>
+							<IconButton label={folded ? "Open the chat" : "Fold the chat to one line"} size={28} variant="bare" onclick={() => project.toggleChatFold()}><Icon name={folded ? "chevron-up" : "chevron-down"} size={14} /></IconButton>
+						</div>
+						<div class={["min-h-0 flex-1 flex-col", folded ? "hidden" : "flex"]}>{@render chat()}</div>
+					</section>
 				{:else}
 					<ProjectWork {project} />
 					{#if project.pane === "chat"}

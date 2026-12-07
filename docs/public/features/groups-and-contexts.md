@@ -5,7 +5,7 @@ description: Gather things on a sheet, hand a whole sheet to an agent, and decid
 section: How-to
 group: Plan in docs
 order: 10
-updated: 2026-11-05
+updated: 2026-12-07
 covers:
   - packages/shared/src/entity/resolve.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -21,9 +21,9 @@ holds its outline.
 
 ## Gathering on a sheet
 
-A sheet is listed under **Resources** in the sidebar and opens in a tab. Paste
-files, images, links and text onto it, or drag any resource in from the
-sidebar, a tab or a chat. Agents add to it with `yard-canvas`. See
+A sheet is listed on **Everything** (filter **Sheets**), and under **Recents**
+in the sidebar once opened; it opens in a tab. Paste files, images, links and
+text onto it, or drag any resource in from the sidebar, a tab or a chat. Agents add to it with `yard-canvas`. See
 [sheets](canvas.md#canvas).
 
 ## Handing a sheet to an agent

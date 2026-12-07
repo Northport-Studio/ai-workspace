@@ -18,6 +18,19 @@ describe("routeDrop", () => {
 		expect(routeDrop({ kind: "project", id: "p" }, { kind: "doc", id: "d" })).toBe("project");
 		expect(routeDrop({ kind: "project", id: "p" }, { kind: "project", id: "q" })).toBe("rejected");
 	});
+	test("a project takes anything that may be context: a task, a chart, a mod's kind, a monitor, a chat", () => {
+		const sources = [
+			{ kind: "entity", id: "task:tsk_1" },
+			{ kind: "entity", id: "chart:ent_1" },
+			{ kind: "entity", id: "jira.issue:ent_2" },
+			{ kind: "monitor", id: "mon_1" },
+			{ kind: "chat", id: "c1" },
+			{ kind: "stat", id: "st_1" },
+		] as never[];
+		for (const source of sources) expect(dropOutcome({ kind: "project", id: "p" }, source)).toEqual({ result: "attached", route: "project" });
+		// A prototype still takes only what it lists.
+		expect(routeDrop({ kind: "prototype", id: "p" }, { kind: "entity", id: "chart:ent_1" } as never)).toBe("rejected");
+	});
 	test("a prototype takes docs, files and repositories; a canvas and an investigation open", () => {
 		expect(routeDrop({ kind: "prototype", id: "p" }, { kind: "doc", id: "d" })).toBe("prototype");
 		expect(routeDrop({ kind: "prototype", id: "p" }, { kind: "project", id: "q" })).toBe("rejected");

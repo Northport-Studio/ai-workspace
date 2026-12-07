@@ -1,4 +1,4 @@
-import { containerBranch, newId } from "@yard/shared";
+import { containerBranch, newId, slugify } from "@yard/shared";
 import type { AgentEvent } from "@yard/shared/contract";
 import type { AppDeps } from "../deps.ts";
 import type { ResolvedAgent } from "./agents.ts";
@@ -69,16 +69,6 @@ export function buildNamePrompt(input: NameInput): string {
 
 const BRANCH_RE = new RegExp(`\\b(${NAME_TYPES.join("|")})/([a-z0-9][a-z0-9-]*)`, "i");
 
-/** A slug as a branch may carry it: lowercase, single hyphens, at most `max` characters, no hyphen at either end. */
-export function cleanSlug(text: string, max = SLUG_MAX): string {
-	return text
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.slice(0, max)
-		.replace(/-+$/g, "");
-}
-
 /** `feat/foo-bar` → `Foo bar`. Empty when nothing is left. */
 export function humanizeSlug(branchOrSlug: string): string {
 	const spaced = branchOrSlug
@@ -113,7 +103,7 @@ export function parseNameReply(text: string): SuggestedName | null {
 	const match = new RegExp(`^\\s*(${NAME_TYPES.join("|")})/(\\S+)\\s*$`, "i").exec(branch) ?? BRANCH_RE.exec(branch || text);
 	if (!match) return null;
 	const type = match[1]!.toLowerCase() as NameType;
-	const slug = cleanSlug(match[2]!);
+	const slug = slugify(match[2]!, SLUG_MAX);
 	if (!slug) return null;
 	title = title.replace(/\s+/g, " ").trim().replace(/[.。]+$/, "");
 	if (title.length > TITLE_MAX) title = `${title.slice(0, TITLE_MAX - 1).replace(/\s+\S*$/, "")}…`;

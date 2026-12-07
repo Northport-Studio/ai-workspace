@@ -8,7 +8,8 @@ import { GENERATED_DIR, type Given } from "@yard/shared/entity";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatFindings, parseChatQuestions, parseChatSteps } from "@yard/shared/chat";
 import { type AgentChoice, capabilitiesOf, AGENT_CATALOG, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ContextEntity, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX, joinAsks, waitsOn } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import type { AgentTerminalParams, AgentTurnParams, LoadPolicy, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
+import type { AgentTerminalParams, AgentTurnParams, LoadPolicy, RemoteSessionParams, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
+import { REMOTE_SESSION_RUNNER_VERSION } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, type ChatSessionSeen, chatQueue, type DraftMonitorsChoice, container, containerRepo, goal, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -30,8 +31,11 @@ import { Investigations } from "./investigations.ts";
 
 import { attachmentPaths, refreshLive } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
-import { buildPrompt, type PromptActionTools, type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
+import { activeMods, featuresOff, type ModPlace } from "../mods/catalog.ts";
+import { loadProjectMods } from "../mods/project-mods.ts";
+import { buildPrompt, type PromptActionTools, type PromptMods,type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
 import { requestedBy } from "../requested-by.ts";
+import { agentSlug } from "../crew.ts";
 import { familyOf, relationOf } from "../sub-projects.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
@@ -77,6 +81,8 @@ export const MIN_CLI_SESSION_VERSION = "0.35.0";
 export const MIN_TERMINAL_TURN_VERSION = "0.36.0";
 /** Runners from this version have `yard crew` in their boxes: the prompt offers it only then. */
 export const MIN_CREW_VERSION = "0.40.0";
+/** Runners from this version have `yard agent call|list` in their boxes: the prompt offers calling agents by name only then. */
+export const MIN_AGENT_CALL_VERSION = "0.59.0";
 /** A terminal session started for a turn, before anyone looks at it: the first viewer gives it its own size. */
 const TURN_TERMINAL_SIZE = { cols: 120, rows: 32 };
 /** What the chat says once the agent's terminal session ended. */
@@ -192,8 +198,8 @@ const RESUME_LINES = ["The agent was interrupted and carries on where it left of
 
 /** What the agent is told when it carries on a turn that was cut off. */
 /** What the chat says of a turn cut off when nothing more is known of why. */
-const LOST_CONNECTION = "The runner lost its connection";
-const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection, or the workspace moved to another runner). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
+const LOST_CONNECTION = "The computer lost its connection";
+const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the computer lost its connection, or the workspace moved to another computer). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
 
 interface LiveTurn {
 	/** The plan's phase when the turn started (`ProjectProgress.currentPhase`), kept with the CLI session it runs in. */
@@ -502,6 +508,8 @@ export class ChatEngine {
 	readonly planChanged: ((chat: ChatRow, todos: AgentTodo[]) => Promise<void>)[] = [];
 	/** A step of a running turn started or finished. */
 	readonly activityChanged: ((chat: ChatRow, step: ChatActivity) => void)[] = [];
+	/** Each event of a running turn, as it arrives (a remote session's card follows these). */
+	readonly turnEvent: ((chat: ChatRow, event: AgentEvent) => void)[] = [];
 	readonly statusChanged: ((chat: ChatRow, status: ChatStatus) => Promise<void>)[] = [];
 	/** The background work a chat follows changed. */
 	readonly backgroundChanged: ((chat: ChatRow) => Promise<void>)[] = [];
@@ -549,7 +557,7 @@ export class ChatEngine {
 			// A project's spec draft cut off by the restart is carried on by its container (`Containers.recover`).
 			if (mode === "spec-draft") continue;
 			const queued = await this.queueResume(row, { userId: row.userId, mode, turnId: row.turnId, at: first?.at ?? new Date() }).catch(() => false);
-			if (queued) await this.post(row, { role: "system", text: "Yard restarted while the agent was working. It carries on once the runner is connected." });
+			if (queued) await this.post(row, { role: "system", text: "Yard restarted while the agent was working. It carries on once the computer is connected." });
 		}
 		await db.update(chat).set({ status: "idle", turnId: null }).where(eq(chat.status, "running"));
 		// The CLI's shells went with their turns, whatever the chat's status (a turn cut off while running left its own,
@@ -652,14 +660,15 @@ export class ChatEngine {
 		}
 	}
 
-	private scopeWhere(workspaceId: string, containerId: string | null, canvasId?: string | null) {
+	/** `containerId` may be several containers' ids: their chats, all together. */
+	private scopeWhere(workspaceId: string, containerId: string | readonly string[] | null, canvasId?: string | null) {
 		// A child thread or a second opinion is listed under its parent, not among the place's chats.
 		// A canvas's chats: the ones made for that canvas, whole canvas and all its tabs.
 		if (canvasId && !containerId) return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), eq(chat.sheetId, canvasId), eq(chat.scope, "canvas"), isNull(chat.blockId));
 		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`). Nor is an
 		// investigation's, which is bound to its record (`ofSheet`). A doc's kept in a document of its own is (`scope` doc).
 		// A conversation's agent chat is reached through its conversation (`ensureConversationChat`).
-		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")), or(isNull(chat.scope), ne(chat.scope, "conversation")));
+		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), containerId ? (typeof containerId === "string" ? eq(chat.containerId, containerId) : inArray(chat.containerId, [...containerId])) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")), or(isNull(chat.scope), ne(chat.scope, "conversation")));
 	}
 
 	/** This person's agent chat for a direct message or a channel: made the first time they ask an agent there. */
@@ -833,6 +842,21 @@ export class ChatEngine {
 	async primary(workspaceId: string, containerId: string, creatorId: string | null): Promise<ChatRow> {
 		const [first] = await this.deps.db.select().from(chat).where(this.scopeWhere(workspaceId, containerId)).orderBy(asc(chat.createdAt), asc(chat.id)).limit(1);
 		return first ?? this.ensure(workspaceId, containerId, creatorId);
+	}
+
+	/** `primary` of many containers of one workspace, in one query when each has its chat already. */
+	async primaries(workspaceId: string, containers: readonly { id: string; createdBy: string | null }[]): Promise<Map<string, ChatRow>> {
+		const firsts = new Map<string, ChatRow>();
+		if (!containers.length) return firsts;
+		const ids = containers.map((c) => c.id);
+		const rows = await this.deps.db
+			.select()
+			.from(chat)
+			.where(this.scopeWhere(workspaceId, ids))
+			.orderBy(asc(chat.createdAt), asc(chat.id));
+		for (const row of rows) if (row.containerId && !firsts.has(row.containerId)) firsts.set(row.containerId, row);
+		for (const c of containers) if (!firsts.has(c.id)) firsts.set(c.id, await this.ensure(workspaceId, c.id, c.createdBy));
+		return firsts;
 	}
 
 	/** Every chat of a container. */
@@ -1241,6 +1265,7 @@ export class ChatEngine {
 			...(meta.handoff ? { handoff: meta.handoff } : {}),
 			...(meta.secondOpinion ? { secondOpinion: meta.secondOpinion } : {}),
 			...(meta.childChat ? { childChat: meta.childChat } : {}),
+			...(meta.remoteSession ? { remoteSession: meta.remoteSession } : {}),
 			...(meta.actionVersion ? { actionVersion: meta.actionVersion } : {}),
 			...(meta.actionRun ? { actionRun: meta.actionRun } : {}),
 			...(meta.turnLimit !== undefined ? { turnLimit: meta.turnLimit } : {}),
@@ -1562,11 +1587,11 @@ export class ChatEngine {
 		if (live?.terminal && !live.finished) return { terminalId: live.terminal.recordId };
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
-		if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+		if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 		if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
 		if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
 		const version = links.version(ws.runnerId);
-		if (!version || compareVersions(version, MIN_CLI_SESSION_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${version ?? "unknown"}) is too old to run the agent in a terminal. Update it to ${MIN_CLI_SESSION_VERSION} or later.`);
+		if (!version || compareVersions(version, MIN_CLI_SESSION_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This computer (${version ?? "unknown"}) is too old to run the agent in a terminal. Update it to ${MIN_CLI_SESSION_VERSION} or later.`);
 		// The agent the chat carries on: the one its CLI session is of, unless another is asked for.
 		const agent = await agents.resolve(owner.id, { provider: choice.provider ?? (row.cliSession?.provider as AgentChoice["provider"]), model: choice.model, effort: choice.effort }, await agents.defaultsFor(ws, ctr));
 		if (!capabilitiesOf(agent.provider).terminal) throw new RequestError(409, "agent_unsupported", "Only Claude Code and Codex run in a terminal. Pick one of them for this chat.");
@@ -1896,9 +1921,9 @@ export class ChatEngine {
 	private steerRefusal(turn: LiveTurn | undefined): string | null {
 		if (!turn || turn.finished || turn.cancelled || !turn.stream) return "The agent is not working on a turn now.";
 		if (turn.terminal) return "The agent runs in a terminal: messages sent to the chat are typed into it.";
-		if (!turn.started || turn.queuedPosition !== null) return "The turn is still waiting for the runner.";
+		if (!turn.started || turn.queuedPosition !== null) return "The turn is still waiting for the computer.";
 		if (!capabilitiesOf(turn.agent?.provider).steering) return "This agent takes no messages while it works.";
-		if (!turn.runnerVersion || compareVersions(turn.runnerVersion, MIN_STEER_VERSION) < 0) return "The runner is too old to pass a message into a running turn.";
+		if (!turn.runnerVersion || compareVersions(turn.runnerVersion, MIN_STEER_VERSION) < 0) return "The computer is too old to pass a message into a running turn.";
 		return null;
 	}
 
@@ -2117,7 +2142,7 @@ export class ChatEngine {
 		};
 
 		try {
-			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 			if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
 			if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
 			turn.agent = await agents.resolve(sender.id, this.choiceOf(item), await agents.defaultsFor(ws, ctr));
@@ -2129,7 +2154,7 @@ export class ChatEngine {
 			// take it), or one started for it. Another agent, account or model than the live session's ends that one,
 			// and the message starts the next.
 			const live = this.live.get(row.id);
-			session = this.takesTurns(live) ? live : null;
+			session = !row.remoteSession && this.takesTurns(live) ? live : null;
 			if (session && (session.agent?.provider !== turn.agent.provider || session.agent?.accountId !== turn.agent.accountId || (session.agent?.model ?? null) !== (turn.agent.model ?? null))) {
 				await db.insert(chatQueue).values(item);
 				this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
@@ -2137,7 +2162,8 @@ export class ChatEngine {
 				await this.endTerminal(row);
 				return;
 			}
-			const viaTerminal = !!session || this.startsTerminal(row, item, turn.agent, ws.runnerId);
+			// A remote session (plan 20) runs headless on its computer, never in this runner's terminal.
+			const viaTerminal = !row.remoteSession && (!!session || this.startsTerminal(row, item, turn.agent, ws.runnerId));
 
 			// What the agent is told about: repositories, the selected blocks, the spec, and the conversation so far.
 			let repos: PromptRepo[];
@@ -2204,7 +2230,7 @@ export class ChatEngine {
 					...(ctr ? { copies: ctr.context } : {}),
 					repos: wsRepos,
 					// A task given to the turn: its text, and what is attached to it.
-					rows: { db, workspaceId: ws.id, userId: sender.id },
+					rows: { db, workspaceId: ws.id, userId: sender.id, chatId: row.id },
 					generate: async (ref, block) => {
 						if (ref.kind === "conversation") return conversationContext(db, { userId: sender.id, workspaceId: ws.id }, ref);
 						const kind = ref.kind === "block" ? block?.type : ref.kind;
@@ -2400,6 +2426,8 @@ export class ChatEngine {
 				...(item.contextLinks?.length ? { links: await this.linksOf(ws.id, item.contextLinks) } : {}),
 				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent, links.version(ws.runnerId)),
 				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
+				mods: await this.modsPrompt({ orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }),
+				featuresOff: await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }).catch(() => []),
 				// What the project's agent stops and asks about: the workspace's "Ask before".
 				...(ctr ? { askBefore: joinAsks(ws.askBefore) } : {}),
 			});
@@ -2429,6 +2457,17 @@ export class ChatEngine {
 			// `git fetch` in the turn: read-only on the mounted repositories, never the sender's own token (a turn can be
 			// steered by what it reads; pushing goes through Yard). In the process's environment only.
 			const github = await this.deps.repos.turnGithub(ws.orgId, ws.id).catch(() => undefined);
+			const remote = row.remoteSession && ctr ? await this.remoteSessionTarget(row, ws, ctr) : null;
+			if (remote) {
+				// On another computer of the org: its own folder there, nothing of this workspace's box. Same stream, same events.
+				const params: AgentTurnParams = { workspaceId: ws.id, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, remote.runnerId)), author, mode: item.mode, session: remote.session, ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, remote.version, null) };
+				Object.assign(turn, { runnerId: remote.runnerId, runnerVersion: remote.version, params });
+				const stream = await links.openStream(remote.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
+				turn.stream = stream;
+				this.wire(turn, stream);
+				if (turn.cancelled) stream.write({ type: "cancel" });
+				return;
+			}
 			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, member: sender.id, requestedBy: await requestedBy(this.deps.db, sender.id), boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, links.version(ws.runnerId), (turn.phase = ctr?.progress?.currentPhase ?? null)) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
@@ -2457,6 +2496,20 @@ export class ChatEngine {
 			this.live.set(row.id, turn);
 			await this.finish(turn, 1);
 		}
+	}
+
+	/**
+	 * Where a remote session's turn goes (plan 20): its computer, online and new enough, and what its folder starts
+	 * from. The first turn packs the project's worktrees; later ones find the folder made and send none.
+	 */
+	private async remoteSessionTarget(row: ChatRow, ws: typeof workspace.$inferSelect, ctr: typeof container.$inferSelect): Promise<{ runnerId: string; version: string; session: RemoteSessionParams }> {
+		const { links } = this.deps;
+		const remote = row.remoteSession!;
+		if (!links.isOnline(remote.runnerId)) throw new RequestError(409, "runner_offline", `${remote.runnerName}, the computer this session works on, is offline. Send the message again once it is back.`);
+		const version = links.version(remote.runnerId) ?? "0.0.0";
+		if (compareVersions(version, REMOTE_SESSION_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `${remote.runnerName} runs Yard ${version}; remote sessions need ${REMOTE_SESSION_RUNNER_VERSION} or later. Update it (yard update).`);
+		const sources = remote.folder ? [] : await this.deps.remoteRuns.packSources(ws, ctr, row.id);
+		return { runnerId: remote.runnerId, version, session: { id: row.id, sources, ...(remote.gpu ? { gpu: true } : {}), ...(remote.kvm ? { kvm: true } : {}) } };
 	}
 
 	/** What `agent` has not seen of this chat, when someone else worked here since it last did. */
@@ -2560,6 +2613,26 @@ export class ChatEngine {
 	}
 
 	/** What the prompt says of who is running and of the workspace's rules. */
+	/** The mods on where this turn runs (for the person who sent it), for its prompt: their rules and tools. */
+	private async modsPrompt(place: ModPlace): Promise<PromptMods | undefined> {
+		try {
+			// A project's own `.yard/mods` (read from its computer, cached a minute) count for its chat too.
+			if (place.projectId) await loadProjectMods(this.deps, place);
+			const on = await activeMods(this.deps.db, place);
+			if (!on.length) return undefined;
+			return {
+				mods: on.map((m) => ({ id: m.id, name: m.checked.manifest!.name, rules: m.checked.rules })),
+				tools: on.flatMap((m) =>
+					Object.entries(m.checked.manifest!.actions)
+						.filter(([, a]) => a.tool)
+						.map(([name, a]) => ({ name, description: a.description ?? a.label ?? "", write: a.write, params: Object.entries(a.params).map(([p, d]) => ({ name: p, type: d.type, required: d.required, ...(d.options ? { options: d.options } : {}) })) })),
+				),
+			};
+		} catch {
+			return undefined;
+		}
+	}
+
 	/** The workspace's actions this turn's agent may call, for its prompt; none when it has none and may make none. */
 	private async actionToolsPrompt(workspaceId: string, containerId: string | null, chatId: string): Promise<PromptActionTools | undefined> {
 		try {
@@ -2575,15 +2648,19 @@ export class ChatEngine {
 	private async crewPrompt(workspaceId: string, containerId: string | null, agent: ResolvedAgent, runnerVersion: string | null): Promise<PromptCrew | undefined> {
 		const { crew } = this.deps;
 		const [agents, rules] = await Promise.all([crew.agents(workspaceId), crew.rules(workspaceId, containerId)]);
-		if (!rules.length) return undefined;
-		const nameOf = (id: string) => agents.find((a) => a.id === id && a.enabled)?.name;
+		const enabled = agents.filter((a) => a.enabled);
+		// One agent and no rules: nobody to hand work to, and nothing to say.
+		if (!rules.length && enabled.length < 2) return undefined;
+		const nameOf = (id: string) => enabled.find((a) => a.id === id)?.name;
 		const own = agents.find((a) => a.id === agent.agentId);
 		const rule = rules.find((r) => r.id === agent.ruleId);
 		return {
 			...(own ? { agent: { name: own.name, instructions: own.instructions } } : {}),
 			...(rule ? { rule: { name: rule.name, instructions: rule.instructions } } : {}),
 			rules: rules.map((r) => ({ name: r.name, mode: r.mode, isDefault: r.isDefault, agents: r.agentIds.flatMap((id) => nameOf(id) ?? []) })),
+			agents: enabled.map((a) => ({ name: agentSlug(a.name), cli: a.provider, lead: a.lead, tags: a.tags, firstFor: a.firstFor, computer: a.computer, self: a.id === agent.agentId })),
 			delegates: compareVersions(runnerVersion ?? "0.0.0", MIN_CREW_VERSION) >= 0,
+			calls: compareVersions(runnerVersion ?? "0.0.0", MIN_AGENT_CALL_VERSION) >= 0,
 		};
 	}
 
@@ -2602,7 +2679,7 @@ export class ChatEngine {
 				if (turn.reconnect) clearTimeout(turn.reconnect);
 				turn.reconnect = setTimeout(() => {
 					turn.interrupted = true;
-					turn.error ??= { message: "The runner went offline while the agent was working and did not come back in time.", auth: false };
+					turn.error ??= { message: "The computer went offline while the agent was working and did not come back in time.", auth: false };
 					void this.finish(turn, 1);
 				}, TURN_RECONNECT_MS);
 				turn.reconnect.unref?.();
@@ -2610,7 +2687,7 @@ export class ChatEngine {
 				return;
 			}
 			if (offline || info.error === "turn_gone") turn.interrupted = true;
-			if (!turn.error) turn.error = { message: offline || info.error === "turn_gone" ? "The runner went offline while the agent was working." : "The agent stopped unexpectedly.", auth: false };
+			if (!turn.error) turn.error = { message: offline || info.error === "turn_gone" ? "The computer went offline while the agent was working." : "The agent stopped unexpectedly.", auth: false };
 			void this.finish(turn, 1);
 		});
 	}
@@ -2647,6 +2724,13 @@ export class ChatEngine {
 	private async onEvent(turn: LiveTurn, event: AgentEvent): Promise<void> {
 		if (turn.finished) return;
 		const ids = { chatId: turn.chat.id, turnId: turn.turnId };
+		for (const hook of this.turnEvent) {
+			try {
+				hook(turn.chat, event);
+			} catch (err) {
+				console.error(JSON.stringify({ tag: "turn_event_hook_failed", chatId: turn.chat.id, error: String(err) }));
+			}
+		}
 		switch (event.type) {
 			case "session":
 				if (event.model) turn.reportedModel = event.model;
@@ -2852,7 +2936,7 @@ export class ChatEngine {
 			const actions = cancelled ? [] : await this.withSpecFiles(row, parseChatActions(text));
 			const steps = cancelled ? [] : parseChatSteps(text).map((step) => ({ ...step, state: "proposed" as const, chatId: null }));
 			const findings = cancelled ? [] : parseChatFindings(text);
-			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${code}.`, auth: false } : null));
+			let error = cancelled ? null : paused ? { message: "Paused for the move to another computer.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${code}.`, auth: false } : null));
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
 			// A turn cut off by an update someone asked for (Stop and update) always carries on.
 			const forced = turn.interrupted && this.forcedResume.has(row.id);
@@ -2864,12 +2948,12 @@ export class ChatEngine {
 			// The line that says how carrying it on goes, posted after the reply (or rewritten where it is).
 			let attempt: string | null = null;
 			const keepAttempt = this.attemptLines.has(row.id);
-			if (continues && paused) error = { message: "Paused while the workspace moves to another runner. The agent carries on where it left off once the move is done.", auth: false };
+			if (continues && paused) error = { message: "Paused while the workspace moves to another computer. The agent carries on where it left off once the move is done.", auth: false };
 			else if (continues) {
 				const cause = this.cutOffCause(turn);
 				this.attemptCauses.set(row.id, cause);
-				error = { message: `${cause} while the agent was working. It carries on where it left off once the runner is back.`, auth: false };
-				attempt = `${cause} while the agent was working. Retrying when the runner is back (attempt ${Math.min(this.resumes.get(row.id) ?? 1, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
+				error = { message: `${cause} while the agent was working. It carries on where it left off once the computer is back.`, auth: false };
+				attempt = `${cause} while the agent was working. Retrying when the computer is back (attempt ${Math.min(this.resumes.get(row.id) ?? 1, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
 			} else if (!turn.interrupted) {
 				const attempts = this.resumes.get(row.id) ?? 0;
 				if (keepAttempt && attempts > 0) attempt = `${this.attemptCauses.get(row.id) ?? LOST_CONNECTION} while the agent was working. Carried on (attempt ${Math.min(attempts, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
@@ -3152,7 +3236,7 @@ export class ChatEngine {
 			return false;
 		}
 		const box = await this.boxOf(fresh);
-		if (!box) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+		if (!box) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 		const { runnerId, ...ref } = box;
 		let gone = false;
 		try {
@@ -3197,8 +3281,20 @@ export class ChatEngine {
 
 	/** Background work still running that the project's chats follow, oldest first. */
 	async containerBackground(containerId: string): Promise<ChatBackgroundProcess[]> {
-		const rows = await this.deps.db.select({ background: chat.background }).from(chat).where(and(eq(chat.containerId, containerId), isNull(chat.closedAt)));
-		return rows.flatMap((r) => runningBackground(r.background).map(shownBackground)).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+		return (await this.containerBackgrounds([containerId])).get(containerId) ?? [];
+	}
+
+	/** `containerBackground` of many projects in one query; a project with none is left out. */
+	async containerBackgrounds(containerIds: readonly string[]): Promise<Map<string, ChatBackgroundProcess[]>> {
+		const byContainer = new Map<string, ChatBackgroundProcess[]>();
+		if (!containerIds.length) return byContainer;
+		const rows = await this.deps.db.select({ containerId: chat.containerId, background: chat.background }).from(chat).where(and(inArray(chat.containerId, [...containerIds]), isNull(chat.closedAt)));
+		for (const r of rows) {
+			const shown = runningBackground(r.background).map(shownBackground);
+			if (r.containerId && shown.length) byContainer.set(r.containerId, [...(byContainer.get(r.containerId) ?? []), ...shown]);
+		}
+		for (const list of byContainer.values()) list.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+		return byContainer;
 	}
 
 	/** As `containerBackground`, without the servers: the work the project's agent is still waiting on. */
@@ -3225,11 +3321,11 @@ export class ChatEngine {
 					const text =
 						load.state === "queued"
 							? turn.queuedReason === "load"
-								? `The runner is under heavy load${loadText(load.cpuPercent, load.memPercent)}. Your message is queued (position ${load.position}) and will start automatically.`
-								: `Runner load is back to normal. Your message waits for a free slot (position ${load.position}).`
+								? `The computer is under heavy load${loadText(load.cpuPercent, load.memPercent)}. Your message is queued (position ${load.position}) and will start automatically.`
+								: `The computer's load is back to normal. Your message waits for a free slot (position ${load.position}).`
 							: load.state === "started"
-								? "Runner load is back to normal. Your message has started."
-								: "This message did not start: it was stopped while it waited for the runner.";
+								? "The computer's load is back to normal. Your message has started."
+								: "This message did not start: it was stopped while it waited for the computer.";
 					if (!notice.id) notice.id = (await this.post(turn.chat, { role: "system", text, meta: { load, mode: turn.mode } })).id;
 					else await this.update(turn.chat, notice.id, { text, meta: { load, mode: turn.mode } });
 				})
@@ -3294,7 +3390,7 @@ export class ChatEngine {
 		}
 		// The chats someone wrote in, newest first: a line in each of a project's few chats, not in every empty one.
 		const rows = await db.select().from(chat).where(and(this.boxChatsWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
-		const text = state === "paused" ? "The workspace was paused because the runner was overloaded. It will restart automatically." : "Workspace restarted.";
+		const text = state === "paused" ? "The workspace was paused because the computer was overloaded. It will restart automatically." : "Workspace restarted.";
 		for (const row of rows) await this.post(row, { role: "system", text, meta: { load: { state } } });
 	}
 
@@ -3613,7 +3709,7 @@ export class ChatEngine {
 			lost++;
 			this.resumes.set(turn.chat.id, MAX_AUTO_RESUMES);
 			turn.interrupted = true;
-			turn.error ??= { message: "The runner went offline while the agent was working.", auth: false };
+			turn.error ??= { message: "The computer went offline while the agent was working.", auth: false };
 			turn.stream?.write({ type: "cancel" });
 			await this.finish(turn, 1);
 		}
@@ -3648,13 +3744,13 @@ export class ChatEngine {
 		const loss = turn.runnerId ? this.deps.links.lossCause(turn.runnerId, turn.startedAt) : null;
 		switch (loss) {
 			case "silent":
-				return "The runner stopped answering for 35 s";
+				return "The computer stopped answering for 35 s";
 			case "not_answering":
-				return "The runner stopped answering";
+				return "The computer stopped answering";
 			case "restarted_oom":
-				return "The runner restarted after it was killed for memory";
+				return "The computer's Yard restarted after it was killed for memory";
 			case "restarted":
-				return "The runner restarted";
+				return "Yard restarted on the computer";
 			default:
 				return LOST_CONNECTION;
 		}

@@ -1,3 +1,4 @@
+import type { RemoteSessionCard } from "@yard/shared/contract";
 import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SetupFailureDetail, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
@@ -89,10 +90,22 @@ export const workspaceAgent = pgTable(
 		/** Null: the provider's default. */
 		model: text("model"),
 		effort: text("effort"),
-		/** Added to the prompt for every turn of this agent. */
+		/** Its spec: how it works and what it is good at, added to the prompt for every turn of this agent. */
 		instructions: text("instructions"),
 		enabled: boolean("enabled").notNull().default(true),
 		position: integer("position").notNull(),
+		/** `3d`, `windows`, `frontend`: what the lead reads when it hands work on. A crew rule it was on is one. */
+		tags: jsonb("tags").$type<string[]>().notNull().default([]),
+		/** Tasks it is given first, not exclusively (plan 10): "3D models", "Windows builds". */
+		firstFor: jsonb("first_for").$type<string[]>().notNull().default([]),
+		/** For people; never in a prompt. */
+		notes: text("notes"),
+		/** A computer it runs on: one's name, or what it needs (`windows`, `gpu`, `macos`). Null: the workspace's. */
+		computer: text("computer"),
+		/** The agent that hands work out in a project. */
+		lead: boolean("lead").notNull().default(false),
+		/** The crew rules already turned into tags and first tasks (`crew.migrateRules`), so it happens once. */
+		fromRules: jsonb("from_rules").$type<string[]>().notNull().default([]),
 	},
 	(t) => [index("workspace_agent_workspace_idx").on(t.workspaceId, t.position)],
 );
@@ -549,6 +562,11 @@ export const chat = pgTable(
 		sourceSeq: integer("source_seq"),
 		/** Makes a retried delegation return the same child. */
 		requestKey: text("request_key"),
+		/**
+		 * A child that runs on another computer of the org (plan 20, `yard agent call` for an agent that needs one): its
+		 * turns go to that runner, in a folder of its own there (`sessions/<chat id>`), and the parent's card follows them.
+		 */
+		remoteSession: jsonb("remote_session").$type<ChatRemoteSession>(),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -570,6 +588,20 @@ export interface ChatCliSession {
 	provider: string;
 	accountId: string | null;
 	sessionId: string;
+}
+
+/** A child that works on another computer (`chat.remoteSession`): where, and the card in its parent that follows it. */
+export interface ChatRemoteSession {
+	runnerId: string;
+	runnerName: string;
+	/** The agent's name, as the card shows it. */
+	agent: string;
+	/** The parent's message that is the card; null until it is posted. */
+	cardMessageId: string | null;
+	/** The session's folder as the box sees it, once the runner made it. */
+	folder: string | null;
+	gpu?: boolean;
+	kvm?: boolean;
 }
 
 /** What one workspace agent and account has of a chat: its CLI session, and how far it read (`chat.cliSessions`). */
@@ -642,6 +674,8 @@ export interface ChatMessageMeta {
 	secondOpinion?: { chatId: string; state: "asked" | "answered" | "sent" | "dismissed" };
 	/** A system line about a child this chat started. */
 	childChat?: { chatId: string; title: string };
+	/** That child works on another computer: its live card (plan 20), rewritten as its turns go. */
+	remoteSession?: RemoteSessionCard;
 	actionVersion?: { actionId: string; versionId: string; title: string; branch: string; files: { path: string; added: number; removed: number }[]; problems: string[] };
 	actionRun?: { actionId: string; runId: string; title: string; toolName: string; params: Record<string, string> };
 	/** A system line saying an agent-to-agent exchange stopped at the workspace's limit. */

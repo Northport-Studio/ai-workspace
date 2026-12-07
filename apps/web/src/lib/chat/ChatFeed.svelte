@@ -2,7 +2,7 @@
 	import { tick, untrack, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
-	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, MentionPeek, MessageMentions, ModelTag, QuestionsCard, refsOfDrop, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, MentionPeek, MessageMentions, ModelTag, QuestionsCard, refsOfDrop, RemoteSessionCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import { openAccount } from "#lib/account/tabs.ts";
 	import { agentName } from "./agent-choice.svelte.ts";
 	import SecondOpinion from "./SecondOpinion.svelte";
@@ -108,10 +108,14 @@
 		oncopyvault?: (link: string) => void;
 		/** A turn refused because the runner is too old (`runner_outdated`): its settings, for someone who may update it. */
 		updateHref?: (runnerId: string | null) => string | null;
+		/** "Save to mod" on a view a reply drafted: the view's source (docs/public/mods/views.md). */
+		onsaveview?: (source: Record<string, unknown>) => void;
 	}
 
 	let askAnchor = $state<HTMLElement | null>(null);
-	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, actionCards, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref }: Props = $props();
+	/** Ended remote sessions whose details are open again (plan 20); a running one always shows them. */
+	let remoteOpen = $state<Record<string, boolean>>({});
+	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, actionCards, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref, onsaveview }: Props = $props();
 	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
 	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
 	const chat = untrack(() => given);
@@ -646,8 +650,8 @@
 
 <div bind:this={root} class="relative flex min-h-0 flex-1 flex-col">
 	{#if !chat.hasMore && chat.loaded && scrolledDown}
-		<!-- Every message is here but the first ones are scrolled away: the same solid bar covers the top, over the feed so nothing moves, and goes back to them. -->
-		<div class="absolute inset-x-0 top-0 z-10 flex justify-center border-b border-line bg-surface py-1" data-chat-top-bar>
+		<!-- Every message is here but the first ones are scrolled away: the same solid bar covers the top, over the feed so nothing moves, and goes back to them. Never over the turn rail: its ticks stay clickable. -->
+		<div class={["absolute inset-x-0 top-0 z-10 flex justify-center border-b border-line bg-surface py-1", turns.length >= 2 && "[@media(hover:hover)]:left-4"]} data-chat-top-bar>
 			{@render earlier(() => scroller?.scrollTo({ top: 0, behavior: "smooth" }), { "data-chat-to-start": "" })}
 		</div>
 	{/if}
@@ -713,6 +717,18 @@
 					{/if}
 				{:else if message.role === "system" && message.secondOpinion && together}
 					<SecondOpinion together={together.state} parent={chat} child={together.controller(message.secondOpinion.chatId)} stage={message.secondOpinion.state} first={together.firstAgent} {fileHref} {fileSrc} />
+				{:else if message.role === "system" && message.remoteSession && together}
+					{@const session = message.remoteSession}
+					<div class="flex w-full min-w-0" data-chat-message="system" data-chat-remote-session={session.chatId}>
+						<RemoteSessionCard
+							{session}
+							expanded={!!remoteOpen[message.id]}
+							busy={together.state.busy === `stop:${session.chatId}`}
+							ontoggle={() => (remoteOpen[message.id] = !remoteOpen[message.id])}
+							onstop={together.canAct ? () => void together.state.stop(session.chatId) : undefined}
+							onopen={() => together.onopen(session.chatId)}
+						/>
+					</div>
 				{:else if message.role === "system"}
 					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-message-via={message.via} data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined} data-chat-follow-up={message.followUp?.slug} data-chat-sent-to={message.sentTo?.slug}>
 						<ChatMessage
@@ -763,7 +779,7 @@
 					{#if message.fromAgentId && together}
 						{@const of = (id: string | null | undefined) => together.crew.agents.find((one) => one.id === id)}
 						<AgentMessageCard from={{ provider: of(message.fromAgentId)?.provider ?? "", name: of(message.fromAgentId)?.name ?? "An agent" }} to={{ provider: of(message.toAgentId)?.provider ?? "", name: of(message.toAgentId)?.name ?? "the agents here" }}>
-							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} version={message.id} />
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} version={message.id} {onsaveview} />
 							{#snippet attachments()}
 								{#each message.attachments as path, i (i)}<span class="inline-flex h-7 max-w-full items-center rounded-control border border-line bg-surface px-2 font-mono text-small text-fg" data-agent-attachment={path}><span class="min-w-0 truncate">{fileName(path)}</span></span>{/each}
 							{/snippet}
@@ -775,7 +791,7 @@
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<div class="group/reply relative" tabindex="0" aria-keyshortcuts="Alt+A" data-resource-item={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })["data-resource-item"]} data-chat-message="agent" onpointerenter={() => (hoveredAt = Date.now())}>
 							<DragHandle class="-left-4" drag={resourceDrag({ kind: "message", id: `${chat.id}#${message.id}`, label: message.text.slice(0, 40) || "Message" }, undefined, { text: message.text.split("\n").map((line) => `> ${line}`).join("\n") })} />
-							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} version={message.id} />
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} {referenceChip} moreImages={fileHref ? turnImages(message.text, message.activity) : undefined} version={message.id} {onsaveview} />
 							<span class="absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" title={fullTime(message.createdAt)} data-chat-turn-usage>{[relativeTime(message.createdAt, hoveredAt), used].filter(Boolean).join(" · ")}</span>
 						</div>
 					{/if}
@@ -853,7 +869,7 @@
 						{@const outdated = message.error.code === "runner_outdated" ? (updateHref?.(message.error.runnerId ?? null) ?? null) : null}
 						<div data-chat-error={message.error.auth ? (fixed ? "auth-fixed" : "auth") : message.error.code === "vault_missing" ? "vault" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone={fixed ? "info" : "red"}>
-								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : message.error.code === "vault_missing" ? "The runner can't open this organization's secrets." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
+								{fixed ? "Signed in again." : message.error.auth ? "The agent account needs signing in again." : message.error.code === "vault_missing" ? "The computer can't open this organization's secrets." : docs ? `Couldn't finish: ${message.error.message}` : "The agent stopped with an error."}
 								{#if message.error.code === "vault_missing"}
 									<span class="mt-[2px] block break-words text-small">{message.error.message}</span>
 									{#if vault && !vault.admin}<span class="mt-[4px] block text-small" data-chat-vault-admin-only>Only an org admin can approve it. Send them the link.</span>{/if}
@@ -861,13 +877,13 @@
 								{:else if fixed}<span class="mt-[2px] block text-small">{canRetry && message.id === lastAgentId ? "Try again sends the message once more." : "The next message runs with it."}</span>
 								{:else if !docs || message.error.auth}<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>{/if}
 								{#if resumable}
-									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
+									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the computer is back."}</span>
 								{/if}
 								{#if vault || outdated}
 									<span class="mt-[8px] flex flex-wrap items-center gap-[6px]" data-chat-error-fix>
 										{#if vault?.admin}<span data-chat-vault-approve><Button size="sm" variant="primary" href={vault.href}>Approve vault access</Button></span>
 										{:else if vault}<span data-chat-vault-copy><Button size="sm" variant="secondary" onclick={() => oncopyvault?.(vault.link)}><Icon name="copy" size={14} />Copy link for an admin</Button></span>{/if}
-										{#if outdated}<span data-chat-runner-update><Button size="sm" variant="secondary" href={outdated}>Update the runner</Button></span>{/if}
+										{#if outdated}<span data-chat-runner-update><Button size="sm" variant="secondary" href={outdated}>Update the computer</Button></span>{/if}
 										{#if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant={vault?.admin ? "secondary" : "ghost"} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
 									</span>
 								{/if}
@@ -984,19 +1000,19 @@
 				<div class="flex flex-col gap-[11px]" data-chat-live>
 					{#if live.queuedPosition !== null}
 						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting={live.queuedReason ?? "concurrency"}>
-							{#if live.queuedReason === "load"}<Status label="Runner busy" tone="warn" />{/if}
-							<ChatMessage role="log" tone="accent" text="Queued: position {live?.queuedPosition} on the runner{live?.queuedReason === 'load' && loadText ? `, ${loadText}` : ''}" />
+							{#if live.queuedReason === "load"}<Status label="Computer busy" tone="warn" />{/if}
+							<ChatMessage role="log" tone="accent" text="Queued: position {live?.queuedPosition} on the computer{live?.queuedReason === 'load' && loadText ? `, ${loadText}` : ''}" />
 							{#if canStartNow && !(chat.confirmingStart && live.queuedReason === "load")}
-								<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
+								<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the computer is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
 							{/if}
 							{#if limitHref}
-								<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
+								<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this computer runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
 							{/if}
 						</div>
 						{#if canStartNow && chat.confirmingStart && live.queuedReason === "load"}
 							<div data-chat-start-warning>
 								<Banner tone="amber">
-									The runner is overloaded{loadText ? ` (${loadText})` : ""}. Starting now may slow down other workspaces. Start anyway?
+									The computer is overloaded{loadText ? ` (${loadText})` : ""}. Starting now may slow down other workspaces. Start anyway?
 									{#snippet action()}
 										<Button size="sm" variant="ghost" onclick={() => (chat.confirmingStart = false)}>Keep waiting</Button>
 										<span data-chat-start-confirm><Button size="sm" variant="secondary" loading={chat.startingNow} onclick={() => void chat.startNow(true)}>Start anyway</Button></span>

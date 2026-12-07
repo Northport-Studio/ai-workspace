@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, keepShot, navSection, pinnedSection, showProjects } from "./helpers.ts";
+import { journey, keepShot, navSection, recentRows, showProjects } from "./helpers.ts";
 
 /**
  * The project a prototype is in, and Work as a place. A prototype in no project has the quiet strip over its head: Link
@@ -80,8 +80,8 @@ describe("the project a prototype is in", () => {
 			expect(await crumbs.innerText()).toContain("Prototypes");
 			expect(await crumbs.locator("[data-crumb-project]").count()).toBe(0);
 			expect(await page().locator("[data-prototype-stage]").count()).toBe(1);
-			// The prototype's row (pinned in the sidebar) has no project mark yet.
-			const protoRow = (await pinnedSection(e2e, alex, [{ kind: "prototype", id: prototypeId, label: "Prototype" }])).locator(`[data-nav-doc='${prototypeId}'][data-nav-kind='prototype']`);
+			// The prototype's row (in the sidebar's Recents) has no project mark yet.
+			const protoRow = (await recentRows(e2e, alex, [{ kind: "prototype", id: prototypeId, label: "Prototype" }])).locator(`[data-nav-doc='recent:${prototypeId}'][data-nav-kind='prototype']`);
 			await strip.waitFor(T);
 			await protoRow.waitFor(T);
 			expect(await protoRow.locator("[data-nav-mark]").count()).toBe(0);

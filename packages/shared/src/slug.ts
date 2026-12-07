@@ -8,6 +8,9 @@ export function slugify(text: string, max = 28): string {
 		.replace(/-$/, "");
 }
 
+/** `slugify` without a length limit: every run of other characters one dash, none at either end. `Claude Code` → `claude-code`. */
+export const fullSlug = (text: string): string => slugify(text, Infinity);
+
 /** A runner's name, as `CreateRunnerBody` accepts it: 3 to 40 lowercase letters, numbers and dashes, with a letter or number at each end. */
 export const RUNNER_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 

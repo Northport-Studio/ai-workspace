@@ -157,7 +157,7 @@
 			{ key: "setup", label: "Setup", placeholder: "bun install" },
 			{ key: "build", label: "Build", placeholder: "none" },
 			{ key: "start", label: "Start", placeholder: "bun run start" },
-			{ key: "baseImage", label: "Base image", placeholder: "the runner's default" },
+			{ key: "baseImage", label: "Base image", placeholder: "the computer's default" },
 		],
 		static: [
 			{ key: "workdir", label: "Directory", placeholder: "the repository root" },

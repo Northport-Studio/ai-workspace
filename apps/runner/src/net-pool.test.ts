@@ -123,7 +123,7 @@ describe("createNetwork", () => {
 		const err = await createNetwork(run(d), "yard-net-a", [], { pool: small, routes: [], onExhausted: async () => void sweeps++ }).catch((e) => e);
 		expect(err).toBeInstanceOf(NetworkPoolExhausted);
 		expect(sweeps).toBe(1);
-		expect(err.message).toBe("The runner has no network addresses left for this project (2 networks in use). Stop apps of finished projects, or widen RUNNER_NETWORK_POOL on the runner.");
+		expect(err.message).toBe("The computer has no network addresses left for this project (2 networks in use). Stop apps of finished projects, or widen RUNNER_NETWORK_POOL on the runner.");
 		// The sweep freeing one is enough.
 		const ok = await createNetwork(run(d), "yard-net-a", [], { pool: small, routes: [], onExhausted: async () => void d.removeNetwork("y") });
 		expect(ok.code).toBe(0);

@@ -113,4 +113,12 @@ describe("unread state and subscriptions", () => {
 		expect((await sam.post(`/v1/workspaces/${otherWs}/subscriptions/task:${made.id}/seen`, {})).status).toBe(404);
 		expect((await sam.get(`/v1/workspaces/${wsId}/unread`)).status).toBe(404);
 	});
+
+	test("a doc not in the search index yet (just made) reads as not followed and can be opened, but not followed", async () => {
+		const key = "doc:doc_justmade0000000000000000";
+		expect(await json<{ key: string; subscribed: boolean; reason: string | null }>(alex.get(`/v1/workspaces/${wsId}/subscriptions/${key}`))).toEqual({ key, subscribed: false, reason: null });
+		expect((await alex.post(`/v1/workspaces/${wsId}/subscriptions/${key}/seen`, {})).status).toBe(200);
+		expect((await alex.put(`/v1/workspaces/${wsId}/subscriptions/${key}`, {})).status).toBe(404);
+		expect((await json<{ items: { key: string }[] }>(alex.get(`/v1/workspaces/${wsId}/unread`))).items.some((each) => each.key === key)).toBe(false);
+	});
 });

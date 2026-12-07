@@ -127,7 +127,7 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const { runnerId, domain, previewVisibility } = c.req.valid("json");
 		// Only a runner with hosting of this org (or the caller's own, for their own workspaces): never an official one.
-		if (runnerId && !(await apps.hostingChoices(scope.workspace, scope.auth.user.id)).some((r) => r.id === runnerId)) throw new RequestError(404, "runner_not_found", "No runner with hosting by that id is available to this workspace.");
+		if (runnerId && !(await apps.hostingChoices(scope.workspace, scope.auth.user.id)).some((r) => r.id === runnerId)) throw new RequestError(404, "runner_not_found", "No computer with hosting by that id is available to this workspace.");
 		let ws = scope.workspace;
 		if (runnerId !== undefined) [ws] = (await db.update(workspace).set({ appsRunnerId: runnerId }).where(eq(workspace.id, ws.id)).returning()) as [typeof ws];
 		if (domain !== undefined) {
@@ -135,10 +135,10 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 				// One of the domains of the runner that hosts (after a runner chosen in this same call), or the edge's.
 				const host = await apps.hostingRunnerFor(ws);
 				const option = (await apps.addressing(ws, host)).options.find((o) => o.domain === domain);
-				if (!option || !host) throw new RequestError(404, "domain_not_found", "This workspace's apps cannot be served under that domain: it is not a verified domain of the runner that hosts them.");
+				if (!option || !host) throw new RequestError(404, "domain_not_found", "This workspace's apps cannot be served under that domain: it is not a verified domain of the computer that hosts them.");
 				// A second domain of its own is something an older runner does not route.
 				if (option.runnerId === host.id && domain !== host.hostingDomain && !deps.hosting.multiDomain(host)) {
-					throw new RequestError(409, "runner_update_required", `The runner ${host.name} (${deps.links.version(host.id) ?? host.version}) serves apps under its default domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to use ${domain}.`);
+					throw new RequestError(409, "runner_update_required", `The computer ${host.name} (${deps.links.version(host.id) ?? host.version}) serves apps under its default domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to use ${domain}.`);
 				}
 			}
 			[ws] = (await db.update(workspace).set({ appsDomain: domain }).where(eq(workspace.id, ws.id)).returning()) as [typeof ws];

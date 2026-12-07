@@ -28,6 +28,9 @@ interface Turn {
 	turnId: string;
 	provider: string;
 	resume?: string;
+	/** The runner it was opened on, and the remote session it works in (plan 20). */
+	on: string;
+	session?: { id: string; sources: unknown[] };
 	written: unknown[];
 	emit(event: unknown): void;
 	/** Writes `text` as the reply, and ends the turn. */
@@ -92,13 +95,15 @@ beforeAll(async () => {
 	links.version = () => "0.40.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true })) as never;
-	links.openStream = (async (_r: string, _m: string, params: { prompt: string; turnId: string; provider: string; resume?: string }) => {
+	links.openStream = (async (on: string, _m: string, params: { prompt: string; turnId: string; provider: string; resume?: string; session?: { id: string; sources: unknown[] } }) => {
 		let listener: (e: unknown) => void = () => {};
 		const turn: Turn = {
 			prompt: params.prompt,
 			turnId: params.turnId,
 			provider: params.provider,
 			resume: params.resume,
+			on,
+			session: params.session,
 			written: [],
 			ended: false,
 			emit: (e) => listener(e),
@@ -494,5 +499,154 @@ describe("proposed steps", () => {
 		const kids = await t.deps.db.select().from(chat).where(eq(chat.parentChatId, id));
 		expect(kids.map((k) => k.stepId).sort()).toEqual(["a", "b", "c"]);
 		expect(ruleId).toBeTruthy();
+	});
+});
+
+describe("yard agent (plan 10)", () => {
+	const runners = (list: { id: string; name: string; online: boolean; platform: string; spec?: string; state?: string }[]) => {
+		t.deps.remoteRuns.eligibleRunners = (async () => list.map((r) => ({ spec: "", state: "confirmed", outdated: false, ...r }))) as never;
+	};
+
+	test("the lead calls an agent by name: a child under its name, its end wakes the lead; list shows tags and first tasks", async () => {
+		await t.deps.db.update(workspaceAgent).set({ tags: ["review"], firstFor: ["Second opinions"] }).where(eq(workspaceAgent.id, codexAgent));
+		const id = await newChat();
+		const from = turns.length;
+		await say(id, "Build it, then have it reviewed");
+		const lead = await nextTurn(from);
+		const listed = await box(lead.turnId, { op: "agent.list" });
+		expect(listed).toMatchObject({ ok: true, data: { agents: expect.arrayContaining([expect.objectContaining({ name: "Codex", cli: "codex", tags: ["review"], firstFor: ["Second opinions"] })]) } });
+		const called = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Review the diff\nAll of it", computer: "any", key: "r1" });
+		expect(called).toMatchObject({ ok: true, data: { existing: false, agent: "Codex", computer: null, title: "Codex: Review the diff" } });
+		const child = await nextTurn(from, 1);
+		expect(child.provider).toBe("codex");
+		expect(child.prompt).toContain("Review the diff");
+		const again = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Review the diff", key: "r1" });
+		expect(again).toMatchObject({ ok: true, data: { existing: true } });
+		child.end("Reviewed: fine.");
+		await until(() => lead.written.some((w) => JSON.stringify(w).includes("Reviewed: fine.")), "the lead to be told");
+		lead.end();
+		await idle(id);
+		expect(await box(lead.turnId, { op: "agent.call", agent: "nobody", task: "x" })).toMatchObject({ ok: false });
+	});
+
+	test("an agent that needs a computer: none online is no_computer; one that fits becomes the project's remote computer", async () => {
+		await t.deps.db.update(workspaceAgent).set({ computer: "windows" }).where(eq(workspaceAgent.id, codexAgent));
+		try {
+			const id = await newChat();
+			const from = turns.length;
+			await say(id, "Ship the Windows build");
+			const lead = await nextTurn(from);
+			runners([{ id: "run_win", name: "win-01", online: false, platform: "windows x64" }, { id: "run_mac", name: "mac-01", online: true, platform: "darwin arm64" }]);
+			const refused = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" });
+			expect(refused).toMatchObject({ ok: false, code: "no_computer" });
+			expect((refused as { error: string }).error).toContain("win-01 fits but is offline");
+
+			const [{ orgId }] = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId))) as [{ orgId: string }];
+			const [win] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "win-01", tokenHash: "h-win-01", version: "0.59.0", capabilities: { ...caps, os: "windows" } }).returning();
+			runners([{ id: win!.id, name: "win-01", online: true, platform: "windows x64" }]);
+			const called = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" });
+			expect(called).toMatchObject({ ok: true, data: { computer: "win-01" } });
+			const child = await nextTurn(from, 1);
+			expect(child.prompt).toContain("yard remote run");
+			const [chatRow] = await t.deps.db.select().from(chat).where(eq(chat.id, id));
+			const [ctr] = await t.deps.db.select().from(container).where(eq(container.id, chatRow!.containerId!));
+			expect(ctr!.remoteRunnerId).toBe(win!.id);
+			child.end("Built.");
+			await until(() => lead.written.some((w) => JSON.stringify(w).includes("Built.")), "the lead to be told");
+			lead.end();
+			await idle(id);
+		} finally {
+			await t.deps.db.update(workspaceAgent).set({ computer: null }).where(eq(workspaceAgent.id, codexAgent));
+		}
+	});
+
+	test("on a computer from 0.62.0 it is a live session: its turn runs there in its own folder, and its card in the lead's chat follows it", async () => {
+		await t.deps.db.update(workspaceAgent).set({ computer: "windows" }).where(eq(workspaceAgent.id, codexAgent));
+		const [{ orgId }] = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId))) as [{ orgId: string }];
+		const [win] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "win-02", tokenHash: "h-win-02", version: "0.62.0", capabilities: { ...caps, os: "windows" } }).returning();
+		t.deps.links.version = (id: string) => (id === win!.id ? "0.62.0" : "0.40.0");
+		try {
+			const id = await newChat();
+			const from = turns.length;
+			await say(id, "Ship the Windows build");
+			const lead = await nextTurn(from);
+			runners([{ id: win!.id, name: "win-02", online: true, platform: "windows x64" }]);
+			const called = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" });
+			expect(called).toMatchObject({ ok: true, data: { computer: "win-02" } });
+			const child = await nextTurn(from, 1);
+			const [childRow] = await t.deps.db.select().from(chat).where(eq(chat.parentChatId, id));
+			// Over the same stream as any turn, to that computer, in a session named after the child chat.
+			expect(child.on).toBe(win!.id);
+			expect(child.session).toEqual({ id: childRow!.id, sources: [] });
+			expect(child.prompt).toContain("sessions/<session>");
+			const [chatRow] = await t.deps.db.select().from(chat).where(eq(chat.id, id));
+			const [ctr] = await t.deps.db.select().from(container).where(eq(container.id, chatRow!.containerId!));
+			expect(ctr!.remoteRunnerId).toBeNull();
+
+			const card = async () => (await messages(id)).find((m) => m.meta.remoteSession)?.meta.remoteSession;
+			expect(await card()).toMatchObject({ chatId: childRow!.id, agent: "Codex", computer: "win-02", folder: null });
+			expect((await messages(id)).some((m) => m.text.startsWith("Started a child"))).toBe(false);
+
+			const folder = `/home/yard/sessions/${childRow!.id}`;
+			child.emit({ type: "folder", path: folder, repos: [] });
+			await until(async () => (await card())?.folder === folder, "the card to show the folder");
+			expect((await t.deps.chats.byId(childRow!.id))!.remoteSession).toMatchObject({ runnerId: win!.id, folder });
+			child.emit({ type: "text.delta", text: "Building the installer" });
+			child.emit({ type: "tool", id: "t1", phase: "start", kind: "command", label: "msbuild installer.sln" });
+			child.emit({ type: "tool", id: "t1", phase: "end", kind: "command", label: "msbuild installer.sln", ok: true, output: "Build succeeded.\n0 Warning(s)" });
+			await until(async () => (await card())?.output.includes("Build succeeded.") ?? false, "the card to follow the session");
+			expect(await card()).toMatchObject({ state: "running", text: "Building the installer", steps: [{ label: "msbuild installer.sln", done: true, ok: true }] });
+
+			child.end("Built: installer.msi");
+			await until(async () => (await card())?.state === "done", "the card to end");
+			expect(await card()).toMatchObject({ state: "done", summary: "Built: installer.msi", folder });
+			await until(() => lead.written.some((w) => JSON.stringify(w).includes("Built: installer.msi")), "the lead to be told");
+			lead.end();
+			await idle(id);
+		} finally {
+			t.deps.links.version = () => "0.40.0";
+			await t.deps.db.update(workspaceAgent).set({ computer: null }).where(eq(workspaceAgent.id, codexAgent));
+		}
+	});
+
+	test("the prompt lists the agents with what they get first, and offers yard agent call from 0.59.0", async () => {
+		t.deps.links.version = () => "0.59.0";
+		try {
+			const id = await newChat();
+			const from = turns.length;
+			await say(id, "Hello");
+			const turn = await nextTurn(from);
+			expect(turn.prompt).toContain("- codex (codex");
+			expect(turn.prompt).toContain("give it first: Second opinions");
+			expect(turn.prompt).toContain("yard agent call <agent> --task <file>");
+			turn.end();
+			await idle(id);
+		} finally {
+			t.deps.links.version = () => "0.40.0";
+		}
+	});
+
+	test("crew rules become tags and first tasks once; one lead per workspace", async () => {
+		const [rule] = await t.deps.db.insert(crewRule).values({ workspaceId: wsId, name: "3D models", instructions: "Blender work and renders.\nMore.", agentIds: [claudeAgent], isDefault: false, position: 5 }).returning();
+		try {
+			const read = async () => (await t.deps.crew.agents(wsId)).find((a) => a.id === claudeAgent)!;
+			const first = await read();
+			expect(first.tags).toContain("3d-models");
+			expect(first.firstFor).toContain("Blender work and renders.");
+			await t.deps.crew.agents(wsId);
+			expect((await read()).firstFor.filter((f) => f === "Blender work and renders.")).toHaveLength(1);
+			// A person removing a migrated tag keeps it removed.
+			await alex.patch(`/v1/workspace-agents/${claudeAgent}`, { tags: [] });
+			expect((await read()).tags).toEqual([]);
+
+			expect((await alex.patch(`/v1/workspace-agents/${claudeAgent}`, { lead: true })).status).toBe(200);
+			expect((await alex.patch(`/v1/workspace-agents/${codexAgent}`, { lead: true })).status).toBe(200);
+			const leads = (await t.deps.crew.agents(wsId)).filter((a) => a.lead).map((a) => a.id);
+			expect(leads).toEqual([codexAgent]);
+			expect((await t.deps.crew.lead(wsId))?.id).toBe(codexAgent);
+		} finally {
+			await t.deps.db.update(workspaceAgent).set({ lead: false }).where(eq(workspaceAgent.workspaceId, wsId));
+			await t.deps.db.delete(crewRule).where(eq(crewRule.id, rule!.id));
+		}
 	});
 });

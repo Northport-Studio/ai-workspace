@@ -1,0 +1,95 @@
+/**
+ * Add mods from GitHub (plan 04), the system behind `AddFromGitHub.svelte`: the search for repos with the `yard-mod`
+ * topic (the org's own first), the repo opened with its mods, the ones ticked, and the install for the workspace, for
+ * me or for the org. Made each time the dialog opens, so it starts empty.
+ */
+import type { ModRepoDto, ModRepoSearch } from "@yard/shared/contract";
+import { api, unwrap } from "#lib/api.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+
+export type InstallFor = "workspace" | "me" | "org";
+
+/** `owner/repo`, typed whole: opened, not searched. */
+export const isRepo = (q: string) => /^[\w.-]+\/[\w.-]+$/.test(q.trim());
+
+export class AddFromGitHubState {
+	query = $state("");
+	found = $state.raw<ModRepoSearch["repos"]>([]);
+	repo = $state.raw<ModRepoDto | null>(null);
+	picked = $state<string[]>([]);
+	forWhom = $state<InstallFor>("workspace");
+	busy = $state<string | null>(null);
+	readonly workspaceId: string;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+
+	constructor(workspaceId: string) {
+		this.workspaceId = workspaceId;
+	}
+
+	get #path() {
+		return { ws: this.workspaceId };
+	}
+
+	/** The first search, with nothing typed; the returned function stops a search still waiting to run. */
+	open(): () => void {
+		void this.search("");
+		return () => clearTimeout(this.#timer);
+	}
+
+	async search(q: string): Promise<void> {
+		this.busy = "search";
+		try {
+			this.found = (await unwrap(api.GET("/v1/workspaces/{ws}/mod-repos/search", { params: { path: this.#path, query: { q } } }))).repos;
+		} catch (err) {
+			this.found = [];
+			toasts.show((err as Error).message || "GitHub could not be searched.", "error");
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	async inspect(name: string): Promise<void> {
+		this.busy = `inspect:${name}`;
+		try {
+			const repo = await unwrap(api.POST("/v1/workspaces/{ws}/mod-repos/inspect", { params: { path: this.#path }, body: { repo: name } }));
+			this.repo = repo;
+			this.picked = repo.mods.filter((m) => !m.installed && !m.problems.length && !m.missing.length).map((m) => m.path);
+		} catch (err) {
+			toasts.show((err as Error).message || "That repo could not be read.", "error");
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** True when the mods are installed (the dialog then closes). */
+	async install(): Promise<boolean> {
+		const repo = this.repo;
+		if (!repo) return false;
+		this.busy = "install";
+		try {
+			const out = await unwrap(api.POST("/v1/workspaces/{ws}/mod-repos/install", { params: { path: this.#path }, body: { repo: repo.repo, ref: repo.ref, mods: this.picked, for: this.forWhom, without: [] } }));
+			toasts.show(`Installed ${out.installed.join(", ")}${out.lock.written ? ". .yard/mods.lock is written" : ""}.`);
+			return true;
+		} catch (err) {
+			toasts.show((err as Error).message || "Installing did not work.", "error");
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** What is typed: a search a moment after, unless it names a repo. */
+	type(v: string): void {
+		this.query = v;
+		clearTimeout(this.#timer);
+		if (!isRepo(v)) this.#timer = setTimeout(() => void this.search(v.trim()), 300);
+	}
+
+	toggle(path: string, on: boolean): void {
+		this.picked = on ? [...this.picked, path] : this.picked.filter((x) => x !== path);
+	}
+
+	back(): void {
+		this.repo = null;
+	}
+}

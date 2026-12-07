@@ -126,7 +126,7 @@ describe("setupErrorText and the stored detail", () => {
 		const step = "Creating the worktree for northport/game";
 		const of = (code: string, line: string) => setupErrorText(step, Object.assign(new Error(`git worktree failed: ${line}`), { code, detail: { output: `Downloading a.blend\n${line}` } }));
 		const missing = of("git_lfs_missing", "git: 'lfs' is not a git command. See 'git --help'.");
-		expect(missing).toContain("git-lfs is not installed where the runner runs git");
+		expect(missing).toContain("git-lfs is not installed where Yard runs git on the computer");
 		expect(missing).toContain("git said: git: 'lfs' is not a git command");
 		const auth = of("git_lfs_auth", "batch response: Authentication required: Authorization error");
 		expect(auth).toContain("GitHub refused the Git LFS download");

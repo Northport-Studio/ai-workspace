@@ -1,11 +1,11 @@
 ---
 title: Monitors
 slug: features/monitors
-description: Health checks for any address, flows that check your APIs step by step, cron monitors for scheduled jobs, environments and the alerts behind them, all running on your own runner.
+description: Health checks for any address, flows that check your APIs step by step, cron monitors for scheduled jobs, environments and the alerts behind them, all running on your own computer.
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
@@ -32,7 +32,7 @@ covers:
 ---
 
 A workspace's **monitors** are checks that run against any address your
-runner can reach: what your projects build, or a service you only use.
+computer can reach: what your projects build, or a service you only use.
 
 - **Health checks** ask one address and expect an answer. A health check is
   a flow with one `GET` step.
@@ -43,12 +43,20 @@ runner can reach: what your projects build, or a service you only use.
 - **Environments** hold the values flows use, such as `HOST`, with secrets
   sealed.
 
-Monitors belong to a workspace and run on **its runner**, in the same box as
+Monitors belong to a workspace and run on **its computer**, in the same box as
 its agents: requests to your services and queries to your database come from
 your machine, never from Yard's servers. A check is written by hand, from a
 repository (the agent drafts it, and nothing runs until you turn the draft
-on) or from an OpenAPI file. **Monitors** in the sidebar lists what runs and
-what waits for you.
+on) or from an OpenAPI file. **Monitors**, under **More in workspace** at the
+foot of the sidebar, lists what runs and what waits for you.
+
+Every flow and cron monitor is also an [entity](entities.md#docs-chats-and-monitors)
+of kind `monitor`: it shows in [Everything](everything.md) (the **Monitors**
+chip) and ⌘K, drags into a chat as context, and `yard entity list --kind monitor`
+lists it. Monitors are the **Health checks** [mod by Yard](../mods/by-yard.md):
+with it turned off, the Monitors page says so, the `yard` monitor and incident
+commands stop, and their API, status pages and flow webhooks answer `404`.
+Nothing is deleted.
 
 ## Flows {#flows}
 
@@ -82,16 +90,16 @@ become `{{env.name}}`.
 
 A run is **passed**, **failed**, **timeout** or **error**, with every step's
 response (bodies kept up to 50 KB). A run is **inconclusive** when only the
-runner was at fault: it was offline, too old, or its own network could not
+computer was at fault: it was offline, too old, or its own network could not
 reach anything. Inconclusive runs never count as downtime and never alert as a
 failure. Runs are kept 30 days unless the workspace sets another number of
 days (Monitors → Alerts → Run history).
 
 ### Your network or not {#network}
 
-On a runner of your organization, or your own, flows may reach private
-addresses (`10.0.0.5`, `localhost` on the runner): checking your own network
-is the point. On Yard's official runners they may not: private, loopback and
+On a computer of your organization, or your own, flows may reach private
+addresses (`10.0.0.5`, `localhost` on the computer): checking your own network
+is the point. On Yard's official computers they may not: private, loopback and
 cloud metadata addresses (`169.254.169.254`) are refused before any request,
 also after a redirect.
 
@@ -113,7 +121,7 @@ the checks on a narrow window):
   never shown. A variable that drafts read and nobody has set yet is a field
   to fill in, marked "Needs you: 3 drafts read it".
 - **Add a variable** takes a name and a value. Tick **Secret: kept on your
-  runner, never shown again** before **Add** for a password or a token.
+  computer, never shown again** before **Add** for a password or a token.
 - Under the variables: "Used by 4 checks and 2 drafts", and the other
   environments as links.
 
@@ -124,8 +132,8 @@ they do not count for a check's status, its history or its alerts. Choose
 the first entry of the list to see the checks in their own environment
 again.
 
-A **secret** variable is sealed in your browser, or by the runner for the
-`yard` command, to your organization's vault: only its runners can open it, Yard's servers cannot. Yard never shows its value again, not in the app, not to agents and not in run results: the runner
+A **secret** variable is sealed in your browser, or by the computer for the
+`yard` command, to your organization's vault: only its computers can open it, Yard's servers cannot. Yard never shows its value again, not in the app, not to agents and not in run results: the computer
 gets it for one run only, passes it to the check on its standard input (never a
 file), and masks it in everything the run returns.
 
@@ -170,7 +178,7 @@ itself is not touched. **Add source** connects one. See
 A flow alerts once when it failed a number of runs in a row (3 by default),
 again only after its cooldown (30 minutes) while it keeps failing, and once
 when it recovers. A cron monitor alerts when it is late, failed or stuck, and
-when it recovers. When the workspace's runner goes offline, one alert says so,
+when it recovers. When the workspace's computer goes offline, one alert says so,
 however many scheduled runs it misses, and another when it is back.
 
 Alerts reach everyone who can see the workspace, viewers included: in Yard's
@@ -182,13 +190,13 @@ sent over https to public addresses only.
 
 ## The Monitors view {#view}
 
-**Monitors** is under **More** in the workspace's sidebar (or **Go to
+**Monitors** is under **More in workspace** in the sidebar (or **Go to
 monitors** in the command palette).
 
 **Environments** opens the [environment editor](#environments): from a
 window 1150px wide at the right of the checks, below that under them.
 
-- The header says "Checks run on your runner against any address. 6
+- The header says "Checks run on your computer against any address. 6
   passing, 1 failing, 3 drafts." It has two buttons: **Environments**, and
   **New check**, the one filled button, a menu of the three ways to write a
   check:
@@ -324,7 +332,7 @@ agent to check** starts a project with the monitor as context (a chip such as
 send: the agent gets the monitor's steps and each changed file with its
 commit and author. When the agent changes the steps and you agree, the
 notice goes too. Checking linked
-files needs a runner on 0.23.0 or newer.
+files needs Yard 0.23.0 or newer on the computer.
 
 ## On the canvas {#canvas}
 

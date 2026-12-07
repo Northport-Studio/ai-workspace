@@ -5,7 +5,7 @@
 	import { ROLE_LABEL } from "#lib/format/nav.ts";
 	import type { InviteRole, OrgState } from "#lib/state/orgs.svelte.ts";
 	import OneTimeLink from "../../routes/(app)/OneTimeLink.svelte";
-	import { MembersSectionView } from "./members-section.svelte.ts";
+	import { copyInviteLink, MembersSectionView } from "./members-section.svelte.ts";
 
 	interface Props {
 		orgState: OrgState;
@@ -27,7 +27,7 @@
 
 {#if org}
 	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-members">
-		<SettingsHeading first title="Members" description="Owners and admins manage runners, repos, members and storage. Members edit. Viewers read everything and change nothing." />
+		<SettingsHeading first title="Members" description="Owners and admins manage computers, repos, members and storage. Members edit. Viewers read everything and change nothing." />
 
 		<!-- One row per person, as in the design: name, address, role. -->
 		<div class="contents" data-member-list>
@@ -80,7 +80,7 @@
 					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {view.inviteRole === "admin" ? "an Admin" : view.inviteRole === "viewer" ? "a Viewer, who reads everything" : "a Member"}.</span>
 				</div>
 				{#if view.createdUrl}
-					<OneTimeLink url={view.createdUrl} ondismiss={() => (view.createdUrl = null)} />
+					<OneTimeLink url={view.createdUrl} oncopy={() => void copyInviteLink(view.createdUrl ?? "")} ondismiss={() => (view.createdUrl = null)} />
 				{/if}
 			</SettingsPanel>
 

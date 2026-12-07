@@ -11,7 +11,7 @@ import { log } from "../log.ts";
 import { createNetwork } from "../net-pool.ts";
 import { RpcError } from "../rpc.ts";
 import { BOX_TOOLS_MARKER, boxContextHash, materializeBoxTools } from "./context.ts";
-import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, memberGitEnv, runInBox, withSharedUmask } from "./driver.ts";
+import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type EgressNetwork, type ExecHandle, type ExecOptions, memberGitEnv, runInBox, withSharedUmask } from "./driver.ts";
 import { DOCKER_HOST, DOCKER_SOCKET_DIR } from "./docker-sidecar.ts";
 import { cgroupMemoryScript, parseCgroupMemory } from "./oom.ts";
 
@@ -96,6 +96,13 @@ export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "ho
 export const boxNetwork = (workspaceId: string) => `yard-box-${workspaceId}`;
 export const boxBridge = (workspaceId: string) => `${BOX_BRIDGE_PREFIX}${createHash("sha256").update(workspaceId).digest("hex").slice(0, 10)}`;
 export const BOX_BRIDGE_PREFIX = "yardb";
+/**
+ * The workspace's egress network, for a mod's script job that may use the network: `--internal` (Docker gives it no
+ * route out), so the job reaches only the host's address on it, where the runner's egress proxy listens. Its bridge is
+ * a `yardb…` one too, so the metadata block covers it.
+ */
+export const egressNetworkName = (workspaceId: string) => `yard-egress-${workspaceId}`;
+export const egressBridge = (workspaceId: string) => boxBridge(`egress:${workspaceId}`);
 
 /** The files LXCFS fakes for a container: `/proc` then reports the box's CPUs, memory and load, not the machine's. */
 export const LXCFS_PROC_FILES = ["cpuinfo", "meminfo", "stat", "loadavg"] as const;
@@ -226,6 +233,7 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
  * `docker` process's own environment, so a token is never on a command line either.
  */
 export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: string, argv: string[], options: ExecOptions = {}): string[] {
+	if (options.sandbox) return buildSandboxArgs(spec, image, name, argv, options, options.sandbox);
 	const args = [
 		"run",
 		"--rm",
@@ -273,6 +281,49 @@ export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: 
 	for (const key of Object.keys(options.env ?? {})) args.push("-e", key);
 	// Files a job writes stay the group's, as in the box (`withSharedUmask`).
 	args.push(image, ...withSharedUmask(argv));
+	return args;
+}
+
+/**
+ * A mod's script job (`ExecOptions.sandbox`): the box's image as its user, with no workspace files, no tools, no
+ * Docker socket, a small `/tmp` of its own, 512 MB and 64 processes, and `--network none` unless the mod lists hosts;
+ * then the egress network (`egressNetwork`), whose only way out is the egress proxy.
+ */
+export function buildSandboxArgs(spec: BoxSpec, image: string, name: string, argv: string[], options: ExecOptions, sandbox: NonNullable<ExecOptions["sandbox"]>): string[] {
+	const args = [
+		"run",
+		"--rm",
+		"--name",
+		name,
+		"--user",
+		`${spec.uid}:${spec.gid}`,
+		"--cap-drop",
+		"ALL",
+		"--security-opt",
+		"no-new-privileges",
+		"--pids-limit",
+		"64",
+		"--memory",
+		"512m",
+		"--memory-swap",
+		"512m",
+		"--read-only",
+		"--tmpfs",
+		"/tmp:exec,mode=1777,size=64m",
+		"--label",
+		`yard.job=${spec.id}`,
+		"--label",
+		`yard.workspace=${spec.workspaceId}`,
+		"-e",
+		"HOME=/tmp",
+		"-w",
+		"/tmp",
+		"--network",
+		sandbox.network ? (sandbox.egressNetwork ?? (spec.docker ? spec.docker.network : boxNetwork(spec.workspaceId))) : "none",
+	];
+	if (options.stdin !== undefined) args.push("-i");
+	for (const key of Object.keys(options.env ?? {})) args.push("-e", key);
+	args.push(image, ...argv);
 	return args;
 }
 
@@ -471,6 +522,32 @@ export class DockerDriver implements BoxDriver {
 		if (made.code !== 0 && !/already exists/i.test(made.stderr)) throw new Error(`could not create the box network ${name}: ${made.stderr.trim()}`);
 	}
 
+	/**
+	 * Creates the workspace's egress network (`egressNetworkName`, `--internal`) unless it is there, and answers it with
+	 * the host's address on it (its gateway), where the egress proxy listens. Throws when it cannot be made or has no
+	 * IPv4 gateway: the script job then does not run, rather than run with the box's whole network.
+	 */
+	async egressNetwork(spec: BoxSpec): Promise<EgressNetwork> {
+		if (isWindowsPath(spec.home)) throw new Error("a script that uses the network cannot be kept to its listed hosts on this computer (Windows boxes)");
+		const name = egressNetworkName(spec.workspaceId);
+		const inspect = () => this.exec0(["docker", "network", "inspect", "--format", "{{range .IPAM.Config}}{{.Gateway}} {{end}}", name]);
+		let found = await inspect();
+		if (found.code !== 0) {
+			const labels = ["--label", "yard.egress-network=1", "--label", `yard.workspace=${spec.workspaceId}`, ...(this.owner ? ["--label", `yard.runner=${this.owner}`] : []), ...(this.org ? ["--label", `yard.org=${this.org}`] : [])];
+			let made: { code: number; stderr: string };
+			try {
+				made = await createNetwork((args) => this.exec0(["docker", ...args]), name, ["--driver", "bridge", "--internal", "-o", `com.docker.network.bridge.name=${egressBridge(spec.workspaceId)}`, ...labels]);
+			} catch (err) {
+				throw new Error(`could not create the egress network ${name}: ${err instanceof Error ? err.message : String(err)}`);
+			}
+			if (made.code !== 0 && !/already exists/i.test(made.stderr)) throw new Error(`could not create the egress network ${name}: ${made.stderr.trim()}`);
+			found = await inspect();
+		}
+		const gateway = found.stdout.split(/\s+/).find((ip) => /^\d+\.\d+\.\d+\.\d+$/.test(ip));
+		if (found.code !== 0 || !gateway) throw new Error(`the egress network ${name} has no IPv4 gateway for the proxy`);
+		return { network: name, gateway };
+	}
+
 	/** Whether a box made from image `id` runs the image boxes are made from now. When that cannot be told, it does. */
 	private async isCurrentImage(id: string): Promise<boolean> {
 		const current = await this.exec0(["docker", "image", "inspect", "-f", "{{.Id}}", this.image]);
@@ -479,7 +556,7 @@ export class DockerDriver implements BoxDriver {
 
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
 		// Windows paths are translated for `docker exec` only; a job there runs in the box as before.
-		if (options.isolated && !isWindowsPath(spec.home)) return this.job(spec, argv, options);
+		if ((options.isolated || options.sandbox) && !isWindowsPath(spec.home)) return this.job(spec, argv, options);
 		const interactive = !!options.interactive;
 		const proc = Bun.spawn(["docker", ...buildExecArgs(spec, argv, options)], {
 			stdout: "pipe",
@@ -579,6 +656,8 @@ export class DockerDriver implements BoxDriver {
 	private async releaseBoxNetwork(workspaceId: string): Promise<void> {
 		const left = await this.exec0(["docker", "ps", "-a", "-q", "--filter", "label=yard.box", "--filter", `label=yard.workspace=${workspaceId}`]);
 		if (left.code !== 0 || left.stdout.trim()) return;
+		// The egress network goes with it (a script job still on it keeps it until the next removal).
+		await this.exec0(["docker", "network", "rm", egressNetworkName(workspaceId)]);
 		const r = await this.exec0(["docker", "network", "rm", boxNetwork(workspaceId)]);
 		if (r.code === 0) log.info("box_network_removed", { workspaceId, network: boxNetwork(workspaceId) });
 	}

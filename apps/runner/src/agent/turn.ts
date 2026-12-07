@@ -339,7 +339,7 @@ export class TurnRunner {
 		};
 
 		if (params.provider === "fake" && !this.deps.enableFake) {
-			emit({ type: "error", message: "The fake agent is not enabled on this runner." });
+			emit({ type: "error", message: "The fake agent is not enabled on this computer." });
 			done(1);
 			return handle;
 		}
@@ -436,7 +436,7 @@ export class TurnRunner {
 					if (waiting !== entry) return;
 					this.remove(entry);
 					waiting = null;
-					emit({ type: "error", message: `This turn waited ${minutes} minute${minutes === 1 ? "" : "s"} in the runner's queue without starting, the longest this runner lets a turn wait. The runner is busy; send the message again later.` });
+					emit({ type: "error", message: `This turn waited ${minutes} minute${minutes === 1 ? "" : "s"} in the computer's queue without starting, the longest this computer lets a turn wait. The computer is busy; send the message again later.` });
 					done(1);
 					this.announce();
 				}, this.maxQueueWaitMs);

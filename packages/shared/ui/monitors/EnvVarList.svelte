@@ -120,9 +120,9 @@
 			</div>
 			<div class="flex min-w-0 items-center gap-2">
 				<span class="flex min-h-8 min-w-0 flex-1 items-center gap-1 text-small text-fg">
-					<Checkbox checked={secret} label="Secret: kept on your runner, never shown again" onchange={(on) => (secret = on)} />
+					<Checkbox checked={secret} label="Secret: kept on your computer, never shown again" onchange={(on) => (secret = on)} />
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-					<span id="{uid}-secret" class="min-w-0 cursor-default" onclick={() => (secret = !secret)}>Secret: kept on your runner, never shown again</span>
+					<span id="{uid}-secret" class="min-w-0 cursor-default" onclick={() => (secret = !secret)}>Secret: kept on your computer, never shown again</span>
 				</span>
 				<Button variant="secondary" size="sm" disabled={!name || !!nameError} onclick={add}>Add</Button>
 			</div>

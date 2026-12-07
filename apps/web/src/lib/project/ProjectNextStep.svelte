@@ -27,7 +27,7 @@
 	/** Offline, nothing moves it on: the step says it waits ("Merge waits for the runner"). */
 	const blocked = $derived.by(() => {
 		const main = bar.actions.find((action) => action.primary) ?? bar.actions[0];
-		return project.offline && main ? `${main.label} waits for the runner` : undefined;
+		return project.offline && main ? `${main.label} waits for the computer` : undefined;
 	});
 	/** The open-criteria card behind the chevron has Continue working and Accept as is: the main step does not repeat them as variants. */
 	const actions = $derived(bar.state === "done" && step.openCount > 0 ? bar.actions.map((action) => (action.id === "criteria" ? { ...action, more: undefined } : action)) : bar.actions);

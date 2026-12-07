@@ -79,11 +79,25 @@ the visual contract: `docs/design/`.
   `onclick`. No `export let`, no `svelte/store`.
 - **Components are stateless.** Data comes in by props; events go out by
   callback props (`onclick`, `onchange(value)`). No fetches and no global
-  state inside a component.
+  state inside a component. A shared component (`packages/shared/ui`) keeps
+  no data of its own: no `$state` copied from a prop, no fetch, socket or web
+  storage, and a view component (`packages/shared/ui/view`) keeps no `$state`
+  at all. An app component (`apps/web`, also a route's own components) imports
+  neither `#lib/api.ts` nor `#lib/state`, does no fetch, socket or web
+  storage, and copies no prop into `$state` unmarked: its system lives in a
+  `*.svelte.ts` next to it, made by the `+page`/`+layout` (or the parent) and
+  passed in as a prop. State only the component can know (a menu that is
+  open, the tab shown, a form's draft) is marked `// ui-state: <why>` on its
+  line. `bun run check:stateless` enforces it, against a baseline
+  (`scripts/stateless-baseline.txt`) that may only shrink; it also fails on
+  code that compares provider names (`=== "claude"`): what an agent can do
+  is read from `AGENT_CATALOG`'s capabilities.
 - **Logic lives in `*.svelte.ts` modules**: classes with `$state` fields,
   exported as instances or created per view.
 - Reusable components live in `packages/shared/ui`; every one must appear on
-  `/design-system` (`bun run check:catalog` enforces it).
+  `/design-system` (`bun run check:catalog` enforces it): named in one
+  section's `covers`, with a story (or a `<Demo>`) that really imports and
+  draws it.
 - Tokens only. No raw hex in components; use the variables from
   `packages/shared/ui/tokens.css`.
 - SvelteKit 3: config lives in `apps/web/vite.config.ts`; the lib alias is

@@ -10,6 +10,7 @@
 	import type { IconName } from "../icons.ts";
 	import Spinner from "../Spinner.svelte";
 	import type { StatusTone } from "../Status.svelte";
+	import { TONE_TEXT } from "../tone.ts";
 	import CodeChip from "./CodeChip.svelte";
 
 	type State = "pending" | "running" | "waiting" | "passed" | "failed" | "skipped" | "not_run";
@@ -41,7 +42,8 @@
 		pending: "border-line text-fg-muted bg-surface",
 	};
 	const MARK: Partial<Record<State, IconName>> = { passed: "check", failed: "close", waiting: "clock", skipped: "minus" };
-	const TEXT: Record<StatusTone, string> = { ok: "text-fg-muted", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
+	/** A step that passed is quiet: only what needs a look takes its tone. */
+	const TEXT: Record<StatusTone, string> = { ...TONE_TEXT, ok: "text-fg-muted" };
 	const EVENT: Record<string, { icon: IconName; class: string }> = {
 		ok: { icon: "check", class: "text-ok-text" },
 		wait: { icon: "shield", class: "text-ok-text" },

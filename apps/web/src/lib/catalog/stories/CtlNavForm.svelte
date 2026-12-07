@@ -103,7 +103,7 @@
 	<div class={page ? "w-[340px]" : "w-[280px]"}>
 		<EmptyState title={title || undefined} size={page ? "page" : "sm"}>
 			{text}
-			{#snippet action()}{#if withAction}<Button variant="secondary" size="sm">Register runner</Button>{/if}{/snippet}
+			{#snippet action()}{#if withAction}<Button variant="secondary" size="sm">Register computer</Button>{/if}{/snippet}
 		</EmptyState>
 	</div>
 {:else}

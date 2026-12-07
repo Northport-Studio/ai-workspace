@@ -25,7 +25,7 @@ describe("settingsScopes", () => {
 	test("organisation pages list every runner; admin-only sections and instance admin only for admins", () => {
 		const member = settingsScopes({ url: "/northport", page: "org", org, user, runners: [{ id: "r1", name: "hel-1" }, { id: "r2", name: "fra-gpu" }], runnersHref: "/northport/runners" });
 		expect(member.map((s) => s.id)).toEqual(["runner", "org", "account"]);
-		expect(member[0]!.detail).toBe("2 runners");
+		expect(member[0]!.detail).toBe("2 computers");
 		expect(member[0]!.entries.map((e) => e.href)).toEqual(["/northport?runner=r1", "/northport?runner=r2", "/northport/runners"]);
 		expect(member[1]!.entries.some((e) => e.id === "usage")).toBe(false);
 

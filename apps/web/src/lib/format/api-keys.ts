@@ -5,7 +5,7 @@ type ApiKeyScope = components["schemas"]["ApiKey"]["scopes"][number];
 export const SCOPE_INFO: Record<ApiKeyScope, { label: string; hint: string }> = {
 	read: { label: "Read", hint: "List and open organizations, workspaces, files and chats" },
 	write: { label: "Write", hint: "Change things: files, canvases, chats, settings the owner may change" },
-	runners: { label: "Runners", hint: "Register and manage runners" },
+	runners: { label: "Computers", hint: "Register and manage computers" },
 	admin: { label: "Instance admin", hint: "The /admin routes; only for instance admins' personal keys" },
 };
 

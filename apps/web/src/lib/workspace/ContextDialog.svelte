@@ -73,7 +73,7 @@
 		const onScreen = session.view === "canvas" ? sheets.byId(session.sheetId) : undefined;
 		choice.view = onScreen?.id && onScreen.kind !== "tab" && onScreen.kind !== "investigation" ? { kind: "canvas", sheetId: onScreen.id } : { kind: "library", sheetId: onScreen?.kind === "tab" ? onScreen.id : null };
 	});
-	let category = $state<CatalogCategory | "all">(untrack(() => (only ? "blocks" : "all")));
+	let category = $state<CatalogCategory | "all">(untrack(() => (only ? "blocks" : "all"))); // ui-state: the category shown, from where the dialog opened
 	let query = $state("");
 	let onlySelected = $state(false);
 	let over = $state(false);

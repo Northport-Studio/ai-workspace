@@ -5,7 +5,7 @@ import { runnerToolProblems } from "./runners.ts";
 describe("runnerToolProblems", () => {
 	test("a direct-mode runner without git-lfs or an agent CLI lists both, with this system's command", () => {
 		const problems = runnerToolProblems({ os: "win32", tools: { git: "git version 2.47.1.windows.1", gitLfs: null, agents: [] } });
-		expect(problems.map((p) => p.text)).toEqual(["No git-lfs: repositories that use Git LFS get pointer files instead of their files", "No agent CLI: agents cannot run on this runner"]);
+		expect(problems.map((p) => p.text)).toEqual(["No git-lfs: repositories that use Git LFS get pointer files instead of their files", "No agent CLI: agents cannot run on this computer"]);
 		expect(problems[0]!.command).toContain("winget install --id GitHub.GitLFS");
 		expect(problems[1]!.command).toBe("irm https://claude.ai/install.ps1 | iex");
 	});

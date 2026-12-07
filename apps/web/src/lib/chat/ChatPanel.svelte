@@ -30,6 +30,8 @@
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
+	import SaveViewDialog from "#lib/views/SaveViewDialog.svelte";
+	import { ViewSaver } from "#lib/views/save-view.svelte.ts";
 	import { type FixPlace, updateHrefFor, type VaultFix, vaultFixFor } from "#lib/runners/settings-param.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import { offersTerminal, showChatTerminal } from "#lib/chat/chat-terminal.ts";
@@ -298,7 +300,7 @@
 	const vaultFix = (runnerId?: string | null): VaultFix | null => vaultFixFor(fixPlace(), runnerId);
 	const vaultHref = $derived(org.isAdmin ? (vaultFix()?.href ?? null) : null);
 	async function copyApproveLink(link: string) {
-		if (await copyText(link)) session.toast("Link copied. Send it to an org admin: it opens the runner's vault approval.");
+		if (await copyText(link)) session.toast("Link copied. Send it to an org admin: it opens the computer's vault approval.");
 		else session.toast("Could not copy the link", "error");
 	}
 	// A runner too old to open sealed secrets is updated from its settings (admins of an org runner, the owner of a personal one).
@@ -397,6 +399,12 @@
 		});
 	});
 	const filesBase = $derived(`/${session.orgSlug}/w/${workspace.slug}`);
+	/** "Save to mod" on a view a reply drafted (docs/public/mods/views.md, "Views in a chat"). */
+	const viewSaver = new ViewSaver(
+		() => workspace.id,
+		(id) => `${filesBase}/mods/${id}`,
+		(href) => void goto(href),
+	);
 	const hrefOf = $derived.by(() => {
 		const current = files;
 		const base = filesBase;
@@ -494,7 +502,7 @@
 				: workspace.status !== "ready"
 					? "The workspace is not ready yet."
 					: !session.runnerOnline
-						? "The runner is offline, so the agent cannot run. The chat is read-only."
+						? "The computer is offline, so the agent cannot run. The chat is read-only."
 						: null,
 	);
 
@@ -662,6 +670,7 @@
 		},
 		mentions: () => atResources,
 		extraChips: () => (pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
+		agent: () => ({ provider: agent.provider, model: agent.model }),
 		toast: (text) => session.toast(text),
 	});
 	/** The composer's own buttons, for the commands that stand for them. */
@@ -913,7 +922,7 @@
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat?.openSubagent || chat?.completedOpen}>
 	{#key chat}
 		{#if chat}
-		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
+		<ChatFeed together={togetherProps} {chat} {me} intro={shownRoom.intro} docs={!!doc} filed={doc ? filed : undefined} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {mentions} people={mentionPeople} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline} testRuns={scopeContainer?.testRuns ?? []} {checkBase} {previews} {publishHrefs} images={imageActions} {vaultFix} oncopyvault={(link) => void copyApproveLink(link)} {updateHref} onsaveview={(source) => void viewSaver.open(source)} onsignin={(provider, accountId) => (provider ? actionsState.signIn(provider as AgentProvider, accountId ?? undefined) : void openAccount("agents"))} {signedIn}>
 			{#snippet actionCards(message)}
 				{@const actionsBase = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/actions`}
 				{#if message.actionVersion}
@@ -989,7 +998,7 @@
 			{#if chat?.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
 				<Banner tone="red">
 					{chat.problem.message}
-					{#if chat.problem.code === "vault_missing" && vaultHref}<a href={vaultHref} class="underline hover:text-fg" data-chat-vault-approve>Approve it on the Runners page</a>{/if}
+					{#if chat.problem.code === "vault_missing" && vaultHref}<a href={vaultHref} class="underline hover:text-fg" data-chat-vault-approve>Approve it on the Computers page</a>{/if}
 					{#snippet action()}
 						<IconButton label="Dismiss" size={24} onclick={() => chat.dismissProblem()}><Icon name="close" size={16} /></IconButton>
 					{/snippet}
@@ -1032,7 +1041,7 @@
 			placeholder={blocked ? "Chat is read-only" : detached ? (detached.title ? `Reply in the chat on ${detached.title}…` : `Reply in this chat (not on ${docTitle})…`) : docProject ? `Message the ${docProject.title} project…` : chat && !chat.mine ? `Continue ${chat.owner?.name ?? "their"}'s chat…` : shownRoom.id === null && pin?.placeholder ? pin.placeholder : undefined}
 			working={!!chat?.working && blocked === null}
 			disabled={blocked !== null}
-			busy={chat?.live?.queuedReason === "load" ? "Runner busy" : settingUp ? (scopeContainer?.setup ? `${scopeContainer.setup}…` : "Setting up the project…") : null}
+			busy={chat?.live?.queuedReason === "load" ? "Computer busy" : settingUp ? (scopeContainer?.setup ? `${scopeContainer.setup}…` : "Setting up the project…") : null}
 			busyText={settingUp && chat?.live?.queuedReason !== "load" ? "Messages wait until its worktrees are ready, then go to the agent in order." : undefined}
 			modelLabel={agent.modelName ?? agent.label}
 			modelProvider={agent.provider}
@@ -1070,6 +1079,10 @@
 {/if}
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
+
+{#if viewSaver.source}
+	<SaveViewDialog saver={viewSaver} />
+{/if}
 
 {#if docRepoAnchor}
 	<Menu anchor={docRepoAnchor} placement="top-start" width={320} label="Add a repository" onclose={() => (docRepoAnchor = null)}>

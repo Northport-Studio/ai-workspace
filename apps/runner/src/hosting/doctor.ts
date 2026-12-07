@@ -86,7 +86,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 	const listenHost = hostOf(h.listen);
 	const self = env.inContainer();
 	const docker = await env.dockerProbe();
-	const where = self ? "runner runs in a container" : "runner runs directly on the host";
+	const where = self ? "Yard runs in a container" : "Yard runs directly on the host";
 
 	// 1. Who holds 80/443 (80 only for HTTP-01). The runner's own proxy container is not "another" holder.
 	const wanted = [443, ...(h.tls === "http01" ? [80] : [])];
@@ -127,13 +127,13 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 	else if (isLoopback(listenHost) || isPrivateHost(listenHost)) mode = self ? "container" : "host-direct";
 	else mode = "standalone";
 	let modeSummary: string;
-	if (mode === "standalone") modeSummary = `${where}; nothing else holds ${wanted.join("/")}: the runner serves TLS itself and no proxy setup is needed`;
+	if (mode === "standalone") modeSummary = `${where}; nothing else holds ${wanted.join("/")}: the computer serves TLS itself and no proxy setup is needed`;
 	else if (!owner) modeSummary = `${where}; it listens on ${h.listen} and no proxy was found on ${wanted.join("/")} on this machine`;
 	else modeSummary = `${where}; proxy is ${ownerName}${coolify ? " (Coolify)" : ""} on ${heldPort}`;
 
 	// The runner's own listen address.
 	const privateListen = isLoopback(listenHost) || (!isAny(listenHost) && isPrivateHost(listenHost));
-	if (mode === "standalone") add("listen", "ok", "Listen address", `the runner listens on ${h.listen} and serves visitors itself.`);
+	if (mode === "standalone") add("listen", "ok", "Listen address", `the computer listens on ${h.listen} and serves visitors itself.`);
 	else if (!privateListen) add("listen", "warn", "Listen address", `${h.listen} is public: behind another proxy, listen on 127.0.0.1 or a private address and firewall it to the proxy.`);
 	else add("listen", "ok", "Listen address", `${h.listen} is a loopback or private address.`);
 
@@ -160,40 +160,40 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 		const selfInfo = self?.id && docker.ok ? await inspectContainer(env.docker, self.id) : null;
 		const shared = selfInfo ? proxyNetworks.filter((n) => selfInfo.networks.some((s) => s.name === n.name && n.name !== "bridge")) : [];
 		if (self) {
-			if (shared.length) add("reachability", "ok", "Proxy reaches the runner", `the runner and ${ownerName} share the network ${shared[0]!.name}: it is reached by container name or IP, no host address is needed.`);
+			if (shared.length) add("reachability", "ok", "Proxy reaches the computer", `the computer and ${ownerName} share the network ${shared[0]!.name}: it is reached by container name or IP, no host address is needed.`);
 			else if (selfInfo) {
-				add("reachability", "fail", "Proxy reaches the runner", `the runner's container and ${ownerName} share no network: connect them to one network, or publish the runner's port.`);
+				add("reachability", "fail", "Proxy reaches the computer", `the computer's container and ${ownerName} share no network: connect them to one network, or publish the computer's port.`);
 				reachableFail = true;
-				reachCause = `the runner's container and ${ownerName} share no network`;
-			} else add("reachability", "skipped", "Proxy reaches the runner", "the runner's own container could not be inspected.");
+				reachCause = `the computer's container and ${ownerName} share no network`;
+			} else add("reachability", "skipped", "Proxy reaches the computer", "the computer's own container could not be inspected.");
 		} else if (hostNetwork) {
 			add("upstream-address", "ok", "Address the proxy reaches the host on", `${ownerName} is on the host network: it reaches 127.0.0.1 directly.`);
-			add("reachability", "ok", "Proxy reaches the runner", `${ownerName} shares the host's network; ${h.listen} is reachable.`);
+			add("reachability", "ok", "Proxy reaches the computer", `${ownerName} shares the host's network; ${h.listen} is reachable.`);
 		} else if (!gateways.length) {
 			add("upstream-address", "warn", "Address the proxy reaches the host on", `${ownerName} has no network with a gateway.`);
-			add("reachability", "skipped", "Proxy reaches the runner", "no gateway to compare the listen address with.");
+			add("reachability", "skipped", "Proxy reaches the computer", "no gateway to compare the listen address with.");
 		} else {
 			const pref = preferred()!;
 			add("upstream-address", "ok", "Address the proxy reaches the host on", gateways.length === 1 ? `${pref.gateway} (gateway of ${pref.network}).` : `${pref.gateway} (gateway of ${pref.network}); the proxy is also on ${gateways.filter((g) => g !== pref).map((g) => `${g.network} ${g.gateway}`).join(", ")}.`);
 			const onGateway = gateways.find((g) => g.gateway === listenHost);
 			if (isLoopback(listenHost)) {
-				add("reachability", "fail", "Proxy reaches the runner", `${ownerName} is in a container: its 127.0.0.1 is its own, so it cannot reach the runner on ${h.listen}.`);
+				add("reachability", "fail", "Proxy reaches the computer", `${ownerName} is in a container: its 127.0.0.1 is its own, so it cannot reach the computer on ${h.listen}.`);
 				reachableFail = true;
-				reachCause = `proxy ${ownerName} is on network ${pref.network}; runner listens on ${h.listen}`;
+				reachCause = `proxy ${ownerName} is on network ${pref.network}; Yard listens on ${h.listen}`;
 				proposedListen = `${pref.gateway}:${port}`;
-			} else if (isAny(listenHost) || onGateway) add("reachability", "ok", "Proxy reaches the runner", onGateway ? `${h.listen} is the gateway of ${onGateway.network}, a network ${ownerName} is on.` : `${h.listen} accepts connections from every network ${ownerName} is on.`);
+			} else if (isAny(listenHost) || onGateway) add("reachability", "ok", "Proxy reaches the computer", onGateway ? `${h.listen} is the gateway of ${onGateway.network}, a network ${ownerName} is on.` : `${h.listen} accepts connections from every network ${ownerName} is on.`);
 			else {
-				add("reachability", "fail", "Proxy reaches the runner", `${h.listen} is not on any network ${ownerName} is on (${gateways.map((g) => `${g.network} ${g.gateway}`).join(", ")}).`);
+				add("reachability", "fail", "Proxy reaches the computer", `${h.listen} is not on any network ${ownerName} is on (${gateways.map((g) => `${g.network} ${g.gateway}`).join(", ")}).`);
 				reachableFail = true;
-				reachCause = `proxy ${ownerName} is on network ${pref.network}; runner listens on ${h.listen}`;
+				reachCause = `proxy ${ownerName} is on network ${pref.network}; Yard listens on ${h.listen}`;
 				proposedListen = `${pref.gateway}:${port}`;
 			}
 			if (proposedListen) upstreamAfter = proposedListen;
 		}
 	} else if (owner?.kind === "process") {
-		add("reachability", privateListen || isAny(listenHost) ? "ok" : "warn", "Proxy reaches the runner", `${ownerName} runs on the host: it reaches ${h.listen} directly.`);
+		add("reachability", privateListen || isAny(listenHost) ? "ok" : "warn", "Proxy reaches the computer", `${ownerName} runs on the host: it reaches ${h.listen} directly.`);
 	} else if (owner?.kind === "unknown" && !docker.ok) {
-		add("reachability", "skipped", "Proxy reaches the runner", `cannot tell where the proxy runs without Docker: ${docker.reason}.`);
+		add("reachability", "skipped", "Proxy reaches the computer", `cannot tell where the proxy runs without Docker: ${docker.reason}.`);
 	}
 
 	// Confirmation by exec, where Docker is reachable: the current address, and the proposed one.
@@ -212,7 +212,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 			results.push(`${target}: ${ok ? "answers" : "no answer"}`);
 		}
 		const current = results[0]?.endsWith("answers") ?? false;
-		add("exec", current || !reachableFail ? "ok" : "warn", "Request from inside the proxy", `${results.join("; ")}${proposedListen ? " (the proposed address answers only once the runner listens there)" : ""}.`);
+		add("exec", current || !reachableFail ? "ok" : "warn", "Request from inside the proxy", `${results.join("; ")}${proposedListen ? " (the proposed address answers only once the computer listens there)" : ""}.`);
 	} else if (proxyInContainer && !docker.ok) {
 		add("exec", "skipped", "Request from inside the proxy", `needs Docker: ${docker.reason}.`);
 	}
@@ -223,7 +223,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 		if (info) {
 			const m = info.mounts.find((x) => x.source && PROXY_DIR_PATTERNS.some((re) => re.test(x.destination)));
 			dynamic = m ? { source: m.source, destination: m.destination } : null;
-			add("dynamic-dir", dynamic ? (env.canWrite(dynamic.source) ? "ok" : "warn") : "warn", "Proxy's dynamic config directory", dynamic ? `${dynamic.destination} in the proxy is ${dynamic.source} on the host${env.canWrite(dynamic.source) ? "" : " (the runner cannot write there: paste the file yourself)"}.` : "no bind mount that looks like a dynamic config directory: paste the file where your proxy reads dynamic files.");
+			add("dynamic-dir", dynamic ? (env.canWrite(dynamic.source) ? "ok" : "warn") : "warn", "Proxy's dynamic config directory", dynamic ? `${dynamic.destination} in the proxy is ${dynamic.source} on the host${env.canWrite(dynamic.source) ? "" : " (the computer cannot write there: paste the file yourself)"}.` : "no bind mount that looks like a dynamic config directory: paste the file where your proxy reads dynamic files.");
 		} else add("dynamic-dir", "skipped", "Proxy's dynamic config directory", docker.ok ? "the proxy container could not be inspected." : `needs Docker: ${docker.reason}; paste the file where your proxy reads dynamic files.`);
 	}
 
@@ -258,7 +258,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 	let proposal: HostingDoctorProposal | null = null;
 	const plan: ProposalPlan = { listen: null, routeFile: null };
 	if (proposedListen) {
-		const changes: HostingDoctorChange[] = [{ kind: "listen", target: "the runner's listen address (Hosting settings)", before: h.listen, after: proposedListen }];
+		const changes: HostingDoctorChange[] = [{ kind: "listen", target: "the computer's listen address (Hosting settings)", before: h.listen, after: proposedListen }];
 		const manual: string[] = [];
 		const flavor = flavorOf(owner!.name, info);
 		const domains = h.domain ? [h.domain] : [];
@@ -283,7 +283,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 		}
 		if (coolify) manual.push("Coolify: Servers → Proxy → Dynamic Configurations → add yard.yaml with the file above; Traefik reloads it by itself.");
 		else if (flavor === "nginx") manual.push("Reload nginx after the file is in place (nginx -s reload).");
-		if (h.listenFrom === "env") manual.unshift(`RUNNER_HOSTING_LISTEN sets the listen address: change it to ${proposedListen} and restart the runner.`);
+		if (h.listenFrom === "env") manual.unshift(`RUNNER_HOSTING_LISTEN sets the listen address: change it to ${proposedListen} and restart Yard.`);
 		plan.listen = h.listenFrom === "env" ? null : proposedListen;
 		const diff = changes.map((c) => unifiedDiff(c.target, c.before, c.after)).join("\n");
 		proposal = { id: proposalId(changes), summary: `Listen on ${proposedListen} (${preferred()?.network}'s gateway) instead of ${h.listen}, and point the proxy's route at it.`, changes, unifiedDiff: diff, manual, applicable: plan.listen !== null };

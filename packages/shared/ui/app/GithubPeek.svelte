@@ -3,6 +3,7 @@
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import Status, { type StatusTone } from "../Status.svelte";
+	import { TONE_TEXT } from "../tone.ts";
 	import Tag from "../Tag.svelte";
 	import Skeleton from "../controls/Skeleton.svelte";
 	import { floating } from "../controls/floating.ts";
@@ -44,12 +45,12 @@
 		merged: { text: "Merged", tone: "ok" },
 		closed: { text: "Closed", tone: "neutral" },
 	};
-	const ICON_TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
+
 </script>
 
 {#snippet card()}
 	<div class="flex min-w-0 items-start gap-[8px] border-b border-line px-[10px] py-[8px]">
-		<Icon name={GITHUB_PILL_ICONS[kind]} size={16} class={cx("mt-1 flex-none", state ? ICON_TONE[STATE[state].tone] : "text-fg-muted")} />
+		<Icon name={GITHUB_PILL_ICONS[kind]} size={16} class={cx("mt-1 flex-none", state ? TONE_TEXT[STATE[state].tone] : "text-fg-muted")} />
 		<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
 			{#if status === "loading" && !heading}
 				<Skeleton width="80%" />

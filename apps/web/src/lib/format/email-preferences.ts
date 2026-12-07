@@ -4,13 +4,13 @@ import type { EmailCategory } from "#lib/state/email-preferences.svelte.ts";
 export const EMAIL_GROUPS: { title: string; description: string; categories: { id: EmailCategory; label: string; description: string }[] }[] = [
 	{
 		title: "Security",
-		description: "Changes to things that protect your account and your runners.",
-		categories: [{ id: "security", label: "Security notices", description: "A runner you manage connects from another machine." }],
+		description: "Changes to things that protect your account and your computers.",
+		categories: [{ id: "security", label: "Security notices", description: "A computer you manage connects from another machine." }],
 	},
 	{
 		title: "Monitors",
 		description: "Outages in workspaces you can see. On unless you turn it off, so an outage reaches you.",
-		categories: [{ id: "monitors", label: "Monitor alerts", description: "A flow keeps failing, a cron job is late, failed or stuck, a runner goes offline, and when they recover." }],
+		categories: [{ id: "monitors", label: "Monitor alerts", description: "A flow keeps failing, a cron job is late, failed or stuck, a computer goes offline, and when they recover." }],
 	},
 	{
 		title: "Activity",

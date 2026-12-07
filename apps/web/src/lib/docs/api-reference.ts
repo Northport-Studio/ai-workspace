@@ -4,6 +4,7 @@
  * drift from the routes. Built into the prerendered page; nothing is fetched.
  */
 import document from "@yard/shared/openapi.json";
+import { fullSlug } from "@yard/shared";
 
 interface Schema {
 	$ref?: string;
@@ -87,7 +88,7 @@ const doc = document as unknown as { info: { title: string; version: string }; p
 const METHODS = ["get", "post", "put", "patch", "delete"];
 
 /** Tag names as headings. Tags not listed are capitalized as they are. */
-const TITLES: Record<string, string> = { meta: "Health", "api-keys": "API keys", cli: "CLI sign-in", github: "GitHub", direct: "Direct runner domains" };
+const TITLES: Record<string, string> = { meta: "Health", "api-keys": "API keys", cli: "CLI sign-in", github: "GitHub", direct: "Direct computer domains" };
 
 const refName = (ref: string): string => ref.split("/").pop()!;
 
@@ -139,7 +140,7 @@ function operation(method: string, path: string, op: Operation): ApiOperation {
 	const ok = statuses.find((s) => s.startsWith("2"));
 	const response = ok ? op.responses![ok]! : undefined;
 	return {
-		id: `${method}-${path}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+		id: fullSlug(`${method}-${path}`),
 		method: method.toUpperCase(),
 		path,
 		summary: op.summary ?? "",

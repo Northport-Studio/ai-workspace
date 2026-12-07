@@ -4,13 +4,17 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-12-04
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
   - apps/web/src/lib/state/setup.svelte.ts
+  - apps/web/src/lib/onboarding/**
   - apps/web/src/lib/workspace/nav.svelte.ts
   - apps/web/src/lib/workspace/AppTopBar.svelte
+  - apps/web/src/lib/workspace/layout.ts
+  - apps/web/src/lib/workspace/layout.svelte.ts
+  - packages/shared/ui/app/PaneTabs.svelte
   - apps/web/src/lib/settings/settings-menu.ts
   - apps/web/src/lib/workspace/places.ts
   - apps/web/src/lib/workspace/SidebarHost.svelte
@@ -43,39 +47,55 @@ the wait.
 
 ## Set up your organization
 
-The first time you sign in, Yard walks you through five steps. Every one of
-them can be changed later in **Settings**.
+The first time you sign in, **Get started** walks you from an empty account
+to a first project, in this order. The list beside the steps shows where
+you are; your picks are kept if you leave and come back, and every step can
+be changed later in **Settings**.
 
-1. **Organization**: its name and the address it lives at
-   (`useyard.app/<your-org>`).
-2. **GitHub**: install the Yard GitHub App on the account that owns your
-   repositories. You can skip this and do it later under **Settings**,
-   **Repositories**.
-3. **Storage**: where workspace files are backed up (Cloudflare R2, Amazon
-   S3 or storage Yard manages) and how long deleted projects and archived
-   workspaces are kept. Bucket credentials are entered later under
-   **Settings**, **Storage & git**.
-4. **Models**: connect an agent. Agents run with each person's own account,
-   inside containers: sign in to the one you use (Claude Code, Codex or
-   Cursor); teammates connect theirs under **Account settings**, **Agents**.
-5. **Invite team**: send invitations by email or copy an invite link.
+1. **Workspace**: the organization's name, its address
+   (`useyard.app/<your-org>`), the workspace's name and who joins (invite
+   by email or copy an invite link).
+2. **Your tools**: what your team already uses, by group: **Code** (GitHub,
+   GitLab or **None**), **Tasks** (Jira, Linear), Chat, Design, Payments,
+   Data, Monitoring. Each group has **None** and **+ Other…** for a tool not
+   listed. Below them, Yard's own features are listed as on, each with a
+   switch.
+3. **Computer**: where agents run. Add this computer with
+   [Yard Desktop](install/desktop.md), a server with one command, or use
+   Yard's cloud computer when it is offered. The step shows it coming online,
+   and the workspace is made on it when you go on.
+4. **AI**: sign in to Claude, ChatGPT (Codex) or Cursor on that computer.
+   Teammates connect theirs under **Account settings**, **Agents**.
+5. **Custom tools** (only when you picked one Yard has no mod for): **Ask an
+   agent** has an agent read the tool's API docs and say whether a mod is
+   worth building, what it would do and what keys it needs. It writes
+   nothing until you answer yes in its chat; then it writes the mod as a
+   [draft](mods/drafts.md). See [Make a mod with AI](mods/make-with-ai.md). This needs a computer and an AI, so it comes
+   after them.
+6. **Set up mods**: each picked mod's own setup (for GitHub, installing the
+   Yard GitHub App; for Jira, its site and key). Each can be skipped to
+   later.
+7. **First project**: start from a task of your task tool, from a
+   repository, or in an **empty folder**. With **None** for code the agent
+   works in a plain folder with no version control; download it any time
+   from the project's **Files** tab (a folder's menu has **Download as zip**).
 
-## Connect a runner
+## Connect a computer {#connect-a-runner}
 
-A workspace needs a runner: the machine where its files, containers and
-agents live. An organization admin registers one from the **Runners** menu
-in the organisation's top bar. Yard shows a one-line command with a token to run on
-the machine; once it connects, the runner shows as online and new workspaces
-can use it. If the machine already runs a runner, the same dialog also
+A workspace needs a computer: the machine where its files, containers and
+agents live. An organization admin adds one from **Computers** in the
+workspace sidebar. Yard shows a one-line command with a token to run on
+the machine; once it connects, the computer shows as online and new workspaces
+can use it. If the machine is already a Yard computer, the same dialog also
 gives a command that adds your organization to it instead of installing a
-second one. [Connect a runner](install/runner.md) has the details.
+second one. [Connect a computer](install/runner.md) has the details.
 
 ## Open a workspace
 
 From the workspace switcher at the top of the sidebar,
 which lists each workspace with how many open projects it has ("3 active
 projects") and its repositories, choose **New workspace**, give it a
-name, pick the runner it lives on (and whether it may use the runner's GPU)
+name, pick the computer it lives on (and whether it may use the computer's GPU)
 and, when the organization has several, the storage bucket.
 
 ## Your first workspace
@@ -87,8 +107,9 @@ straight to Home.
 
 Home then asks **What needs doing?** Describe it, paste an error, or drag in anything you are
 reading, pick what it starts as (a project or a prototype, for example) and whether to write a spec
-first, and choose **Start** or **Create empty**. Type `/` for the rest. Under the box, **Pick up
-where you left off** lists what waits for you, your open tabs and what you opened lately.
+first, and choose **Start** or **Create empty**. Type `@` to add context and `/` for the rest.
+Under the box, **Needs you** lists what waits for you, each with its one action, and **Recent
+files** your unfinished tabs and what you opened lately.
 
 ## Finding your way
 
@@ -96,29 +117,41 @@ One sidebar and the open tabs above the work are the frame. A tab you only pass 
 italics, gives way to the next place you open. To keep it, click its row or tab again, double-click
 it, or write in it.
 
-- The **workspace switcher** and search (`⌘K`) are at the top. The switcher also shows the
-  runner and its state.
+The work can be split into up to four panes, each with its own tabs. Drag a tab to a pane's edge to split it. A
+pane's `⋯` menu can:
+
+- split the pane right or down, or move the tab to a new pane
+- zoom in, zoom out, or go back to 100 % (`⌘+`, `⌘−`, `⌘0` act on the focused pane)
+- reload the pane, or open it in a new window
+- close the other tabs, close the pane, or reset the layout
+
+A zoomed pane shows its zoom beside its tabs, and clicking it goes back to 100 %. This browser remembers each
+pane's zoom.
+
+- The **workspace switcher** is at the top. It also shows the computer and its state.
 - The **context box** above New project gathers what you drag into it from anywhere: docs,
   prototypes, repositories, pull requests, branches, issues, files. It shows while you drag, even
   empty. Its menu starts a project with it, attaches it to a project or doc, pins it all or clears
   it, and its grip drags all of it at once (into a doc it becomes one group of references).
 - **New** (`⌘J`) opens the composer on Home, with your context in it.
-- The places: **Home** (one composer, everything that needs you, and your recent files),
-  **Projects**, **Files** (every doc, prototype, sheet, repository and upload in one list)
-  and **Search** (`⌘K`).
-- Under them:
-  - **Active** lists the open projects, each with its state in a word (asks, working, ready, draft),
-    and **All N projects** under them.
-  - **Pinned** folds to its count; drag anything onto it to pin it.
-  - **Resources** has a folder each for **Docs**, **Prototypes**, **Sheets** and **Repos**, and
-    **Research** when there is some, each with its count. Click a folder to unfold its rows; its
-    **+** makes a new one (or connects a repository). Opening something unfolds its folder, and this
-    browser remembers which folders are open. Rows drag into the composer, onto **Pinned** or onto a
-    project. A repository shows the branch the workspace reads; clicking it opens its page.
-  - **Runs** has **Monitors** and **Apps**.
-- At the foot, **Workspace settings** and **More in workspace** (`⋯`), which holds Manage
-  repositories, Monitors, Insights, Apps, Feedback, History, making a doc or a sheet,
-  **Customize sidebar**, People and Settings.
+- The places: **Search** (`⌘K`, over everything, files included), **Home** (one composer, what
+  needs you, and your recent files), **Inbox** and **Everything** (every doc, prototype, sheet,
+  repository, file and upload in one list; links to the old Files and Search pages open it). See
+  [Everything](features/everything.md).
+- Under them, sections you can fold, move and hide:
+  - **Recents** lists the last things you opened, of any kind.
+  - **Projects** lists the open projects, each with its state in a word (asks, working, ready,
+    draft); **Show all** unfolds the rest in place, and the heading opens the full list. Drop
+    something on a project row to add it to that project's context; the toast has **Undo**. See
+    [Drag in context](context/drag-in.md).
+  - **Messages** lists your conversations with people, unread first, and **Unread** what is new in
+    what you follow.
+  - A mod can add a section of its own (see [Mods](mods/mods.md)).
+- At the foot, **Mods**, **Computers**, **Agents**, **Workspace settings** and **More in
+  workspace** (`⋯`), which holds Calendar, Plan, Pinned, Actions, Prototypes, Manage repositories,
+  Monitors, Insights, Apps, Feedback, History, making a doc or a sheet, **Customize sidebar**,
+  People and Settings. A Yard feature that is turned off ([Mods by Yard](mods/by-yard.md)) leaves
+  this menu.
 - The **account row** has your menu, theme and notifications. The bell counts only what you have
   not seen: opening the page a notification points at (a project, a run, a monitor) marks it read,
   in every tab, and one that arrives for the page you are looking at comes in read, without a toast.
@@ -129,9 +162,14 @@ Tabs reopen where you left them, with the selection and unsent text, per person 
 Drag a row, tab or chip onto a chat, tab, the context box or a sidebar project to attach it; a target
 says what a drop will do.
 
-A project has its work on the left and its chat on the right. The work is Changes, Context, Plan,
-Screens, Docs, Canvas, Files, Apps, Terminal and Crew, each when it applies. One button says the next
-step. On a phone the sidebar is a drawer, tabs scroll, and a switch moves between work and chat.
+A project opens as a pane: its work on top and its chat docked at the bottom, which you can drag
+taller or fold to one line. The work tabs are Overview, Plan, Changes, Screens, Sheet, Files, Apps,
+Chat and Mods, each when it applies; the project menu opens All context and Crew. One button says
+the next step. The chat button at the bottom right lists your chats; a person or a group opens as a
+chat box docked beside it.
+
+On a phone the sidebar is a drawer, tabs scroll, and a bar at the bottom has Home, Inbox,
+Everything, Chats and Search.
 
 **Invite** is under More → People and in a doc's header.
 

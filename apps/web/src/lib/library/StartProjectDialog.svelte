@@ -25,13 +25,13 @@
 	let { session, docId, docTitle, quote, onclose }: Props = $props();
 
 	const NONE = "";
-	let title = $state(untrack(() => titleOfSelection(quote)));
-	let instructions = $state(untrack(() => quote));
+	let title = $state(untrack(() => titleOfSelection(quote))); // ui-state: the form's draft, from the passage picked
+	let instructions = $state(untrack(() => quote)); // ui-state: the form's draft, from the passage picked
 	let linkBelow = $state(true);
 	let docContext = $state(true);
 	let asTask = $state(false);
 	let repoId = $state(NONE);
-	let checkout = $state<"worktree" | "direct" | "readonly">(untrack(() => session.workspace?.checkoutMode ?? "worktree"));
+	let checkout = $state<"worktree" | "direct" | "readonly">(untrack(() => session.workspace?.checkoutMode ?? "worktree")); // ui-state: the form's choice, from the workspace's default
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 

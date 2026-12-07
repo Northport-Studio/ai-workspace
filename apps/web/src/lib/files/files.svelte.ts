@@ -5,6 +5,7 @@
  * (`session.files`); the trees only report what was pressed.
  */
 import { SvelteMap } from "svelte/reactivity";
+import { copyText } from "#lib/format/nav.ts";
 import * as Y from "yjs";
 import { addBlock, codeHeightFor, connectBlocks, DEFAULT_WIDTH, docIds, emptySpot, noteFilePath, placeNew, readBlocks, readEdges, readSettings, spotBeside, type Block } from "@yard/shared/canvas";
 import { DocProvider } from "@yard/shared/realtime";
@@ -17,7 +18,7 @@ import { WorkspaceLogo } from "#lib/settings/logo.svelte.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
 import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
-import { saveFile } from "./download.ts";
+import { saveFile, saveFolder } from "./download.ts";
 import type { FileRef } from "./drag.ts";
 import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
 import { fileKey } from "#lib/conflicts/conflicts.svelte.ts";
@@ -132,7 +133,7 @@ export class WorkspaceFiles {
 	get readOnlyReason(): string | null {
 		if (this.session.canEdit) return null;
 		if (this.session.workspace?.role === "viewer") return "You have view access to this workspace.";
-		return this.session.runnerOnline ? "The workspace is not ready." : "The runner is offline.";
+		return this.session.runnerOnline ? "The workspace is not ready." : "The computer is offline.";
 	}
 
 	dispose(): void {
@@ -654,16 +655,23 @@ export class WorkspaceFiles {
 		saveFile(rawFileUrl(this.#ws, root, path), nameOf(path));
 	}
 
+	/** "Download as zip" on a folder: every file under it, zipped here (a project folder with no git, plan 11). */
+	async downloadFolder(root: CodeRoot, path: string, name = nameOf(path) || rootLabel(root)): Promise<void> {
+		try {
+			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: rootQuery(root) } }));
+			const count = await saveFolder(list.files, (p) => rawFileUrl(this.#ws, root, p), name, path.replace(/\/+$/, ""));
+			this.session.toast(`Zipped ${count} file${count === 1 ? "" : "s"}${list.truncated ? " (the list was cut short)" : ""}`);
+		} catch (err) {
+			this.session.toast(err instanceof Error ? err.message : "The folder could not be zipped.", "error");
+		}
+	}
+
 	/** "Copy path": where the file is in the workspace home, as a terminal or an agent names it. */
 	async copyPath(root: CodeRoot, path: string): Promise<void> {
 		const inside = path.replace(/\/+$/, "");
 		const text = inside ? `${rootLabel(root)}/${inside}` : rootLabel(root);
-		try {
-			await navigator.clipboard.writeText(text);
-			this.session.toast(`Copied ${text}`);
-		} catch {
-			this.session.toast("The path could not be copied: this browser does not allow it here.", "error");
-		}
+		if (await copyText(text)) this.session.toast(`Copied ${text}`);
+		else this.session.toast("The path could not be copied: this browser does not allow it here.", "error");
 	}
 
 	setCopiesToCanvas(on: boolean): void {
@@ -759,7 +767,7 @@ export class WorkspaceFiles {
 
 	#errorText(err: unknown, fallback: string): string {
 		const code = (err as { code?: string }).code;
-		if (code === "runner_offline") return "The runner is offline. Try again when it is back.";
+		if (code === "runner_offline") return "The computer is offline. Try again when it is back.";
 		if (code === "read_only") return "Reference clones are read-only: files can be copied out of them, not moved.";
 		if (code === "not_found") return "That file is not there any more.";
 		const message = (err as Error)?.message;
@@ -809,7 +817,7 @@ export class WorkspaceFiles {
 	fileHref(root: CodeRoot, path?: string, dir = false): string {
 		const session = this.session;
 		const query = new URLSearchParams();
-		let base = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/files`;
+		let base = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/everything`;
 		if (root.scope === "container" || root.scope === "worktree") {
 			base = session.containerHref(root.container ?? "");
 			query.set("tab", "files");

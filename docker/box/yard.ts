@@ -14,6 +14,8 @@
  *   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
  *   yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard crew status [<child>] | cancel <child>
+ *   yard agent list
+ *   yard agent call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard project note <project> --title "<title>" (--file <path> | -)
  *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
  *   yard worktree list [--project <name>]
@@ -37,6 +39,7 @@
  *   yard feedback connect
  *   yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | show
  *   yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>
+ *   yard computers (= yard remote runners; yard remote computers too)
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
  *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
  *   yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]
@@ -123,6 +126,13 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  Limits: the workspace's children at once and depth
   yard crew status [<child>]                     this chat's children: state and last reply
   yard crew cancel <child>                       stop one of them
+  yard agent list                                the workspace's agents: CLI, tags, tasks they get first, computer
+  yard agent call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]
+                                                 from an agent's turn: that agent does the task in a child chat of this
+                                                 one, under its name. An agent that needs a computer (Windows, a GPU)
+                                                 runs its commands there with yard remote run; when none is online the
+                                                 call says so. --computer any keeps it on this workspace's computer.
+                                                 Status and cancel are yard crew's; --wait as there
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
@@ -161,7 +171,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  to Yard (a dev server on 127.0.0.1 works too; hot reload included)
   yard preview <port>                            the private address of one port, to give to people in the chat
   yard preview publish <port> [--public] [--label <name>] [--domain <domain>] [--until process|box|manual]
-                                                 only when a person asks: an address of its own on this box's runner, for the
+                                                 only when a person asks: an address of its own on this box's computer, for the
                                                  team (--public: for anyone), until the process ends; run again to change it
   yard preview unpublish <port>                  takes that address away again
 
@@ -209,7 +219,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  memory, its limit of processes and threads, a stop by Yard (with the
                                                  reason), or a signal from inside the box (not memory, not Yard).
   yard run --timeout <minutes> -- <command…>     stop it after that long (exit code 124)
-  yard run --memory [<size>] -- <command…>       with more memory, when the workspace allows it and the runner has room:
+  yard run --memory [<size>] -- <command…>       with more memory, when the workspace allows it and the computer has room:
                                                  up to <size> (8g, 6144m; default: the workspace's "check runs may use up to")
 
   yard edit [--file <path>]                      checked edits to many files in one call: blocks on stdin (or in <path>),
@@ -226,7 +236,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard android setup                             download the Android SDK (JDK, emulator, an Android 14 system image) into
                                                  ~/.cache/yard/android, once per workspace; again: nothing to do
   yard android start                             start an Android emulator on the virtual display and wait for it to boot;
-                                                 needs /dev/kvm ("Android emulator (KVM)" in the Runner settings)
+                                                 needs /dev/kvm ("Android emulator (KVM)" in the Computer settings)
   yard android shot -o <file.png>                a picture of the emulator's screen
   yard android install-expo-go [--sdk <n>]       install the Expo Go that matches ./package.json's expo, then
                                                  npx expo start --android opens the app in it
@@ -235,12 +245,13 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>"
                                                  this project needs a machine this box is not (another OS, a real
                                                  screen, a GPU, KVM): saved, and a card in the chat lets a person pick
-                                                 one of the organization's runners to run its checks on
-  yard needs show                                the need, whether this box meets it, and the runner picked
-  yard remote runners                            the organization's runners for the need: confirmed, reported,
+                                                 one of the organization's computers to run its checks on
+  yard needs show                                the need, whether this box meets it, and the computer picked
+  yard remote runners                            the organization's computers for the need: confirmed, reported,
                                                  not accepting runs, or what they lack
+  yard computers                                 the same (yard remote computers too)
   yard remote run [--timeout <minutes>] -- <command…>
-                                                 run a command on the picked runner, against this project's worktrees
+                                                 run a command on the picked computer, against this project's worktrees
                                                  as they are now (uncommitted changes too), each under its repo's name.
                                                  Files it writes to $YARD_OUT come back to .yard/remote/<run>/, PNGs also
                                                  to .yard/screenshots/. Streams the log; its exit code is yard's.
@@ -250,16 +261,32 @@ const USAGE = `yard — this Yard workspace, from inside its box
 
   yard feedback ["<title>"] --details "<text>" [--area environment]
                                                  tell the people who build Yard what this environment lacks (when the
-                                                 organization lets agents do so); the runner's details go with it
+                                                 organization lets agents do so); the computer's details go with it
   yard feedback connect                          this workspace's feedback form, for connecting an app to its
                                                  Feedback inbox: published or not, the address the app's server
                                                  posts to ($YARD_FEEDBACK_URL), and the fields it takes
+
+  yard mod list                                  the mods on here, their kinds and the actions you may call
+  yard mod reload                                read this project's .yard/mods again now (after changing them)
+  yard mod show <mod>                            a mod's files and problems
+  yard mod run <action> [--param k=v]…           run a mod's action; one that writes waits for a person
+  yard mod draft <mod> [<dir>] --summary "<text>"
+                                                 propose a mod's folder as a draft; a person approves it
+  yard mod add <owner/repo> [--ref <ref>] [--mod <path>]… [--for me|workspace|org]
+                                                 install a repo's mods (all, or those named) and what they
+                                                 need; .yard/mods.lock follows
+  yard mod update <mod>                          a GitHub mod's newer version, as a draft a person approves
+  yard mod remove <mod>                          remove a mod installed from GitHub
+  yard mod check <mod> [<dir>]                   the checks publishing runs, on a mod's folder
+  yard mod publish <mod> [--repo owner/name] [--path <folder>] [--version x.y.z] [--changelog "…"] [--yes]
+                                                 shows the version, changelog and checks; with --yes commits,
+                                                 tags <id>-v<version> and makes a release
 
   yard action list                               the actions you may call as tools here, with their parameters (in
                                                  the workspace's box also every action, in ~/actions/<slug>/)
   yard action show <name>                        an action's parameters and steps
   yard action run <name> [--param k=v]… [--file k=<path>]… [--version <acv_…>] [--no-wait]
-                                                 run it on the workspace's runner (files are copied from here into
+                                                 run it on the workspace's computer (files are copied from here into
                                                  the run); waits until it ends or waits for a person, then prints
                                                  its files or the failing step's log. Approvals wait for a person
   yard action status <acr_…>                     a run's steps, files and, when it failed, the end of its log
@@ -287,7 +314,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  a file it was written from; give one for every such file
   yard flow update <flw_…> <file.json>           change any of those fields (the file holds only what changes); new
                                                  steps confirm its linked files, --source <repo>:<path> links more
-  yard flow run <flw_…> [--env <name>]           run it now on the workspace's runner; prints each step and why a
+  yard flow run <flw_…> [--env <name>]           run it now on the workspace's computer; prints each step and why a
                                                  failing one failed; exits 1 unless it passed
   yard flow runs <flw_…>                         its recent runs
   yard cron list                                 cron monitors: status, schedule, last ping
@@ -329,7 +356,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -995,7 +1022,7 @@ if (args[0] === "android") {
 		try {
 			closeSync(openSync(kvmDevice, "r+"));
 		} catch {
-			fail(`This box has no ${kvmDevice}, so no Android emulator can run in it: turn on "Android emulator (KVM)" in the workspace's Runner settings, or move the workspace to a runner whose machine has KVM.`);
+			fail(`This box has no ${kvmDevice}, so no Android emulator can run in it: turn on "Android emulator (KVM)" in the workspace's Computer settings, or move the workspace to a computer that has KVM.`);
 		}
 		const memory = Number(process.env.YARD_MEMORY_MB || 0);
 		if (memory && memory < MIN_MEMORY_MB) fail(`This box has ${memory} MB of memory; the Android emulator needs at least ${MIN_MEMORY_MB} MB. Raise the box's memory in the workspace's (or this project's) Resources settings.`);
@@ -1215,7 +1242,7 @@ async function askOnce(request: Record<string, unknown>, waitMs: number, soft: b
 	}
 	rmSync(join(dir, `${id}.json`), { force: true });
 	if (soft) return { ok: false, code: "no_answer", error: "Yard did not answer" };
-	fail("Yard did not answer. Is the runner connected? Try again in a moment.");
+	fail("Yard did not answer. Is the computer connected? Try again in a moment.");
 }
 
 /** "3 min ago" for an ISO time. */
@@ -1243,7 +1270,8 @@ const table = (rows: string[][]) => {
 	for (const row of rows) console.log(row.map((cell, i) => (i === row.length - 1 ? cell : cell.padEnd(widths[i]!))).join("  "));
 };
 
-const [group, command, target] = positional;
+// `yard computers` and `yard remote computers` are `yard remote runners`: people call each machine a computer.
+const [group, command, target] = positional[0] === "computers" ? ["remote", "runners", positional[1]] : positional[0] === "remote" && positional[1] === "computers" ? ["remote", "runners", positional[2]] : positional;
 const project = flag("--project");
 
 if (!group || group === "help" || own.includes("--help")) {
@@ -1298,6 +1326,7 @@ if (group === "crew") {
 		for (const q of c.questions ?? []) console.log(`  asks: ${q.question}`);
 		if (c.reply && c.state !== "running") console.log(c.reply);
 	};
+	// `yard crew run` stays for one release beside `yard agent call` (plan 10), then goes.
 	if (command === "status") {
 		done(await ask({ op: "crew.status", ...(target ? { child: target } : {}) }), (d) => {
 			if (!d.children.length) return console.log("This chat has no children.");
@@ -1320,8 +1349,18 @@ if (group === "crew") {
 	}
 	if (!task?.trim()) fail(usage);
 	const started = await ask({ op: "crew.run", rule: target, task, ...(flag("--agent") ? { agent: flag("--agent") } : {}), ...(flag("--role") ? { role: flag("--role") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	await waitForChild(started);
+}
+
+/** A child just started: printed, or with `--wait` followed until it is no longer running (or `--timeout`). */
+async function waitForChild(started) {
+	const showChild = (c) => {
+		console.log(`${c.child}  ${c.state}  ${c.title}`);
+		for (const q of c.questions ?? []) console.log(`  asks: ${q.question}`);
+		if (c.reply && c.state !== "running") console.log(c.reply);
+	};
 	if (!own.includes("--wait") || !started.ok) {
-		done(started, (d) => console.log(`${d.existing ? "Already started" : "Started"} ${d.child}: ${d.title}. Its end wakes you; yard crew status shows it.`));
+		done(started, (d) => console.log(`${d.existing ? "Already started" : "Started"} ${d.child}: ${d.title}${d.computer ? ` (its commands run on ${d.computer})` : ""}. Its end wakes you; yard crew status shows it.`));
 	}
 	const seconds = Number(flag("--timeout") ?? 600);
 	if (!(seconds > 0)) fail(`--timeout takes seconds, not ${flag("--timeout")}`);
@@ -1337,6 +1376,33 @@ if (group === "crew") {
 		}
 		await Bun.sleep(2000);
 	}
+}
+
+if (group === "agent" || group === "agents") {
+	const usage = "usage: yard agent list | call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]";
+	if (command === "list") {
+		done(await ask({ op: "agent.list" }), (d) => {
+			for (const a of d.agents) {
+				console.log(`${a.name}${a.lead ? " (lead)" : ""}  ${a.cli}${a.model ? ` ${a.model}` : ""}${a.computer ? `  on ${a.computer}` : ""}`);
+				if (a.tags.length) console.log(`  tags: ${a.tags.join(", ")}`);
+				if (a.firstFor.length) console.log(`  give it first: ${a.firstFor.join("; ")}`);
+				const spec = (a.spec ?? "").split("\n").find((l) => l.trim());
+				if (spec) console.log(`  ${spec.trim()}`);
+			}
+		});
+	}
+	if (command !== "call" || !target) fail(usage);
+	const from = flag("--task") ?? (own.includes("-") ? "-" : undefined);
+	if (!from) fail(usage);
+	let task = "";
+	try {
+		task = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+	} catch (err) {
+		fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+	}
+	if (!task.trim()) fail(usage);
+	const started = await ask({ op: "agent.call", agent: target, task, ...(flag("--computer") ? { computer: flag("--computer") } : {}), ...(flag("--key") ? { key: flag("--key") } : {}) });
+	await waitForChild(started);
 }
 
 if (group === "doc" || group === "docs") {
@@ -1674,7 +1740,7 @@ if (group === "app" || group === "apps") {
 		// Packing and building can take a while: Yard answers `pending` and the states are read until they settle.
 		const result = await ask(request, 10 * 60_000);
 		if (result.ok && result.data?.pending) {
-			console.log("Working on it (packing the source and handing it to the runner that hosts the apps)…");
+			console.log("Working on it (packing the source and handing it to the computer that hosts the apps)…");
 			const until = Date.now() + 10 * 60_000;
 			for (;;) {
 				await Bun.sleep(3000);
@@ -2205,7 +2271,7 @@ function printStep(s) {
 		if (s.skipReason) console.log(`      skipped: ${s.skipReason}${s.logOutput?.[0] ? ` — ${s.logOutput[0]}` : ""}`);
 		return;
 	}
-	if (s.error) console.log(`      error: ${s.error}${s.failureSource === "runner" ? " (the runner's own network)" : ""}`);
+	if (s.error) console.log(`      error: ${s.error}${s.failureSource === "runner" ? " (the computer's own network)" : ""}`);
 	for (const a of s.assertionResults ?? []) {
 		if (a.passed) continue;
 		console.log(`      assertion ${a.type}${a.target ? ` ${a.target}` : ""}: expected ${JSON.stringify(a.expected)}, got ${JSON.stringify(a.actual)}`);
@@ -2275,7 +2341,7 @@ if (group === "flow" || group === "flows") {
 		if (!run) fail("the run was already started elsewhere");
 		console.log(`Run ${run.id}: ${run.status.toUpperCase()}${run.reason ? ` (${run.reason})` : ""} · ${ms(run.durationMs)}`);
 		for (const s of run.steps) printStep(s);
-		if (run.status === "inconclusive") console.log("Inconclusive: the runner could not reach the target or is offline; this says nothing about the target.");
+		if (run.status === "inconclusive") console.log("Inconclusive: the computer could not reach the target or is offline; this says nothing about the target.");
 		process.exit(run.status === "passed" ? 0 : 1);
 	}
 	if (command === "runs") {
@@ -2503,6 +2569,117 @@ if (group === "insight" || group === "insights") {
 	fail('usage: yard insight list | tables [--source <name>] [--refresh] | add "<question>" [--source <name>] | ask --sql "<query>" --title "<title>" [--viz …]');
 }
 
+if (group === "mod" || group === "mods") {
+	const usage =
+		'usage: yard mod list | reload | show <mod> | run <action> [--param k=v]… | draft <mod> [<dir>] --summary "<what changed>"\n' +
+		"       | add <owner/repo> [--ref <ref>] [--mod <path>]… [--for me|workspace|org] | update <mod> | remove <mod>\n" +
+		'       | check <mod> [<dir>] | publish <mod> [--repo owner/name] [--path <folder>] [--version x.y.z] [--changelog "…"] [--yes]';
+	const readModDir = (dir: string): Record<string, string> => {
+		const files: Record<string, string> = {};
+		const walk = (at: string, rel: string) => {
+			for (const name of readdirSync(at, { withFileTypes: true })) {
+				if (name.name.startsWith(".") || name.name === "node_modules") continue;
+				const path = rel ? `${rel}/${name.name}` : name.name;
+				if (name.isDirectory()) walk(join(at, name.name), path);
+				else if (name.isFile()) files[path] = readFileSync(join(at, name.name), "utf8");
+			}
+		};
+		if (!existsSync(join(dir, "mod.json"))) fail(`${dir} has no mod.json`);
+		walk(dir, "");
+		return files;
+	};
+	const printLock = (lock: { entries: { name: string; version: string; repo: string; path: string }[]; written: boolean }) => {
+		console.log(lock.written ? ".yard/mods.lock is updated:" : "Not written to .yard/mods.lock (this workspace has no repo):");
+		for (const e of lock.entries) console.log(`  ${e.name} ${e.version} · ${e.repo}${e.path ? `/${e.path}` : ""}`);
+	};
+	if (command === "add") {
+		if (!target || !/^[\w.-]+\/[\w.-]+$/.test(target)) fail(usage);
+		const forWho = flag("--for") || "me";
+		if (!["me", "workspace", "org"].includes(forWho)) fail("--for is me, workspace or org");
+		const mods = flags("--mod");
+		done(await ask({ op: "mods.add", repo: target, ...(flag("--ref") ? { ref: flag("--ref") } : {}), ...(mods.length ? { mods } : {}), for: forWho }, 120_000), (d) => {
+			console.log(d.installed.length ? `Added ${d.installed.join(", ")} (for ${forWho}).` : "Nothing new to add.");
+			printLock(d.lock);
+		});
+	}
+	if (command === "update" && target) {
+		done(await ask({ op: "mods.update", mod: target }, 120_000), (d) => {
+			if (!d.draft) return console.log(`${target} is up to date.`);
+			console.log(`Draft ${d.draft.id}: the update to ${target}. A person approves it on the mod's page; it is not live yet.`);
+			if (d.conflicts.length) console.log(`  Changed here and upstream (the draft keeps upstream's): ${d.conflicts.join(", ")}`);
+		});
+	}
+	if (command === "remove" && target) {
+		done(await ask({ op: "mods.remove", mod: target }), (d) => {
+			console.log(`Removed ${d.removed}.`);
+			printLock(d.lock);
+		});
+	}
+	if (command === "check" && target) {
+		const files = readModDir(resolve(process.cwd(), positional[3] ?? "."));
+		done(await ask({ op: "mods.check", mod: target, files }), (d) => {
+			console.log(d.problems.length ? `${target}: ${d.problems.length} problem(s); it cannot be published yet.` : `${target} ${d.version ?? ""} passes the checks.`);
+			for (const p of d.problems) console.log(`  ✗ ${p.path}: ${p.message}`);
+			for (const p of d.warnings) console.log(`  ! ${p.path}: ${p.message}`);
+		});
+	}
+	if (command === "publish" && target) {
+		const yes = own.includes("--yes");
+		const request = { op: "mods.publish", mod: target, yes, ...(flag("--repo") ? { repo: flag("--repo") } : {}), ...(flag("--path") ? { path: flag("--path") } : {}), ...(flag("--version") ? { version: flag("--version") } : {}), ...(flag("--changelog") ? { changelog: flag("--changelog") } : {}) };
+		done(await ask(request, 120_000), (d) => {
+			if (d.published) return console.log(`Published ${d.published.tag} · ${d.published.release}`);
+			const p = d.plan;
+			console.log(`Would publish ${p.tag} to ${d.repo} (${p.bump}).\n${p.changelog}`);
+			for (const x of p.problems) console.log(`  ✗ ${x.path}: ${x.message}`);
+			for (const x of p.warnings) console.log(`  ! ${x.path}: ${x.message}`);
+			console.log(p.problems.length ? "Fix the problems first." : "Run again with --yes to publish.");
+		});
+	}
+	if ((command ?? "list") === "list" || command === "reload") {
+		done(await ask({ op: command === "reload" ? "mods.reload" : "mods.list" }), (d) => {
+			if (command === "reload") console.log("Read .yard/mods again.");
+			if (!d.mods.length) return console.log("No mods are on here.");
+			for (const m of d.mods) {
+				console.log(`${m.name} (${m.id} ${m.version})${m.kinds.length ? ` · kinds: ${m.kinds.join(", ")}` : ""}`);
+				for (const a of m.actions) console.log(`  ${a.name}(${Object.entries(a.params).map(([k, p]) => `${k}${p.required ? "" : "?"}: ${p.type}`).join(", ")})${a.write ? " · asks first" : ""}${a.description ? ` · ${a.description}` : ""}`);
+			}
+		});
+	}
+	if (command === "show" && target) {
+		done(await ask({ op: "mods.show", mod: target }), (d) => {
+			console.log(`${d.id} · ${d.source === "byyard" ? "By Yard" : `local (${d.home})`} · rev ${d.rev}`);
+			for (const p of Object.keys(d.files).sort()) console.log(`  ${p}`);
+			for (const p of d.problems) console.log(`  ✗ ${p.path}: ${p.message}`);
+		});
+	}
+	if (command === "run" && target) {
+		const params = Object.fromEntries(
+			flags("--param").map((pair) => {
+				const at = pair.indexOf("=");
+				if (at < 1) fail(`--param ${pair}: write it as <name>=<value>`);
+				return [pair.slice(0, at), pair.slice(at + 1)];
+			}),
+		);
+		done(await ask({ op: "mods.run", action: target, params }), (d) => {
+			console.log(`${d.status.toUpperCase()} (${d.runId})${d.error ? ` · ${d.error}` : ""}`);
+			for (const s of d.steps) console.log(`  ${s.ok ? "✓" : "✗"} ${s.type}${s.id ? ` ${s.id}` : ""}${s.note ? ` · ${s.note}` : ""}`);
+			if (d.ask) console.log(`Waits for a person: ${d.ask}`);
+			if (d.result !== undefined && d.result !== null) console.log(JSON.stringify(d.result, null, 2));
+		});
+	}
+	if (command === "draft" && target) {
+		const summary = flag("--summary");
+		if (!summary) fail(usage);
+		const files = readModDir(resolve(process.cwd(), positional[3] ?? "."));
+		done(await ask({ op: "mods.draft", mod: target, summary, files }), (d) => {
+			const dr = d.draft;
+			console.log(`Draft ${dr.id} for ${target}: ${Object.keys(dr.changes).length} file(s) changed. A person approves, refines or rejects it on the mod's page; it is not live yet.`);
+			for (const p of dr.problems ?? []) console.log(`  ✗ ${p.path}: ${p.message}`);
+		});
+	}
+	fail(usage);
+}
+
 if (group === "incident" || group === "incidents") {
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "incidents.list" }), (d) => {
@@ -2550,9 +2727,9 @@ if (group === "needs") {
 	const showNeeds = (d: any) => {
 		if (!d.need) return console.log("This project has not said what it needs (yard needs set).");
 		console.log(`Needs: ${d.needLabel}${d.need.why ? ` (${d.need.why})` : ""}`);
-		if (d.metHere) return console.log("This box's runner already has it: run the checks here.");
+		if (d.metHere) return console.log("This box's computer already has it: run the checks here.");
 		const allowed = (d.runners ?? []).find((r: any) => (r.state === "confirmed" || r.state === "reported") && r.online);
-		console.log(d.chosen ? `Remote runs go to ${d.chosen.name}: yard remote run -- <command>` : allowed ? `Remote runs go to ${allowed.name} (allowed in this workspace): yard remote run -- <command>` : "No runner that fits is allowed yet: a person presses Connect on the card in the chat.");
+		console.log(d.chosen ? `Remote runs go to ${d.chosen.name}: yard remote run -- <command>` : allowed ? `Remote runs go to ${allowed.name} (allowed in this workspace): yard remote run -- <command>` : "No computer that fits is allowed yet: a person presses Connect on the card in the chat.");
 	};
 	if ((command ?? "show") === "show") done(await ask({ op: "needs.show" }), showNeeds);
 	if (command !== "set") fail(usage);
@@ -2561,9 +2738,9 @@ if (group === "needs") {
 	if (os !== undefined && !["windows", "macos", "linux"].includes(os)) fail("--os is windows, macos or linux");
 	const need = { desktop: target !== "machine", ...(os ? { os } : {}), ...(own.includes("--real-screen") ? { realScreen: true } : {}), ...(own.includes("--gpu") ? { gpu: true } : {}), ...(own.includes("--kvm") ? { kvm: true } : {}), why: flag("--why") ?? "" };
 	done(await ask({ op: "needs.set", need }), (d) => {
-		if (d.metHere) return console.log(`Saved (${d.needKey}). This box's runner already has it: run the checks here.`);
+		if (d.metHere) return console.log(`Saved (${d.needKey}). This box's computer already has it: run the checks here.`);
 		if (d.chosen) return console.log(`Saved (${d.needKey}). Remote runs go to ${d.chosen}: yard remote run -- <command>`);
-		console.log(`Saved (${d.needKey}).${d.posted ? " A card in the project's chat asks a person to connect a runner that fits." : ""} No runner that fits is allowed yet: say so in your reply and end your turn; the next one is told which runner was connected.`);
+		console.log(`Saved (${d.needKey}).${d.posted ? " A card in the project's chat asks a person to connect a computer that fits." : ""} No computer that fits is allowed yet: say so in your reply and end your turn; the next one is told which computer was connected.`);
 	});
 }
 
@@ -2572,9 +2749,9 @@ if (group === "remote") {
 	const printRun = (r: any) => console.log(`${r.id}  ${r.state}${r.exitCode !== null ? ` (exit ${r.exitCode})` : ""}  on ${r.runnerName}  ${r.probe ? "probe" : r.command}${r.error ? `\n  ${r.error}` : ""}`);
 	if (command === "runners") {
 		done(await ask({ op: "remote.runners" }), (d) => {
-			if (d.need) console.log(`Need: ${d.needLabel}${d.metHere ? " (this box's runner has it)" : ""}`);
-			if (!d.runners.length) return console.log("The organization has no other runners you can use.");
-			table([["RUNNER", "STATE", "ONLINE", "PLATFORM", "NOTE"], ...d.runners.map((r: any) => [`${r.name}${d.chosen?.id === r.id ? " *" : ""}`, STATE_LABEL[r.state] ?? r.state, r.online ? "yes" : "no", r.platform, r.outdated ? "needs an update" : r.missing.join(", ")])]);
+			if (d.need) console.log(`Need: ${d.needLabel}${d.metHere ? " (this box's computer has it)" : ""}`);
+			if (!d.runners.length) return console.log("The organization has no other computers you can use.");
+			table([["COMPUTER", "STATE", "ONLINE", "PLATFORM", "NOTE"], ...d.runners.map((r: any) => [`${r.name}${d.chosen?.id === r.id ? " *" : ""}`, STATE_LABEL[r.state] ?? r.state, r.online ? "yes" : "no", r.platform, r.outdated ? "needs an update" : r.missing.join(", ")])]);
 			if (d.chosen) console.log("* picked for this project's remote runs");
 			for (const r of d.runners) if (r.fix && !r.outdated) console.log(`${r.name}: ${r.fix}.`);
 		});
@@ -2634,7 +2811,7 @@ if (group === "remote") {
 		}
 		process.exit(last.state === "passed" ? 0 : last.exitCode || 1);
 	}
-	fail("usage: yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>");
+	fail("usage: yard remote runners (or yard computers) | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>");
 }
 
 if (group === "feedback" && positional[1] === "connect" && positional.length === 2 && flag("--details") === undefined) {
@@ -2665,7 +2842,7 @@ if (group === "feedback") {
 	const area = flag("--area");
 	if (!title.trim() && !flag("--details")?.trim()) fail('usage: yard feedback ["<title>"] --details "<text>" [--area environment]');
 	if (area !== undefined && area !== "environment") fail("--area can only be environment");
-	done(await ask({ op: "feedback", title, details: flag("--details") ?? "", ...(area ? { area } : {}) }), () => console.log("Sent to the people who build Yard, with this runner's details. Say so in one line in your reply."));
+	done(await ask({ op: "feedback", title, details: flag("--details") ?? "", ...(area ? { area } : {}) }), () => console.log("Sent to the people who build Yard, with this computer's details. Say so in one line in your reply."));
 }
 
 fail(`unknown command ${group}\n\n${USAGE}`);

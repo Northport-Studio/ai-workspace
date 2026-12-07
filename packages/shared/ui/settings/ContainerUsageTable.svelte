@@ -40,8 +40,8 @@
 	const STATE: Record<ContainerUsageRow["state"], { text: string; tone: StatusTone }> = {
 		running: { text: "Running", tone: "ok" },
 		stopped: { text: "Stopped", tone: "neutral" },
-		offline: { text: "Runner offline", tone: "warn" },
-		"no-runner": { text: "No runner", tone: "neutral" },
+		offline: { text: "Computer offline", tone: "warn" },
+		"no-runner": { text: "No computer", tone: "neutral" },
 		error: { text: "Not answered", tone: "danger" },
 		unmeasured: { text: "Not measured", tone: "neutral" },
 	};
@@ -59,7 +59,7 @@
 			<tr class="border-b border-line bg-surface text-small text-fg-muted">
 				<th scope="col" class={TH}>Workspace</th>
 				<th scope="col" class={TH}>Project</th>
-				<th scope="col" class={TH}>Runner</th>
+				<th scope="col" class={TH}>Computer</th>
 				<th scope="col" class={TH}>State</th>
 				<th scope="col" class="{TH} w-[160px]">CPU</th>
 				<th scope="col" class="{TH} w-[160px]">Memory</th>
@@ -85,7 +85,7 @@
 					<td class="{TD} max-w-[160px]">
 						{#if row.runner}
 							<span class="flex min-w-0 items-center gap-1.5">
-								<Status variant="icon" tone={row.runnerOnline ? "ok" : "danger"} label={row.runnerOnline ? "Runner online" : "Runner offline"} />
+								<Status variant="icon" tone={row.runnerOnline ? "ok" : "danger"} label={row.runnerOnline ? "Computer online" : "Computer offline"} />
 								<span class="min-w-0 truncate text-fg-muted">{row.runner}</span>
 							</span>
 						{:else}

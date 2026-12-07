@@ -24,7 +24,7 @@
 
 {#if agents.login}
 	<Modal label="Sign in to {agents.loginAgentName}" width={agents.terminalOpen ? 720 : 480} onclose={() => agents.cancel()}>
-		<DialogHeader title="Sign in to {agents.loginAgentName}" description="The agent's own sign-in runs on one of your runners. Nothing is typed into Yard except the code." />
+		<DialogHeader title="Sign in to {agents.loginAgentName}" description="The agent's own sign-in runs on one of your computers. Nothing is typed into Yard except the code." />
 		<DialogBody>
 			<div class="pb-[8px] pt-[6px]">
 				<AgentLoginPanel

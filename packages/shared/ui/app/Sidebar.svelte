@@ -107,8 +107,13 @@
 	export interface NavKindSection {
 		/** No heading: its rows only. */
 		headless?: boolean;
-		id: "workspace" | "active" | "runs" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library" | "messages";
+		/** A section a mod adds is `view:<mod>/<view>`. */
+		id: "workspace" | "active" | "runs" | "quiet" | "uploads" | "earlier" | "docs" | "prototypes" | "projects" | "research" | "canvases" | "pinned" | "repos" | "goals" | "needs_you" | "recent" | "working" | "ready" | "drafts" | "monitors" | "apps" | "insights" | "outline" | "unread" | "files" | "sources" | "states" | "chats" | "library" | "messages" | `view:${string}`;
 		label: string;
+		/** Its heading opens this (Projects opens the projects list); folding is then the chevron beside it. */
+		href?: string;
+		/** Drawn instead of its rows: a mod's view (`sidebar.section`), given the section's id. */
+		body?: import("svelte").Snippet<[string]>;
 		/** Its rows. */
 		items: NavDoc[];
 		/** How many it holds, at the right of a folding heading. */
@@ -210,7 +215,9 @@
 	import { untrack, type Snippet } from "svelte";
 	import { cx } from "../cx.ts";
 	import Spinner from "../Spinner.svelte";
+	import Dot from "../Dot.svelte";
 	import Status from "../Status.svelte";
+	import { TONE_TEXT as TONE } from "../tone.ts";
 	import ProjectStateCard from "./ProjectStateCard.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
@@ -237,6 +244,8 @@
 		foot: Snippet;
 		/** Over the foot: the bar of what is selected in the list. */
 		selection?: Snippet;
+		/** Under the sections: what mods put in the sidebar (the `sidebar.section` view slot). */
+		after?: Snippet;
 		/** A folding section's heading was pressed: fold it or unfold it. */
 		onkindfold?: (kind: NavKindSection["id"]) => void;
 		/** A row's ⋯ menu, drawn by the host (`NavItemMenu`) while it is open. */
@@ -291,6 +300,7 @@
 		newKeys,
 		places,
 		sections,
+		after,
 		foot,
 		selection,
 		onkindfold,
@@ -640,8 +650,6 @@
 		onpindrop(ref, at ?? undefined);
 	}
 
-	const DOT: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
-	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
 	/** One row of the sidebar: 8px in from each side, 8px of padding, icon and words 8px apart. */
 	const ROW = "mx-2 flex items-center gap-2 rounded-control px-2 text-small no-underline";
 	/** The current place is a lichen fill with dark text; the others are stone with a hover. */
@@ -785,7 +793,7 @@
 					{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
 					{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-small font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><span class="truncate font-mono">{doc.branch}</span></span>{/if}
 					{#if doc.mentions}<span class={["flex-none text-small font-semibold", aside(doc.current, "text-info-text")]} title="{doc.mentions} {doc.mentions === 1 ? 'mention' : 'mentions'} of you" data-nav-mentions={doc.mentions}>@{doc.mentions}</span>{/if}
-					{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>
+					{#if doc.dot}<Dot tone={doc.dot} data-nav-dot={doc.dot} />
 					{:else if doc.unread}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-info"]} role="img" aria-label="Unread" data-nav-unread></span>{/if}
 					{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 					{#if doc.unfolds && !doc.onfold}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
@@ -844,6 +852,16 @@
 		{#if section.group}<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]} data-nav-group={section.id}>{section.group}</h3>{/if}
 		{#if section.headless}
 			<!-- Its rows only. -->
+		{:else if section.href}
+			{@const href = section.href}
+			<!-- The heading goes to its page (Projects → the projects list); the chevron beside it folds. -->
+			<div class="group/fold flex min-w-0 items-center">
+				<a {href} class={[ROW, row, "min-w-0 flex-1 font-medium text-fg-muted no-underline hover:bg-surface-hover hover:text-fg"]} data-nav-section-link={section.id} onclick={(event) => go(event, href)}>
+					<h3 class="m-0 min-w-0 flex-1 truncate text-small font-medium">{section.label}</h3>
+					<span class="flex-none font-normal text-fg-muted" data-nav-count>{section.total ?? section.items.length}</span>
+				</a>
+				{#if folds}<span class="mr-1 flex flex-none"><IconButton label={section.folded ? `Show ${section.label}` : `Fold ${section.label}`} size={roomy ? 44 : 24} toggle active={!section.folded} data-nav-section-fold={section.id} onclick={() => onkindfold?.(section.id)}><Icon name={section.folded ? "chevron-right" : "chevron-down"} size={14} /></IconButton></span>{/if}
+			</div>
 		{:else if folds}
 			<div class="group/fold flex min-w-0 items-center" data-nav-folder={section.folder ? section.id : undefined} data-open={section.folder && !section.folded ? "" : undefined}>
 				<button
@@ -864,7 +882,9 @@
 		{:else}
 			<h3 class={[ROW, row, "m-0 font-medium text-fg-muted"]}>{section.label}</h3>
 		{/if}
-		{#if !section.folded}
+		{#if !section.folded && section.body}
+			<div class="min-w-0 px-2" data-nav-section-body={section.id}>{@render section.body(section.id)}</div>
+		{:else if !section.folded}
 			{#each live as item, index (item.id)}{@render docRow(item, pinnedHere ? index : null, section.id)}{/each}
 			{#if archived.length}
 				<button type="button" class={[ROW, row, "border-none bg-transparent text-left text-fg-muted hover:bg-surface-hover"]} style:padding-left="24px" aria-expanded={archivedShown} data-nav-archived={section.id} onclick={() => toggleArchived(section.id)}>
@@ -895,7 +915,7 @@
 {#snippet placeInner(place: NavPlace)}
 	<Icon name={place.icon} size={16} class="flex-none" />
 	<span class="min-w-0 flex-1 truncate">{place.label}</span>
-	{#if place.dot}<span class={["size-2 flex-none rounded-full", DOT[place.dot.tone]]} role="img" aria-label={place.dot.label} data-nav-place-dot={place.dot.tone}></span>{/if}
+	{#if place.dot}<Dot tone={place.dot.tone} label={place.dot.label} data-nav-place-dot={place.dot.tone} />{/if}
 	{#if place.count !== undefined}<span class={["flex-none font-normal", aside(place.current)]} data-nav-count>{place.count}</span>{/if}
 	{#if place.keys && !roomy}<kbd class={["flex-none border-none bg-transparent p-0 font-sans text-small font-normal", aside(place.current)]}>{place.keys}</kbd>{/if}
 {/snippet}
@@ -934,6 +954,7 @@
 	<!-- Beside the page the list scrolls between the places and the foot; in a drawer everything scrolls as one, the foot too. -->
 	<div class={["flex flex-col pb-2", roomy ? "flex-none" : "min-h-0 flex-1 overflow-y-auto overflow-x-hidden"]} data-nav-scroll data-sidebar-list>
 		{#each sections as section (section.id)}{@render kindSection(section)}{/each}
+		{#if after}<div class="flex flex-col gap-2 px-3 pt-2" data-sidebar-after>{@render after()}</div>{/if}
 		{#if roomy && selecting}<div class="h-40 flex-none" aria-hidden="true"></div>{/if}
 	</div>
 	{#if selection}{@render selection()}{/if}

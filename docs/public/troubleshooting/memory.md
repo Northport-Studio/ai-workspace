@@ -4,7 +4,7 @@ slug: troubleshooting/memory
 description: This computer has less memory than one agent needs to work comfortably.
 section: Reference
 order: 40
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
   - packages/shared/src/sizing.ts
@@ -17,6 +17,6 @@ covers:
 
 - Close programs you do not need while agents work.
 - Docker Desktop gives containers only part of the computer's memory: *Settings → Resources* can give it more.
-- Let one agent work at a time: in Yard, the runner's **Settings → Agents at once**.
+- Let one agent work at a time: in Yard, the computer's **Settings → Agents at once**.
 
-The minimum and recommended sizes are on [Connect a runner](/docs/install/runner).
+The minimum and recommended sizes are on [Connect a computer](/docs/install/runner).

@@ -4,7 +4,7 @@ slug: troubleshooting/service
 description: The background service that keeps this computer online did not start.
 section: Reference
 order: 43
-updated: 2026-11-11
+updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/service.ts
@@ -19,6 +19,6 @@ covers:
 
 ## Common causes
 
-- **Linux, a dedicated account without a login session:** user services need lingering, `loginctl enable-linger <user>`. See [Connect a runner](/docs/install/runner).
-- **The runner exits at once with code 78:** its token was refused, see [YRD-TOKEN-001](/docs/troubleshooting/token-refused).
+- **Linux, a dedicated account without a login session:** user services need lingering, `loginctl enable-linger <user>`. See [Connect a computer](/docs/install/runner).
+- **The computer's Yard service exits at once with code 78:** its token was refused, see [YRD-TOKEN-001](/docs/troubleshooting/token-refused).
 - **Mac, after moving the app:** open Yard for desktop once from its new place so the service points at it.

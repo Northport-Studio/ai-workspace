@@ -4,6 +4,7 @@
  * they hold no state of their own beyond a popover being open.
  */
 import { PaneStack } from "#lib/workspace/pane.svelte.ts";
+import { plural } from "@yard/shared";
 
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { tick, untrack } from "svelte";
@@ -44,10 +45,12 @@ import { relativeTime } from "#lib/workspace/time.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
 import { DiffReview } from "./diff-review.svelte.ts";
-import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { viewRegistry } from "#lib/views/registry.svelte.ts";
+import { firstWorkTab, modTabOf, modTabs, modTabValue, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 import { SubProjects } from "./sub-projects.svelte.ts";
+import { CHAT_BOTTOM, dockHeight, loadChatDock, saveChatDock, type ChatDockState } from "./chat-dock.ts";
 
 export interface RootChoice extends SelectOption {
 	root: CodeRoot;
@@ -55,9 +58,6 @@ export interface RootChoice extends SelectOption {
 }
 type AskChip = { id: string; label: string; change?: { repo: string; changeId: string; headSha: string } };
 
-export const LINKED_ICON = { doc: "file-text", prototype: "monitor", file: "file", project: "layers", research: "search" } as const;
-export const LINKED_KIND = { doc: "Doc", prototype: "Prototype", file: "File", project: "Project", research: "Research" } as const;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Below this the chat is not a column beside the work but opens over it. */
 export const NARROW_BELOW = 900;
 const CHAT_WIDTH_KEY = "yard:project-chat-width";
@@ -164,6 +164,17 @@ export class ProjectPage {
 		}
 	};
 	columnWidth = (row: number) => Math.round(Math.min(Math.max(this.chatWidth ?? row * CHAT_COLUMN.share, CHAT_COLUMN.min), row * CHAT_COLUMN.max));
+	/** The chat docked at the bottom of the pane (plan 8): its height as dragged, and folded to one line. */
+	chatDock = $state<ChatDockState>(loadChatDock());
+	chatHeightIn = (body: number) => dockHeight(body, this.chatDock.height);
+	setChatHeight = (height: number | null) => {
+		this.chatDock = { ...this.chatDock, height: height === null ? null : Math.max(CHAT_BOTTOM.min, Math.round(height)) };
+		saveChatDock(this.chatDock);
+	};
+	toggleChatFold = (folded = !this.chatDock.folded) => {
+		this.chatDock = { ...this.chatDock, folded };
+		saveChatDock(this.chatDock);
+	};
 	/** The agent's open question, in a line, for the banner shown while the chat is closed. */
 	readonly question = $derived(this.session.chat?.openQuestions?.questions[0]?.question ?? null);
 	/** Who the project's agent is, as the chat and the header name it. */
@@ -172,7 +183,7 @@ export class ProjectPage {
 	// ── Open app ──────────────────────────────────────────────────────
 	/** Where Open app goes: the first address of a running app, else a published port; null with why it cannot. */
 	readonly openApp = $derived.by((): { href: string | null; reason: string | null } => {
-		if (this.offline) return { href: null, reason: "The app is stopped while the runner is offline" };
+		if (this.offline) return { href: null, reason: "The app is stopped while the computer is offline" };
 		const running = (this.apps?.apps ?? []).flatMap((app) => (app.instance && (app.instance.state === "running" || app.instance.state === "sleeping") ? app.instance.urls : []));
 		const href = running[0]?.url ?? this.previews?.published[0]?.url ?? null;
 		return href ? { href, reason: null } : { href: null, reason: this.appsBadge ? "The app is not running. Start it on App" : "No app runs on this branch yet" };
@@ -260,6 +271,7 @@ export class ProjectPage {
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,
 			sheets: this.sheetItems.length,
+			modSwitches: true,
 		});
 	});
 	readonly tab = $derived.by((): ProjectViewId => {
@@ -275,16 +287,27 @@ export class ProjectPage {
 	}
 	/** The worktrees' lines added and removed: the Changes tab's badge until its git has been read. */
 	readonly diff = $derived(workTabDiff(this.container?.repos ?? []));
+	/** The view a mod's tab shows (`?tab=mod:<mod>/<view>`), or null on one of Yard's own tabs. */
+	readonly modTab = $derived(modTabOf(page.url.searchParams.get("tab")));
+	/** The tab the row marks: a mod's while one is open, else Yard's own. */
+	readonly tabValue = $derived(this.modTab ? modTabValue(this.modTab) : this.tab);
+	/** Each view mods add to a project (`project.tab`) is a tab of its own, with the name the mod gave it. */
+	readonly modTabItems = $derived(modTabs(viewRegistry.forSlot("project.tab").map((entry) => ({ key: entry.key, mod: entry.mod, title: entry.view.title }))));
 	readonly tabItems = $derived.by(() => {
 		const tab = this.tab;
 		const changed = this.changedFiles;
-		return rowTabIds(this.tabIds, tab).map((id) => {
+		const own = rowTabIds(this.tabIds, this.modTab ? "files" : tab);
+		// A view opened from the menu (All context, Crew, Mods for this project) stays last, after the mods' tabs.
+		const opened = !this.modTab && MORE_VIEWS.includes(tab) && own.at(-1) === tab ? own.pop() : undefined;
+		const item = (id: ProjectViewId) => {
 			const { label, icon } = workTab(id);
 			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed });
 			const diff = id === "changes" && changed === null ? this.diff : null;
 			const status = id === "apps" ? this.appsBadge : null;
 			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(diff ? { diff } : {}), ...(status ? { status } : {}) };
-		});
+		};
+		const mods = this.modTabItems.map((mod) => ({ value: mod.value, label: mod.label, icon: "puzzle" as const, href: `${this.hrefFor(null)}?tab=${encodeURIComponent(mod.value)}` }));
+		return [...own.map(item), ...mods, ...(opened ? [item(opened)] : [])];
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);
 	go = (next: ProjectViewId) => {
@@ -591,7 +614,7 @@ export class ProjectPage {
 		];
 	});
 	readonly root = $derived(this.roots.find((choice) => choice.value === (page.url.searchParams.get("root") ?? "")) ?? this.roots[0] ?? null);
-	readonly readOnlyReason = $derived(this.viewer ? "You have view access to this workspace." : this.offline ? "The runner is offline. Files can be edited again when it is back." : this.root?.readonly ? READ_ONLY_CHECKOUT : undefined);
+	readonly readOnlyReason = $derived(this.viewer ? "You have view access to this workspace." : this.offline ? "The computer is offline. Files can be edited again when it is back." : this.root?.readonly ? READ_ONLY_CHECKOUT : undefined);
 	#navigations = $state(0);
 	readonly wantedFile = $derived.by(() => {
 		void this.#navigations;

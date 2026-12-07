@@ -139,7 +139,7 @@ describe("apps", () => {
 				await page.locator("[data-apps-view][data-apps-loaded='true']").waitFor(T);
 				await page.locator("[data-apps-empty]").waitFor(T);
 			}
-			await alex.locator("[data-apps-blocked] >> text=Turn on hosting on one of your runners").waitFor(T);
+			await alex.locator("[data-apps-blocked] >> text=Turn on hosting on one of your computers").waitFor(T);
 			// Added from elsewhere (another project, the settings, an agent): no reload needed.
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/apps/atlas/web`, { method: "PUT", json: { spec: web } });
 			for (const page of [alex, hannah]) await row(page, "atlas/web").waitFor(T);

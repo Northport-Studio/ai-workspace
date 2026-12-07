@@ -9,10 +9,15 @@
  */
 import type { Becomes } from "./becomes.ts";
 import type { ContextFile, KindHost } from "./plan.ts";
-import { canonicalKind, type EntityKind, type EntityRef } from "./ref.ts";
+import { canonicalKind, CORE_STORE_KINDS, MOD_KIND_PATTERN, type EntityKind, type EntityRef } from "./ref.ts";
 
 /** A kind's key: an `EntityKind`, or `block:<blockType>` for a block's sub-kind. */
 export type KindKey = EntityKind | `block:${string}`;
+
+/** What an address may need that the key does not say: a project's slug (`/c/<slug>`). */
+export interface HrefContext {
+	projectSlug?: (id: string) => string | undefined;
+}
 
 /** How an attached thing is kept with a project: read live, copied once, linked, or pinned at a commit. */
 export const KEPT_AS = ["live", "copy", "link", "commit"] as const;
@@ -51,14 +56,16 @@ export interface KindParts extends KindCapabilities {
 	mono: boolean;
 	/** The kinds this one holds when something is dropped on it. A kind not listed is refused with a reason. */
 	accepts: readonly EntityKind[];
+	/** Takes anything that may be given as context besides what `accepts` lists (a project): a mod's kind, a chart, a task. */
+	acceptsContext: boolean;
 	/** May be given as context. A hidden or archived thing never is, whatever its kind says (`contextual` in `blocks.ts`). */
 	contextual: boolean;
 	/** Stands only for what it shows (a mirror): context through its `children`, never copied or linked itself. */
 	proxy: boolean;
 	/** What it is called, from the thing itself (a block, a doc row). */
 	title(thing: unknown): string;
-	/** Where it opens, relative to the workspace (`/docs/<id>`); null for what has no page. */
-	href(ref: EntityRef): string | null;
+	/** Where it opens, relative to the workspace (`/docs/<id>`); null for what has no page (`entityHref` in `search.ts`). */
+	href(ref: EntityRef, at: HrefContext): string | null;
 	/** The files that are the thing itself. */
 	files(ref: EntityRef, host: KindHost): ContextFile[] | Promise<ContextFile[]>;
 	/** The things it depends on: followed by the resolver, each once. */
@@ -136,6 +143,7 @@ function resolve(key: KindKey): ResolvedKind | undefined {
 	out.label ??= key;
 	out.icon ??= "square";
 	out.accepts ??= [];
+	out.acceptsContext ??= false;
 	out.contextual ??= true;
 	out.proxy ??= false;
 	out.mono ??= false;
@@ -165,8 +173,6 @@ export function kindOf(ref: Pick<EntityRef, "kind" | "blockType"> | KindKey): Re
 export const entityKindOf = (kind: string): ResolvedKind | undefined => kindOf(kind as KindKey);
 /** The top-level kinds, without the block sub-kinds. */
 export const registeredEntityKinds = (): EntityKind[] => [...kinds.keys()].filter((key): key is EntityKind => !key.includes(":"));
-/** Every registered key, the block sub-kinds included. */
-export const registeredKindKeys = (): KindKey[] => [...kinds.keys()];
 
 /** What cannot be done with a thing of no registered kind: nothing. */
 const NO_CAPABILITIES: KindCapabilities = { openable: false, inPlace: null, draggable: false, droppable: false, attachable: false, mentionable: false, expandable: false, keptAs: [] };
@@ -189,12 +195,24 @@ function isKind(kind: KindKey, other: EntityKind): boolean {
 	return false;
 }
 
+/**
+ * Whether `ref` may be given as context: its kind is attachable, or it is kept in the entity store (a chart, a
+ * mod's kind), which a page may not have registered; its `Context` component still decides when it is read.
+ */
+export function givenAsContext(ref: Pick<EntityRef, "kind" | "blockType">): boolean {
+	const kind = kindOf(ref);
+	if (kind) return kind.attachable;
+	return (CORE_STORE_KINDS as readonly string[]).includes(ref.kind) || MOD_KIND_PATTERN.test(ref.kind);
+}
+
 /** Why `holder` refuses `held`: null when it takes it. A thing never holds itself. */
 export function refusalOf(holder: EntityRef, held: EntityRef): string | null {
 	if (canonicalKind(holder.kind) === canonicalKind(held.kind) && holder.id === held.id && (holder.repo?.repoId ?? "") === (held.repo?.repoId ?? "")) return `${kindOf(held)?.label ?? "This"} cannot be attached to itself`;
 	const kind = kindOf(holder);
 	if (!kind) return "Nothing can be dropped here";
 	// What inherits from a kind is held where that kind is: `file-lines` and `upload` go wherever a `file` goes.
+	// A project takes anything that may be context, except another project: a project inside one is made, not dropped.
+	if (kind.acceptsContext && canonicalKind(held.kind) !== kind.kind && givenAsContext(held)) return null;
 	if (!kind.accepts.some((taken) => isKind(held.kind, taken))) return `A ${kind.label.toLowerCase()} does not take a ${(kindOf(held)?.label ?? held.kind).toLowerCase()}`;
 	return null;
 }

@@ -76,6 +76,19 @@ export interface ExecOptions {
 	 * The process driver has no namespaces and runs it in place.
 	 */
 	isolated?: boolean;
+	/**
+	 * A mod's `script` step (an `isolated` job, stricter): the box's image and user, but none of the workspace's files
+	 * (only its own `/tmp`), capped memory and processes, and no network unless `network`. With `egressNetwork` (from
+	 * `BoxDriver.egressNetwork`) its network is that one, whose only way out is the egress proxy. The process driver has
+	 * no containers and runs it in place.
+	 */
+	sandbox?: { network: boolean; egressNetwork?: string };
+}
+
+/** A network whose only way out is a proxy listening on `gateway` (the host's address on it). */
+export interface EgressNetwork {
+	network: string;
+	gateway: string;
 }
 
 export interface ExecHandle {
@@ -120,6 +133,12 @@ export interface BoxDriver {
 	memory(spec: BoxSpec): Promise<BoxMemory | null>;
 	/** Changes a box's memory limit in place (`512m`), running or not, without restarting it. False when that cannot be done here. */
 	setMemory(spec: BoxSpec, memory: string): Promise<boolean>;
+	/**
+	 * The workspace's egress network for a sandbox job that may use the network: no route out, only the host's address
+	 * on it, where the egress proxy listens. Absent where jobs have no network of their own (the process driver); it
+	 * throws when it cannot be made, and the job does not run.
+	 */
+	egressNetwork?(spec: BoxSpec): Promise<EgressNetwork>;
 }
 
 export interface RunResult {

@@ -1,0 +1,8 @@
+steps:
+  - { type: kv, id: site, op: get, scope: org, key: site }
+  - type: http
+    id: me
+    url: "https://{{ $site.host }}/rest/api/3/myself"
+    auth: { basic: { user: "{{ secrets.JIRA_EMAIL }}", password: "{{ secrets.JIRA_TOKEN }}" } }
+  - type: return
+    value: { site: $site.host, status: $me.status }

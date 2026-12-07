@@ -218,7 +218,7 @@ describe("the Automatic updates switch", () => {
 		try {
 			const res = await fetch(`${server.url}/api/runner/service`, { method: "POST", headers: { "x-yard-desktop-key": server.key, "content-type": "application/json" }, body: JSON.stringify({ action: "start" }) });
 			expect(await res.json()).toEqual({ started: true });
-			expect((await backend.state()).task).toMatchObject({ kind: "service", label: "Starting the runner", running: true });
+			expect((await backend.state()).task).toMatchObject({ kind: "service", label: "Starting Yard on this computer", running: true });
 			finish(1);
 			await Bun.sleep(5);
 			expect((await backend.state()).task).toMatchObject({ kind: "service", running: false, ok: false, events: [{ type: "detail", text: "the service did not come up (not loaded)" }] });
@@ -259,7 +259,7 @@ describe("the Automatic updates switch", () => {
 				// The trace answers while the state request waits.
 				const res = await fetch(`${server.url}/api/trace?after=0`, { headers: { "x-yard-desktop-key": server.key } });
 				const { lines } = (await res.json()) as { lines: { n: number; text: string }[] };
-				expect(lines.map((l) => l.text)).toContain("Asking the runner how it is (control pipe)…");
+				expect(lines.map((l) => l.text)).toContain("Asking Yard on this computer how it is (control pipe)…");
 				const state = await pending;
 				expect(state.runner).toBeNull();
 				const texts = backend.trace.map((l) => l.text);

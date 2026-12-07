@@ -47,7 +47,7 @@ describe("org sessions", () => {
 			// A workspace of one org does not exist in the other session.
 			expect(primary.accounts.lookup("ws_b")).toBeNull();
 			expect(beta.accounts.lookup("ws_a")).toBeNull();
-			expect(() => beta.account("ws_a")).toThrow(/not on this runner/);
+			expect(() => beta.account("ws_a")).toThrow(/not on this computer/);
 			expect(beta.account("ws_b").home.startsWith(join(dir, "orgs", "beta"))).toBe(true);
 
 			removeOrg(dir, "beta");

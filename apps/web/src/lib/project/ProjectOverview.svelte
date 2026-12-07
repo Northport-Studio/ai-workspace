@@ -5,6 +5,7 @@
 	 * tab that has the whole of it; a card with nothing to show is not drawn.
 	 */
 	import { AgentLogo, Card, EmptyState, Icon, Status } from "@yard/shared/ui";
+	import { plural } from "@yard/shared";
 	import { projectPlan } from "#lib/container/progress.ts";
 	import { worktreeLine } from "#lib/container/project-page.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
@@ -29,7 +30,6 @@
 	const container = $derived(project.container!);
 	const changes = $derived(project.changes);
 	const git = $derived(changes.git);
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 	const LINK = "inline-flex min-h-6 items-center border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	const STATUS_TONE: Record<string, string> = { A: "text-ok-text", M: "text-warn-text", D: "text-danger-text", R: "text-accent-text", U: "text-ok-text" };
 

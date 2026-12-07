@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ChatMessage } from "@yard/shared/ui";
+	import { ChatMessage, ViewCard } from "@yard/shared/ui";
+	import { chatViewScope, splitViewFences } from "@yard/shared/view";
 	import "#lib/code/highlight.css";
 	import { hideOpenQuestions, highlightFences, renderMarkdown, type RenderOptions } from "./markdown.ts";
 
@@ -25,9 +26,15 @@
 		 * browser kept, and an earlier reply keeps what it showed while the page is open.
 		 */
 		version?: string;
+		/** "Save to mod" on a view the reply drafted (```` ```view ````): its source. Without it, views only show. */
+		onsaveview?: (source: Record<string, unknown>) => void;
 	}
 
-	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, referenceChip, moreImages, version }: Props = $props();
+	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill, referenceChip, moreImages, version, onsaveview }: Props = $props();
+
+	/** The reply cut at its views (docs/public/mods/views.md, "Views in a chat"); one text part when it has none. */
+	const parts = $derived(text.includes("```view") ? splitViewFences(text) : null);
+	const theme = $derived(typeof document !== "undefined" && document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 
 	const src = $derived.by(() => {
 		const from = fileSrc;
@@ -60,4 +67,21 @@
 	});
 </script>
 
-<ChatMessage role="assistant" {html} {streaming} />
+{#if parts && parts.some((part) => part.kind !== "text")}
+	{@const render = (part: string) => renderMarkdown(part, { fileHref, workspaceUrl: src, githubPill, referencePill, referenceChip })}
+	<div class="flex min-w-0 flex-col gap-2">
+		{#each parts as part, i (i)}
+			{#if part.kind === "view"}
+				<ViewCard view={part.view} scope={chatViewScope(part.view)} markdown={renderMarkdown} {theme} onsave={onsaveview ? () => onsaveview(part.source) : undefined} />
+			{:else if part.kind === "bad-view"}
+				<ChatMessage role="assistant" html={render(part.text)} />
+				<p class="text-small text-fg-muted" data-chat-view-error>This view could not be drawn: {part.message}</p>
+			{:else}
+				<ChatMessage role="assistant" html={render(part.text)} streaming={streaming && i === parts.length - 1} />
+			{/if}
+		{/each}
+		{#if !streaming && moreImages?.length}<ChatMessage role="assistant" html={renderMarkdown("", { workspaceUrl: src, moreImages })} />{/if}
+	</div>
+{:else}
+	<ChatMessage role="assistant" {html} {streaming} />
+{/if}

@@ -132,7 +132,7 @@ interface SavedStep {
 const savedLabel = (commit: TimelineCommit) => `${commit.short}: ${commit.message}`;
 
 /** What `CanvasHost.toast` says when an edit is refused because nothing would save it. */
-export const OFFLINE_TEXT = "The runner is offline — changes cannot be saved right now";
+export const OFFLINE_TEXT = "The computer is offline — changes cannot be saved right now";
 /** The same while only the connection lags: the runner is there, the canvas waits for a healthy reply. */
 export const LAGGING_TEXT = "The connection is lagging — the canvas is read-only until it recovers";
 
@@ -216,13 +216,6 @@ export function previewPatch(block: BlockOf<"link">, preview: LinkPreviewInfo): 
 	const next = { title: untitled && title ? title : block.title, description, image, site, frameable };
 	if (next.title === block.title && description === block.description && image === block.image && site === block.site && frameable === block.frameable) return null;
 	return next;
-}
-
-export function formatBytes(bytes: number | undefined): string {
-	if (bytes === undefined) return "—";
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 const plainLine = (line: string): string =>

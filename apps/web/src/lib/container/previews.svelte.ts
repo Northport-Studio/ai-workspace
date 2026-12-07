@@ -6,6 +6,7 @@
  * this project. One instance per project, shared by everything that shows it.
  */
 import type { PreviewPort, PublishedPort, PublishOptions, PublishPortBody } from "@yard/shared/contract";
+import { copyText } from "#lib/format/nav.ts";
 import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -141,15 +142,14 @@ export class ProjectPreviews {
 	copied = $state<string | null>(null);
 
 	async copy(url: string): Promise<void> {
-		try {
-			await navigator.clipboard.writeText(url);
-			this.copied = url;
-			setTimeout(() => {
-				if (this.copied === url) this.copied = null;
-			}, 1500);
-		} catch {
+		if (!(await copyText(url))) {
 			this.error = "The address could not be copied.";
+			return;
 		}
+		this.copied = url;
+		setTimeout(() => {
+			if (this.copied === url) this.copied = null;
+		}, 1500);
 	}
 
 		openDialog(port: number, from: "chat" | "ports"): void {

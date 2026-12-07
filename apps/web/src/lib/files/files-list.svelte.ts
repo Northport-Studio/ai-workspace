@@ -16,10 +16,15 @@ import { shortWhen } from "#lib/workspace/projects-page.svelte.ts";
 import { bulkSummary, countedLabel, type BulkFailure } from "#lib/workspace/bulk-run.ts";
 import { undoDeletes, type DeletePart } from "#lib/state/undo-delete.svelte.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
+import { rowOfEntity, rowOfProject, modKindLabel, type EverythingEntities, type ExtraRow } from "#lib/everything/everything-rows.svelte.ts";
+import { modActionLabel, runModAction } from "#lib/everything/selection.ts";
+import { FILE_KINDS, datePasses, kindPasses, sharedOf, type DateFilter, type KindFilter, type RowKind } from "#lib/everything/filters.ts";
+import { tray } from "#lib/everything/tray.svelte.ts";
 
-export type FileKind = "doc" | "prototype" | "sheet" | "repo" | "research" | "upload";
-/** `message`: files sent in my conversations, which the page lists under Messages (not rows of this list). */
-export type FileFilter = "all" | "doc" | "prototype" | "sheet" | "repo" | "upload" | "message";
+export type FileKind = RowKind;
+export type FileFilter = KindFilter;
+export type EverythingSort = "recent" | "name" | "status";
+export { FILE_KINDS, kindPasses, datePasses, type DateFilter };
 
 /** One row of the list. */
 export interface FileRow {
@@ -40,17 +45,30 @@ export interface FileRow {
 	section?: BulkSection;
 	/** An upload: its path under the workspace's home. */
 	path?: string;
+	/** Where it stands (a project's status, a task's state): the Status filter and sort. */
+	status?: string;
+	/** The project it belongs to, by id: the Project filter. */
+	project?: string;
+	/** A mod's kind (`jira.issue`). */
+	entityKind?: string;
+	/** Everything's own rows: what a chat takes, and how a folder or the tray links it. */
+	extra?: Pick<ExtraRow, "ref" | "link">;
+	/** The mod actions it offers (its `Actions` component). */
+	modActions?: string[];
 }
 
-export const KIND_WORD: Record<FileKind, string> = { doc: "Doc", prototype: "Prototype", sheet: "Sheet", repo: "Repository", research: "Research", upload: "Upload" };
+export const KIND_WORD: Record<FileKind, string> = { doc: "Doc", prototype: "Prototype", sheet: "Sheet", repo: "Repository", research: "Research", upload: "Upload", project: "Project", chat: "Chat", monitor: "Monitor", task: "Task", folder: "Folder", chart: "Chart", entity: "Item" };
 export const FILTERS: { id: FileFilter; label: string }[] = [
 	{ id: "all", label: "All" },
+	{ id: "project", label: "Projects" },
 	{ id: "doc", label: "Docs" },
-	{ id: "prototype", label: "Prototypes" },
-	{ id: "sheet", label: "Sheets" },
-	{ id: "repo", label: "Repositories" },
-	{ id: "upload", label: "Uploads" },
-	{ id: "message", label: "Messages" },
+	{ id: "files", label: "Files" },
+	{ id: "chat", label: "Chats" },
+	{ id: "monitor", label: "Monitors" },
+	{ id: "chart", label: "Charts" },
+	{ id: "task", label: "Tasks" },
+	{ id: "folder", label: "Folders" },
+	{ id: "message", label: "Sent files" },
 ];
 /** The list shows this many rows before "Show all". */
 export const FIRST_ROWS = 25;
@@ -58,7 +76,9 @@ const UPLOADS = "uploads/";
 const WORKSPACE: CodeRoot = { scope: "workspace" };
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 
-export type FilesBulkId = "chat" | "project" | "pin" | "unpin" | "move" | "delete" | "work" | "archive" | "restore";
+export type FilesBulkId = "open" | "chat" | "project" | "folder" | "tray" | "pin" | "unpin" | "move" | "delete" | "work" | "archive" | "restore" | `mod:${string}`;
+/** Open takes this many at once; more would be a wall of tabs. */
+const OPEN_AT_ONCE = 8;
 
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
@@ -70,12 +90,22 @@ export class FilesList {
 	filter = $state<FileFilter>("all");
 	/** Newest first (the default), or oldest first. */
 	sort = $state<"desc" | "asc">("desc");
+	/** What the rows are ordered by: when they changed (the default), their name, or their status. */
+	order = $state<EverythingSort>("recent");
+	status = $state<string>("any");
+	person = $state<string>("any");
+	date = $state<DateFilter>("any");
+	project = $state<string>("any");
+	/** A folder of Everything: only what it links. */
+	folder = $state<string | null>(null);
 	showAll = $state(false);
 	readonly selection = new Selection();
 	/** The row whose ⋯ menu is open, and where. */
 	menu = $state.raw<{ key: string; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
 	/** A bar button that opens a list of projects (Add to a project…, Move), while it is open. */
-	picking = $state.raw<{ id: "project" | "move"; anchor: HTMLElement } | null>(null);
+	picking = $state.raw<{ id: "project" | "move" | "folder"; anchor: HTMLElement } | null>(null);
+	/** A mod's action over the selection, shown before it runs: one `mod.run` for every row. */
+	preview = $state.raw<{ action: string; rows: FileRow[] } | null>(null);
 	running = $state<FilesBulkId | null>(null);
 	/** The row whose name is being typed anew. */
 	renaming = $state<string | null>(null);
@@ -83,11 +113,14 @@ export class FilesList {
 	#session: WorkspaceSession;
 	#sidebar: () => SidebarState | null;
 	#files: WorkspaceFiles | null;
+	/** Everything's projects, chats and the store's things; without it the list is files only. */
+	readonly entities: EverythingEntities | null;
 
-	constructor(session: WorkspaceSession, sidebar: () => SidebarState | null, files: WorkspaceFiles | null) {
+	constructor(session: WorkspaceSession, sidebar: () => SidebarState | null, files: WorkspaceFiles | null, entities: EverythingEntities | null = null) {
 		this.#session = session;
 		this.#sidebar = sidebar;
 		this.#files = files;
+		this.entities = entities;
 		// The tree is made here, not first inside `rows`: state a derived creates is not one of its dependencies, so the
 		// uploads would never show once listed.
 		files?.tree(WORKSPACE);
@@ -159,29 +192,91 @@ export class FilesList {
 			if (!path.startsWith(UPLOADS) || path.endsWith("/") || path.slice(UPLOADS.length).includes("/")) continue;
 			const name = path.slice(UPLOADS.length);
 			if (name.startsWith(".") || undoDeletes.isHidden(`upload:${path}`)) continue;
-			rows.push({ key: `upload:${path}`, kind: "upload", title: name, href: `${this.base}/files?path=${encodeURIComponent(path)}`, icon: IMAGE.test(name) ? "image" : "file", path });
+			rows.push({ key: `upload:${path}`, kind: "upload", title: name, href: `${this.base}/everything?path=${encodeURIComponent(path)}`, icon: IMAGE.test(name) ? "image" : "file", path });
+		}
+		const entities = this.entities;
+		if (entities) {
+			const extra = (row: ExtraRow, modActions?: string[]): FileRow => ({ key: row.key, kind: row.kind, title: row.title, href: row.href, icon: row.icon, by: row.by, at: row.at, status: row.status, project: row.project, entityKind: row.entityKind, extra: { ref: row.ref, link: row.link }, modActions });
+			for (const container of session.containers) rows.push(extra(rowOfProject(container, this.base)));
+			// Chats and monitors come as entities too (their adapters): one list, one row builder.
+			for (const entity of entities.entities) {
+				const row = rowOfEntity(entity, this.base);
+				if (row) rows.push(extra(row, (entity.components.Actions?.data as { ids?: string[] } | undefined)?.ids));
+			}
 		}
 		return rows;
 	});
 
 	/** How many of each kind: the filter chips say it. */
 	readonly counts = $derived.by(() => {
-		const counts: Record<FileFilter, number> = { all: 0, doc: 0, prototype: 0, sheet: 0, repo: 0, upload: 0, message: 0 };
+		const counts: Record<string, number> = {};
+		const bump = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
 		for (const row of this.rows) {
 			if (row.nav?.archived) continue;
-			counts.all++;
-			if (row.kind in counts) counts[row.kind as FileFilter]++;
+			bump("all");
+			bump(row.kind);
+			if (FILE_KINDS.includes(row.kind)) bump("files");
+			if (row.entityKind) bump(`mod:${row.entityKind}`);
 		}
 		return counts;
 	});
 
-	/** The rows the filter and the search leave, in the sort's order; archived docs only when searched for. */
+	/** The chips: Everything's kinds when it lists more than files (with each mod's kind), else the file kinds. */
+	readonly filters = $derived.by<{ id: FileFilter; label: string }[]>(() => {
+		if (!this.entities) return [{ id: "all", label: "All" }, { id: "doc", label: "Docs" }, { id: "prototype", label: "Prototypes" }, { id: "sheet", label: "Sheets" }, { id: "repo", label: "Repositories" }, { id: "upload", label: "Uploads" }, { id: "message", label: "Messages" }];
+		const mods = [...new Set(this.rows.map((row) => row.entityKind).filter((kind): kind is string => !!kind))].sort();
+		return [...FILTERS.slice(0, -1), ...mods.map((kind) => ({ id: `mod:${kind}` as FileFilter, label: modKindLabel(kind) })), FILTERS[FILTERS.length - 1]!];
+	});
+
+	/** The statuses, people and projects the rows have: the filter menus offer them. */
+	readonly facets = $derived.by(() => {
+		const statuses = new Set<string>();
+		const people = new Set<string>();
+		const projects = new Set<string>();
+		for (const row of this.rows) {
+			if (row.status) statuses.add(row.status);
+			if (row.by) people.add(row.by);
+			if (row.project) projects.add(row.project);
+		}
+		const titleOf = (id: string) => this.#session.containers.find((c) => c.id === id)?.title || id;
+		return { statuses: [...statuses].sort(), people: [...people].sort(), projects: [...projects].map((id) => ({ id, title: titleOf(id) })).sort((a, b) => a.title.localeCompare(b.title)) };
+	});
+
+	/** The refs the open folder links, by `<kind>:<id>` and by id. */
+	readonly #inFolder = $derived.by<Set<string> | null>(() => {
+		if (!this.folder || !this.entities) return null;
+		const folder = this.entities.folders.find((f) => f.id === this.folder);
+		return new Set((folder?.refs ?? []).flatMap((ref) => [`${ref.kind}:${ref.id}`, ref.id]));
+	});
+
+	/** The rows the filters and the search leave, in the sort's order; archived docs only when searched for. */
 	readonly found = $derived.by<FileRow[]>(() => {
 		const needle = this.query.trim().toLowerCase();
-		const list = this.rows.filter((row) => (this.filter === "all" || row.kind === this.filter) && (needle ? row.title.toLowerCase().includes(needle) : !row.nav?.archived));
+		const inFolder = this.#inFolder;
+		const list = this.rows.filter(
+			(row) =>
+				kindPasses(row, this.filter) &&
+				(needle ? row.title.toLowerCase().includes(needle) : !row.nav?.archived) &&
+				(this.status === "any" || row.status === this.status) &&
+				(this.person === "any" || row.by === this.person) &&
+				(this.project === "any" || row.project === this.project) &&
+				datePasses(row.at, this.date) &&
+				(!inFolder || inFolder.has(row.key) || (!!this.linkOf(row) && inFolder.has(`${this.linkOf(row)!.kind}:${this.linkOf(row)!.id}`))),
+		);
 		const dir = this.sort === "desc" ? -1 : 1;
-		return list.sort((a, b) => (a.at && b.at ? dir * a.at.localeCompare(b.at) : a.at ? -1 : b.at ? 1 : 0) || a.title.localeCompare(b.title));
+		const byName = (a: FileRow, b: FileRow) => a.title.localeCompare(b.title);
+		const byTime = (a: FileRow, b: FileRow) => (a.at && b.at ? dir * a.at.localeCompare(b.at) : a.at ? -1 : b.at ? 1 : 0);
+		if (this.order === "name") return list.sort((a, b) => byName(a, b));
+		if (this.order === "status") return list.sort((a, b) => (a.status ?? "~").localeCompare(b.status ?? "~") || byTime(a, b) || byName(a, b));
+		return list.sort((a, b) => byTime(a, b) || byName(a, b));
 	});
+
+	/** How a folder or the tray links a row: any kind, unlike `ref`. */
+	linkOf(row: FileRow): { kind: string; id: string; label: string } | null {
+		if (row.extra) return row.extra.link;
+		const ref = this.ref(row);
+		return ref ? { kind: ref.kind, id: ref.kind === "file" && ref.path ? ref.path : ref.id, label: ref.label } : null;
+	}
 
 	/** The rows on screen: the first ones until "Show all". */
 	readonly shown = $derived(this.showAll ? this.found : this.found.slice(0, FIRST_ROWS));
@@ -211,6 +306,7 @@ export class FilesList {
 
 	/** What a row stands for, as a chip of the composer, a pin and a drag. */
 	ref(row: FileRow): WorkRef | null {
+		if (row.extra) return row.extra.ref;
 		if (row.path) return { kind: "file", id: row.path, label: row.title, path: row.path };
 		return row.nav ? (this.#sidebar()?.items.ref(row.nav) ?? null) : null;
 	}
@@ -252,6 +348,17 @@ export class FilesList {
 		for (const ref of refs) void sidebar.drop(row.nav, ref);
 	}
 
+	/** A row that can go to a chat as context (its menu's "Add as context"): anything with a ref, where work can start. */
+	canAddAsContext(row: FileRow): boolean {
+		return this.#targets("chat", [row]).length > 0;
+	}
+
+	/** "Add as context": the row into the work composer's context, as dragging it there would. */
+	addAsContext(row: FileRow): void {
+		const ref = this.ref(row);
+		if (ref) this.#session.work?.open([ref]);
+	}
+
 	// ── Several at once ─────────────────────────────────────────────────
 	#targets(id: FilesBulkId, rows: FileRow[]): FileRow[] {
 		const session = this.#session;
@@ -284,16 +391,35 @@ export class FilesList {
 			case "archive":
 			case "restore":
 				return navRun(id);
+			case "open":
+				return rows.length <= OPEN_AT_ONCE ? rows : [];
+			case "folder":
+				return this.entities && session.canEdit ? rows.filter((row) => !!this.linkOf(row) && row.kind !== "folder") : [];
+			case "tray":
+				return rows.filter((row) => !!this.linkOf(row));
+			default:
+				return id.startsWith("mod:") ? rows.filter((row) => row.modActions?.includes(id.slice(4))) : [];
 		}
 	}
 
-	/** The bar's buttons for this selection: each that applies to at least one selected row. */
+	/** The mod actions every selected row offers, by name. */
+	readonly #sharedModActions = $derived.by<string[]>(() => {
+		const rows = this.picked;
+		if (!rows.length) return [];
+		return sharedOf(rows.map((row) => row.modActions ?? []));
+	});
+
+	/** The bar's buttons for this selection: only those every selected row supports, so a mixed selection shows what they share. */
 	readonly actions = $derived.by<SelectionAction[]>(() => {
 		const rows = this.picked;
 		const n = (id: FilesBulkId) => this.#targets(id, rows).length;
 		const label = (id: FilesBulkId, text: string) => countedLabel(text, n(id), rows.length);
 		const list: (SelectionAction & { id: FilesBulkId })[] = [
+			{ id: "open", label: "Open", icon: "external", count: n("open") },
 			{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at", keep: true, count: n("chat") },
+			{ id: "folder", label: "Add to a folder…", short: "Folder…", icon: "folder", menu: true, expanded: this.picking?.id === "folder", count: n("folder") },
+			{ id: "tray", label: "Keep in the tray", short: "Tray", icon: "inbox", count: n("tray") },
+			...this.#sharedModActions.map((name) => ({ id: `mod:${name}` as FilesBulkId, label: modActionLabel(name), more: true, count: n(`mod:${name}`) })),
 			{ id: "project", label: "Add to a project…", short: "Project…", icon: "layers", menu: true, expanded: this.picking?.id === "project", count: n("project") },
 			{ id: "pin", label: label("pin", "Pin"), icon: "pin", count: n("pin") },
 			{ id: "move", label: label("move", "Move"), icon: "folder", menu: true, expanded: this.picking?.id === "move", count: n("move") },
@@ -303,7 +429,7 @@ export class FilesList {
 			{ id: "archive", label: label("archive", "Archive"), more: true, count: n("archive") },
 			{ id: "restore", label: label("restore", "Restore"), more: true, count: n("restore") },
 		];
-		return list.filter((action) => (action.count ?? 0) > 0);
+		return list.filter((action) => rows.length > 0 && action.count === rows.length);
 	});
 
 	/** A press on the bar (or on its menu). */
@@ -313,7 +439,17 @@ export class FilesList {
 		if (!rows.length) return;
 		const session = this.#session;
 		const sidebar = this.#sidebar();
-		if (id === "project" || id === "move") this.picking = this.picking?.id === id ? null : { id, anchor };
+		if (id === "project" || id === "move" || id === "folder") this.picking = this.picking?.id === id ? null : { id, anchor };
+		else if (id === "open") {
+			// One opens here; several open each in a tab of its own (a pane each once panes come, plan 9).
+			if (rows.length === 1) window.location.assign(rows[0]!.href);
+			else for (const row of rows) window.open(row.href, "_blank", "noopener");
+		}
+		else if (id === "tray") {
+			tray.add(rows.map((row) => ({ ...this.linkOf(row)!, href: row.href, icon: row.icon, ref: this.ref(row) })));
+			session.toast(`${files(rows.length)} kept in the tray`);
+			this.selection.clear();
+		} else if (id.startsWith("mod:")) this.preview = { action: id.slice(4), rows };
 		else if (id === "delete") void this.#delete(rows);
 		else if (id === "chat") {
 			session.work?.open(rows.map((row) => this.ref(row)!).filter(Boolean));
@@ -325,7 +461,7 @@ export class FilesList {
 			}
 			session.toast(`${id === "pin" ? "Pinned" : "Unpinned"} ${files(rows.length)}`);
 			this.selection.clear();
-		} else if (sidebar) void this.#navEach(id, rows);
+		} else if (sidebar && (id === "work" || id === "archive" || id === "restore")) void this.#navEach(id, rows);
 	}
 
 	/** Runs a sidebar bulk action over rows of several sections, one section after the other. */
@@ -357,6 +493,39 @@ export class FilesList {
 			this.running = null;
 		}
 		this.selection.clear();
+	}
+
+	/** "Add to a folder…": the selected rows are linked from the folder; they stay where they are. A new folder is made by name. */
+	async toFolder(folder: { id: string } | { title: string }): Promise<void> {
+		const entities = this.entities;
+		const rows = this.#targets("folder", this.picked);
+		this.picking = null;
+		if (!entities) return;
+		this.running = "folder";
+		try {
+			const id = "id" in folder ? folder.id : await entities.createFolder(folder.title);
+			const ok = id ? await entities.addToFolder(id, rows.map((row) => this.linkOf(row)!)) : false;
+			this.#session.toast(ok ? `${files(rows.length)} added to the folder` : "The folder could not be changed.", ok ? "default" : "error");
+			if (ok) this.selection.clear();
+		} finally {
+			this.running = null;
+		}
+	}
+
+	/** Runs the previewed mod action once, with every row: one run on the mod's Runs tab. */
+	async runPreview(): Promise<void> {
+		const preview = this.preview;
+		const ws = this.workspaceId;
+		if (!preview || !ws) return;
+		this.running = `mod:${preview.action}`;
+		try {
+			const result = await runModAction(ws, preview.action, preview.rows.map((row) => this.linkOf(row)!), this.#session.openContainerDto?.id);
+			this.#session.toast(result.ok ? `${modActionLabel(preview.action)}: done for ${files(preview.rows.length)}` : (result.error ?? "It did not run."), result.ok ? "default" : "error");
+			if (result.ok) this.selection.clear();
+		} finally {
+			this.running = null;
+			this.preview = null;
+		}
 	}
 
 	/** "Move": the selected uploads go into that project's files. */
@@ -466,4 +635,4 @@ export class FilesList {
 	}
 }
 
-const ICON: Record<FileKind, IconName> = { doc: "note", prototype: "monitor", sheet: "sheet", repo: "repo", research: "search", upload: "file" };
+const ICON: Record<FileKind, IconName> = { doc: "note", prototype: "monitor", sheet: "sheet", repo: "repo", research: "search", upload: "file", project: "layers", chat: "chat", monitor: "activity", task: "check", folder: "folder", chart: "activity", entity: "puzzle" };

@@ -141,7 +141,7 @@ export class PublishedPorts {
 	}
 
 	publish(route: PublishedRoute): void {
-		if (!this.o.boxes) throw new Error("this runner cannot reach its boxes' ports");
+		if (!this.o.boxes) throw new Error("this computer cannot reach its boxes' ports");
 		this.routes.set(route.id, { ...route, host: route.host.toLowerCase() });
 		this.save();
 		const proxy = this.o.proxy();
@@ -240,7 +240,7 @@ export class PublishedPorts {
 
 	/** A request for a published host: relayed into the box, or a WebSocket upgraded and piped there. */
 	async relay(route: PublishedRoute, req: Request, server: Server<SocketData>): Promise<Response | undefined> {
-		if (!this.o.boxes) return page(502, "Not reachable", "This runner cannot reach its boxes' ports.");
+		if (!this.o.boxes) return page(502, "Not reachable", "This computer cannot reach its boxes' ports.");
 		const box = await this.o.boxes.open(route);
 		if (!box) return page(502, "Not running", "This project's box is not running, so nothing listens in it. It comes back when the box starts again.");
 		let released = false;

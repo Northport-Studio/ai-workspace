@@ -9,6 +9,7 @@ import { securityHeaders } from "./middleware/headers.ts";
 import { originGuard } from "./middleware/origin-guard.ts";
 import { requestLog } from "./middleware/request-log.ts";
 import { installPs1, installSh, runnerCompose } from "./lib/install-scripts.ts";
+import { featureGate } from "./lib/features.ts";
 import { installV1Routes } from "./v1/index.ts";
 import { registerDocShareHtmlRoutes } from "./v1/doc-shares.ts";
 import { registerFeedbackFormHtmlRoutes } from "./v1/feedback-inbox.ts";
@@ -59,6 +60,8 @@ export function createApp(deps: AppDeps): App {
 	});
 	app.use("*", originGuard(deps.env));
 	app.use("*", sessionLoader(deps));
+	// A route of one of Yard's features whose mod is off where its rows are answers 404 (`lib/features.ts`).
+	app.use("/v1/*", featureGate());
 
 	app.get("/health", (c) => c.json({ ok: true, version: API_VERSION, time: new Date().toISOString() }));
 	// `curl -fsSL <api>/install.sh | sh -s -- --token <token>`: the public runner installers (docs/runner.md).

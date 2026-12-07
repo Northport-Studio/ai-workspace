@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, navSection, openCanvas, openDoc, toast, TOP } from "./helpers.ts";
+import { journey, navSection, openCanvas, openDoc, recentsSection, toast, TOP } from "./helpers.ts";
 
 /**
  * Drops through the kind registry: what a dragged thing becomes is its kind's (`becomes`), on every surface. A doc
@@ -43,23 +43,25 @@ async function dropItems(target: Locator, items: Item[]): Promise<void> {
  * Drags the sidebar row `from` (its link, where a drag starts) over `to`, near its bottom edge or over its middle, as
  * the browser does: the row puts what it stands for on the drag. `check` runs while it is over `to`, before the drop.
  */
-async function dragRow(from: Locator, to: Locator, check: () => Promise<void>, where: "bottom" | "middle" = "bottom"): Promise<void> {
+async function dragRow(from: Locator, to: Locator, check: () => Promise<void>, where: "bottom" | "middle" | "right" = "bottom"): Promise<void> {
 	await from.evaluate((node) => {
 		const dt = new DataTransfer();
 		(window as unknown as { __rowDrag: DataTransfer }).__rowDrag = dt;
 		const rect = node.getBoundingClientRect();
 		node.dispatchEvent(new DragEvent("dragstart", { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + rect.height / 2 }));
 	});
-	// Near the bottom edge of `to`, where a row goes after it; or over its middle, where a row that takes it takes it.
+	// Near the bottom edge of `to`, where a row goes after it; over its middle, where a row that takes it takes it; or
+	// over its right half, where a card of a grid goes after it.
 	const fire = (types: string[]) =>
 		to.evaluate(
-			(node, { list, middle }) => {
+			(node, { list, where }) => {
 				const dt = (window as unknown as { __rowDrag: DataTransfer }).__rowDrag;
 				const rect = node.getBoundingClientRect();
-				const clientY = middle ? rect.top + rect.height / 2 + 1 : rect.bottom - 3;
-				for (const type of list) node.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: rect.left + rect.width / 2, clientY }));
+				const clientY = where === "bottom" ? rect.bottom - 3 : rect.top + rect.height / 2 + 1;
+				const clientX = where === "right" ? rect.right - 10 : rect.left + rect.width / 2;
+				for (const type of list) node.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX, clientY }));
 			},
-			{ list: types, middle: where === "middle" },
+			{ list: types, where },
 		);
 	await fire(["dragenter", "dragover"]);
 	await check();
@@ -84,15 +86,16 @@ const firstDoc = async () => (await e2e.api<{ docs: { id: string; title: string 
 
 describe("drops through each kind's becomes", () => {
 	test(
-		"a doc dragged from Pinned in the sidebar onto a canvas lands as a block, and so do a prototype and a file",
-		journey("drops-canvas", () => [board], async () => {
-			// A pinned doc is a row of the sidebar beside the canvas, to drag from.
-			const pinnedDoc = await firstDoc();
-			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [e2e.seeded.workspace!.id]: [{ kind: "doc", id: pinnedDoc.id, label: pinnedDoc.title }] } } });
-			await board.reload({ waitUntil: "domcontentloaded" });
-			const pinned = board.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']");
-			if ((await pinned.locator("[data-nav-section-fold='pinned']").getAttribute("aria-expanded")) === "false") await pinned.locator("[data-nav-section-fold='pinned']").click();
-			const row = pinned.locator(`[data-nav-doc='${pinnedDoc.id}'] a`);
+		"a doc dragged from Recents in the sidebar onto a canvas lands as a block, and so do a prototype and a file",
+		journey("drops-canvas", () => [board, alex], async () => {
+			// A doc opened lately is a row of Recents in the sidebar beside the canvas, to drag from (Pinned left the sidebar).
+			// It is opened where boards open on their docs (the board here shows its old canvas, a doc's address too).
+			const recentDoc = await firstDoc();
+			await recentsSection(e2e, alex, [recentDoc]);
+			const recents = board.locator("[data-sidebar='left'] [data-nav-kind-section='recent']").first();
+			await board.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/canvases/main")}`, { waitUntil: "domcontentloaded" });
+			await board.waitForSelector(`${CANVAS}[data-sync='synced'] [data-bid]`, T);
+			const row = recents.locator(`[data-nav-doc='recent:${recentDoc.id}'] a`);
 			await row.waitFor(T);
 			const title = (await row.innerText()).trim();
 			const before = await kinds();
@@ -167,29 +170,28 @@ describe("drops through each kind's becomes", () => {
 	);
 
 	test(
-		"a pinned project dropped over the middle of another pinned project moves there, not refused",
+		"a pinned project dropped over another pinned project on the Pinned page moves there, not refused",
 		journey("drops-pinned-order", () => [alex], async () => {
 			const ws = e2e.seeded.workspace!.id;
 			const make = (instructions: string) => e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions, start: false } });
 			const first = await make("First pinned project");
 			const second = await make("Second pinned project");
 			await e2e.api("alex", "/v1/auth/me/preferences", { method: "PATCH", json: { pins: { [ws]: [{ kind: "project", id: first.id, label: "First" }, { kind: "project", id: second.id, label: "Second" }] } } });
-			await alex.reload();
-			const pinned = alex.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']");
+			// Pins left the sidebar for their own page (plan 6): its grid is where they are put in order.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/pinned")}`, { waitUntil: "domcontentloaded" });
+			const pinned = alex.locator("[data-overview-section='pinned'] [data-pinned-grid]");
 			await pinned.waitFor(T);
-			const fold = pinned.locator("[data-nav-section-fold='pinned']");
-			if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-			const rowOf = (id: string) => pinned.locator(`[data-nav-doc='${id}']`);
+			const rowOf = (id: string) => pinned.locator(`[data-pinned-card*='${id}']`);
 			await rowOf(second.id).waitFor(T);
 			await dragRow(
 				rowOf(first.id).locator("a").first(),
 				rowOf(second.id),
 				async () => {
-					// The whole row is a place in Pinned: it marks where the project goes, and nothing is refused.
+					// The grid marks where the project goes, and nothing is refused.
 					await pinned.and(alex.locator("[data-drop='pin']")).waitFor(T);
 					expect(await alex.locator("[data-drop-layer='refused']").count()).toBe(0);
 				},
-				"middle",
+				"right",
 			);
 			const pinsOf = async () => (await e2e.api<{ preferences: { pins?: Record<string, { id: string }[]> } }>("alex", "/v1/auth/me/preferences")).preferences.pins?.[ws]?.map((pin) => pin.id) ?? [];
 			await until("the first goes after the second", pinsOf, (ids) => ids.join() === [second.id, first.id].join());

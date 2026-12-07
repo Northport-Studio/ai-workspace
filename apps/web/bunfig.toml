@@ -1,0 +1,4 @@
+[test]
+# Every test file shares one module registry: compile `*.svelte.ts` runes before any test file loads, so a module
+# imported statically by one file is never cached uncompiled for the next.
+preload = ["./src/lib/testing/runes.ts"]

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { EmptyState, Status } from "@yard/shared/ui";
 	import { overallView } from "@yard/shared/status";
-	import { count, pageStatus } from "./format.ts";
+	import { pageStatus } from "./format.ts";
+	import { plural } from "@yard/shared";
 	import type { WorkspaceMonitors } from "./store.svelte.ts";
 
 	interface Props {
@@ -37,9 +38,9 @@
 					</div>
 					<Status label={published.label} tone={published.tone} />
 					<span class="w-48 max-sm:w-auto"><Status label={p.components.length ? overall.label : "No components"} tone={p.components.length ? overall.tone : "neutral"} variant="plain" /></span>
-					<span class="w-28 text-small text-fg max-sm:w-auto">{count(p.components.length, "component")}</span>
-					<span class="w-32 text-small max-sm:w-auto {p.openIncidents ? 'text-fg' : 'text-fg-muted'}">{p.openIncidents ? count(p.openIncidents, "open incident") : "No open incident"}</span>
-					<span class="w-28 text-small text-fg-muted max-sm:w-auto">{count(p.subscribers, "subscriber")}</span>
+					<span class="w-28 text-small text-fg max-sm:w-auto">{plural(p.components.length, "component")}</span>
+					<span class="w-32 text-small max-sm:w-auto {p.openIncidents ? 'text-fg' : 'text-fg-muted'}">{p.openIncidents ? plural(p.openIncidents, "open incident") : "No open incident"}</span>
+					<span class="w-28 text-small text-fg-muted max-sm:w-auto">{plural(p.subscribers, "subscriber")}</span>
 				</li>
 			{/each}
 		</ul>

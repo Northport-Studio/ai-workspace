@@ -96,7 +96,7 @@ export const configureTab = (target: ConfigureAction["target"]): SettingsTab => 
 /** The button of a connect card, in the words of its target. */
 export function connectLabel(action: ConnectAction): string {
 	if (action.label.trim()) return action.label.trim();
-	return action.target === "agent" ? "Connect an agent" : action.target === "github" ? "Connect GitHub" : action.target === "storage" ? "Set up storage" : action.target === "runner" ? "Register a runner" : `Connect ${integrationName(action.integration)}`;
+	return action.target === "agent" ? "Connect an agent" : action.target === "github" ? "Connect GitHub" : action.target === "storage" ? "Set up storage" : action.target === "runner" ? "Register a computer" : `Connect ${integrationName(action.integration)}`;
 }
 
 /** `luma` → `Luma`, `luma.ai` → `Luma.ai`. */

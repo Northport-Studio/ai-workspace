@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, keepShot, requestComposer, resourcesFolder, setRole, TOP, userId, viaPalette } from "./helpers.ts";
+import { journey, keepShot, libraryOf, recentRows, requestComposer, resourcesFolder, setRole, TOP, userId, viaPalette } from "./helpers.ts";
 
 /**
  * The chat of a project and of a canvas, and the notifications menu, with the
@@ -566,6 +566,8 @@ describe("a chat", () => {
 		"a notification arrives live: the bell counts it, the menu lists it, opening it goes to the container and marks it read",
 		journey("chat-notifications", pages, async () => {
 			const container = e2e.seeded.container!;
+			// Away from the project: a notification about the page being looked at is read there at once, never counted.
+			await toBoard(alex);
 			const bell = alex.locator("[data-notifications]");
 			expect(await bell.getAttribute("data-unread")).toBe("0");
 			await bell.locator("button").click();
@@ -794,23 +796,27 @@ describe("a chat", () => {
 			expect(body.context?.some((thing) => thing.id === sheetId)).toBe(true);
 			await alex.locator(`${SIDEBAR} [data-composer-chip='${sheetId}']`).waitFor({ state: "detached", ...T });
 			await status(alex, "idle");
-			// On the canvas, the sidebar's "Mention in this chat" attaches a row as a chip too, and leaves the words as they are.
+			// The workspace's repository, as Everything lists it (repositories are not in the sidebar any more), and a doc.
+			const repoRow = (await resourcesFolder(alex, "repos")).locator("[data-nav-doc][data-nav-kind='repo']").first();
+			const repoId = (await repoRow.getAttribute("data-nav-doc"))!;
+			const repoName = (await repoRow.locator("[data-list-title]").first().innerText()).trim();
+			const doc = (await libraryOf(e2e)).docs[0]!;
+			// On the canvas, a sidebar row's "Mention in this chat" attaches it as a chip too, and leaves the words as they are.
+			const docRow = (await recentRows(e2e, alex, [{ kind: "doc", id: doc.id, label: doc.title }])).locator(`[data-nav-doc='recent:${doc.id}']`);
 			await toBoard(alex);
 			await text.fill("About this");
-			const row = (await resourcesFolder(alex, "repos")).locator("[data-nav-doc][data-nav-kind='repo']").first();
-			const repoId = (await row.getAttribute("data-nav-doc"))!;
-			await row.hover();
-			await row.locator("[data-doc-menu]").click();
-			const menu = alex.locator("[data-nav-item-menu='repo']");
+			await docRow.hover();
+			await docRow.locator("[data-doc-menu]").click();
+			const menu = alex.locator("[data-nav-item-menu='doc']");
 			await menu.waitFor(T);
 			await menu.locator("[data-doc-command='mention']").click();
-			const repoChip = alex.locator(`${SIDEBAR} [data-composer-chip='${repoId}']`);
-			await repoChip.waitFor(T);
+			const docChip = alex.locator(`${SIDEBAR} [data-composer-chip$='${doc.id}']`);
+			await docChip.waitFor(T);
 			expect(await text.inputValue()).toBe("About this");
-			await repoChip.locator("button[aria-label^='Remove']").click();
-			await repoChip.waitFor({ state: "detached", ...T });
+			await docChip.locator("button[aria-label^='Remove']").click();
+			await docChip.waitFor({ state: "detached", ...T });
 			// The repository picked with @ in the canvas's chat: sent, the message's chip row names it.
-			const repoName = (await row.innerText()).split("\n")[0]!.trim();
+			const repoChip = alex.locator(`${SIDEBAR} [data-composer-chip='${repoId}']`);
 			await text.fill(`Check @${repoName.slice(0, 3)}`);
 			await list.locator(`[role='option']:has([data-suggest-ref='repo:${repoId}'])`).click();
 			await repoChip.waitFor(T);
@@ -1243,7 +1249,7 @@ describe("a chat", () => {
 			expect(await links(reply).allInnerTexts()).toEqual(["notes/release.md", "./notes/release.md:5"]);
 			// Everything else in code is still just code.
 			expect(await reply.locator("code").allInnerTexts()).toEqual(["notes/release.md", "./notes/release.md:5", "npm test", "notes/missing.md"]);
-			expect(await links(reply).first().getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/files?path=notes%2Frelease.md`);
+			expect(await links(reply).first().getAttribute("href")).toBe(`${e2e.path("/:org/w/:workspace")}/everything?path=notes%2Frelease.md`);
 			// The step that wrote it links to it as well.
 			const steps = alex.locator("[data-chat-activity]").last();
 			await steps.locator("button").click();
@@ -1252,7 +1258,7 @@ describe("a chat", () => {
 			await steps.locator("a[data-file-link]", { hasText: "Open notes/release.md" }).waitFor(T);
 
 			await links(reply).first().click();
-			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md$/, T);
+			await alex.waitForURL(/\/everything\?path=notes%2Frelease\.md$/, T);
 			await until("the file is open", () => openFile(alex, "workspace").innerText().catch(() => ""), (name) => name.includes("release.md"), 20_000);
 			// A Markdown file opens rendered; the link with a line opens it in Source, on that line.
 			await until("its contents are shown", () => alex.locator("[data-file-workbench] [data-workbench-md-preview]").innerText().catch(() => ""), (text) => text.includes("Release notes"), 20_000);
@@ -1260,7 +1266,7 @@ describe("a chat", () => {
 			await alex.goBack({ waitUntil: "domcontentloaded" });
 			await links(reply).nth(1).waitFor(T);
 			await links(reply).nth(1).click();
-			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md&line=5$/, T);
+			await alex.waitForURL(/\/everything\?path=notes%2Frelease\.md&line=5$/, T);
 			await until("the caret is on line 5", () => alex.locator("[data-code-editor] .active-line-number").innerText().catch(() => ""), (line) => line.trim() === "5");
 
 			// A container's chat: its own files, and its worktrees under the repository's name.
@@ -1324,7 +1330,7 @@ describe("a chat", () => {
 				await send(alex, "@@say Started ahead of the queue.");
 				const waiting = alex.locator("[data-chat-waiting]");
 				await waiting.waitFor(T);
-				expect(await waiting.innerText()).toContain("Queued: position 1 on the runner");
+				expect(await waiting.innerText()).toContain("Queued: position 1 on the computer");
 				expect(await waiting.locator("[data-chat-limit]").getAttribute("href")).toBe(`${e2e.path("/:org/runners")}?runner=${runnerId}&runner-tab=agents`);
 				await waiting.locator("[data-chat-start-now]").click();
 				await until("the reply arrives while the other turn still runs", () => lastAgent(alex), (text) => text.includes("Started ahead of the queue."), 20_000);

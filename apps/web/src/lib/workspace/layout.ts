@@ -29,8 +29,35 @@ export type PaneSide = "left" | "right" | "top" | "bottom";
 /** No pane gets less than this share of its split from a resize. */
 export const MIN_SHARE = 0.1;
 /** More would not fit a window, and a stored tree past it is not to be trusted. */
-export const MAX_PANES = 8;
+export const MAX_PANES = 4;
 const MAX_DEPTH = 6;
+
+/** A pane's own zoom, in percent: apart from the browser's (the page itself never zooms, `no-page-zoom.ts`). */
+export const PANE_ZOOM = { min: 50, max: 200, normal: 100 } as const;
+const ZOOM_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+
+/** Zoom by pane id; a pane at 100 % has no entry. */
+export type PaneZooms = Record<string, number>;
+
+/** The next zoom step in or out from `zoom` (⌘+ and ⌘−), or 100 % again for `0`. */
+export function stepZoom(zoom: number, direction: 1 | -1 | 0): number {
+	if (direction === 0) return PANE_ZOOM.normal;
+	if (direction > 0) return ZOOM_STEPS.find((step) => step > zoom) ?? PANE_ZOOM.max;
+	return [...ZOOM_STEPS].reverse().find((step) => step < zoom) ?? PANE_ZOOM.min;
+}
+
+/** Zooms kept for panes the tree has, each within 50–200 %, none at 100 %. */
+export function tidyZooms(value: unknown, tree: PaneNode): PaneZooms {
+	if (!value || typeof value !== "object") return {};
+	const ids = new Set(panesOf(tree).map((pane) => pane.id));
+	const out: PaneZooms = {};
+	for (const [id, zoom] of Object.entries(value as Record<string, unknown>)) {
+		if (!ids.has(id) || typeof zoom !== "number" || !Number.isFinite(zoom)) continue;
+		const at = Math.round(Math.min(PANE_ZOOM.max, Math.max(PANE_ZOOM.min, zoom)));
+		if (at !== PANE_ZOOM.normal) out[id] = at;
+	}
+	return out;
+}
 
 export const single = (tabs: string[] = [], active: string | null = null, id = "p1"): PaneLeaf => ({ kind: "pane", id, tabs, active });
 
@@ -345,9 +372,9 @@ function readNode(value: unknown, depth: number, seen: Set<string>): PaneNode | 
 }
 
 /** A stored layout as far as it can be trusted: anything off and it is one pane again. A tab is kept in one pane only. */
-export function readLayout(raw: string | null): { tree: PaneNode; focused: string } | null {
+export function readLayout(raw: string | null): { tree: PaneNode; focused: string; zoom?: PaneZooms } | null {
 	try {
-		const value = JSON.parse(raw ?? "null") as { tree?: unknown; focused?: unknown } | null;
+		const value = JSON.parse(raw ?? "null") as { tree?: unknown; focused?: unknown; zoom?: unknown } | null;
 		if (!value || typeof value !== "object") return null;
 		const tree = readNode(value.tree, 0, new Set());
 		if (!tree || panesOf(tree).length > MAX_PANES) return null;
@@ -359,7 +386,8 @@ export function readLayout(raw: string | null): { tree: PaneNode; focused: strin
 		})!;
 		const panes = panesOf(unique);
 		const focused = typeof value.focused === "string" && panes.some((pane) => pane.id === value.focused) ? value.focused : panes[0]!.id;
-		return { tree: unique, focused };
+		const zoom = tidyZooms(value.zoom, unique);
+		return Object.keys(zoom).length ? { tree: unique, focused, zoom } : { tree: unique, focused };
 	} catch {
 		return null;
 	}

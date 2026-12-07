@@ -1,11 +1,11 @@
 ---
 title: Apps
 slug: features/apps
-description: Run a project's web front end, API or database on one of your runners with hosting on, read its logs, browse its data and open its URLs.
+description: Run a project's web front end, API or database on one of your computers with hosting on, read its logs, browse its data and open its URLs.
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-11-25
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -26,11 +26,11 @@ covers:
 ---
 
 A workspace's repositories often hold something you can run: a web front
-end, an API, a worker, a database. Yard runs them on a **runner with hosting
-on** and gives each one an address under that runner's domain, so there is no
+end, an API, a worker, a database. Yard runs them on a **computer with hosting
+on** and gives each one an address under that computer's domain, so there is no
 DNS to set up per app.
 
-- The **Apps** page of the workspace (under **More** in the sidebar) runs the workspace's
+- The **Apps** page of the workspace (under **More in workspace** at the foot of the sidebar) runs the workspace's
   own apps, from its copy of each repository as it is on the base branch.
   Address: `<app>-<workspace>.<domain>`.
 - **Environments** on the same page run those apps again under a name, such
@@ -39,6 +39,10 @@ DNS to set up per app.
 - The **Apps** view of a project runs a **preview** from the project's
   worktree as it is right now (uncommitted changes included). Address:
   `<app>-<project>-<repo>.<domain>`.
+
+Hosting is the **App hosting** [mod by Yard](../mods/by-yard.md). With it
+turned off, the Apps page and a project's previews say so, `yard app` stops,
+and its API answers `404`.
 
 ## The Apps page
 
@@ -52,18 +56,18 @@ DNS to set up per app.
   shell inside the app's container while it runs (not offered for a
   database). The repository's own menu has
   **Add app here**, **Save as org default** and **Set up with the agent**.
-- **Hosted on** names the runner. With more than one to choose from, it is a
-  list: pick a runner, or leave the choice to Yard. An official runner with
+- **Hosted on** names the computer. With more than one to choose from, it is a
+  list: pick a computer, or leave the choice to Yard. An official computer with
   hosting on is in the list too, marked *(official)*, when your plan
-  includes it; Yard falls back to one when none of your own runners hosts.
+  includes it; Yard falls back to one when none of your own computers hosts.
 - **Domain** lists the domains the workspace can use: every verified domain
-  of the runner that hosts, and `yrd.sh` when that runner has the free
+  of the computer that hosts, and `yrd.sh` when that computer has the free
   subdomain on. Each row says where the domain is set up and how it is
   reached. Pick one and the apps get their addresses under it at their next
-  start. A domain that belongs to another runner than the one hosting (the
-  edge's `yrd.sh`) reads **Proxied by** that runner, with a note that the
-  extra hop can make the apps slower. **Open runner settings** opens the
-  hosting runner's settings, where domains are added.
+  start. A domain that belongs to another computer than the one hosting (the
+  edge's `yrd.sh`) reads **Proxied by** that computer, with a note that the
+  extra hop can make the apps slower. **Open computer settings** opens the
+  hosting computer's settings, where domains are added.
 - **Environments** lists the workspace's environments: each one's name, the
   branch of each repository, and how many of its apps run. **New
   environment** asks for a name and a branch per repository (the base branch
@@ -79,9 +83,9 @@ DNS to set up per app.
   names who can open it keeps that.
 - **Environment** holds the values every app and preview starts with.
 
-A workspace app needs the workspace's runner on 0.24.0 or newer, and a second
-domain needs the hosting runner on 0.24.0 or newer. An older runner still
-runs project previews under its default domain, and Yard says which runner to
+A workspace app needs the workspace's computer on 0.24.0 or newer, and a second
+domain needs the hosting computer on 0.24.0 or newer. An older computer still
+runs project previews under its default domain, and Yard says which computer to
 update.
 
 ## Environments
@@ -107,21 +111,21 @@ staging site or for a branch someone pushed, without starting a project.
   environment's env values.
 
 A workspace has at most 10 environments. An environment on another branch
-than the base needs the workspace's runner on 0.50.0 or newer; Yard says so
-on its row when the runner is older.
+than the base needs the workspace's computer on 0.50.0 or newer; Yard says so
+on its row when the computer is older.
 
 ## Turn on hosting
 
-Hosting is a feature of a runner. An organization admin (or the owner of a
-personal runner) turns it on in **Settings → Runners →** the runner →
-**Hosting**. The runner needs Docker; it then starts a proxy (Traefik) on its
+Hosting is a feature of a computer. An organization admin (or the owner of a
+personal computer) turns it on in **Computers** (at the foot of the workspace sidebar) →
+the computer → **Hosting**. The computer needs Docker; it then starts a proxy (Traefik) on its
 machine by itself.
 
-An instance can also offer **official hosting**: an official runner with
+An instance can also offer **official hosting**: an official computer with
 hosting on runs apps of every organization its tier allows, each app on its
 project's own network, up to a number of apps per organization the instance
-admin sets. Instance admins turn it on in **Admin → Runners → Hosting**, or
-keep a runner's hosting when they make that runner official.
+admin sets. Instance admins turn it on in **Admin → Computers → Hosting**, or
+keep a computer's hosting when they make that computer official.
 
 - **A domain of your own.** Enter a domain, say `apps.example.com`, and
   create the records Yard shows at your DNS provider:
@@ -138,7 +142,7 @@ keep a runner's hosting when they make that runner official.
   in a row, the domain goes back to pending, its URLs keep working for seven
   more days, and the organization's admins are told. A domain someone else
   has verified, or a parent or subdomain of it, cannot be added.
-- **More domains.** **Add a domain** gives the runner another domain, verified
+- **More domains.** **Add a domain** gives the computer another domain, verified
   the same way. Each verified one serves apps; the first is the default, and
   a workspace picks the one its apps are under on its Apps page. **Remove**
   gives a domain up.
@@ -149,30 +153,30 @@ keep a runner's hosting when they make that runner official.
   [`yard runner hosting set`](../reference/cli.md#hosting).
 - **Free subdomain on yrd.sh.** No domain needed: each app gets
   `https://<app>-<id>.yrd.sh`. Choose **Tunnel (no open port)**, where the
-  runner connects out to Yard's edge, or **Proxy to this address**, where the
+  computer connects out to Yard's edge, or **Proxy to this address**, where the
   edge connects to your server's public address. The edge only forwards
-  traffic: your apps always run on your runner. An org admin can switch to readable names,
+  traffic: your apps always run on your computer. An org admin can switch to readable names,
   `<app>-<repo>-<org>.yrd.sh`, in Organization settings → General.
-- **Max apps** caps how many apps the runner runs at once. The section also
+- **Max apps** caps how many apps the computer runs at once. The section also
   shows the live state: proxy, ports, certificate, Docker, tunnel. When
   hosting cannot start, it and a refused start say why: Docker is not
   available (with the reason), or the proxy could not start (with its error,
-  for example the container that already holds port 443). The runner tries
-  again by itself. A runner in a container or behind Coolify:
-  [Connect a runner](../install/runner.md#hosting).
-- **Use for workspaces** off makes a **hosting-only** runner: it gets no
+  for example the container that already holds port 443). The computer tries
+  again by itself. A computer in a container or behind Coolify:
+  [Connect a computer](../install/runner.md#hosting).
+- **Use for workspaces** off makes a **hosting-only** computer: it gets no
   workspaces. Use it when you would rather not have an internet-facing
   proxy on the machine that holds your workspaces' files.
 
-Yard's own runners never run your apps. A workspace's apps run on the runner
+Yard's own computers never run your apps. A workspace's apps run on the computer
 picked under **Hosted on** on the workspace's Apps page; without a choice,
-on the workspace's own runner if it hosts, else on another of the
-organization's runners with hosting. With none, the Apps tab says to turn on
-hosting on one of your runners. A personal runner runs apps only for
+on the workspace's own computer if it hosts, else on another of the
+organization's computers with hosting. With none, the Apps tab says to turn on
+hosting on one of your computers. A personal computer runs apps only for
 workspaces on it or created by its owner.
 
-When the app runs on the same runner as its workspace, the source is copied
-on the machine. On another runner it travels through the organization's
+When the app runs on the same computer as its workspace, the source is copied
+on the machine. On another computer it travels through the organization's
 storage bucket.
 
 ## Running apps
@@ -269,7 +273,7 @@ An app runs with, in this order (the later one wins):
 
 There are no personal values: whoever starts an app, a person or the agent,
 it gets the same env. A value can be **secret**: it is sealed in your browser to
-your organization's vault: only its runners can open it, Yard's servers cannot. The runner fills it in when the app starts. It is shown masked, never
+your organization's vault: only its computers can open it, Yard's servers cannot. The computer fills it in when the app starts. It is shown masked, never
 sent back by Yard, and kept out of logs. In a value,
 `{{secret:NAME}}` is filled in with a secret value called `NAME`,
 `{{app.<name>.url}}` with the URL of another app of the same repository, and
@@ -286,7 +290,7 @@ depends on run, in the app's image with its env and on its network, so it
 reaches the database. Its output is in the app's **Logs**. When it fails, the
 app does not start, says `release failed (exit N)`, and the apps that depend
 on it are not started either. Make it safe to run again: migration tools are.
-The runner that hosts the apps has to be recent enough; an older one refuses
+The computer that hosts the apps has to be recent enough; an older one refuses
 the start and says to update it.
 
 ### Dev servers and allowed hosts
@@ -456,6 +460,6 @@ project's apps.
 A server the agent only starts in its box (`bun run dev`) needs no app: it
 opens as a [port preview](ports.md), from the chat or the project's Ports
 view. To hand it to someone else, [publish the port](ports.md#publish-a-port):
-it gets an address of its own on the runner that holds the box, for the team
+it gets an address of its own on the computer that holds the box, for the team
 or for anyone, until the process stops, the box stops or it is unpublished.
 The Apps tab counts published ports with the running apps.

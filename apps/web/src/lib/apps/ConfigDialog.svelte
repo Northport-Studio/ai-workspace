@@ -87,7 +87,7 @@
 				></textarea>
 			</label>
 			<p class="m-0 text-small text-fg-muted">
-				The form writes into this. Commands run on the runner that hosts the apps. <code class="font-mono">{"{{secret:NAME}}"}</code> and <code class="font-mono">{"{{app.<name>.url}}"}</code> are filled in at start.
+				The form writes into this. Commands run on the computer that hosts the apps. <code class="font-mono">{"{{secret:NAME}}"}</code> and <code class="font-mono">{"{{app.<name>.url}}"}</code> are filled in at start.
 			</p>
 			{#if editor.error}<Banner tone="red">{editor.error}</Banner>{/if}
 			{#if env}

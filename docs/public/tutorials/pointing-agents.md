@@ -4,7 +4,7 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, your account setting, frames, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - packages/shared/ui/resource/ResourceChip.svelte
   - apps/web/src/lib/chat/**
@@ -30,19 +30,25 @@ Try it here, on sample data:
 Starting work works the same way: the [work
 composer](../features/canvas.md#work-composer) shows its context as chips,
 and **+** opens the context picker to add more. Drag a row from the
-sidebar, a block from the canvas, a row of the Files panel or a chat tab
-onto it ("Drop to add as context") to add that too. The chat's message box
-takes the same drops: they become chips for the next message.
+sidebar, a block from the canvas, a row of [Everything](../features/everything.md)
+or a chat tab onto it ("Drop to add as context") to add that too. The
+chat's message box takes the same drops: they become chips for the next
+message. There each chip says its size in tokens, and a bar under the box
+shows the total against the model's budget, amber from 80 % and red past
+it ([Context size](../features/chat.md#context-size)). To hand something
+to a project without opening it, drop it on the project's row in the
+sidebar ([Drag in context](../context/drag-in.md)).
 
 ## Keep what always matters at hand
 
 Some blocks belong in most conversations: the product brief, the design
 system, the coding conventions. Nothing goes along by itself, so put them
-where you reach them fast: select one and choose **Pin to the sidebar**
-under **More**, or drag it onto **Pinned** on the workspace overview. A pin is
+where you reach them fast: select one and choose **Pin** under **More**,
+or drag it onto the **Pinned** page (under **More in workspace**, `⋯` at
+the foot of the sidebar). A pin is
 a bookmark, not context: nothing pinned goes with a message by itself. Type
 **@** in the start box and your pins are offered first, under **Pinned**, or
-drag one from the sidebar onto the box. Your pins are yours alone. If you would rather the agent always
+drag one from the Pinned page onto the box. Your pins are yours alone. If you would rather the agent always
 see everything, choose **The whole workspace** under **Account settings**,
 **Agent context** ([account
 preferences](../features/account-preferences.md#default-context)).
@@ -67,9 +73,9 @@ No new colours: use the tokens.
   the question is about it.
 - In a project's spec, type `@` to mention a block, a file or a repository
   by name.
-- In a project's chat, **Attach** then **Blocks** or **A repository**
-  links a block or a repository to the project; the next message tells the
-  agent it was newly added.
+- In a project's chat, **Attach** then **Blocks into this project** links
+  blocks (a repository block too) to the project; the next message tells
+  the agent it was newly added.
 
 ## Gather what belongs together
 

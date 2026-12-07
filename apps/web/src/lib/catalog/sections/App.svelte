@@ -72,7 +72,7 @@
 			heading: "Running",
 			items: [
 				{ id: "w2", name: "Billing revamp", detail: "2 projects, northport/billing", status: { label: "Working", tone: "info" } },
-				{ id: "w3", name: "Marketing site", detail: "1 project, northport/site", status: { label: "Runner offline", tone: "danger" }, icon: "lock" },
+				{ id: "w3", name: "Marketing site", detail: "1 project, northport/site", status: { label: "Computer offline", tone: "danger" }, icon: "lock" },
 			],
 		},
 	];
@@ -116,8 +116,8 @@
 	// Hovering another organisation shows its workspaces without going there.
 	const PREVIEW_WORKSPACES: Record<string, NavMenuItem[]> = {
 		o2: [
-			{ id: "h1", name: "Sensor dashboard", href: "#ContextSwitcher", detail: "2 projects, 1 repository", meta: "Runner harbor-1", status: { label: "Ready", tone: "ok" } },
-			{ id: "h2", name: "Field app", href: "#ContextSwitcher", detail: "0 projects, 2 repositories", meta: "No runner" },
+			{ id: "h1", name: "Sensor dashboard", href: "#ContextSwitcher", detail: "2 projects, 1 repository", meta: "Computer harbor-1", status: { label: "Ready", tone: "ok" } },
+			{ id: "h2", name: "Field app", href: "#ContextSwitcher", detail: "0 projects, 2 repositories", meta: "No computer" },
 		],
 		o3: [],
 	};
@@ -194,7 +194,7 @@
 		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: "running", add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows" },
 		{ id: "c3", title: "Upload retry with backoff", status: "ready", agent: "awaiting_input", add: 42, del: 6, progress: { done: 1, total: 4 } },
 		{ id: "c5", title: "Thumbnail cache", status: "ready", agent: "idle", add: 12, del: 3, progress: { done: 2, total: 6 } },
-		{ id: "c6", title: "Search index rebuild", status: "ready", agent: "error", error: "The runner went offline while the agent was working.", add: 31, del: 4, progress: { done: 1, total: 5 } },
+		{ id: "c6", title: "Search index rebuild", status: "ready", agent: "error", error: "The computer went offline while the agent was working.", add: 31, del: 4, progress: { done: 1, total: 5 } },
 		{ id: "c7", title: "Fix the footer links (no spec)", status: "creating", agent: "error", direct: true, error: "The repository could not be checked out.", add: 0, del: 0 },
 		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: "idle", add: 96, del: 12, progress: { done: 5, total: 5, source: "criteria" }, criteria: { done: 5, total: 5 } },
 		{ id: "c8", title: "Share links that expire", status: "done", agent: "idle", add: 141, del: 20, progress: { done: 9, total: 10, source: "criteria" }, criteria: { done: 9, total: 10 } },
@@ -496,7 +496,7 @@
 		{ note: "authorized", state: { phase: "authorized", url: null, userCode: null, error: null } },
 		{ note: "expired", state: { phase: "expired", url: null, userCode: null, error: "The sign-in took too long. Start again." } },
 		{
-			note: "error, other runners",
+			note: "error, other computers",
 			state: {
 				phase: "error",
 				url: null,
@@ -509,7 +509,7 @@
 				],
 			},
 		},
-		{ note: "error, no runner", state: { phase: "error", url: null, userCode: null, error: "Signing in needs a runner, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
+		{ note: "error, no computer", state: { phase: "error", url: null, userCode: null, error: "Signing in needs a computer, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
 	];
 	/** Which RunnerUpdateDialog demo is open. */
 	let updateDialog = $state<"busy" | "old" | null>(null);

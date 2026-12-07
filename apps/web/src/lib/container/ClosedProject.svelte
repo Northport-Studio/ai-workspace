@@ -52,7 +52,7 @@
 			archive = await readArchive(container.id);
 		} catch (err) {
 			const code = (err as { code?: string }).code;
-			error = code === "runner_offline" ? "The archive is on the runner, which is offline. It can be read again when the runner is back." : code === "archive_not_found" ? "This project's files are no longer in the archive." : errorText(err);
+			error = code === "runner_offline" ? "The archive is on the computer, which is offline. It can be read again when the computer is back." : code === "archive_not_found" ? "This project's files are no longer in the archive." : errorText(err);
 		} finally {
 			loading = false;
 		}
@@ -116,7 +116,7 @@
 	<span class="flex-1"></span>
 	{#if canEdit}
 		<span class="flex flex-none items-center gap-2">
-			<Button variant="primary" loading={containers.isBusy(container.id, "reopen")} disabled={!session.runnerOnline} title={session.runnerOnline ? undefined : "It can be reopened when the runner is back online."} onclick={() => void reopen()}>Reopen</Button>
+			<Button variant="primary" loading={containers.isBusy(container.id, "reopen")} disabled={!session.runnerOnline} title={session.runnerOnline ? undefined : "It can be reopened when the computer is back online."} onclick={() => void reopen()}>Reopen</Button>
 			<IconButton label="More" variant="outline" size={phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton>
 		</span>
 	{/if}
@@ -127,7 +127,7 @@
 		<div class="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-5 pb-16 pt-5 max-sm:px-4 max-sm:pt-4">
 			<p class="m-0 text-body text-fg-muted" data-closed-note>
 				This project is finished. Its worktrees and its box were removed; its spec, its context and what it made are kept to read.
-				{canEdit ? "Reopening checks its worktrees out again." : session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the runner is back online."}
+				{canEdit ? "Reopening checks its worktrees out again." : session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the computer is back online."}
 				<a href={base} class="text-accent-text underline underline-offset-2">Back to the workspace</a>
 			</p>
 

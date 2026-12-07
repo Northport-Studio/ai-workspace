@@ -74,7 +74,7 @@ export class Integrations {
 				const found = await this.#sealedKey("user", ownerId, provider, null);
 				if (!found) {
 					await deps.sealed.delete("user", ownerId, name);
-					throw new RequestError(409, "vault_unavailable", "Checking the key needs one of your organizations' runners to be online.");
+					throw new RequestError(409, "vault_unavailable", "Checking the key needs one of your organizations' computers to be online.");
 				}
 				await this.#verifySealed(provider, found, () => deps.sealed.delete("user", ownerId, name));
 			}
@@ -110,7 +110,7 @@ export class Integrations {
 			const runnerId = vaultOrg ? await deps.vaults.onlineHolder(vaultOrg).catch(() => null) : null;
 			if (runnerId) return { sealed: forRunner(copy), runnerId };
 		}
-		throw new RequestError(409, "vault_unavailable", "Mistral is called from one of your organization's runners, and none with vault access is online.");
+		throw new RequestError(409, "vault_unavailable", "Mistral is called from one of your organization's computers, and none with vault access is online.");
 	}
 
 	async #verifySealed(provider: IntegrationProvider, found: Extract<FoundKey, { sealed: SealedForRunner }>, forget: () => Promise<void>): Promise<void> {

@@ -1,0 +1,230 @@
+/**
+ * Checking a mod's folder (`yard mod check`, every draft, every load): the manifest, each view, each steps file, and
+ * that what the manifest names exists. Pure: the caller parses YAML (Bun on the server and the CLI).
+ */
+import { ModManifest, ModSetupFile, ModStepsFile, oauthSecretName, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
+import { checkView, componentRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
+import { FEATURE_DEFS } from "./features.ts";
+import { hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
+
+export * from "./diagnose.ts";
+export * from "./features.ts";
+export * from "./lock.ts";
+export * from "./needs.ts";
+
+export type ParseFile = (path: string, text: string) => unknown;
+
+export interface CheckedMod {
+	manifest: Manifest | null;
+	problems: ModProblem[];
+	views: { path: string; view: ViewDef }[];
+	/** View components by name (`ui` in mod.json), checked. */
+	ui: { name: string; component: ComponentDef }[];
+	steps: Record<string, ModStep[]>;
+	rules: string | null;
+	setup: ModSetupStep[];
+}
+
+/**
+ * Every secret a mod's steps may read, with whose it is: those under `needs`, and the token of each OAuth provider
+ * (`OAUTH_<PROVIDER>`, the person's own or the org's), which the setup page's Connect stores.
+ */
+export function modSecrets(manifest: Pick<Manifest, "needs" | "oauth">): { name: string; scope: "org" | "person" | "member-optional"; oauth: string | null }[] {
+	const out: { name: string; scope: "org" | "person" | "member-optional"; oauth: string | null }[] = secretNeeds(manifest.needs).map((n) => ({ name: n.name, scope: n.scope, oauth: null }));
+	for (const [provider, def] of Object.entries(manifest.oauth ?? {})) if (!out.some((s) => s.name === oauthSecretName(provider))) out.push({ name: oauthSecretName(provider), scope: def.scope, oauth: provider });
+	return out;
+}
+
+/** The secret names a step reads (`{{ secrets.NAME }}`). */
+export const stepSecrets = (step: ModStep): string[] => [...new Set([...JSON.stringify(step).matchAll(/secrets\.([A-Z][A-Z0-9_]{0,63})/g)].map((m) => m[1]!))];
+
+const zodProblems = (path: string, issues: { path: PropertyKey[]; message: string }[]): ModProblem[] => issues.slice(0, 10).map((i) => ({ path: [path, ...i.path.map(String)].join(path.endsWith(".json") ? "#" : ".").replace(/#$/, ""), message: i.message }));
+
+/** Reads a JSON or YAML file of the mod; a file that does not parse is a problem, not a throw. */
+function read(files: ModFiles, path: string, parse: ParseFile, problems: ModProblem[]): unknown {
+	const text = files[path];
+	if (text === undefined) {
+		problems.push({ path, message: "the manifest names this file, but it is not in the mod" });
+		return undefined;
+	}
+	try {
+		return path.endsWith(".json") ? JSON.parse(text) : parse(path, text);
+	} catch (err) {
+		problems.push({ path, message: `does not parse: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}` });
+		return undefined;
+	}
+}
+
+export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: string): CheckedMod {
+	const problems: ModProblem[] = [];
+	const out: CheckedMod = { manifest: null, problems, views: [], ui: [], steps: {}, rules: null, setup: [] };
+	const raw = read(files, "mod.json", parse, problems);
+	if (raw === undefined) return out;
+	const parsed = ModManifest.safeParse(raw);
+	if (!parsed.success) {
+		problems.push(...zodProblems("mod.json", parsed.error.issues));
+		return out;
+	}
+	const manifest = parsed.data;
+	out.manifest = manifest;
+	if (expectId && manifest.id !== expectId) problems.push({ path: "mod.json#id", message: `the folder is ${expectId}, the manifest says ${manifest.id}` });
+	const own = (name: string, where: string) => {
+		if (!name.startsWith(`${manifest.id}.`)) problems.push({ path: where, message: `${name} must start with ${manifest.id}.` });
+	};
+	if (manifest.feature && FEATURE_DEFS[manifest.feature].mod !== manifest.id) problems.push({ path: "mod.json#feature", message: `${manifest.feature} is Yard's ${FEATURE_DEFS[manifest.feature].mod} mod; only it, or a copy of it, may say so` });
+	for (const kind of Object.keys(manifest.entities)) own(kind, `mod.json#entities.${kind}`);
+	for (const name of Object.keys(manifest.actions)) own(name, `mod.json#actions.${name}`);
+	for (const name of Object.keys(manifest.systems)) own(name, `mod.json#systems.${name}`);
+	parseNeeds(manifest.needs).forEach((need, i) => {
+		if (need.type === "unknown") problems.push({ path: `mod.json#needs.${i}`, message: need.message });
+	});
+	const secrets = new Set(modSecrets(manifest).map((s) => s.name));
+	const hosts = networkHosts(manifest.needs);
+	const providers = new Set(parseNeeds(manifest.needs).flatMap((n) => (n.type === "oauth" ? [n.provider] : [])));
+	for (const [provider, def] of Object.entries(manifest.oauth ?? {})) {
+		const where = `mod.json#oauth.${provider}`;
+		if (!providers.has(provider)) problems.push({ path: where, message: `the mod does not list oauth: ${provider} under needs` });
+		if (!hostAllowed(def.token, hosts)) problems.push({ path: `${where}.token`, message: `gets tokens from ${hostOf(def.token)}, which the mod does not list under needs (network: …)` });
+		for (const field of ["clientId", "clientSecret"] as const) {
+			const text = def[field];
+			if (!text) continue;
+			for (const m of text.matchAll(/secrets\.([A-Z][A-Z0-9_]{0,63})/g)) if (!secretNeeds(manifest.needs).some((s) => s.name === m[1])) problems.push({ path: `${where}.${field}`, message: `reads secrets.${m[1]}, which the mod does not list under needs (secret: ${m[1]})` });
+		}
+		if (def.clientSecret && !/\{\{\s*secrets\./.test(def.clientSecret)) problems.push({ path: `${where}.clientSecret`, message: "a client secret is a mod secret: {{ secrets.NAME }}, never written in the mod" });
+	}
+	for (const provider of providers) if (!manifest.oauth?.[provider]) problems.push({ path: "mod.json#needs", message: `oauth: ${provider} needs a provider under oauth.${provider} (authorize, token, scopes, clientId)` });
+	for (const [name, system] of Object.entries(manifest.systems)) {
+		if (system.on.includes("webhook") && !system.webhook) system.webhook = { verify: "hmac-sha256" };
+		if (system.webhook && !system.on.includes("webhook")) problems.push({ path: `mod.json#systems.${name}.webhook`, message: "a system with a webhook needs `on: [webhook]`" });
+	}
+	for (const [name, path] of Object.entries(manifest.ui)) {
+		const raw = read(files, path, parse, problems);
+		if (raw === undefined) continue;
+		try {
+			out.ui.push({ name, component: normalizeComponent(raw) });
+		} catch (err) {
+			if (!(err instanceof ViewError)) throw err;
+			problems.push({ path: `${path}#${err.path}`, message: err.message });
+		}
+	}
+	/** A component of its own that is not under `ui` is a mistake now; another mod's is looked up when drawn. */
+	const ownComponents = (nodes: ViewNode[], path: string) => {
+		for (const ref of componentRefs(nodes)) if (!ref.includes("/") && !manifest.ui[ref]) problems.push({ path, message: `uses component ${ref}, which mod.json does not list under ui` });
+	};
+	for (const { name, component } of out.ui) ownComponents(component.body, manifest.ui[name]!);
+	for (const path of manifest.views) {
+		const view = read(files, path, parse, problems);
+		if (view === undefined) continue;
+		const checked = checkView(view);
+		if (checked.ok) {
+			out.views.push({ path, view: { ...checked.view, id: checked.view.id ?? path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, "") } });
+			ownComponents(checked.view.body, path);
+		} else problems.push({ path: `${path}${checked.path ? `#${checked.path}` : ""}`, message: checked.message });
+	}
+
+	const stepFiles = new Set([...Object.values(manifest.actions).map((a) => a.steps), ...Object.values(manifest.systems).map((s) => s.steps)]);
+	for (const path of stepFiles) {
+		const steps = read(files, path, parse, problems);
+		if (steps === undefined) continue;
+		const result = ModStepsFile.safeParse(Array.isArray(steps) ? { steps } : steps);
+		if (!result.success) problems.push(...zodProblems(path, result.error.issues));
+		else {
+			out.steps[path] = result.data.steps;
+			for (const step of result.data.steps) {
+				if (step.type === "script" && files[step.run] === undefined) problems.push({ path, message: `script ${step.run} is not in the mod` });
+				if (step.type === "call" && !step.action.startsWith(`${manifest.id}.`) && !step.action.startsWith("core.") && !needsAction(manifest.needs, step.action)) problems.push({ path, message: `calls ${step.action}, which the mod does not list under needs` });
+				if (step.type === "ai" && stepSecrets(step).length) problems.push({ path, message: "an ai step cannot read secrets: what it is given goes to the agent" });
+				for (const name of stepSecrets(step)) if (!secrets.has(name)) problems.push({ path, message: `reads secrets.${name}, which the mod does not list under needs (secret: ${name})` });
+				// A literal URL is checked now; one built from values is checked again when it runs.
+				if (step.type === "http" && !step.url.includes("{{") && !hostAllowed(step.url, hosts)) problems.push({ path, message: `calls ${hostOf(step.url)}, which the mod does not list under needs (network: …)` });
+			}
+		}
+	}
+
+	if (manifest.setup) {
+		const raw = read(files, manifest.setup, parse, problems);
+		if (raw !== undefined) {
+			const result = ModSetupFile.safeParse(Array.isArray(raw) ? { steps: raw } : raw);
+			if (!result.success) problems.push(...zodProblems(manifest.setup, result.error.issues));
+			else {
+				out.setup = result.data.steps;
+				result.data.steps.forEach((step, i) => {
+					const where = `${manifest.setup}#steps.${i}`;
+					if (step.type === "secret" && !secrets.has(step.name)) problems.push({ path: where, message: `asks for ${step.name}, which the mod does not list under needs (secret: ${step.name})` });
+					if (step.type === "test" && !manifest.actions[step.action]) problems.push({ path: where, message: `tests ${step.action}, which is not one of the mod's actions` });
+					if (step.type === "test" && manifest.actions[step.action]?.write) problems.push({ path: where, message: `${step.action} changes data; a test runs an action that only reads` });
+					if (step.type === "webhook" && !manifest.systems[step.system]?.on.includes("webhook")) problems.push({ path: where, message: `${step.system} is not a system with on: [webhook]` });
+					if (step.type === "text" && step.image && files[step.image] === undefined) problems.push({ path: where, message: `the picture ${step.image} is not in the mod` });
+				});
+			}
+		}
+	}
+
+	for (const path of Object.values(manifest.components)) read(files, path, parse, problems);
+	if (manifest.settings) read(files, manifest.settings, parse, problems);
+	if (manifest.rules) {
+		const text = files[manifest.rules];
+		if (text === undefined) problems.push({ path: manifest.rules, message: "the manifest names this file, but it is not in the mod" });
+		else out.rules = text;
+	}
+	return out;
+}
+
+/** Which files a change touches, before and after. */
+export function modChanges(before: ModFiles, after: Record<string, string | null>): ModFileChange[] {
+	const changes: ModFileChange[] = [];
+	for (const [path, next] of Object.entries(after).sort(([a], [b]) => a.localeCompare(b))) {
+		const prev = before[path] ?? null;
+		if (prev === next) continue;
+		changes.push({ path, before: prev, after: next });
+	}
+	return changes;
+}
+
+/** The files after a change. */
+export function applyModChanges(before: ModFiles, after: Record<string, string | null>): ModFiles {
+	const out: ModFiles = { ...before };
+	for (const [path, next] of Object.entries(after)) {
+		if (next === null) delete out[path];
+		else out[path] = next;
+	}
+	return out;
+}
+
+/** The access a new manifest asks for that the old one did not. */
+export function newModNeeds(before: Pick<Manifest, "needs"> | null, after: Pick<Manifest, "needs"> | null): string[] {
+	const had = new Set(before?.needs ?? []);
+	return (after?.needs ?? []).filter((n) => !had.has(n));
+}
+
+/**
+ * Three-way merge of a By Yard update under a copy's own changes, file by file: a file only Yard changed takes
+ * Yard's; only the copy changed keeps the copy's; both changed the same way is fine; both differently is a conflict
+ * (the copy's stays, Yard's is shown beside it).
+ */
+export function mergeModUpdate(base: ModFiles, ours: ModFiles, theirs: ModFiles): { files: ModFiles; conflicts: { path: string; ours: string | null; theirs: string | null }[] } {
+	const files: ModFiles = { ...ours };
+	const conflicts: { path: string; ours: string | null; theirs: string | null }[] = [];
+	for (const path of new Set([...Object.keys(base), ...Object.keys(ours), ...Object.keys(theirs)])) {
+		const b = base[path] ?? null;
+		const o = ours[path] ?? null;
+		const t = theirs[path] ?? null;
+		if (t === b || t === o) continue;
+		if (o === b) {
+			if (t === null) delete files[path];
+			else files[path] = t;
+			continue;
+		}
+		conflicts.push({ path, ours: o, theirs: t });
+	}
+	return { files, conflicts };
+}
+
+/** The surfaces a mod shows in, for the Mods page filter. */
+export function modSurfaces(checked: CheckedMod): string[] {
+	const out = new Set<string>();
+	for (const { view } of checked.views) for (const slot of view.slots) out.add(slot);
+	if (checked.manifest && Object.values(checked.manifest.actions).some((a) => a.tool)) out.add("agent.tools");
+	if (checked.rules) out.add("agent.rules");
+	return [...out].sort();
+}

@@ -69,17 +69,17 @@ describe("edits made while the runner was going away", () => {
 			await unsaved.click();
 			const blocked = page.locator("[data-save-blocked]");
 			await blocked.waitFor(T);
-			expect(await blocked.innerText()).toContain("The runner is offline");
+			expect(await blocked.innerText()).toContain("The computer is offline");
 			const save = blocked.locator("xpath=..").getByRole("button", { name: "Save" });
 			expect(await save.isDisabled()).toBe(true);
-			expect(await save.getAttribute("title")).toContain("The runner is offline");
+			expect(await save.getAttribute("title")).toContain("The computer is offline");
 			await page.keyboard.press("Escape");
 			await blocked.waitFor({ state: "detached", ...T });
 
 			// The laptop wakes up: a new runner on the same data. The move is applied, and the page says so.
 			await e2e.stack.runner.stop();
 			await e2e.stack.runner.start();
-			const applied = toast(page, /Applied \d+ changes? made while the runner was away/);
+			const applied = toast(page, /Applied \d+ changes? made while the computer was away/);
 			await applied.waitFor({ timeout: 40_000 });
 			await page.waitForSelector(CANVAS_READY, T);
 			expect(await page.locator("[data-canvas][data-canvas-offline]").count()).toBe(0);

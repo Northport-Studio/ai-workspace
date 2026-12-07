@@ -8,8 +8,8 @@ const MIN = 60_000;
 const DAY = 24 * 3600_000;
 
 const records = (domain: string, token: string) => [
-	{ type: "TXT" as const, name: `_yard-verify.${domain}`, value: `yard-verify=${token}`, purpose: "Proves this runner may serve the domain." },
-	{ type: "A" as const, name: domain, value: null, purpose: "The domain itself → the runner's machine (A/AAAA, or a CNAME to it)." },
+	{ type: "TXT" as const, name: `_yard-verify.${domain}`, value: `yard-verify=${token}`, purpose: "Proves this computer may serve the domain." },
+	{ type: "A" as const, name: domain, value: null, purpose: "The domain itself → the computer (A/AAAA, or a CNAME to it)." },
 	{ type: "A" as const, name: `*.${domain}`, value: null, purpose: "Every app under it → the same machine." },
 ];
 
@@ -64,7 +64,7 @@ export const DEMO_COOLIFY_HOSTING = {
 		ports: [],
 		certificate: "none" as const,
 		tunnel: "off" as const,
-		lastError: "port 443 is taken by coolify-proxy: set another listen address in the runner's Hosting settings in Yard (such as 127.0.0.1:8443, with Free subdomain in tunnel mode), or RUNNER_HOSTING_LISTEN on the machine and restart the runner",
+		lastError: "port 443 is taken by coolify-proxy: set another listen address in the computer's Hosting settings in Yard (such as 127.0.0.1:8443, with Free subdomain in tunnel mode), or RUNNER_HOSTING_LISTEN on the machine and restart the runner",
 	},
 };
 
@@ -84,7 +84,7 @@ export const DEMO_BEHIND_HOSTING = {
 		tunnel: "off" as const,
 		listen: "127.0.0.1:8443",
 		listenFrom: "default" as const,
-		behindProxy: { owner: "coolify-proxy", ownerKind: "container" as const, upstream: "127.0.0.1:8443", bridgeUpstream: "172.17.0.1:8443", reason: "Port 443 is held by coolify-proxy, so this runner listens on 127.0.0.1:8443 and your proxy forwards to it." },
+		behindProxy: { owner: "coolify-proxy", ownerKind: "container" as const, upstream: "127.0.0.1:8443", bridgeUpstream: "172.17.0.1:8443", reason: "Port 443 is held by coolify-proxy, so this computer listens on 127.0.0.1:8443 and your proxy forwards to it." },
 	},
 };
 

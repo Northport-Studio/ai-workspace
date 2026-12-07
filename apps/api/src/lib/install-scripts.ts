@@ -259,7 +259,7 @@ if (-not $Token) {
 		return
 	}
 	if ($Updating) {
-		Write-Host "Updated. Restart the runner to use it (stop the running one, then: yard runner start)"
+		Write-Host "Updated. Restart Yard to use it (stop the running one, then: yard runner start)"
 		return
 	}
 	$ServerArgs = if ($Api -ne "${OFFICIAL_API}") { " --server $Api" } else { "" }

@@ -70,14 +70,14 @@
 		</SettingRow>
 
 		<SettingsHeading title="Agents" />
-		<SettingRow label="Let agents send feedback about the environment to Yard" description="When a tool, a library or a limit is missing in their container, agents tell the Yard team themselves, with the runner's details, instead of offering a feedback card. At most 5 per turn." value={orgState.isAdmin ? undefined : org.agentFeedback ? "On" : "Off"}>
+		<SettingRow label="Let agents send feedback about the environment to Yard" description="When a tool, a library or a limit is missing in their container, agents tell the Yard team themselves, with the computer's details, instead of offering a feedback card. At most 5 per turn." value={orgState.isAdmin ? undefined : org.agentFeedback ? "On" : "Off"}>
 			{#if orgState.isAdmin}
 				<span data-setting-agent-feedback><Toggle checked={org.agentFeedback} label="Let agents send feedback about the environment to Yard" disabled={view.savingFeedback} onchange={setAgentFeedback} /></span>
 			{/if}
 		</SettingRow>
 
 		<SettingsHeading title="Apps" />
-		<SettingRow label="Readable free subdomains" description="Apps on a runner with Free subdomain on get <app>-<random id>.yrd.sh. On: <app>-<repo>-<organization>.yrd.sh instead, easier to read and to guess. Names already given out stay as they are." value={orgState.isAdmin ? undefined : org.publicReadableNames ? "On" : "Off"}>
+		<SettingRow label="Readable free subdomains" description="Apps on a computer with Free subdomain on get <app>-<random id>.yrd.sh. On: <app>-<repo>-<organization>.yrd.sh instead, easier to read and to guess. Names already given out stay as they are." value={orgState.isAdmin ? undefined : org.publicReadableNames ? "On" : "Off"}>
 			{#if orgState.isAdmin}
 				<span data-setting-readable-names><Toggle checked={org.publicReadableNames} label="Readable free subdomains" disabled={view.savingNames} onchange={setReadableNames} /></span>
 			{/if}

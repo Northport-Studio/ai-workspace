@@ -212,7 +212,7 @@ export class TerminalSession {
 			// A reconnect keeps what is on screen visible unless a message is already up.
 			if (this.message !== null) this.message = this.message === "The shell exited." ? "Starting shell…" : this.message;
 		} else if (state === "waiting") {
-			this.message = detail === "runner_offline" ? "Runner offline. The terminal comes back when it reconnects." : "Connection lost. Trying again…";
+			this.message = detail === "runner_offline" ? "Computer offline. The terminal comes back when it reconnects." : "Connection lost. Trying again…";
 			this.canReconnect = true;
 		} else {
 			this.message = detail ?? "The shell exited.";

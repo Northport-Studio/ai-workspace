@@ -34,7 +34,7 @@ export interface DetectedCause {
 	doctorHint?: string;
 }
 
-export const DOCTOR_HINT = "Run the Hosting doctor (Hosting settings, or `yard hosting doctor` on the machine): it finds the address that proxy can reach the runner on.";
+export const DOCTOR_HINT = "Run the Hosting doctor (Hosting settings, or `yard hosting doctor` on the machine): it finds the address that proxy can reach the computer on.";
 
 export function diagnoseRoute(domain: string, p: RouteProbe, detected?: DetectedCause | null): RouteDiagnosis {
 	if (p.addresses.length === 0) {
@@ -48,14 +48,14 @@ export function diagnoseRoute(domain: string, p: RouteProbe, detected?: Detected
 		return diagnosis("unreachable", `Nothing answered on https for *.${domain} (${e.slice(0, 120)}).`, "Open port 443 to the front proxy, and check that the wildcard record points at this machine.");
 	}
 	const { status, body } = p.response;
-	if (status === 200 && /yard/i.test(body) && /runner/i.test(body)) return diagnosis("ok", `*.${domain} reaches this runner through the proxy.`, null);
+	if (status === 200 && /yard/i.test(body) && /runner/i.test(body)) return diagnosis("ok", `*.${domain} reaches this computer through the proxy.`, null);
 	// Traefik's own answer when no router matches the host.
 	if (status === 404 && /^\s*404 page not found\s*$/i.test(body)) {
 		return diagnosis("no-router", `The proxy has no router for *.${domain} ("404 page not found" / "no available server").`, "Load the generated file in the front proxy (Coolify: the yard-<runner>.yaml file in /data/coolify/proxy/dynamic), check its entrypoint name, and that no other router outranks it.");
 	}
 	if (status === 502 || status === 503 || status === 504) {
 		const found = detected?.cause ? ` ${detected.cause.replace(/\.?$/, ".")}` : "";
-		return diagnosis("upstream", `The proxy matched the host but could not reach the runner (HTTP ${status}).${found}`, detected?.doctorHint ?? `The proxy cannot reach the runner's listen address (a proxy in a container does not share the host's 127.0.0.1). ${DOCTOR_HINT}`);
+		return diagnosis("upstream", `The proxy matched the host but could not reach the computer (HTTP ${status}).${found}`, detected?.doctorHint ?? `The proxy cannot reach the computer's listen address (a proxy in a container does not share the host's 127.0.0.1). ${DOCTOR_HINT}`);
 	}
-	return diagnosis("wrong-target", `*.${domain} answered with HTTP ${status}, but not as this runner.`, `Another router or site takes *.${domain}: give the Yard router a rule that matches, or remove the other.`);
+	return diagnosis("wrong-target", `*.${domain} answered with HTTP ${status}, but not as this computer.`, `Another router or site takes *.${domain}: give the Yard router a rule that matches, or remove the other.`);
 }

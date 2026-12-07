@@ -71,7 +71,7 @@
 		{ value: "tunnel", label: "Tunnel (no open port)" },
 		{ value: "proxy", label: "Proxy to this address" },
 	];
-	const ORIGIN = { ok: "answers as this runner", unverified: "not checked yet", unreachable: "does not answer as this runner" } as const;
+	const ORIGIN = { ok: "answers as this computer", unverified: "not checked yet", unreachable: "does not answer as this computer" } as const;
 
 	const savedDomain = $derived(hosting.domain?.domain ?? "");
 	/** The typed domain is the one saved: its status and records apply. */
@@ -98,24 +98,24 @@
 
 {#snippet toggles()}
 	{#if official && (hosting.edge || !hosting.enabled)}
-		<SettingRow label="Public edge" description="This official runner forwards free subdomains ({edgeName}) to customers' runners, through their tunnels or to their addresses. It runs no apps and takes no workspaces. One edge per instance.">
-			<Toggle checked={hosting.edge} label="Make this runner the public edge" disabled={busy !== null || form.enabled !== hosting.enabled} onchange={(v) => onedge?.(v)} />
+		<SettingRow label="Public edge" description="This official computer forwards free subdomains ({edgeName}) to customers' computers, through their tunnels or to their addresses. It runs no apps and takes no workspaces. One edge per instance.">
+			<Toggle checked={hosting.edge} label="Make this computer the public edge" disabled={busy !== null || form.enabled !== hosting.enabled} onchange={(v) => onedge?.(v)} />
 		</SettingRow>
 	{/if}
 	{#if !edge}
 		<SettingRow
 			label={official ? "Official hosting" : "Hosting"}
 			description={official
-				? "Run apps of every organization this runner's tier allows: workspaces on it, and those that pick it on their Apps page. Needs Docker. Apps of different organizations share this machine, each on its own network."
+				? "Run apps of every organization this computer's tier allows: workspaces on it, and those that pick it on their Apps page. Needs Docker. Apps of different organizations share this machine, each on its own network."
 				: sections
-					? "Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only runner."
-					: "Run apps of workspaces on this machine, behind a proxy it sets up by itself (Traefik, routes, certificates). Needs Docker. Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only runner."}
+					? "Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only computer."
+					: "Run apps of workspaces on this machine, behind a proxy it sets up by itself (Traefik, routes, certificates). Needs Docker. Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only computer."}
 		>
 			<Toggle checked={form.enabled} label="Turn hosting on" disabled={busy !== null} onchange={(v) => (form.enabled = v)} />
 		</SettingRow>
 		{#if form.enabled}
-			<SettingRow label="Use for workspaces" description="Off: a hosting-only runner. It runs apps and takes no workspaces, so the proxy never shares a machine with workspace files.">
-				<Toggle checked={form.acceptsWorkspaces} label="Use this runner for workspaces too" disabled={busy !== null} onchange={(v) => (form.acceptsWorkspaces = v)} />
+			<SettingRow label="Use for workspaces" description="Off: a hosting-only computer. It runs apps and takes no workspaces, so the proxy never shares a machine with workspace files.">
+				<Toggle checked={form.acceptsWorkspaces} label="Use this computer for workspaces too" disabled={busy !== null} onchange={(v) => (form.acceptsWorkspaces = v)} />
 			</SettingRow>
 		{/if}
 	{/if}
@@ -190,7 +190,7 @@
 			<TextField size="sm" label="Max apps" placeholder="20" value={form.maxApps} error={form.errors.maxApps} hint="Empty: what the machine offers" oninput={(v) => (form.maxApps = v)} />
 		{/if}
 		{#if official && !edge}
-			<span data-hosting-max-per-org><TextField size="sm" label="Max apps per organization" placeholder="No cap" value={form.maxAppsPerOrg} error={form.errors.maxAppsPerOrg} hint="Keeps one organization from filling this shared runner" oninput={(v) => (form.maxAppsPerOrg = v)} /></span>
+			<span data-hosting-max-per-org><TextField size="sm" label="Max apps per organization" placeholder="No cap" value={form.maxAppsPerOrg} error={form.errors.maxAppsPerOrg} hint="Keeps one organization from filling this shared computer" oninput={(v) => (form.maxAppsPerOrg = v)} /></span>
 		{/if}
 		<div class="col-span-2 max-[480px]:col-span-1" data-hosting-listen={hosting.state?.listenFrom ?? ""}>
 			<TextField size="sm" mono label="Listen address" placeholder={actualListen ?? LISTEN_EXAMPLE} value={form.listen} error={form.errors.listen} hint={listenHint(hosting)} disabled={busy !== null} oninput={(v) => (form.listen = v)} />
@@ -200,7 +200,7 @@
 	{#if behindState && !edge}
 		<div data-hosting-behind-detected={behindState.owner}>
 			<Banner tone="info">
-				<span>Found <span class="font-mono">{behindState.owner}</span> on the port, so this runner went behind it by itself: it listens on <span class="font-mono">{behindState.upstream}</span>, TLS is off here and it takes no port 80. <a class="underline" href={behindDocs("detect")}>How this works</a></span>
+				<span>Found <span class="font-mono">{behindState.owner}</span> on the port, so this computer went behind it by itself: it listens on <span class="font-mono">{behindState.upstream}</span>, TLS is off here and it takes no port 80. <a class="underline" href={behindDocs("detect")}>How this works</a></span>
 			</Banner>
 		</div>
 	{:else if taken && !edge}
@@ -208,11 +208,11 @@
 		<div data-hosting-port-taken={taken.holder}>
 			<Banner tone="amber">
 				<span class="flex flex-col items-start gap-[8px]">
-					<span>Port {taken.port} is held by <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Run this runner behind it: it listens on {#if actualListen}<span class="font-mono">{actualListen}</span>{:else}the first free local port from 8443, which it then keeps,{/if} with TLS off, and {taken.holder} passes your domain on to it.{!hasDomain && hosting.edgeDomain ? ` Without a domain of your own, a free subdomain on ${edgeName} (tunnel, no open port) works too.` : ""} <a class="underline" href={behindDocs("detect")}>Read how</a></span>
+					<span>Port {taken.port} is held by <span class="font-mono">{taken.holder}</span>, so the proxy cannot start. Run this computer behind it: it listens on {#if actualListen}<span class="font-mono">{actualListen}</span>{:else}the first free local port from 8443, which it then keeps,{/if} with TLS off, and {taken.holder} passes your domain on to it.{!hasDomain && hosting.edgeDomain ? ` Without a domain of your own, a free subdomain on ${edgeName} (tunnel, no open port) works too.` : ""} <a class="underline" href={behindDocs("detect")}>Read how</a></span>
 					{#if !(behind && form.listen.trim() === (suggestion ?? ""))}
 						<Button variant="secondary" size="sm" disabled={busy !== null} onclick={() => form.moveOffTakenPort(!hasDomain && !!hosting.edgeDomain, suggestion)}>{suggestion ? `Use ${suggestion}` : "Run behind another proxy"}</Button>
 					{:else if form.dirty}
-						<span>Save hosting to apply it; the runner picks it up without a restart.</span>
+						<span>Save hosting to apply it; the computer picks it up without a restart.</span>
 					{/if}
 				</span>
 			</Banner>
@@ -224,17 +224,17 @@
 		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-behind>
 			<div class="flex flex-col gap-0.5">
 				<span class="text-body font-medium">Behind another proxy</span>
-				<span class="text-small text-fg-muted">The other proxy keeps ports 80 and 443 and the certificates; it sends every name under your domain to this runner, which listens only on a private address. Paste this into it. <a class="underline" href={behindDocs("snippet")}>Details</a></span>
+				<span class="text-small text-fg-muted">The other proxy keeps ports 80 and 443 and the certificates; it sends every name under your domain to this computer, which listens only on a private address. Paste this into it. <a class="underline" href={behindDocs("snippet")}>Details</a></span>
 			</div>
 			<div class="max-w-full overflow-x-auto"><Segmented items={FLAVORS} value={flavor} onchange={(v) => onflavor?.(v as ProxyFlavor)} label="Which proxy" /></div>
 			{#if proxyConfig?.bridgeUpstream && flavor === "traefik"}
 				<div class="max-w-full overflow-x-auto"><Segmented items={UPSTREAMS} value={upstream} onchange={(v) => onupstream?.(v as "loopback" | "bridge")} label="Where the proxy runs" /></div>
-				{#if upstream === "loopback"}<span class="text-small text-fg-muted">A proxy in a container (Coolify's) cannot reach this machine's 127.0.0.1: pick the Docker bridge address, and make this runner listen on it.</span>{/if}
+				{#if upstream === "loopback"}<span class="text-small text-fg-muted">A proxy in a container (Coolify's) cannot reach this machine's 127.0.0.1: pick the Docker bridge address, and make this computer listen on it.</span>{/if}
 			{/if}
 			{#if stale && !dismissedStale && !proxyConfig?.error}
 				<div data-hosting-config-stale>
 					<Banner tone="amber">
-						<span>This runner now listens on <span class="font-mono">{proxyConfig?.upstream}</span>, so the file you saved in the proxy earlier is stale and sends traffic to the old port. Copy the updated file below and replace it. <a class="underline" href={behindDocs("snippet")}>Details</a></span>
+						<span>This computer now listens on <span class="font-mono">{proxyConfig?.upstream}</span>, so the file you saved in the proxy earlier is stale and sends traffic to the old port. Copy the updated file below and replace it. <a class="underline" href={behindDocs("snippet")}>Details</a></span>
 					</Banner>
 				</div>
 			{/if}
@@ -245,7 +245,7 @@
 				<pre class="max-h-[320px] overflow-auto rounded-panel border border-line bg-bg px-3 py-2 font-mono text-small" data-hosting-snippet={flavor}>{proxyConfig.text}</pre>
 				<div><Button variant="secondary" size="sm" onclick={() => copyConfig(proxyConfig!.text)}>Copy</Button></div>
 			{/if}
-			<span class="text-small text-fg-muted" data-hosting-one-runner-note>One wildcard domain maps to exactly one runner. A second runner on the same server needs its own listen port, its own file{proxyConfig?.path ? "" : " (yard-<runner>.yaml)"} and its own domain or subdomain zone, such as <span class="font-mono">b.{savedDomain || "example.com"}</span>. <a class="underline" href={behindDocs("several")}>Several runners on one server</a></span>
+			<span class="text-small text-fg-muted" data-hosting-one-runner-note>One wildcard domain maps to exactly one computer. A second computer on the same server needs its own listen port, its own file{proxyConfig?.path ? "" : " (yard-<runner>.yaml)"} and its own domain or subdomain zone, such as <span class="font-mono">b.{savedDomain || "example.com"}</span>. <a class="underline" href={behindDocs("several")}>Several computers on one server</a></span>
 			<span class="text-small text-fg-muted" data-hosting-wildcard-note>
 				{#if form.tls === "behind" && hosting.tls === "http01"}Wildcard certificates need DNS-01 on the other proxy; HTTP-01 only gets one name at a time.{" "}{/if}Issue a certificate for <span class="font-mono">{savedDomain || "your domain"}</span> and <span class="font-mono">*.{savedDomain || "your domain"}</span> there with the DNS-01 challenge. <a class="underline" href={behindDocs("wildcard")}>Why and how</a>
 			</span>
@@ -274,11 +274,11 @@
 				<Toggle checked={form.publicSubdomains} label="Free subdomain on {edgeName}" disabled={busy !== null} onchange={(v) => (form.publicSubdomains = v)} />
 			</div>
 			{#if form.publicSubdomains}
-				<div class="max-w-full overflow-x-auto"><Segmented items={MODES} value={form.publicMode} onchange={(v) => (form.publicMode = v as "proxy" | "tunnel")} label="How the edge reaches this runner" /></div>
+				<div class="max-w-full overflow-x-auto"><Segmented items={MODES} value={form.publicMode} onchange={(v) => (form.publicMode = v as "proxy" | "tunnel")} label="How the edge reaches this computer" /></div>
 				{#if form.publicMode === "tunnel"}
-					<span class="text-small text-fg-muted">This runner opens a connection out to the edge. No open port, no domain.</span>
+					<span class="text-small text-fg-muted">This computer opens a connection out to the edge. No open port, no domain.</span>
 				{:else}
-					<TextField size="sm" mono label="This runner's public address" placeholder="203.0.113.7:443" value={form.publicOrigin} error={form.errors.publicOrigin} hint="The edge connects here over https, trusts only this runner's certificate, and signs every request; anything else is refused." oninput={(v) => (form.publicOrigin = v)} />
+					<TextField size="sm" mono label="This computer's public address" placeholder="203.0.113.7:443" value={form.publicOrigin} error={form.errors.publicOrigin} hint="The edge connects here over https, trusts only this computer's certificate, and signs every request; anything else is refused." oninput={(v) => (form.publicOrigin = v)} />
 					{#if hosting.publicOrigin && hosting.publicOriginStatus}
 						<span class="text-small {hosting.publicOriginStatus === 'ok' ? 'text-ok-text' : hosting.publicOriginStatus === 'unreachable' ? 'text-danger-text' : 'text-fg-muted'}" data-hosting-origin={hosting.publicOriginStatus}>
 							{hosting.publicOrigin} {ORIGIN[hosting.publicOriginStatus]}{hosting.publicOriginError ? ` (${hosting.publicOriginError})` : ""}

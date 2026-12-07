@@ -16,7 +16,7 @@ const END = '[//]: # "sizing:end"';
 export function sizingMarkdown(): string {
 	const rows = SIZES.map((s) => `| ${s.label} | ${s.agentsAtOnce} | ${s.cpus} | ${s.memoryGb} GB | ${s.diskGb} GB | ${s.servers.hetzner} | ${s.servers.digitalocean} | ${s.servers.vultr} |`);
 	return [
-		`**CPU and memory:** at least ${MINIMUM.cpus} CPUs and ${MINIMUM.memoryGb} GB of memory, for one agent at a time; ${RECOMMENDED.cpus} CPUs and ${RECOMMENDED.memoryGb} GB recommended. The runner, an idle workspace and monitors take about ${BASE.cpus} CPU and ${BASE.memoryGb} GB; each agent working at the same time needs about ${PER_AGENT.cpus} CPU and ${PER_AGENT.memoryGb} GB more, and the sizes below leave room for its builds and tests.`,
+		`**CPU and memory:** at least ${MINIMUM.cpus} CPUs and ${MINIMUM.memoryGb} GB of memory, for one agent at a time; ${RECOMMENDED.cpus} CPUs and ${RECOMMENDED.memoryGb} GB recommended. Yard itself, an idle workspace and monitors take about ${BASE.cpus} CPU and ${BASE.memoryGb} GB; each agent working at the same time needs about ${PER_AGENT.cpus} CPU and ${PER_AGENT.memoryGb} GB more, and the sizes below leave room for its builds and tests.`,
 		"",
 		"| Size | Agents at once | CPUs | Memory | Disk | Hetzner | DigitalOcean | Vultr |",
 		"| --- | --- | --- | --- | --- | --- | --- | --- |",

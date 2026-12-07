@@ -28,7 +28,7 @@
 
 {#if org}
 	<div class="contents" data-page="settings-usage">
-		<SettingsHeading first title="Usage" description="What {org.name}'s workspaces use right now, from the runners that are online. Each workspace's Resources settings show more and set its limits.">
+		<SettingsHeading first title="Usage" description="What {org.name}'s workspaces use right now, from the computers that are online. Each workspace's Resources settings show more and set its limits.">
 			{#snippet aside()}
 				{#if reading}<span class="text-small" data-usage-measured>{usage.stale ? `Last measured ${relativeTime(reading.measuredAt)}` : "Live, every 10 s"}</span>{/if}
 			{/snippet}
@@ -61,7 +61,7 @@
 				{/if}
 				{#if unsupported}
 					<p class="m-0 text-small text-fg-muted" data-usage-unsupported>
-						Some runners work in direct mode: their workspaces run on the machine itself, without containers around them, so only their disk is measured.
+						Some computers work in direct mode: their workspaces run on the machine itself, without containers around them, so only their disk is measured.
 					</p>
 				{/if}
 			{:else if usage.loading || !usage.error}

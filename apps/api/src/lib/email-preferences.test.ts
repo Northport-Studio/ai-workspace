@@ -186,7 +186,7 @@ describe("email preferences", () => {
 		await alex.put("/v1/auth/email-preferences", { security: true });
 		const mail = await mailDuring(alex, () => devices.tellAdmins(runner, change));
 		expect(mail).toHaveLength(1);
-		expect(mail[0]).toMatchObject({ kind: "security", subject: "Runner studio-mac connected from another machine" });
+		expect(mail[0]).toMatchObject({ kind: "security", subject: "Computer studio-mac connected from another machine" });
 	});
 
 	test("the unsubscribe link turns one category off without a session; a tampered one changes nothing", async () => {

@@ -44,7 +44,7 @@
 	const verifiedDomain = $derived(runner.hosting.domainStatus === "verified" ? runner.hosting.domain : null);
 </script>
 
-<SettingsSection title="General" description="What this runner is and how it is doing right now.">
+<SettingsSection title="General" description="What this computer is and how it is doing right now.">
 	<SettingRow label="Status" description={runnerSpec(runner)} value={runner.online ? "Online" : "Offline"} />
 	{#if runner.capabilities?.dataDirProblem}
 		<div data-runner-settings-problem><Banner tone="red">{runner.capabilities.dataDirProblem}</Banner></div>
@@ -93,20 +93,20 @@
 	{/if}
 	{#if !canManage}
 		<SettingRow label="Agents at once" description={runner.kind === "personal" ? "Set by its owner." : "Set by an admin."} value={String(limit)} />
-		<SettingRow label="Hosting" description={runner.hosting.enabled ? (verifiedDomain ? `Apps under ${verifiedDomain}.` : "No verified domain yet.") : "This runner does not host apps."} value={runner.hosting.enabled ? "On" : "Off"} />
+		<SettingRow label="Hosting" description={runner.hosting.enabled ? (verifiedDomain ? `Apps under ${verifiedDomain}.` : "No verified domain yet.") : "This computer does not host apps."} value={runner.hosting.enabled ? "On" : "Off"} />
 	{:else if runner.kind === "personal"}
-		<SettingRow label="Let others edit" description="Off: everyone else can only view the workspaces on this runner, even organization admins. On: they can edit them, but never manage them. Agents and terminals they start run on your machine.">
-			<Toggle checked={runner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => onotherscanedit?.(v)} />
+		<SettingRow label="Let others edit" description="Off: everyone else can only view the workspaces on this computer, even organization admins. On: they can edit them, but never manage them. Agents and terminals they start run on your machine.">
+			<Toggle checked={runner.othersCanEdit} label="Let others edit workspaces on this computer" disabled={accessBusy} onchange={(v) => onotherscanedit?.(v)} />
 		</SettingRow>
 	{/if}
 	<!-- Remote runs (docs/runner.md → Remote runs): it takes them from exactly the workspaces that allow it. -->
-	<SettingRow label="Remote runs" description={runner.capabilities?.driver === "process" ? "From the workspaces that allow it (their settings → Runners, or Connect on a Needs card). This runner is in direct mode: those commands run as this machine's account, with its files, screen and network in reach." : "From the workspaces that allow it (their settings → Runners, or Connect on a Needs card). Each run gets a box of its own, with no workspace's files."} value={runner.capabilities?.remoteRuns ? "Allowed per workspace" : "Update to take them"} />
+	<SettingRow label="Remote runs" description={runner.capabilities?.driver === "process" ? "From the workspaces that allow it (their settings → Computers, or Connect on a Needs card). This computer is in direct mode: those commands run as this machine's account, with its files, screen and network in reach." : "From the workspaces that allow it (their settings → Computers, or Connect on a Needs card). Each run gets a box of its own, with no workspace's files."} value={runner.capabilities?.remoteRuns ? "Allowed per workspace" : "Update to take them"} />
 </SettingsSection>
 
 {#if canManage}
 	<SettingsSection title="Version">
 		<SettingRow
-			label={runner.version ? `Yard runner ${runner.version}` : "Yard runner"}
+			label={runner.version ? `Yard ${runner.version}` : "Yard"}
 			description={runner.updatePending ? "Updates once nothing runs on it." : updateNotice ?? (runner.version ? "Up to date." : "It says its version once it has connected.")}
 		>
 			{#if runner.updatePending && oncancelupdate}
@@ -126,10 +126,10 @@
 		{/if}
 	</SettingsSection>
 
-	<SettingsSection title="Remove runner">
+	<SettingsSection title="Remove computer">
 		<SettingRow
-			label="Remove runner"
-			description="Disconnects the machine and revokes its token. Files on the machine are not deleted.{runner.workspaceCount > 0 ? ' Workspaces on it have to move to another runner first.' : ''}"
+			label="Remove computer"
+			description="Disconnects the machine and revokes its token. Files on the machine are not deleted.{runner.workspaceCount > 0 ? ' Workspaces on it have to move to another computer first.' : ''}"
 			tone="danger"
 		>
 			<Button variant="ghost" size="sm" class="text-danger-text" onclick={onremove}>Remove</Button>

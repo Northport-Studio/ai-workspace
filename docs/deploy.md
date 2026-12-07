@@ -92,6 +92,9 @@ window.__YARD_CONFIG__ = { apiUrl: "https://api.example.com" };
 security policy. A host with its own headers must let the app frame itself
 (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`): with `DENY` or
 `'none'`, the browser refuses docs and other pages opened in a pane.
+`/view-frame.html` (the page a mod's view `frame` loads) gets a policy of
+its own, not the app's: copy its `header /view-frame.html` block, and keep
+the app's policy off that path, or custom elements in views draw blank.
 
 ## Passkeys and two-factor sign-in
 
@@ -276,7 +279,7 @@ from your web origin, because browsers upload straight to it.
 
 ## Runners
 
-Connect one from the app (the Runners pill → Connect a machine): install Yard
+Connect one from the app (**Computers** in the sidebar → **Connect a machine**): install Yard
 on the machine (the desktop app, the one-line installer, or the compose file
 `GET /runner-compose.yml` for Coolify and other compose hosts; none of them
 carries a token), then run `yard connect` there and confirm its code in the

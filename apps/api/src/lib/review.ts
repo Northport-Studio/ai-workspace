@@ -67,7 +67,7 @@ export class ReviewDigests {
 		if (online) {
 			const root: RootRef = { workspaceId: container.workspaceId, scope: "worktree", container: container.slug, repo: r.slug };
 			const version = this.deps.links.version(runnerId);
-			if (version && compareVersions(version, REVIEW_RUNNER_VERSION) < 0) error = `This workspace's runner (${version}) cannot compute a review digest. Update it to ${REVIEW_RUNNER_VERSION} or later (yard update).`;
+			if (version && compareVersions(version, REVIEW_RUNNER_VERSION) < 0) error = `This workspace's computer (${version}) cannot compute a review digest. Update it to ${REVIEW_RUNNER_VERSION} or later (yard update).`;
 			else {
 				const status = await this.deps.links.call(runnerId, "git.status", { root }, { timeoutMs: 30_000 }).catch(() => null);
 				if (status?.head) row = await this.ensure(container, r, status.head, runnerId, root);

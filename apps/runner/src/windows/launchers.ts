@@ -26,11 +26,6 @@ export interface LauncherOptions {
 	sh?: string;
 }
 
-/** `bun <script>` as argv, for the runner's own calls: the compiled runner acting as Bun when there is no `bun`. */
-export function bunArgv(runner: string | null): { argv: string[]; env: Record<string, string> } {
-	return runner ? { argv: [runner], env: { BUN_BE_BUN: "1" } } : { argv: ["bun"], env: {} };
-}
-
 export function launcherFiles(toolsDir: string, options: LauncherOptions): Record<string, { text: string; mode: number }> {
 	const files: Record<string, { text: string; mode: number }> = {};
 	const windows = options.platform === "win32";

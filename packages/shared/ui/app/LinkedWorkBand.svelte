@@ -21,6 +21,7 @@
 	 */
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import { TONE_TEXT as TONE } from "../tone.ts";
 
 	interface Props {
 		items: LinkedWork[];
@@ -29,7 +30,7 @@
 	}
 
 	let { items, inline = false }: Props = $props();
-	const TONE: Record<NonNullable<LinkedWork["tone"]>, string> = { info: "text-info-text", warn: "text-warn-text", danger: "text-danger-text", ok: "text-ok-text", neutral: "text-fg-muted" };
+
 </script>
 
 {#if items.length && inline}

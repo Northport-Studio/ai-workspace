@@ -11,22 +11,6 @@ import type * as Y from "yjs";
 /** A repository the context names that the task has no checkout of (a project made before every context repo was checked out). */
 const MISSING = "not checked out in this task (it is not one of the repositories listed above): say so instead of waiting for it, and do not read ~/workspace/repos";
 
-/**
- * What a mirror on the sheet stands for: its source block, read from the source's own sheet by the caller (and only
- * when the person asking may open that sheet; otherwise the mirror is not in the map and is left out).
- */
-export interface ResolvedMirror {
-	block: Block;
-	/** A note's text, from the source document. */
-	noteText: string | null;
-	/** Where the source sheet's files are, from the workspace home: "" for the first sheet, `sheets/<id>/` otherwise. */
-	prefix: string;
-	/** The source sheet's name, said in the line. */
-	sheet: string;
-	/** A mirrored group's members (and theirs), from the source document. */
-	members: { block: Block; noteText: string | null }[];
-}
-
 /** What a request with nothing selected reads: everything there is (`all`), or nothing but the message (and a project's spec). */
 export type DefaultContext = "all" | "selected";
 
@@ -127,8 +111,6 @@ export interface BuiltContext {
 	/** The canvas has no blocks at all (not only none in this context). */
 	empty: boolean;
 }
-
-export const EMPTY_CONTEXT: BuiltContext = { refs: [], lines: [], repos: [], empty: true };
 
 /** The sheet's blocks as the things a request gives: what it wants (`wantedIds`) that is not already inside something it wants. */
 export function givenOfSheet(all: Block[], sheetId: string | null, picked: string[], options: { everything: boolean }): Given[] {

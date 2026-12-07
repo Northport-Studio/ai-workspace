@@ -4,7 +4,7 @@ slug: install/behind-traefik
 description: Run Yard hosting behind a plain Traefik, not the one Coolify manages.
 section: Install
 order: 7
-updated: 2026-10-15
+updated: 2026-12-07
 covers:
   - apps/runner/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts
@@ -17,7 +17,7 @@ what to change.
 
 ## Steps
 
-1. In the runner's Hosting settings choose **TLS: Behind another proxy**.
+1. In the computer's Hosting settings choose **TLS: Behind another proxy**.
 2. Copy the **Traefik** tab into a file in Traefik's dynamic configuration
    directory (the one the file provider watches). The router has priority 1,
    so exact `Host()` routers of your other services win.

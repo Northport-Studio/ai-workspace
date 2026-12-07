@@ -10,7 +10,8 @@ import type { EnvVarItem, IconName, StatusTone } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { looksSecret } from "./draft-text.ts";
 import type { HistoryBar } from "@yard/shared/ui";
-import { barTone, count, cronStatus, durationText, flowStatus, runStatus, schedulePhrase, shortDateTime, type StatusWord } from "./format.ts";
+import { plural } from "@yard/shared";
+import { barTone, cronStatus, durationText, flowStatus, runStatus, schedulePhrase, shortDateTime, type StatusWord } from "./format.ts";
 import type { WorkspaceMonitors } from "./store.svelte.ts";
 
 /** Where a check came from, as its row says it. */
@@ -66,7 +67,7 @@ export function checkKind(flow: Pick<FlowListItem, "stepCount">, step: Pick<Flow
 /** A flow's one line: its request when it has one step, else how many steps; then its schedule. */
 export function flowLine(flow: Pick<FlowListItem, "stepCount" | "schedule">, step: Pick<FlowStep, "method" | "url"> | undefined): string {
 	// The environment's host is the same for every check: the path says what it asks.
-	const what = flow.stepCount === 1 && step ? `${step.method} ${step.url.replace(/^\{\{\s*env\.[A-Za-z0-9_]+\s*\}\}(?=\/)/, "").replace(/^https?:\/\//, "")}` : count(flow.stepCount, "step");
+	const what = flow.stepCount === 1 && step ? `${step.method} ${step.url.replace(/^\{\{\s*env\.[A-Za-z0-9_]+\s*\}\}(?=\/)/, "").replace(/^https?:\/\//, "")}` : plural(flow.stepCount, "step");
 	return `${what}, ${schedulePhrase(flow.schedule)}`;
 }
 
@@ -121,7 +122,7 @@ export function sinceText(iso: string, now = Date.now()): string {
 
 /** "Failing since 09:42, 3 runs." */
 export function failingLine(flow: Pick<FlowListItem, "failingSince" | "failStreak">, now = Date.now()): string {
-	const runs = flow.failStreak > 0 ? count(flow.failStreak, "run") : "";
+	const runs = flow.failStreak > 0 ? plural(flow.failStreak, "run") : "";
 	if (!flow.failingSince) return runs ? `Failing for ${runs}.` : "Failing.";
 	return `Failing since ${sinceText(flow.failingSince, now)}${runs ? `, ${runs}` : ""}.`;
 }
@@ -339,7 +340,7 @@ export class ChecksState {
 		const unknown = runs.length - failed - runs.filter((run) => !("error" in run) && run.status === "passed").length;
 		const name = this.store.environment(environmentId)?.name ?? "that environment";
 		if (!runs.length) this.deps.toast("There is no check with steps to run.");
-		else this.deps.toast(`Ran ${count(runs.length, "check")} with ${name}: ${[`${runs.length - failed - unknown} passing`, failed ? `${failed} failing` : "", unknown ? `${unknown} without a result` : ""].filter(Boolean).join(", ")}.`, failed ? "error" : undefined);
+		else this.deps.toast(`Ran ${plural(runs.length, "check")} with ${name}: ${[`${runs.length - failed - unknown} passing`, failed ? `${failed} failing` : "", unknown ? `${unknown} without a result` : ""].filter(Boolean).join(", ")}.`, failed ? "error" : undefined);
 	}
 
 	/** Why a flow's try-out has no run, for its row. */

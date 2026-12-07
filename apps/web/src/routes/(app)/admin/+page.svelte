@@ -28,9 +28,9 @@
 		return [
 			{
 				href: "/admin/runners",
-				label: "Runners offline",
+				label: "Computers offline",
 				value: `${runners.offline.length} of ${runners.total}`,
-				reason: [runners.offline.length ? offline.join(", ") + (runners.offline.length > 3 ? ", …" : "") : runners.total ? "All online" : "No runners yet", runners.pendingDevices ? `${runners.pendingDevices} waiting for a machine decision` : "", runners.pendingPromotions ? `${runners.pendingPromotions} to make official` : ""].filter(Boolean).join(" · "),
+				reason: [runners.offline.length ? offline.join(", ") + (runners.offline.length > 3 ? ", …" : "") : runners.total ? "All online" : "No computers yet", runners.pendingDevices ? `${runners.pendingDevices} waiting for a machine decision` : "", runners.pendingPromotions ? `${runners.pendingPromotions} to make official` : ""].filter(Boolean).join(" · "),
 				tone: runners.offline.length || runners.pendingDevices || runners.pendingPromotions ? "bg-warn" : "bg-gray-8",
 			},
 			{ href: "/admin/users", label: "People waiting for early access", value: n(waiting.count), reason: waiting.oldestAt ? `Oldest asked ${relativeTime(waiting.oldestAt)}` : "Nobody waiting", tone: waiting.count ? "bg-warn" : "bg-gray-8" },

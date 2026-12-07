@@ -57,7 +57,7 @@ describe("a project on a repository that is not ready", () => {
 
 	test("git's LFS failures read as a sentence that names git-lfs", () => {
 		for (const raw of ["git-lfs filter-process: git-lfs: command not found\nfatal: the remote end hung up unexpectedly", "This repository is configured for Git LFS but 'git-lfs' was not found on your path."]) {
-			expect(cloneError(raw, "northport/assets")).toBe("northport/assets uses Git LFS, and git-lfs is not installed on the runner's machine. Install it (git lfs install), then fetch the repository again.");
+			expect(cloneError(raw, "northport/assets")).toBe("northport/assets uses Git LFS, and git-lfs is not installed on the computer. Install it (git lfs install), then fetch the repository again.");
 		}
 	});
 
@@ -73,15 +73,15 @@ describe("a project on a repository that is not ready", () => {
 			await Bun.sleep(20);
 		}
 		expect(project).toMatchObject({ status: "creating", agentState: "error" });
-		expect(project!.error).toBe("Fetching the latest northport/levels: northport/levels uses Git LFS, and git-lfs is not installed on the runner's machine. Install it (git lfs install), then fetch the repository again.");
+		expect(project!.error).toBe("Fetching the latest northport/levels: northport/levels uses Git LFS, and git-lfs is not installed on the computer. Install it (git lfs install), then fetch the repository again.");
 	});
 
 	test("known causes read as sentences with what to do", () => {
-		expect(setupErrorText("Starting the agent", Object.assign(new Error("x"), { code: "agent_not_connected" }))).toBe("Starting the agent: no agent CLI is installed on the runner's machine. Install Claude Code or Codex there (yard runner doctor --fix), then retry.");
+		expect(setupErrorText("Starting the agent", Object.assign(new Error("x"), { code: "agent_not_connected" }))).toBe("Starting the agent: no agent CLI is installed on the computer. Install Claude Code or Codex there (yard runner doctor --fix), then retry.");
 		expect(setupErrorText("Creating the worktree for northport/game", Object.assign(new Error("missing"), { code: "home_missing" }))).toContain("Reset workspace files");
 		// An LFS failure that is not a missing git-lfs no longer reads "Install git-lfs": git's own words are shown.
 		expect(setupErrorText("Creating the worktree for northport/game", new Error("fatal: smudge filter lfs failed"))).toBe("Creating the worktree for northport/game: fatal: smudge filter lfs failed");
-		expect(setupErrorText("Creating the worktree for northport/game", Object.assign(new Error("git worktree failed: git: 'lfs' is not a git command."), { code: "git_lfs_missing" }))).toContain("Install it on the runner's machine");
+		expect(setupErrorText("Creating the worktree for northport/game", Object.assign(new Error("git worktree failed: git: 'lfs' is not a git command."), { code: "git_lfs_missing" }))).toContain("Install it on the computer");
 		expect(setupErrorText("Creating the worktree for northport/game", new Error("fatal: bad object"))).toBe("Creating the worktree for northport/game: fatal: bad object");
 	});
 });

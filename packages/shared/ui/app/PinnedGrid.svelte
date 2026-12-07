@@ -93,6 +93,7 @@
 <div
 	class={["grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 rounded-panel", dropAt !== null && "outline-2 outline-offset-4 outline-dashed outline-accent-text"]}
 	data-pinned-grid={items.length}
+	data-pin-drop={ondrop && canEdit ? "" : undefined}
 	data-drop={dropAt !== null ? "pin" : undefined}
 	ondragover={(event) => over(event, null)}
 	ondragleave={(event) => !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null) && (dropAt = null)}

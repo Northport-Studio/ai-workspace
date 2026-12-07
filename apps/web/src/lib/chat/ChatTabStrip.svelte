@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* A panel's conversations: `Tabs` with an owner's avatar, what each is doing, and the panel's own buttons. */
-	import { Avatar, chatTabState, cx, Icon, IconButton, setRefDrag, Status, Tabs, type ChatTab, type TabsItem, type WorkRef } from "@yard/shared/ui";
+	import { Avatar, chatTabState, cx, Dot, Icon, IconButton, setRefDrag, Status, Tabs, type ChatTab, type TabsItem, type WorkRef } from "@yard/shared/ui";
 
 	interface Props {
 		tabs: ChatTab[];
@@ -94,7 +94,7 @@
 	{#if onlist}
 		<span class="relative flex flex-none" data-chat-list-toggle>
 			<IconButton label={listing ? "Back to the chat" : `All chats (${tabs.length})`} size={28} toggle active={listing} onclick={() => onlist?.()}><Icon name="list" size={16} /></IconButton>
-			{#if working && !listing}<span class="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-info-text" aria-hidden="true" data-chat-list-working></span>{/if}
+			{#if working && !listing}<Dot tone="info" class="pointer-events-none absolute right-0.5 top-0.5" data-chat-list-working />{/if}
 		</span>
 	{/if}
 </div>

@@ -66,7 +66,7 @@
 			{#if personal}
 				<div data-share-personal-runner>
 					<Banner>
-						Runs on {personal.ownerName}'s personal runner:
+						Runs on {personal.ownerName}'s personal computer:
 						{personal.othersCanEdit ? "others can edit, but only they can manage it." : "others can view it, not edit it."}
 					</Banner>
 				</div>

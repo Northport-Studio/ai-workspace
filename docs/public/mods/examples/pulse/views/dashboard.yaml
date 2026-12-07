@@ -1,0 +1,66 @@
+title: Team pulse
+slot: [project.tab, doc.block]
+data:
+  last: { kv: last, default: null }
+  checks: { query: { kind: pulse.check, limit: 20 } }
+body:
+  - empty:
+      text: No pulse yet. Run Take the pulse from ⌘K, or with the form below.
+    when: "!last"
+  - grid:
+      when: last
+      areas: ["mood stats", "bars spark"]
+      children:
+        - component:
+            area: mood
+            name: moodCard
+            with: { mood: "{{ last.mood }}", score: "{{ last.score }}", why: "{{ last.why }}" }
+        - grid:
+            area: stats
+            columns: 2
+            children:
+              - stat: { label: Notes, value: "{{ last.lines }}", format: number, caption: in the last pulse }
+              - stat: { label: Words, value: "{{ last.words }}", format: number, trend: last.perLine }
+              - stat: { label: Checks, value: "{{ len(checks) }}", format: number, caption: taken so far }
+              - stat: { label: Score, value: "{{ last.score }}", format: number, good: up, caption: out of 10 }
+        - section:
+            area: bars
+            title: Words per note
+            children:
+              - svg:
+                  title: Words per note
+                  markup: |
+                    <svg viewBox="0 0 200 80">
+                      <line x1="0" y1="78" x2="200" y2="78" stroke="line" stroke-width="1"/>
+                      <rect data-each="last.perLine" x="{{ 6 + $index * 24 }}" y="{{ 78 - $item * 6 }}" width="16" height="{{ $item * 6 }}" fill="accent"/>
+                      <text data-each="last.perLine" x="{{ 14 + $index * 24 }}" y="{{ 72 - $item * 6 }}" font-size="8" text-anchor="middle" fill="muted">{{ $item }}</text>
+                    </svg>
+        - section:
+            area: spark
+            title: The same, as a line
+            children:
+              - canvas:
+                  width: 240
+                  height: 90
+                  title: Words per note as a line
+                  background: subtle
+                  shapes:
+                    - { shape: polyline, points: "spark(last.perLine, 240, 80)", stroke: accent, lineWidth: 2 }
+                    - { shape: circle, each: last.perLine, x: "scale($index, 0, max(len(last.perLine) - 1, 1), 0, 240)", y: "scale($item, min(last.perLine), max(last.perLine), 80, 0)", r: 3, fill: ok }
+  - section:
+      title: Take the pulse
+      subtitle: One note per line
+      collapsible: true
+      collapsed: true
+      children:
+        - form:
+            submit: { action: pulse.measure, label: Take the pulse }
+            fields:
+              - { name: notes, label: Notes, input: textarea, required: true }
+              - { name: hint, label: Hint for the agent }
+  - table:
+      when: "len(checks) > 0"
+      rows: checks
+      columns:
+        - { field: Title.text, label: Check, link: entity }
+        - { field: Status, as: status }

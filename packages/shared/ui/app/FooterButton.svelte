@@ -3,6 +3,7 @@
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import type { StatusTone } from "../Status.svelte";
+	import { toneNamed, TONE_TEXT } from "../tone.ts";
 
 	type LegacyTone = "accent" | "green" | "red" | "amber" | "muted";
 
@@ -30,10 +31,10 @@
 
 	let { label, active = false, tone = "default", dot, icon, code, mono = false, tip, data = {}, onclick }: Props = $props();
 
-	const LEGACY: Record<LegacyTone, StatusTone> = { accent: "info", green: "ok", amber: "warn", red: "danger", muted: "neutral" };
 	const ICON: Record<StatusTone, IconName> = { ok: "check-circle", warn: "alert", danger: "x-circle", info: "commit", neutral: "circle" };
-	const TEXT: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-fg-muted", neutral: "text-fg-muted" };
-	const resolved = $derived(dot ? ((LEGACY as Record<string, StatusTone>)[dot] ?? (dot as StatusTone)) : null);
+	/** `info` is the commit icon beside a hash: muted, as the label. */
+	const TEXT: Record<StatusTone, string> = { ...TONE_TEXT, info: "text-fg-muted" };
+	const resolved = $derived(dot ? (toneNamed(dot) ?? null) : null);
 	const warn = $derived(tone === "warn" || tone === "amber");
 </script>
 

@@ -1,0 +1,4 @@
+steps:
+  - type: call
+    action: jira.upsert
+    with: { issues: [$event.issue] }

@@ -1,0 +1,13 @@
+steps:
+  - { type: kv, id: site, op: get, scope: org, key: site }
+  - type: http
+    method: POST
+    url: "https://{{ $site.host }}/rest/api/3/issue/{{ $from.components.Link.data.externalId }}/transitions"
+    auth: { basic: { user: "{{ secrets.JIRA_EMAIL }}", password: "{{ secrets.JIRA_TOKEN }}" } }
+    body: { transition: { id: $site.transition } }
+  - type: set
+    entity: "{{ $from.id }}"
+    components:
+      Status: { state: done, label: "Moved on ({{ $project.title }})", tone: success }
+  - type: return
+    value: { issue: "{{ $from.components.Link.data.externalId }}" }

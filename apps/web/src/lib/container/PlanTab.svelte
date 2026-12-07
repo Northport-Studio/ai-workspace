@@ -8,7 +8,7 @@
 	 * its ⋯ menu ("Skip this criterion?", a popover beside it, a bottom sheet on a phone); a skipped one is greyed and
 	 * can be restored. On a phone the two lists are one at a time, picked with Steps | Criteria.
 	 */
-	import { Button, Icon, IconButton, Menu, MenuItem, PlanBar, Popover, Segmented, Sheet, TextArea, TextField } from "@yard/shared/ui";
+	import { Button, Dot, Icon, IconButton, Menu, MenuItem, PlanBar, Popover, Segmented, Sheet, TextArea, TextField } from "@yard/shared/ui";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import ProjectProgress from "./ProjectProgress.svelte";
@@ -223,7 +223,7 @@
 							<span class="block h-full bg-line-strong" style="width:{width(skipped)}%"></span>
 						</span>
 						<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">
-							<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-ok" aria-hidden="true"></span>{criteria.done} met</span>
+							<span class="inline-flex items-center gap-1.5"><Dot tone="ok" />{criteria.done} met</span>
 							{#if skipped}<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-line-strong" aria-hidden="true"></span>{skipped} skipped</span>{/if}
 							<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-surface-active" aria-hidden="true"></span>{left} open</span>
 						</span>

@@ -220,7 +220,7 @@ export class MonitorBlocks {
 	async run(block: BlockOf<"flow">): Promise<void> {
 		try {
 			const run = await this.store.runFlow(block.monitorId);
-			if (run.status !== "passed") this.canvas.host.toast(`${this.titleOf(block) ?? "The flow"}: ${run.status === "inconclusive" ? "inconclusive, the runner could not tell" : "failed"}.`, run.status === "inconclusive" ? "default" : "error");
+			if (run.status !== "passed") this.canvas.host.toast(`${this.titleOf(block) ?? "The flow"}: ${run.status === "inconclusive" ? "inconclusive, the computer could not tell" : "failed"}.`, run.status === "inconclusive" ? "default" : "error");
 		} catch (err) {
 			this.canvas.host.toast(`The flow could not run: ${(err as Error).message}`, "error");
 		}

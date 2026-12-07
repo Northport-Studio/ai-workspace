@@ -1,0 +1,10 @@
+{
+  "id": "hosting",
+  "name": "App hosting",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "grid",
+  "feature": "hosting",
+  "views": ["views/page.json"],
+  "description": "Run your apps on a computer, with previews of each project and public addresses on your own domains."
+}

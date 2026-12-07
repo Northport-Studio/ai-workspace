@@ -1,6 +1,6 @@
 /*
  * Lets `bun test` load `*.svelte.ts` modules: their runes (`$state`, `$derived`) are compiled with Svelte's own
- * compiler, as Vite does for the app. Import this before (dynamically) importing such a module.
+ * compiler, as Vite does for the app. `bunfig.toml` preloads it for every test file, so a static import works too.
  */
 import { compileModule } from "svelte/compiler";
 

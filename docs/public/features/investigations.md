@@ -5,7 +5,7 @@ description: Ask a question about your code and get the answer in a doc of its o
 section: How-to
 group: Plan in docs
 order: 24
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -28,7 +28,7 @@ A **research project** is a question an agent answers by reading your
 repositories. It changes no code. The answer is a **doc** of its own, named
 "Investigate: " and the question, so the team reads it like any other doc and
 not only in a chat. There is no separate Investigate page or list: the doc is
-listed under **Docs** with the others. The
+listed with the other docs in [Everything](everything.md) (the **Docs** chip). The
 doc's chat is the investigation's, for follow-up questions, and from the doc
 you can start work, write a spec or build a prototype.
 
@@ -46,7 +46,7 @@ Use the [start box](canvas.md#work-composer), on **Home** or with
 
 Yard makes the project, with a doc for the answer, and opens it. The doc is named
 "Investigate: " and the first line of the question ("Investigate: Why is
-sign-in slow?"). You need edit access, and the runner has to be online.
+sign-in slow?"). You need edit access, and the computer has to be online.
 
 The repositories the agent reads are the repositories in the context
 (repository chips and repository blocks), read-only. With none in the
@@ -76,8 +76,8 @@ and embeds it in the doc, under What it found. Most investigations have no
 canvas.
 
 The doc is an ordinary doc: edit it, reference it from another doc, or tick
-it as context for work. In the sidebar it is a row under **Docs**. It makes
-no tab and no canvas of its own.
+it as context for work. Once opened it is in the sidebar's **Recents** and on
+Home under **Recent files**. It makes no tab and no canvas of its own.
 
 ## The bar under the doc's header
 
@@ -87,9 +87,9 @@ no tab and no canvas of its own.
 | **Finished**, "Answered in this doc. Use it for:" | The turn ended and the Answer section has text | **Start work**, **Write spec**, **Build prototype** |
 | **Stopped**, with what happened | The turn failed, was stopped, or ended with the Answer section empty | **Ask again** |
 
-**Ask again** sends the question to the same chat once more. While an
-investigation runs, Home lists it under **In progress** as "Researching",
-and **Open** goes to its doc.
+**Ask again** sends the question to the same chat once more. When the agent
+asks you something about it, Home lists it under **Needs you**, with a button
+that goes to its doc.
 
 ## Go on from it
 

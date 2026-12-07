@@ -7,7 +7,7 @@
 	 * as a sheet.
 	 */
 	import { openAccount } from "#lib/account/tabs.ts";
-	import { AccountPanel, Button, ContextSwitcher, Icon, PresenceStack, RunnersPill, SettingsMenu, TopNav, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
+	import { AccountPanel, Button, ContextSwitcher, Dot, Icon, PresenceStack, RunnersPill, SettingsMenu, TopNav, type NavMenuAction, type PresencePerson } from "@yard/shared/ui";
 	import { pageScope } from "#lib/settings/settings-menu.ts";
 	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { appTopBar } from "./app-top-bar.svelte.ts";
@@ -78,7 +78,7 @@
 				onclick={sidebar.onopen}
 			>
 				<Icon name="menu" size={20} />
-				{#if sidebar.needsYou}<span class="absolute right-2 top-2 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
+				{#if sidebar.needsYou}<Dot tone="warn" class="absolute right-2 top-2" />{/if}
 			</button>
 		{/if}
 	{/snippet}

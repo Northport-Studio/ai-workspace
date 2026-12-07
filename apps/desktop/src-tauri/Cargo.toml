@@ -1,7 +1,7 @@
 [package]
 name = "yard-desktop"
 version = "0.1.0"
-description = "Yard for desktop: this computer as your own Yard runner"
+description = "Yard for desktop: this computer as one of your Yard computers"
 edition = "2021"
 publish = false
 

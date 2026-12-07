@@ -23,11 +23,11 @@ export function usageTotals(usage: OrgUsage): UsageTotal[] {
 	const measured = usage.workspaces.filter((w) => w.usage?.supported).length;
 	const workspaces = usage.workspaces.length;
 	return [
-		{ label: "Runners online", value: String(t.runnersOnline), detail: `${workspaces} ${workspaces === 1 ? "workspace" : "workspaces"}` },
+		{ label: "Computers online", value: String(t.runnersOnline), detail: `${workspaces} ${workspaces === 1 ? "workspace" : "workspaces"}` },
 		{ label: "Containers running", value: String(t.containersRunning), detail: measured ? `in ${measured} measured ${measured === 1 ? "workspace" : "workspaces"}` : "CPU and memory not measured" },
 		{ label: "CPU", value: measured ? cores(t.cpuPercent / 100) : "None", detail: measured ? `${percent(t.cpuPercent)} of one core` : "not measured" },
 		{ label: "Memory", value: measured ? bytes(t.memBytes) : "None", detail: measured ? "in use right now" : "not measured" },
-		{ label: "Storage", value: bytes(t.diskBytes), detail: "on the runners' disks" },
+		{ label: "Storage", value: bytes(t.diskBytes), detail: "on the computers' disks" },
 		// Traffic of the free subdomains through the public edge this month, while there is an edge.
 		...(usage.publicHosting
 			? [{ label: "Free subdomains", value: bytes(usage.publicHosting.bytes), detail: `of ${bytes(usage.publicHosting.limitBytes)} this month, ${usage.publicHosting.labels} of ${usage.publicHosting.labelLimit} names` }]
@@ -40,16 +40,16 @@ export function usageRows(entry: WorkspaceEntry, href: string): ContainerUsageRo
 	const base = { workspace: entry.name, href, runner: entry.runner?.name ?? null, runnerOnline: entry.runner?.online ?? false, cpu: null, memory: null, cpuText: "None", memoryText: "None" };
 	const usage = entry.usage;
 	const one = (state: ContainerUsageRow["state"], note: string, diskText = ""): ContainerUsageRow[] => [{ ...base, key: `${entry.id}:`, project: null, state, note, diskText }];
-	if (!entry.runner) return one("no-runner", "This workspace has no runner.");
-	if (!entry.runner.online) return one("offline", "Its runner is offline, so nothing can be measured.");
-	if (entry.error || !usage) return one("error", entry.error ?? "The runner did not report anything.");
+	if (!entry.runner) return one("no-runner", "This workspace has no computer.");
+	if (!entry.runner.online) return one("offline", "Its computer is offline, so nothing can be measured.");
+	if (entry.error || !usage) return one("error", entry.error ?? "The computer did not report anything.");
 
 	const disk = usage.disk;
 	const diskOf = (slug: string | null) => (slug === null ? disk.workspaceBytes + disk.reposBytes : (disk.projects.find((p) => p.slug === slug)?.bytes ?? null));
 	if (!usage.supported) {
 		// Direct mode: no containers around the workspace, so only the disk is known.
-		const projects = disk.projects.map((p) => ({ ...base, key: `${entry.id}:${p.slug}`, project: p.slug, state: "unmeasured" as const, note: "CPU and memory are not measured on this runner", diskText: bytes(p.bytes) }));
-		return [...one("unmeasured", "CPU and memory are not measured on this runner (direct mode)", bytes(diskOf(null))), ...projects];
+		const projects = disk.projects.map((p) => ({ ...base, key: `${entry.id}:${p.slug}`, project: p.slug, state: "unmeasured" as const, note: "CPU and memory are not measured on this computer", diskText: bytes(p.bytes) }));
+		return [...one("unmeasured", "CPU and memory are not measured on this computer (direct mode)", bytes(diskOf(null))), ...projects];
 	}
 	const boxes = [...usage.boxes].sort((a, b) => (a.container === null ? -1 : b.container === null ? 1 : a.container.localeCompare(b.container)));
 	const cpus = usage.limits.cpus;

@@ -1,0 +1,26 @@
+title: Checklist
+slot: [project.tab, sidebar.section, doc.block]
+data:
+  items:
+    query: { kind: checklist.item, where: { Status.state: $prefs.show }, sort: Title.text }
+  all:
+    query: { kind: checklist.item }
+body:
+  - row:
+      align: between
+      children:
+        - text: { text: "{{ count(where(all, 'Status.state', 'done')) }} of {{ len(all) }} done", style: heading }
+        - filter: { bind: prefs.show, options: [todo, done] }
+  - progress: { value: "{{ len(all) ? count(where(all, 'Status.state', 'done')) / len(all) : 0 }}", label: Done }
+  - table:
+      rows: items
+      empty: Nothing here yet. Add the first item below.
+      columns:
+        - { field: Title.text, label: Item, link: entity }
+        - { field: Status, label: State, as: status }
+      rowActions:
+        - { label: Tick or untick, action: checklist.toggle, with: { item: $row.id, done: "{{ $row.Status.state != 'done' }}" } }
+  - form:
+      submit: { label: Add, action: checklist.add, with: { project: $project.id } }
+      fields:
+        - { name: title, label: New item, placeholder: Write the tests, required: true }

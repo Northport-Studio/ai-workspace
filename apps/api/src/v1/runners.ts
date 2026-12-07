@@ -291,7 +291,7 @@ function directOrigin(raw: string, env: AppDeps["env"]): string {
 		throw new RequestError(400, "invalid_request", "Not a URL. Use https://runner-1.example.com");
 	}
 	const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-	if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw new RequestError(400, "invalid_request", "A runner's address must be https (browsers refuse plain http from the app).");
+	if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw new RequestError(400, "invalid_request", "A computer's address must be https (browsers refuse plain http from the app).");
 	if (url.pathname !== "/" || url.search || url.hash || url.username) throw new RequestError(400, "invalid_request", "Only the origin: https://runner-1.example.com, without a path.");
 	if ([env.PUBLIC_API_URL, env.PUBLIC_WEB_URL, ...env.WEB_ORIGINS].some((o) => o.replace(/\/$/, "") === url.origin)) throw new RequestError(400, "invalid_request", "That is the app's own address.");
 	return url.origin;
@@ -365,7 +365,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	/** The setup steps again, while no machine has connected with the setup token. */
 	async function setupAgain(row: RunnerRow, viewerId: string | null = null) {
 		const token = await readSetupToken(deps, row);
-		if (!token) throw new RequestError(409, "runner_set_up", row.setupTokenHash ? "The setup token can no longer be read. Rotate the token to get a new one." : "This runner has connected already. Rotate its token to set it up on another machine.");
+		if (!token) throw new RequestError(409, "runner_set_up", row.setupTokenHash ? "The setup token can no longer be read. Rotate the token to get a new one." : "This computer has connected already. Rotate its token to set it up on another machine.");
 		return instructions(row, token, viewerId);
 	}
 
@@ -452,12 +452,12 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	async function updateRunner(row: RunnerRow, viewerId: string, options: { force?: boolean; whenIdle?: boolean } = {}) {
 		const force = options.force === true;
 		const whenIdle = !force && options.whenIdle === true;
-		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be updated once it reconnects.");
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This computer is offline. It can be updated once it reconnects.");
 		// One that cannot update itself (a Windows build before 0.50.2, a checkout) is told how to, instead of failing on the runner.
 		// A Windows build before 0.50.2 is not asked at all: it would refuse as a checkout. A checkout says so itself (below).
 		const manual = manualRunnerUpdate({ version: versionOf(row), capabilities: links.capabilities(row.id) ?? row.capabilities }, env.PUBLIC_API_URL);
 		if (manual?.kind === "windows-reinstall") throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
-		if (whenIdle && !canWaitForIdle(row)) throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
+		if (whenIdle && !canWaitForIdle(row)) throw new RequestError(409, "runner_update_when_idle_unsupported", `This computer (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 		if (force) deps.chats.markForResume(row.id);
 		try {
 			// The download happens before the answer.
@@ -468,8 +468,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		} catch (err) {
 			const code = (err as { code?: string }).code;
 			if (force) deps.chats.unmarkForResume(row.id);
-			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This runner (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
-			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
+			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This computer (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
+			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This computer (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
 			if (code === "update_unavailable" && manual) throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
 			if (code && ["up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
@@ -479,14 +479,14 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** Asks an online runner to restart on the build it has. Refuses while busy unless `force`, as an update does. */
 	async function restartRunner(row: RunnerRow, viewerId: string, force: boolean) {
-		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be restarted once it reconnects.");
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This computer is offline. It can be restarted once it reconnects.");
 		if (force) deps.chats.markForResume(row.id);
 		try {
 			return await links.call(row.id, "runner.restart", force ? { force } : {}, { timeoutMs: 30_000 });
 		} catch (err) {
 			const code = (err as { code?: string }).code;
 			if (force) deps.chats.unmarkForResume(row.id);
-			if (code === "unknown_method") throw new RequestError(409, "runner_restart_unsupported", `This runner (${row.version ?? "an older build"}) cannot be restarted from the app. Update it once (Update, or yard update on its machine); after that it can.`);
+			if (code === "unknown_method") throw new RequestError(409, "runner_restart_unsupported", `This computer (${row.version ?? "an older build"}) cannot be restarted from the app. Update it once (Update, or yard update on its machine); after that it can.`);
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
 			if (code && ["restart_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
 			throw err;
@@ -525,7 +525,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * right away. The setting also travels with every turn, which covers a runner that was offline or restarted.
 	 */
 	async function setConcurrency(row: RunnerRow, agentConcurrency: number | null) {
-		if (row.version && compareVersions(row.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${row.version}) is too old to take this setting. Update it to ${MIN_CONCURRENCY_VERSION} or later first.`);
+		if (row.version && compareVersions(row.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This computer (${row.version}) is too old to take this setting. Update it to ${MIN_CONCURRENCY_VERSION} or later first.`);
 		await db.update(runner).set({ agentConcurrency }).where(eq(runner.id, row.id));
 		if (links.isOnline(row.id)) await links.call(row.id, "runner.setConcurrency", { agentConcurrency }, { timeoutMs: 15_000 }).catch((err) => console.error(JSON.stringify({ tag: "runner_concurrency_failed", runnerId: row.id, error: String(err) })));
 	}
@@ -535,7 +535,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * turn, which covers a runner that was offline or restarted.
 	 */
 	async function setLoad(row: RunnerRow, patch: Partial<RunnerLoadSettings>) {
-		if (row.version && compareVersions(row.version, MIN_LOAD_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${row.version}) has no load gate. Update it to ${MIN_LOAD_VERSION} or later first.`);
+		if (row.version && compareVersions(row.version, MIN_LOAD_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This computer (${row.version}) has no load gate. Update it to ${MIN_LOAD_VERSION} or later first.`);
 		const next = { ...loadPolicyOf(row), ...patch };
 		await db
 			.update(runner)
@@ -650,7 +650,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
 		const { name } = c.req.valid("json");
 		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.orgId, scope.org.id), eq(runner.name, name)));
-		if (clash) throw new RequestError(409, "name_taken", "A runner with this name already exists.");
+		if (clash) throw new RequestError(409, "name_taken", "A computer with this name already exists.");
 		return c.json(await register({ scope: "org", orgId: scope.org.id, name, tier: "standard", createdBy: scope.auth.user.id }), 200);
 	});
 
@@ -660,7 +660,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		// Scoped by org in the same statement: an official runner or another org's runner is simply not found.
 		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
 		if (!row) throw new RequestError(404, "runner_not_found");
-		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this runner's workspaces first.");
+		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this computer's workspaces first.");
 		await db.delete(runner).where(eq(runner.id, row.id));
 		await forgetSetupToken(deps, row.id);
 		links.disconnect(row.id, "runner removed");
@@ -704,7 +704,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (action === "reset") await deps.devices.reset(row, by);
 		else {
 			const change = await deps.devices.pendingChange(row.id);
-			if (!change) throw new RequestError(409, "no_device_change", "This runner has no machine waiting for a decision.");
+			if (!change) throw new RequestError(409, "no_device_change", "This computer has no machine waiting for a decision.");
 			if (action === "approve") await deps.devices.approve(row, change, by);
 			else await deps.devices.reject(row, change, by);
 		}
@@ -738,7 +738,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	// The direct-address and removal steps are the same for an organization's runner and a personal one; only who may reach the row differs.
 	const applyDirect = async (row: RunnerRow, rawUrl: string) => {
-		if (!row.devicePublicKey) throw new RequestError(409, "runner_not_pinned", "Only a runner pinned to its machine can have its own address. Update the runner (0.7.0 or later) and let it connect.");
+		if (!row.devicePublicKey) throw new RequestError(409, "runner_not_pinned", "Only a computer pinned to its machine can have its own address. Update the computer (0.7.0 or later) and let it connect.");
 		const url = directOrigin(rawUrl, env);
 		await db.update(runner).set({ directUrl: url, directStatus: "unverified", directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
 		await deps.direct.verify({ ...row, directUrl: url });
@@ -747,11 +747,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		await db.update(runner).set({ directUrl: null, directStatus: null, directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
 	};
 	const checkDirect = async (row: RunnerRow) => {
-		if (!row.directUrl) throw new RequestError(409, "no_direct_url", "This runner has no address of its own.");
+		if (!row.directUrl) throw new RequestError(409, "no_direct_url", "This computer has no address of its own.");
 		await deps.direct.verify(row);
 	};
 	const removeRow = async (row: RunnerRow) => {
-		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this runner's workspaces first.");
+		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this computer's workspaces first.");
 		await db.delete(runner).where(eq(runner.id, row.id));
 		await forgetSetupToken(deps, row.id);
 		links.disconnect(row.id, "runner removed");
@@ -798,7 +798,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		const { name } = c.req.valid("json");
 		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "personal"), eq(runner.ownerId, auth.user.id), eq(runner.name, name)));
-		if (clash) throw new RequestError(409, "name_taken", "You already have a runner with this name.");
+		if (clash) throw new RequestError(409, "name_taken", "You already have a computer with this name.");
 		return c.json(await register({ scope: "personal", orgId: null, ownerId: auth.user.id, name, tier: "standard", createdBy: auth.user.id }), 200);
 	});
 
@@ -1011,11 +1011,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		} catch {
 			throw new RequestError(400, "invalid_request", "Not an address. Use 203.0.113.7:443 or runner-1.example.com:8443.");
 		}
-		if (url.protocol !== "https:") throw new RequestError(400, "invalid_request", "The edge reaches a runner over https only.");
+		if (url.protocol !== "https:") throw new RequestError(400, "invalid_request", "The edge reaches a computer over https only.");
 		if (url.pathname !== "/" || url.search || url.hash || url.username) throw new RequestError(400, "invalid_request", "Only the host and port, without a path.");
 		const host = url.hostname.replace(/^\[|\]$/g, "");
 		const internal = /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host) || host === "localhost" || host === "::1" || /^f[cd]/i.test(host) || /^fe80:/i.test(host);
-		if (internal && env.NODE_ENV === "production") throw new RequestError(400, "invalid_request", "The edge reaches a runner on a public address, not a private or loopback one.");
+		if (internal && env.NODE_ENV === "production") throw new RequestError(400, "invalid_request", "The edge reaches a computer on a public address, not a private or loopback one.");
 		if ([env.PUBLIC_API_URL, env.PUBLIC_WEB_URL].some((o) => new URL(o).host === url.host)) throw new RequestError(400, "invalid_request", "That is the app's own address.");
 		return url.origin;
 	};
@@ -1026,15 +1026,15 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		let status: "ok" | "unreachable" = "unreachable";
 		let error: string | null = null;
 		try {
-			if (!row.devicePublicKey) throw new Error("the runner is not pinned to a machine");
+			if (!row.devicePublicKey) throw new Error("the computer is not pinned to a machine");
 			const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url");
 			// The origin's certificate is the proxy's own (self-signed): the edge pins it, and the device key proves who answers.
 			const res = await fetch(`${row.hostingPublicOrigin}/.well-known/yard-runner?nonce=${nonce}`, { signal: AbortSignal.timeout(5_000), tls: { rejectUnauthorized: false } } as RequestInit);
 			if (!res.ok) throw new Error(`answered ${res.status}`);
 			const body = (await res.json()) as { runnerId?: string; signature?: string };
-			if (body.runnerId !== row.id || !body.signature) throw new Error("answered as another runner");
+			if (body.runnerId !== row.id || !body.signature) throw new Error("answered as another computer");
 			const key = await crypto.subtle.importKey("raw", Buffer.from(row.devicePublicKey, "base64"), { name: "Ed25519" }, false, ["verify"]);
-			if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(body.signature, "base64"), new TextEncoder().encode(directProofMessage(nonce))))) throw new Error("the signature is not this runner's");
+			if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(body.signature, "base64"), new TextEncoder().encode(directProofMessage(nonce))))) throw new Error("the signature is not this computer's");
 			status = "ok";
 		} catch (err) {
 			error = err instanceof Error ? err.message : String(err);
@@ -1078,7 +1078,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const base = { flavor, path: null, upstream, domains, bridgeUpstream: behind?.bridgeUpstream ?? null, needsDns01: h.tls === "http01" };
 		const fail = (error: string) => ({ ...base, text: "", error });
 		if (domains.length === 0) return fail("Verify a domain first: the config is written for your verified domains.");
-		if (!upstream) return fail("The runner has not said where it listens yet. Turn hosting on and wait for it to connect.");
+		if (!upstream) return fail("The computer has not said where it listens yet. Turn hosting on and wait for it to connect.");
 		try {
 			const made = behindConfig(flavor, domains.map((domain) => ({ domain, upstream })), row?.name ?? id);
 			return { ...base, path: made.path, text: made.text, error: null };
@@ -1120,19 +1120,19 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** One hosting-doctor call to a runner: offline or too old to know the method is a 409 with the usual wording. */
 	const doctorCall = async <M extends "hosting.doctor" | "hosting.doctor.apply">(row: RunnerRow, method: M, params: Parameters<typeof links.call<M>>[2]) => {
-		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline: the doctor runs on the runner itself. Start it, then run the check again.");
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This computer is offline: the doctor runs on the computer itself. Start it, then run the check again.");
 		try {
 			return await links.call(row.id, method, params, { timeoutMs: 60_000 });
 		} catch (err) {
-			if (/unknown method|not supported|no such method/i.test(String(err))) throw new RequestError(409, "runner_update_required", `This runner (${row.version ?? "an older build"}) has no hosting doctor yet. Update it (yard update) first.`);
+			if (/unknown method|not supported|no such method/i.test(String(err))) throw new RequestError(409, "runner_update_required", `This computer (${row.version ?? "an older build"}) has no hosting doctor yet. Update it (yard update) first.`);
 			throw err;
 		}
 	};
 
 	/** Saves a runner's hosting settings, claims its domain, checks a proxy address, and tells the runner. */
 	const applyHosting = async (row: RunnerRow, body: z.infer<typeof RunnerHostingBody>) => {
-		if (body.maxAppsPerOrg !== undefined && body.maxAppsPerOrg !== null && row.scope !== "official") throw new RequestError(400, "invalid_request", "A cap per organization is for official runners only.");
-		if (body.enabled && links.isOnline(row.id) && deps.hosting.supported(row) === false) throw new RequestError(409, "runner_update_required", `This runner (${row.version ?? "an older build"}) cannot host apps yet. Update it (yard update) first.`);
+		if (body.maxAppsPerOrg !== undefined && body.maxAppsPerOrg !== null && row.scope !== "official") throw new RequestError(400, "invalid_request", "A cap per organization is for official computers only.");
+		if (body.enabled && links.isOnline(row.id) && deps.hosting.supported(row) === false) throw new RequestError(409, "runner_update_required", `This computer (${row.version ?? "an older build"}) cannot host apps yet. Update it (yard update) first.`);
 		if (body.publicSubdomains && row.hostingEdge) throw new RequestError(409, "invalid_request", "The edge gives out free subdomains; it does not take one.");
 		let domain = row.hostingDomain;
 		if (body.domain !== undefined) {
@@ -1141,7 +1141,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		}
 		const proxy = body.publicSubdomains && body.publicMode === "proxy";
 		const origin = body.publicOrigin === undefined ? row.hostingPublicOrigin : body.publicOrigin ? publicOrigin(body.publicOrigin) : null;
-		if (proxy && !origin) throw new RequestError(400, "invalid_request", "Proxy mode needs the address the edge reaches this runner at.");
+		if (proxy && !origin) throw new RequestError(400, "invalid_request", "Proxy mode needs the address the edge reaches this computer at.");
 		const originChanged = origin !== row.hostingPublicOrigin;
 		const [saved] = await db
 			.update(runner)
@@ -1168,7 +1168,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** Adds a domain to a runner's hosting: the first becomes its default, a later one is served beside it once verified. */
 	const addHostingDomain = async (row: RunnerRow, raw: string) => {
-		if (row.hostingDomain && !deps.hosting.multiDomain(row)) throw new RequestError(409, "runner_update_required", `This runner (${links.version(row.id) ?? row.version}) serves apps under one domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to add another.`);
+		if (row.hostingDomain && !deps.hosting.multiDomain(row)) throw new RequestError(409, "runner_update_required", `This computer (${links.version(row.id) ?? row.version}) serves apps under one domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to add another.`);
 		const domain = validateDomain(env, raw, row.hostingEdge ? null : await deps.hosting.edgeDomain({ online: false }));
 		await deps.hosting.domains.claim(row, domain);
 		if (!row.hostingDomain) await db.update(runner).set({ hostingDomain: domain }).where(eq(runner.id, row.id));
@@ -1178,7 +1178,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	const removeHostingDomain = async (row: RunnerRow, raw: string) => {
 		const domain = raw.trim().toLowerCase();
 		const d = await deps.hosting.domains.rowFor(row.id, domain);
-		if (!d) throw new RequestError(404, "domain_not_found", "This runner has no such domain.");
+		if (!d) throw new RequestError(404, "domain_not_found", "This computer has no such domain.");
 		if (row.hostingDomain === domain) {
 			const rest = (await deps.hosting.domainRows(row.id)).filter((x) => x.id !== d.id);
 			const next = rest.find((x) => x.status === "verified") ?? rest.find((x) => x.status === "pending") ?? null;
@@ -1190,7 +1190,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	const checkHosting = async (row: RunnerRow) => {
 		const claimed = await deps.hosting.domainRows(row.id);
-		if (!row.hostingDomain && claimed.length === 0 && !row.hostingPublicOrigin) throw new RequestError(409, "no_domain", "This runner has no hosting domain to check.");
+		if (!row.hostingDomain && claimed.length === 0 && !row.hostingPublicOrigin) throw new RequestError(409, "no_domain", "This computer has no hosting domain to check.");
 		// The default whatever its state (a verified one is checked again), and every other that is not verified yet.
 		for (const d of claimed) if (d.domain === row.hostingDomain || d.status !== "verified") await deps.hosting.domains.verify(d, { manual: true });
 		if (row.hostingPublicOrigin && row.hostingPublicSubdomains && row.hostingPublicMode === "proxy") await verifyOrigin(row);
@@ -1354,7 +1354,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(vouchDomain, async (c) => {
 		const auth = requireInstanceAdmin(c);
 		const row = await officialRunner(c.req.valid("param").id);
-		if (!row.hostingDomain) throw new RequestError(409, "no_domain", "This runner has no hosting domain.");
+		if (!row.hostingDomain) throw new RequestError(409, "no_domain", "This computer has no hosting domain.");
 		const d = (await deps.hosting.domains.rowFor(row.id, row.hostingDomain)) ?? (await deps.hosting.domains.claim(row, row.hostingDomain));
 		await deps.hosting.domains.markVerified(d);
 		await audit(deps, c, { actorId: auth.user.id, action: "hosting.domain_vouched", targetKind: "runner", targetId: row.id, payload: { domain: d.domain } });
@@ -1382,7 +1382,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireInstanceAdmin(c);
 		const { name, tier } = c.req.valid("json");
 		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "official"), eq(runner.name, name)));
-		if (clash) throw new RequestError(409, "name_taken", "An official runner with this name already exists.");
+		if (clash) throw new RequestError(409, "name_taken", "An official computer with this name already exists.");
 		return c.json(await register({ scope: "official", orgId: null, name, tier, createdBy: auth.user.id }), 200);
 	});
 }

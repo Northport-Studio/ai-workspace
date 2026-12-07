@@ -1,0 +1,21 @@
+steps:
+  - type: text
+    text: "Yard reads your Jira issues two ways: Jira's webhook, as they change, and a sync every 5 minutes that asks Jira for the issues changed since the last one. Both keep one thing per issue. An admin first runs **Set the Jira site** (⌘K) with the site, say `acme.atlassian.net`, the project keys to sync (`ENG, OPS`; every project the key can see when empty) and the id of the transition to use."
+  - type: link
+    url: https://id.atlassian.com/manage-profile/security/api-tokens
+    label: Make an API token
+  - type: secret
+    name: JIRA_EMAIL
+    label: Your Atlassian email
+  - type: secret
+    name: JIRA_TOKEN
+    label: The API token
+  - type: test
+    action: jira.me
+    label: Test the key
+  - type: text
+    text: "The sync runs with the key of the person who turned Jira on for the workspace (the **Workspace** switch on the Mods page), and starts with the issues changed in the last 30 days. **Sync Jira now** (⌘K) runs it at once with your own key."
+  - type: webhook
+    system: jira.inbound
+    label: Jira's webhook
+    help: "Optional with the sync, but quicker. In Jira: Settings → System → WebHooks → Create. Paste the address, paste the secret, and tick Issue created and Issue updated."

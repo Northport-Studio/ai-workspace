@@ -52,7 +52,7 @@
 	onpointercancel={board.up}
 >
 	{#if preview.missing}
-		<div class="grid h-full place-items-center p-4"><EmptyState>The runner is offline and no copy of this canvas was stored.</EmptyState></div>
+		<div class="grid h-full place-items-center p-4"><EmptyState>The computer is offline and no copy of this canvas was stored.</EmptyState></div>
 	{:else if preview.loading}
 		<div class="grid h-full place-items-center"><Spinner size={18} /></div>
 	{:else if blocks.length === 0}

@@ -15,6 +15,9 @@ import { MemoryHeadroom } from "./box/headroom.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { windowsDriverContext } from "./windows/resolve.ts";
 import { detectCapabilities } from "./capabilities.ts";
+import { modsHttp } from "./mods-http.ts";
+import { modsOauth } from "./mods-oauth.ts";
+import { modsScript } from "./mods-script.ts";
 import { DOCKER_SIDECAR_IMAGE, DockerSidecars } from "./box/docker-sidecar.ts";
 import { HostSampler } from "./host-stats.ts";
 import { CgroupReader, combine, LoadMonitor } from "./load.ts";
@@ -52,7 +55,8 @@ import { startDirectServer } from "./direct/server.ts";
 import { Hosting, type HostingOptions } from "./hosting/index.ts";
 import { hostingDir } from "./hosting/migrate.ts";
 import { storeSource } from "./hosting/preflight.ts";
-import { isInternalWorkspace, REMOTE_RUNS_WORKSPACE, RemoteRunner, unpackArtifacts } from "./remote/run.ts";
+import { isInternalWorkspace, REMOTE_RUNS_WORKSPACE, REMOTE_SESSIONS_WORKSPACE, RemoteRunner, unpackArtifacts } from "./remote/run.ts";
+import { RemoteSessions, remoteSessionNote, sessionRel } from "./remote/session.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { addToProcessPath, hostToolProbe, resolveToolPath } from "./tool-path.ts";
@@ -242,6 +246,8 @@ export class Runner {
 	readonly hosting: Hosting;
 	/** Remote runs (docs/runner.md → Remote runs): commands of other workspaces' projects of this org, run here. */
 	readonly remote: RemoteRunner;
+	/** Remote agent sessions (plan 20): agents of workspaces that live on other computers, each in its own folder here. */
+	readonly sessions: RemoteSessions;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -510,6 +516,18 @@ export class Runner {
 			chown: (spec, path) => this.accounts.chownTree(path, this.account(spec.workspaceId)),
 			emit: (name: "remote.log" | "remote.status", payload: never) => this.api.emit(name, payload),
 		});
+		this.sessions = new RemoteSessions({
+			driver: this.driver,
+			box: async ({ gpu, kvm }) => {
+				const account = await this.accounts.ensureWorkspace({ workspaceId: REMOTE_SESSIONS_WORKSPACE, orgId: "org_remotesessions" });
+				const spec = await this.boxes.ensure(this.boxes.spec(account, null, { gpu, kvm }));
+				return { spec, release: this.boxes.hold(spec.id) };
+			},
+			home: () => this.accounts.lookup(REMOTE_SESSIONS_WORKSPACE)?.home ?? null,
+			chown: (spec, path) => this.accounts.chownTree(path, this.account(spec.workspaceId)),
+			// Kept as long as the runner keeps archived homes.
+			keepDays: config.archiveDays,
+		});
 		this.vault = new RunnerVault(orgRoot(config), () => this.link?.runnerId ?? null);
 		this.vault.register(this.registry);
 		this.registerHandlers();
@@ -593,7 +611,7 @@ export class Runner {
 	/** The account for a provisioned workspace, or a typed error the API can show. */
 	account(workspaceId: string): WorkspaceAccount {
 		const account = this.accounts.lookup(workspaceId);
-		if (!account) throw new RpcError("workspace_not_provisioned", "This workspace is not on this runner.");
+		if (!account) throw new RpcError("workspace_not_provisioned", "This workspace is not on this computer.");
 		return account;
 	}
 
@@ -679,7 +697,7 @@ export class Runner {
 		if (!this.frozen.size || WHILE_FROZEN.has(name)) return;
 		const p = params as { workspaceId?: unknown; root?: { workspaceId?: unknown }; from?: { workspaceId?: unknown }; to?: { workspaceId?: unknown } };
 		for (const id of [p.workspaceId, p.root?.workspaceId, p.from?.workspaceId, p.to?.workspaceId]) {
-			if (typeof id === "string" && this.frozen.has(id)) throw new RpcError("workspace_frozen", "This workspace is being moved to another runner and is read-only until the move is done.");
+			if (typeof id === "string" && this.frozen.has(id)) throw new RpcError("workspace_frozen", "This workspace is being moved to another computer and is read-only until the move is done.");
 		}
 	}
 
@@ -842,7 +860,7 @@ export class Runner {
 			return { ok: true as const, fromEnv: this.config.tokenFromEnv === true };
 		});
 		r.method("runner.update", async (p) => {
-			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This runner cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
+			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This computer cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
 			// "Update when idle": nothing is cut off; it installs once the last hold is released.
 			if (p.whenIdle && !p.force && this.boxes.anyBusy()) {
 				this.setUpdatePending(true);
@@ -854,7 +872,7 @@ export class Runner {
 			return this.selfUpdate(p.force === true);
 		});
 		r.method("runner.restart", async (p) => {
-			if (!this.selfRestart) throw new RpcError("restart_unavailable", "This runner cannot restart itself (it runs from a checkout). Restart its process.");
+			if (!this.selfRestart) throw new RpcError("restart_unavailable", "This computer cannot restart itself (it runs from a checkout). Restart its process.");
 			this.setUpdatePending(false);
 			return this.selfRestart(p.force === true);
 		});
@@ -1423,7 +1441,7 @@ export class Runner {
 			return boxProcesses(this.driver, spec);
 		});
 		r.method("box.kill", async (p) => {
-			if (this.driver.name !== "docker") throw new RpcError("unsupported", "This runner has no containers: its processes are the machine's own.");
+			if (this.driver.name !== "docker") throw new RpcError("unsupported", "This computer has no containers: its processes are the machine's own.");
 			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
 			if (!(await this.driver.running(spec.id))) throw new RpcError("not_found", "That container is not running.");
 			// Asked nicely first; a process that ignores it is ended a moment later.
@@ -1486,6 +1504,20 @@ export class Runner {
 			const env = { ...p.env, ...(await this.vault.openAll(p.sealedEnv)) };
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			return runMonitor(this.driver, spec, { ...p, env, sealedEnv: undefined }, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
+		});
+		// A mod's http step: secrets opened here just before the call, hosts checked on every hop (plan 04).
+		r.method("mods.http", async (p) => {
+			this.account(p.workspaceId);
+			return modsHttp({ open: (sealed, aad) => this.vault.open(sealed, aad) }, p);
+		});
+		// A mod's script step, in a sandboxed job of the workspace's box; and its OAuth tokens, sealed here (plan 16).
+		r.method("mods.script", async (p) => {
+			const account = this.account(p.workspaceId);
+			return modsScript({ open: (sealed, aad) => this.vault.open(sealed, aad), driver: this.driver, box: () => this.boxes.ensure(this.boxes.spec(account, null)) }, p);
+		});
+		r.method("mods.oauth", async (p) => {
+			this.account(p.workspaceId);
+			return modsOauth({ open: (sealed, aad) => this.vault.open(sealed, aad) }, p);
 		});
 		r.method("actions.git", (p) => this.actions.git(p));
 		r.method("actions.prepare", (p) => this.actions.prepare(p));
@@ -1674,7 +1706,7 @@ export class Runner {
 			if (p.resume) {
 				// The API is back after a dropped link: the attempt it started is still waiting here, unless this runner restarted.
 				if (!this.logins.attach(p.loginId, sink)) {
-					stream.write({ type: "error", message: "The runner restarted during the sign-in. Start again." } satisfies AgentLoginEvent);
+					stream.write({ type: "error", message: "The computer restarted during the sign-in. Start again." } satisfies AgentLoginEvent);
 					stream.end(0);
 					return;
 				}
@@ -1910,14 +1942,26 @@ export class Runner {
 			if (this.liveTurns.get(p.supersedes) === before) this.liveTurns.delete(p.supersedes);
 		}
 
-		const account = this.account(p.workspaceId);
-		const container = p.container ?? null;
+		// A remote session (plan 20): the workspace is not on this runner; the turn works in its own folder in the box of the
+		// account that belongs to no workspace (`RemoteSessions`), and nothing of a workspace is touched before or after.
+		const session = p.session ?? null;
+		if (session) sessionRel(session.id);
+		const account = session ? null : this.account(p.workspaceId);
+		const container = session ? null : (p.container ?? null);
 		if (container !== null && !isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
 		if (p.loadPolicy) this.setLoadPolicy(p.loadPolicy);
 		// Only the spec now: the box starts (and is held) once the turn leaves the queue, so a waiting turn costs no container.
-		const base = this.boxes.spec(account, container);
+		const base = account ? this.boxes.spec(account, container) : null;
 		let release = () => {};
 		const prepare = async (emit: (event: AgentEvent) => void) => {
+			if (session || !account || !base) {
+				const ready = await this.sessions.prepare(session!);
+				release = ready.release;
+				this.runOwners.set(ready.spec.runDir, this.account(REMOTE_SESSIONS_WORKSPACE));
+				// The card shows where the session works, from its first event on.
+				emit({ type: "folder", path: ready.path, repos: ready.repos });
+				return { spec: ready.spec, cwd: ready.dir, release: () => release(), promptNote: remoteSessionNote(ready.path, ready.repos) };
+			}
 			// The agent runs as the member uid of the person whose credentials it carries.
 			const spec = await this.asPerson(base, p.member);
 			await this.boxes.ensure(spec);
@@ -1974,6 +2018,15 @@ export class Runner {
 			if (sealedTurn && event.type === "credentials") return;
 			send(event);
 			if (event.type !== "done") return;
+			if (!account) {
+				// A remote session: its folder stays for review; no workspace here to rescan, watch or sync.
+				uncount();
+				turn.ended = event.code;
+				if (!turn.sink) return;
+				this.liveTurns.delete(p.turnId);
+				turn.sink.end(event.code);
+				return;
+			}
 			// What the turn left running is followed from now on, until it ends.
 			// The box as a whole, with every member known now: the turn's processes are looked for as its member too.
 			const spec = this.boxes.spec(account, container);
@@ -2123,7 +2176,10 @@ export class Runner {
 	private startHousekeeping(): void {
 		if (this.housekeeping) return;
 		const dirs = paths(this.config);
-		const run = () => void runHousekeeping(dirs, this.config);
+		const run = () => {
+			void runHousekeeping(dirs, this.config);
+			void this.sessions.sweep().catch((err) => log.warn("remote_session_sweep_failed", { error: String(err) }));
+		};
 		run();
 		this.housekeeping = setInterval(run, 3600_000);
 		this.housekeeping.unref?.();
@@ -2152,8 +2208,12 @@ export class Runner {
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
+		this.lastCapabilities = found;
 		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
 	}
+
+	/** What this computer has, as it last told Yard: for the desktop app's status page. Null before it first connected. */
+	lastCapabilities: Awaited<ReturnType<typeof detectCapabilities>> | null = null;
 
 	/** CPU, memory and disk of this machine, for the desktop app's status page (`control/status.ts`). */
 	machineStats() {

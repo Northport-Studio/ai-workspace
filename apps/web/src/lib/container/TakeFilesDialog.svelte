@@ -6,6 +6,7 @@
 	 * ticked ones into the workspace, where they outlive the project.
 	 */
 	import { untrack } from "svelte";
+	import { plural } from "@yard/shared";
 	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, Segmented, Spinner } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { TakeFilesState } from "./take-files.svelte.ts";
@@ -25,7 +26,6 @@
 	const canPlace = $derived(session.canEdit);
 	let adding = $state(false);
 
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 	const takenFiles = $derived((take.taken ?? []).reduce((sum, item) => sum + item.files, 0));
 
 	/** Copies or moves the ticked files and, unless that was turned off, puts them on the workspace canvas. */
