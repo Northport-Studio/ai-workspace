@@ -5,11 +5,12 @@
  */
 import { isOrgAdmin, RequestError, type OrgRole } from "@yard/shared";
 import type { ModDraftDto, ModFiles, ModRevisionDto } from "@yard/shared/contract";
-import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, newModNeeds } from "@yard/shared/mod";
+import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, newModNeeds, parseNeed } from "@yard/shared/mod";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modRevision, modSource, user } from "../../db/schema/index.ts";
 import { byYardMods, findMod, parseModFile, type ModEntry, type ModPlace } from "./catalog.ts";
+import { markReauth } from "./reauth.ts";
 
 type DraftRow = typeof modDraft.$inferSelect;
 
@@ -229,7 +230,7 @@ export async function decideDraft(db: Db, actor: ModActor, id: string, decision:
 	const after = applyModChanges(before, row.changes);
 	const checked = checkModFiles(after, parseModFile, row.modId);
 	if (checked.problems.length > 0) throw new RequestError(400, "mod_has_problems", checked.problems.map((p) => `${p.path}: ${p.message}`).join("; "));
-	if (home.home !== "org" && newModNeeds(entry?.checked.manifest ?? null, checked.manifest).some((need) => need.startsWith("secrets:") || need.startsWith("network:")) && !isOrgAdmin(actor.orgRole) && home.home !== "user") {
+	if (home.home !== "org" && newModNeeds(entry?.checked.manifest ?? null, checked.manifest).some((need) => ["secret", "network", "oauth", "cli"].includes(parseNeed(need).type)) && !isOrgAdmin(actor.orgRole) && home.home !== "user") {
 		throw new RequestError(403, "needs_admin", "This draft asks for secrets or network access; an org admin approves that.");
 	}
 	// A By Yard mod changed here becomes a copy based on it; a copy taking Yard's update moves its base along.
@@ -242,6 +243,7 @@ export async function decideDraft(db: Db, actor: ModActor, id: string, decision:
 				? { from: original.id, version: originalVersion, files: original.files }
 				: undefined;
 	await writeRevision(db, actor.orgId, row.modId, home, after, row.summary, row.by ?? actor.userId, copy);
+	await markReauth(db, actor.orgId, row.modId, entry?.checked.manifest ?? null, checked.manifest);
 	if (row.origin) {
 		const { files, ...origin } = row.origin;
 		await db

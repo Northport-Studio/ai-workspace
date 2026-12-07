@@ -58,6 +58,7 @@ import { registerContextRoutes } from "./context.ts";
 import { registerEntityRoutes } from "./entities.ts";
 import { registerModHookRoutes } from "./mod-hooks.ts";
 import { registerModRoutes } from "./mods.ts";
+import { registerModReauthRoutes } from "./mods-reauth.ts";
 import { registerInvestigationRoutes } from "./investigations.ts";
 
 import { registerStorageRoutes } from "./storage.ts";
@@ -102,6 +103,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerEntityRoutes(v1, deps);
 	registerContextRoutes(v1, deps);
 	registerModRoutes(v1, deps);
+	registerModReauthRoutes(v1, deps);
 	registerModHookRoutes(v1, deps);
 	registerInvestigationRoutes(v1, deps);
 
