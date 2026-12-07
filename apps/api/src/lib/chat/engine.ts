@@ -199,7 +199,7 @@ const RESUME_LINES = ["The agent was interrupted and carries on where it left of
 /** What the agent is told when it carries on a turn that was cut off. */
 /** What the chat says of a turn cut off when nothing more is known of why. */
 const LOST_CONNECTION = "The computer lost its connection";
-const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection, or the workspace moved to another runner). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
+const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the computer lost its connection, or the workspace moved to another computer). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
 
 interface LiveTurn {
 	/** The plan's phase when the turn started (`ProjectProgress.currentPhase`), kept with the CLI session it runs in. */

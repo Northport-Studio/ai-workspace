@@ -44,7 +44,7 @@ describe("whether the host's Docker sees the data directory at the same path", (
 	test("RUNNER_DATA_DIR beside the volume names the value, the mounted folder and the fix", () => {
 		const problem = dataDirNotSharedOnHost("/var/lib/yard-130p", compose);
 		expect(problem).toBe(
-			"RUNNER_DATA_DIR is /var/lib/yard-130p, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2.",
+			"RUNNER_DATA_DIR is /var/lib/yard-130p, but this container only shares /var/lib/yard with the host, so Docker cannot see this computer's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2.",
 		);
 	});
 

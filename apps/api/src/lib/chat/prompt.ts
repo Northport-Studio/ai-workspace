@@ -125,7 +125,7 @@ export interface PromptActionTools {
 export function actionToolsSection(input: PromptActionTools): string {
 	const lines = ["# Workspace actions", ""];
 	if (input.tools.length) {
-		lines.push("The workspace has actions you may call as tools. Prefer them over doing the same work by hand: they run as scripts on the runner with the workspace's secrets, which you never see. `yard action run <name> --param k=v --file k=<path>` (paths in your folder or under ~/files/) waits for the run and prints the files it made, or the failing step's log. A step that needs a person (an approval, Steam Guard) waits for them: say so, you cannot approve it.", "");
+		lines.push("The workspace has actions you may call as tools. Prefer them over doing the same work by hand: they run as scripts on the computer with the workspace's secrets, which you never see. `yard action run <name> --param k=v --file k=<path>` (paths in your folder or under ~/files/) waits for the run and prints the files it made, or the failing step's log. A step that needs a person (an approval, Steam Guard) waits for them: say so, you cannot approve it.", "");
 		for (const t of input.tools) {
 			const params = t.params.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.options ? ` [${p.options.join("|")}]` : ""}`).join(", ");
 			lines.push(`- \`${t.name}(${params})\`${t.returns.length ? ` → ${t.returns.join(", ")}` : ""}: ${t.description}${t.approvals ? ` (waits for ${t.approvals} approval${t.approvals === 1 ? "" : "s"})` : ""}`);
@@ -350,8 +350,8 @@ function dockerLine(env: PromptEnvironment): string {
 		return " Docker works here: `docker`, `docker compose` and `docker buildx` talk to this workspace's own sandboxed Docker daemon (`DOCKER_HOST` is set), not the machine's. Ports that containers publish are reached at `docker:<port>`, not `localhost`.";
 	const who = env.canManageWorkspace ? "" : " A workspace owner can turn it on.";
 	return env.dockerOnRunner
-		? ` There is no Docker in this box. The runner supports it: it can be turned on in the workspace's Runner settings ("Docker inside containers"), which restarts the boxes; offer a "configure" card for "workspace-runner" instead of trying to install or start Docker.${who}`
-		: ` There is no Docker in this box, and this runner cannot provide it: its Docker has no Sysbox runtime, so the Runner settings have no Docker switch for it. Do not try to install or start Docker; for a database use \`yard pg\`. If Docker is needed, offer a "configure" card for "workspace-runner" whose text says exactly that: Docker inside containers needs Sysbox installed on the runner's machine (then the runner restarted), ${moveTo(env.dockerElsewhere)} Never say there is a setting to turn on.`;
+		? ` There is no Docker in this box. The computer supports it: it can be turned on in the workspace's Computers settings ("Docker inside containers"), which restarts the boxes; offer a "configure" card for "workspace-runner" instead of trying to install or start Docker.${who}`
+		: ` There is no Docker in this box, and this computer cannot provide it: its Docker has no Sysbox runtime, so the Computers settings have no Docker switch for it. Do not try to install or start Docker; for a database use \`yard pg\`. If Docker is needed, offer a "configure" card for "workspace-runner" whose text says exactly that: Docker inside containers needs Sysbox installed on the computer (then Yard restarted there), ${moveTo(env.dockerElsewhere)} Never say there is a setting to turn on.`;
 }
 
 /** What the box says about an Android emulator: it runs here (`/dev/kvm`), the setting that gives it, or why it cannot. */
@@ -361,9 +361,9 @@ function kvmLine(env: PromptEnvironment): string {
 		return " `/dev/kvm` is attached, so an Android emulator runs here: `yard android setup` (once per workspace), then `yard android start`; `yard android shot -o <file.png>` takes a picture of its screen. For an Expo app, `yard android install-expo-go` in the app's folder, then `npx expo start --android`.";
 	const who = env.canManageWorkspace ? "" : " A workspace owner can turn it on.";
 	if (env.kvmOnRunner)
-		return ` No Android emulator can run in this box yet: it has no \`/dev/kvm\`. The runner's machine has it: it can be turned on in the workspace's Runner settings ("Android emulator (KVM)"), which restarts the boxes; offer a "configure" card for "workspace-runner".${who}`;
+		return ` No Android emulator can run in this box yet: it has no \`/dev/kvm\`. The computer has it: it can be turned on in the workspace's Computers settings ("Android emulator (KVM)"), which restarts the boxes; offer a "configure" card for "workspace-runner".${who}`;
 	const elsewhere = env.kvmElsewhere?.length ? `, such as ${env.kvmElsewhere.join(", ")}` : "";
-	return ` No Android emulator can run here: this runner's machine has no \`/dev/kvm\` (hardware virtualisation). Do not try one without it (\`-accel off\`, an ARM image, software emulation). When an Android app's screens must be checked, say that the workspace has to move to a runner whose machine has KVM${elsewhere}, offer a "configure" card for "workspace-runner" saying so, and verify what you can without the screens.`;
+	return ` No Android emulator can run here: this computer has no \`/dev/kvm\` (hardware virtualisation). Do not try one without it (\`-accel off\`, an ARM image, software emulation). When an Android app's screens must be checked, say that the workspace has to move to a computer that has KVM${elsewhere}, offer a "configure" card for "workspace-runner" saying so, and verify what you can without the screens.`;
 }
 
 /**
@@ -373,24 +373,24 @@ function kvmLine(env: PromptEnvironment): string {
 export function needsLine(env: PromptEnvironment): string {
 	if (!env.project) return "";
 	const how =
-		' When checking the work needs a machine this box is not (another operating system such as Windows or macOS, a real signed-in screen, a GPU or KVM this runner lacks), do not fake it and do not move the workspace: run `yard needs set desktop --os <windows|macos|linux> [--real-screen] [--gpu] [--kvm] --why "<what it is for>"`. A card in the chat then lets a person pick one of the organization\'s runners, and `yard remote run -- <command>` runs commands there against this project\'s worktrees as they are now; what the command writes to `$YARD_OUT` (screenshots above all) comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. A Linux desktop is not such a need: this box has a virtual display (`yard-display`).';
+		' When checking the work needs a machine this box is not (another operating system such as Windows or macOS, a real signed-in screen, a GPU or KVM this computer lacks), do not fake it and do not move the workspace: run `yard needs set desktop --os <windows|macos|linux> [--real-screen] [--gpu] [--kvm] --why "<what it is for>"`. A card in the chat then lets a person pick one of the organization\'s computers, and `yard remote run -- <command>` runs commands there against this project\'s worktrees as they are now; what the command writes to `$YARD_OUT` (screenshots above all) comes back under `.yard/remote/<run>/`, PNGs also under `.yard/screenshots/`. A Linux desktop is not such a need: this box has a virtual display (`yard-display`).';
 	const need = env.need;
 	if (!need) return how;
-	if (need.metHere) return `${how} This project needs a ${need.label}, and this box's runner has it: run its checks here.`;
-	if (need.chosen) return `${how} This project needs a ${need.label}; its remote runs go to ${need.chosen}: check the work there with \`yard remote run -- <command>\` (\`yard remote runners\` says where each runner stands).`;
-	return `${how} This project needs a ${need.label}, and no runner is picked for it yet: say so in one line and end your turn instead of waiting; the next turn is told which runner was picked. Verify what you can here meanwhile.`;
+	if (need.metHere) return `${how} This project needs a ${need.label}, and this box's computer has it: run its checks here.`;
+	if (need.chosen) return `${how} This project needs a ${need.label}; its remote runs go to ${need.chosen}: check the work there with \`yard remote run -- <command>\` (\`yard remote runners\` says where each computer stands).`;
+	return `${how} This project needs a ${need.label}, and no computer is picked for it yet: say so in one line and end your turn instead of waiting; the next turn is told which computer was picked. Verify what you can here meanwhile.`;
 }
 
 /** Where the workspace could move for Docker: the runners that have Sysbox, or that none of them does. */
 function moveTo(runners: string[] | undefined): string {
-	return runners?.length ? `or the workspace moved to a runner that has it (${runners.join(", ")}).` : "since none of the runners this workspace can move to has it.";
+	return runners?.length ? `or the workspace moved to a computer that has it (${runners.join(", ")}).` : "since none of the computers this workspace can move to has it.";
 }
 
 /** Step 3 of the environment list: report the gap yourself (`yard feedback`) when the organization allows it, else offer a card. */
 function feedbackStep(env: PromptEnvironment): string {
 	if (env.agentFeedback && env.driver === "docker")
-		return `3. Otherwise, report it to the Yard team yourself, so they can add it (for example to the box image): \`yard feedback "<title>" --details "<what is missing, the command that failed and its error>" --area environment\`. Yard adds the runner's details itself. Say so in one line in your reply ("Reported to Yard: …"); do not also offer a feedback card for it. If \`yard feedback\` is refused, offer the card below instead: { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }.`;
-	return `3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.`;
+		return `3. Otherwise, report it to the Yard team yourself, so they can add it (for example to the box image): \`yard feedback "<title>" --details "<what is missing, the command that failed and its error>" --area environment\`. Yard adds the computer's details itself. Say so in one line in your reply ("Reported to Yard: …"); do not also offer a feedback card for it. If \`yard feedback\` is refused, offer the card below instead: { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }.`;
+	return `3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the computer's details itself.`;
 }
 
 /** How the agent keeps `.yard/progress.md`: what the sidebar and the Plan tab show, and what a later turn (or another agent) resumes from. */
@@ -507,7 +507,7 @@ When an answer reads best as a picture (stat boxes, a chart, a laid-out summary,
 
 /** A Windows PC in direct mode: what is different from a box, for programs with windows above all (a game). */
 const WINDOWS_DIRECT = [
-	"This runner is a Windows PC in direct mode: you run as an ordinary Windows program, as the person's own account, without a box. Your shell is Git Bash (bash with the Unix tools of Git for Windows); Windows programs (`.exe`, `.cmd`) run from it too. There is no `sudo` and no package manager of Yard's; the installed tools are whatever this PC has.",
+	"This computer is a Windows PC in direct mode: you run as an ordinary Windows program, as the person's own account, without a box. Your shell is Git Bash (bash with the Unix tools of Git for Windows); Windows programs (`.exe`, `.cmd`) run from it too. There is no `sudo` and no package manager of Yard's; the installed tools are whatever this PC has.",
 	"There is no virtual display: a program that opens a window (a game, an editor) opens it on the person's real screen, in front of them. Ignore `DISPLAY=$(yard-display)` here. Look at what you started with `yard-shot screen -o <file.png>` (the whole desktop; `--monitor 2` for one monitor) or `yard-shot screen --window \"<part of its title>\" -o <file.png>` (that window alone), and close every program you started before you finish.",
 	"For a Godot project: `godot --path <project folder>` runs it with its window; `godot --headless --path <project folder> --import` imports its assets and `--headless` with a test runner's arguments runs tests without a window. Use the Godot executable the person has (`where godot`, or the path they give).",
 ].join(" ");
@@ -521,21 +521,21 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 	const gpu = env.gpu
 		? "A GPU is attached to this box."
 		: env.gpuOnRunner
-			? `No GPU is attached to this box, but the runner has one: it can be turned on in the workspace's Runner settings ("Use the runner's GPU"), which restarts the boxes.${who}`
-			: `No GPU is attached to this box, and the runner it runs on has none. The workspace can be moved to another runner (one with a GPU) in the workspace's Runner settings.${who}`;
+			? `No GPU is attached to this box, but the computer has one: it can be turned on in the workspace's Computers settings ("Use the computer's GPU"), which restarts the boxes.${who}`
+			: `No GPU is attached to this box, and the computer it runs on has none. The workspace can be moved to another computer (one with a GPU) in the workspace's Computers settings.${who}`;
 	const box =
 		env.driver === "docker"
 			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, Python 3 with pip and venv, build-essential, Node 22 with npm, npx and pnpm, Bun, Rust (stable, with cargo) and the GTK/WebKitGTK libraries Tauri apps build against, Chromium, ImageMagick, jq, ripgrep, PostgreSQL, Redis and the agent CLIs. The display is a virtual one (Xvfb), not a screen. For a database, \`yard pg start\` runs a Postgres server of this box's own and prints its \`DATABASE_URL\` (\`yard pg url\` prints it again, \`yard pg reset\` empties it, \`yard pg stop\` stops it); for Redis (a cache, a queue), \`yard redis start\` does the same and prints its \`REDIS_URL\` (\`yard redis url|reset|stop\`). Use those instead of looking for a hosted service or Docker."
 			: env.os === "win32"
 				? WINDOWS_DIRECT
-				: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
+				: "This computer runs agents directly, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
 	// Whether a person can open what runs here: only through hosted apps.
 	const hosting =
 		env.hosting === undefined
 			? ""
 			: env.hosting
-				? " This workspace's runner hosts apps: what a person should open runs as a hosted app (`yard app list`), not as a server you start in the box."
-				: " No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet (a runner's Hosting settings); stop servers you started only for your own checks before you finish.";
+				? " This workspace's computer hosts apps: what a person should open runs as a hosted app (`yard app list`), not as a server you start in the box."
+				: " No computer hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet (a computer's Hosting settings); stop servers you started only for your own checks before you finish.";
 	return `# When the environment cannot do something
 
 ${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${needsLine(env)}${hosting}
@@ -543,12 +543,12 @@ ${box}${sizeLine(env)} ${gpu}${dockerLine(env)}${kvmLine(env)}${needsLine(env)}$
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 
 1. Fix it in user space when that is clean: a Python venv (\`python3 -m venv .venv\`; Debian refuses \`pip install --user\` outside one), \`npx\`/\`bunx\`, a static binary in \`~/.local/bin\` (call it by its path; it is not on PATH). Keep what you install in the task directory or under \`~/.local\`, and say what you installed.
-2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources"${env.project ? ' | "project-resources"' : ""}, "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Runner tab (move the workspace to another runner, use the runner's GPU); "workspace-resources" the Resources tab (the CPU, memory and /dev/shm limits of the boxes, e.g. when a build is killed for lack of memory)${env.project ? '; "project-resources" this project\'s own limits there, when only this project needs more' : ""}.
+2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources"${env.project ? ' | "project-resources"' : ""}, "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Computers tab (move the workspace to another computer, use the computer's GPU); "workspace-resources" the Resources tab (the CPU, memory and /dev/shm limits of the boxes, e.g. when a build is killed for lack of memory)${env.project ? '; "project-resources" this project\'s own limits there, when only this project needs more' : ""}.
 ${feedbackStep(env)}
 
 Report a gap also when you have had to work around the same limit of this environment more than once in this project (for example, you ran checks one at a time because of memory, or skipped browser tests), not only when a command fails outright: say what you worked around and how often.
 
-Put these in the same chat-actions block as above. Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use \`sudo\`, or to switch the runner to direct mode.`;
+Put these in the same chat-actions block as above. Never tell people to SSH into or log in to the computer, to change its Docker setup or the box image, to use \`sudo\`, or to switch the computer to direct mode.`;
 }
 
 /** Workspace turns only: work for a project is offered as a filled-in "Create spec" (a `spec` chat action). */
@@ -568,7 +568,7 @@ When something needs a change to a repository (or any work that belongs in a pro
 /** Workspace turns only: setting up apps is proposals the person confirms (`app` chat actions), never files or saves. */
 const APPS_ACTION = `# Setting up apps
 
-When asked to set up apps (a web front end, an API, a worker, a database that run on a runner with hosting on), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
+When asked to set up apps (a web front end, an API, a worker, a database that run on a computer with hosting on), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
 
 1. Read the repositories this request is about (under \`~/workspace/repos/<repo>\`; when none is, ask which one), read only: package.json scripts, Dockerfiles, compose files, framework configs, and for each app every place that says what env it reads: \`.env.example\` files, \`env.ts\` or config modules, and the framework's public variables (\`PUBLIC_*\`, \`VITE_*\`, \`NEXT_PUBLIC_*\`) in the code.
 2. Run \`yard app config show [<repo>]\` to see the apps the workspace already has (with the layer each comes from), and do not propose those again unless one needs changing.
@@ -627,7 +627,7 @@ Entries arrive in the inbox as **API**, with the page they came from.`;
 
 const MONITORS_ACTION = `# Monitors
 
-The workspace has monitors that run on its runner: flows (multi-step HTTP checks with assertions), cron monitors (a job pings a URL) and environments (variables such as \`HOST\` that flows read as \`{{env.HOST}}\`). \`yard flow|cron|env|insight\` work with them directly (\`yard flow --help\` lists the commands); \`yard-canvas monitor <id>\` puts one on the canvas.
+The workspace has monitors that run on its computer: flows (multi-step HTTP checks with assertions), cron monitors (a job pings a URL) and environments (variables such as \`HOST\` that flows read as \`{{env.HOST}}\`). \`yard flow|cron|env|insight\` work with them directly (\`yard flow --help\` lists the commands); \`yard-canvas monitor <id>\` puts one on the canvas.
 
 - When asked to build or fix a check, do it: \`yard flow create <file.json>\`, \`yard flow run <id>\` (it prints every step and why a failing one failed), fix the step with \`yard flow update <id> <file.json>\`, run it again until it passes or the failure is the target's.
 - Templates: \`{{env.X}}\`, \`{{steps.0.body.id}}\` (an earlier step's response), \`{{captures.token}}\` (a step's \`"captures": [{ "name": "token", "path": "body.token" }]\`), \`{{response.body.x}}\` in assertions. Assertions: \`status_code\`, \`response_time\`, \`field_exists\`, \`field_equals\`, \`condition\` (\`{ "left": "{{response.body.count}}", "operator": "gt", "right": "0" }\`), \`response_schema\`.
@@ -954,7 +954,7 @@ A project can be started from a task of the workspace's Plan (T-42). \`yard task
 
 # Running apps
 
-This project's apps (a web front end, an API, a database) run on a runner with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
+This project's apps (a web front end, an API, a database) run on a computer with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
 
 - \`yard app list\` shows them: state, hosted URLs, and "not on this branch" when this branch lacks an app's folder.
 - \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).
@@ -963,7 +963,7 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app env <repo>/<app>\` prints every variable an app runs with, where each comes from, and what needs a value or links to an app that is not there (secrets are masked). Check it when an app starts with something missing; its log then begins with a \`missing: …\` line.
 - \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
-- When the person should open the app (to try it, to review a change) and no runner hosts apps here (\`yard app list\` says so, or "When the environment cannot do something" below does), start it in the box and give its preview address (see "Servers you start in the box" below). Propose it as \`app\` actions too and say in one line that hosting is not set up for this workspace yet.
+- When the person should open the app (to try it, to review a change) and no computer hosts apps here (\`yard app list\` says so, or "When the environment cannot do something" below does), start it in the box and give its preview address (see "Servers you start in the box" below). Propose it as \`app\` actions too and say in one line that hosting is not set up for this workspace yet.
 - Servers you start yourself for a check (to take a screenshot, to run tests against) are yours to stop before you finish.
 
 # Servers you start in the box
@@ -971,7 +971,7 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 A server you start in this project's box (\`bun run dev\`, \`vite dev\`, \`python3 -m http.server 4173\`) opens for the people of this project at a private address behind Yard's sign-in, hot reload included, with no app set up: while it runs the chat shows an Open button next to it, and the project's Ports view lists every port.
 
 - \`yard preview\` lists the ports the box listens on with their addresses; \`yard preview <port>\` prints one. Give that address in your reply when you want someone to look.
-- Never open a public tunnel (cloudflared, ngrok, localtunnel) to show it: that exposes the runner.
+- Never open a public tunnel (cloudflared, ngrok, localtunnel) to show it: that exposes the computer.
 - \`yard-shot url <preview address>\` signs in by itself, as for a team app.
 
 # Merging the base branch and conflicts
@@ -1007,7 +1007,7 @@ When you edit spec.md keep references exactly as they are written. To point at a
 /** A spec of a change people see shows it: the page today, and how it could look. Only for writing a spec. */
 export const SPEC_VISUALS = `# Pictures in the spec
 
-When the change alters what people see (a page, a component, a dialog, an email, a chart), the spec gets a \`## Visuals\` section between Goal and Plan. Leave it out for work nobody sees (an API, a migration, a job, the runner): then take no screenshots.
+When the change alters what people see (a page, a component, a dialog, an email, a chart), the spec gets a \`## Visuals\` section between Goal and Plan. Leave it out for work nobody sees (an API, a migration, a job, a background service): then take no screenshots.
 
 - **Before.** Capture each page the change touches as it is today: \`yard-shot url <address> -o .yard/screenshots/before-<screen>.png --viewport 1440x900\`, on the project's hosted app (\`yard app list\`) or a public address. Look at the picture, then reference it as \`[[image:.yard/screenshots/before-<screen>.png]](Today: <what it shows>)\`. When no address can be reached, write one line saying so; never draw a fake "today".
 - **After.** When a prototype is linked to this project (in \`.yard/context.json\` or on its canvas, \`yard-canvas list\`), reference its block as \`[[block:<id>]](Proposed: <title>)\` and do not make another one. When none is linked, first judge whether a prototype is worth it. Skip it when the change is too small to show (a label, a colour, one extra field), when it is not a page layout (an email's text, a CLI's output, a log), or when the before-shot and a sentence already say it all: then write one line under Visuals saying why ("No prototype: the change is one renamed button"), and you may end your reply with a \`next\` card whose \`"suggest"\` is \`"prototype"\` so a person can still start one. Otherwise make one, following "Prototypes" above, in \`prototypes/<slug>/\` of this project: one round, only the screens the change needs (at most 3), and reference its block.
@@ -1444,7 +1444,7 @@ Ask for something (each is asked with the request field on Home or on a canvas: 
 Keep it running
 8. Add a check (${mark(steps.monitor)}). Read the repositories this request is about (when none is, ask which one) for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret); the step is done once one runs.
 9. See numbers from your database (${mark(steps.numbers)}). A person connects the database on Insights (its address is a secret you never see). Then \`yard insight add "<question>"\` makes a stat: its own agent writes the query and a person approves it before it runs. \`yard insight list\` shows the databases and stats, and \`yard insight tables\` a database's tables and columns (it reads them first when they never were).
-10. Add an app (${mark(steps.app)}). Propose it as an app action; a person saves it, and it runs on the workspace's runner under the runner's domain (the Apps page).
+10. Add an app (${mark(steps.app)}). Propose it as an app action; a person saves it, and it runs on the workspace's computer under the computer's domain (the Apps page).
 
 Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` before a command you have not used. Do one step when asked for one, not all ten.`;
 }

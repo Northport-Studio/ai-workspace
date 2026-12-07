@@ -212,17 +212,17 @@ Code     K7QM-4P2X
 Open     https://useyard.app/connect?code=K7QM-4P2X
 ✓ Confirmed
 ✓ Terminal   yard commands act as you, Alex Kim <alex@example.com> (key in a file only you can read)
-✓ Runner     Northport's runner
-Setting up a Yard runner · yard 0.12.2 (/usr/local/bin/yard) · root@server
+✓ Computer   runs workspaces for Northport
+Setting up Yard on this computer · yard 0.12.2 (/usr/local/bin/yard) · root@server
   1. Data directory ✓ /var/lib/yard
-  2. Token          ✓ checked and saved (runner rnr_…)
+  2. Token          ✓ checked and saved (computer rnr_…)
   3. Mode           ✓ docker: one container per workspace
   4. Docker         ✓ docker 29.0.1 (installed just now)
   5. Box image      ✓ yard-box:latest built
   6. Service        ✓ yard-runner installed, enabled at boot, started
-  7. Online         … waiting for the runner to connect
+  7. Online         … waiting for this computer to connect
   7. Online         ✓ connected to https://api.useyard.app as rnr_…
-Setup complete. This runner shows as online under Yard → Runners.
+Setup complete. This computer shows as online under Yard → Computers.
 ```
 
 Every question says what Enter does, for example `Run as a background
@@ -950,7 +950,7 @@ the same text, and its log has a `data_dir_not_shared` line. For example:
 
 ```
 RUNNER_DATA_DIR is /var/lib/yard-130p, but this container only shares /var/lib/yard with the host,
-so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use
+so Docker cannot see this computer's files and no workspace can start. Remove RUNNER_DATA_DIR to use
 /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2.
 ```
 
@@ -1168,7 +1168,7 @@ and one line per check, `✓` fine, `!` worth a look, `✗` broken, `-`
 skipped), then the host checks. A computer behind Coolify, healthy:
 
 ```
-Mode: coolify — runner runs in a container; proxy is coolify-proxy (Coolify) on 443
+Mode: coolify — Yard runs in a container; proxy is coolify-proxy (Coolify) on 443
 
 ✓ Port 443 holder: coolify-proxy holds 443 (a container).
 ✓ Listen address: 172.17.0.1:8443 is a loopback or private address.
@@ -1179,7 +1179,7 @@ Mode: coolify — runner runs in a container; proxy is coolify-proxy (Coolify) o
 ✓ *.hosting.example.com (doctor-k3x9ab.hosting.example.com) → 203.0.113.10
 ✓ _yard-verify.hosting.example.com TXT "yard-verify=…"
 ✓ docker answers
-✓ the runner last saw (2026-10-15T09:12:44Z): docker answers, proxy running
+✓ Yard last saw (2026-10-15T09:12:44Z): docker answers, proxy running
 ✓ traefik:v3.4 is present
 ✓ yard-proxy-rnr_… is running
   the proxy listens on 172.17.0.1:8443 (from RUNNER_HOSTING_LISTEN)
@@ -1192,7 +1192,7 @@ Mode: coolify — runner runs in a container; proxy is coolify-proxy (Coolify) o
 | `<domain> →`, `*.<domain> →` | The domain and a random name under it resolve, to the same address. |
 | `_yard-verify.<domain> TXT` | The ownership record from the computer's Hosting settings is published. |
 | `docker` | Docker answers, and why not when it does not (not on PATH, no permission on the socket, daemon not running). |
-| `the runner last saw` | What the **running** computer itself saw (Docker, proxy), which can differ from this shell's. |
+| `Yard last saw` | What the **running** computer itself saw (Docker, proxy), which can differ from this shell's. |
 | `traefik:v3.4 is present` | The proxy image is pulled (turning hosting on pulls it). |
 | `yard-proxy-<id>` and the port lines | The proxy runs, where it listens and why, and that nothing else holds the port; another container holding it is named. |
 | `tls` | `off` is a reminder that an https proxy has to be in front. |

@@ -4,7 +4,7 @@ slug: install/behind-manual
 description: Run Yard hosting behind a proxy on a machine where Yard is started by hand or by systemd, without Docker.
 section: Install
 order: 8
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/runner/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts

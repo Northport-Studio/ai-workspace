@@ -5,7 +5,7 @@ description: Turn on hosting on one of your computers so it runs your team's app
 section: How-to
 group: Connect and configure
 order: 3
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/runners/RunnerHostingSettings.svelte
   - apps/runner/src/cli/hosting.ts

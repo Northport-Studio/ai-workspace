@@ -34,7 +34,7 @@ Code     K7QM-4P2X
 Open     https://useyard.app/connect?code=K7QM-4P2X  (opened in your browser)
 ✓ Confirmed
 ✓ Terminal   yard commands act as you, Alex Kim <alex@northport.dev> (key in the keychain)
-✓ Runner     your own runner
+✓ Computer   runs workspaces for you
   1. Data directory ✓ ~/.yard
   …
 ```
@@ -202,18 +202,18 @@ to be on the machine.
    service, online), each marked done or failed:
 
    ```
-   Setting up a Yard runner · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1
+   Setting up Yard on this computer · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1
      1. Data directory ✓ ~/.yard
    Run as a background service, started at boot? (Enter for yes, n for no):
    Mode  1) Docker, recommended: a container per workspace   2) Direct, no containers  (Enter for 1):
-     2. Token          ✓ checked and saved (runner rnr_…)
+     2. Token          ✓ checked and saved (computer rnr_…)
      3. Mode           ✓ docker: one container per workspace
      4. Docker         ✓ docker 29.8.2
      5. Box image      ✓ yard-box:latest present
      6. Service        ✓ yard-runner installed, enabled at boot, started
-     7. Online         … waiting for the runner to connect
+     7. Online         … waiting for this computer to connect
      7. Online         ✓ connected to https://api.useyard.app as rnr_…
-   Setup complete. This runner shows as online under Yard → Runners.
+   Setup complete. This computer shows as online under Yard → Computers.
    ```
 
    Every question says what Enter does (`--service`, `--mode`, `--yes`

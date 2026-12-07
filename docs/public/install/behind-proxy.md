@@ -221,8 +221,8 @@ address.
 | `Nothing answered on https` | Port 443 is closed, or the record points elsewhere. | Open 443 to the proxy; check the record. |
 | `certificate that does not cover *.apps.example.com` | No wildcard certificate. | Issue it with DNS-01. |
 | `no router …` | The proxy has no route for the host. | Load the route file; check the entrypoint name. |
-| `could not reach the runner (HTTP 502/503/504)` | The route matched, but the proxy cannot reach the listen address. | Run the hosting doctor: it names the proxy's network and the address to use. |
-| `answered … but not as this runner` | Another route or site takes the name. | Give Yard's route a rule that matches, or remove the other. |
+| `could not reach the computer (HTTP 502/503/504)` | The route matched, but the proxy cannot reach the listen address. | Run the hosting doctor: it names the proxy's network and the address to use. |
+| `answered … but not as this computer` | Another route or site takes the name. | Give Yard's route a rule that matches, or remove the other. |
 
 ## "No available server" {#no-server}
 

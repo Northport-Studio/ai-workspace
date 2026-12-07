@@ -11,7 +11,7 @@ const VALUE_FLAGS = ["server", "api", "org", "workspace"];
 const USAGE = `usage:
   yard computer list [--json]               The organization's computers and your own, online or not
   yard computer show <name|id> [--json]     What it has (OS, CPUs, memory, Docker, GPU, agent CLIs) and what runs on it now
-Computers need an API key with the runners scope (yard connect makes one).`;
+Computers need an API key with the "runners" scope (yard connect makes one).`;
 
 const GB = 1024 ** 3;
 

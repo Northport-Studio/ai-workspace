@@ -5,7 +5,7 @@ description: Run Yard itself on your own machine with yard server, and point the
 section: How-to
 group: Connect and configure
 order: 2
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/runner/src/cli/server.ts
   - apps/desktop/src/lib/screens/ServerChoice.svelte

@@ -80,7 +80,7 @@ export async function handleControl(control: LocalControl, req: ControlRequest, 
 			control.setOwner(req.owner);
 			return { ok: true };
 		case "update-now":
-			if (!updateNow) throw new Error("this runner does not update from here");
+			if (!updateNow) throw new Error("Yard on this computer does not update from here");
 			return updateNow();
 	}
 }

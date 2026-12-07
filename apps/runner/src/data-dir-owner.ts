@@ -65,10 +65,10 @@ export function verifyOwner(dataDir: string, runnerId: string, token: string, or
 		write(dataDir, { ...owner, runnerId, fingerprint: tokenFingerprint(token), claimedAt: new Date().toISOString(), host: hostname() });
 		return null;
 	}
-	const claimed = `${dataDir} belongs to runner ${owner.runnerId} (claimed ${owner.claimedAt ?? "earlier"} on ${owner.host || "another host"}), not to ${runnerId}.`;
+	const claimed = `${dataDir} belongs to computer ${owner.runnerId} (claimed ${owner.claimedAt ?? "earlier"} on ${owner.host || "another host"}), not to ${runnerId}.`;
 	if (orgId)
 		return `${claimed} If ${owner.runnerId} was removed in Yard, run: yard runner add-org ${orgId} <token> again (it checks both tokens and takes the directory over), or: yard runner adopt-data-dir --org ${orgId} --yes`;
-	return `${claimed} Two runners must never share a data directory: give this one its own RUNNER_DATA_DIR. If this runner really takes the directory over, run: yard runner adopt-data-dir`;
+	return `${claimed} Two computers must never share a data directory: give this one its own RUNNER_DATA_DIR. If this computer really takes the directory over, run: yard runner adopt-data-dir`;
 }
 
 /** `yard runner adopt-data-dir`: forgets who owned the data directory, so the next runner to connect claims it. */

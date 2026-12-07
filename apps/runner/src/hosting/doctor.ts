@@ -86,7 +86,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 	const listenHost = hostOf(h.listen);
 	const self = env.inContainer();
 	const docker = await env.dockerProbe();
-	const where = self ? "runner runs in a container" : "runner runs directly on the host";
+	const where = self ? "Yard runs in a container" : "Yard runs directly on the host";
 
 	// 1. Who holds 80/443 (80 only for HTTP-01). The runner's own proxy container is not "another" holder.
 	const wanted = [443, ...(h.tls === "http01" ? [80] : [])];
@@ -179,13 +179,13 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 			if (isLoopback(listenHost)) {
 				add("reachability", "fail", "Proxy reaches the computer", `${ownerName} is in a container: its 127.0.0.1 is its own, so it cannot reach the computer on ${h.listen}.`);
 				reachableFail = true;
-				reachCause = `proxy ${ownerName} is on network ${pref.network}; runner listens on ${h.listen}`;
+				reachCause = `proxy ${ownerName} is on network ${pref.network}; Yard listens on ${h.listen}`;
 				proposedListen = `${pref.gateway}:${port}`;
 			} else if (isAny(listenHost) || onGateway) add("reachability", "ok", "Proxy reaches the computer", onGateway ? `${h.listen} is the gateway of ${onGateway.network}, a network ${ownerName} is on.` : `${h.listen} accepts connections from every network ${ownerName} is on.`);
 			else {
 				add("reachability", "fail", "Proxy reaches the computer", `${h.listen} is not on any network ${ownerName} is on (${gateways.map((g) => `${g.network} ${g.gateway}`).join(", ")}).`);
 				reachableFail = true;
-				reachCause = `proxy ${ownerName} is on network ${pref.network}; runner listens on ${h.listen}`;
+				reachCause = `proxy ${ownerName} is on network ${pref.network}; Yard listens on ${h.listen}`;
 				proposedListen = `${pref.gateway}:${port}`;
 			}
 			if (proposedListen) upstreamAfter = proposedListen;
@@ -283,7 +283,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorRun> {
 		}
 		if (coolify) manual.push("Coolify: Servers → Proxy → Dynamic Configurations → add yard.yaml with the file above; Traefik reloads it by itself.");
 		else if (flavor === "nginx") manual.push("Reload nginx after the file is in place (nginx -s reload).");
-		if (h.listenFrom === "env") manual.unshift(`RUNNER_HOSTING_LISTEN sets the listen address: change it to ${proposedListen} and restart the runner.`);
+		if (h.listenFrom === "env") manual.unshift(`RUNNER_HOSTING_LISTEN sets the listen address: change it to ${proposedListen} and restart Yard.`);
 		plan.listen = h.listenFrom === "env" ? null : proposedListen;
 		const diff = changes.map((c) => unifiedDiff(c.target, c.before, c.after)).join("\n");
 		proposal = { id: proposalId(changes), summary: `Listen on ${proposedListen} (${preferred()?.network}'s gateway) instead of ${h.listen}, and point the proxy's route at it.`, changes, unifiedDiff: diff, manual, applicable: plan.listen !== null };

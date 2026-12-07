@@ -64,7 +64,7 @@ export function dataDirProblemMessage(dataDir: string, shared: string | null, ho
 	const fix = shared
 		? `Remove RUNNER_DATA_DIR to use ${shared}, or set it to a folder inside it such as ${shared === "/" ? "" : shared}/runner-2.`
 		: "Mount a folder at the same path on both sides (with the compose file: /var/lib/yard:/var/lib/yard) and set RUNNER_DATA_DIR to it or a folder inside it.";
-	return `${why}, so Docker cannot see this runner's files and no workspace can start. ${fix}`;
+	return `${why}, so Docker cannot see this computer's files and no workspace can start. ${fix}`;
 }
 
 /**

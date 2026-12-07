@@ -548,17 +548,17 @@ describe("prompts", () => {
 		expect(standard).not.toContain("Before you finish, run the wider set the guide asks for once.");
 	});
 
-	test("servers: stopped once a check is done, and opened at their preview address and proposed as apps when no runner hosts apps", () => {
+	test("servers: stopped once a check is done, and opened at their preview address and proposed as apps when no computer hosts apps", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
 		const without = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, hosting: false } });
 		expect(without).toContain("Stop every server you started only for your own checks");
-		expect(without).toContain("No runner hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet");
+		expect(without).toContain("No computer hosts apps for this workspace: a server you start in the box opens only at its private preview address (`yard preview`). When the person should open the app, give that address, propose `app` actions so it can be hosted, and say that hosting is not set up yet");
 		expect(without).toContain("start it in the box and give its preview address");
 		expect(without).not.toContain("cannot be opened by anyone");
 		const hosted = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, hosting: true } });
-		expect(hosted).toContain("This workspace's runner hosts apps");
-		expect(hosted).not.toContain("No runner hosts apps for this workspace");
+		expect(hosted).toContain("This workspace's computer hosts apps");
+		expect(hosted).not.toContain("No computer hosts apps for this workspace");
 		const background = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x", background: [{ command: "bun run dev", startedAt: new Date().toISOString() }] });
 		expect(background).toContain("A server among them that was started only for a check is the exception: stop it once that check is done");
 	});
@@ -617,7 +617,7 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, repos, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/report.md");
 	});
 
-	test("every prompt says what the box is, the ladder when it falls short, and never advice that needs the runner's machine", () => {
+	test("every prompt says what the box is, the ladder when it falls short, and never advice that needs the computer", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: true, canManageWorkspace: true };
 		const prompts = [
@@ -635,7 +635,7 @@ describe("prompts", () => {
 			expect(prompt).toContain("1. Fix it in user space");
 			expect(prompt).toContain('"kind": "configure"');
 			expect(prompt).toContain('"area": "environment"');
-			expect(prompt).toContain("Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use `sudo`, or to switch the runner to direct mode.");
+			expect(prompt).toContain("Never tell people to SSH into or log in to the computer, to change its Docker setup or the box image, to use `sudo`, or to switch the computer to direct mode.");
 			// Beyond saying there is none, and forbidding it, none of that is mentioned: so it is never offered as a fix.
 			// The apps section names the `dockerfile` app kind: app vocabulary, not advice about the runner's machine.
 			const rest = prompt.replace(/Never tell people to SSH[^\n]*/, "").replace("there is no root and no `sudo`", "").replace(/# Setting up apps[\s\S]*?(?=\n# )/, "");
@@ -645,15 +645,15 @@ describe("prompts", () => {
 		expect(prompts[3]).toContain("say in the `Open:` note which card you offered for it");
 
 		const gpuOff = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: env });
-		expect(gpuOff).toContain("No GPU is attached to this box, but the runner has one: it can be turned on in the workspace's Runner settings");
+		expect(gpuOff).toContain("No GPU is attached to this box, but the computer has one: it can be turned on in the workspace's Computers settings");
 		expect(gpuOff).not.toContain("cannot change it");
 		const noGpu = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, gpuOnRunner: false, canManageWorkspace: false } });
-		expect(noGpu).toContain("the runner it runs on has none. The workspace can be moved to another runner");
+		expect(noGpu).toContain("the computer it runs on has none. The workspace can be moved to another computer");
 		expect(noGpu).toContain("a workspace owner or admin can");
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, gpu: true } })).toContain("A GPU is attached to this box.");
 	});
 
-	test("an Android emulator: runs here with KVM, a setting away when the runner has it, and no workaround without it", () => {
+	test("an Android emulator: runs here with KVM, a setting away when the computer has it, and no workaround without it", () => {
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
 		const prompt = (extra: object): string => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
 		const on = prompt({ kvm: true, kvmOnRunner: true });
@@ -661,33 +661,33 @@ describe("prompts", () => {
 		expect(on).not.toContain("No Android emulator");
 		const off = prompt({ kvm: false, kvmOnRunner: true });
 		expect(off).toContain('No Android emulator can run in this box yet');
-		expect(off).toContain('Runner settings ("Android emulator (KVM)")');
+		expect(off).toContain('Computers settings ("Android emulator (KVM)")');
 		expect(off).not.toContain("A workspace owner can turn it on.");
 		expect(prompt({ kvm: false, kvmOnRunner: true, canManageWorkspace: false })).toContain("A workspace owner can turn it on.");
 		const noKvm = prompt({ kvm: false, kvmOnRunner: false });
-		expect(noKvm).toContain("this runner's machine has no `/dev/kvm`");
+		expect(noKvm).toContain("this computer has no `/dev/kvm`");
 		expect(noKvm).toContain("Do not try one without it (`-accel off`, an ARM image, software emulation)");
-		expect(noKvm).toContain("move to a runner whose machine has KVM");
+		expect(noKvm).toContain("move to a computer that has KVM");
 		expect(noKvm).not.toContain('("Android emulator (KVM)")');
-		expect(prompt({ kvm: false, kvmOnRunner: false, kvmElsewhere: ["gpu-box"] })).toContain("whose machine has KVM, such as gpu-box");
+		expect(prompt({ kvm: false, kvmOnRunner: false, kvmElsewhere: ["gpu-box"] })).toContain("a computer that has KVM, such as gpu-box");
 		// An older runner that does not report KVM, or direct mode: nothing is claimed either way.
 		expect(prompt({})).not.toContain("Android emulator");
 		expect(prompt({ driver: "process", kvmOnRunner: false })).not.toContain("Android emulator");
 	});
 
-	test("remote runs: how to declare a need in a project, and where its checks run once a runner is picked", () => {
+	test("remote runs: how to declare a need in a project, and where its checks run once a computer is picked", () => {
 		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true, project: true };
 		const prompt = (extra: object): string => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
 		const undeclared = prompt({});
 		expect(undeclared).toContain("`yard needs set desktop --os <windows|macos|linux>");
 		expect(undeclared).toContain("A Linux desktop is not such a need");
 		const waiting = prompt({ need: { label: "Windows desktop", metHere: false, chosen: null } });
-		expect(waiting).toContain("This project needs a Windows desktop, and no runner is picked for it yet");
+		expect(waiting).toContain("This project needs a Windows desktop, and no computer is picked for it yet");
 		expect(waiting).toContain("end your turn instead of waiting");
 		const chosen = prompt({ need: { label: "Windows desktop", metHere: false, chosen: "win-desktop" } });
 		expect(chosen).toContain("its remote runs go to win-desktop");
-		expect(chosen).not.toContain("no runner is picked");
-		expect(prompt({ need: { label: "Linux desktop with a GPU", metHere: true, chosen: null } })).toContain("this box's runner has it: run its checks here");
+		expect(chosen).not.toContain("no computer is picked");
+		expect(prompt({ need: { label: "Linux desktop with a GPU", metHere: true, chosen: null } })).toContain("this box's computer has it: run its checks here");
 		// Outside a project there is no `yard remote`.
 		expect(prompt({ project: false })).not.toContain("yard needs set");
 	});
@@ -695,14 +695,14 @@ describe("prompts", () => {
 	test("a Windows PC in direct mode: Git Bash, windows on the real screen, yard-shot of the desktop or one window, Godot", () => {
 		const env = { runnerKind: "personal" as const, driver: "process" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
 		const windows = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "win32" } });
-		expect(windows).toContain("This runner is a Windows PC in direct mode");
+		expect(windows).toContain("This computer is a Windows PC in direct mode");
 		expect(windows).toContain("Your shell is Git Bash");
 		expect(windows).toContain('yard-shot screen --window "<part of its title>"');
 		expect(windows).toContain("godot --path <project folder>");
 		expect(windows).not.toContain("Debian (bookworm)");
 		const linux = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, os: "linux" } });
 		expect(linux).not.toContain("Windows PC");
-		expect(linux).toContain("runs agents directly on its machine");
+		expect(linux).toContain("This computer runs agents directly, without a box");
 	});
 
 	test("the box's CPUs, memory and /dev/shm are stated, with heavy checks one at a time under 8 GB", () => {
@@ -749,11 +749,11 @@ describe("prompts", () => {
 		expect(off).toContain('"configure" card for "workspace-runner"');
 		// Without Sysbox there is no switch: the card says to install Sysbox, or names the runners that have it.
 		const noSysbox = prompt({});
-		expect(noSysbox).toContain("this runner cannot provide it");
-		expect(noSysbox).toContain("Sysbox installed on the runner's machine");
-		expect(noSysbox).toContain("none of the runners this workspace can move to has it");
+		expect(noSysbox).toContain("this computer cannot provide it");
+		expect(noSysbox).toContain("Sysbox installed on the computer");
+		expect(noSysbox).toContain("none of the computers this workspace can move to has it");
 		expect(noSysbox).toContain("Never say there is a setting to turn on");
-		expect(prompt({ dockerElsewhere: ["docker-box-01"] })).toContain("a runner that has it (docker-box-01)");
+		expect(prompt({ dockerElsewhere: ["docker-box-01"] })).toContain("a computer that has it (docker-box-01)");
 		// Direct mode has no boxes to talk about.
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, driver: "process" } })).not.toContain("Docker works here");
 	});

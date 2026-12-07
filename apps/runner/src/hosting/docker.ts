@@ -347,7 +347,7 @@ export async function portOwner(docker: Docker, host: string, port: number, exce
 
 /** What to do about a taken port, said the same way by the runner and its doctor. */
 export const portTakenMessage = (port: number, holder: string, suggestion: string | null = null) =>
-	`port ${port} is taken by ${holder}: set another listen address in the runner's Hosting settings in Yard (${suggestion ? `the next free one is ${suggestion}` : "each runner on one server needs its own port"}), or RUNNER_HOSTING_LISTEN on the machine and restart the runner`;
+	`port ${port} is taken by ${holder}: set another listen address in the computer's Hosting settings in Yard (${suggestion ? `the next free one is ${suggestion}` : "each computer on one server needs its own port"}), or RUNNER_HOSTING_LISTEN on the machine and restart Yard`;
 
 /** A container's name (without the leading `/`), or null when Docker does not know it. */
 export async function containerName(docker: Docker, id: string): Promise<string | null> {

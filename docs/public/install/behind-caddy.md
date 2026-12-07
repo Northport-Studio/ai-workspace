@@ -4,7 +4,7 @@ slug: install/behind-caddy
 description: Run Yard hosting behind Caddy that holds ports 80 and 443.
 section: Install
 order: 6
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/runner/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts

@@ -697,7 +697,7 @@ export class Runner {
 		if (!this.frozen.size || WHILE_FROZEN.has(name)) return;
 		const p = params as { workspaceId?: unknown; root?: { workspaceId?: unknown }; from?: { workspaceId?: unknown }; to?: { workspaceId?: unknown } };
 		for (const id of [p.workspaceId, p.root?.workspaceId, p.from?.workspaceId, p.to?.workspaceId]) {
-			if (typeof id === "string" && this.frozen.has(id)) throw new RpcError("workspace_frozen", "This workspace is being moved to another runner and is read-only until the move is done.");
+			if (typeof id === "string" && this.frozen.has(id)) throw new RpcError("workspace_frozen", "This workspace is being moved to another computer and is read-only until the move is done.");
 		}
 	}
 

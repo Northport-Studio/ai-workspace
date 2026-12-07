@@ -65,7 +65,7 @@ export const checkoutUpdateLine = (root: string) => checkoutUpdateCommands(root)
 export function updateNotice(update: AvailableUpdate, checkoutRoot: string | null = null): string {
 	const what = update.kind === "major" ? "A new major version" : update.kind === "minor" ? "A new version" : "An update";
 	const head = `${what} of yard is available: ${update.current} → ${update.latest}.`;
-	if (checkoutRoot) return `${head} This runner runs from a checkout; update it with: ${checkoutUpdateLine(checkoutRoot)} (or: yard update --pull), then restart the runner`;
+	if (checkoutRoot) return `${head} Yard here runs from a checkout; update it with: ${checkoutUpdateLine(checkoutRoot)} (or: yard update --pull), then restart Yard`;
 	return `${head} Run: yard update`;
 }
 

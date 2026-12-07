@@ -133,7 +133,7 @@ async function shell(s: Session, ws: Ws): Promise<number> {
 		});
 		socket.addEventListener("close", (event) => {
 			restore();
-			if (event.code !== 1000 && event.reason !== "process_exited") fail(event.reason === "runner_offline" ? "the workspace's runner is offline" : `the terminal closed (${event.code} ${event.reason})`);
+			if (event.code !== 1000 && event.reason !== "process_exited") fail(event.reason === "runner_offline" ? "the workspace's computer is offline" : `the terminal closed (${event.code} ${event.reason})`);
 			done(event.code === 1000 || event.reason === "process_exited" ? 0 : 1);
 		});
 	});

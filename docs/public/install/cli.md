@@ -158,7 +158,7 @@ yard status
 ```
 Server   useyard.app (official)
 You      Alex Kim <alex@example.com>
-Runner   not set up on this machine (yard connect, and choose to run workspaces on it)
+Computer not set up on this machine (yard connect, and choose to run workspaces on it)
 ```
 
 ### Sign in with an existing key
