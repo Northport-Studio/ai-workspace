@@ -48,7 +48,7 @@ describe("the runner's load gate", () => {
 			await alex.waitForSelector(`${SIDEBAR} [data-chat-waiting='load']`, T);
 			await alex.waitForSelector(`${SIDEBAR} [data-composer-busy]`, T);
 			await alex.waitForSelector(`${SIDEBAR} [data-chat-load='queued']`, T);
-			expect(await alex.locator(`${SIDEBAR} [data-chat-load='queued']`).innerText()).toContain("The runner is under heavy load");
+			expect(await alex.locator(`${SIDEBAR} [data-chat-load='queued']`).innerText()).toContain("The computer is under heavy load");
 
 			// The first press only warns; the turn still waits.
 			await alex.click(`${SIDEBAR} [data-chat-start-now]`);

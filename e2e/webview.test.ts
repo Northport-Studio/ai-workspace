@@ -161,8 +161,13 @@ describe("a link block showing its page", () => {
 			await bar.waitFor(T);
 			expect(await bar.innerText()).toContain(`${site.url}/article?web`);
 			const big = alex.frameLocator("[data-expand-pane] iframe").locator("[data-fixture-button]");
-			await big.click();
-			await until("the click reached the larger page", () => big.innerText(), (text) => text === "Clicked");
+			// The pane's frame can still be loading its page when the button first shows (a click on the document it
+			// replaces is lost with it): press again until the page that stays has it.
+			for (let tries = 0; tries < 3; tries++) {
+				await big.click();
+				if (await until("the click reached the larger page", () => big.innerText().catch(() => ""), (text) => text === "Clicked", 4_000).then(() => true, () => false)) break;
+			}
+			expect(await big.innerText()).toBe("Clicked");
 			await bar.getByRole("button", { name: "Reload" }).click();
 			await until("the page loaded again", () => big.innerText().catch(() => ""), (text) => text === "Try it", 15_000);
 			const opened = alex.context().waitForEvent("page", T);

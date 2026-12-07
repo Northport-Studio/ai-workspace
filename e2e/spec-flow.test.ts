@@ -233,34 +233,31 @@ async function typeSpecLine(page: Page, line: string) {
 	await editor.waitFor(T);
 	// The editor takes focus first (on the spec page nothing has focused it yet), then the caret goes to the end.
 	await editor.locator("h1").first().click();
-	// The caret at the end of the doc, whatever the last block is and wherever a click would have landed.
-	await editor.evaluate((root) => {
-		const selection = window.getSelection()!;
-		selection.selectAllChildren(root);
-		selection.collapseToEnd();
-	});
 	await page.keyboard.press("Control+End");
-	// The caret is at the very end: no text of the doc after it. (A spec of one heading has its start in the last block too.)
+	// The browser moves its caret at once, but the editor takes it over a moment later: on a busy machine that is after
+	// the next keys, which then go in where the editor's caret still was (the heading's start). Keys follow the editor's
+	// own caret, so wait until that one is at the end of the doc, with no text after it.
+	type View = { state: { selection: { empty: boolean; head: number }; doc: { content: { size: number }; textBetween(from: number, to: number): string } } };
 	const atEnd = () =>
 		editor.evaluate((root) => {
-			const selection = window.getSelection();
-			if (!selection?.focusNode || !root.contains(selection.focusNode)) return false;
-			const after = document.createRange();
-			after.setStart(selection.focusNode, selection.focusOffset);
-			after.setEnd(root, root.childNodes.length);
-			return after.toString().trim() === "";
+			const view = (root as Element & { editor?: View }).editor;
+			if (!view || root !== document.activeElement) return false;
+			const { selection, doc } = view.state;
+			return selection.empty && doc.textBetween(selection.head, doc.content.size).trim() === "";
 		});
-	// The editor takes its selection from the browser a moment later; typed before that, the words land at the top.
-	await until("the caret is at the end of the spec", atEnd, Boolean);
-	await page.keyboard.press("Enter");
-	await page.keyboard.press("Enter");
-	// The doc's first sync can still replace it and send the caret to the top: then take the Enters back and place it again.
-	for (let tries = 0; tries < 5 && !(await atEnd()); tries++) {
-		await page.keyboard.press("Control+z");
-		await editor.locator(":scope > *").last().click();
+	await until("the editor's caret is at the end of the spec", atEnd, Boolean, 5_000).catch(async () => {
 		await page.keyboard.press("Control+End");
-		await page.keyboard.press("Enter");
-	}
+		await until("the editor's caret is at the end of the spec", atEnd, Boolean);
+	});
+	await page.keyboard.press("Enter");
+	await page.keyboard.press("Enter");
+	const inNewLastLine = () =>
+		editor.evaluate((root) => {
+			const last = root.lastElementChild;
+			const focus = window.getSelection()?.focusNode;
+			return !!last && last.tagName === "P" && (last.textContent ?? "") === "" && !!focus && last.contains(focus);
+		});
+	await until("the caret is in a new empty line at the end", inNewLastLine, Boolean);
 	await page.keyboard.type(line);
 	await until(`spec.md on the runner has "${line}"`, specFiles, (files) => files.some((f) => f.split("\n").some((l) => l.trim() === line)), 15_000);
 }
