@@ -110,11 +110,12 @@ describe("the Jira mod", () => {
 		expect(received.failCount).toBe(0);
 		expect(Date.now() - new Date(received.lastAt!).getTime()).toBeLessThan(60_000);
 		expect((await hook(made.webhook.id, event("SHOP-12", "Checkout breaks on Safari 17", "In Progress", "indeterminate"), secret)).status).toBe(200);
+		// The setup mapping saved above (In Progress → Working) names the status.
 		expect(await processPendingWebhooks(t.deps)).toBe(2);
 		const [issue, ...more] = await issues();
 		expect(more).toHaveLength(0);
 		expect(data<{ text: string }>(issue!, "Title").text).toBe("SHOP-12 Checkout breaks on Safari 17");
-		expect(data<{ state: string; label: string }>(issue!, "Status")).toMatchObject({ state: "indeterminate", label: "In Progress" });
+		expect(data<{ state: string; label: string }>(issue!, "Status")).toMatchObject({ state: "indeterminate", label: "Working" });
 		expect(data<{ service: string; externalId: string }>(issue!, "Link")).toMatchObject({ service: "jira", externalId: "SHOP-12" });
 	});
 
