@@ -8,10 +8,13 @@
 	 * A field step (the Jira site) shows what is kept with Change, or its boxes; a mapping step (which statuses mean
 	 * what) shows `To Do → Ready to start · …`, or one row per value with what it maps to. A webhook step says it is
 	 * waiting for a test event until the service sends one (the setup asks again while it waits), then when it came.
+	 * After a change asked each member for more (a key of their own, a sign-in with more scopes), Needs more access
+	 * leads, with Re-authorise mine; a key asked again says so on its step.
 	 * Logic: `mod-setup.svelte.ts`.
 	 */
 	import { Button, Icon, Segmented, Select, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
 	import type { ModSetupState } from "./mod-setup.svelte.ts";
+	import ReauthBanner from "./ReauthBanner.svelte";
 
 	interface Props {
 		/** The mod's setup, made and loaded by the page. */
@@ -22,7 +25,9 @@
 		/** The webhooks changed (made here): the Webhooks section reloads. */
 		onwebhooks?: () => void;
 	}
-	let { model, canEdit, focusStep = null, onwebhooks }: Props = $props();
+	let { model, canEdit, focusStep: named = null, onwebhooks }: Props = $props();
+	/** The step the page names, else the one Re-authorise mine points at. */
+	const focusStep = $derived(named ?? model.focus);
 	const setup = $derived(model.setup);
 	const hooks = $derived(model.hooks);
 	const busy = $derived(model.busy);
@@ -61,14 +66,16 @@
 			<span class="ml-auto text-small text-fg-muted">written into the mod, so every copy of it asks the same</span>
 			{#if setup.rateLimitedUntil}<Status tone="warn" label={`Waiting: rate limited until ${until(setup.rateLimitedUntil)}`} />{/if}
 		</div>
+		<ReauthBanner reauth={model.reauth} busy={!!busy?.startsWith("oauth:")} onreauth={() => void model.reauthorise()} />
 		{#if setup.networks.length}<p class="m-0 text-small text-fg-muted">Calls out only to {#each setup.networks as host, i (host)}{i ? ", " : ""}<code>{host}</code>{/each}, from this workspace's computer.</p>{/if}
 		{#each setup.oauth as o (o.provider)}
+			{@const again = !!model.reauth?.mine.includes(o.provider)}
 			<div class="flex flex-wrap items-center gap-2 rounded-card border border-line p-4" data-mod-oauth={o.provider}>
 				<span class="font-semibold">{o.label}</span>
 				<Tag>{o.scope === "org" ? "For the org" : "Yours"}</Tag>
-				{#if o.connected}<Status tone="ok" label="Connected" />{:else}<Status tone="warn" label="Not connected" />{/if}
+				{#if again}<Status tone="warn" label="Asked again" />{:else if o.connected}<Status tone="ok" label="Connected" />{:else}<Status tone="warn" label="Not connected" />{/if}
 				<span class="flex-1"></span>
-				{#if o.connected}
+				{#if o.connected && !again}
 					<Button size="sm" variant="ghost" disabled={!o.canConnect} loading={busy === `unlink:${o.provider}`} onclick={() => void model.disconnect(o.provider)}>Disconnect</Button>
 				{:else}
 					<Button size="sm" variant="primary" disabled={!o.canConnect} loading={busy === `oauth:${o.provider}`} onclick={() => void model.connect(o.provider)}>Connect {o.label}</Button>
@@ -96,7 +103,7 @@
 							{@const scope = s?.scope === "org" ? "org" : "person"}
 							<div class="flex flex-wrap items-center gap-2">
 								<span class="font-semibold">{step.label ?? step.name}</span>
-								{#if s?.ready}<Status tone="ok" label="Set" />{:else}<Status tone="warn" label="Not set" />{/if}
+								{#if model.reauth?.mine.includes(step.name)}<Status tone="warn" label="Asked again" />{:else if s?.ready}<Status tone="ok" label="Set" />{:else}<Status tone="warn" label="Not set" />{/if}
 								<span class="ml-auto"><Segmented items={WHOSE} value={s?.scope === "org" ? "org" : "member"} onchange={() => {}} role="radio" size="sm" disabled label={`Whose ${step.name} is`} /></span>
 							</div>
 							<p class="m-0 text-small text-fg-muted">{s?.scope === "org" ? "One for the org." : s?.scope === "member-optional" ? "Each member may add their own; runs without one use the org's." : "Each member adds their own, so the service shows who did what."} Stored as <code>{step.name}</code> and never shown to agents.</p>

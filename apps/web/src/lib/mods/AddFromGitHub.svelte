@@ -5,6 +5,7 @@
 	 * org. Mods they need from the same repo come along; `.yard/mods.lock` follows. Logic: `add-from-github.svelte.ts`.
 	 */
 	import { Button, Checkbox, DialogBody, DialogFooter, DialogHeader, Modal, Segmented, Status, Tag, TextField } from "@yard/shared/ui";
+	import { needLabel } from "@yard/shared/mod";
 	import { isRepo, type AddFromGitHubState, type InstallFor } from "./add-from-github.svelte.ts";
 
 	interface Props {
@@ -57,7 +58,7 @@
 								<span class="flex flex-wrap items-center gap-2"><span class="font-semibold">{m.name}</span><span class="text-small text-fg-muted">{m.version}</span>{#if m.installed}<Status tone="ok" label={`Installed ${m.installed}`} />{/if}</span>
 								{#if m.description}<span class="text-small text-fg-muted">{m.description}</span>{/if}
 								{#if m.adds.entities.length || m.adds.actions.length}<span class="text-small">Adds {[...m.adds.entities, ...m.adds.actions, ...m.adds.systems].join(", ")}</span>{/if}
-								{#if m.needs.length}<span class="text-small text-warn">Asks for {m.needs.join(", ")}</span>{/if}
+								{#if m.needs.length}<span class="text-small text-warn">Asks for: {m.needs.map(needLabel).join(" · ")}</span>{/if}
 								{#if m.missing.length}<span class="text-small text-danger">Needs {m.missing.join(", ")}, not in this repo or here</span>{/if}
 								{#if !m.runs}<span class="text-small text-danger">Made for a newer Yard</span>{/if}
 								{#each m.problems as p (p.path + p.message)}<span class="text-small text-danger"><code>{p.path}</code>: {p.message}</span>{/each}

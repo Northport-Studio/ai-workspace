@@ -20,6 +20,7 @@
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { needsYouRows } from "#lib/workspace/home-lists.ts";
+	import { ModReauthListState } from "#lib/mods/reauth.svelte.ts";
 	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
@@ -67,12 +68,15 @@
 	$effect(() => untrack(() => void overview.load()));
 	const people = new PeopleCount();
 	$effect(() => untrack(() => void people.load(workspace.id)));
+	const reauth = new ModReauthListState();
+	$effect(() => untrack(() => void reauth.load(workspace.id)));
 	const loading = $derived(!session.containerState?.loaded);
 	const open = (href: string) => void goto(href);
 
 	// ── Needs you ───────────────────────────────────────────────────
-	// Projects, and the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active).
-	const needsYou = $derived(needsYouRows(session.containers, { project: (slug) => `${base}/c/${slug}` }, open, sidebar()?.asking ?? []));
+	// Projects, the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active), and mods
+	// a change asked the person to sign in to again.
+	const needsYou = $derived(needsYouRows(session.containers, { project: (slug) => `${base}/c/${slug}`, mod: (id) => `${base}/mods/${id}` }, open, sidebar()?.asking ?? [], reauth.items));
 
 	// ── Recent files ────────────────────────────────────────────────
 	const KIND: Record<string, { word: string; icon: IconName }> = {

@@ -3,11 +3,12 @@
  * the keys being typed, the test steps' answers and a new webhook's secret, shown this once. One per mod shown; the
  * page that shows it makes it and loads it.
  */
-import type { ModRunResult, ModSetupAnswer, ModSetupDto, ModSetupStep, ModWebhookCreated, ModWebhookDto } from "@yard/shared/contract";
+import type { ModReauthDto, ModRunResult, ModSetupAnswer, ModSetupDto, ModSetupStep, ModWebhookCreated, ModWebhookDto } from "@yard/shared/contract";
 import { answered, mappingRows } from "@yard/shared/mod";
 import { copyText } from "#lib/format/nav.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
+import { nextAsk } from "./reauth.svelte.ts";
 
 export type SecretScope = "org" | "person";
 type AnswerStep = Extract<ModSetupStep, { type: "field" | "mapping" }>;
@@ -32,6 +33,10 @@ export class ModSetupState {
 	drafts = $state<Record<string, ModSetupAnswer>>({});
 	/** A row a person is adding to a mapping, by its key. */
 	newRow = $state<Record<string, string>>({});
+	/** What a change of the mod asks members to give again ("Re-authorise mine"); null when it cannot be read. */
+	reauth = $state.raw<ModReauthDto | null>(null);
+	/** The setup step (1-based) "Re-authorise mine" points at, when the page names none. */
+	focus = $state<number | null>(null);
 	readonly workspaceId: string;
 	readonly modId: string;
 	/** A project's own mod (`.yard/mods`): the project it lives in. */
@@ -60,6 +65,30 @@ export class ModSetupState {
 		} catch {
 			this.setup = null;
 		}
+		await this.loadReauth();
+	}
+
+	async loadReauth(): Promise<void> {
+		try {
+			this.reauth = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/reauth", { params: { path: this.#path } }));
+		} catch {
+			this.reauth = null;
+		}
+	}
+
+	/**
+	 * "Re-authorise mine": a sign-in asked again goes to the service (as Connect); a key asked again is its setup step,
+	 * returned and marked (`focus`) for the page to show.
+	 */
+	async reauthorise(): Promise<number | null> {
+		const ask = nextAsk(this.reauth);
+		if (!ask) return null;
+		if (ask.kind === "oauth") {
+			await this.connect(ask.name);
+			return null;
+		}
+		this.focus = ask.setupStep;
+		return ask.setupStep;
 	}
 
 	/**
@@ -203,6 +232,7 @@ export class ModSetupState {
 		if (next) {
 			this.setup = next;
 			this.values[name] = "";
+			if (this.reauth?.mine.includes(name)) await this.loadReauth();
 		}
 	}
 

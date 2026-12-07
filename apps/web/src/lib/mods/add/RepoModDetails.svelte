@@ -5,6 +5,7 @@
 	 * and change and Install. Logic: `add-mod.svelte.ts`.
 	 */
 	import type { RepoModDto } from "@yard/shared/contract";
+	import { needLabel } from "@yard/shared/mod";
 	import { Button, Checkbox, Icon, RadioCard, Tag } from "@yard/shared/ui";
 	import type { InstallFor } from "../add-from-github.svelte.ts";
 	import type { AddModState } from "./add-mod.svelte.ts";
@@ -65,7 +66,7 @@
 			{#each mod.needs as need (need)}
 				<li class="flex items-center gap-2 text-body">
 					<Checkbox checked={!model.without.includes(need)} disabled={!canEdit} label={`Allow ${need}`} onchange={(on) => model.keepNeed(need, on)} />
-					<code class="min-w-0 flex-1 break-all">{need}</code>
+					<span class="flex min-w-0 flex-1 flex-col"><span>{needLabel(need)}</span><code class="break-all text-small text-fg-muted">{need}</code></span>
 					{#if model.without.includes(need)}<span class="text-small text-warn">left out</span>{/if}
 				</li>
 			{/each}

@@ -48,7 +48,8 @@
 		if (model.pipelines.length) out.how = { text: String(model.pipelines.length) };
 		if (model.kv?.entries.length) out.data = { text: String(model.kv.entries.length) };
 		const keys = (model.setup.setup?.secrets.length ?? 0) + (model.setup.setup?.oauth.length ?? 0);
-		if (keys) out.keys = { text: String(keys) };
+		if (model.setup.reauth?.mine.length) out.keys = { text: "Sign in again", warn: true };
+		else if (keys) out.keys = { text: String(keys) };
 		if (model.webhooks.hooks.length) out.webhooks = { text: String(model.webhooks.hooks.length) };
 		if (model.runs?.failedToday) out.runs = { text: `${model.runs.failedToday} failed`, warn: true };
 		else if (model.runs?.runs.length) out.runs = { text: String(model.runs.runs.length) };
@@ -157,7 +158,7 @@
 				{:else if tab === "data"}
 					<DataTab {model} />
 				{:else if tab === "keys"}
-					<KeysTab setup={model.setup.setup} mine={mod.home === "user"} onstep={keyStep} />
+					<KeysTab setup={model.setup.setup} mine={mod.home === "user"} onstep={keyStep} reauth={model.setup.reauth} reauthBusy={!!model.setup.busy?.startsWith("oauth:")} onreauth={() => void model.setup.reauthorise().then((step) => step && keyStep(step))} />
 				{:else if tab === "webhooks"}
 					<WebhooksTab model={model.webhooks} canEdit={mod.canEdit} onreport={(webhook) => (model.reportWebhook(webhook), show("runs"))} />
 				{:else if tab === "runs"}

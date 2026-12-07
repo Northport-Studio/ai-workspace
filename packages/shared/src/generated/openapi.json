@@ -10475,6 +10475,116 @@
 					"release"
 				]
 			},
+			"ModReauth": {
+				"type": "object",
+				"properties": {
+					"modId": {
+						"type": "string"
+					},
+					"asks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModReauthAsk"
+						}
+					},
+					"mine": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"since": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"done": {
+						"type": "integer"
+					},
+					"members": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"modId",
+					"asks",
+					"mine",
+					"since",
+					"done",
+					"members"
+				]
+			},
+			"ModReauthAsk": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"secret",
+							"oauth"
+						]
+					},
+					"scopes": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"setupStep": {
+						"type": [
+							"integer",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"name",
+					"kind",
+					"scopes",
+					"setupStep"
+				]
+			},
+			"ModReauthList": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"modId": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"asks": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"since": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"modId",
+								"name",
+								"asks",
+								"since"
+							]
+						}
+					}
+				},
+				"required": [
+					"items"
+				]
+			},
 			"Investigation": {
 				"type": "object",
 				"properties": {
@@ -65463,6 +65573,196 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ModPublished"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/reauth": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "What the mod's last change asks each member to give again (a key of their own, a sign-in with more scopes), whether the caller still has to, and how many members did",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModReauth"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mod-reauth": {
+			"get": {
+				"tags": [
+					"mods"
+				],
+				"summary": "The mods on here that wait for the caller to sign in again after a change (Home's Needs you)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModReauthList"
 								}
 							}
 						}

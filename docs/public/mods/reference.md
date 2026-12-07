@@ -292,7 +292,9 @@ The run log counts the tokens it used: **1,240 tokens (1,000 in, 240 out)**. A r
 | `oauth: provider` | A service a person signs in to. The provider is described under `oauth`. See [OAuth](#oauth). |
 | `cli: name` | A command-line tool its scripts run, such as `stripe` or `gcloud`. Only listed tools are on a script's `PATH`. See [script](#script). |
 
-Adding a key, a host or a CLI in a draft shows **Asks for new access**. See [Change a mod, approve or reject](drafts.md).
+Adding a key, a host, a sign-in or a CLI in a draft shows **Asks for new access**, and on a workspace mod an org admin approves it. See [Change a mod, approve or reject](drafts.md).
+
+When an approved change asks each member for a key of their own they did not need before (`secret: NAME person`), a new sign-in, or a sign-in with more scopes, every member's keys for the mod are out of date until they give it again. The mod's setup and Keys tab show **Needs more access** with **Re-authorise mine** and how many members have done it, and Home lists the mod under Needs you with **Re-authorise**. Saving the key or finishing the sign-in clears it for you; a refresh of an old token does not.
 
 ## OAuth {#oauth}
 
