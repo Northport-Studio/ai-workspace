@@ -345,7 +345,9 @@ steps:
 | `link` | `url`, `label` | A link, such as where to make a key. |
 | `secret` | `name`, `label`, `help` | A box for a key. The key must be listed under `needs`. |
 | `test` | `action`, `label` | A button that runs an action and shows its answer. The action must not be a write action. |
-| `webhook` | `system`, `label`, `help` | **Make the webhook**, for a system with `on: [webhook]`. |
+| `webhook` | `system`, `label`, `help` | **Make the webhook**, for a system with `on: [webhook]`, then whether its first event came. |
+| `field` | `key`, `label`, `help`, `inputs` (each `name`, `label`, `placeholder`, `help`, `required`) | Boxes an org admin fills in. Kept as one object under `key` in the mod's cache, which `mod.json` lists under `kv` with `scope: org`; steps read it with `kv get`. |
+| `mapping` | `key`, `label`, `help`, `from` (`label`, `options`), `to` (`label`, `options`) | One row per `from` value, each mapped to one of `to.options`. Kept as `{ from: to }` under `key` in the org cache, like `field`. |
 
 ## Rules
 

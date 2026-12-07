@@ -31,6 +31,7 @@ import {
 	ModWebhookList,
 	NewMod,
 	PutModSecret,
+	PutModSetupAnswer,
 	ReportModBroken,
 	RotateModWebhook,
 	ModApproval,
@@ -42,7 +43,7 @@ import {
 	ModOAuthStart,
 	StartModOAuth,
 } from "@yard/shared/contract";
-import { networkHosts } from "@yard/shared/mod";
+import { checkSetupAnswer, isAnswerStep, networkHosts } from "@yard/shared/mod";
 import { and, eq } from "drizzle-orm";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Context } from "hono";
@@ -109,6 +110,7 @@ const removeRoute = createRoute({ method: "delete", path: "/workspaces/{ws}/mods
 const publishPlanRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish/plan", tags, summary: "The version, changelog and checks a publish would use; nothing is sent", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublishPlan), ...errorResponses } });
 const publishRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish", tags, summary: "Publish a mod to GitHub: commit its folder, tag <id>-v<version> and make a release", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublished), ...errorResponses } });
 const setupGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/setup", tags, summary: "A mod's setup page: its steps, which secrets are set (never their values), its hosts and whether it is waiting out a rate limit", request: { params: ModParam, query: PlaceQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const setupAnswerPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/setup/{key}", tags, summary: "Keep an org admin's answer to a field or mapping step of a mod's setup (the Jira site, its status mapping) in the mod's org cache", request: { params: ModParam.extend({ key: z.string().min(1).max(64) }), query: PlaceQuery, body: jsonBody(PutModSetupAnswer) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Set a secret the mod lists, for the org (admins) or for me; sealed to the org's vault when it has one", request: { params: SecretParam, query: PlaceQuery, body: jsonBody(PutModSecret) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Remove a mod's secret, for the org (admins) or for me", request: { params: SecretParam, query: SecretScopeQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const hookList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/webhooks", tags, summary: "A mod's webhooks: addresses, how each is checked, and refusals since the last good call", request: { params: ModParam }, responses: { 200: jsonRes(ModWebhookList), ...errorResponses } });
@@ -454,6 +456,12 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const entry = await findMod(db, actor, modId);
 		const waiting = await getKv(db, { orgId: actor.orgId, modId: entry.id, scope: "org", userId: actor.userId }, RATE_LIMIT_KEY);
 		const until = typeof waiting?.value === "string" && new Date(waiting.value) > new Date() ? waiting.value : null;
+		const answers: Record<string, Record<string, string>> = {};
+		for (const step of entry.checked.setup.filter(isAnswerStep)) {
+			const kept = await getKv(db, { orgId: actor.orgId, modId: entry.id, scope: "org", userId: actor.userId }, step.key);
+			const value = kept?.value;
+			if (value && typeof value === "object" && !Array.isArray(value)) answers[step.key] = Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === "string"));
+		}
 		return {
 			steps: entry.checked.setup,
 			secrets: await secretStatus(deps, actor, entry),
@@ -461,6 +469,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			rateLimitedUntil: until,
 			problems: entry.checked.problems,
 			oauth: await oauthStatus(deps, actor, entry, isOrgAdmin(actor.orgRole)),
+			answers,
 		};
 	}
 
@@ -472,6 +481,22 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(setupGet, async (c) => {
 		const params = c.req.valid("param");
 		const actor = await actorFor(c, params.ws, "view", c.req.valid("query").project);
+		return c.json(await setupOf(actor, params.mod), 200);
+	});
+
+	v1.openapi(setupAnswerPut, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "edit", c.req.valid("query").project);
+		mustAdmin(actor, "a mod's setup");
+		const entry = await findMod(db, actor, params.mod);
+		const step = entry.checked.setup.filter(isAnswerStep).find((s) => s.key === params.key);
+		if (!step) throw new RequestError(404, "not_found", `${params.key} is not a field or mapping step of this mod's setup.`);
+		const checked = checkSetupAnswer(step, c.req.valid("json").value);
+		if ("error" in checked) throw new RequestError(400, "invalid_answer", checked.error);
+		const place = { orgId: actor.orgId, workspaceId: actor.workspaceId, modId: entry.id, scope: "org" as const, userId: actor.userId, projectId: actor.projectId };
+		await setKv(db, place, step.key, checked.value);
+		kvChanged(deps.broker, place, step.key);
+		changed(actor, entry.id);
 		return c.json(await setupOf(actor, params.mod), 200);
 	});
 

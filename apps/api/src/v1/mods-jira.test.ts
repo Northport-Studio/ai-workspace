@@ -73,12 +73,42 @@ describe("the Jira mod", () => {
 		expect((call.params.request as { url: string }).url).toBe("https://northport.atlassian.net/rest/api/3/myself");
 	});
 
+	test("set up: the site as a field step and the status mapping, kept in the org's cache where the steps read them", async () => {
+		const setup = await json<ModSetupDto>(mia.get(`${base}/mods/jira/setup`));
+		expect(setup.steps.map((s) => s.type)).toEqual(["field", "link", "secret", "secret", "test", "text", "webhook", "mapping"]);
+		// Only org admins answer; a member is refused.
+		expect((await mia.put(`${base}/mods/jira/setup/site`, { value: { host: "x.atlassian.net" } })).status).toBe(403);
+		const missing = await alex.put(`${base}/mods/jira/setup/site`, { value: { projects: "SHOP" } });
+		expect(missing.status).toBe(400);
+		expect(await missing.text()).toContain("Site is needed");
+		expect((await alex.put(`${base}/mods/jira/setup/nope`, { value: { a: "b" } })).status).toBe(404);
+
+		const site = await json<ModSetupDto>(alex.put(`${base}/mods/jira/setup/site`, { value: { host: " northport.atlassian.net ", projects: "SHOP", transition: "31" } }));
+		expect(site.answers?.site).toEqual({ host: "northport.atlassian.net", projects: "SHOP", transition: "31" });
+		// jira.me reads the same `site` the field step kept.
+		expect((await json<ModRunResult>(mia.post(`${base}/mod-actions/jira.me/run`, { with: {} }))).status).toBe("done");
+		expect((calls.at(-1)!.params.request as { url: string }).url).toBe("https://northport.atlassian.net/rest/api/3/myself");
+
+		expect((await alex.put(`${base}/mods/jira/setup/statuses`, { value: { "To Do": "Shipped" } })).status).toBe(400);
+		const mapped = await json<ModSetupDto>(alex.put(`${base}/mods/jira/setup/statuses`, { value: { "To Do": "Ready to start", "In Progress": "Working", "In Review": "Ready to push", Done: "Done" } }));
+		expect(mapped.answers?.statuses).toMatchObject({ "In Review": "Ready to push" });
+		expect((await json<ModSetupDto>(mia.get(`${base}/mods/jira/setup`))).answers?.statuses?.Done).toBe("Done");
+	});
+
 	test("Jira's signed webhook keeps one issue per key; a bad signature is refused", async () => {
 		const made = await json<ModWebhookCreated>(alex.post(`${base}/mods/jira/webhooks`, { system: "jira.inbound", scope: "workspace" }));
 		const secret = made.secret!;
+		// The setup's webhook step waits for a first event: no call yet.
+		expect(made.webhook).toMatchObject({ lastAt: null, failCount: 0 });
+		const hookNow = async () => (await json<{ webhooks: { id: string; lastAt: string | null; failCount: number }[] }>(alex.get(`${base}/mods/jira/webhooks`))).webhooks.find((h) => h.id === made.webhook.id)!;
 		expect((await hook(made.webhook.id, event("SHOP-12", "Checkout breaks on Safari", "To Do", "new"), "wrong")).status).toBe(401);
+		expect(await hookNow()).toMatchObject({ failCount: 1 });
 
 		expect((await hook(made.webhook.id, event("SHOP-12", "Checkout breaks on Safari", "To Do", "new"), secret)).status).toBe(200);
+		// A good event: when it came, and the refusals cleared.
+		const received = await hookNow();
+		expect(received.failCount).toBe(0);
+		expect(Date.now() - new Date(received.lastAt!).getTime()).toBeLessThan(60_000);
 		expect((await hook(made.webhook.id, event("SHOP-12", "Checkout breaks on Safari 17", "In Progress", "indeterminate"), secret)).status).toBe(200);
 		expect(await processPendingWebhooks(t.deps)).toBe(2);
 		const [issue, ...more] = await issues();

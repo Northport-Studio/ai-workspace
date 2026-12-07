@@ -142,6 +142,17 @@ export const ModSystemDef = z.object({
 });
 export type ModSystemDef = z.infer<typeof ModSystemDef>;
 
+/** The cache key a field or mapping step keeps its answer under. */
+const SetupKey = z.string().regex(/^[a-z][a-zA-Z0-9_.-]{0,63}$/, "a cache key: a lowercase letter, then letters, digits, _ . -");
+/** One box of a field step. */
+const SetupInput = z.object({
+	name: z.string().regex(/^[a-z][a-zA-Z0-9_]{0,39}$/),
+	label: z.string().max(80),
+	placeholder: z.string().max(120).optional(),
+	help: z.string().max(300).optional(),
+	required: z.boolean().default(false),
+});
+
 /** One step of a mod's setup page (`setup.yaml`). */
 export const ModSetupStep = z.discriminatedUnion("type", [
 	/** Markdown, with pictures from the mod's files. */
@@ -154,8 +165,31 @@ export const ModSetupStep = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("test"), action: z.string().max(200), label: z.string().max(80).optional() }),
 	/** The webhook address of a system, to copy into the service, with its signing secret. */
 	z.object({ type: z.literal("webhook"), system: z.string().max(120), label: z.string().max(80).optional(), help: z.string().max(500).optional() }),
+	/**
+	 * Values an admin types (the Jira site, the projects to read), kept as one object of strings under `key` in the
+	 * mod's org cache (`kv`, declared in the manifest with `scope: org`), where its steps read them (`kv get`).
+	 */
+	z.object({ type: z.literal("field"), key: SetupKey, label: z.string().max(80), help: z.string().max(500).optional(), inputs: z.array(SetupInput).min(1).max(8) }),
+	/**
+	 * A mapping from the service's values to Yard's (Jira status → Yard status), kept as `{ from: to }` under `key` in
+	 * the mod's org cache. `from.options` are the rows it starts with; an admin may add more.
+	 */
+	z.object({
+		type: z.literal("mapping"),
+		key: SetupKey,
+		label: z.string().max(80),
+		help: z.string().max(500).optional(),
+		from: z.object({ label: z.string().max(80), options: z.array(z.string().min(1).max(80)).max(40).default([]) }),
+		to: z.object({ label: z.string().max(80), options: z.array(z.string().min(1).max(80)).min(1).max(20) }),
+	}),
 ]);
 export type ModSetupStep = z.infer<typeof ModSetupStep>;
+export type ModSetupFieldStep = Extract<ModSetupStep, { type: "field" }>;
+export type ModSetupMappingStep = Extract<ModSetupStep, { type: "mapping" }>;
+/** What a field or mapping step keeps: strings by input name, or `to` by `from`. */
+export const ModSetupAnswer = z.record(z.string().min(1).max(80), z.string().max(500));
+export type ModSetupAnswer = z.infer<typeof ModSetupAnswer>;
+export const PutModSetupAnswer = z.object({ value: ModSetupAnswer });
 export const ModSetupFile = z.object({ steps: z.array(ModSetupStep).min(1).max(30) });
 
 export const OAUTH_PROVIDER = /^[a-z][a-z0-9-]{1,39}$/;
@@ -473,6 +507,8 @@ export const ModSetupDto = z
 		problems: z.array(ModProblem),
 		/** Its OAuth providers and whether the caller's runs have a token. */
 		oauth: z.array(ModOAuthStatus).default([]),
+		/** What the field and mapping steps keep, by their `key` (absent when not answered yet). */
+		answers: z.record(z.string(), ModSetupAnswer).optional(),
 	})
 	.meta({ id: "ModSetup" });
 export type ModSetupDto = z.infer<typeof ModSetupDto>;

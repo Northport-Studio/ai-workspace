@@ -5,9 +5,12 @@
 	 * set. A test step runs a reading action and shows its answer; a webhook step makes the system's address and shows
 	 * its signing secret this once. A mod waiting out a rate limit says until when. Laid out as the prototype's
 	 * `mod-setup`: "What this mod needs", a tick on each step that is done, and Setting up · 2 of 4 while some are not.
+	 * A field step (the Jira site) shows what is kept with Change, or its boxes; a mapping step (which statuses mean
+	 * what) shows `To Do → Ready to start · …`, or one row per value with what it maps to. A webhook step says it is
+	 * waiting for a test event until the service sends one (the setup asks again while it waits), then when it came.
 	 * Logic: `mod-setup.svelte.ts`.
 	 */
-	import { Button, Icon, Segmented, Status, Tag, TextField } from "@yard/shared/ui";
+	import { Button, Icon, Segmented, Select, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
 	import type { ModSetupState } from "./mod-setup.svelte.ts";
 
 	interface Props {
@@ -36,9 +39,16 @@
 	];
 	const until = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
+	const ago = (iso: string) => {
+		const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+		return mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+	};
+
 	$effect(() => {
 		if (focusStep && setup) document.querySelector(`[data-setup-step="${focusStep}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
 	});
+	// While a webhook waits for its first event, the setup asks again now and then.
+	$effect(() => model.watchHooks());
 </script>
 
 {#if setup && (setup.steps.length || setup.secrets.length || setup.networks.length || setup.oauth.length)}
@@ -105,8 +115,68 @@
 								{#if result?.tokens}<span class="text-small text-fg-muted">{result.tokens} tokens ({result.inputTokens ?? 0} in, {result.outputTokens ?? 0} out)</span>{/if}
 							</div>
 							{#if result?.status === "done" && result.result !== undefined}<pre class="m-0 max-h-40 overflow-auto rounded-control bg-surface p-2 text-small">{JSON.stringify(result.result, null, 2)}</pre>{/if}
+						{:else if step.type === "field"}
+							{@const kept = setup.answers?.[step.key] ?? {}}
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="font-semibold">{step.label}</span>
+								<span class="ml-auto text-small text-fg-muted">Org</span>
+							</div>
+							{#if step.help}<p class="m-0 max-w-[68ch] text-small text-fg-muted">{step.help}</p>{/if}
+							{#if model.editing(step)}
+								{@const draft = model.answer(step.key)}
+								<div class="grid gap-2 sm:grid-cols-2" data-setup-field={step.key}>
+									{#each step.inputs as input (input.name)}
+										<TextField label={input.label + (input.required ? "" : " (optional)")} mono placeholder={input.placeholder} hint={input.help} disabled={!canEdit} value={draft[input.name] ?? ""} oninput={(v) => model.setAnswer(step.key, input.name, v)} onenter={() => model.canSave(step) && void model.saveAnswer(step)} />
+									{/each}
+								</div>
+								<div class="flex flex-wrap items-center gap-2">
+									<Button size="sm" variant="primary" disabled={!canEdit || !model.canSave(step)} loading={busy === `answer:${step.key}`} onclick={() => void model.saveAnswer(step)}>Save</Button>
+									{#if model.drafts[step.key] && Object.keys(kept).length}<Button size="sm" variant="ghost" onclick={() => model.cancel(step.key)}>Cancel</Button>{/if}
+									<span class="text-small text-fg-muted">Only org admins set it, once for everyone.</span>
+								</div>
+							{:else}
+								<div class="flex flex-wrap items-center gap-2 text-body">
+									<code>{kept[step.inputs[0]!.name]}</code>
+									{#each step.inputs.slice(1).filter((i) => kept[i.name]) as input (input.name)}<span class="text-small text-fg-muted">· {input.label.toLowerCase()} {kept[input.name]}</span>{/each}
+									{#if canEdit}<Button size="xs" variant="ghost" class="ml-auto" onclick={() => model.edit(step.key)}>Change</Button>{/if}
+								</div>
+							{/if}
+						{:else if step.type === "mapping"}
+							{@const kept = setup.answers?.[step.key] ?? {}}
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="font-semibold">{step.label}</span>
+								<span class="ml-auto text-small text-fg-muted">{step.from.label} → {step.to.label}</span>
+							</div>
+							{#if step.help}<p class="m-0 max-w-[68ch] text-small text-fg-muted">{step.help}</p>{/if}
+							{#if model.editing(step)}
+								<ul class="m-0 flex list-none flex-col gap-1.5 p-0" data-setup-mapping={step.key}>
+									{#each model.rows(step) as row (row.from)}
+										<li class="flex items-center gap-2 text-small">
+											<span class="w-40 min-w-0 truncate">{row.from}</span>
+											<span class="text-fg-muted" aria-hidden="true">→</span>
+											<span class="w-48 min-w-0"><Select size="sm" full label={`${step.to.label} for ${row.from}`} hideLabel placeholder="Not mapped" disabled={!canEdit} value={row.to} options={[{ value: "", label: "Not mapped" }, ...step.to.options.map((o) => ({ value: o, label: o }))]} onchange={(v) => model.setAnswer(step.key, row.from, v)} /></span>
+										</li>
+									{/each}
+								</ul>
+								<div class="flex flex-wrap items-end gap-2">
+									<TextField class="w-48" size="sm" ariaLabel={`Another ${step.from.label}`} placeholder={`Another ${step.from.label.toLowerCase()}`} disabled={!canEdit} value={model.newRow[step.key] ?? ""} oninput={(v) => (model.newRow = { ...model.newRow, [step.key]: v })} onenter={() => model.addRow(step)} />
+									<Button size="sm" variant="ghost" disabled={!canEdit || !model.newRow[step.key]?.trim()} onclick={() => model.addRow(step)}>Add</Button>
+									<span class="flex-1"></span>
+									{#if model.drafts[step.key] && Object.keys(kept).length}<Button size="sm" variant="ghost" onclick={() => model.cancel(step.key)}>Cancel</Button>{/if}
+									<Button size="sm" variant="primary" disabled={!canEdit || !model.canSave(step)} loading={busy === `answer:${step.key}`} onclick={() => void model.saveAnswer(step)}>Save</Button>
+								</div>
+							{:else}
+								<p class="m-0 flex flex-wrap items-center gap-x-1 text-body">
+									{#each model.rows(step).filter((r) => r.to) as row, j (row.from)}
+										{#if j}<span class="text-fg-muted">·</span>{/if}
+										<span>{row.from}</span>{#if row.to !== row.from}<span class="text-fg-muted">→</span><span class="font-semibold">{row.to}</span>{/if}
+									{/each}
+									{#if canEdit}<Button size="xs" variant="ghost" class="ml-auto" onclick={() => model.edit(step.key)}>Change</Button>{/if}
+								</p>
+							{/if}
 						{:else if step.type === "webhook"}
 							{@const own = hooks.filter((h) => h.system === step.system)}
+							{@const wait = model.hookWait(step.system)}
 							<span class="font-semibold">{step.label ?? `Webhook for ${step.system}`}</span>
 							{#if step.help}<p class="m-0 max-w-[68ch] text-small text-fg-muted">{step.help}</p>{/if}
 							{#each own as h (h.id)}
@@ -123,6 +193,13 @@
 								{/if}
 							{/each}
 							{#if !own.length}<Button size="sm" variant="secondary" class="w-fit" disabled={!canEdit} loading={busy === `hook:${step.system}`} onclick={() => void makeHook(step.system)}>Make the webhook</Button>{/if}
+							{#if wait.state === "waiting"}
+								<p class="m-0 flex items-center gap-2 text-small text-fg-muted" data-webhook-wait="waiting" aria-live="polite"><Spinner size={14} />Waiting for a test event… change anything in the service to send one.</p>
+							{:else if wait.state === "received"}
+								<p class="m-0 flex items-center gap-2 text-small" data-webhook-wait="received" aria-live="polite"><Status variant="icon" tone="ok" label="Received" />Received an event {ago(wait.at)}.</p>
+							{:else if wait.state === "refused"}
+								<p class="m-0 flex items-center gap-2 text-small text-danger" data-webhook-wait="refused" aria-live="polite"><Status variant="icon" tone="danger" label="Refused" />An event came but was refused: {wait.error}</p>
+							{/if}
 						{/if}
 					</div>
 				</li>
