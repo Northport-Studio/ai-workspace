@@ -221,10 +221,11 @@ export async function insertMessage(deps: Pick<AppDeps, "db" | "broker">, conv: 
 }
 
 /** The project conversation of a container, made the first time it is asked for. */
-export async function projectConversation(db: Db, input: { workspaceId: string; containerId: string; userId: string }): Promise<ConversationRow> {
+export async function projectConversation(db: Db, input: { workspaceId: string; containerId: string; userId: string; onCreated?: (row: ConversationRow) => Promise<void> }): Promise<ConversationRow> {
 	const [existing] = await db.select().from(conversation).where(eq(conversation.containerId, input.containerId));
 	if (existing) return existing;
-	await db.insert(conversation).values({ workspaceId: input.workspaceId, kind: "project", containerId: input.containerId, createdBy: input.userId }).onConflictDoNothing();
+	const made = await db.insert(conversation).values({ workspaceId: input.workspaceId, kind: "project", containerId: input.containerId, createdBy: input.userId }).onConflictDoNothing().returning();
 	const [row] = await db.select().from(conversation).where(eq(conversation.containerId, input.containerId));
+	if (made.length) await input.onCreated?.(row!);
 	return row!;
 }

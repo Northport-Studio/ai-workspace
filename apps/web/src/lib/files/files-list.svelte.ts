@@ -16,7 +16,7 @@ import { shortWhen } from "#lib/workspace/projects-page.svelte.ts";
 import { bulkSummary, countedLabel, type BulkFailure } from "#lib/workspace/bulk-run.ts";
 import { undoDeletes, type DeletePart } from "#lib/state/undo-delete.svelte.ts";
 import type { WorkspaceFiles } from "./files.svelte.ts";
-import { rowOfChat, rowOfEntity, rowOfProject, modKindLabel, type EverythingEntities, type ExtraRow } from "#lib/everything/everything-rows.svelte.ts";
+import { rowOfEntity, rowOfProject, modKindLabel, type EverythingEntities, type ExtraRow } from "#lib/everything/everything-rows.svelte.ts";
 import { modActionLabel, runModAction } from "#lib/everything/selection.ts";
 import { FILE_KINDS, datePasses, kindPasses, sharedOf, type DateFilter, type KindFilter, type RowKind } from "#lib/everything/filters.ts";
 import { tray } from "#lib/everything/tray.svelte.ts";
@@ -57,13 +57,14 @@ export interface FileRow {
 	modActions?: string[];
 }
 
-export const KIND_WORD: Record<FileKind, string> = { doc: "Doc", prototype: "Prototype", sheet: "Sheet", repo: "Repository", research: "Research", upload: "Upload", project: "Project", chat: "Chat", task: "Task", folder: "Folder", chart: "Chart", entity: "Item" };
+export const KIND_WORD: Record<FileKind, string> = { doc: "Doc", prototype: "Prototype", sheet: "Sheet", repo: "Repository", research: "Research", upload: "Upload", project: "Project", chat: "Chat", monitor: "Monitor", task: "Task", folder: "Folder", chart: "Chart", entity: "Item" };
 export const FILTERS: { id: FileFilter; label: string }[] = [
 	{ id: "all", label: "All" },
 	{ id: "project", label: "Projects" },
 	{ id: "doc", label: "Docs" },
 	{ id: "files", label: "Files" },
 	{ id: "chat", label: "Chats" },
+	{ id: "monitor", label: "Monitors" },
 	{ id: "chart", label: "Charts" },
 	{ id: "task", label: "Tasks" },
 	{ id: "folder", label: "Folders" },
@@ -197,7 +198,7 @@ export class FilesList {
 		if (entities) {
 			const extra = (row: ExtraRow, modActions?: string[]): FileRow => ({ key: row.key, kind: row.kind, title: row.title, href: row.href, icon: row.icon, by: row.by, at: row.at, status: row.status, project: row.project, entityKind: row.entityKind, extra: { ref: row.ref, link: row.link }, modActions });
 			for (const container of session.containers) rows.push(extra(rowOfProject(container, this.base)));
-			for (const conversation of entities.conversations) rows.push(extra(rowOfChat(conversation, this.base)));
+			// Chats and monitors come as entities too (their adapters): one list, one row builder.
 			for (const entity of entities.entities) {
 				const row = rowOfEntity(entity, this.base);
 				if (row) rows.push(extra(row, (entity.components.Actions?.data as { ids?: string[] } | undefined)?.ids));
@@ -634,4 +635,4 @@ export class FilesList {
 	}
 }
 
-const ICON: Record<FileKind, IconName> = { doc: "note", prototype: "monitor", sheet: "sheet", repo: "repo", research: "search", upload: "file", project: "layers", chat: "chat", task: "check", folder: "folder", chart: "activity", entity: "puzzle" };
+const ICON: Record<FileKind, IconName> = { doc: "note", prototype: "monitor", sheet: "sheet", repo: "repo", research: "search", upload: "file", project: "layers", chat: "chat", monitor: "activity", task: "check", folder: "folder", chart: "activity", entity: "puzzle" };

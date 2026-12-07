@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, ne, notInArray, sql } from 
 import { cronExecution, cronMonitor, cronPing, workspace } from "../../db/schema/index.ts";
 import { type AlertState, EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
+import { adaptedChanged } from "../entities/systems.ts";
 import type { MonitorAlerts } from "./alerts.ts";
 import type { DraftPlace } from "./environments.ts";
 import type { MonitorSources } from "./sources.ts";
@@ -164,7 +165,7 @@ export class CronMonitors {
 				createdBy: userId,
 			})
 			.returning();
-		this.changed(row!);
+		await this.changed(row!, "entity.created");
 		return row!;
 	}
 
@@ -190,14 +191,14 @@ export class CronMonitors {
 			})
 			.where(eq(cronMonitor.id, row.id))
 			.returning();
-		this.changed(updated!);
+		await this.changed(updated!, "component.set");
 		return updated!;
 	}
 
 	async remove(row: CronRow): Promise<void> {
 		await this.deps.db.delete(cronMonitor).where(eq(cronMonitor.id, row.id));
 		await this.sources.removeFor({ kind: "cron", id: row.id });
-		this.changed(row);
+		await this.changed(row, "entity.deleted");
 	}
 
 	/**
@@ -212,12 +213,14 @@ export class CronMonitors {
 			.set({ liveAt: now, active: true, status: "new", nextExpectedAt: nextFireAt(row.schedule, { from: now, timezone: row.timezone }), alertState: EMPTY_ALERT_STATE, ...(place ? { containerId: null, docId: place.docId } : {}), updatedAt: now })
 			.where(eq(cronMonitor.id, row.id))
 			.returning();
-		this.changed(updated!);
+		await this.changed(updated!, "component.set");
 		return updated!;
 	}
 
-	private changed(row: CronRow): void {
+	/** Open tabs hear it; its entity (`monitor:cmon_…`) is found by search as it now is. */
+	private async changed(row: CronRow, event: "entity.created" | "component.set" | "entity.deleted"): Promise<void> {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "monitor.changed", { workspaceId: row.workspaceId, kind: "cron", id: row.id });
+		await adaptedChanged(this.deps, { workspaceId: row.workspaceId, id: `monitor:${row.id}`, event });
 	}
 
 	async pings(monitorId: string, limit = 100): Promise<CronPing[]> {

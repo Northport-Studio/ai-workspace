@@ -6,7 +6,7 @@ import { z as zod } from "zod";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
-import { entityAdapter, entityAdapters } from "../lib/entities/adapters.ts";
+import { adaptedId, entityAdapter, entityAdapters, type EntityAdapter } from "../lib/entities/adapters.ts";
 import { createEntity, deleteEntity, embedEntity, entityRow, getEntity, listStoreEntities, removeComponent, setComponent, type ListInput } from "../lib/entities/store.ts";
 import { deliverOutbox } from "../lib/entities/systems.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -24,12 +24,14 @@ const ListQuery = z.object({
 	/** Comma-separated `Type.field:value` filters on indexed fields: `Status.state:done,Tags.tags:urgent`. */
 	where: z.string().max(2000).optional(),
 	q: z.string().max(200).optional(),
+	/** Only entities put into this place (`doc:…`, `conversation:…`), as their `UsedIn` lists it. */
+	place: z.string().min(3).max(300).optional(),
 	cursor: z.string().max(40).optional(),
 	limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 const Ok = z.object({ ok: z.literal(true) });
 
-const list = createRoute({ method: "get", path: "/workspaces/{ws}/entities", tags, summary: "Entities of a workspace with their components, newest first, the store's and those adapters show (projects, tasks)", request: { params: WsParam, query: ListQuery }, responses: { 200: jsonRes(StoredEntityList), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/workspaces/{ws}/entities", tags, summary: "Entities of a workspace with their components, newest first: the store's and those adapters show (projects, tasks, docs, conversations, monitors, computers)", request: { params: WsParam, query: ListQuery }, responses: { 200: jsonRes(StoredEntityList), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/entities", tags, summary: "Make an entity of a registered kind with its components", request: { params: WsParam, body: jsonBody(CreateStoredEntity) }, responses: { 200: jsonRes(StoredEntity), ...errorResponses } });
 const show = createRoute({ method: "get", path: "/workspaces/{ws}/entities/{entity}", tags, summary: "One entity with the components the caller may see", request: { params: EntityParam }, responses: { 200: jsonRes(StoredEntity), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/workspaces/{ws}/entities/{entity}", tags, summary: "Delete an entity: search, links and lists drop it", request: { params: EntityParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -47,12 +49,6 @@ function parseWhere(where: string | undefined): ListInput["where"] {
 	});
 }
 
-/** An id of a kind an adapter shows (`project:ctr_…`): read-only here, changed where it lives. */
-function adapted(id: string) {
-	const colon = id.indexOf(":");
-	const adapter = colon > 0 ? entityAdapter(id.slice(0, colon)) : undefined;
-	return adapter ? { adapter, rawId: id.slice(colon + 1) } : null;
-}
 
 /**
  * The entity store (docs/decisions/README.md, decision 27; docs/public/features/entities.md). Anyone who may open
@@ -66,10 +62,12 @@ export function registerEntityRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "view");
 		const q = c.req.valid("query");
-		const input: ListInput = { workspaceId: scope.workspace.id, kind: q.kind, has: q.has?.split(",").map((s) => s.trim()).filter(Boolean), where: parseWhere(q.where), q: q.q, before: q.cursor ? new Date(q.cursor) : undefined, limit: q.limit + 1 };
+		const input: ListInput = { workspaceId: scope.workspace.id, kind: q.kind, has: q.has?.split(",").map((s) => s.trim()).filter(Boolean), where: parseWhere(q.where), q: q.q, place: q.place, before: q.cursor ? new Date(q.cursor) : undefined, limit: q.limit + 1 };
 		if (input.before && Number.isNaN(input.before.getTime())) throw new RequestError(400, "invalid_cursor");
 		const viewer = { userId: scope.auth.user.id };
-		const sources = q.kind ? [entityAdapter(q.kind)] : [undefined, ...entityAdapters().filter((a) => (input.has ?? []).every((type) => a.provides.includes(type)) && (input.where ?? []).every((w) => a.provides.includes(w.type)))];
+		// A kind an adapter shows lists its table's rows, and any the store holds of that kind too (made before it had one).
+		const fits = (a: EntityAdapter) => (input.has ?? []).every((type) => a.provides.includes(type)) && (input.where ?? []).every((w) => a.provides.includes(w.type)) && (!input.place || a.provides.includes("UsedIn"));
+		const sources = q.kind ? [...(entityAdapter(q.kind) && fits(entityAdapter(q.kind)!) ? [entityAdapter(q.kind)] : []), undefined] : [undefined, ...entityAdapters().filter(fits)];
 		const pages = await Promise.all(sources.map((adapter) => (adapter ? adapter.list(db, input, viewer) : listStoreEntities(db, input, viewer))));
 		const merged = pages.flat().sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 		const entities = merged.slice(0, q.limit);
@@ -89,7 +87,7 @@ export function registerEntityRoutes(v1: App, deps: AppDeps): void {
 		const params = c.req.valid("param");
 		const scope = await requireWorkspace(c, params.ws, "view");
 		const viewer = { userId: scope.auth.user.id };
-		const other = adapted(params.entity);
+		const other = adaptedId(params.entity);
 		if (other) {
 			const found = await other.adapter.get(db, scope.workspace.id, other.rawId, viewer);
 			if (found) return c.json(found, 200);
@@ -102,7 +100,8 @@ export function registerEntityRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, wsId, "edit");
 		const row = await entityRow(db, id);
 		if (!row || row.workspaceId !== scope.workspace.id) {
-			if (adapted(id) && (await adapted(id)!.adapter.get(db, scope.workspace.id, adapted(id)!.rawId, null))) throw new RequestError(400, "kind_has_own_routes", "This is changed through its own page, not the entity store");
+			const other = adaptedId(id);
+			if (other && (await other.adapter.get(db, scope.workspace.id, other.rawId, null))) throw new RequestError(400, "kind_has_own_routes", "This is changed through its own page, not the entity store");
 			throw notFound("entity_not_found");
 		}
 		return scope;

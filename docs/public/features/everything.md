@@ -5,7 +5,7 @@ description: One page for everything in a workspace — projects, docs, files, c
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/everything/**
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/files/**
@@ -16,14 +16,15 @@ covers:
 
 **Everything**, at the top of the sidebar, lists everything in the workspace
 on one page: projects, docs, prototypes, sheets, uploads, repositories, chats,
-charts, tasks, folders, and the kinds a [mod](../mods/mods.md) adds (a Jira
+monitors, charts, tasks, folders, and the kinds a [mod](../mods/mods.md) adds (a Jira
 mod's issues, say). It replaced the Files and Search pages: their old links open
 Everything with the same file or search.
 
 ## Finding something
 
 - **Kind**: the chips above the list (All, Projects, Docs, Files, Chats,
-  Charts, Tasks, Folders, and one per mod kind), each with how many there are.
+  Monitors, Charts, Tasks, Folders, and one per mod kind), each with how many
+  there are. Chats and monitors are read as [entities](entities.md).
 - **Status**, **Person**, **Date** and **Project** narrow it further;
   **Clear filters** puts them back.
 - **Sort** by recent, name or status.

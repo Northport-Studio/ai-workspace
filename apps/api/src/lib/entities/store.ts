@@ -153,6 +153,8 @@ export interface ListInput {
 	where?: { type: string; field: string; value: string }[];
 	/** Words in the `Title`. */
 	q?: string;
+	/** Only entities put into this place (`doc:…`, `conversation:…`): their `UsedIn` lists it. */
+	place?: string;
 	/** Older than this `createdAt` (the previous page's cursor). */
 	before?: Date;
 	limit: number;
@@ -173,6 +175,7 @@ export async function listStoreEntities(db: Db, input: ListInput, viewer: Viewer
 		// An array field matches when it holds the value (`Tags.tags:urgent`), a plain one when it equals it.
 		conditions.push(sql`exists (select 1 from ${entityComponent} c where c.entity_id = ${entity.id} and c.type = ${filter.type} and ${visible} and (c.data #>> ${path} = ${filter.value} or (jsonb_typeof(c.data #> ${path}) = 'array' and c.data #> ${path} ? ${filter.value})))`);
 	}
+	if (input.place) conditions.push(sql`exists (select 1 from ${entityComponent} c where c.entity_id = ${entity.id} and c.type = 'UsedIn' and ${visible} and c.data->'places' @> ${JSON.stringify([{ key: input.place }])}::jsonb)`);
 	if (input.q?.trim()) {
 		const like = `%${input.q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 		conditions.push(sql`exists (select 1 from ${entityComponent} c where c.entity_id = ${entity.id} and c.type = 'Title' and ${visible} and c.data->>'text' ilike ${like})`);

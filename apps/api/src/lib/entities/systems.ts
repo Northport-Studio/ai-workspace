@@ -7,13 +7,15 @@
  * Core systems here: search (`Title`, `Text`), links (`Text`) and the realtime relay. Runner systems (mod code, sync)
  * read the same outbox through the runner link (plan 4); web systems get `entity.changed` frames.
  */
+import type { StoredEntity } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown, type EntityEvent, type SystemDef, systemWants } from "@yard/shared/entity";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { entity, entityComponent, eventOutbox } from "../../db/schema/index.ts";
+import { entity, entityComponent, eventOutbox, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { dropLinksOf, linksGone, syncLinks } from "../links.ts";
 import { indexEntry, unindex } from "../search.ts";
+import { adaptedId, entityAdapter } from "./adapters.ts";
 
 export type ApiSystemContext = Pick<AppDeps, "db" | "broker">;
 export type ApiSystem = SystemDef<ApiSystemContext>;
@@ -56,6 +58,11 @@ export async function deliverOutbox(ctx: ApiSystemContext, opts: { entityIds?: s
 		.limit(opts.limit ?? 500);
 	if (!rows.length) return { delivered: 0, failed: 0 };
 	const has = await typesOf(ctx.db, [...new Set(rows.map((r) => r.entityId))]);
+	// An entity an adapter shows has no component rows: it has what its adapter provides.
+	for (const row of rows) {
+		const other = has.has(row.entityId) ? null : adaptedId(row.entityId);
+		if (other) has.set(row.entityId, new Set(other.adapter.provides));
+	}
 	const blocked = new Set<string>();
 	let delivered = 0;
 	let failed = 0;
@@ -107,11 +114,69 @@ export async function outboxBacklog(db: Db): Promise<{ pending: number; dead: nu
 	return row ?? { pending: 0, dead: 0 };
 }
 
-async function current(db: Db, id: string) {
+type Current = { kind: string; components: Map<string, { data: unknown; visibleTo: string[] | null; updatedAt: Date }> };
+
+const currentOf = (e: StoredEntity): Current => ({ kind: e.kind, components: new Map(Object.entries(e.components).map(([type, c]) => [type, { data: c.data, visibleTo: c.visibleTo ?? null, updatedAt: new Date(c.updatedAt) }])) });
+
+/** An entity as it is now: the store's rows, or what its adapter reads from the table it lives in. */
+async function current(db: Db, id: string, workspaceId: string): Promise<Current | null> {
 	const [row] = await db.select().from(entity).where(eq(entity.id, id));
-	if (!row || row.deletedAt) return null;
-	const components = await db.select().from(entityComponent).where(eq(entityComponent.entityId, id));
-	return { row, components: new Map(components.map((c) => [c.type, c])) };
+	if (row) {
+		if (row.deletedAt) return null;
+		const components = await db.select().from(entityComponent).where(eq(entityComponent.entityId, id));
+		return { kind: row.kind, components: new Map(components.map((c) => [c.type, c])) };
+	}
+	const other = adaptedId(id);
+	const found = other ? await other.adapter.get(db, workspaceId, other.rawId, null) : null;
+	return found ? currentOf(found) : null;
+}
+
+/** Writes an entity's search row from its `Title` and `Text`; one with no `Title` is not found. */
+async function indexEntity(db: Db, workspaceId: string, id: string, found: Current | null): Promise<void> {
+	const title = found?.components.get("Title");
+	if (!found || !title) return unindex(db, workspaceId, id);
+	const text = found.components.get("Text");
+	// What is narrowed is found only by those it is narrowed to: the title's and the body's lists, together.
+	const visibleTo = title.visibleTo ?? text?.visibleTo ?? null;
+	await indexEntry(db, {
+		workspaceId,
+		key: id,
+		kind: found.kind,
+		title: (title.data as { text: string }).text,
+		body: text && (!text.visibleTo || text.visibleTo === visibleTo) ? (text.data as { markdown: string }).markdown : null,
+		visibleTo,
+		updatedAt: title.updatedAt > (text?.updatedAt ?? title.updatedAt) ? title.updatedAt : (text?.updatedAt ?? title.updatedAt),
+	});
+}
+
+/** Indexes what an adapter shows of a workspace (its conversations, its monitors) from before search knew it. */
+export async function indexAdapted(db: Db, workspaceId: string, kind: string): Promise<number> {
+	const adapter = entityAdapter(kind);
+	if (!adapter) return 0;
+	const entities = await adapter.list(db, { workspaceId, limit: 5000 }, null);
+	for (const e of entities) await indexEntity(db, workspaceId, e.id, currentOf(e));
+	return entities.length;
+}
+
+/**
+ * Something an adapter shows changed where it lives (a conversation made, a monitor renamed or deleted): the change
+ * goes through the outbox like a store entity's, so search, realtime and the systems that read it hear it.
+ */
+export async function adaptedChanged(ctx: ApiSystemContext, input: { workspaceId: string; id: string; event: "entity.created" | "component.set" | "entity.deleted" }): Promise<void> {
+	const other = adaptedId(input.id);
+	if (!other) return;
+	const [ws] = await ctx.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, input.workspaceId));
+	if (!ws) return;
+	await ctx.db.insert(eventOutbox).values({
+		orgId: ws.orgId,
+		workspaceId: input.workspaceId,
+		entityId: input.id,
+		entityKind: other.adapter.kind,
+		kind: input.event,
+		component: input.event === "component.set" ? "Title" : null,
+		payload: input.event === "entity.deleted" ? { adapter: true, had: other.adapter.provides } : { adapter: true },
+	});
+	await deliverOutbox(ctx, { entityIds: [input.id] });
 }
 
 /** Search: an entity with a `Title` is found by ⌘K and Everything; its `Text` is the body. */
@@ -123,24 +188,7 @@ registerApiSystem({
 	async run({ db }, events) {
 		for (const event of events) {
 			if (!event.workspaceId) continue;
-			const found = await current(db, event.entityId);
-			const title = found?.components.get("Title");
-			if (!found || !title) {
-				await unindex(db, event.workspaceId, event.entityId);
-				continue;
-			}
-			const text = found.components.get("Text");
-			// What is narrowed is found only by those it is narrowed to: the title's and the body's lists, together.
-			const visibleTo = title.visibleTo ?? text?.visibleTo ?? null;
-			await indexEntry(db, {
-				workspaceId: event.workspaceId,
-				key: event.entityId,
-				kind: found.row.kind,
-				title: (title.data as { text: string }).text,
-				body: text && (!text.visibleTo || text.visibleTo === visibleTo) ? (text.data as { markdown: string }).markdown : null,
-				visibleTo,
-				updatedAt: title.updatedAt > (text?.updatedAt ?? title.updatedAt) ? title.updatedAt : (text?.updatedAt ?? title.updatedAt),
-			});
+			await indexEntity(db, event.workspaceId, event.entityId, await current(db, event.entityId, event.workspaceId));
 		}
 	},
 });
@@ -160,7 +208,7 @@ registerApiSystem({
 				continue;
 			}
 			if (event.component !== "Text") continue;
-			const found = await current(db, event.entityId);
+			const found = await current(db, event.entityId, event.workspaceId);
 			const markdown = (found?.components.get("Text")?.data as { markdown?: string } | undefined)?.markdown ?? "";
 			const targets = referencesOfMarkdown(markdown).map((ref) => ({ key: entityKey(ref), relation: "mentions" as const }));
 			await syncLinks(db, { workspaceId: event.workspaceId, originKey: event.entityId, fromKey: event.entityId, targets, userId: null });

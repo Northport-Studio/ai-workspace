@@ -59069,7 +59069,7 @@
 				"tags": [
 					"entities"
 				],
-				"summary": "Entities of a workspace with their components, newest first, the store's and those adapters show (projects, tasks)",
+				"summary": "Entities of a workspace with their components, newest first: the store's and those adapters show (projects, tasks, docs, conversations, monitors, computers)",
 				"parameters": [
 					{
 						"schema": {
@@ -59126,6 +59126,16 @@
 					},
 					{
 						"schema": {
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 300
+						},
+						"required": false,
+						"name": "place",
+						"in": "query"
+					},
 							"type": "integer",
 							"minimum": 1,
 							"maximum": 200,

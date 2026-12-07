@@ -38,9 +38,12 @@ export function resultHref(result: Pick<SearchResult, "ref">, base: string, proj
 			return `${base}/calendar?ref=${encodeURIComponent(result.ref)}`;
 		case "date":
 			return `${base}/calendar?day=${encodeURIComponent(id)}`;
-		case "conversation-message":
 		case "conversation":
+			return `${base}/inbox?c=${encodeURIComponent(id)}`;
+		case "conversation-message":
 			return `${base}/inbox?ref=${encodeURIComponent(result.ref)}`;
+		case "monitor":
+			return `${base}/monitors/${id.startsWith("flw_") ? "flows" : "cron"}/${encodeURIComponent(id)}`;
 		default:
 			return `${base}/everything?ref=${encodeURIComponent(result.ref)}`;
 	}

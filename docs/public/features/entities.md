@@ -5,7 +5,7 @@ description: Everything in a workspace is an entity with components — a Title,
 section: How-to
 group: Connect and configure
 order: 6
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/shared/src/entity/components.ts
   - packages/shared/src/entity/systems.ts
@@ -15,9 +15,10 @@ covers:
   - packages/shared/src/entity/mod-kinds.ts
 ---
 
-Docs, tasks, projects and whatever a mod adds are all **entities**. An entity
-has a kind (`doc`, `task`, `jira.issue`) and a set of **components**: small
-typed pieces of data such as a `Title`, a `Status` or a `Due` date.
+Docs, chats, monitors, tasks, projects and whatever a mod adds are all
+**entities**. An entity has a kind (`doc`, `conversation`, `monitor`, `task`,
+`jira.issue`) and a set of **components**: small typed pieces of data such as
+a `Title`, a `Status` or a `Due` date.
 
 What an entity can do follows from its components, not its kind:
 
@@ -52,7 +53,7 @@ webhook or on a schedule. See [Mod reference](../mods/reference.md#systems).
 ## Reading and filtering
 
 `GET /v1/workspaces/{ws}/entities` lists entities newest first, including
-projects and tasks. Narrow it with:
+docs, chats, monitors, projects and tasks. Narrow it with:
 
 | Query | Example | Means |
 | --- | --- | --- |
@@ -60,9 +61,26 @@ projects and tasks. Narrow it with:
 | `has` | `has=Title,Due` | only entities with all of these components |
 | `where` | `where=Status.state:done` | an indexed field equals (or, for a list, holds) a value |
 | `q` | `q=pricing` | words in the title |
+| `place` | `place=project:ctr_1` | only what was put into this place (its `UsedIn` lists it); a project's chat is in its project |
 
 `GET /v1/component-types` lists every component type with its JSON schema
 and the fields lists can filter on.
+
+From a terminal, `yard entity list`, `get`, `set` and `delete` do the same
+(see the [CLI reference](../reference/cli.md#entity)).
+
+## Docs, chats and monitors
+
+These are shown as entities but kept where they always were. Each has:
+
+| Kind | Components | Notes |
+| --- | --- | --- |
+| `doc` | `Title`, `Context`, `Preview` | `get` includes the doc's text as of its last save. |
+| `conversation` | `Title`, `Status`, `Chat`, `Context`, `Preview`, `UsedIn` | A channel or DM is listed only for its members. `Status` is `unread`, `open` or `archived`. A project's chat is in its project (`UsedIn`). |
+| `monitor` | `Title`, `Status`, `Schedule`, `Owner`, `Context`, `Preview` | Flows and cron monitors. `Status` is `draft`, `paused`, `active` or `failing` for a flow, and the last check for a cron monitor. |
+
+When one is made, renamed or deleted, search, ⌘K and
+[Everything](everything.md) follow.
 
 ## Changing a component
 
@@ -74,7 +92,8 @@ out to write regardless.
 `visibleTo` (a list of user ids) narrows a component to those people. Others
 do not see it in reads, filters or search.
 
-Projects and tasks are shown here but changed on their own pages.
+Docs, chats, monitors, projects and tasks are shown here but changed on their
+own pages: setting or deleting one answers `400 kind_has_own_routes`.
 
 ## As context, and personal data
 

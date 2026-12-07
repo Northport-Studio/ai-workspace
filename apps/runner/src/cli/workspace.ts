@@ -20,7 +20,7 @@ async function orgOf(s: Session): Promise<string> {
 }
 
 /** A workspace by id (`ws_…`) or by its slug in the current org. */
-async function workspaceOf(s: Session, ref: string | undefined) {
+export async function workspaceOf(s: Session, ref: string | undefined) {
 	if (!ref) throw new Error("which workspace? Give its name as `yard workspace list` shows it");
 	if (ref.startsWith("ws_")) return unwrap(s.client.GET("/v1/workspaces/{ws}", { params: { path: { ws: ref } } }));
 	const org = await orgOf(s);

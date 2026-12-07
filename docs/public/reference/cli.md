@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -108,6 +108,25 @@ Flags:
 them in Yard instead). If a file was changed in the workspace in the
 meantime, the changes are merged rather than overwritten. Folders named
 `.git` and `node_modules` are skipped.
+
+## Entities {#entity}
+
+`yard entity` reads and changes a workspace's [entities](../features/entities.md):
+docs, chats, monitors, projects, tasks and what mods add. Name the workspace
+with `--workspace <slug>`; inside a workspace's box, `$YARD_WORKSPACE` is used.
+An entity's id is its kind and its own id, such as `monitor:cron_…` or
+`stat:ent_…`, as `yard entity list` shows it.
+
+| Command | What it does |
+| --- | --- |
+| `yard entity list` | Entities newest first: id, state and title. Takes `--kind <kind>`, `--place <key>` (what was put into a place, such as `project:ctr_…`), `--q <words>`, `--limit <n>` and `--json`. |
+| `yard entity get <id>` | One entity and each of its components as JSON. Takes `--json`. |
+| `yard entity set <id> <Component> <json>` | Set one component, such as `yard entity set stat:ent_… Status '{"state":"done"}'`. Takes `--version <n>`: if the component changed since that version, nothing is written. |
+| `yard entity delete <id>` | Delete an entity. |
+
+Docs, chats, monitors, projects and tasks are listed here but changed where
+they live, in Yard or with their own command; `set` and `delete` say so.
+A component you cannot see (one narrowed to other people) is not shown.
 
 ## Computer {#runner}
 

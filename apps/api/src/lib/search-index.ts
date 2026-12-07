@@ -8,6 +8,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { comment, commentThread, container, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { docTextListeners } from "./doc-links.ts";
+import { indexAdapted } from "./entities/systems.ts";
 import { linksGone, subjectOfAnchor, syncCommentLinks } from "./links.ts";
 import { indexEntry, unindex } from "./search.ts";
 import { noteActivity } from "./subscriptions.ts";
@@ -62,6 +63,8 @@ export async function backfillSearch(deps: Pick<AppDeps, "db" | "rooms" | "links
 		await commentWritten(db, { thread: t, commentId: c.id, body: c.body, userId: c.userId, backfill: true });
 		out.comments++;
 	}
+	// Conversations and monitors are entities (`entities/adapters.ts`): found by their names.
+	for (const kind of ["conversation", "monitor"]) await indexAdapted(db, workspaceId, kind);
 	if (!ws.runnerId || !deps.links.isOnline(ws.runnerId)) return out;
 	const pages = await deps.rooms.read(docIds.workspace(workspaceId), ws.runnerId, (doc) => readDocs(doc).map((meta) => ({ id: meta.id, title: meta.title ?? "", text: docPageText(doc, meta.id) })));
 	for (const page of pages) {

@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, lte, sql } from "drizzle-or
 import { flow, flowRun, flowStepResult, monitorEnvironment, monitorSettings, workspace } from "../../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
+import { adaptedChanged } from "../entities/systems.ts";
 import type { MonitorAlerts } from "./alerts.ts";
 import { nextAlertState } from "./alerts.ts";
 import { type DraftPlace, environmentFor, type KnownEnvironments, knownEnvironments, resolveEnvironment } from "./environments.ts";
@@ -251,7 +252,7 @@ export class Flows {
 				createdBy: userId,
 			})
 			.returning();
-		this.changed(row!.workspaceId, row!.id);
+		await this.changed(row!.workspaceId, row!.id, "entity.created");
 		return row!;
 	}
 
@@ -280,14 +281,14 @@ export class Flows {
 			})
 			.where(eq(flow.id, row.id))
 			.returning();
-		this.changed(row.workspaceId, row.id);
+		await this.changed(row.workspaceId, row.id, "component.set");
 		return updated!;
 	}
 
 	async remove(row: FlowRow): Promise<void> {
 		await this.deps.db.delete(flow).where(eq(flow.id, row.id));
 		await this.sources.removeFor({ kind: "flow", id: row.id });
-		this.changed(row.workspaceId, row.id);
+		await this.changed(row.workspaceId, row.id, "entity.deleted");
 	}
 
 	/** Refuses while a draft still needs values, naming them. */
@@ -310,12 +311,14 @@ export class Flows {
 			.set({ liveAt: now, active: true, nextRunAt: this.nextRun(next, now), alertState: EMPTY_ALERT_STATE, ...(place ? { containerId: null, docId: place.docId } : {}), updatedAt: now })
 			.where(eq(flow.id, row.id))
 			.returning();
-		this.changed(row.workspaceId, row.id);
+		await this.changed(row.workspaceId, row.id, "component.set");
 		return updated!;
 	}
 
-	private changed(workspaceId: string, flowId: string): void {
+	/** Open tabs hear it; its entity (`monitor:flw_…`) is found by search as it now is. */
+	private async changed(workspaceId: string, flowId: string, event: "entity.created" | "component.set" | "entity.deleted"): Promise<void> {
 		this.deps.broker.publish(`ws:${workspaceId}`, "monitor.changed", { workspaceId, kind: "flow", id: flowId });
+		await adaptedChanged(this.deps, { workspaceId, id: `monitor:${flowId}`, event });
 	}
 
 	// ---- running -------------------------------------------------------------------------------------------------

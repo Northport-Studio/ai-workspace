@@ -1,14 +1,18 @@
 /**
- * Storage adapters: kinds that keep a table of their own (projects in `container`, tasks in `task`) shown as
- * entities with components, so `GET /entities` lists them with everything else and no row is copied twice. Their
- * own routes stay the way to change them until their feature becomes a mod (plan 5); an adapter is read-only.
+ * Storage adapters: kinds that keep a table of their own (projects in `container`, tasks in `task`, chats in
+ * `conversation`, monitors in `flow` and `cron_monitor`, docs in their workspace's document through
+ * `search_document`) shown as entities with components, so `GET /entities` lists them with everything else and no row
+ * is copied twice. Their own routes stay the way to change them until their feature becomes a mod (plan 5); an
+ * adapter is read-only. When their rows change, their code calls `adaptedChanged` (`systems.ts`) so search and
+ * realtime hear it the way they hear a store change.
  */
 import type { StoredComponent, StoredEntity } from "@yard/shared/contract";
 import { runnerOs } from "@yard/shared";
 import { entityKindOf } from "@yard/shared/entity";
-import { and, desc, eq, ilike, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, type SQL } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { container, runner, task, workspace, workspaceRunner } from "../../db/schema/index.ts";
+import { container, conversation, conversationMember, cronMonitor, flow, runner, searchDocument, task, workspace, workspaceRunner } from "../../db/schema/index.ts";
+import { conversationDtos } from "../conversations.ts";
 import type { ListInput, Viewer } from "./store.ts";
 
 export interface EntityAdapter {
@@ -24,8 +28,20 @@ export const registerEntityAdapter = (adapter: EntityAdapter): void => void adap
 export const entityAdapter = (kind: string): EntityAdapter | undefined => adapters.get(kind);
 export const entityAdapters = (): EntityAdapter[] => [...adapters.values()];
 
-/** A component an adapter derives from its row: version 1, seen by whoever may open the entity. */
-const derived = (data: unknown, by: string | null, at: Date): StoredComponent => ({ data, version: 1, visibleTo: null, updatedBy: by, updatedAt: at.toISOString() });
+/**
+ * The adapter of an id (`monitor:flw_…`) and the row's own id; null for an id of the store, which is `<kind>:ent_…`
+ * even when an adapter shows that kind too (a `doc` made in the store before docs had an adapter).
+ */
+export function adaptedId(id: string): { adapter: EntityAdapter; rawId: string } | null {
+	const colon = id.indexOf(":");
+	if (colon <= 0) return null;
+	const adapter = entityAdapter(id.slice(0, colon));
+	const rawId = id.slice(colon + 1);
+	return adapter && rawId && !rawId.startsWith("ent_") ? { adapter, rawId } : null;
+}
+
+/** A component an adapter derives from its row: version 1, seen by whoever may open the entity (or `visibleTo`). */
+const derived = (data: unknown, by: string | null, at: Date, visibleTo: string[] | null = null): StoredComponent => ({ data, version: 1, visibleTo, updatedBy: by, updatedAt: at.toISOString() });
 
 function contextOf(kind: string, at: Date): StoredComponent {
 	const resolved = entityKindOf(kind);
@@ -43,6 +59,7 @@ function passes(entity: StoredEntity, input: ListInput): boolean {
 		const title = (entity.components.Title?.data as { text?: string } | undefined)?.text ?? "";
 		if (!title.toLowerCase().includes(input.q.trim().toLowerCase())) return false;
 	}
+	if (input.place && !((entity.components.UsedIn?.data as { places?: { key: string }[] } | undefined)?.places ?? []).some((p) => p.key === input.place)) return false;
 	return true;
 }
 
@@ -187,5 +204,188 @@ registerEntityAdapter({
 	async get(db, workspaceId, rawId, viewer) {
 		const row = (await computersOf(db, workspaceId, viewer)).find((r) => r.id === rawId);
 		return row ? computerEntity(row, workspaceId) : null;
+	},
+});
+
+type ConversationRow = typeof conversation.$inferSelect;
+const CONVERSATION_WORD = { dm: "Direct message", channel: "Channel", project: "Project chat" } as const;
+
+/**
+ * A chat between people (a direct message, a channel, a project's chat; `conversation`). Only its members see a
+ * direct message or a channel, so every component of one is narrowed to them (`visibleTo`), which search keeps too.
+ * Its name and unread state are the viewer's: a direct message is called by the other people in it.
+ */
+async function conversationEntities(db: Db, rows: ConversationRow[], viewer: Viewer | null): Promise<StoredEntity[]> {
+	const dtos = await conversationDtos(db, rows, viewer?.userId ?? "");
+	return dtos.map((dto, i) => {
+		const row = rows[i]!;
+		const at = dto.lastMessageAt ? new Date(dto.lastMessageAt) : row.createdAt;
+		const visibleTo = row.kind === "project" ? null : dto.members.map((m) => m.id);
+		const state = row.archivedAt ? "archived" : viewer && dto.unread > 0 && !dto.muted ? "unread" : "open";
+		const components: Record<string, StoredComponent> = {
+			Title: derived({ text: dto.name || CONVERSATION_WORD[row.kind] }, row.createdBy, at, visibleTo),
+			Status: derived({ state, label: state === "unread" ? `${dto.unread} unread` : CONVERSATION_WORD[row.kind], tone: state === "unread" ? "info" : "neutral" }, null, at, visibleTo),
+			Chat: derived({ conversationId: row.id }, null, at, visibleTo),
+			Context: { ...contextOf("conversation", at), visibleTo },
+			Preview: derived({ href: `/inbox?c=${row.id}`, inPlace: null }, null, at, visibleTo),
+		};
+		// A project's chat is in its project: Everything's Project filter and `?place=project:…` read it here.
+		if (row.containerId) components.UsedIn = derived({ places: [{ key: `project:${row.containerId}`, as: "live", at: row.createdAt.toISOString() }] }, null, row.createdAt, visibleTo);
+		return { id: `conversation:${row.id}`, kind: "conversation", workspaceId: row.workspaceId, ownerMod: "core", source: "conversation", createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), components };
+	});
+}
+
+/** What the viewer may read: their own conversations and the workspace's project chats; with no viewer (a system), all. */
+function readableBy(db: Db, viewer: Viewer | null): SQL | undefined {
+	if (!viewer) return undefined;
+	return or(eq(conversation.kind, "project"), exists(db.select({ one: conversationMember.userId }).from(conversationMember).where(and(eq(conversationMember.conversationId, conversation.id), eq(conversationMember.userId, viewer.userId)))));
+}
+
+registerEntityAdapter({
+	kind: "conversation",
+	provides: ["Title", "Status", "Chat", "Context", "Preview", "UsedIn"],
+	async list(db, input, viewer) {
+		const conditions = [eq(conversation.workspaceId, input.workspaceId)];
+		if (input.before) conditions.push(lt(conversation.createdAt, input.before));
+		const readable = readableBy(db, viewer);
+		if (readable) conditions.push(readable);
+		// A direct message's name is its people's: `q` is matched on the name as the viewer sees it, after.
+		const rows = await db
+			.select()
+			.from(conversation)
+			.where(and(...conditions))
+			.orderBy(desc(conversation.createdAt))
+			.limit(input.q?.trim() || input.place ? Math.max(input.limit, 500) : input.limit);
+		return (await conversationEntities(db, rows, viewer)).filter((e) => passes(e, input)).slice(0, input.limit);
+	},
+	async get(db, workspaceId, rawId, viewer) {
+		const readable = readableBy(db, viewer);
+		const [row] = await db
+			.select()
+			.from(conversation)
+			.where(and(eq(conversation.id, rawId), eq(conversation.workspaceId, workspaceId), ...(readable ? [readable] : [])));
+		return row ? ((await conversationEntities(db, [row], viewer))[0] ?? null) : null;
+	},
+});
+
+type FlowRow = typeof flow.$inferSelect;
+type CronRow = typeof cronMonitor.$inferSelect;
+const CRON_TONE: Record<CronRow["status"], "neutral" | "success" | "warning" | "danger"> = { new: "neutral", healthy: "success", late: "warning", stuck: "danger", failed: "danger", paused: "neutral" };
+
+/**
+ * A monitor: a flow (`flow`, checks run on a schedule) or a cron monitor (`cron_monitor`, a job that pings). One kind,
+ * `monitor`, as the registry and chat context know it; the row's id says which (`flw_…`, `cmon_…`). A draft an agent
+ * wrote in a project says `draft` until it is turned on.
+ */
+function monitorEntity(row: { type: "flow"; row: FlowRow } | { type: "cron"; row: CronRow }): StoredEntity {
+	const r = row.row;
+	const at = r.updatedAt ?? r.createdAt;
+	let status: { state: string; label: string; tone: "neutral" | "info" | "success" | "warning" | "danger" };
+	if (!r.liveAt) status = { state: "draft", label: "Draft", tone: "neutral" };
+	else if (!r.active) status = { state: "paused", label: "Paused", tone: "neutral" };
+	else if (row.type === "cron") status = { state: row.row.status, label: `Cron ${row.row.status}`, tone: CRON_TONE[row.row.status] };
+	else status = row.row.alertState.failStreak > 0 || row.row.alertState.alerting ? { state: "failing", label: "Failing", tone: "danger" } : { state: "active", label: "Flow", tone: "info" };
+	const components: Record<string, StoredComponent> = {
+		Title: derived({ text: r.name || (row.type === "flow" ? "Flow" : "Cron monitor") }, r.createdBy, at),
+		Status: derived(status, null, at),
+		Context: contextOf("monitor", at),
+		Preview: derived({ href: `/monitors/${row.type === "flow" ? "flows" : "cron"}/${r.id}`, inPlace: "monitor" }, null, at),
+	};
+	if (r.schedule) components.Schedule = derived({ cron: r.schedule, timezone: r.timezone, paused: !r.active }, null, at);
+	if (r.createdBy) components.Owner = derived({ userId: r.createdBy }, null, at);
+	return { id: `monitor:${r.id}`, kind: "monitor", workspaceId: r.workspaceId, ownerMod: "core", source: row.type === "flow" ? "flow" : "cron_monitor", createdBy: r.createdBy, createdAt: r.createdAt.toISOString(), components };
+}
+
+registerEntityAdapter({
+	kind: "monitor",
+	provides: ["Title", "Status", "Context", "Preview", "Schedule", "Owner"],
+	async list(db, input) {
+		const flows = [eq(flow.workspaceId, input.workspaceId)];
+		const crons = [eq(cronMonitor.workspaceId, input.workspaceId)];
+		if (input.before) {
+			flows.push(lt(flow.createdAt, input.before));
+			crons.push(lt(cronMonitor.createdAt, input.before));
+		}
+		const qf = qOf(input, flow.name);
+		const qc = qOf(input, cronMonitor.name);
+		if (qf) flows.push(qf);
+		if (qc) crons.push(qc);
+		const [f, c] = await Promise.all([
+			db
+				.select()
+				.from(flow)
+				.where(and(...flows))
+				.orderBy(desc(flow.createdAt))
+				.limit(input.limit),
+			db
+				.select()
+				.from(cronMonitor)
+				.where(and(...crons))
+				.orderBy(desc(cronMonitor.createdAt))
+				.limit(input.limit),
+		]);
+		return [...f.map((row) => monitorEntity({ type: "flow", row })), ...c.map((row) => monitorEntity({ type: "cron", row }))]
+			.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+			.filter((e) => passes(e, input))
+			.slice(0, input.limit);
+	},
+	async get(db, workspaceId, rawId) {
+		if (rawId.startsWith("flw_")) {
+			const [row] = await db
+				.select()
+				.from(flow)
+				.where(and(eq(flow.id, rawId), eq(flow.workspaceId, workspaceId)));
+			return row ? monitorEntity({ type: "flow", row }) : null;
+		}
+		const [row] = await db
+			.select()
+			.from(cronMonitor)
+			.where(and(eq(cronMonitor.id, rawId), eq(cronMonitor.workspaceId, workspaceId)));
+		return row ? monitorEntity({ type: "cron", row }) : null;
+	},
+});
+
+/**
+ * A doc. Docs live in their workspace's document (Yjs, on the runner); what the API keeps of each is its search row,
+ * written once its writing pauses (`doc-links.ts`) and dropped when it is deleted. That row is what this adapter
+ * reads: the title and, for one doc, its text. A `doc` made in the entity store (`doc:ent_…`) is the store's.
+ */
+type DocRow = Pick<typeof searchDocument.$inferSelect, "entityKey" | "workspaceId" | "title" | "updatedAt"> & { body?: string | null };
+function docEntity(row: DocRow): StoredEntity {
+	const id = row.entityKey.slice("doc:".length);
+	const components: Record<string, StoredComponent> = {
+		Title: derived({ text: row.title || "Untitled" }, null, row.updatedAt),
+		Context: contextOf("doc", row.updatedAt),
+		Preview: derived({ href: `/docs/${encodeURIComponent(id)}`, inPlace: "doc" }, null, row.updatedAt),
+	};
+	if (row.body) components.Text = derived({ markdown: row.body }, null, row.updatedAt);
+	return { id: row.entityKey, kind: "doc", workspaceId: row.workspaceId, ownerMod: "core", source: "doc", createdBy: null, createdAt: row.updatedAt.toISOString(), components };
+}
+
+const docRows = (workspaceId: string) => [eq(searchDocument.workspaceId, workspaceId), eq(searchDocument.kind, "doc"), not(like(searchDocument.entityKey, "doc:ent\\_%"))];
+
+registerEntityAdapter({
+	kind: "doc",
+	// A list leaves out the text (a doc can be 200 KB); `GET /entities/doc:<id>` has it.
+	provides: ["Title", "Context", "Preview"],
+	async list(db, input) {
+		const conditions = docRows(input.workspaceId);
+		if (input.before) conditions.push(lt(searchDocument.updatedAt, input.before));
+		const q = qOf(input, searchDocument.title);
+		if (q) conditions.push(q);
+		const rows = await db
+			.select({ entityKey: searchDocument.entityKey, workspaceId: searchDocument.workspaceId, title: searchDocument.title, updatedAt: searchDocument.updatedAt })
+			.from(searchDocument)
+			.where(and(...conditions))
+			.orderBy(desc(searchDocument.updatedAt))
+			.limit(input.limit);
+		return rows.map(docEntity).filter((e) => passes(e, input));
+	},
+	async get(db, workspaceId, rawId) {
+		const [row] = await db
+			.select()
+			.from(searchDocument)
+			.where(and(...docRows(workspaceId), eq(searchDocument.entityKey, `doc:${rawId}`)));
+		return row ? docEntity(row) : null;
 	},
 });

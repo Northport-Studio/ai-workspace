@@ -5,6 +5,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { AppDeps } from "../deps.ts";
 import { entityActivity, user } from "../db/schema/index.ts";
 import { linksGone, syncLinks } from "./links.ts";
+import { unindex } from "./search.ts";
 import { follow, noteActivity } from "./subscriptions.ts";
 
 /** How long a doc's writing must pause before its links (and its search text) are written. */
@@ -33,7 +34,12 @@ export function registerDocLinkWriter(deps: Pick<AppDeps, "db" | "rooms"> & Part
 		if (!ref || ref.container) return;
 		const pages = await deps.rooms.read(roomId, runnerId, (doc) => readDocs(doc).map((meta) => ({ id: meta.id, title: meta.title ?? "", text: docPageText(doc, meta.id), byId: meta.byId })));
 		const now = new Set(pages.map((page) => page.id));
-		for (const gone of known.get(roomId) ?? []) if (!now.has(gone)) await linksGone(deps.db, ref.workspaceId, `doc:${gone}`);
+		for (const gone of known.get(roomId) ?? []) {
+			if (now.has(gone)) continue;
+			await linksGone(deps.db, ref.workspaceId, `doc:${gone}`);
+			// Deleted: no longer found, nor listed as an entity.
+			await unindex(deps.db, ref.workspaceId, `doc:${gone}`);
+		}
 		known.set(roomId, now);
 		for (const page of pages) {
 			const key = `doc:${page.id}`;

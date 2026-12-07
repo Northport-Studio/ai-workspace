@@ -19896,7 +19896,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Entities of a workspace with their components, newest first, the store's and those adapters show (projects, tasks) */
+        /** Entities of a workspace with their components, newest first: the store's and those adapters show (projects, tasks, docs, conversations, monitors, computers) */
         get: {
             parameters: {
                 query?: {
@@ -19904,6 +19904,7 @@ export interface paths {
                     has?: string;
                     where?: string;
                     q?: string;
+                    place?: string;
                     cursor?: string;
                     limit?: number;
                 };

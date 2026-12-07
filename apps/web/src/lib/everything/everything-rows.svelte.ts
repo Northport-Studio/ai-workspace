@@ -1,12 +1,12 @@
 /**
- * What Everything lists beyond the files (plan 7): the workspace's projects, its chats, and the entity store's things
- * (tasks, folders, charts, and every kind a mod registers, `jira.issue`). Each is a row of the same list as docs and
- * uploads (`FileRow`), so the filters, the sort, the selection bar and the tray treat them all alike.
+ * What Everything lists beyond the files (plan 7): the workspace's projects, and the entities `GET /entities` lists
+ * (chats, monitors, tasks, folders, charts, and every kind a mod registers, `jira.issue`). Each is a row of the same
+ * list as docs and uploads (`FileRow`), so the filters, the sort, the selection bar and the tray treat them all alike.
  *
  * Folders link things without moving them: a folder is a `folder` entity whose `Members` component holds refs, and
  * `?folder=<id>` narrows the list to what it links.
  */
-import type { ConversationDto, StoredEntity } from "@yard/shared/contract";
+import type { StoredEntity } from "@yard/shared/contract";
 import { entityKindOf } from "@yard/shared/entity";
 import type { IconName, WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
@@ -16,7 +16,7 @@ import type { ContainerDto } from "#lib/state/workspace.svelte.ts";
 /** A row Everything adds; the list fills in the rest of `FileRow`. */
 export interface ExtraRow {
 	key: string;
-	kind: "project" | "chat" | "task" | "folder" | "chart" | "entity";
+	kind: "project" | "chat" | "monitor" | "task" | "folder" | "chart" | "entity";
 	/** A mod's kind (`jira.issue`): its own filter chip. */
 	entityKind?: string;
 	title: string;
@@ -41,7 +41,9 @@ export interface Folder {
 	version: number;
 }
 
+/** One page of `GET /entities`, and how many pages a load follows (docs are listed too, and skipped here). */
 const ENTITY_LIMIT = 200;
+const ENTITY_PAGES = 5;
 
 /** A thing of the store as a row; null for kinds listed elsewhere (projects come from the session, docs from the sidebar). */
 export function rowOfEntity(entity: StoredEntity, base: string): ExtraRow | null {
@@ -53,7 +55,19 @@ export function rowOfEntity(entity: StoredEntity, base: string): ExtraRow | null
 	const link = { kind: entity.kind, id: entity.id, label: title };
 	// A store entity goes to a chat as itself; a folder is a place, not context.
 	const ref: WorkRef | null = entity.kind === "folder" ? null : { kind: "entity", id: entity.id, label: title };
-	const project = (data("Project")?.id as string | undefined) ?? undefined;
+	// The project it is in: a project's chat lists it in its `UsedIn`.
+	const places = (data("UsedIn")?.places as { key: string }[] | undefined) ?? [];
+	const project = (data("Project")?.id as string | undefined) ?? places.find((p) => p.key.startsWith("project:"))?.key.slice("project:".length);
+	if (entity.kind === "conversation") {
+		const conversationId = String(data("Chat")?.conversationId ?? entity.id.slice("conversation:".length));
+		const chatRef = { kind: "conversation" as const, id: conversationId, label: title };
+		return { key: entity.id, kind: "chat", title, href: `${base}/inbox?c=${conversationId}`, icon: "chat", at, status: status === "unread" ? "unread" : undefined, project, ref: chatRef, link: chatRef };
+	}
+	if (entity.kind === "monitor") {
+		const rawId = entity.id.slice("monitor:".length);
+		const href = `${base}/monitors/${rawId.startsWith("flw_") ? "flows" : "cron"}/${rawId}`;
+		return { key: entity.id, kind: "monitor", title, href, icon: "activity", at, status: data("Status")?.label as string | undefined, ref: { kind: "monitor", id: rawId, label: title }, link };
+	}
 	if (entity.kind === "task") return { key: entity.id, kind: "task", title, href: preview ?? `${base}/plan?ref=${encodeURIComponent(entity.id)}`, icon: "check", at, status, project, ref, link };
 	if (entity.kind === "folder") return { key: entity.id, kind: "folder", title, href: `${base}/everything?folder=${encodeURIComponent(entity.id)}`, icon: "folder", at, ref, link };
 	if (data("Chart")) return { key: entity.id, kind: "chart", title, href: preview ?? `${base}/everything?ref=${encodeURIComponent(entity.id)}`, icon: "activity", at, status: chartStatus(data("Chart"), data("UsedIn")) ?? status, ref, link };
@@ -86,17 +100,10 @@ export function rowOfProject(container: ContainerDto, base: string): ExtraRow {
 	return { key: `project:${container.id}`, kind: "project", title, href: `${base}/c/${container.slug}`, icon: "layers", by: (container.createdBy as { name?: string } | null)?.name?.split(" ")[0], at: container.updatedAt, status, project: container.id, ref, link: ref };
 }
 
-/** A chat (a channel, a DM, a project's chat) as a row. */
-export function rowOfChat(conversation: ConversationDto, base: string): ExtraRow {
-	const title = conversation.name || "Chat";
-	const ref = { kind: "conversation" as const, id: conversation.id, label: title };
-	return { key: `chat:${conversation.id}`, kind: "chat", title, href: `${base}/inbox?c=${conversation.id}`, icon: "chat", at: conversation.lastMessageAt ?? conversation.createdAt, status: conversation.unread ? "unread" : undefined, project: conversation.containerId ?? undefined, ref, link: ref };
-}
 
 /** The folders and the store's things, loaded once and kept live by `entity.changed`. */
 export class EverythingEntities {
 	entities = $state.raw<StoredEntity[]>([]);
-	conversations = $state.raw<ConversationDto[]>([]);
 	loaded = $state(false);
 	#off: (() => void) | null = null;
 	#timer: ReturnType<typeof setTimeout> | null = null;
@@ -124,12 +131,19 @@ export class EverythingEntities {
 	async load(): Promise<void> {
 		const ws = this.workspaceId();
 		if (!ws) return;
-		const [entities, conversations] = await Promise.all([
-			unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws }, query: { limit: ENTITY_LIMIT } } })).catch(() => null),
-			unwrap(api.GET("/v1/workspaces/{ws}/conversations", { params: { path: { ws } } })).catch(() => null),
-		]);
-		if (entities) this.entities = entities.entities as StoredEntity[];
-		if (conversations) this.conversations = conversations;
+		const all: StoredEntity[] = [];
+		let cursor: string | undefined;
+		for (let page = 0; page < ENTITY_PAGES; page++) {
+			const got = await unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws }, query: { limit: ENTITY_LIMIT, ...(cursor ? { cursor } : {}) } } })).catch(() => null);
+			if (!got) {
+				if (page === 0) return void (this.loaded = true);
+				break;
+			}
+			all.push(...(got.entities as StoredEntity[]));
+			if (!got.cursor) break;
+			cursor = got.cursor;
+		}
+		this.entities = all;
 		this.loaded = true;
 	}
 

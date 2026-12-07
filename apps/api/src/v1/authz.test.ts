@@ -736,7 +736,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/doc-shares": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/entities": { policy: "ws.view" },
-	"POST /v1/workspaces/{ws}/entities": { policy: "ws.edit", body: { kind: "doc", components: { Title: { text: "Made in the authz test" } } } },
+	"POST /v1/workspaces/{ws}/entities": { policy: "ws.edit", body: { kind: "stat", components: { Title: { text: "Made in the authz test" } } } },
 	"GET /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.view" },
 	"DELETE /v1/workspaces/{ws}/entities/{entity}": { policy: "ws.edit", skipAllowed: true },
 	"PATCH /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", body: { data: { tags: ["authz"] } } },

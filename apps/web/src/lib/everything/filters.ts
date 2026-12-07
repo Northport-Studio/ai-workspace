@@ -4,12 +4,12 @@
  */
 
 /** The kinds of row Everything lists. */
-export type RowKind = "doc" | "prototype" | "sheet" | "repo" | "research" | "upload" | "project" | "chat" | "task" | "folder" | "chart" | "entity";
+export type RowKind = "doc" | "prototype" | "sheet" | "repo" | "research" | "upload" | "project" | "chat" | "monitor" | "task" | "folder" | "chart" | "entity";
 /**
  * Everything's kind filters. `files`: what is a file (uploads, sheets, prototypes, repositories, research), drawn as a
  * tree; `message`: files sent in my conversations, listed under Messages; `mod:<kind>`: a mod's kind.
  */
-export type KindFilter = "all" | "project" | "doc" | "files" | "prototype" | "sheet" | "repo" | "upload" | "chat" | "chart" | "task" | "folder" | "message" | `mod:${string}`;
+export type KindFilter = "all" | "project" | "doc" | "files" | "prototype" | "sheet" | "repo" | "upload" | "chat" | "monitor" | "chart" | "task" | "folder" | "message" | `mod:${string}`;
 export type DateFilter = "any" | "today" | "week" | "month";
 
 /** The kinds the Files filter shows. */

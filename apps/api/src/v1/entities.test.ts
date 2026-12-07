@@ -1,15 +1,16 @@
 /**
  * The entity store: components checked against their schemas, versions, narrowing by `visibleTo`, filters, the
- * adapters for projects and tasks, and the core systems (search, links) reacting to the outbox.
+ * adapters for projects, tasks, docs, conversations, monitors and computers, and the core systems (search, links) reacting to the outbox.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { LinksDto, SearchResults, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
 import { defineComponent, entityKindOf, forgetComponent, refOfEntityKey, resolveContext } from "@yard/shared/entity";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { container, eventOutbox, runner, task, workspace } from "../db/schema/index.ts";
+import { container, cronMonitor, eventOutbox, runner, task, workspace } from "../db/schema/index.ts";
+import { indexEntry } from "../lib/search.ts";
 import { DocsHost } from "../lib/chat/context-host.ts";
-import { registerStoreKind } from "../lib/entities/store.ts";
+import { createEntity, registerStoreKind } from "../lib/entities/store.ts";
 import { deliverOutbox, registerApiSystem } from "../lib/entities/systems.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -43,23 +44,24 @@ describe("entity store", () => {
 	afterAll(() => t.close());
 
 	test("an entity is made with checked components and found by search", async () => {
-		const made = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Pricing research" }, Text: { markdown: "Notes on **annual plans**" }, Tags: { tags: ["growth"] } } }));
-		expect(made.id).toStartWith("doc:ent_");
+		const made = await json<StoredEntity>(alex.post(base, { kind: "stat", components: { Title: { text: "Pricing research" }, Text: { markdown: "Notes on **annual plans**" }, Tags: { tags: ["growth"] } } }));
+		expect(made.id).toStartWith("stat:ent_");
 		expect(made.components.Title?.data).toEqual({ text: "Pricing research" });
 		expect(made.components.Tags?.version).toBe(1);
 
 		const found = await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=annual`));
 		expect(found.results.map((r) => r.ref)).toContain(made.id);
 
-		expect((await alex.post(base, { kind: "doc", components: { Title: { text: "" } } })).status).toBe(400);
-		expect((await alex.post(base, { kind: "doc", components: { Nope: {} } })).status).toBe(400);
+		expect((await alex.post(base, { kind: "stat", components: { Title: { text: "" } } })).status).toBe(400);
+		expect((await alex.post(base, { kind: "stat", components: { Nope: {} } })).status).toBe(400);
 		expect((await alex.post(base, { kind: "nobody.thing", components: {} })).status).toBe(400);
 		// Kinds with a table of their own are made through their own routes.
 		expect((await alex.post(base, { kind: "task", components: {} })).status).toBe(400);
+		expect((await alex.post(base, { kind: "doc", components: { Title: { text: "Not a doc" } } })).status).toBe(400);
 	});
 
 	test("a write names the version it read, so nobody overwrites a change they did not see", async () => {
-		const made = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Roadmap" } } }));
+		const made = await json<StoredEntity>(alex.post(base, { kind: "stat", components: { Title: { text: "Roadmap" } } }));
 		const at = `${base}/${made.id}/components/Status`;
 		const first = await json<StoredComponent>(alex.patch(at, { data: { state: "draft" }, version: 0 }));
 		expect(first.version).toBe(1);
@@ -75,8 +77,8 @@ describe("entity store", () => {
 	});
 
 	test("a folder links things of any kind by ref, without moving them", async () => {
-		const doc = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Launch notes" } } }));
-		const refs = [{ kind: "doc", id: doc.id, label: "Launch notes" }, { kind: "file", id: "repo:atlas:README.md", label: "README.md" }];
+		const doc = await json<StoredEntity>(alex.post(base, { kind: "stat", components: { Title: { text: "Launch notes" } } }));
+		const refs = [{ kind: "stat", id: doc.id, label: "Launch notes" }, { kind: "file", id: "repo:atlas:README.md", label: "README.md" }];
 		const folder = await json<StoredEntity>(alex.post(base, { kind: "folder", components: { Title: { text: "Launch" }, Members: { refs } } }));
 		expect(folder.id).toStartWith("folder:");
 		const listed = await json<StoredEntityList>(mia.get(`${base}?kind=folder`));
@@ -90,7 +92,7 @@ describe("entity store", () => {
 	});
 
 	test("a component narrowed to some people is hidden from everyone else, in reads, filters and search", async () => {
-		const made = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Salary bands" } } }));
+		const made = await json<StoredEntity>(alex.post(base, { kind: "stat", components: { Title: { text: "Salary bands" } } }));
 		await alex.patch(`${base}/${made.id}/components/Tags`, { data: { tags: ["hr"] }, visibleTo: [alex.id] });
 		expect((await json<StoredEntity>(alex.get(`${base}/${made.id}`))).components.Tags?.data).toEqual({ tags: ["hr"] });
 		expect((await json<StoredEntity>(mia.get(`${base}/${made.id}`))).components.Tags).toBeUndefined();
@@ -104,7 +106,7 @@ describe("entity store", () => {
 	});
 
 	test("lists filter on kind, components and indexed fields, and include projects and tasks through adapters", async () => {
-		const done = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Shipped spec" }, Status: { state: "done" } } }));
+		const done = await json<StoredEntity>(alex.post(base, { kind: "stat", components: { Title: { text: "Shipped spec" }, Status: { state: "done" } } }));
 		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "bulk-select", title: "Bulk select", instructions: "Select many", createdBy: alex.id }).returning();
 		const [tsk] = await t.deps.db.insert(task).values({ workspaceId: wsId, number: 1, title: "Write the release notes", status: "done", position: 0, createdBy: alex.id, dueOn: "2026-12-20" }).returning();
 
@@ -131,7 +133,7 @@ describe("entity store", () => {
 
 	test("references in an entity's Text link to what they name, and deleting it removes links and search", async () => {
 		const [tsk] = await t.deps.db.insert(task).values({ workspaceId: wsId, number: 2, title: "Linked task", position: 1, createdBy: alex.id }).returning();
-		const made = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Launch checklist" }, Text: { markdown: `See [[task:${tsk!.id}]](T-2)` } } }));
+		const made = await json<StoredEntity>(alex.post(base, { kind: "stat", components: { Title: { text: "Launch checklist" }, Text: { markdown: `See [[task:${tsk!.id}]](T-2)` } } }));
 		const links = await json<LinksDto>(alex.get(`/v1/workspaces/${wsId}/links?ref=${encodeURIComponent(`task:${tsk!.id}`)}`));
 		expect(JSON.stringify(links)).toContain(made.id);
 
@@ -197,7 +199,7 @@ describe("entity store", () => {
 	test("a failing system is retried and given up on, without holding up other entities", async () => {
 		const stop = registerApiSystem({ id: "test.flaky", reads: ["Tags"], on: ["component.set"], where: "api", run: () => { throw new Error("boom"); } });
 		try {
-			const made = await json<StoredEntity>(alex.post(base, { kind: "doc", components: { Title: { text: "Flaky" }, Tags: { tags: ["x"] } } }));
+			const made = await json<StoredEntity>(alex.post(base, { kind: "stat", components: { Title: { text: "Flaky" }, Tags: { tags: ["x"] } } }));
 			for (let i = 0; i < 6; i++) await deliverOutbox({ db: t.deps.db, broker: t.deps.broker }, { entityIds: [made.id] });
 			const rows = await t.deps.db.select().from(eventOutbox);
 			const mine = rows.filter((r) => r.entityId === made.id);
@@ -226,6 +228,79 @@ describe("entity store", () => {
 		expect(forMia.entities.map((e) => e.id)).toContain(`computer:${laptop!.id}`);
 		expect(forMia.entities.find((e) => e.id === `computer:${laptop!.id}`)?.components.Status?.data).toMatchObject({ state: "waiting" });
 		expect((await alex.get(`${base}/computer:${laptop!.id}`)).status).toBe(404);
+	});
+
+	test("docs, conversations and monitors are entities from their own tables, kept in step and found by search", async () => {
+		const ws = (await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId)))[0]!;
+		// A doc: what the API keeps of it is its search row (written once its writing pauses).
+		await indexEntry(t.deps.db, { workspaceId: wsId, key: "doc:doc_brief", kind: "doc", title: "Onboarding brief", body: "Welcome **aboard**" });
+		const docs = await json<StoredEntityList>(mia.get(`${base}?kind=doc`));
+		const doc = docs.entities.find((e) => e.id === "doc:doc_brief")!;
+		expect(doc.source).toBe("doc");
+		expect(doc.components.Title?.data).toEqual({ text: "Onboarding brief" });
+		expect(doc.components.Preview?.data).toEqual({ href: "/docs/doc_brief", inPlace: "doc" });
+		expect(doc.components.Context?.data).toMatchObject({ contextual: true });
+		// The list leaves the text out; one doc has it.
+		expect(doc.components.Text).toBeUndefined();
+		expect((await json<StoredEntity>(mia.get(`${base}/doc:doc_brief`))).components.Text?.data).toEqual({ markdown: "Welcome **aboard**" });
+		// A store entity of the kind, made before docs had an adapter, is still listed and still the store's.
+		const old = await createEntity(t.deps.db, { orgId: ws.orgId, workspaceId: wsId, kind: "doc", components: { Title: { text: "Old store doc" } }, by: alex.id, createdBy: alex.id });
+		expect((await json<StoredEntityList>(mia.get(`${base}?kind=doc`))).entities.map((e) => e.id)).toContain(old.id);
+		expect((await json<StoredEntity>(mia.get(`${base}/${old.id}`))).components.Title?.data).toEqual({ text: "Old store doc" });
+		expect(docs.entities.some((e) => e.id === old.id)).toBe(false);
+		expect((await alex.patch(`${base}/doc:doc_brief/components/Tags`, { data: { tags: ["x"] } })).status).toBe(400);
+		expect((await alex.delete(`${base}/doc:doc_brief`)).status).toBe(400);
+
+		// A channel: listed and found by its members only.
+		const channel = await json<{ id: string }>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "launch-room", members: [mia.id] }));
+		const id = `conversation:${channel.id}`;
+		const forMia = await json<StoredEntity>(mia.get(`${base}/${id}`));
+		expect(forMia.components.Title?.data).toEqual({ text: "launch-room" });
+		expect(forMia.components.Chat?.data).toEqual({ conversationId: channel.id });
+		expect(forMia.components.Status?.data).toMatchObject({ state: "open", label: "Channel" });
+		expect(forMia.components.Title?.visibleTo?.sort()).toEqual([alex.id, mia.id].sort());
+		expect((await json<StoredEntityList>(mia.get(`${base}?kind=conversation`))).entities.map((e) => e.id)).toContain(id);
+		expect((await json<StoredEntityList>(viewer.get(`${base}?kind=conversation`))).entities.map((e) => e.id)).not.toContain(id);
+		expect((await viewer.get(`${base}/${id}`)).status).toBe(404);
+		expect((await stranger.get(`${base}/${id}`)).status).toBe(404);
+		const search = async (as: TestUser, q: string) => (await json<SearchResults>(as.get(`/v1/workspaces/${wsId}/search?q=${q}`))).results.map((r) => r.ref);
+		expect(await search(mia, "launch-room")).toContain(id);
+		expect(await search(viewer, "launch-room")).not.toContain(id);
+		// Someone added finds it too.
+		expect((await alex.post(`/v1/conversations/${channel.id}/members`, { members: [viewer.id] })).status).toBe(200);
+		expect(await search(viewer, "launch-room")).toContain(id);
+		// A project's chat is open to the workspace and is in its project.
+		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "chat-home", title: "Chat home", instructions: "", createdBy: alex.id }).returning();
+		const projectChat = await json<{ id: string }>(mia.get(`/v1/containers/${ctr!.id}/conversation`));
+		const inProject = await json<StoredEntityList>(viewer.get(`${base}?place=project:${ctr!.id}`));
+		expect(inProject.entities.map((e) => e.id)).toEqual([`conversation:${projectChat.id}`]);
+		expect(inProject.entities[0]!.components.Status?.data).toMatchObject({ label: "Project chat" });
+
+		// Monitors: made, renamed and deleted where they live, and search follows.
+		const cron = await t.deps.monitors.cron.create(ws, { name: "Nightly backup", schedule: "0 3 * * *", timezone: "UTC", graceSeconds: 300, maxRuntimeSeconds: null }, alex.id);
+		const mid = `monitor:${cron.id}`;
+		const monitor = await json<StoredEntity>(mia.get(`${base}/${mid}`));
+		expect(monitor.components.Status?.data).toMatchObject({ state: "new", label: "Cron new" });
+		expect(monitor.components.Schedule?.data).toEqual({ cron: "0 3 * * *", timezone: "UTC", paused: false });
+		expect(monitor.components.Preview?.data).toEqual({ href: `/monitors/cron/${cron.id}`, inPlace: "monitor" });
+		expect(monitor.components.Owner?.data).toEqual({ userId: alex.id });
+		expect(await search(mia, "backup")).toContain(mid);
+		await t.deps.monitors.cron.update(cron, { name: "Nightly snapshot" });
+		expect(await search(mia, "backup")).not.toContain(mid);
+		expect(await search(mia, "snapshot")).toContain(mid);
+		const listed = await json<StoredEntityList>(mia.get(`${base}?kind=monitor&q=snapshot`));
+		expect(listed.entities.map((e) => e.id)).toEqual([mid]);
+		await t.deps.monitors.cron.remove((await t.deps.db.select().from(cronMonitor).where(eq(cronMonitor.id, cron.id)))[0]!);
+		expect(await search(mia, "snapshot")).not.toContain(mid);
+		expect((await mia.get(`${base}/${mid}`)).status).toBe(404);
+		expect((await json<StoredEntityList>(mia.get(`${base}?kind=monitor`))).entities.map((e) => e.id)).not.toContain(mid);
+	});
+
+	test("a place lists what was put into it", async () => {
+		const chart = await json<StoredEntity>(alex.post(base, { kind: "chart", components: { Title: { text: "Placed" }, Chart: { chart: "bar", x: "w", y: ["n"], rows: [] } } }));
+		await alex.post(`${base}/${chart.id}/embed`, { place: { key: "doc:placed" }, as: "live" });
+		expect((await json<StoredEntityList>(mia.get(`${base}?place=doc:placed`))).entities.map((e) => e.id)).toEqual([chart.id]);
+		expect((await json<StoredEntityList>(mia.get(`${base}?place=doc:elsewhere`))).entities).toEqual([]);
 	});
 
 	test("the component types are listed with their schemas", async () => {

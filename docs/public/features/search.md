@@ -5,7 +5,7 @@ description: Find anything in a workspace from one place — docs by their text,
 section: How-to
 group: Plan in docs
 order: 16
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/search/**
   - apps/api/src/v1/search.ts
@@ -32,7 +32,8 @@ The Search page is now part of [Everything](everything.md); an old Search link o
 | All | Everything below |
 | Docs | Docs, by title and text |
 | Plan | Tasks, cycles and the goals of a cycle |
-| Messages | Messages and comments |
+| Messages | Chats by name (channels and DMs only for their members), messages and comments |
+| Monitors | Flows and cron monitors, by name |
 | Projects | Projects (title and spec) and their pull requests |
 | Files | Uploads, files sent in messages, and the text of text files up to 1 MB |
 | Calendar | Calendar entries you may see |

@@ -34,6 +34,7 @@ import { readPreviousExit } from "./previous-exit.ts";
 import { loginCommand, logoutCommand, openBrowser, whoamiCommand } from "./cli/login.ts";
 import { connectRunner, forgetConnection, localIdFor, saveConnections } from "./cli/connect.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
+import { entityCommand } from "./cli/entity.ts";
 import { hosterAlias } from "./cli/hoster.ts";
 import { hostingClash, hostingCommand } from "./cli/hosting.ts";
 import { DEFAULT_API_URL, serverLabel } from "./cli/util.ts";
@@ -165,6 +166,10 @@ Working with Yard:
   yard workspace shell <ws> [--project <slug>]    A shell in the workspace's box, here
   yard workspace pull <ws> [path] [--to dir]      Copy files from the workspace
   yard workspace push <ws> <local> [path]         Copy text files into the workspace (changes there are merged)
+  yard entity list [--kind k] [--json] --workspace <ws>
+                                                  Entities: docs, chats, monitors, projects, tasks, what mods add
+  yard entity get <id> | yard entity delete <id>  (--workspace, or $YARD_WORKSPACE in a box)
+  yard entity set <id> <Component> <json>         Set one component: yard entity set stat:ent_… Title '{"text":"MRR"}'
 
 Hosting apps: turn on Hosting in a runner's settings in Yard; see yard runner hosting --help.
 
@@ -2768,6 +2773,7 @@ async function main(): Promise<number> {
 	if (top === "server") return serverCommand(selfArgv);
 	if (top === "org") return orgCommand();
 	if (top === "workspace" || top === "ws") return workspaceCommand();
+	if (top === "entity" || top === "entities") return entityCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
 		say(USAGE);
 		return 0;
