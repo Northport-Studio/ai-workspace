@@ -10,6 +10,8 @@ export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas"
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 /** The core's kinds kept only in the entity store (`registerStoreKind`): no table, no descriptor of their own. */
 export const CORE_STORE_KINDS = ["chart", "folder"] as const;
+/** A mod's kind: `<mod>.<name>`. */
+export const MOD_KIND_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 
 /**
  * `branch` and `commit` are the plain names of `repo-branch` and `repo-commit`, which stored pins, drag items and

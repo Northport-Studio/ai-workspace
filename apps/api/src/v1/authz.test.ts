@@ -641,6 +641,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/merge-queue/resume": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/links": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/context/forget": { policy: "ws.edit", body: { keys: ["chart:ent_authz"] } },
 	"GET /v1/containers/{id}/attachments": { policy: "ws.view" },
 	"POST /v1/containers/{id}/attachments": { policy: "ws.edit", body: { path: ".yard/attachments/0a1b2c3d-brief.pdf" } },
 	"DELETE /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit" },

@@ -2250,6 +2250,35 @@ export class Containers {
 	}
 
 	/**
+	 * Takes given things out of the project again by their manifest keys (a drop's Undo): out of the row's Context
+	 * and `.yard/context.json`, and the files Yard wrote for them (`.yard/run/…`) removed. Files copied in are kept:
+	 * the agent may have changed them.
+	 */
+	async forget(row: ContainerRow, keys: readonly string[]): Promise<number> {
+		const { links } = this.deps;
+		const drop = new Set(keys);
+		const current = await this.withoutFrame(row);
+		const gone = current.context.filter((entry) => drop.has(entry.key));
+		if (!gone.length) return 0;
+		await this.set(row.id, { context: current.context.filter((entry) => !drop.has(entry.key)) });
+		const runnerId = this.runnerOf(await this.workspaceOf(row));
+		if (!runnerId || !links.isOnline(runnerId)) return gone.length;
+		const root = { workspaceId: row.workspaceId, scope: "container" as const, container: row.slug };
+		const kept = new Set(current.context.filter((entry) => !drop.has(entry.key)).flatMap((entry) => entry.files));
+		for (const path of new Set(gone.flatMap((entry) => entry.files))) if (path.startsWith(".yard/run/") && !kept.has(path)) await links.call(runnerId, "fs.remove", { root, path }).catch(() => {});
+		const read = await links.call(runnerId, "fs.read", { root, path: ".yard/context.json" }).catch(() => null);
+		const manifest = (() => {
+			try {
+				return read && read.encoding === "utf8" && !read.truncated ? (JSON.parse(read.content) as { key?: string }[]) : null;
+			} catch {
+				return null;
+			}
+		})();
+		if (Array.isArray(manifest)) await links.call(runnerId, "fs.write", { root, path: ".yard/context.json", content: `${JSON.stringify(manifest.filter((entry) => !drop.has(entry?.key ?? "")), null, 2)}\n` }).catch(() => {});
+		return gone.length;
+	}
+
+	/**
 	 * Brings container-canvas edits to the workspace originals (merged with what the workspace changed meanwhile;
 	 * what cannot be merged comes back as conflicts), or throws them away.
 	 */

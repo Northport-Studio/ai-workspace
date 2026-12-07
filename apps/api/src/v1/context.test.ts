@@ -5,7 +5,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ContextPreview, StoredEntity } from "@yard/shared/contract";
 import { contextBudget, estimateTokens, refOfEntityKey } from "@yard/shared/entity";
-import { runner, workspace } from "../db/schema/index.ts";
+import { eq } from "drizzle-orm";
+import { container, runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("context preview", () => {
@@ -68,5 +69,35 @@ describe("context preview", () => {
 
 	test("another workspace's preview is not found, and a viewer of none may not ask", async () => {
 		expect((await sam.post(`/v1/workspaces/${wsId}/context/preview`, { context: [] })).status).toBe(404);
+	});
+
+	test("a drop's Undo takes the things it gave out of the project again: its Context, its manifest and the files Yard wrote", async () => {
+		const given = [
+			{ key: "chart:ent_a", kind: "chart", title: "Signups", files: [".yard/run/chart-a.md"] },
+			{ key: "doc:doc_b", kind: "doc", title: "Plan", files: ["docs/plan.md"] },
+		];
+		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "undo", title: "Undo", instructions: "x", status: "ready", createdBy: alex.id, context: given as never }).returning();
+		const calls: { method: string; path: string; content?: string }[] = [];
+		const { links } = t.deps;
+		const before = { isOnline: links.isOnline, call: links.call };
+		links.isOnline = () => true;
+		links.call = (async (_runner: string, method: string, params: { path: string; content?: string }) => {
+			calls.push({ method, path: params.path, ...(params.content ? { content: params.content } : {}) });
+			if (method === "fs.read") return { content: JSON.stringify(given), encoding: "utf8", size: 1, truncated: false };
+			return { ok: true, size: 1 };
+		}) as never;
+		try {
+			expect((await sam.post(`/v1/containers/${ctr!.id}/context/forget`, { keys: ["chart:ent_a"] })).status).toBe(404);
+			const res = await alex.post(`/v1/containers/${ctr!.id}/context/forget`, { keys: ["chart:ent_a"] });
+			expect(await json<{ removed: number }>(res)).toEqual({ removed: 1 });
+			const [after] = await t.deps.db.select().from(container).where(eq(container.id, ctr!.id));
+			expect(after!.context.map((entry) => entry.key)).toEqual(["doc:doc_b"]);
+			expect(calls.filter((call) => call.method === "fs.remove").map((call) => call.path)).toEqual([".yard/run/chart-a.md"]);
+			const written = calls.find((call) => call.method === "fs.write");
+			expect(written?.path).toBe(".yard/context.json");
+			expect((JSON.parse(written!.content!) as { key: string }[]).map((entry) => entry.key)).toEqual(["doc:doc_b"]);
+		} finally {
+			Object.assign(links, before);
+		}
 	});
 });

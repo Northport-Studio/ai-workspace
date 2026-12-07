@@ -18,7 +18,7 @@ const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.i
 export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "doc", inPlace: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, keptAs: ["live", "copy", "link"], becomes: linked },
 	{ kind: "prototype", inPlace: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url", "prototype"], keptAs: ["link", "copy"], becomes: linked },
-	{ kind: "project", inPlace: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "url", "message"], expandable: true, becomes: linked },
+	{ kind: "project", inPlace: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "url", "message"], acceptsContext: true, expandable: true, becomes: linked },
 	{ kind: "research", inPlace: "sheet", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{ kind: "canvas", inPlace: "sheet", label: "Sheet", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{

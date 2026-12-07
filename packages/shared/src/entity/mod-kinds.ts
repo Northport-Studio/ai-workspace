@@ -7,9 +7,7 @@ import { linked } from "./becomes.ts";
 import { componentType } from "./components.ts";
 import { registerEntityKind, type KindKey } from "./kinds.ts";
 import type { EntityKind } from "./ref.ts";
-
-/** A mod's kind: `<mod>.<name>`. */
-export const MOD_KIND_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
+export { MOD_KIND_PATTERN } from "./ref.ts";
 
 export interface ModKindInput {
 	kind: string;

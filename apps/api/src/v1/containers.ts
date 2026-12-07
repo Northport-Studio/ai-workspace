@@ -57,6 +57,14 @@ const prs = withBody("post", "/containers/{id}/prs", "Open pull requests as the 
 const merge = withBody("post", "/containers/{id}/merge", "Merge the open pull requests as the caller", ContainerMergeBody);
 const link = createRoute({ method: "post", path: "/containers/{id}/links", tags, summary: "Link workspace blocks into the container", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
 const unlink = createRoute({ method: "delete", path: "/containers/{id}/links/{block}", tags, summary: "Unlink a block from the container", request: { params: IdParam.extend({ block: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const forget = createRoute({
+	method: "post",
+	path: "/containers/{id}/context/forget",
+	tags,
+	summary: "Take given things out of the project again by their keys in its Context (a drop's Undo): the files Yard wrote for them go, files copied in stay",
+	request: { params: IdParam, body: jsonBody(z.object({ keys: z.array(z.string().max(700)).min(1).max(100) })) },
+	responses: { 200: jsonRes(z.object({ removed: z.number().int() })), ...errorResponses },
+});
 const attachments = createRoute({ method: "get", path: "/containers/{id}/attachments", tags, summary: "The files attached to the project after it was made", request: { params: IdParam }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
 const attach = createRoute({
 	method: "post",
@@ -317,6 +325,11 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		// Blocks of a sheet are only copied for someone who may open it.
 		if (body.sheetId && !(await sheetPlace(deps.db, scope.auth.user.id, row.workspaceId, body.sheetId))) throw new RequestError(404, "sheet_not_found");
 		return c.json({ copied: await containers.link(row, scope.auth.user, body) }, 200);
+	});
+
+	v1.openapi(forget, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit");
+		return c.json({ removed: await containers.forget(row, c.req.valid("json").keys) }, 200);
 	});
 
 	v1.openapi(unlink, async (c) => {

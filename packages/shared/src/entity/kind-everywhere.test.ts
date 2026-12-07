@@ -62,8 +62,13 @@ describe("every kind works on every surface", () => {
 		expect(entity).toMatchObject({ kind: "gizmo", id: "g1", label: "My gizmo" });
 		expect(kindLabelOf(item)).toBe("Gizmo");
 		expect(plan.items[0]).toMatchObject({ kind: "Gizmo", title: "My gizmo" });
-		// A holder refuses it with a reason until it lists the kind.
-		expect(refusalOf({ kind: "project", id: "p" }, ref)).toMatch(/does not take a gizmo/);
+		// A holder refuses it with a reason until it lists the kind; a project takes anything that may be context.
+		expect(refusalOf({ kind: "prototype", id: "p" }, ref)).toMatch(/does not take a gizmo/);
+		expect(refusalOf({ kind: "project", id: "p" }, ref)).toBeNull();
+		// Not when it may not be context.
+		const hidden = registerEntityKind({ kind: "secret" as EntityKind, label: "Secret", contextual: false });
+		afterAll(hidden);
+		expect(refusalOf({ kind: "project", id: "p" }, { kind: "secret", id: "s" } as unknown as EntityRef)).toMatch(/does not take a secret/);
 	});
 
 	test("a kind nobody registered can do nothing, and draws as a plain thing rather than throwing", () => {

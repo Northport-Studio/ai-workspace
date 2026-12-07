@@ -485,15 +485,19 @@ export class NavItemActions {
 		const entity = entityOfFlat({ ...source, ...(source.kind === "prototype" ? { kind: "block" as const, blockType: "prototype" } : {}), ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
 		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
 		const before = new Set(project.links ?? []);
+		const given = new Set((project.context ?? []).map((entry) => entry.key));
 		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
 		await state.refresh(project.id);
-		// What the drop linked, so Undo takes exactly that out again; the project's Context shows it as a new chip.
-		const added = (session.containers.find((c) => c.id === project.id)?.links ?? []).filter((id) => !before.has(id));
+		// What the drop linked and gave, so Undo takes exactly that out again; the project's Context shows it as a new chip.
+		const now = session.containers.find((c) => c.id === project.id);
+		const added = (now?.links ?? []).filter((id) => !before.has(id));
+		const keys = (now?.context ?? []).map((entry) => entry.key).filter((key) => !given.has(key));
 		const undo = async () => {
 			for (const id of added) await state.unlink(project.id, id);
+			if (keys.length) await state.forget(project.id, keys);
 			await state.refresh(project.id);
 		};
-		session.toast(`${source.label} added to the context of ${target.label}.`, "default", added.length ? { label: "Undo", run: () => void undo() } : undefined);
+		session.toast(`${source.label} added to the context of ${target.label}.`, "default", added.length || keys.length ? { label: "Undo", run: () => void undo() } : undefined);
 	}
 
 	/** A copy of a doc on screen, with its page, at the end of its docs. */

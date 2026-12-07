@@ -9,7 +9,7 @@
  */
 import type { Becomes } from "./becomes.ts";
 import type { ContextFile, KindHost } from "./plan.ts";
-import { canonicalKind, type EntityKind, type EntityRef } from "./ref.ts";
+import { canonicalKind, CORE_STORE_KINDS, MOD_KIND_PATTERN, type EntityKind, type EntityRef } from "./ref.ts";
 
 /** A kind's key: an `EntityKind`, or `block:<blockType>` for a block's sub-kind. */
 export type KindKey = EntityKind | `block:${string}`;
@@ -51,6 +51,8 @@ export interface KindParts extends KindCapabilities {
 	mono: boolean;
 	/** The kinds this one holds when something is dropped on it. A kind not listed is refused with a reason. */
 	accepts: readonly EntityKind[];
+	/** Takes anything that may be given as context besides what `accepts` lists (a project): a mod's kind, a chart, a task. */
+	acceptsContext: boolean;
 	/** May be given as context. A hidden or archived thing never is, whatever its kind says (`contextual` in `blocks.ts`). */
 	contextual: boolean;
 	/** Stands only for what it shows (a mirror): context through its `children`, never copied or linked itself. */
@@ -136,6 +138,7 @@ function resolve(key: KindKey): ResolvedKind | undefined {
 	out.label ??= key;
 	out.icon ??= "square";
 	out.accepts ??= [];
+	out.acceptsContext ??= false;
 	out.contextual ??= true;
 	out.proxy ??= false;
 	out.mono ??= false;
@@ -189,12 +192,24 @@ function isKind(kind: KindKey, other: EntityKind): boolean {
 	return false;
 }
 
+/**
+ * Whether `ref` may be given as context: its kind is attachable, or it is kept in the entity store (a chart, a
+ * mod's kind), which a page may not have registered; its `Context` component still decides when it is read.
+ */
+export function givenAsContext(ref: Pick<EntityRef, "kind" | "blockType">): boolean {
+	const kind = kindOf(ref);
+	if (kind) return kind.attachable;
+	return (CORE_STORE_KINDS as readonly string[]).includes(ref.kind) || MOD_KIND_PATTERN.test(ref.kind);
+}
+
 /** Why `holder` refuses `held`: null when it takes it. A thing never holds itself. */
 export function refusalOf(holder: EntityRef, held: EntityRef): string | null {
 	if (canonicalKind(holder.kind) === canonicalKind(held.kind) && holder.id === held.id && (holder.repo?.repoId ?? "") === (held.repo?.repoId ?? "")) return `${kindOf(held)?.label ?? "This"} cannot be attached to itself`;
 	const kind = kindOf(holder);
 	if (!kind) return "Nothing can be dropped here";
 	// What inherits from a kind is held where that kind is: `file-lines` and `upload` go wherever a `file` goes.
+	// A project takes anything that may be context, except another project: a project inside one is made, not dropped.
+	if (kind.acceptsContext && canonicalKind(held.kind) !== kind.kind && givenAsContext(held)) return null;
 	if (!kind.accepts.some((taken) => isKind(held.kind, taken))) return `A ${kind.label.toLowerCase()} does not take a ${(kindOf(held)?.label ?? held.kind).toLowerCase()}`;
 	return null;
 }
