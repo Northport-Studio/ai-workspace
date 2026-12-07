@@ -4,7 +4,7 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard computer, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
@@ -72,6 +72,14 @@ once it is installed. The installer for your system is listed first.
 - **Who this computer runs for**: just you, and each organization it serves.
   **Add an organization** opens the same page in your browser; **Remove**
   stops serving one (its files stay on the computer).
+- **Running now**: the workspaces with something running in them.
+- **What this computer has**: its system, Docker, graphics card, screen, Git
+  and the agent command lines installed (Claude Code, Codex, …), as it last
+  told Yard. **Computers in Yard** opens the organization's Computers page in
+  your browser, and **Mods for** opens a workspace's Mods page.
+- **Agent sessions here**: the folders that other projects' agents worked in
+  on this computer (one per session, with the repositories cloned into it),
+  newest first, and whether an agent is working in one now.
 
 **Logs** follows the computer's log as it is written, with a filter for
 warnings and errors and **Copy for support**. Keys and tokens are taken out.

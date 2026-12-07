@@ -56,6 +56,16 @@ export interface PreparedSession {
 	release(): void;
 }
 
+/** A session's folder as `RemoteSessions.list` sees it. */
+export interface RemoteSessionFolder {
+	id: string;
+	repos: string[];
+	/** When a turn last used it (the folder's time; `prepare` touches it). */
+	usedAt: string;
+	/** A turn runs in it now. */
+	running: boolean;
+}
+
 /** `sessions/<id>`, or `invalid_params` for an id that is not one. */
 export function sessionRel(id: string): string {
 	if (!SESSION_ID.test(id)) throw new RpcError("invalid_params", "a session id");
@@ -149,6 +159,29 @@ export class RemoteSessions {
 		const body = new Uint8Array(await res.arrayBuffer());
 		if (body.length > MAX_SOURCE_BYTES) throw new RpcError("source_too_large", "the packed source is larger than 512 MB");
 		return body;
+	}
+
+	/**
+	 * The session folders on this computer, newest first, for the desktop app: each one's id, its repositories and when
+	 * a turn last used it. Read from the host without starting the box; nothing in them is opened.
+	 */
+	list(): RemoteSessionFolder[] {
+		const home = this.deps.home();
+		if (!home) return [];
+		const out: RemoteSessionFolder[] = [];
+		for (const id of safeList(home, SESSIONS_DIR)) {
+			if (!SESSION_ID.test(id)) continue;
+			try {
+				// The entry itself, never what it may point to.
+				const st = lstatSync(assertEntryUnderRoot(home, join(SESSIONS_DIR, id)));
+				if (!st.isDirectory()) continue;
+				const repos = safeList(home, join(SESSIONS_DIR, id)).filter((name) => REPO.test(name)).sort();
+				out.push({ id, repos, usedAt: new Date(st.mtimeMs).toISOString(), running: this.busy.has(id) });
+			} catch {
+				// Gone meanwhile, or not a path inside: left out.
+			}
+		}
+		return out.sort((a, b) => b.usedAt.localeCompare(a.usedAt));
 	}
 
 	/**

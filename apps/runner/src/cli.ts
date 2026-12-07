@@ -35,6 +35,10 @@ import { loginCommand, logoutCommand, openBrowser, whoamiCommand } from "./cli/l
 import { connectRunner, forgetConnection, localIdFor, saveConnections } from "./cli/connect.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { entityCommand } from "./cli/entity.ts";
+import { featureCommand, modCommand } from "./cli/mod.ts";
+import { computerCommand } from "./cli/computer.ts";
+import { agentCommand } from "./cli/agent.ts";
+import { contextCommand, searchCommand } from "./cli/context.ts";
 import { hosterAlias } from "./cli/hoster.ts";
 import { hostingClash, hostingCommand } from "./cli/hosting.ts";
 import { DEFAULT_API_URL, serverLabel } from "./cli/util.ts";
@@ -94,12 +98,12 @@ Getting started:
                                                   browser and choose what it may do. yard commands then act as you, and,
                                                   if you chose it, it runs workspaces (just you, or organizations you run).
                                                   yard login and yard runner connect do the same.
-  yard status [--json]                            Which Yard, who you are signed in as, and this machine's runner
+  yard status [--json]                            Which Yard, who you are signed in as, and this computer
 
 Usage:
   yard runner up [--token <token>] [--server <url>] [--mode docker|direct] [--home-root <folder>] [--service | --no-service]
                  [--install-docker | --no-install-docker] [--wait <seconds>] [--yes] [--verbose]
-                                                  Set up this machine step by step, enrol, and start the runner.
+                                                  Set up this computer step by step, enrol it, and start it.
                                                   Asks for what is missing; run it again to carry on after a failure.
                                                   --verbose also shows the runner's log and what host commands said.
   yard runner setup [--rebuild]                   Check Docker (offers to install it on Linux) and build or pull the box image
@@ -108,7 +112,7 @@ Usage:
   yard runner start [--debug]                     Connect and serve workspaces (in this terminal; also logged to <data-dir>/logs/runner.log).
                                                   --debug logs every git command with its timing and git's own trace
   yard runner service install | uninstall [--no-wait]
-                                                  Keep the runner running in the background (launchd on macOS, systemd on Linux)
+                                                  Keep this computer serving Yard in the background (launchd on macOS, systemd on Linux)
   yard runner service status [--json]             Is the service installed and running, is its link up, its last log lines
   yard runner service start | stop | restart [--no-wait]
                                                   Control the background service; start and restart follow it until it is online
@@ -170,10 +174,21 @@ Working with Yard:
                                                   Entities: docs, chats, monitors, projects, tasks, what mods add
   yard entity get <id> | yard entity delete <id>  (--workspace, or $YARD_WORKSPACE in a box)
   yard entity set <id> <Component> <json>         Set one component: yard entity set stat:ent_… Title '{"text":"MRR"}'
+  yard search "<words>" [--kinds doc,task,…]      Search the workspace; prints each thing's key for --context
+  yard mod list | show | on | off | run | draft | setup | secret | connect | webhooks | report | add | remove
+                                                  The workspace's mods: yard mod help for each
+  yard feature list | on <feature> | off <feature>
+                                                  Yard's features (By Yard mods): Actions, Insights, Health checks, …
+  yard agent list | show <agent> | run <agent> "<task>" [--project <slug>] [--context <key>]…
+                                                  The workspace's agents, and giving one a task
+  yard context list | add | forget --project <slug> | preview <key>…
+                                                  What a project was given, and what context would cost in tokens
+  yard computer list | show <name>                The computers you and the organization can use, what each has and runs
+  (These take --workspace <ws>, or $YARD_WORKSPACE in a box. Add --json for the API's answer.)
 
-Hosting apps: turn on Hosting in a runner's settings in Yard; see yard runner hosting --help.
+Hosting apps: turn on Hosting in a computer's settings in Yard (Computers); see yard runner hosting --help.
 
-Runner modes:
+Modes (how this computer runs workspaces):
   docker   (default, recommended) every workspace runs in its own container.
   direct   (discouraged) no containers: agents, terminals and repository code
            run as processes on this machine. Asks for confirmation; --yes skips it.
@@ -2774,6 +2789,12 @@ async function main(): Promise<number> {
 	if (top === "org") return orgCommand();
 	if (top === "workspace" || top === "ws") return workspaceCommand();
 	if (top === "entity" || top === "entities") return entityCommand();
+	if (top === "mod" || top === "mods") return modCommand();
+	if (top === "feature" || top === "features") return featureCommand();
+	if (top === "computer" || top === "computers") return computerCommand();
+	if (top === "agent" || top === "agents") return agentCommand();
+	if (top === "context") return contextCommand();
+	if (top === "search") return searchCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
 		say(USAGE);
 		return 0;

@@ -218,7 +218,7 @@ describe("the Automatic updates switch", () => {
 		try {
 			const res = await fetch(`${server.url}/api/runner/service`, { method: "POST", headers: { "x-yard-desktop-key": server.key, "content-type": "application/json" }, body: JSON.stringify({ action: "start" }) });
 			expect(await res.json()).toEqual({ started: true });
-			expect((await backend.state()).task).toMatchObject({ kind: "service", label: "Starting the runner", running: true });
+			expect((await backend.state()).task).toMatchObject({ kind: "service", label: "Starting Yard on this computer", running: true });
 			finish(1);
 			await Bun.sleep(5);
 			expect((await backend.state()).task).toMatchObject({ kind: "service", running: false, ok: false, events: [{ type: "detail", text: "the service did not come up (not loaded)" }] });

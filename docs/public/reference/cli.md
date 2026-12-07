@@ -128,6 +128,92 @@ Docs, chats, monitors, projects and tasks are listed here but changed where
 they live, in Yard or with their own command; `set` and `delete` say so.
 A component you cannot see (one narrowed to other people) is not shown.
 
+## Search {#search}
+
+`yard search "<words>"` [searches](../features/search.md) the workspace as the
+search box in Yard does. Each result is printed with its key (such as
+`doc:doc_…` or `file:uploads/…`), its kind and its title. `--kinds doc,task,…`
+narrows it, `--limit <n>` sets how many come back, `--cursor <c>` fetches the
+next page (the command prints it) and `--json` prints JSON. The keys work in
+`yard context` and in `yard agent run --context`.
+
+## Mods and features {#mod}
+
+`yard mod` works with the workspace's [mods](../mods/by-yard.md), as its
+**Mods** page in Yard does. Name the workspace with `--workspace <slug>`;
+inside a workspace's box, `$YARD_WORKSPACE` is used. `--project <slug>` looks
+at one project.
+
+| Command | What it does |
+| --- | --- |
+| `yard mod list` | Every mod you can see here: on or off, id, version, source (By Yard, GitHub, the workspace), and its open drafts and problems. |
+| `yard mod show <mod>` | Its version and source, where it is turned on, its open drafts and its problems. |
+| `yard mod on\|off <mod>` | Turn it on or off for the workspace. `--for project --project <slug>`, `--for me` or `--for org` turns it on or off there instead. |
+| `yard mod run <mod>.<action>` | Run one of its actions. Each `--param key=value` is one input (values that read as JSON are taken as JSON). An action that asks first only runs with `--yes`. A failed run exits with 1. |
+| `yard mod draft list <mod>` | Changes proposed to it that wait for a person, with the files each changes. |
+| `yard mod draft approve\|reject <mod> <draft>` | Approve a draft (it goes live) or reject it. `yard mod draft refine <mod> <draft> --feedback "…"` sends it back with what to change. |
+| `yard mod setup <mod>` | Its setup steps, its secrets and whether each is set, and its services and whether each is connected. |
+| `yard mod secret set\|unset <mod> <NAME>` | Set a secret from standard input (`printf %s "$KEY" \| yard mod secret set …`) or remove it. `--for me` (the default) or `--for org`. |
+| `yard mod connect <mod>` | Opens the mod's setup page in your browser to connect its service: signing in to another service only works in the browser. `--no-browser` prints the address. |
+| `yard mod webhooks <mod>` | Its webhooks and where each one sends. |
+| `yard mod report <mod>` | Ask Yard what went wrong, with `--run <id>`, `--entity <key>`, `--webhook <id>` or `--note "…"`. |
+| `yard mod add <owner/repo>` | Install mods from a GitHub repository. `--ref`, `--mod <folder>` (repeatable) and `--for me\|workspace\|project\|org`. |
+| `yard mod remove <mod>` | Remove a mod installed from GitHub. |
+
+`yard feature list` shows Yard's own features (each one a By Yard mod) and
+whether each is on in the workspace. `yard feature on|off <feature>` turns
+one on or off for the workspace, or with `--for org` for the organization.
+Every command takes `--json`.
+
+## Agents {#agent}
+
+`yard agent` works with the workspace's [agents](../features/agents.md).
+
+| Command | What it does |
+| --- | --- |
+| `yard agent list` | The agents: name, provider, model, and the tags that say what each is for. |
+| `yard agent show <name\|id>` | One agent: its instructions, tags, computer and notes. |
+| `yard agent run <name\|id> "<task>"` | Give it a task in your chat, or the project's chat with `--project <slug>`. `--new` starts a new chat (`--title "…"` names it). Each `--context <key>` gives it one thing as context. It prints the chat's address in Yard; follow the reply there. |
+
+## Context {#context}
+
+`yard context` works with [what an agent is given](../context/what-the-ai-gets.md).
+Things are named by their keys, as `yard search` prints them. A project keeps
+what it was given (its **Context**). A chat is given context with each
+message, through `yard agent run --context`.
+
+| Command | What it does |
+| --- | --- |
+| `yard context list --project <slug>` | What the project was given, and what pulled each one in. |
+| `yard context add <key>… --project <slug>` | Give the project things, each with what it depends on. `--path <file>` (repeatable) gives it a file under the workspace's home. |
+| `yard context forget <key>… --project <slug>` | Take given things out again. |
+| `yard context preview <key>…` | How many tokens an agent would get of them, against its budget. Takes `--path`, `--provider` and `--model`. |
+
+## Computers {#computers}
+
+`yard computer list` lists your organizations' [computers](../computers/what-a-computer-is.md)
+and your own: online or not, whose, how many workspaces and what each has.
+`yard computer show <name|id>` shows one: its system, CPUs, memory, Docker,
+graphics card, agent command lines and Git, and what runs on it now. Both
+take `--json`. They need an API key with the `runners` scope; `yard connect`
+gives the terminal one.
+
+## What the CLI and the app cover {#coverage}
+
+| Feature | In Yard (web) and its API | `yard` CLI | Yard for desktop |
+| --- | --- | --- | --- |
+| Workspaces | Workspace pages · `/v1/orgs/{org}/workspaces` | `yard workspace` | **Workspaces** |
+| Entities | Pages, Everything · `/v1/workspaces/{ws}/entities` | `yard entity` | Not shown |
+| Search | Search box · `/v1/workspaces/{ws}/search` | `yard search` | Not shown |
+| Mods | **Mods** · `/v1/workspaces/{ws}/mods` | `yard mod` | Links to each workspace's **Mods** |
+| Features | **Mods → By Yard** · `/v1/workspaces/{ws}/active-mods` | `yard feature` | Not shown |
+| Agents | **Settings → Agents**, chat · `/v1/workspaces/{ws}/agents`, `/v1/chats/{id}/messages` | `yard agent` | Not shown |
+| Context | Project **Context**, chat chips · `/v1/containers/{id}/links`, `/v1/workspaces/{ws}/context/preview` | `yard context`, `yard agent run --context` | Not shown |
+| Computers | **Computers** · `/v1/orgs/{org}/runners`, `/v1/me/runners` | `yard computer` | **This computer**, and a link to **Computers** |
+| This computer's capabilities | **Computers** · the computer's details | `yard computer show` | **What this computer has** |
+| Agent sessions on a computer | Not shown | Not shown | **Agent sessions here** |
+| Adding this computer | **Computers → Register computer**, the connect page | `yard connect` | Setup screen, **Run workspaces on this computer** |
+
 ## Computer {#runner}
 
 Commands for running a computer on this machine. The same commands also work

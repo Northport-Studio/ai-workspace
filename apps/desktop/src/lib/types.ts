@@ -69,6 +69,21 @@ export interface MachineStatus {
 	workspaces: { id: string; org: string; busy: string[] }[];
 	control: { level: ControlLevel; paused: boolean };
 	pending: number;
+	/** What this computer has, as it last told Yard (absent from runners before 0.65.0, null before it connected). */
+	capabilities?: {
+		os: string;
+		arch: string;
+		hostname: string;
+		docker: string | null;
+		gpu: string[];
+		display: boolean;
+		kvm: boolean;
+		sandboxedDocker: boolean;
+		git: string | null;
+		agents: string[];
+	} | null;
+	/** Agent sessions other projects' agents ran here (the `sessions/<id>` folders), newest first. */
+	sessions?: { id: string; org: string; repos: string[]; usedAt: string; running: boolean }[];
 }
 
 export interface ControlDetails {
@@ -136,6 +151,8 @@ export interface DesktopState {
 	isolation: Isolation | null;
 	/** Workspace id → name, as far as the API told yet. */
 	workspaceNames?: Record<string, string>;
+	/** Workspace id → its slug in Yard's addresses (for links to its Mods and Computers pages). */
+	workspaceSlugs?: Record<string, string>;
 	updates: {
 		notice: { to: string; at: string } | null;
 		entries: { from: string; to: string; at: string; outcome: string; reason?: string }[];

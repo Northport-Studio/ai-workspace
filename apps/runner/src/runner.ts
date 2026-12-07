@@ -2208,8 +2208,12 @@ export class Runner {
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
+		this.lastCapabilities = found;
 		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
 	}
+
+	/** What this computer has, as it last told Yard: for the desktop app's status page. Null before it first connected. */
+	lastCapabilities: Awaited<ReturnType<typeof detectCapabilities>> | null = null;
 
 	/** CPU, memory and disk of this machine, for the desktop app's status page (`control/status.ts`). */
 	machineStats() {
