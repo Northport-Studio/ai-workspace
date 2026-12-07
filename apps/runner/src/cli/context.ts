@@ -85,7 +85,7 @@ export function searchCommand(): Promise<number> {
 		const s = await session();
 		const ws = (await currentWorkspace(s)).id;
 		const query = { q: words.join(" "), kinds: arg("kinds"), cursor: arg("cursor"), limit: arg("limit") ? Number(arg("limit")) : undefined };
-		const data = await unwrap(s.client.GET("/v1/workspaces/{ws}/search", { params: { path: { ws }, query } }));
+		const data = await unwrap(s.client.GET("/v1/workspaces/{ws}/entities/search", { params: { path: { ws }, query } }));
 		if (has("json")) say(JSON.stringify(data, null, 2));
 		else if (!data.results.length) say("nothing found");
 		else {

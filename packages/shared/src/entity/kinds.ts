@@ -14,6 +14,11 @@ import { canonicalKind, CORE_STORE_KINDS, MOD_KIND_PATTERN, type EntityKind, typ
 /** A kind's key: an `EntityKind`, or `block:<blockType>` for a block's sub-kind. */
 export type KindKey = EntityKind | `block:${string}`;
 
+/** What an address may need that the key does not say: a project's slug (`/c/<slug>`). */
+export interface HrefContext {
+	projectSlug?: (id: string) => string | undefined;
+}
+
 /** How an attached thing is kept with a project: read live, copied once, linked, or pinned at a commit. */
 export const KEPT_AS = ["live", "copy", "link", "commit"] as const;
 export type KeptAs = (typeof KEPT_AS)[number];
@@ -59,8 +64,8 @@ export interface KindParts extends KindCapabilities {
 	proxy: boolean;
 	/** What it is called, from the thing itself (a block, a doc row). */
 	title(thing: unknown): string;
-	/** Where it opens, relative to the workspace (`/docs/<id>`); null for what has no page. */
-	href(ref: EntityRef): string | null;
+	/** Where it opens, relative to the workspace (`/docs/<id>`); null for what has no page (`entityHref` in `search.ts`). */
+	href(ref: EntityRef, at: HrefContext): string | null;
 	/** The files that are the thing itself. */
 	files(ref: EntityRef, host: KindHost): ContextFile[] | Promise<ContextFile[]>;
 	/** The things it depends on: followed by the resolver, each once. */

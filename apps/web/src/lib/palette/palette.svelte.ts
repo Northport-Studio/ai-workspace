@@ -23,8 +23,9 @@ import { filesOnScreen } from "#lib/files/files-list.svelte.ts";
 import { formatKeys } from "#lib/hotkey-match.ts";
 import type { IconName } from "@yard/shared/ui";
 import { countKinds, flatten, kindOf, PALETTE_CHIPS, parseScope, rank, type PaletteCommand, type PaletteKind, type PaletteScope, type PaletteSection } from "./rank.ts";
-import { resultHref, resultKind, ServerSearch } from "#lib/search/search.svelte.ts";
-import type { ActiveMod, SearchKind } from "@yard/shared/contract";
+import { EntitySearch, resultKind } from "#lib/search/search.svelte.ts";
+import { entityHref } from "@yard/shared/entity";
+import type { ActiveMod } from "@yard/shared/contract";
 import type { FeatureKey } from "@yard/shared/mod";
 import type { WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
@@ -96,7 +97,7 @@ const commandFeature = (id: string): FeatureKey | undefined => COMMAND_FEATURE[i
 /** At most this many files by name while searching (workspace files, uploads, project folders). */
 const FILE_ROWS = 12;
 /** What a server result is under the chips. */
-const RESULT_KIND: Partial<Record<SearchKind, PaletteKind>> = { file: "file", project: "project", pr: "project", "conversation-message": "chat", comment: "chat" };
+const RESULT_KIND: Partial<Record<string, PaletteKind>> = { file: "file", project: "project", pr: "project", "conversation-message": "chat", comment: "chat" };
 
 /** How many projects are suggested before anything is typed. */
 const RECENT_PROJECTS = 5;
@@ -116,10 +117,13 @@ export class CommandPalette {
 	#people = $state.raw<{ id: string; name: string }[] | null>(null);
 
 	/** The server's results for what is typed: they arrive after the palette's own and go under them. */
-	readonly server: ServerSearch;
+	readonly server: EntitySearch;
 
 	constructor(private readonly context: PaletteContext) {
-		this.server = new ServerSearch(() => context.session()?.workspace?.id);
+		this.server = new EntitySearch(
+			() => context.session()?.workspace?.id,
+			() => context.session()?.user?.id,
+		);
 	}
 
 	readonly commands: PaletteCommand[] = $derived.by(() => [...this.#build(), ...this.#lists()].map((command) => (command.icon ? command : { ...command, icon: ACTION_ICON[command.id.replace(/^action:/, "")] ?? SECTION_ICON[command.section] })));
@@ -168,8 +172,8 @@ export class CommandPalette {
 			.slice(0, SERVER_ROWS)
 			.map((result) => {
 				const kind = resultKind(result);
-				const href = resultHref(result, base, slugOf);
-				return { id: `found:${result.ref}`, section: "Everywhere", kind: RESULT_KIND[result.kind as SearchKind] ?? (result.kind.includes(".") ? "mod" : "doc"), title: result.title || "Untitled", hint: result.snippet?.replace(/[«»]/g, "") ?? kind.label, icon: kind.icon, href, run: () => void goto(href) };
+				const href = entityHref(result.ref, base, { projectSlug: slugOf });
+				return { id: `found:${result.ref}`, section: "Everywhere", kind: RESULT_KIND[result.kind] ?? (result.kind.includes(".") ? "mod" : "doc"), title: result.title || "Untitled", hint: result.snippet?.replace(/[«»]/g, "") ?? kind.label, icon: kind.icon, href, run: () => void goto(href) };
 			});
 	});
 	readonly sections: PaletteSection[] = $derived.by(() => {
@@ -225,8 +229,9 @@ export class CommandPalette {
 		for (const mod of this.context.mods?.() ?? []) {
 			rows.push({ id: `mod:${mod.id}`, section: "Mods", kind: "mod", title: mod.name, hint: `Mod ${mod.version}`, icon: "puzzle", keywords: "mod extension", href: `${base}/mods/${mod.id}`, run: () => void goto(`${base}/mods/${mod.id}`) });
 			for (const action of mod.actions) {
-				// One without inputs runs from here; one that needs some opens its mod's page.
-				const bare = Object.keys(action.params ?? {}).length === 0 && !action.for;
+				// One without inputs that only reads runs from here; one that needs some, or writes (a person confirms
+				// it in the mod's view first, and the API wants that approval), opens its mod's page.
+				const bare = Object.keys(action.params ?? {}).length === 0 && !action.for && !action.write;
 				rows.push({ id: `mod-action:${action.name}`, section: "Mods", kind: "mod", title: action.label, hint: mod.name, icon: "play", keywords: `${action.description} ${action.name}`, run: () => (bare ? void this.#runMod(action.name, action.label) : void goto(`${base}/mods/${mod.id}`)) });
 			}
 		}

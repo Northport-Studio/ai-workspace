@@ -13,3 +13,4 @@ export * from "./components.ts";
 export * from "./systems.ts";
 export * from "./mod-kinds.ts";
 export * from "./budget.ts";
+export * from "./search.ts";

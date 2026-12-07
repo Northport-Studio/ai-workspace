@@ -11,6 +11,8 @@ covers:
   - apps/api/src/v1/search.ts
   - apps/api/src/lib/search.ts
   - apps/api/src/lib/search-index.ts
+  - apps/api/src/lib/entities/search.ts
+  - packages/shared/src/entity/search.ts
   - apps/web/src/lib/hotkey-match.ts
   - apps/web/src/lib/palette/palette.svelte.ts
 ---
@@ -48,3 +50,12 @@ Everything's Files chip is the same list, so a file found one way is found the s
 Results only show what you may open. Someone else's private calendar entry, a conversation you are not in, and docs kept apart that you cannot open never show up, not even as a count.
 
 A doc you edit can be found within a few seconds of when you stop typing.
+
+## One search for every kind
+
+Everything that search finds is an [entity](entities.md) with a `Title`: the search system keeps one row per entity, and each result opens the page its kind names. ⌘K and Everything ask the same endpoint, `GET /v1/workspaces/{ws}/entities/search` (`q`, `kinds`, `cursor`, `limit`), and `yard search` does too.
+
+While a search is open, its results follow changes as they happen: a project renamed, a monitor that starts failing, a task retitled or deleted.
+
+> **Note**
+> `GET /v1/workspaces/{ws}/search` still answers, with the same results, but is deprecated: use `/entities/search`.

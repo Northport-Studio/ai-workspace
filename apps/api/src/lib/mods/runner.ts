@@ -21,6 +21,8 @@ import { AiStepError, runAiStep, runScriptStep } from "./steps.ts";
 
 const MAX_DEPTH = 4;
 const MAX_STEPS = 50;
+/** Items one `create` with `each` makes or sets. */
+const MAX_EACH = 1000;
 
 export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults" | "agents" | "env">;
 
@@ -36,7 +38,10 @@ export interface RunInput {
 	by: string;
 	action: string;
 	args: Record<string, unknown>;
-	/** The person said yes to the `ask` steps (and, for an action that writes, to the action). */
+	/**
+	 * The person said yes to the `ask` steps (and, for an action that writes, to the action). Set by the server only:
+	 * from an approval it issued and the run used (`approvals.ts`), or for its own runs (systems, project events).
+	 */
 	approved?: boolean;
 	/** May the caller write in the workspace. */
 	canWrite: boolean;
@@ -122,7 +127,7 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 	}
 	const { db } = deps;
 	const { place } = input;
-	const scope: Scope = { $project: place.projectId ? { id: place.projectId } : null, ...input.scope, ...args, $args: args, $me: { id: input.by } };
+	const scope: Scope = { $project: place.projectId ? { id: place.projectId } : null, $workspace: { id: place.workspaceId }, ...input.scope, ...args, $args: args, $me: { id: input.by } };
 	for (const [key, value] of Object.entries(args)) scope[`$${key}`] = value;
 	const writer = `mod:${entry.id}`;
 	const needWrite = () => {
@@ -145,25 +150,51 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 				case "create": {
 					needWrite();
 					if (!mayWriteKind(entry, step.kind)) throw new StepFailure(`${entry.id} may only make its own kinds, not ${step.kind}`);
-					const components = bindArgs(step.components, scope);
-					const link = step.match === "Link" ? (components.Link as { service?: unknown; externalId?: unknown } | undefined) : undefined;
-					if (step.match && (!link?.service || !link.externalId)) throw new StepFailure("match: Link needs a Link with service and externalId");
-					if (link) {
-						const where = [
-							{ type: "Link", field: "service", value: String(link.service) },
-							{ type: "Link", field: "externalId", value: String(link.externalId) },
-						];
-						const [found] = await listStoreEntities(db, { workspaceId: place.workspaceId, kind: step.kind, where, limit: 1 }, null);
-						if (found) {
-							for (const [type, data] of Object.entries(components)) await setComponent(db, place.workspaceId, found.id, { type, data, by: writer });
-							touched.push(found.id);
-							out = { id: found.id, kind: found.kind, matched: true };
-							break;
+					if (step.updated && !step.match) throw new StepFailure("updated needs match: Link");
+					const createOne = async (itemScope: Scope): Promise<{ id: string; kind: string; matched?: true; skipped?: true }> => {
+						const components = bindArgs(step.components, itemScope);
+						const link = step.match === "Link" ? (components.Link as { service?: unknown; externalId?: unknown; syncedAt?: unknown } | undefined) : undefined;
+						if (step.match && (!link?.service || !link.externalId)) throw new StepFailure("match: Link needs a Link with service and externalId");
+						// When the outside thing changed: kept on its Link, so an older update than the one kept is skipped.
+						const raw = step.updated ? bindValue(step.updated, itemScope) : undefined;
+						const changed = raw === undefined || raw === null || raw === "" ? null : Date.parse(String(raw));
+						if (step.updated && changed !== null && Number.isNaN(changed)) throw new StepFailure(`updated: "${String(raw).slice(0, 60)}" is not a time`);
+						if (link && changed !== null) components.Link = { ...link, syncedAt: new Date(changed).toISOString() };
+						if (link) {
+							const where = [
+								{ type: "Link", field: "service", value: String(link.service) },
+								{ type: "Link", field: "externalId", value: String(link.externalId) },
+							];
+							const [found] = await listStoreEntities(db, { workspaceId: place.workspaceId, kind: step.kind, where, limit: 1 }, null);
+							if (found) {
+								const kept = (found.components.Link?.data as { syncedAt?: string } | undefined)?.syncedAt;
+								if (changed !== null && kept && Date.parse(kept) >= changed) return { id: found.id, kind: found.kind, matched: true, skipped: true };
+								for (const [type, data] of Object.entries(components)) await setComponent(db, place.workspaceId, found.id, { type, data, by: writer });
+								touched.push(found.id);
+								return { id: found.id, kind: found.kind, matched: true };
+							}
 						}
+						const row = await createEntity(db, { orgId: place.orgId, workspaceId: place.workspaceId, kind: step.kind, components, by: writer, createdBy: input.by.startsWith("agent:") ? null : input.by });
+						touched.push(row.id);
+						return { id: row.id, kind: row.kind };
+					};
+					if (step.each === undefined) {
+						out = await createOne(scope);
+						break;
 					}
-					const row = await createEntity(db, { orgId: place.orgId, workspaceId: place.workspaceId, kind: step.kind, components, by: writer, createdBy: input.by.startsWith("agent:") ? null : input.by });
-					touched.push(row.id);
-					out = { id: row.id, kind: row.kind };
+					const items = bindValue(step.each, scope) ?? [];
+					if (!Array.isArray(items)) throw new StepFailure(`each: ${step.each} is not a list`);
+					if (items.length > MAX_EACH) throw new StepFailure(`each: ${items.length} items, more than ${MAX_EACH}`);
+					const done = { made: 0, set: 0, skipped: 0, ids: [] as string[] };
+					for (const item of items) {
+						const one = await createOne({ ...scope, item, $item: item });
+						done.ids.push(one.id);
+						if (one.skipped) done.skipped++;
+						else if (one.matched) done.set++;
+						else done.made++;
+					}
+					out = done;
+					note = `${step.kind} × ${items.length}: ${done.made} made, ${done.set} set, ${done.skipped} not newer`;
 					break;
 				}
 				case "set": {
@@ -311,7 +342,7 @@ export async function runModAction(deps: RunDeps, input: RunInput, trigger: stri
 	const entry = await actionOwner(deps, input.place, input.action);
 	const def = entry.checked.manifest!.actions[input.action]!;
 	if (def.write && !input.canWrite) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
-	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label ?? input.action} changes data; ask the person first, then run it with approved`);
+	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label ?? input.action} changes data; a person confirms it first (an approval from POST …/mod-actions/${input.action}/approvals, sent as approval)`);
 	return runAndRecord(deps, input, entry, actionUnit(entry, input.action), trigger);
 }
 

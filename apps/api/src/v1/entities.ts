@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { ComponentTypeList, CreateStoredEntity, EmbeddedEntity, EmbedStoredEntity, SetStoredComponent, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
+import { ComponentTypeList, CreateStoredEntity, EmbeddedEntity, EmbedStoredEntity, SearchResults, SetStoredComponent, StoredComponent, StoredEntity, StoredEntityList } from "@yard/shared/contract";
 import { registeredComponentTypes } from "@yard/shared/entity";
 import { z as zod } from "zod";
 import type { Context } from "hono";
@@ -8,7 +8,9 @@ import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { adaptedId, entityAdapter, entityAdapters, type EntityAdapter } from "../lib/entities/adapters.ts";
 import { createEntity, deleteEntity, embedEntity, entityRow, getEntity, listStoreEntities, removeComponent, setComponent, type ListInput } from "../lib/entities/store.ts";
-import { deliverOutbox } from "../lib/entities/systems.ts";
+import { searchEntities } from "../lib/entities/search.ts";
+import { deliverOutbox, useRealtimeBroker } from "../lib/entities/systems.ts";
+import { registerSearchIndexers } from "../lib/search-index.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
@@ -30,6 +32,29 @@ const ListQuery = z.object({
 	limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 const Ok = z.object({ ok: z.literal(true) });
+
+/** The entity search's query: words, entity kinds, the next page. */
+export const EntitySearchQuery = z.object({
+	q: z.string().max(200).default(""),
+	kinds: z.string().max(400).optional().openapi({ description: "Comma-separated entity kinds (`doc,task,file`)" }),
+	cursor: z.string().max(20).optional(),
+	limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+const search = createRoute({
+	method: "get",
+	path: "/workspaces/{ws}/entities/search",
+	tags,
+	summary: "Find entities with a Title by their words (projects, files, docs, tasks, messages, monitors, mods' kinds…); only what the caller may open. ⌘K, Everything and Files ask this",
+	request: { params: WsParam, query: EntitySearchQuery },
+	responses: { 200: jsonRes(SearchResults), ...errorResponses },
+});
+
+/** What `userId` finds: the entity search, limited per person. */
+export async function runEntitySearch(deps: AppDeps, input: { workspaceId: string; userId: string; query: z.infer<typeof EntitySearchQuery> }) {
+	await deps.limiter.hit(`search:${input.userId}`, { max: 600, windowMs: 60_000 });
+	const { q, kinds, cursor, limit } = input.query;
+	return searchEntities(deps.db, { workspaceId: input.workspaceId, userId: input.userId, q, kinds: kinds?.split(",").filter(Boolean), cursor, limit });
+}
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/entities", tags, summary: "Entities of a workspace with their components, newest first: the store's and those adapters show (projects, tasks, docs, conversations, monitors, computers)", request: { params: WsParam, query: ListQuery }, responses: { 200: jsonRes(StoredEntityList), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/entities", tags, summary: "Make an entity of a registered kind with its components", request: { params: WsParam, body: jsonBody(CreateStoredEntity) }, responses: { 200: jsonRes(StoredEntity), ...errorResponses } });
@@ -58,6 +83,14 @@ function parseWhere(where: string | undefined): ListInput["where"] {
 export function registerEntityRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 	const ctx = { db, broker: deps.broker };
+	useRealtimeBroker(deps.broker);
+	registerSearchIndexers();
+
+	// Before `/entities/{entity}`, which would take `search` for an id.
+	v1.openapi(search, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		return c.json(await runEntitySearch(deps, { workspaceId: scope.workspace.id, userId: scope.auth.user.id, query: c.req.valid("query") }), 200);
+	});
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "view");

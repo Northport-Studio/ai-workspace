@@ -9,7 +9,8 @@
 	import { Button, Icon, ListRow, ListTable, Menu, MenuItem, type ListItem, type MenuPoint } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { resultActions, type ResultActionId } from "./result-actions.ts";
-	import { resultHref, resultKind, snippetParts } from "./search.svelte.ts";
+	import { entityHref } from "@yard/shared/entity";
+	import { resultKind, snippetParts } from "./search.svelte.ts";
 
 	interface Props {
 		results: SearchResult[];
@@ -36,7 +37,7 @@
 
 	function act(id: ResultActionId, result: SearchResult) {
 		menu = null;
-		if (id === "open") onopen?.(resultHref(result, base, projectSlug));
+		if (id === "open") onopen?.(entityHref(result.ref, base, { projectSlug }));
 		else if (id === "linked") onlinked?.(result);
 		else onaction?.(id, result);
 	}
@@ -44,7 +45,7 @@
 
 {#snippet name(item: ListItem)}
 	{@const result = byRef.get(item.id)!}
-	<a class="flex min-w-0 flex-1 items-start gap-2 py-1.5 no-underline" href={resultHref(result, base, projectSlug)} data-list-title>
+	<a class="flex min-w-0 flex-1 items-start gap-2 py-1.5 no-underline" href={entityHref(result.ref, base, { projectSlug })} data-list-title>
 		<Icon name={resultKind(result).icon} size={16} class="mt-0.5 flex-none text-fg-muted" />
 		<span class="flex min-w-0 flex-col gap-0.5">
 			<span class="truncate text-body font-medium text-fg">{result.title || "Untitled"}</span>
@@ -78,10 +79,10 @@
 			<ListRow
 				item={{ id: result.ref, title: result.title || "Untitled", icon: resultKind(result).icon }}
 				columns={COLUMNS}
-				href={resultHref(result, base, projectSlug)}
+				href={entityHref(result.ref, base, { projectSlug })}
 				tabbable={at === 0}
 				selected={linked === result.ref}
-				onopen={() => onopen?.(resultHref(result, base, projectSlug))}
+				onopen={() => onopen?.(entityHref(result.ref, base, { projectSlug }))}
 				{name}
 				{cells}
 				{sub}

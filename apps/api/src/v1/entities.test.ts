@@ -8,10 +8,9 @@ import { defineComponent, entityKindOf, forgetComponent, refOfEntityKey, resolve
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { container, cronMonitor, eventOutbox, runner, task, workspace } from "../db/schema/index.ts";
-import { indexEntry } from "../lib/search.ts";
 import { DocsHost } from "../lib/chat/context-host.ts";
 import { createEntity, registerStoreKind } from "../lib/entities/store.ts";
-import { deliverOutbox, registerApiSystem } from "../lib/entities/systems.ts";
+import { deliverOutbox, entityChanged, registerApiSystem } from "../lib/entities/systems.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("entity store", () => {
@@ -49,7 +48,7 @@ describe("entity store", () => {
 		expect(made.components.Title?.data).toEqual({ text: "Pricing research" });
 		expect(made.components.Tags?.version).toBe(1);
 
-		const found = await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=annual`));
+		const found = await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/entities/search?q=annual`));
 		expect(found.results.map((r) => r.ref)).toContain(made.id);
 
 		expect((await alex.post(base, { kind: "stat", components: { Title: { text: "" } } })).status).toBe(400);
@@ -101,8 +100,8 @@ describe("entity store", () => {
 		expect((await filtered(mia)).entities).toEqual([]);
 
 		await alex.patch(`${base}/${made.id}/components/Title`, { data: { text: "Salary bands 2027" }, visibleTo: [alex.id] });
-		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=Salary`))).results.map((r) => r.ref)).toContain(made.id);
-		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=Salary`))).results).toEqual([]);
+		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=Salary`))).results.map((r) => r.ref)).toContain(made.id);
+		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/entities/search?q=Salary`))).results).toEqual([]);
 	});
 
 	test("lists filter on kind, components and indexed fields, and include projects and tasks through adapters", async () => {
@@ -139,7 +138,7 @@ describe("entity store", () => {
 
 		expect((await mia.delete(`${base}/${made.id}`)).status).toBe(200);
 		expect((await mia.get(`${base}/${made.id}`)).status).toBe(404);
-		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=checklist`))).results).toEqual([]);
+		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=checklist`))).results).toEqual([]);
 		expect(JSON.stringify(await json<LinksDto>(alex.get(`/v1/workspaces/${wsId}/links?ref=${encodeURIComponent(`task:${tsk!.id}`)}`)))).not.toContain(made.id);
 	});
 
@@ -166,7 +165,7 @@ describe("entity store", () => {
 			expect(await inChat("chat-b")).not.toContain("jo@customer.com");
 			expect(made.ownerMod).toBe("jira");
 			expect(made.components.Context?.data).toEqual({ contextual: true, keptAs: ["link"] });
-			expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=Refund`))).results.map((r) => r.ref)).toEqual([made.id]);
+			expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/entities/search?q=Refund`))).results.map((r) => r.ref)).toEqual([made.id]);
 			expect((await json<StoredEntityList>(mia.get(`${base}?where=jira.Priority.level:high`))).entities.map((e) => e.id)).toEqual([made.id]);
 			expect((await alex.patch(`${base}/${made.id}/components/jira.Priority`, { data: { level: "urgent" } })).status).toBe(400);
 		} finally {
@@ -233,7 +232,7 @@ describe("entity store", () => {
 	test("docs, conversations and monitors are entities from their own tables, kept in step and found by search", async () => {
 		const ws = (await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId)))[0]!;
 		// A doc: what the API keeps of it is its search row (written once its writing pauses).
-		await indexEntry(t.deps.db, { workspaceId: wsId, key: "doc:doc_brief", kind: "doc", title: "Onboarding brief", body: "Welcome **aboard**" });
+		await entityChanged(t.deps, { workspaceId: wsId, id: "doc:doc_brief", event: "component.set", search: { title: "Onboarding brief", body: "Welcome **aboard**" } });
 		const docs = await json<StoredEntityList>(mia.get(`${base}?kind=doc`));
 		const doc = docs.entities.find((e) => e.id === "doc:doc_brief")!;
 		expect(doc.source).toBe("doc");
@@ -263,7 +262,7 @@ describe("entity store", () => {
 		expect((await json<StoredEntityList>(viewer.get(`${base}?kind=conversation`))).entities.map((e) => e.id)).not.toContain(id);
 		expect((await viewer.get(`${base}/${id}`)).status).toBe(404);
 		expect((await stranger.get(`${base}/${id}`)).status).toBe(404);
-		const search = async (as: TestUser, q: string) => (await json<SearchResults>(as.get(`/v1/workspaces/${wsId}/search?q=${q}`))).results.map((r) => r.ref);
+		const search = async (as: TestUser, q: string) => (await json<SearchResults>(as.get(`/v1/workspaces/${wsId}/entities/search?q=${q}`))).results.map((r) => r.ref);
 		expect(await search(mia, "launch-room")).toContain(id);
 		expect(await search(viewer, "launch-room")).not.toContain(id);
 		// Someone added finds it too.
@@ -294,6 +293,35 @@ describe("entity store", () => {
 		expect(await search(mia, "snapshot")).not.toContain(mid);
 		expect((await mia.get(`${base}/${mid}`)).status).toBe(404);
 		expect((await json<StoredEntityList>(mia.get(`${base}?kind=monitor`))).entities.map((e) => e.id)).not.toContain(mid);
+	});
+
+	test("one entity search: a project renamed and a monitor's status are entity changes, heard by open tabs", async () => {
+		const ws = (await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId)))[0]!;
+		const heard: { entityId: string; component: string | null }[] = [];
+		t.deps.broker.subscribe(`ws:${wsId}`, { send: (text) => {
+			const frame = JSON.parse(text) as { name: string; payload: { entityId: string; component: string | null } };
+			if (frame.name === "entity.changed") heard.push(frame.payload);
+		} });
+		const find = async (q: string, kinds?: string) => (await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/entities/search?q=${q}${kinds ? `&kinds=${kinds}` : ""}`))).results.map((r) => r.ref);
+		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "spring-sale", title: "Spring sale", instructions: "", createdBy: alex.id }).returning();
+		const pid = `project:${ctr!.id}`;
+		await t.deps.containers.rename(ctr!, "Autumn sale");
+		// The project tells its change once it is saved, without holding up the rename.
+		for (let i = 0; i < 50 && !heard.some((h) => h.entityId === pid); i++) await Bun.sleep(20);
+		expect(heard.map((h) => h.entityId)).toContain(pid);
+		expect(await find("autumn", "project")).toEqual([pid]);
+		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/entities/search?q=autumn`))).results.find((r) => r.ref === pid)?.title).toBe("Autumn sale");
+		// By its slug too, and only the kinds asked for.
+		expect(await find("spring-sale")).toContain(pid);
+		expect(await find("autumn", "doc")).toEqual([]);
+
+		const cron = await t.deps.monitors.cron.turnOn(await t.deps.monitors.cron.create(ws, { name: "Hourly import", schedule: "0 * * * *", timezone: "UTC", graceSeconds: 300, maxRuntimeSeconds: null }, alex.id));
+		heard.length = 0;
+		await t.deps.monitors.cron.recordPing(cron.pingToken, { kind: "fail", sourceIp: null });
+		expect(heard).toContainEqual(expect.objectContaining({ entityId: `monitor:${cron.id}`, component: "Status" }));
+		expect((await json<StoredEntity>(mia.get(`${base}/monitor:${cron.id}`))).components.Status?.data).toMatchObject({ state: "failed" });
+		// The old path answers with the same search.
+		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=autumn&kinds=project`))).results.map((r) => r.ref)).toEqual([pid]);
 	});
 
 	test("a place lists what was put into it", async () => {

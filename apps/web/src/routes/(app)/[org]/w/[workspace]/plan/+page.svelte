@@ -17,7 +17,7 @@
 	import { kindItems, titleIn } from "#lib/links/attach-items.ts";
 	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
-	import { resultHref } from "#lib/search/search.svelte.ts";
+	import { entityHref } from "@yard/shared/entity";
 
 	const session = useSession();
 	$effect(() => untrack(() => session.setView("plan")));
@@ -154,7 +154,7 @@
 			return;
 		}
 		if (kind === "cycle" && plan && [...plan.cycles, ...plan.archived].some((c) => c.id === id)) return void plan.select(id);
-		void goto(resultHref({ ref: row.key }, base));
+		void goto(entityHref(row.key, base));
 	}
 </script>
 

@@ -7,7 +7,7 @@
  * `?folder=<id>` narrows the list to what it links.
  */
 import type { StoredEntity } from "@yard/shared/contract";
-import { entityKindOf } from "@yard/shared/entity";
+import { entityHref, entityKindOf } from "@yard/shared/entity";
 import type { IconName, WorkRef } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -45,7 +45,15 @@ export interface Folder {
 const ENTITY_LIMIT = 200;
 const ENTITY_PAGES = 5;
 
-/** A thing of the store as a row; null for kinds listed elsewhere (projects come from the session, docs from the sidebar). */
+/** The row kinds of the entity kinds Everything has a filter for; a mod's kind is an `entity` row. */
+const ROW_KIND: Record<string, ExtraRow["kind"]> = { conversation: "chat", monitor: "monitor", task: "task", folder: "folder" };
+/** Listed elsewhere: projects come from the session, docs from the sidebar, files from the tree. */
+const LISTED_ELSEWHERE = new Set(["project", "doc", "file", "upload"]);
+
+/**
+ * A thing of the store, or one an adapter shows, as a row: its title, its `Status`, and where its kind says it opens
+ * (`entityHref`); null for kinds listed elsewhere.
+ */
 export function rowOfEntity(entity: StoredEntity, base: string): ExtraRow | null {
 	const data = (type: string) => entity.components[type]?.data as Record<string, unknown> | undefined;
 	const title = String(data("Title")?.text ?? entity.id.slice(entity.id.indexOf(":") + 1));
@@ -58,22 +66,29 @@ export function rowOfEntity(entity: StoredEntity, base: string): ExtraRow | null
 	// The project it is in: a project's chat lists it in its `UsedIn`.
 	const places = (data("UsedIn")?.places as { key: string }[] | undefined) ?? [];
 	const project = (data("Project")?.id as string | undefined) ?? places.find((p) => p.key.startsWith("project:"))?.key.slice("project:".length);
-	if (entity.kind === "conversation") {
-		const conversationId = String(data("Chat")?.conversationId ?? entity.id.slice("conversation:".length));
-		const chatRef = { kind: "conversation" as const, id: conversationId, label: title };
-		return { key: entity.id, kind: "chat", title, href: `${base}/inbox?c=${conversationId}`, icon: "chat", at, status: status === "unread" ? "unread" : undefined, project, ref: chatRef, link: chatRef };
+	if (LISTED_ELSEWHERE.has(entity.kind)) return null;
+	const href = entityHref(entity.id, base, { preview });
+	const rawId = entity.id.slice(entity.id.indexOf(":") + 1);
+	switch (data("Chart") ? "chart" : ROW_KIND[entity.kind]) {
+		case "chat": {
+			const conversationId = String(data("Chat")?.conversationId ?? rawId);
+			const chatRef = { kind: "conversation" as const, id: conversationId, label: title };
+			return { key: entity.id, kind: "chat", title, href, icon: "chat", at, status: status === "unread" ? "unread" : undefined, project, ref: chatRef, link: chatRef };
+		}
+		case "monitor":
+			return { key: entity.id, kind: "monitor", title, href, icon: "activity", at, status: data("Status")?.label as string | undefined, ref: { kind: "monitor", id: rawId, label: title }, link };
+		case "task":
+			return { key: entity.id, kind: "task", title, href, icon: "check", at, status, project, ref, link };
+		// A folder opens as Everything narrowed to what it links.
+		case "folder":
+			return { key: entity.id, kind: "folder", title, href: `${base}/everything?folder=${encodeURIComponent(entity.id)}`, icon: "folder", at, ref, link };
+		case "chart":
+			return { key: entity.id, kind: "chart", title, href, icon: "activity", at, status: chartStatus(data("Chart"), data("UsedIn")) ?? status, ref, link };
 	}
-	if (entity.kind === "monitor") {
-		const rawId = entity.id.slice("monitor:".length);
-		const href = `${base}/monitors/${rawId.startsWith("flw_") ? "flows" : "cron"}/${rawId}`;
-		return { key: entity.id, kind: "monitor", title, href, icon: "activity", at, status: data("Status")?.label as string | undefined, ref: { kind: "monitor", id: rawId, label: title }, link };
-	}
-	if (entity.kind === "task") return { key: entity.id, kind: "task", title, href: preview ?? `${base}/plan?ref=${encodeURIComponent(entity.id)}`, icon: "check", at, status, project, ref, link };
-	if (entity.kind === "folder") return { key: entity.id, kind: "folder", title, href: `${base}/everything?folder=${encodeURIComponent(entity.id)}`, icon: "folder", at, ref, link };
-	if (data("Chart")) return { key: entity.id, kind: "chart", title, href: preview ?? `${base}/everything?ref=${encodeURIComponent(entity.id)}`, icon: "activity", at, status: chartStatus(data("Chart"), data("UsedIn")) ?? status, ref, link };
+	// A mod's kind (`jira.issue`): its own filter chip. The core's other kinds are shown where they live.
 	if (!entity.kind.includes(".")) return null;
 	const icon = (entityKindOf(entity.kind)?.icon ?? "puzzle") as IconName;
-	return { key: entity.id, kind: "entity", entityKind: entity.kind, title, href: preview ?? `${base}/everything?ref=${encodeURIComponent(entity.id)}`, icon, at, status, ref, link };
+	return { key: entity.id, kind: "entity", entityKind: entity.kind, title, href, icon, at, status, ref, link };
 }
 
 /** What a chart's row says of it: a snapshot and its day, or where it is used ("Used in 3"). */
@@ -97,7 +112,7 @@ export function rowOfProject(container: ContainerDto, base: string): ExtraRow {
 	const title = container.title || container.slug;
 	const status = container.closedAt ? "closed" : container.status;
 	const ref = { kind: "project" as const, id: container.id, label: title };
-	return { key: `project:${container.id}`, kind: "project", title, href: `${base}/c/${container.slug}`, icon: "layers", by: (container.createdBy as { name?: string } | null)?.name?.split(" ")[0], at: container.updatedAt, status, project: container.id, ref, link: ref };
+	return { key: `project:${container.id}`, kind: "project", title, href: entityHref(`project:${container.id}`, base, { projectSlug: () => container.slug }), icon: "layers", by: (container.createdBy as { name?: string } | null)?.name?.split(" ")[0], at: container.updatedAt, status, project: container.id, ref, link: ref };
 }
 
 

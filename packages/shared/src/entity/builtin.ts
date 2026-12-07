@@ -13,12 +13,27 @@ const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "rese
 const NOTHING: readonly EntityKind[] = [];
 /** A canvas, and an investigation's sheet, open on the workspace's address: `?sheet=<id>`. */
 const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.id)}`;
+/** Where the found things of the plan, the calendar and the inbox open: their page, on them. */
+const keyed = (page: string, param = "ref") => (ref: EntityRef): string => `/${page}?${param}=${encodeURIComponent(param === "ref" ? `${ref.kind}:${ref.id}` : ref.id)}`;
 
 /** The top-level kinds. */
 export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
-	{ kind: "doc", inPlace: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, keptAs: ["live", "copy", "link"], becomes: linked },
+	{ kind: "doc", inPlace: "doc", label: "Doc", icon: "file-text", accepts: ALL_OBJECTS, keptAs: ["live", "copy", "link"], href: (ref) => `/docs/${encodeURIComponent(ref.id)}`, becomes: linked },
 	{ kind: "prototype", inPlace: "prototype", label: "Prototype", icon: "square-dashed", accepts: ["doc", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url", "prototype"], keptAs: ["link", "copy"], becomes: linked },
-	{ kind: "project", inPlace: "project", label: "Project", icon: "folder", accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "url", "message"], acceptsContext: true, expandable: true, becomes: linked },
+	{
+		kind: "project",
+		inPlace: "project",
+		label: "Project",
+		icon: "folder",
+		accepts: ["doc", "prototype", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "url", "message"],
+		acceptsContext: true,
+		expandable: true,
+		href: (ref, at) => {
+			const slug = at.projectSlug?.(ref.id);
+			return slug ? `/c/${slug}` : "/projects";
+		},
+		becomes: linked,
+	},
 	{ kind: "research", inPlace: "sheet", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{ kind: "canvas", inPlace: "sheet", label: "Sheet", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{
@@ -33,7 +48,7 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 		children: () => [],
 		becomes: linked,
 	},
-	{ kind: "file", inPlace: "file", label: "File", icon: "file", accepts: NOTHING, mono: true, keptAs: ["live", "copy", "link", "commit"], becomes: fileBecomes },
+	{ kind: "file", inPlace: "file", label: "File", icon: "file", accepts: NOTHING, mono: true, keptAs: ["live", "copy", "link", "commit"], href: keyed("everything", "path"), becomes: fileBecomes },
 	// Some lines of a file, and a file someone uploaded, are files: they inherit everything they do not say.
 	{ kind: "file-lines", parent: "file", label: "Lines", icon: "code" },
 	{ kind: "upload", parent: "file", label: "Upload", icon: "upload", keptAs: ["copy", "link"] },
@@ -47,20 +62,20 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "chat", label: "Chat", icon: "chat", accepts: NOTHING, becomes: linked },
 	// A message opens in its chat, not on its own; it has no file of its own, what it says is what is attached.
 	{ kind: "message", label: "Message", icon: "comment", accepts: NOTHING, openable: false, keptAs: ["copy", "link"], files: () => [], becomes: linked },
-	{ kind: "monitor", inPlace: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, becomes: linked },
+	{ kind: "monitor", inPlace: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, href: (ref) => `/monitors/${ref.id.startsWith("flw_") ? "flows" : "cron"}/${encodeURIComponent(ref.id)}`, becomes: linked },
 	{ kind: "stat", label: "Stat", icon: "table", accepts: NOTHING, becomes: linked },
 	// An action of the workspace (a script or a workflow): dropped into a chat, that chat's agent may call it as a tool.
 	{ kind: "action", label: "Action", icon: "zap", accepts: NOTHING, becomes: linked },
 	{ kind: "goal", inPlace: "goal", label: "Goal", icon: "target", accepts: NOTHING, expandable: true, becomes: linked },
 	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
 	// The plan, the calendar and messages: anything can be attached to a task, a cycle or a calendar entry.
-	{ kind: "task", label: "Task", icon: "check-circle", accepts: ALL_OBJECTS, becomes: linked },
-	{ kind: "cycle", label: "Cycle", icon: "refresh", accepts: ALL_OBJECTS, expandable: true, becomes: linked },
-	{ kind: "calendar-entry", label: "Calendar entry", icon: "clock", accepts: ALL_OBJECTS, becomes: linked },
-	{ kind: "conversation", label: "Conversation", icon: "chat", accepts: ALL_OBJECTS, becomes: linked },
-	{ kind: "conversation-message", label: "Message", icon: "comment", accepts: NOTHING, keptAs: ["copy", "link"], becomes: linked },
+	{ kind: "task", label: "Task", icon: "check-circle", accepts: ALL_OBJECTS, href: keyed("plan"), becomes: linked },
+	{ kind: "cycle", label: "Cycle", icon: "refresh", accepts: ALL_OBJECTS, expandable: true, href: keyed("plan"), becomes: linked },
+	{ kind: "calendar-entry", label: "Calendar entry", icon: "clock", accepts: ALL_OBJECTS, href: keyed("calendar"), becomes: linked },
+	{ kind: "conversation", label: "Conversation", icon: "chat", accepts: ALL_OBJECTS, href: keyed("inbox", "c"), becomes: linked },
+	{ kind: "conversation-message", label: "Message", icon: "comment", accepts: NOTHING, keptAs: ["copy", "link"], href: keyed("inbox"), becomes: linked },
 	{ kind: "person", label: "Person", icon: "user", accepts: NOTHING, becomes: linked },
-	{ kind: "date", label: "Date", icon: "clock", accepts: NOTHING, openable: false, becomes: linked },
+	{ kind: "date", label: "Date", icon: "clock", accepts: NOTHING, openable: false, href: keyed("calendar", "day"), becomes: linked },
 ];
 
 /**

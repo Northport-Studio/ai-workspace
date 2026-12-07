@@ -6,7 +6,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, ne, notInArray, sql } from 
 import { cronExecution, cronMonitor, cronPing, workspace } from "../../db/schema/index.ts";
 import { type AlertState, EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
-import { adaptedChanged } from "../entities/systems.ts";
+import { entityChanged } from "../entities/systems.ts";
 import type { MonitorAlerts } from "./alerts.ts";
 import type { DraftPlace } from "./environments.ts";
 import type { MonitorSources } from "./sources.ts";
@@ -220,7 +220,12 @@ export class CronMonitors {
 	/** Open tabs hear it; its entity (`monitor:cmon_…`) is found by search as it now is. */
 	private async changed(row: CronRow, event: "entity.created" | "component.set" | "entity.deleted"): Promise<void> {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "monitor.changed", { workspaceId: row.workspaceId, kind: "cron", id: row.id });
-		await adaptedChanged(this.deps, { workspaceId: row.workspaceId, id: `monitor:${row.id}`, event });
+		await entityChanged(this.deps, { workspaceId: row.workspaceId, id: `monitor:${row.id}`, event });
+	}
+
+	/** Its status moved (a ping, late, stuck): the entity's `Status` changed, so Everything and ⌘K show it as it is. */
+	private async statusChanged(row: CronRow): Promise<void> {
+		await entityChanged(this.deps, { workspaceId: row.workspaceId, id: `monitor:${row.id}`, event: "component.set", component: "Status" }).catch(() => {});
 	}
 
 	async pings(monitorId: string, limit = 100): Promise<CronPing[]> {
@@ -274,6 +279,7 @@ export class CronMonitors {
 			await this.alert(row, event, now, result.closed);
 		}
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "monitor.run", { type: "monitor.cron.changed", cronId: row.id, status: input.kind === "start" ? row.status : input.kind === "success" ? "healthy" : "failed" });
+		if (input.kind !== "start") await this.statusChanged(row);
 		return { monitorId: row.id, executionId: result.executionId };
 	}
 
@@ -344,6 +350,7 @@ export class CronMonitors {
 			late++;
 			await this.alert(row, "late", now);
 			this.deps.broker.publish(`ws:${row.workspaceId}`, "monitor.run", { type: "monitor.cron.changed", cronId: row.id, status: "late" });
+			await this.statusChanged(row);
 		}
 		const running = await db
 			.select({ exec: cronExecution, monitor: cronMonitor })
@@ -358,6 +365,7 @@ export class CronMonitors {
 			await db.update(cronMonitor).set({ status: "stuck", updatedAt: now }).where(eq(cronMonitor.id, monitor.id));
 			await this.alert(monitor, "stuck", now);
 			this.deps.broker.publish(`ws:${monitor.workspaceId}`, "monitor.run", { type: "monitor.cron.changed", cronId: monitor.id, status: "stuck" });
+			await this.statusChanged(monitor);
 		}
 		return { late, stuck };
 	}

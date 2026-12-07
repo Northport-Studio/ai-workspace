@@ -13,7 +13,7 @@
 	import { Avatar, Button, carriesItems, Icon, IconButton, MentionPeek, ProposalCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
 	import { NavItemActions, projectRow } from "#lib/workspace/nav-items.svelte.ts";
 	import type { Reference } from "@yard/shared/doc";
-	import type { EntityRef } from "@yard/shared/entity";
+	import { entityHref, type EntityRef } from "@yard/shared/entity";
 	import { api, unwrap } from "#lib/api.ts";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
 	import { MentionPeeks, mentionHost } from "#lib/chat/mention-peek.svelte.ts";
@@ -30,7 +30,7 @@
 	import { CONVERSATION_FILE_FILTERS, CONVERSATION_TABS, asConversationTab, conversationFiles, filterCounts, filterFiles, sendFilesBody, type ConversationFile, type ConversationFileFilter } from "#lib/messages/conversation-files.ts";
 	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messageReference, messagesFor, plainMessage, taskFromMessage, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
 	import { SvelteMap } from "svelte/reactivity";
-	import { resultHref } from "#lib/search/search.svelte.ts";
+
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -165,11 +165,12 @@
 	}
 	const filesFolder = $derived(openId ? `uploads/messages/${openId}` : "uploads/messages");
 	const sidePanelLabel = $derived(tab ? (CONVERSATION_TABS.find((t) => t.id === tab)?.label ?? "") : "");
-	const openLinked = (row: LinkedRow) => goto(resultHref({ ref: row.key }, base, (id) => session.containers.find((container) => container.id === id)?.slug));
+	const projectSlug = (id: string) => session.containers.find((container) => container.id === id)?.slug;
+	const openLinked = (row: LinkedRow) => goto(entityHref(row.key, base, { projectSlug }));
 	const openItem = (item: InboxItem) => {
 		if (item.place.key.startsWith("conversation:")) return go(item.place.key.slice("conversation:".length));
 		// A mention or comment elsewhere opens the thing it was written in (a doc, a task, a calendar entry, …).
-		return goto(resultHref({ ref: item.place.key }, base, (id) => session.containers.find((container) => container.id === id)?.slug));
+		return goto(entityHref(item.place.key, base, { projectSlug }));
 	};
 
 	// ── New message ─────────────────────────────────────────────────────
@@ -218,7 +219,7 @@
 	const githubPill = $derived((url: string, text: string | null) => github.pill(url, text, githubPlace));
 	const referencePill = $derived((source: string) => github.referencePill(source, githubPlace));
 	const mentions = $derived(new MentionPeeks(mentionHost({ session, workspaceId, base, project: () => null })));
-	const refHref = (key: string) => resultHref({ ref: key }, base, (id) => session.containers.find((container) => container.id === id)?.slug);
+	const refHref = (key: string) => entityHref(key, base, { projectSlug });
 	/** People, tasks, projects, dates and messages are chips here too (an agent's reply draws only what it can open). */
 	const OWN_CHIPS = new Set(["task", "project", "person", "date", "cycle", "calendar-entry", "conversation", "conversation-message"]);
 	const referenceChip = $derived((ref: Reference) => {

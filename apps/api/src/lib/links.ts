@@ -3,7 +3,7 @@ import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entityLink, searchDocument, user } from "../db/schema/index.ts";
-import { unindex } from "./search.ts";
+
 import { follow, noteActivity } from "./subscriptions.ts";
 
 type LinkRow = typeof entityLink.$inferSelect;
@@ -76,11 +76,6 @@ export async function linksGone(db: Db, workspaceId: string, key: string): Promi
 	await db.delete(entityLink).where(and(eq(entityLink.workspaceId, workspaceId), or(eq(entityLink.originKey, key), eq(entityLink.fromKey, key), eq(entityLink.toKey, key))));
 }
 
-/** A thing was deleted: its links go (`linksGone`) and it is no longer found, nor listed as an entity. */
-export async function entityGone(db: Db, workspaceId: string, key: string): Promise<void> {
-	await linksGone(db, workspaceId, key);
-	await unindex(db, workspaceId, key);
-}
 
 /**
  * Which keys of one kind a person may open. Everything in a workspace is open to its members (`docs/security.md`),

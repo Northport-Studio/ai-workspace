@@ -18,7 +18,7 @@
 	import ResultLinked from "#lib/search/ResultLinked.svelte";
 	import { MessageFilesList, conversationLabel, messageFileName } from "#lib/messages/messages.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { FILES_KINDS, ServerSearch } from "#lib/search/search.svelte.ts";
+	import { EntitySearch, FILES_KINDS } from "#lib/search/search.svelte.ts";
 	import SearchList from "#lib/search/SearchList.svelte";
 	import { filePathOf, referenceOf, resultActions, type ResultActionId } from "#lib/search/result-actions.ts";
 	import { copyText } from "#lib/format/nav.ts";
@@ -77,7 +77,7 @@
 	const byKey = $derived(new Map(list.found.map((row) => [row.key, row])));
 
 	// What is typed is also looked for inside the files (Search with the "Files" kinds): the same rows as Search.
-	const content = new ServerSearch(() => list.workspaceId);
+	const content = new EntitySearch(() => list.workspaceId);
 	$effect(() => {
 		const q = list.query;
 		// Everything looks inside every kind the server searches; the bare Files list inside docs and files.

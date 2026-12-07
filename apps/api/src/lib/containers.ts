@@ -1,4 +1,4 @@
-import { indexEntry } from "./search.ts";
+import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { noteProjectState } from "./subscriptions.ts";
 import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
@@ -20,7 +20,7 @@ import { and, asc, count, eq, gte, inArray, isNull, isNotNull, desc, ne, or, sql
 import type { z } from "zod";
 import type * as Y from "yjs";
 import { CreateContainerBody } from "@yard/shared/contract";
-import { entityGone, syncLinks } from "./links.ts";
+import { syncLinks } from "./links.ts";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas, notification } from "../db/schema/index.ts";
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { pullHead, pullsRepo, readOnlyError } from "./repos.ts";
@@ -513,9 +513,14 @@ export class Containers {
 		const background = this.backgrounds.get(row.id);
 		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, errorDetail: row.errorDetail ?? null, activity: this.activityOf(row), setup: this.setupOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
-		// Search finds a project by its title; a tick changes nothing it reads.
-		// A deleted project also leaves every link it was on.
-		if (!tick) void (deleted ? entityGone(this.deps.db, row.workspaceId, `project:${row.id}`) : indexEntry(this.deps.db, { workspaceId: row.workspaceId, key: `project:${row.id}`, kind: "project", title: row.title, body: row.slug, updatedAt: row.updatedAt })).catch(() => {});
+		// The project entity changed (renamed, its state): search finds it by its title and slug, open tabs hear
+		// `entity.changed`; a tick changes nothing they read. A deleted project also leaves every link it was on.
+		if (!tick)
+			void (
+				deleted
+					? entityRemoved(this.deps, row.workspaceId, `project:${row.id}`)
+					: entityChanged(this.deps, { workspaceId: row.workspaceId, id: `project:${row.id}`, event: "component.set", search: { title: row.title, body: row.slug, updatedAt: row.updatedAt } })
+			).catch(() => {});
 		// The project settling into a state is news for its owner and contributors (their unread dots).
 		if (!tick && !deleted)
 			void noteProjectState(this.deps.db, row)

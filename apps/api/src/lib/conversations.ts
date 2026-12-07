@@ -10,9 +10,10 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { container, conversation, conversationMember, conversationMessage, conversationReaction, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { entityGone, registerLinkGuard, syncLinks } from "./links.ts";
+import { entityChanged, entityRemoved } from "./entities/systems.ts";
+import { registerLinkGuard, syncLinks } from "./links.ts";
 import { proposalsOfMessages } from "./proposals.ts";
-import { indexEntry } from "./search.ts";
+
 import { noteActivity } from "./subscriptions.ts";
 
 export type ConversationRow = typeof conversation.$inferSelect;
@@ -154,7 +155,7 @@ export async function messageDtos(db: Db, rows: MessageRow[], viewer: string): P
 export async function messageWritten(db: Db, conv: ConversationRow, row: MessageRow, convName: string): Promise<void> {
 	const key = messageKey(row.id);
 	if (row.deletedAt) {
-		await entityGone(db, conv.workspaceId, key);
+		await entityRemoved({ db }, conv.workspaceId, key);
 		return;
 	}
 	// A doc passage quoted just above the doc's reference is what the message discusses: its link keeps the passage.
@@ -162,7 +163,7 @@ export async function messageWritten(db: Db, conv: ConversationRow, row: Message
 	const targets = [...referencesOfMarkdown(row.body).map((ref) => ({ key: entityKey(ref), quote: quotes.get(entityKey(ref)) ?? null })), ...row.attachments.map((path) => ({ key: `file:${path}`, relation: "attached" as const }))];
 	await syncLinks(db, { workspaceId: conv.workspaceId, originKey: key, fromKey: key, targets, userId: row.userId });
 	const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.userId));
-	await indexEntry(db, { workspaceId: conv.workspaceId, key, kind: "conversation-message", title: convName, body: row.body, by: author?.name ?? null, visibleTo: await memberIds(db, conv), updatedAt: row.editedAt ?? row.createdAt });
+	await entityChanged({ db }, { workspaceId: conv.workspaceId, id: key, event: "component.set", search: { title: convName, body: row.body, by: author?.name ?? null, visibleTo: await memberIds(db, conv), updatedAt: row.editedAt ?? row.createdAt } });
 }
 
 /** After members change: every message of the conversation is found by the new members only. */

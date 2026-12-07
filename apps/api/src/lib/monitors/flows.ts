@@ -6,7 +6,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, lte, sql } from "drizzle-or
 import { flow, flowRun, flowStepResult, monitorEnvironment, monitorSettings, workspace } from "../../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
-import { adaptedChanged } from "../entities/systems.ts";
+import { entityChanged } from "../entities/systems.ts";
 import type { MonitorAlerts } from "./alerts.ts";
 import { nextAlertState } from "./alerts.ts";
 import { type DraftPlace, environmentFor, type KnownEnvironments, knownEnvironments, resolveEnvironment } from "./environments.ts";
@@ -318,7 +318,7 @@ export class Flows {
 	/** Open tabs hear it; its entity (`monitor:flw_…`) is found by search as it now is. */
 	private async changed(workspaceId: string, flowId: string, event: "entity.created" | "component.set" | "entity.deleted"): Promise<void> {
 		this.deps.broker.publish(`ws:${workspaceId}`, "monitor.changed", { workspaceId, kind: "flow", id: flowId });
-		await adaptedChanged(this.deps, { workspaceId, id: `monitor:${flowId}`, event });
+		await entityChanged(this.deps, { workspaceId, id: `monitor:${flowId}`, event });
 	}
 
 	// ---- running -------------------------------------------------------------------------------------------------
@@ -408,6 +408,8 @@ export class Flows {
 		if (outcome === "pass") decision.state = { ...decision.state, failingSince: null };
 		else if (outcome === "fail") decision.state = { ...decision.state, failingSince: fresh.alertState.failStreak > 0 ? fresh.alertState.failingSince : run.startedAt.toISOString() };
 		await this.deps.db.update(flow).set({ alertState: decision.state }).where(eq(flow.id, row.id));
+		// Its status (passing, failing) reads the alert state: the entity's `Status` changed.
+		await entityChanged(this.deps, { workspaceId: row.workspaceId, id: `monitor:${row.id}`, event: "component.set", component: "Status" }).catch(() => {});
 		if (!decision.send) return;
 		const [ws] = await this.deps.db.select({ slug: workspace.slug, orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, row.workspaceId));
 		const href = await this.flowHref(row.workspaceId, row.id);
@@ -471,7 +473,7 @@ export class Flows {
 		if (!was) return;
 		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
 		const href = (await this.flowHref(row.workspaceId, row.id)).replace(/\/flows\/[^/]+$/, "");
-		await this.alerts.send({ orgId: row.orgId, workspaceId: row.workspaceId, monitorKind: "runner", monitorId: ws?.runnerId ?? "none", monitorName: "Computer", event: "runner_online", title: "The computer is back: monitors run again", message: "This workspace's runner is online again, and its flows are running on schedule.", href });
+		await this.alerts.send({ orgId: row.orgId, workspaceId: row.workspaceId, monitorKind: "runner", monitorId: ws?.runnerId ?? "none", monitorName: "Computer", event: "runner_online", title: "The computer is back: monitors run again", message: "This workspace's computer is online again, and its flows are running on schedule.", href });
 	}
 
 	/** One step on its own (the editor's "Run step"); nothing is stored. */

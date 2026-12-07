@@ -80,7 +80,15 @@ These are shown as entities but kept where they always were. Each has:
 | `monitor` | `Title`, `Status`, `Schedule`, `Owner`, `Context`, `Preview` | Flows and cron monitors. `Status` is `draft`, `paused`, `active` or `failing` for a flow, and the last check for a cron monitor. |
 
 When one is made, renamed or deleted, search, ⌘K and
-[Everything](everything.md) follow.
+[Everything](everything.md) follow. So do a project's rename and a
+monitor's status change: they are entity changes like any other.
+
+## Searching
+
+`GET /v1/workspaces/{ws}/entities/search?q=…` searches every entity with a
+`Title`, ranked by title first and then by text, and only what you may see.
+`kinds=task,doc` narrows it. Each result opens the page its kind names. ⌘K,
+Everything and `yard search` all use it. See [Search](search.md).
 
 ## Changing a component
 

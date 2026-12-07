@@ -13,7 +13,7 @@
 	import { CalendarState, dayLabel, datesOn, entriesOn, localDay, monthGrid, weekDays, type CalendarScope, type CalendarView } from "#lib/calendar/calendar.svelte.ts";
 	import { api, unwrap } from "#lib/api.ts";
 	import { today } from "#lib/plan/plan.svelte.ts";
-	import { resultHref } from "#lib/search/search.svelte.ts";
+	import { entityHref } from "@yard/shared/entity";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import type { LinkedRow } from "@yard/shared/ui";
 	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
@@ -97,7 +97,7 @@
 	function openLinked(row: LinkedRow) {
 		const entry = cal?.entries.find((e) => row.key === `calendar-entry:${e.id}`);
 		if (entry) return edit(entry);
-		void goto(resultHref({ ref: row.key }, base));
+		void goto(entityHref(row.key, base));
 	}
 
 	const SCOPES: { value: CalendarScope; label: string }[] = [
@@ -112,7 +112,7 @@
 </script>
 
 {#snippet dateRow(d: CalendarDate)}
-	<a href={resultHref({ ref: d.ref }, base)} class="flex min-w-0 items-center gap-1 rounded px-1 text-small hover:bg-bg-hover" title={d.detail ?? undefined} data-calendar-date={d.kind}>
+	<a href={entityHref(d.ref, base)} class="flex min-w-0 items-center gap-1 rounded px-1 text-small hover:bg-bg-hover" title={d.detail ?? undefined} data-calendar-date={d.kind}>
 		<Icon name={KIND[d.kind].icon} size={12} class={cx("shrink-0", KIND[d.kind].tone)} />
 		<span class="truncate">{d.kind === "milestone" ? `${d.label} · ${d.detail}` : d.kind === "due" ? `${d.detail} ${d.label}` : d.label}</span>
 	</a>

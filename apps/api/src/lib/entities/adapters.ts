@@ -3,7 +3,7 @@
  * `conversation`, monitors in `flow` and `cron_monitor`, docs in their workspace's document through
  * `search_document`) shown as entities with components, so `GET /entities` lists them with everything else and no row
  * is copied twice. Their own routes stay the way to change them until their feature becomes a mod (plan 5); an
- * adapter is read-only. When their rows change, their code calls `adaptedChanged` (`systems.ts`) so search and
+ * adapter is read-only. When their rows change, their code calls `entityChanged` (`systems.ts`) so search and
  * realtime hear it the way they hear a store change.
  */
 import type { StoredComponent, StoredEntity } from "@yard/shared/contract";

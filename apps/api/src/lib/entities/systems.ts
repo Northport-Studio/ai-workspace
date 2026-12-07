@@ -17,11 +17,18 @@ import { dropLinksOf, linksGone, syncLinks } from "../links.ts";
 import { indexEntry, unindex } from "../search.ts";
 import { adaptedId, entityAdapter } from "./adapters.ts";
 
-export type ApiSystemContext = Pick<AppDeps, "db" | "broker">;
+/** What systems run with. A change written where no broker is at hand (a task saved by the tasks box) is relayed by the app's. */
+export type ApiSystemContext = Pick<AppDeps, "db"> & Partial<Pick<AppDeps, "broker">>;
 export type ApiSystem = SystemDef<ApiSystemContext>;
 
 const MAX_ATTEMPTS = 5;
 const systems = new Map<string, ApiSystem>();
+let appBroker: AppDeps["broker"] | null = null;
+
+/** The broker `core.realtime` relays through when a change came with none (set when the routes are made). */
+export function useRealtimeBroker(broker: AppDeps["broker"]): void {
+	appBroker = broker;
+}
 
 export function registerApiSystem(system: ApiSystem): () => void {
 	if (system.where !== "api") throw new Error(`${system.id} runs on ${system.where}, not in the API`);
@@ -57,9 +64,14 @@ export async function deliverOutbox(ctx: ApiSystemContext, opts: { entityIds?: s
 	if (!rows.length) return { delivered: 0, failed: 0 };
 	const has = await typesOf(ctx.db, [...new Set(rows.map((r) => r.entityId))]);
 	// An entity an adapter shows has no component rows: it has what its adapter provides.
+	// One that lives in its own table with no adapter (a message, a comment, an upload) has what its event carries.
 	for (const row of rows) {
 		const other = has.has(row.entityId) ? null : adaptedId(row.entityId);
 		if (other) has.set(row.entityId, new Set(other.adapter.provides));
+		else if (!has.has(row.entityId)) {
+			const carried = searchRowOf(row.payload);
+			if (carried) has.set(row.entityId, new Set(carried.body ? ["Title", "Text"] : ["Title"]));
+		}
 	}
 	const blocked = new Set<string>();
 	let delivered = 0;
@@ -121,8 +133,32 @@ async function current(db: Db, id: string, workspaceId: string): Promise<Current
 	return found ? currentOf(found) : null;
 }
 
-/** Writes an entity's search row from its `Title` and `Text`; one with no `Title` is not found. */
-async function indexEntity(db: Db, workspaceId: string, id: string, found: Current | null): Promise<void> {
+/**
+ * What search keeps of an entity that its components do not say: one living in its own table with no adapter (a
+ * message, a comment, an upload), or one found by more than its `Title` (a task by its number, `T-12`). Its change
+ * event carries it (`entityChanged`).
+ */
+export interface SearchRow {
+	title: string;
+	body?: string | null;
+	by?: string | null;
+	/** Null: everyone in the workspace. */
+	visibleTo?: string[] | null;
+	updatedAt?: Date | string;
+}
+
+function searchRowOf(payload: unknown): SearchRow | null {
+	const row = (payload as { search?: SearchRow } | null)?.search;
+	return row && typeof row.title === "string" ? row : null;
+}
+
+/** Writes an entity's search row from what its event carried, else from its `Title` and `Text`; one with neither is not found. */
+export async function indexEntity(db: Db, workspaceId: string, id: string, found: Current | null, carried?: SearchRow | null): Promise<void> {
+	if (carried) {
+		const kind = found?.kind ?? id.slice(0, id.indexOf(":"));
+		await indexEntry(db, { workspaceId, key: id, kind, title: carried.title, body: carried.body ?? null, by: carried.by ?? null, visibleTo: carried.visibleTo ?? null, updatedAt: carried.updatedAt ? new Date(carried.updatedAt) : undefined });
+		return;
+	}
 	const title = found?.components.get("Title");
 	if (!found || !title) return unindex(db, workspaceId, id);
 	const text = found.components.get("Text");
@@ -149,25 +185,35 @@ export async function indexAdapted(db: Db, workspaceId: string, kind: string): P
 }
 
 /**
- * Something an adapter shows changed where it lives (a conversation made, a monitor renamed or deleted): the change
- * goes through the outbox like a store entity's, so search, realtime and the systems that read it hear it.
+ * An entity changed where it lives (a project renamed, a task saved, a monitor gone late, a message sent, an upload
+ * landed): the change goes through the outbox like a store entity's, so search, links, realtime and the systems that
+ * read it hear it. `search` is what search keeps of one its components do not describe (`SearchRow`).
  */
-export async function adaptedChanged(ctx: ApiSystemContext, input: { workspaceId: string; id: string; event: "entity.created" | "component.set" | "entity.deleted" }): Promise<void> {
+export async function entityChanged(
+	ctx: ApiSystemContext,
+	input: { workspaceId: string; id: string; event: "entity.created" | "component.set" | "entity.deleted"; component?: string; search?: SearchRow },
+): Promise<void> {
 	const other = adaptedId(input.id);
-	if (!other) return;
+	const kind = other?.adapter.kind ?? input.id.slice(0, Math.max(0, input.id.indexOf(":")));
+	if (!kind) return;
 	const [ws] = await ctx.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, input.workspaceId));
 	if (!ws) return;
+	const search = input.search ? { ...input.search, updatedAt: input.search.updatedAt ? new Date(input.search.updatedAt).toISOString() : undefined } : undefined;
 	await ctx.db.insert(eventOutbox).values({
 		orgId: ws.orgId,
 		workspaceId: input.workspaceId,
 		entityId: input.id,
-		entityKind: other.adapter.kind,
+		entityKind: kind,
 		kind: input.event,
-		component: input.event === "component.set" ? "Title" : null,
-		payload: input.event === "entity.deleted" ? { adapter: true, had: other.adapter.provides } : { adapter: true },
+		component: input.event === "component.set" ? (input.component ?? "Title") : null,
+		// Gone: search forgets it and its links go, whatever its adapter shows.
+		payload: input.event === "entity.deleted" ? { adapter: true, had: [...new Set([...(other?.adapter.provides ?? []), "Title", "Text"])] } : { adapter: true, ...(search ? { search } : {}) },
 	});
 	await deliverOutbox(ctx, { entityIds: [input.id] });
 }
+
+/** An entity that lives in its own table is gone: search forgets it and its links go, through the outbox. */
+export const entityRemoved = (ctx: ApiSystemContext, workspaceId: string, id: string): Promise<void> => entityChanged(ctx, { workspaceId, id, event: "entity.deleted" });
 
 /** Search: an entity with a `Title` is found by ⌘K and Everything; its `Text` is the body. */
 registerApiSystem({
@@ -178,7 +224,11 @@ registerApiSystem({
 	async run({ db }, events) {
 		for (const event of events) {
 			if (!event.workspaceId) continue;
-			await indexEntity(db, event.workspaceId, event.entityId, await current(db, event.entityId, event.workspaceId));
+			if (event.kind === "entity.deleted") {
+				await unindex(db, event.workspaceId, event.entityId);
+				continue;
+			}
+			await indexEntity(db, event.workspaceId, event.entityId, await current(db, event.entityId, event.workspaceId), searchRowOf(event.payload));
 		}
 	},
 });
@@ -212,10 +262,18 @@ registerApiSystem({
 	reads: [],
 	on: ["entity.created", "component.set", "component.removed", "entity.deleted"],
 	where: "api",
-	run({ broker }, events) {
+	run(ctx, events) {
+		const broker = ctx.broker ?? appBroker;
 		for (const event of events) {
-			if (!event.workspaceId) continue;
-			broker.publish(`ws:${event.workspaceId}`, "entity.changed", { workspaceId: event.workspaceId, entityId: event.entityId, kind: event.entityKind, event: event.kind, component: event.component });
+			if (!event.workspaceId || !broker) continue;
+			const frame = { workspaceId: event.workspaceId, entityId: event.entityId, kind: event.entityKind, event: event.kind, component: event.component };
+			// What only some may find (a private entry, a direct message) is told to them alone.
+			const narrowed = searchRowOf(event.payload)?.visibleTo;
+			if (narrowed) {
+				for (const userId of narrowed) broker.publish(`user:${userId}`, "entity.changed", frame);
+				continue;
+			}
+			broker.publish(`ws:${event.workspaceId}`, "entity.changed", frame);
 		}
 	},
 });

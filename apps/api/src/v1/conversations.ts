@@ -7,7 +7,7 @@ import type { App, AppEnv } from "../app.ts";
 import { agentProposal, approvalRule, chat, chatSummary, container, comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { conversationDtos, messageDtos, messageWritten, nextSeq, projectConversation, publishToMembers, readableConversation, registerConversationGuards, reindexVisibility, type ConversationRow, type MessageRow } from "../lib/conversations.ts";
-import { adaptedChanged } from "../lib/entities/systems.ts";
+import { entityChanged } from "../lib/entities/systems.ts";
 import { visibleKeys } from "../lib/links.ts";
 import { summaryPrompt } from "../lib/chat/prompt.ts";
 import { askOnce } from "../lib/one-shot.ts";
@@ -146,7 +146,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		const [row] = await db.insert(conversation).values({ workspaceId: scope.workspace.id, kind: body.kind, name: body.kind === "channel" ? body.name!.replace(/^#/, "") : null, createdBy: me }).returning();
 		await db.insert(conversationMember).values(people.map((userId) => ({ conversationId: row!.id, userId })));
 		for (const userId of people) deps.broker.publish(`user:${userId}`, "conversation.changed", await dto(row!, userId));
-		await adaptedChanged(deps, { workspaceId: row!.workspaceId, id: `conversation:${row!.id}`, event: "entity.created" });
+		await entityChanged(deps, { workspaceId: row!.workspaceId, id: `conversation:${row!.id}`, event: "entity.created" });
 		return c.json(await dto(row!, me), 200);
 	});
 
@@ -270,7 +270,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 			.onConflictDoNothing();
 		await reindexVisibility(db, conv);
 		// Its entity is narrowed to its members: the new ones find it in search now.
-		await adaptedChanged(deps, { workspaceId: conv.workspaceId, id: `conversation:${conv.id}`, event: "component.set" });
+		await entityChanged(deps, { workspaceId: conv.workspaceId, id: `conversation:${conv.id}`, event: "component.set" });
 		await publishToMembers(deps, conv, "conversation.changed", () => ({ conversationId: conv.id }));
 		return c.json(await dto(conv, scope.auth.user.id), 200);
 	});
@@ -282,7 +282,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 			if (err instanceof RequestError && err.status === 404) throw notFound("container_not_found");
 			throw err;
 		});
-		const conv = await projectConversation(db, { workspaceId: row.workspaceId, containerId: row.id, userId: scope.auth.user.id, onCreated: (made) => adaptedChanged(deps, { workspaceId: made.workspaceId, id: `conversation:${made.id}`, event: "entity.created" }) });
+		const conv = await projectConversation(db, { workspaceId: row.workspaceId, containerId: row.id, userId: scope.auth.user.id, onCreated: (made) => entityChanged(deps, { workspaceId: made.workspaceId, id: `conversation:${made.id}`, event: "entity.created" }) });
 		return c.json(await dto(conv, scope.auth.user.id), 200);
 	});
 

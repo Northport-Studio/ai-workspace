@@ -19889,6 +19889,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/entities/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find entities with a Title by their words (projects, files, docs, tasks, messages, monitors, mods' kinds…); only what the caller may open. ⌘K, Everything and Files ask this */
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                    /** @description Comma-separated entity kinds (`doc,task,file`) */
+                    kinds?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    ws: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchResults"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/entities": {
         parameters: {
             query?: never;
@@ -21761,7 +21859,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run a mod's action; one that writes must be approved by the person first */
+        /** Run a mod's action; one that writes, or that asks, runs only with an approval issued for this run */
         post: {
             parameters: {
                 query?: never;
@@ -21780,6 +21878,7 @@ export interface paths {
                             [key: string]: unknown;
                         };
                         project?: string;
+                        approval?: string;
                         approved?: boolean;
                     };
                 };
@@ -21792,6 +21891,109 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ModRunResult"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/mod-actions/{action}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The caller confirms one run of a mod's action with these inputs: an approval, good for 5 minutes and one run */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    action: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @default {} */
+                        with?: {
+                            [key: string]: unknown;
+                        };
+                        project?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ModApproval"];
                     };
                 };
                 /** @description Invalid request */
@@ -64223,12 +64425,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Find docs, tasks, cycles, messages, comments, projects, files and calendar entries by their words; only what the caller may open */
+        /**
+         * Deprecated: use GET /workspaces/{ws}/entities/search, which this answers with
+         * @deprecated
+         */
         get: {
             parameters: {
                 query?: {
                     q?: string;
-                    /** @description Comma-separated kinds (`doc,task,file`) */
+                    /** @description Comma-separated entity kinds (`doc,task,file`) */
                     kinds?: string;
                     cursor?: string;
                     limit?: number;
@@ -75301,6 +75506,19 @@ export interface components {
         OrgDocShares: {
             live: number;
         };
+        SearchResults: {
+            results: components["schemas"]["SearchResult"][];
+            cursor: string | null;
+        };
+        SearchResult: {
+            ref: string;
+            kind: string;
+            title: string;
+            snippet: string | null;
+            updatedAt: string;
+            by: string | null;
+            links: number;
+        };
         StoredEntityList: {
             entities: components["schemas"]["StoredEntity"][];
             cursor: string | null;
@@ -75625,6 +75843,11 @@ export interface components {
             inputTokens?: number;
             outputTokens?: number;
             ask: string | null;
+        };
+        ModApproval: {
+            id: string;
+            action: string;
+            expiresAt: string;
         };
         ModKvValue: {
             key: string;
@@ -81024,19 +81247,6 @@ export interface components {
             key: string;
             subscribed: boolean;
             reason: components["schemas"]["SubscriptionReason"] & (string | null);
-        };
-        SearchResults: {
-            results: components["schemas"]["SearchResult"][];
-            cursor: string | null;
-        };
-        SearchResult: {
-            ref: string;
-            kind: string;
-            title: string;
-            snippet: string | null;
-            updatedAt: string;
-            by: string | null;
-            links: number;
         };
         Conversation: {
             id: string;
