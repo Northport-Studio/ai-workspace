@@ -637,7 +637,9 @@ export class NavItemActions {
 	}
 
 	/** The menu of one row, with `rename` from the sidebar (it types the name in the row). */
-	menu(item: NavDoc, rename?: () => void): NavItemMenuModel {
+	menu(row: NavDoc, rename?: () => void): NavItemMenuModel {
+		// A Recents row's id is `recent:<id>` (the same thing can be a row elsewhere too): its commands act on the thing itself.
+		const item = row.ref && row.id.startsWith("recent:") ? { ...row, id: row.ref.id } : row;
 		const session = this.session;
 		const kind = kindOf(item);
 
