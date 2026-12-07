@@ -119,7 +119,7 @@ A `grid` with `areas` places its children by name, like CSS grid areas. Each str
       - stack: { area: side, children: [...] }
 ```
 
-`split` takes a `ratio` such as `"2:1"` or `"1:2:1"`, and it stacks when narrow. A `card` takes a `tone` (`default`, `subtle`, `accent`, `info`, `success`, `warning`, `danger`). A `section` takes a `subtitle`, and with `collapsible: true` it folds; `collapsed: true` starts it folded.
+`tabs` takes a list of `tabs`, each with a `label` and a `body` of elements; the first one shows until another is picked. `split` takes a `ratio` such as `"2:1"` or `"1:2:1"`, and it stacks when narrow. A `card` takes a `tone` (`default`, `subtle`, `accent`, `info`, `success`, `warning`, `danger`). A `section` takes a `subtitle`, and with `collapsible: true` it folds; `collapsed: true` starts it folded.
 
 ### Stat boxes {#stat}
 
@@ -201,7 +201,7 @@ When the elements aren't enough, such as a 3D viewer or a map, a mod can ship a 
 
 ## Views in a chat {#chat}
 
-The AI in a workspace chat can draft a view in its reply, as a fenced block named `view` that holds JSON. The chat draws it in place with the same renderer as a mod's view: stat boxes, charts, a layout, a drawing. Ask for one ("show this week's signups as stat boxes and a chart") or let it offer one when a picture reads better.
+The AI in a workspace [chat](../features/chat.md) can draft a view in its reply, as a fenced block named `view` that holds JSON. The chat draws it in place with the same renderer as a mod's view: stat boxes, charts, a layout, a drawing. Ask for one ("show this week's signups as stat boxes and a chart") or let it offer one when a picture reads better.
 
 ````markdown
 ```view
@@ -213,7 +213,9 @@ The AI in a workspace chat can draft a view in its reply, as a fenced block name
 
 A chat's view only shows what is written in it: its `data` entries are `value:` only, and its buttons don't run. When it can't be drawn, the reply says why in place of the view.
 
-Under a drawn view, **Save to mod** turns it into a draft: pick one of the workspace's mods, or name a new one. The view is added as `views/<title>.json` and listed in mod.json, for the `chat.card` and `home.card` slots. Like every change to a mod, the draft shows once someone approves it on the Mods page. Open the mod from the message that confirms the save.
+Under a drawn view, **Save to mod** turns it into a draft: pick one of the workspace's own mods (not one by Yard or from GitHub), or name a new one. The view is added as `views/<title>.json` and listed in mod.json, for the `chat.card` and `home.card` slots unless it named its own. Like every change to a mod, the draft shows once someone approves it on the Mods page ([Change a mod, approve or reject](drafts.md)). **Review** on the message that confirms the save opens the mod.
+
+The [Pulse example](examples/pulse.md) has a whole project tab built from these elements: a stat grid, an SVG chart, a canvas and a component of its own.
 
 ## Stateless components {#stateless}
 

@@ -4,7 +4,7 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, connect it to Yard with one code, and keep it up to date.
 section: Install
 order: 1
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
@@ -258,4 +258,5 @@ rebuilt when the computer updates (or with `yard runner setup --rebuild`).
 ## Next steps
 
 - [Work with workspaces from a terminal](../reference/cli.md#workspaces).
+- Mods, agents, context, search and entities from a terminal: [what the CLI and the app cover](../reference/cli.md#coverage).
 - [Connect a computer](runner.md) to host workspaces on this machine.

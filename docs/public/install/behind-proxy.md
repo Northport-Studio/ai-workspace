@@ -4,7 +4,7 @@ slug: install/behind-proxy
 description: Run Yard hosting on a machine where another proxy already holds ports 80 and 443, check it with the hosting doctor, and find the setup page for your proxy.
 section: Install
 order: 4
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/runner/src/hosting/index.ts
   - apps/runner/src/hosting/docker.ts

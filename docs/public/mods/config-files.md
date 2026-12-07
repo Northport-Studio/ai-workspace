@@ -43,7 +43,7 @@ Put a mod in a project's repository at `.yard/mods/<id>/mod.json`, with the file
 The folder name must be the mod's `id`. Yard reads the folder from the project's checkout, on the workspace's computer. It runs the same checks as any mod.
 
 - Yard keeps what it read for a minute. When it found no mods, it keeps that for only 5 seconds, because the files may still be coming.
-- A file saved under `.yard/mods/` in the project (from the Files page or the API), and a change to the checkout (an agent's turn ending, a commit, a pull), make Yard read the folder again. Open pages update when something changed.
+- A file saved under `.yard/mods/` in the project (from Everything, the project's files or the API), and a change to the checkout (an agent's turn ending, a commit, a pull), make Yard read the folder again. Open pages update when something changed.
 - To read it again by hand: **Reload** on the Mods page opened from the project, `yard mod reload` in the project's box, or `yard mod reload --project <slug>` on your own computer. The API call is `POST /v1/workspaces/{ws}/mods/reload?project=<id>`.
 
 - The mod is on in that project only, and nowhere else. Its tag is **Project**.
@@ -55,7 +55,7 @@ The folder name must be the mod's `id`. Yard reads the folder from the project's
 - The project's agent runs its actions with `yard mod run <action> --param name=value`. Each value is text. An action that writes is refused there: a person runs it, from ⌘K or a view.
 - A program that runs its actions through the API (`POST /v1/workspaces/{ws}/mod-actions/{action}/run`) passes the project's id as `project` in the body. Without it, Yard does not know the mod.
 
-[Pulse](https://github.com/Northport-Studio/ai-workspace/tree/main/docs/public/mods/examples/pulse) is a whole mod made to sit here: a script step, an `ai` step with a schema, a kept value, a `call`, a kind of its own, OAuth and a secret in setup, and a project tab with a stat grid, an SVG chart, a canvas and a component of its own. Copy its folder to `.yard/mods/pulse/` in a project's repository to try it.
+[Pulse](examples/pulse.md) is a whole mod made to sit here: a script step, an `ai` step with a schema, a kept value, a `call`, a kind of its own, OAuth and a secret in setup, and a project tab with a stat grid, an SVG chart, a canvas and a component of its own. Its files are in Yard's repository at `docs/public/mods/examples/pulse`; copy that folder to `.yard/mods/pulse/` in a project's repository to try it.
 
 ## Work on a copy
 

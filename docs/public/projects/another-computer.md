@@ -5,13 +5,14 @@ description: Run a project's commands on another of your organization's computer
 section: How-to
 group: Run a project
 order: 13
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - docker/box/yard.ts
   - packages/shared/ui/container/NeedsCard.svelte
   - apps/web/src/lib/settings/RunnerTab.svelte
   - apps/web/src/lib/settings/runner.svelte.ts
   - apps/api/src/lib/chat/delegation.ts
+  - apps/api/src/lib/chat/remote-sessions.ts
 ---
 
 A workspace lives on one computer, its home computer. Its files, containers and terminals are there. Some work needs something that computer does not have: another OS, a real screen, a GPU. For that, a project can send commands to another computer and get the results back. The project itself stays where it is.
@@ -55,9 +56,15 @@ yard remote cancel <run>
 
 The card's **Remote runs** list shows each run (packing, running, passed, failed, cancelled, could not run), with its log and **Cancel**.
 
-## An agent on another computer
+## An agent on another computer {#agent-sessions}
 
-An agent's **Runs on** (workspace settings, **Agents**) names the computer it needs. When another agent calls it with `yard agent call`, Yard picks an allowed, online computer that fits and makes it the project's remote computer. The called agent runs its commands there with `yard remote run`. See [Agents calling agents](agents-calling-agents.md).
+An agent's **Runs on** (workspace settings, **Agents**) names the computer it needs. When another agent calls it with `yard agent call`, Yard picks an allowed, online computer that fits, and the called agent works there in a live session of its own:
+
+- It runs its turns on that computer, in its own folder `sessions/<session>`, with each of the project's repositories copied in as a git repository of its own (branch `yard-session`). The project's own checkout is never touched, and two sessions never share a folder.
+- The calling chat shows a card that follows the session while it runs: what the agent says, its last steps and the last lines its commands printed, with **Stop**. When it ends, the card keeps a summary, with **Show details** and **Open its chat**.
+- The folder is kept for review after the session ends, and removed once nothing has used it for longer than the computer keeps archives.
+
+This needs that computer on 0.62.0 or later. An older one becomes the project's remote computer instead, and the called agent runs its commands there with `yard remote run`, as above. The details are in [An agent on another computer](../features/agents.md#remote-sessions); how to call one is in [Agents calling agents](agents-calling-agents.md).
 
 ## Move a whole workspace {#move-a-whole-workspace}
 

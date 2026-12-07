@@ -5,7 +5,7 @@ description: Get better results from Yard's agents and keep a canvas easy to wor
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -33,19 +33,30 @@ The less the agent has to guess, the better the result:
 - **In writing**: type `@` in a project's spec to mention a block, a file
   or a repository.
 - **By dragging**: drop a block, a sidebar row or a file onto the chat's
-  message box to add it as context for the next message.
+  message box to add it as context for the next message, or onto a
+  project's row in the sidebar to add it to that project's context
+  ([Drag in context](context/drag-in.md)).
 
 See [pointing an agent at blocks](tutorials/pointing-agents.md).
 
 ## Keep what is always true at hand
 
 Nothing goes with a message unless you select it. Pin the blocks you reach
-for every time (the product brief, conventions, the design system) to your
-sidebar. A pin does not go with a message by itself: type **@** in the work
-composer and your pins come first, under **Pinned**, or drag one from the
-sidebar onto it. A pin whose doc or block was archived or
-deleted is neither counted nor offered: it waits, muted, in the Pinned
-section of the workspace overview until you unpin it.
+for every time (the product brief, conventions, the design system); your
+pins are on the **Pinned** page, under **More in workspace** (`⋯` at the
+foot of the sidebar). A pin does not go with a message by itself: type
+**@** in the work composer and your pins come first, under **Pinned**, or
+drag one from the Pinned page onto it. A pin whose doc or block was
+archived or deleted is neither counted nor offered: it waits, muted, on
+the Pinned page until you unpin it.
+
+## Watch the context size
+
+In a chat, each context chip says how many tokens it adds, and a bar under
+the box shows the total against the model's budget: amber from 80 %, red
+past it. Something the agent would not get (personal data you did not
+allow, for example) counts 0. Drop the biggest chip, or a sheet you only
+need part of, before you send. See [Context size](features/chat.md#context-size).
 
 ## Frame by piece of work
 

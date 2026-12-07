@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on a canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -27,7 +27,7 @@ otherwise.
 ## Workspace
 
 These work anywhere in a workspace: on a doc or a canvas, in a note, in the chat
-and on the Files view. Inside a terminal or the code editor,
+and in Everything. Inside a terminal or the code editor,
 `Ctrl+K` stays theirs.
 
 | Keys | What they do |
@@ -40,9 +40,10 @@ and on the Files view. Inside a terminal or the code editor,
 | `⌥↵` (Mac) or `Alt+Enter` | In the command palette: show what can be done with the chosen row. |
 | `/f`, `/docs`, `/people` … | In the command palette, before the words: only that kind (the chips' names). |
 | `⌘J` (Mac) or `Ctrl+J` | **New project**: start a draft above the page. |
+| `⇧⌘P` (Mac) or `Ctrl+Shift+P` | Pin the tab on screen, or unpin it. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (on a canvas tab, a box floating at the bottom right; elsewhere a column beside the page on a window 1150px and wider, a panel over it below that). |
 | `G`, then `S` | Open the **Settings** menu in the top bar: press the keys one after the other. Not on a phone. |
-| `/` | In the sidebar's Resources list (or on a sheet): go to its filter field. |
+| `/` | In the workspace switcher or the Settings menu: go to its filter field. |
 | `⌘.` (Mac) or `Ctrl+.` | On a doc: hide the chats column beside it, or show it again. The choice is kept in this browser. Not on a phone. |
 | `←` `→`, `Home` | On the edge of the sidebar's list or of a doc's chats column: resize it by 16 pixels; `Home` goes back to the default width. |
 
@@ -58,8 +59,8 @@ header links to.
 
 | Keys | What they do |
 | --- | --- |
-| `1` `2` `3` | Workspace: Home, Work (the projects), Monitors. |
-| `1` `2` `3` `4` | Project: its page, then Files, Git and Apps. |
+| `1` `2` `3` | Workspace: Home, Projects, Monitors. |
+| `1` `2` `3` `4` | Project: Overview, Plan, Changes and Files. |
 | `Esc` | In a project, with something [opened over a pane](../features/projects-and-specs.md#opens-in-place): back one step, in the pane last opened in. |
 
 ## On a canvas
@@ -148,7 +149,7 @@ a quote and ` ``` ` for code.
 
 | Keys | What they do |
 | --- | --- |
-| `⌘/Ctrl+S` | Save the file you are editing, in the Files view or in a file's dialog. |
+| `⌘/Ctrl+S` | Save the file you are editing, in Everything, on a project's Files tab or in a file's dialog. |
 
 ## In terminals
 

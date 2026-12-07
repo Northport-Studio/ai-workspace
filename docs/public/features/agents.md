@@ -167,7 +167,9 @@ their specs.
 ### An agent on another computer {#remote-sessions}
 
 An agent whose **Runs on** names another computer (or what it needs, like
-`windows` or `gpu`) works on that computer in a session of its own:
+`windows` or `gpu`) works on that computer in a session of its own when
+another agent [calls it](../projects/agents-calling-agents.md) (see also
+[Work on another computer](../projects/another-computer.md#agent-sessions)):
 
 - **Live in the chat.** The chat that called it shows a card that follows the
   session while it runs: what the agent is saying, its last steps, and the last

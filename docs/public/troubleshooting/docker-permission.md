@@ -4,7 +4,7 @@ slug: troubleshooting/docker-permission
 description: Docker runs, but the account Yard runs as is not allowed to use it.
 section: Reference
 order: 32
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/docker-install.ts

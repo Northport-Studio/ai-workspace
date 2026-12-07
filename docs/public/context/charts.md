@@ -5,7 +5,7 @@ description: What an agent reads when you give it a chart, live or as a dated sn
 section: How-to
 group: Work together
 order: 21
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/shared/src/entity/mod-kinds.ts
   - packages/shared/src/entity/components.ts
@@ -32,7 +32,7 @@ The file is made again for every message, so the agent reads the chart as it is 
 
 ## Live or snapshot
 
-A chart you drop on a chat comes in live: its chip in the message box says **Live ·**. Choose the chip to make it a snapshot instead. Yard then makes a dated copy, named after the chart and the day, and the chip says **Snapshot ·**.
+A chart you drop on a chat comes in live: its chip in the message box says **Live ·**. Choose the chip to make it a snapshot instead. Yard then makes a dated copy, named after the chart and the day, and the chip says **Snapshot ·**. Like every chip, it also says how much of the model's context it takes: see [How big the context is](../features/chat.md#context-size).
 
 A snapshot keeps the chart's rows as they were and leaves out its query. It does not change when the chart does. Switching a snapshot back to live is not available.
 

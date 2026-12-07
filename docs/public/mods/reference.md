@@ -20,7 +20,7 @@ covers:
 
 # Mod reference
 
-A mod is a folder with a `mod.json`. This page lists every field. For what a mod is and how to turn one on, see [What a mod is](mods.md).
+A mod is a folder with a `mod.json`. This page lists every field. For what a mod is and how to turn one on, see [What a mod is](mods.md). For a whole mod that uses most of what is listed here (a script step, an `ai` step, kept values, a `call`, OAuth and a project tab), see the [Pulse example](examples/pulse.md).
 
 Yard checks the files whenever they change. Anything wrong is listed as a problem on the mod's page, and the mod stays off until it is fixed.
 
@@ -340,4 +340,4 @@ A view says where it shows with its slot:
 | `everything.view` | a view in Everything |
 
 > **Note**
-> The schema also accepts `pane.tab`, `project.overview.card`, `home.card`, `chat.card`, `canvas.block`, `entity.hover` and `settings.section`. Views in these slots are not shown yet.
+> The schema also accepts `pane.tab`, `project.overview.card`, `home.card`, `chat.card`, `canvas.block`, `entity.hover` and `settings.section`. Of these, only `pane.tab` with the id `page` is used: it is a page of one of Yard's own features (see [Mods by Yard](by-yard.md#page-view)). A view a chat drafted is drawn in its message, and **Save to mod** gives it `chat.card` and `home.card` (see [Views in a chat](views.md#chat)). Views in the other slots are not shown yet.

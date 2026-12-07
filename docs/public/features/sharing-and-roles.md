@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/shared/src/roles.ts
   - apps/api/src/lib/workspace-scope.ts
@@ -102,7 +102,7 @@ too: everyone with access sees every board, doc and chat.
 
 ## The Share dialog
 
-Choose **Invite** under **More → People** or in a doc's header (on a phone, **Invite**
+Choose **Invite** under **More in workspace → People** or in a doc's header (on a phone, **Invite**
 in the **Menu** panel). The dialog, **Share "<workspace>"**, lists
 everyone with access and their role.
 

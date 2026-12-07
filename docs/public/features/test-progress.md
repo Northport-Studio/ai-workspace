@@ -5,7 +5,7 @@ description: How far a slow test run is while it goes: tests done of the total, 
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - packages/shared/src/tests/progress.ts
   - packages/shared/src/tests/progress-text.ts

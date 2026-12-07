@@ -5,7 +5,7 @@ description: Plan a cycle of weeks or an event with its key dates and goals per 
 section: How-to
 group: Plan in docs
 order: 15
-updated: 2026-12-04
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/plan/**
   - apps/web/src/lib/plan/**
@@ -14,7 +14,7 @@ covers:
   - apps/api/src/lib/plan.ts
 ---
 
-**Plan** in the sidebar opens the current cycle: the one running today, else the next one, else the latest. The picker in the header opens any other cycle, archived ones included, so a team can look back at any week.
+**Plan**, under **More in workspace** at the foot of the sidebar (with the current cycle's name beside it), opens the current cycle: the one running today, else the next one, else the latest. The picker in the header opens any other cycle, archived ones included, so a team can look back at any week.
 
 ## Cycles and events
 
@@ -44,3 +44,5 @@ Click a task to change its title, notes, status, assignee, week, goal, cycle or 
 ## API
 
 `GET/POST /v1/workspaces/{ws}/cycles`, `POST /v1/workspaces/{ws}/cycles/import`, `GET/PATCH /v1/cycles/{id}`, `POST /v1/cycles/{id}/goals`, `POST /v1/cycles/{id}/goals/order`, `PATCH/DELETE /v1/cycle-goals/{id}`, `GET/POST /v1/workspaces/{ws}/tasks`, `GET /v1/workspaces/{ws}/tasks/{number}`, `GET/PATCH/DELETE /v1/tasks/{id}`. Changes are announced as `plan.changed` on the workspace channel.
+
+Plan is a [mod by Yard](../mods/by-yard.md). With it turned off, the Plan and Calendar pages say so, `yard task` stops, and these routes answer `404` with the code `feature_off`.

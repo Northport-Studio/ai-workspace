@@ -5,7 +5,7 @@ description: Select a passage in a doc to comment on it, make a task of it, or s
 section: How-to
 group: Plan in docs
 order: 17
-updated: 2026-12-04
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/editor/selection-actions.ts
   - apps/web/src/lib/library/StartProjectDialog.svelte
@@ -25,7 +25,7 @@ Select some text in a doc. Next to Bold, Italic, Code and Link, the menu over th
 - **Instructions**: the selected text. The agent works from these.
 - **Link the project below the selection** (on): a card for the project goes on its own line right under the passage. The card shows how the project is doing.
 - **Give it this doc as context** (on): the agent gets the whole doc as well.
-- **Add to the current cycle as a task**: also adds a task to the current cycle, named after the project.
+- **Add to <cycle> as a task**: also adds a task to the current cycle, named after the project. Without a cycle it is greyed out.
 - **Repository** and **Checkout**: the repository the project works in, as a worktree, directly in the workspace's checkout, or read-only.
 
 The project remembers where it started. Its **Linked** panel on the Context tab says *Started from* the doc and shows the passage. The doc's Linked panel lists the project as *Started here*.

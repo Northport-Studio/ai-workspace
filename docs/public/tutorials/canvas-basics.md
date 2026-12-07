@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of a canvas: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-11-01
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -12,7 +12,7 @@ covers:
   - apps/web/src/lib/canvas/snap.ts
   - apps/web/src/lib/docs/demos/canvas-select.svelte.ts
 ---
-> Most work is gathered in docs: start with [Docs, prototypes and canvases](../features/canvas.md). This tutorial is about canvases: the ones listed under **Canvases** in the sidebar, and the one a project keeps.
+> Most work is gathered in docs: start with [Docs, prototypes and canvases](../features/canvas.md). This tutorial is about canvases: the sheets listed in [Everything](../features/everything.md), and the one a project keeps.
 
 This tutorial covers what you do on a sheet most: put things on it and pick
 some of them.
@@ -27,9 +27,10 @@ The quickest ways to add a block:
   spreadsheets, anything. They upload into the workspace.
 - **The toolbar.** In the row above the canvas, the **Add** menu
   (`Shift+A`) adds a note, upload or link (a note is `N`, files `U`), a
-  repository, a prototype, a spec, a stat or a monitor; the row also undoes
-  and redoes, and opens the sheet's settings. Hover a button to see its key; `?`
-  lists them all.
+  repository, a prototype, a spec, a stat or a monitor, each tile with a
+  sentence on what it is. **Archived** and **Show hidden** join it when there
+  is something to bring back. Hover a button to see its key; `?` lists them
+  all.
 - **Right-click.** Right-click an empty spot for the same entries as
   **Add**. The block lands where you clicked. Right-click a block for
   everything it offers.
@@ -77,9 +78,10 @@ Every key is listed on the [hotkeys](../reference/hotkeys.md) page.
 
 ## 4. More sheets
 
-A workspace can have several canvases, each a page of its own listed under
-**Canvases** in the sidebar; **+** there adds one, and the **⋯** beside a
-canvas's name renames or deletes it. A canvas
+A workspace can have several canvases, each a page of its own listed in
+**Everything** under sheets; **New sheet** under **More in workspace**
+(`⋯` at the foot of the sidebar) adds one, and a canvas's row menu renames
+or deletes it. A canvas
 gathers: a note, an upload or a link added to it is kept in the workspace
 and shown on the canvas, and **Add → From the workspace** shows what the
 workspace already has. The chat takes its context from the canvas that is

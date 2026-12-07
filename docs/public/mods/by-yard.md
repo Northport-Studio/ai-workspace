@@ -67,11 +67,11 @@ An old link to a page of a feature that is off says so:
 
 An agent that runs one of its commands is told the same. Turn the mod on again and everything is back, at the same addresses.
 
-### Its pages are the mod's view
+### Its pages are the mod's view {#page-view}
 
-A feature's page is a view of its mod: `views/page.json`, in the `pane.tab` slot, with the id `page`. Yard draws its own page in that view. When the mod is off, the view is gone and the page says the feature is off. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here.
+A feature's page is a view of its mod: `views/page.json`, in the `pane.tab` slot, with the id `page`. Every mod in the table above declares one, Docs and Messages too. Yard draws its own page in that view. When the mod is off, the view is gone and the page says the feature is off, with **Open the … mod** to turn it on again. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here; its other parts still work.
 
-### Its API answers 404
+### Its API answers 404 {#feature-off}
 
 When a feature is off, every REST route that belongs to it answers `404` with the code `feature_off`, whoever calls it. This includes API keys and agents. Whether a feature is off is decided where the request's rows are: their workspace, their organization, the person calling, and the project for `/v1/containers/{id}/…` routes. Nothing in the request itself can turn it back on.
 

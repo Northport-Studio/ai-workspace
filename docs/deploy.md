@@ -279,7 +279,7 @@ from your web origin, because browsers upload straight to it.
 
 ## Runners
 
-Connect one from the app (the Runners pill → Connect a machine): install Yard
+Connect one from the app (**Computers** in the sidebar → **Connect a machine**): install Yard
 on the machine (the desktop app, the one-line installer, or the compose file
 `GET /runner-compose.yml` for Coolify and other compose hosts; none of them
 carries a token), then run `yard connect` there and confirm its code in the

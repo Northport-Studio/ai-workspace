@@ -5,7 +5,7 @@ description: Find mods on GitHub, add them for yourself, the workspace or the or
 section: How-to
 group: Connect and configure
 order: 36
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/mods/github.ts
   - packages/shared/src/mod/lock.ts
@@ -49,7 +49,7 @@ Then choose who it is for:
 | **Just me** | anyone who can add mods |
 | **The org** | org admins |
 
-A mod that asks for keys or hosts needs an org admin to add it for the workspace. You can still add it for yourself.
+A mod that asks for keys, hosts or a service to sign in to (`oauth:`) needs an org admin to add it for the workspace. You can still add it for yourself.
 
 Press **Install**. A mod that needs another mod from the same repo brings it along.
 

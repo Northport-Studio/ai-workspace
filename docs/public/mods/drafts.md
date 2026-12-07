@@ -5,7 +5,7 @@ description: Every change to a mod, yours or an agent's, arrives as a draft. Rea
 section: How-to
 group: Connect and configure
 order: 31
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/mods/drafts.ts
   - apps/api/src/v1/mods.ts
@@ -15,7 +15,7 @@ covers:
 
 # Change a mod, approve or reject
 
-A change to a mod never goes live on its own. It arrives as a **draft** first. This is true for a change from an agent, from you, from a By Yard update and from GitHub.
+A change to a mod never goes live on its own. It arrives as a **draft** first. This is true for a change from an agent, from you, from a By Yard update and from GitHub. The one exception is a project's own mod in `.yard/mods`: it lives in the project's repository, so you change it there, with a commit, and `yard mod draft` refuses it. See [Config files in .yard/mods](config-files.md#project-mods).
 
 ## Make a change
 

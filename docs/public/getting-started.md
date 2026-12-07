@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -78,7 +78,7 @@ be changed later in **Settings**.
 7. **First project**: start from a task of your task tool, from a
    repository, or in an **empty folder**. With **None** for code the agent
    works in a plain folder with no version control; download it any time
-   from **Files** (a folder's menu has **Download as zip**).
+   from the project's **Files** tab (a folder's menu has **Download as zip**).
 
 ## Connect a computer {#connect-a-runner}
 
@@ -107,8 +107,9 @@ straight to Home.
 
 Home then asks **What needs doing?** Describe it, paste an error, or drag in anything you are
 reading, pick what it starts as (a project or a prototype, for example) and whether to write a spec
-first, and choose **Start** or **Create empty**. Type `/` for the rest. Under the box, **Pick up
-where you left off** lists what waits for you, your open tabs and what you opened lately.
+first, and choose **Start** or **Create empty**. Type `@` to add context and `/` for the rest.
+Under the box, **Needs you** lists what waits for you, each with its one action, and **Recent
+files** your unfinished tabs and what you opened lately.
 
 ## Finding your way
 
@@ -127,29 +128,30 @@ pane's `⋯` menu can:
 A zoomed pane shows its zoom beside its tabs, and clicking it goes back to 100 %. This browser remembers each
 pane's zoom.
 
-- The **workspace switcher** and search (`⌘K`) are at the top. The switcher also shows the
-  computer and its state.
+- The **workspace switcher** is at the top. It also shows the computer and its state.
 - The **context box** above New project gathers what you drag into it from anywhere: docs,
   prototypes, repositories, pull requests, branches, issues, files. It shows while you drag, even
   empty. Its menu starts a project with it, attaches it to a project or doc, pins it all or clears
   it, and its grip drags all of it at once (into a doc it becomes one group of references).
 - **New** (`⌘J`) opens the composer on Home, with your context in it.
-- The places: **Home** (one composer, everything that needs you, and your recent files),
-  **Projects**, **Files** (every doc, prototype, sheet, repository and upload in one list)
-  and **Search** (`⌘K`).
-- Under them:
-  - **Active** lists the open projects, each with its state in a word (asks, working, ready, draft),
-    and **All N projects** under them.
-  - **Pinned** folds to its count; drag anything onto it to pin it.
-  - **Resources** has a folder each for **Docs**, **Prototypes**, **Sheets** and **Repos**, and
-    **Research** when there is some, each with its count. Click a folder to unfold its rows; its
-    **+** makes a new one (or connects a repository). Opening something unfolds its folder, and this
-    browser remembers which folders are open. Rows drag into the composer, onto **Pinned** or onto a
-    project. A repository shows the branch the workspace reads; clicking it opens its page.
-  - **Runs** has **Monitors** and **Apps**.
-- At the foot, **Workspace settings** and **More in workspace** (`⋯`), which holds Manage
-  repositories, Monitors, Insights, Apps, Feedback, History, making a doc or a sheet,
-  **Customize sidebar**, People and Settings.
+- The places: **Search** (`⌘K`, over everything, files included), **Home** (one composer, what
+  needs you, and your recent files), **Inbox** and **Everything** (every doc, prototype, sheet,
+  repository, file and upload in one list; links to the old Files and Search pages open it). See
+  [Everything](features/everything.md).
+- Under them, sections you can fold, move and hide:
+  - **Recents** lists the last things you opened, of any kind.
+  - **Projects** lists the open projects, each with its state in a word (asks, working, ready,
+    draft); **Show all** unfolds the rest in place, and the heading opens the full list. Drop
+    something on a project row to add it to that project's context; the toast has **Undo**. See
+    [Drag in context](context/drag-in.md).
+  - **Messages** lists your conversations with people, unread first, and **Unread** what is new in
+    what you follow.
+  - A mod can add a section of its own (see [Mods](mods/mods.md)).
+- At the foot, **Mods**, **Computers**, **Agents**, **Workspace settings** and **More in
+  workspace** (`⋯`), which holds Calendar, Plan, Pinned, Actions, Prototypes, Manage repositories,
+  Monitors, Insights, Apps, Feedback, History, making a doc or a sheet, **Customize sidebar**,
+  People and Settings. A Yard feature that is turned off ([Mods by Yard](mods/by-yard.md)) leaves
+  this menu.
 - The **account row** has your menu, theme and notifications. The bell counts only what you have
   not seen: opening the page a notification points at (a project, a run, a monitor) marks it read,
   in every tab, and one that arrives for the page you are looking at comes in read, without a toast.
@@ -160,9 +162,14 @@ Tabs reopen where you left them, with the selection and unsent text, per person 
 Drag a row, tab or chip onto a chat, tab, the context box or a sidebar project to attach it; a target
 says what a drop will do.
 
-A project has its work on the left and its chat on the right. The work is Changes, Context, Plan,
-Screens, Docs, Canvas, Files, Apps, Terminal and Crew, each when it applies. One button says the next
-step. On a phone the sidebar is a drawer, tabs scroll, and a switch moves between work and chat.
+A project opens as a pane: its work on top and its chat docked at the bottom, which you can drag
+taller or fold to one line. The work tabs are Overview, Plan, Changes, Screens, Sheet, Files, Apps,
+Chat and Mods, each when it applies; the project menu opens All context and Crew. One button says
+the next step. The chat button at the bottom right lists your chats; a person or a group opens as a
+chat box docked beside it.
+
+On a phone the sidebar is a drawer, tabs scroll, and a bar at the bottom has Home, Inbox,
+Everything, Chats and Search.
 
 **Invite** is under More → People and in a doc's header.
 

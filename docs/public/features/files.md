@@ -1,11 +1,11 @@
 ---
 title: Files
 slug: features/files
-description: Upload files, preview them on a canvas, browse the workspace's files on the Files page, open and edit one in the file dialog, read the files of its repositories, and download them.
+description: Upload files, preview them on a canvas, browse and edit the workspace's files in Everything, open one in the file dialog, read the files of its repositories, and download them.
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -28,7 +28,7 @@ covers:
 
 A workspace is a real directory on its computer. Everything you upload lands
 there, and so does anything an agent writes. Yard shows those files in docs, on
-canvases, and on the Files page.
+canvases, and in [Everything](everything.md), which replaced the Files page.
 
 ## Uploading
 
@@ -59,14 +59,16 @@ To keep a block small, choose **Hide preview** from its **…** menu. It then
 shows only the file's name, path, size and type. **Show preview** brings it
 back.
 
-## The Files page {#files-page}
+## Files in Everything {#files-page}
 
-**Browse folders** on [Everything](everything.md) (with the **Files** chip on)
-opens the workspace's files on a page of their own: the tree on the left, the
-open file on the right. It follows changes on the computer as they happen. A file name in a chat
-reply, **Open in Files** on a file or image block, and a link with a file path
-open the page at that file. On a project's page Files is the project's
-**Files** tab (`4`).
+Open **Everything** in the sidebar and turn on the **Files** chip to list the
+workspace's files with everything else. **Browse folders** there opens the
+**Files** view: the tree on the left, the open file on the right, and
+**All files** to go back to the list. It follows changes on the computer as
+they happen. A file name in a chat reply, **Open in Files** on a file or image
+block, **Open beside** in the file dialog, and a link with a file path open
+this view at that file; an old link to the Files page opens it too. On a
+project's page Files is the project's **Files** tab (`4`).
 
 - The tree has **Workspace files** (the workspace's docs,
   `prototypes/`, `research/`, `uploads/`, and a folder per canvas under
@@ -85,7 +87,7 @@ open the page at that file. On a project's page Files is the project's
   **Copy path** and **Delete…**. Delete asks first; a folder goes with everything in it, and
   the file's tabs close. What Yard keeps for itself (a project's folder,
   `repos/`, `.yard/`) has no Delete.
-- On the list of every file (the page without a file open), select several
+- On Everything's list with the **Files** chip on, select several
   rows with their boxes, `⌘`/`Ctrl`-click or `Shift`-click, and **Delete** on
   the bar takes them away at once, without asking. The toast ("4 files
   deleted") offers **Undo** for 10 seconds, or `⌘Z`/`Ctrl+Z` while it shows;
@@ -105,7 +107,7 @@ open the page at that file. On a project's page Files is the project's
     reference to the file (an image shows as a picture, a repository's
     file as live code);
   - onto a canvas's row in the sidebar: the file becomes a block on that
-    canvas, without leaving the Files page;
+    canvas, without leaving Everything;
   - onto a prototype's row: the file goes on the prototype's canvas,
     connected to the prototype, so its agent reads it when it makes the
     next round;
@@ -120,10 +122,10 @@ phone it takes the whole screen.
 
 - The head has the file's name, where it is and its kind, **Preview** and
   **Edit**, **Unsaved** while there are changes, **Save** (`⌘/Ctrl+S`),
-  **Open beside** (the file on the Files page), **More** (**Load from
+  **Open beside** (the file in Everything's Files view), **More** (**Load from
   disk**) and **Close**. A repository's files have no Edit, and neither has a
   file for a viewer, while the computer is offline, or a file that is not text.
-- The body is the file, in the same editor as the Files page.
+- The body is the file, in the same editor as Everything's Files view.
 - At the side: **Where** (the workspace and the file's folder, or
   "atlas repository · read-only"), **Edited**, **Referenced in** and **Open
   now** (the doc, the chat and the draft that are open).
@@ -136,7 +138,7 @@ Closing with unsaved changes asks first. See also [files of a doc](canvas.md#fil
 
 ## Repository files
 
-The Files page lists two things in its tree: **Workspace
+The Files view in Everything lists two things in its tree: **Workspace
 files**, and under them **Repositories**, one row for each repository that
 is in one of the workspace's docs or canvases, with the branch the workspace reads it
 at. Unfold a repository to see its folders and files; they are listed the
@@ -167,7 +169,7 @@ when its last block is removed or it is removed from the workspace.
 
 ## Editing and saving
 
-Text files open in a code editor with syntax highlighting: on the Files page,
+Text files open in a code editor with syntax highlighting: in Everything's Files view,
 and in the file dialog under **Edit**. Edit, then press **Save** or
 `⌘/Ctrl+S`. The path bar says whether the file is saved or has
 unsaved changes. Leaving with unsaved changes asks first.
@@ -192,11 +194,12 @@ buttons, the wheel, a pinch, or **+** and **−**), move, and see at **1:1**.
 
 If someone else, or an agent, changed the same file meanwhile, Yard merges
 the two. When the changes clash, the file keeps its current version and the
-clash waits for review; the Resources header shows a conflicts count.
+clash waits for review; **More in workspace** in the sidebar then has a
+**Conflicts** row with their count.
 
 Some files cannot be edited here:
 
-- a repository's files are read-only on the workspace's Files page;
+- a repository's files are read-only in Everything's Files view;
   changes are made in a project's worktree;
 - a project's read-only checkout can be read but not changed; **Make
   writable** in the project's Git tab (or `yard worktree add <repo>` in its
@@ -207,7 +210,7 @@ Some files cannot be edited here:
 ## Hidden files
 
 Files and folders whose names start with a dot are left out of the trees.
-Choose **Show hidden files** in the **…** menu of the Files page to show
+Choose **Show hidden files** in the **…** menu of the Files view to show
 them. The setting is remembered in this browser. A link to
 a hidden file still opens it.
 
@@ -225,7 +228,7 @@ The rest of `.yard/` is Yard's own and is never listed.
 
 ## Downloading
 
-Use **Download** in a file row's **…** menu on the Files page or a project's
+Use **Download** in a file row's **…** menu in Everything or a project's
 Files tab, in the file dialog, in a file block's expanded view, or on a file
 attached to a note. A file is always saved under its own name, pictures and
 PDFs included, rather than opened in a tab.
@@ -245,7 +248,7 @@ Anything that reads as Markdown has **Export**, with **Markdown (.md)** and
 | --- | --- |
 | A doc | the doc's **…** menu |
 | A Markdown file of the workspace or a project | the bar over the file, next to Preview and Source |
-| A Markdown file of a repository | the line over the file, on the Files page and the repository's page |
+| A Markdown file of a repository | the line over the file, in Everything's Files view and on the repository's page |
 | A Markdown file or a note opened from a canvas or the library | the foot of the expanded view |
 | A project's report | the Report card's heading |
 

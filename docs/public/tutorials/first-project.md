@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/NextStepBar.svelte
@@ -29,8 +29,10 @@ canvas, select blocks and it comes up with them as its chips. Give
 it what the agent should start from: the note or doc that describes the
 change, the mockup, the link to the research, the repository. **+** and `@`
 add more; on a doc, **Add this doc** adds the doc and its repositories.
-Nothing else goes along by itself: your sidebar's **Pinned** items show as
-one chip you can open and leave out.
+Nothing else goes along by itself. Your pins are bookmarks, not context:
+`@` offers them first, under **Pinned**, when you want one. You can also
+drop something on a project's row in the sidebar later to add it to that
+project's context ([Drag in context](../context/drag-in.md)).
 
 ## 2. Start with a spec
 
@@ -63,6 +65,11 @@ stays beside it.
 
 If the agent is missing something it asks: the project shows **Needs
 input** and the questions appear in its chat as a short form.
+
+The project's chat is docked at the bottom of its pane. When you add
+context to a message there, each chip says its size and a bar under the
+box shows the total against the model's budget
+([Context size](../features/chat.md#context-size)).
 
 Here is the whole road on sample data. Choose **Start work**, wait for
 the plan to finish, then follow the bar.

@@ -5,7 +5,7 @@ description: Direct messages and channels with the people in your workspace, unr
 section: How-to
 group: Plan in docs
 order: 14
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/inbox/**
   - apps/web/src/lib/messages/**
@@ -95,6 +95,12 @@ Open **Inbox** with no conversation selected to see what is for you, newest firs
 
 ## Files from messages
 
-**Files** lists the files sent in your conversations under **Messages**, with the conversation, who sent each
-file and when. Nobody else sees them there. **Search** also finds messages by their text, but only in
-conversations you are in.
+[Everything](everything.md) with the **Files** chip on lists the files sent in your conversations under
+**Messages**, with the conversation, who sent each file and when. Nobody else sees them there. ⌘K and Everything's
+search also find messages by their text, but only in conversations you are in.
+
+## When Messages is off
+
+Direct messages and channels are the **Messages** [mod by Yard](../mods/by-yard.md). With it turned off, the
+conversations leave the sidebar, `yard conversation` stops and their API answers `404`; nothing is deleted. Inbox
+itself stays: it is part of Yard's core.

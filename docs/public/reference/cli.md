@@ -139,7 +139,7 @@ next page (the command prints it) and `--json` prints JSON. The keys work in
 
 ## Mods and features {#mod}
 
-`yard mod` works with the workspace's [mods](../mods/by-yard.md), as its
+`yard mod` works with the workspace's [mods](../mods/mods.md), as its
 **Mods** page in Yard does. Name the workspace with `--workspace <slug>`;
 inside a workspace's box, `$YARD_WORKSPACE` is used. `--project <slug>` looks
 at one project.
@@ -147,6 +147,7 @@ at one project.
 | Command | What it does |
 | --- | --- |
 | `yard mod list` | Every mod you can see here: on or off, id, version, source (By Yard, GitHub, the workspace), and its open drafts and problems. |
+| `yard mod reload [--project <slug>]` | Read a project's [`.yard/mods`](../mods/config-files.md#project-mods) again now, or every project's without `--project`. |
 | `yard mod show <mod>` | Its version and source, where it is turned on, its open drafts and its problems. |
 | `yard mod on\|off <mod>` | Turn it on or off for the workspace. `--for project --project <slug>`, `--for me` or `--for org` turns it on or off there instead. |
 | `yard mod run <mod>.<action>` | Run one of its actions. Each `--param key=value` is one input (values that read as JSON are taken as JSON). An action that asks first only runs with `--yes`. A failed run exits with 1. |
@@ -160,7 +161,7 @@ at one project.
 | `yard mod add <owner/repo>` | Install mods from a GitHub repository. `--ref`, `--mod <folder>` (repeatable) and `--for me\|workspace\|project\|org`. |
 | `yard mod remove <mod>` | Remove a mod installed from GitHub. |
 
-`yard feature list` shows Yard's own features (each one a By Yard mod) and
+`yard feature list` shows Yard's own features (each one a [By Yard mod](../mods/by-yard.md)) and
 whether each is on in the workspace. `yard feature on|off <feature>` turns
 one on or off for the workspace, or with `--for org` for the organization.
 Every command takes `--json`.
@@ -187,7 +188,7 @@ message, through `yard agent run --context`.
 | `yard context list --project <slug>` | What the project was given, and what pulled each one in. |
 | `yard context add <key>… --project <slug>` | Give the project things, each with what it depends on. `--path <file>` (repeatable) gives it a file under the workspace's home. |
 | `yard context forget <key>… --project <slug>` | Take given things out again. |
-| `yard context preview <key>…` | How many tokens an agent would get of them, against its budget. Takes `--path`, `--provider` and `--model`. |
+| `yard context preview <key>…` | How many tokens an agent would get of them, against its budget: the same figures as the [chips and budget bar](../features/chat.md#context-size) in the composer. Takes `--path`, `--provider` and `--model`. |
 
 ## Computers {#computers}
 

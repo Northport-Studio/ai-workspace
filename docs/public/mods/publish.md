@@ -5,7 +5,7 @@ description: Put a mod you made on GitHub, with a version, a tag, a changelog an
 section: How-to
 group: Connect and configure
 order: 37
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/mods/github.ts
   - packages/shared/src/mod/lock.ts
@@ -56,7 +56,7 @@ The version must be newer than the one published last. A tag that exists already
 
 Problems stop the publish:
 
-- a file has something that looks like a key: a private key, an AWS key, a GitHub token, a Stripe key, a webhook secret, a Slack token, an Atlassian token, an Anthropic key, or a password. Keys belong on the mod's setup page, not in its files.
+- a file has something that looks like a key: a private key, an AWS key, a GitHub token, a Stripe key, a webhook secret, a Slack token, an Atlassian token, an Anthropic key, or a password. Keys belong on the mod's setup page, not in its files. A key's name under `needs` (`secret: STRIPE_KEY`) is fine.
 - a file calls a host its `mod.json` does not list under `needs`;
 - any problem in the mod's files.
 

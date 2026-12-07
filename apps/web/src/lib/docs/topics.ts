@@ -77,6 +77,8 @@ export const TOPICS: readonly DocTopic[] = [
 			"mods/from-github",
 			"mods/publish",
 			"mods/reference",
+			"mods/views",
+			"mods/examples/pulse",
 		],
 	},
 	{

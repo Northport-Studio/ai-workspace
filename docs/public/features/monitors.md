@@ -5,7 +5,7 @@ description: Health checks for any address, flows that check your APIs step by s
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
@@ -47,8 +47,16 @@ Monitors belong to a workspace and run on **its computer**, in the same box as
 its agents: requests to your services and queries to your database come from
 your machine, never from Yard's servers. A check is written by hand, from a
 repository (the agent drafts it, and nothing runs until you turn the draft
-on) or from an OpenAPI file. **Monitors** in the sidebar lists what runs and
-what waits for you.
+on) or from an OpenAPI file. **Monitors**, under **More in workspace** at the
+foot of the sidebar, lists what runs and what waits for you.
+
+Every flow and cron monitor is also an [entity](entities.md#docs-chats-and-monitors)
+of kind `monitor`: it shows in [Everything](everything.md) (the **Monitors**
+chip) and ⌘K, drags into a chat as context, and `yard entity list --kind monitor`
+lists it. Monitors are the **Health checks** [mod by Yard](../mods/by-yard.md):
+with it turned off, the Monitors page says so, the `yard` monitor and incident
+commands stop, and their API, status pages and flow webhooks answer `404`.
+Nothing is deleted.
 
 ## Flows {#flows}
 
@@ -182,7 +190,7 @@ sent over https to public addresses only.
 
 ## The Monitors view {#view}
 
-**Monitors** is under **More** in the workspace's sidebar (or **Go to
+**Monitors** is under **More in workspace** in the sidebar (or **Go to
 monitors** in the command palette).
 
 **Environments** opens the [environment editor](#environments): from a

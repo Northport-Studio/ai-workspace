@@ -5,7 +5,7 @@ description: Start work or a spec from the work composer, review the spec on its
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ProjectsList.svelte
@@ -36,8 +36,8 @@ A **project** is one piece of work handed to an agent. It runs in a
 container of its own, in its own branch, and ends with pull requests. You
 start one from the [work composer](canvas.md#work-composer): on **Home**, or
 with **Start work** (`⌘J`) from any page. Projects belong to the workspace and
-are listed under **Work** in the sidebar; each is one page with its agent's
-chat at the right.
+are listed under **Projects** in the sidebar; each opens as a pane with its
+agent's chat docked at the bottom ([chat](chat.md#project-chat-and-chats-beside-things)).
 
 ## Your projects {#the-projects-page}
 
@@ -81,8 +81,8 @@ The project is made at once, without a dialog, and you land on [its spec
 page](#the-spec-page) while the agent writes the plan (from a doc's or a
 prototype's page it opens as a tab of the chat column instead). The context
 is what the chips show: what you added or dragged in, and what is selected on
-the page. Your **Pinned** items are not added by themselves; `@` lists them
-first.
+the page. Your pins (**Pinned**, under **More in workspace**) are not added
+by themselves; `@` lists them first.
 Repositories among them are checked out, as a worktree unless the workspace
 has them read-only; a branch or pull request added as a chip is where that
 repository's project starts. A doc among the chips goes with its text, and
@@ -204,7 +204,7 @@ context and stay on the workspace canvas as well.
 ### The spec page {#the-spec-page}
 
 A project made with a spec first opens on its spec until you start the
-work. The page is the spec, with the project's chat at the right.
+work. The page is the spec, with the project's chat docked at the bottom.
 
 - The header reads **Work / <name>**, then **Writing spec** while the
   agent writes and **Spec to review** once it waits for you. At the right it
@@ -217,7 +217,7 @@ work. The page is the spec, with the project's chat at the right.
   and "4 in context".
 - Then the spec itself, every part edited in place. Everyone with edit
   access can change it together, live.
-- The chat at the right is the project's agent. Tell it what to change
+- The chat at the bottom is the project's agent. Tell it what to change
   ("split step 2", "leave billing out") and it rewrites the parts of the
   spec that are affected; the page shows the change without a reload. In a
   draft the agent does not touch code.
@@ -229,14 +229,14 @@ work. The page is the spec, with the project's chat at the right.
   its own branch of <repository>." with **Discard** (deletes the project)
   and the one filled button, **Start work**.
 
-From a window 1150px wide the chat is a fixed column; on a narrower one the
-chat button opens it as a sheet. See
-[chat](chat.md#pages-with-their-own-chat).
+Drag the chat's top edge to give it more or less of the pane, or fold it to
+one line; on a narrow window the chat and the spec take turns. See
+[chat](chat.md#project-chat-and-chats-beside-things).
 
 ### The project page {#the-project-page}
 
-Once work started, a project is one page with its agent's chat at the
-right. A header at the top, then six tabs.
+Once work started, a project is one pane with its agent's chat docked at the
+bottom. A header at the top, then six tabs.
 
 The header has the project's title, its status, **Open the spec** and the
 project's menu (`⋯`). Under the title it says how the project started
@@ -303,7 +303,7 @@ each name the tab says what it holds:
   repository** and **Make writable**), and **Made by this project**: the
   monitors and prototypes its agent made.
 
-The chat at the right is headed **Agent**, with the project's status beside
+The chat at the bottom is headed **Agent**, with the project's status beside
 it. Write there to ask about the work or to change its course; **Steer**
 sends a message into the running turn and **Stop** ends it (see
 [chat](chat.md#steering-a-queued-message)). A project has no canvas of its
@@ -452,7 +452,8 @@ paths. A doc brings its file and every block, doc, prototype, file and
 repository it references, all the way down; a prototype brings its manifest,
 its round's pages and pictures and its comments, with what the comments
 attach. This is the same when you make the project, drop something on its row
-in the sidebar, or link it later. A repository the context reads is checked
+in the sidebar ([on a project row](../context/drag-in.md#project-row), with
+**Undo**), or link it later. A repository the context reads is checked
 out (read-only when it is linked later). The project keeps the list in
 `.yard/context.json`; its agent can add more with `yard context add <path>`
 (a doc's file, a note, a prototype's page) and list it with `yard context`.
@@ -648,7 +649,7 @@ pull request, and it starts only when someone opens it. It is not a
   agents are idle); when it merges, they move onto the main branch with their
   pull requests. A parent whose branch is already merged gives a new
   sub-project the main branch, as any project.
-- **Where they show.** In the sidebar's **Active** list a parent shows its
+- **Where they show.** In the sidebar's **Projects** section a parent shows its
   sub-projects folded under it, with how many; its chevron unfolds them, and
   the project on screen is always shown. A parent is listed by whatever under it
   is most urgent: a sub-project that asks something puts it under **Needs you**.

@@ -33,8 +33,10 @@ Postgres.
 | `bun run db:generate` | create a migration from schema changes |
 | `bun run db:migrate` | apply migrations to `DATABASE_URL` |
 | `bun run check:catalog` | every shared component is shown on `/design-system` |
+| `bun run check:stateless` | components keep no data of their own and compare no provider names (baseline `scripts/stateless-baseline.txt`, which may only shrink) |
+| `bun run check:overlays` / `check:overlay-contained` | `/design-system` opens no dialog by itself; overlay stories stay in their frame and close with Escape |
 | `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `test-results/screenshots/` |
-| `bun run check` | typecheck, tests, codegen, docs and catalog checks |
+| `bun run check` | typecheck, tests, codegen, docs, catalog, overlay, token and stateless checks |
 | `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
 | `bun run e2e:changed` | the browser journeys (`e2e/`) the changes on this branch can break; see [Browser tests](#browser-tests-e2e) |
 | `bun run e2e:step` | the journeys the uncommitted work can break, without fanning out to every journey (one work step) |
@@ -42,7 +44,7 @@ Postgres.
 
 ## Running a runner locally
 
-Register a runner under Runners in the app, then:
+Add a computer under Computers in the app (it shows its enroll token), then:
 
 ```sh
 # With Docker (real isolation):

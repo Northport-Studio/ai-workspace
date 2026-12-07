@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own machine into a computer that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/runner/src/tool-path.ts
   - apps/runner/src/log.ts
@@ -130,6 +130,10 @@ where you are signed in, check the code and choose what the machine may do:
   (**Workspace settings → Computers**, or **Connect** on the Needs card in the
   chat). Official computers are offered too. Any editor may allow an
   organization's or an official computer; only its owner a personal one.
+  The same allowed workspaces may call an agent onto it: the agent's turns
+  run there, each session in a folder of its own (`sessions/<id>`), and the
+  calling chat follows it live. See
+  [Agent sessions on another computer](../projects/another-computer.md#agent-sessions).
 
 Press **Connect**. The machine gets its key and its computer tokens from Yard
 itself, then sets up as `yard runner up` would (`--mode`, `--service` and

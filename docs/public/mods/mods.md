@@ -22,7 +22,7 @@ covers:
 A mod is a folder of files that adds to Yard. You do not write front-end code. A mod can add:
 
 - **Kinds of things**, such as a checklist item or a Jira issue. See [Entities, components, systems](../features/entities.md).
-- **Views**: a list, a chart, a form or buttons in the sidebar, on a project's Mods tab or in a doc. See [View schema](views.md).
+- **Views**: a list, a chart, stat boxes, a drawing, a form or buttons in the sidebar, on a project's Mods tab or in a doc. The AI can draw one in a chat too, and **Save to mod** keeps it. See [View schema](views.md).
 - **Actions**: steps that read or change things. They show in ⌘K, as buttons in views, and as tools your agents can call.
 - **Systems**: steps that run on their own, when a service calls a webhook or on a schedule.
 - **Rules**: text added to the agent's prompt while the mod is on.
@@ -99,3 +99,4 @@ Turning a mod off removes its views, actions, agent tools and rules. The things 
 - [Report broken](report-broken.md): find out why a mod fails.
 - [Add a mod from GitHub](from-github.md) and [Publish your mod](publish.md).
 - [Mod reference](reference.md) and [View schema](views.md): every field.
+- [Pulse](examples/pulse.md): a whole example mod to copy into a project.

@@ -248,8 +248,9 @@ after the first show what the agent will also look at:
 - Blocks are context only when you select them (or pick them with **+**):
   nothing goes along by itself. Each message tells the agent which doc or
   canvas it was sent from, so one chat follows you from page to page. Your
-  sidebar **Pinned** items are yours to open quickly; they go along only when
-  you add one (the work composer's `@` lists them first).
+  pins (**Pinned**, under **More in workspace** at the foot of the sidebar)
+  are yours to open quickly; they go along only when you add one (the work
+  composer's `@` lists them first).
 
 For repositories, the lines you highlighted are marked as worth particular
 attention.
@@ -270,7 +271,11 @@ say "at least" (a **+** after the number).
 
 The sizes are estimates (about four characters a token), made from the same
 files the message would give. They are worked out again a moment after you
-add or remove a chip, or change the model.
+add or remove a chip, or change the model. The API answers the same numbers
+at `POST /v1/workspaces/{ws}/context/preview`, and `yard context` in a
+terminal lists what a project was given. See [Drag in
+context](../context/drag-in.md#size) and [What the AI
+gets](../context/what-the-ai-gets.md#size).
 
 ### A conversation as context {#conversation-context}
 
@@ -409,11 +414,12 @@ newly added.
   [projects and specs](projects-and-specs.md#create-a-spec)), `/new` starts another chat in a new tab, `/clear` clears the
   conversation, `/compact` summarizes it and continues in a fresh chat, and `/discard` empties the message, its attachments and
   context.
-- Type `@` and part of a name to attach anything listed under **Resources**
-  in the sidebar (docs, prototypes, sheets, repositories, research) or a
-  file from the chat's directory (the workspace, or the project with its
-  worktrees). Resources come first, each with its kind's icon and folder;
-  this place's own things lead, then each folder in order. A name
+- Type `@` and part of a name to attach any doc, prototype, sheet,
+  repository or research of the workspace, or a file from the chat's
+  directory (the workspace, or the project with its worktrees). Things come
+  before files, each with its kind's icon and name at the right ("Docs",
+  "Sheets", "Repos"); this place's own things lead, then each kind in
+  turn. A name
   matches from its start or from the start of any word (`@road` finds
   "Product roadmap"). A resource you pick becomes a chip, the same as
   dragging its row onto the composer; a read-only chat offers none.
@@ -585,6 +591,17 @@ project's report open the same way. From the viewer you can:
   send them together.
 
 Hold ⌘ or Ctrl when clicking to open the file instead of the lightbox.
+
+### A view in a reply {#views}
+
+In a chat beside a doc, a sheet or a file (the workspace agent's, not a
+project's), the agent can draw a view in its reply when a picture
+reads better: stat boxes, a chart, a laid-out summary, a drawing. Ask for one
+("show this week's signups as stat boxes and a chart"). It is drawn with the
+same renderer as a mod's views, from the numbers written in it. **Save to
+mod** under it turns it into a draft of one of the workspace's mods, or of a
+new one, to approve on the Mods page. See [Views in a
+chat](../mods/views.md#chat).
 
 ### Files to download {#files-to-download}
 
@@ -829,6 +846,11 @@ you press **Send**, and you can also **Ask a follow-up** or **Dismiss** it.
 When an agent proposes steps you can change their words, who does each and what waits for what, then **Start** them.
 Each runs as a child thread under the project in the sidebar, with **Stop**. Findings show who found what, with the
 reviewer's verdict.
+
+An agent called onto another computer works there in a live session: the calling chat shows a card that follows it
+while it runs, with **Stop**, and keeps a summary with **Show details** and **Open its chat** when it ends. See
+[An agent on another computer](agents.md#remote-sessions) and [Agents calling
+agents](../projects/agents-calling-agents.md).
 
 The two rings beside the model are this chat's context and your subscription's fullest window. Each is only there when
 the agent reported it. Press one for the numbers per model and period, with `/compact` and `/clear`.

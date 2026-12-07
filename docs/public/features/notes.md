@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -15,7 +15,7 @@ covers:
   - packages/shared/ui/canvas/NoteBlock.svelte
   - packages/shared/ui/canvas/NoteAttachment.svelte
 ---
-> In the workspace, notes are placed in docs (see [docs](canvas.md#docs)), and a doc itself is written like a note, with **/** for Blocks. On a sheet (listed under **Resources**, or a project's), notes are blocks as described here.
+> In the workspace, notes are placed in docs (see [docs](canvas.md#docs)), and a doc itself is written like a note, with **/** for Blocks. On a sheet (listed in [Everything](everything.md), or a project's), notes are blocks as described here.
 
 A note is a page of text on a [canvas](canvas.md#canvas). It is made of blocks in
 order: paragraphs, headings, lists, to-dos, quotes, code, dividers, and
@@ -63,7 +63,9 @@ nothing.
 
 In a doc the menu starts with **Blocks** (Decisions, Schema, Cards, Image or video,
 File, Code from a repository, Link, Project and Table; see
-[docs](canvas.md#docs)), and Schema is listed there instead. On a Table block the handle's menu has **Add row**,
+[docs](canvas.md#docs)), and Schema is listed there instead. The views of the mods you have on that fit a doc follow
+under **Blocks** too, each saying which mod it is from; one draws live in the doc (see
+[views in a doc](../mods/views.md#doc-block)). On a Table block the handle's menu has **Add row**,
 **Add column**, **Delete last row** and **Delete last column**.
 
 In a project's spec or a doc, `/` also opens after a space in a line
@@ -163,7 +165,8 @@ have is shown as missing.
 A doc can also hold cards for a project, prototype, canvas or research item,
 a branch or a pull request, and `::<ref>` after a code chip's path reads the
 file at that branch, tag or commit. Drop such an object from the sidebar or
-the Files panel onto a doc to add its card. If it cannot be referenced there
+[Everything](everything.md) onto a doc to add its card; a chart, a task or a
+mod's thing dropped in is drawn live. If it cannot be referenced there
 (a doc in itself), a message says why. A prototype's card can be folded to
 one row and unfolded again.
 

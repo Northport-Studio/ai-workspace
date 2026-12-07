@@ -5,7 +5,7 @@ description: Repeatable scripts, forms and workflows that run on your workspace'
 section: How-to
 group: Run a project
 order: 21
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/shared/src/contract/actions.ts
   - packages/shared/src/protocol/actions.ts
@@ -23,8 +23,12 @@ vector PDFs, export a game build, resize captures for a store page, publish a re
 the same way every time, without starting a new AI conversation. A **workflow** is an action whose steps are other
 actions, scripts, approvals, waits and agent steps: export → check → ask before uploading → upload.
 
-Open **Actions** under **Workspace** in the sidebar. It unfolds to list the actions, and each row shows its trigger,
-whether it is **Script only** or has an **Agent** step, and its last run.
+Open **More in workspace** at the foot of the sidebar, then **Actions**. The page lists the actions and workflows, with
+tabs for **Drafts**, **Runs**, **Tools & files** and **Secrets**; each row shows its trigger, whether it is
+**Script only** or has an **Agent** step, and its last run.
+
+Actions is a [mod by Yard](../mods/by-yard.md): when it is turned off, the page says so, `yard action` stops, and its
+API answers `404`. Turned on again, everything is back.
 
 ## Make an action
 

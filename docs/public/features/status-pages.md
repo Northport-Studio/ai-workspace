@@ -5,7 +5,7 @@ description: A public status page built from a workspace's flows and cron monito
 section: How-to
 group: Connect and configure
 order: 21
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/status/*.ts
   - apps/api/src/v1/status-pages.ts
@@ -60,7 +60,10 @@ Next to the page:
 | `/v1/status/<slug>/badge.svg` | A badge with the overall state, for a README |
 
 An unpublished page answers 404 everywhere, exactly like a page that does
-not exist.
+not exist. So does every page of a workspace with the **Health checks**
+[mod by Yard](../mods/by-yard.md#feature-off) turned off: the page, its
+history, feed, badge and summary answer `404` until it is on again. The
+confirm and unsubscribe links in emails already sent keep working.
 
 ## What a visitor sees, and what they never see
 

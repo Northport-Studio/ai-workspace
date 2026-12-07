@@ -5,7 +5,7 @@ description: Ways teams use Yard, each with a prompt you can copy into the start
 section: How-to
 group: Examples and tips
 order: 1
-updated: 2026-11-04
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/workspace/StartBox.svelte
   - apps/web/src/lib/chat/**
@@ -15,7 +15,7 @@ covers:
 Each example says what to put in a doc or on a canvas, what to pick, and a prompt
 to start from. Use the prompt in the [work
 composer](features/canvas.md#work-composer) (`⌘J`, or Home) to start a
-project, with **Create a spec first** on when you want a plan to edit
+project, with **Write a spec first** (in the mode menu, or `/spec`) on when you want a plan to edit
 first, or in a chat to ask about it without changing any code. What you
 tick in a doc or select on a canvas goes into the start box as its
 context.
@@ -24,7 +24,7 @@ context.
 
 Put the bug report in a doc (paste the issue link, the screenshot and
 the error from the logs into it), add the repository, tick the whole doc
-and start the work with **Create a spec first** on:
+and start the work with **Write a spec first** on:
 
 ```text
 Fix the crash in the screenshot. The stack trace is in the note. Find the
@@ -105,3 +105,43 @@ Paste the meeting notes into a doc and tick it:
 Turn these notes into a checklist of tasks, one line each, with the person
 named next to it where the notes say who. Group them by area.
 ```
+
+## Show numbers as a picture in the chat
+
+Ask in a chat for a view instead of a table of text. The agent draws it in
+its reply with stat boxes, a chart or a drawing:
+
+```text
+Show this week's signups by day as stat boxes for the total and the change,
+and a bar chart under them.
+```
+
+**Save to mod** under the drawn view keeps it as a draft of one of your
+mods. See [Views in a chat](mods/views.md#chat).
+
+## Make a small mod for one project
+
+Ask a project's agent for a mod that lives in its repository, under
+`.yard/mods/`:
+
+```text
+Make a mod in .yard/mods/standup that counts the commits on main since
+yesterday with a script step and shows the number on a project tab.
+```
+
+It is a commit, not a draft, and it is on in that project only. The
+[Pulse example](mods/examples/pulse.md) is a whole one to copy from; see
+[Config files in .yard/mods](mods/config-files.md#project-mods).
+
+## Hand part of the work to another computer
+
+When a step needs a machine with a GPU or another platform, ask the
+project's agent to call an agent there:
+
+```text
+Have the agent on the GPU computer run the image benchmark on this branch
+and report the numbers; carry on with the docs meanwhile.
+```
+
+That agent works in its own folder on that computer, and its turns stream
+into this chat as it runs. See [Work on another computer](projects/another-computer.md).

@@ -4,7 +4,7 @@ slug: what-is-yard
 description: Yard is a shared workspace for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -39,6 +39,11 @@ answers a question in a doc of its own.
   your code.
 - **Agents** are Claude Code, Codex and Cursor, with Grok as Experimental.
   Each person signs in with their own account, and agents only ever run inside containers.
+  An agent can call another agent, also on another computer, and its work streams into the same
+  chat ([Agents calling agents](projects/agents-calling-agents.md)).
+- **Mods** are everything past the core: Yard's own features (actions, monitors, plan, prototypes
+  and more) are mods you can turn off, and you can add one from GitHub, have an agent make one, or
+  keep one in a project's `.yard/mods` folder. See [What a mod is](mods/mods.md).
 
 ## What makes it different
 
@@ -59,7 +64,9 @@ answers a question in a doc of its own.
   and your first workspace.
 - **Install:** [the `yard` CLI](install/cli.md) and [connecting a
   computer](install/runner.md).
-- **Features:** [docs, prototypes and sheets](features/canvas.md), [notes](features/notes.md),
+- **Mods:** [what a mod is](mods/mods.md), [mods by Yard](mods/by-yard.md),
+  [make one with AI](mods/make-with-ai.md) and the [mod reference](mods/reference.md).
+- **Features:** [Everything](features/everything.md), [docs, prototypes and sheets](features/canvas.md), [notes](features/notes.md),
   [files](features/files.md), [link blocks](features/link-blocks.md),
   [repositories and git](features/repositories-and-git.md), [projects and
   specs](features/projects-and-specs.md), [agents](features/agents.md),

@@ -5,7 +5,7 @@ description: Connect GitHub repositories to your organization, add them to a wor
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -109,7 +109,7 @@ other repository has, so open the parent's first.
 
 ## Reading a file at a branch or worktree
 
-Under **Resources**, the **Repos** folder lists the repositories, each with the branch the workspace reads. Hovering one shows its branch, open pull requests and last push to its default branch. Clicking it opens its page on **Overview**: its open pull requests, its recent pushes to the default branch, its open issues and its branches, each with a tab of its own (**Pull requests**, **Branches**, **Issues**, **Pushes to main**), and **Files** for its tree. On **Files**, **Search** (or ⌘/Ctrl+Shift+F, from any tab of the page) searches the text of every file of the repository; the hits are listed by file, and a hit opens its file with that line marked. Every pull request, branch, issue and push there is a context item: drag it into the context box, onto a project, a doc or the composer, pin it, or use its buttons. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
+**Everything** lists the repositories (filter **Repositories**), and **More in workspace**, **Manage repositories** opens a page of them. A pinned repository (on **Pinned**) shows the branch the workspace reads; hovering it shows its branch, open pull requests and last push to its default branch. Clicking one opens its page on **Overview**: its open pull requests, its recent pushes to the default branch, its open issues and its branches, each with a tab of its own (**Pull requests**, **Branches**, **Issues**, **Pushes to main**), and **Files** for its tree. On **Files**, **Search** (or ⌘/Ctrl+Shift+F, from any tab of the page) searches the text of every file of the repository; the hits are listed by file, and a hit opens its file with that line marked. Every pull request, branch, issue and push there is a context item: drag it into the context box, onto a project, a doc or the composer, pin it, or use its buttons. A file opens in a tab, read only. The picker at its top right reads it at another branch or in a project's worktree.
 
 Select lines and a menu offers **Ask**, **Start a project from this**, **Attach to a project or your context** and **Copy a reference**. Its chip is the selection: drag it onto a chat, a tab, the context box or a project in the sidebar. Selected text in a doc offers the same.
 
@@ -339,7 +339,7 @@ GitHub becomes the logo. Change it in the workspace settings under
 **General**, **Logo**:
 **From GitHub** takes it from one of the workspace's repositories,
 **Upload…** takes a picture from your computer, and **Remove** goes back to
-the initials. A picture in Files becomes the logo with **Use as workspace
+the initials. A picture in the workspace's files (on **Everything**) becomes the logo with **Use as workspace
 logo** in its menu. Pictures are cropped to a square and made small in the
 browser before they are saved.
 
@@ -381,9 +381,7 @@ lines of JSON are shown as text.
 ## The Git view
 
 Each project works in a git worktree on its own branch. The Git view, on the
-project's **Changes** tab (**Git**), shows
-them all: open the Files view and switch to **Git**, or open a project and
-choose its **Changes** tab. Each worktree has a card with its repository,
+project's **Changes** tab (**Git**), shows its worktrees. Each worktree has a card with its repository,
 branch, lines added and removed, and one button for the next step:
 
 - **Commit** while there are uncommitted changes. Write a message and press

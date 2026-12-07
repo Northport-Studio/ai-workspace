@@ -5,7 +5,7 @@ description: The two steps a new account is shown once, and where to change how 
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/workspace/sidebar-sections.ts
   - apps/web/src/lib/workspace/sidebar-host.svelte.ts
@@ -106,9 +106,16 @@ At the top of the sidebar are **Search** (⌘K), **Home**, **Inbox** and
 **Everything**. Under them, **Recents** lists the last five things you
 opened in the workspace, and **Projects** the six with the newest activity
 (**Show all** lists the rest in place; the heading opens the Projects page).
-A [mod](../mods/views.md) can add a section of its own; it goes away when
-the mod is turned off. Calendar, Plan, Pinned, Actions and Prototypes are
-under **More**, and **Mods** and **Computers** sit at the foot.
+**Messages** lists your conversations with people, and **Unread** what is
+new in the docs, tasks and projects you follow. A [mod](../mods/views.md)
+can add a section of its own; it goes away when the mod is turned off.
+
+At the foot are **Mods**, **Computers**, **Agents** and **Workspace
+settings**, and the **⋯** beside them, **More in workspace**: Calendar,
+Plan, Pinned, Actions and Prototypes; Manage repositories, Monitors,
+Insights, Apps, Feedback and History; making a new doc or sheet; and
+Customize sidebar, People and Settings. A row whose
+[By Yard mod](../mods/by-yard.md) is off is left out.
 
 **Customize sidebar** moves sections up or down and hides the ones you do
 not want. The order is kept with your account, so it is the same in every

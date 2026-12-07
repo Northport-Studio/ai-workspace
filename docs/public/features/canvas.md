@@ -1,7 +1,7 @@
 ---
 title: "Docs, prototypes and canvases"
 slug: features/canvas
-description: The workspace holds its docs, prototypes, work and canvases directly; docs gather what a piece of work needs, listed with prototypes, canvases and research in the sidebar's Library, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
+description: The workspace holds its docs, prototypes, projects and canvases directly; docs gather what a piece of work needs, found from Home, Recents and Everything, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
 section: How-to
 group: Plan in docs
 order: 1
@@ -40,36 +40,33 @@ A **doc** is where a piece of work is gathered: what people said, the
 screens as they are today, the code it touches. It is a page of text and
 blocks that grows downwards: pasted text, files, repositories, other docs,
 prototypes, projects and research. Nothing is opened for you: the workspace
-opens on **Home**, and you pick a doc from the sidebar or from the **Docs**
-page. Work starts from one **composer**, which **Start work** (or `⌘J`, from
-anywhere in the workspace) opens over whatever you are looking at. The
-projects that come out of it are listed under **Work**. What you ask is
+opens on **Home**, and you pick a doc from Home's **Docs** card, from
+**Recents** in the sidebar or from **Everything**. Work starts from one
+**composer**, which **Start work** (or `⌘J`, from anywhere in the workspace)
+opens over whatever you are looking at. The projects that come out of it are
+listed under **Projects** in the sidebar. What you ask is
 answered in the **chats** on the right, each kept with the doc it was started
 on. Everyone in the workspace sees the same docs, live.
 
-The sidebar is the same on every page: a rail of places (**Home**, **Work**,
-**Library**, **Chats**, **Files**, **Live**, **Feedback**; **Repositories**,
-**People** and **Settings** at its foot) and one list beside it with what is in
-the place you are in. A doc, a prototype, a canvas and an investigation
-are in the **Library**: its list has **Docs** (archived docs
-wait under **Archived**), **Prototypes**, **Canvases** and **Research** (an
-[investigation](investigations.md) is a doc named "Investigate: …"), a few rows
-of each with **All n** to its page, a **Filter the library** field and a chip
-per kind. **+** in its header makes a new doc, prototype or canvas.
-These are the workspace's kinds of things, side by side, held by the
-workspace itself: there are no boards. On a canvas the list is that canvas:
-**Find on this canvas** and **On this tab**, its blocks as a tree, with a link
-back to the Library. Under them, **From the Library** (folded at first) keeps
-the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** (in **More in workspace**) hides a
-folder of Resources (Docs, Prototypes, Sheets, Repos, Research) and puts them in
-your order; a hidden folder's things still open by their address and show in
-Files. The button in the list's header (or `⌘\`/`Ctrl+\`, and
-`⌘B`/`Ctrl+B`) hides the list, leaving the rail, and its right edge is dragged
-to make it wider. The keys `1` to `3` go to Home, Work and Monitors.
+The sidebar is the same on every page. At its top are **Search** (`⌘K`),
+**Home**, **Inbox** and [**Everything**](everything.md); under them are the
+sections **Recents** (what you opened last), **Projects**, **Messages** and
+**Unread**, and any section a mod adds. At its foot are **Mods**,
+**Computers**, workspace settings and **More in workspace** (Calendar, Plan,
+Pinned, Prototypes, Monitors, Feedback and the rest, **New doc**,
+**New sheet** and **New prototype**, and **Customize sidebar**, which hides
+sections and puts them in your order). Docs, prototypes, canvases and research (an
+[investigation](investigations.md) is a doc named "Investigate: …") are the
+workspace's kinds of things, side by side, held by the workspace itself:
+there are no boards. Home has a card for each kind with its newest rows, and
+Everything lists them all, with a chip per kind. `⌘\`/`Ctrl+\` (or
+`⌘B`/`Ctrl+B`) hides the sidebar, and its right edge is dragged to make it
+wider. The keys `1` to `3` go to Home, Projects and Monitors.
 
-The **Docs**, **Prototypes** and **Canvases** pages show
-every item as a card with a search field and a **New …** button; a card has
-the same **⋯** menu as its sidebar row.
+The **Prototypes** page (in **More in workspace**) and the **Canvases** page
+(**All** on Home's **Sheets** card) show every item as a card with a search
+field and a **New …** button; a card has the same **⋯** menu as its sidebar
+row.
 
 Every row of a doc, prototype, project or research has a **⋯** menu, and a
 right-click on the same thing anywhere else (a row of Home's **Needs you** or
@@ -233,7 +230,7 @@ reference is not part of it; there is no separate list to tick.
 **Add repo** in the header opens the list of the workspace's repositories on
 a new line at the end of the doc; picking one mentions it there (and puts its
 block on the workspace's canvas when it has none yet). **/** after a space in
-a line, **@**, or a drag from the Files panel does the same where you write.
+a line, **@**, or a drag from Everything does the same where you write.
 
 Work you start from the doc begins with these repositories: **Add this doc**
 in the work composer adds them as repository chips, and the doc's chat reads
@@ -269,13 +266,13 @@ asks in the chat.
 
 ## Files of a doc {#files}
 
-The files of the workspace are in its [Files page](files.md#files-page)
-(**Files** in the sidebar): the docs,
+The files of the workspace are in [Everything](files.md#files-page)
+(the **Files** chip, then **Browse folders**): the docs,
 `prototypes/` and `research/`, then `uploads`, the repositories, monitors and
 sources.
 
 **Opening and ticking are separate.** A file opened from a doc block, the
-Files panel, Uploads, a chat or a prototype's page opens in the **file
+Files view, Uploads, a chat or a prototype's page opens in the **file
 dialog** over the page, which stays as it was beneath: the file itself (a PDF
 paged, a picture, a note's text), what it is, where it is, who added it and
 the docs it is placed in. **Use it:** offers what is open now: **Attach to
@@ -298,9 +295,9 @@ and a chat on the doc reads it anyway.
 Every box you write in to start something or to reply is the same composer, in
 one of two variants. Both have the same tools: the paperclip's **Attach**
 menu (this device, a workspace file with `@`, and, where they apply, blocks,
-a repository or a screenshot), `@` to add anything under **Resources** in the
-sidebar (docs, prototypes, sheets, repositories, research), a block of the
-page, or a file, `/` commands, the microphone, the model pill (the agent, model and
+a repository or a screenshot), `@` to add a pinned thing, a block of the
+page, any doc, prototype, sheet, repository or research of the workspace, or a
+file, `/` commands, the microphone, the model pill (the agent, model and
 effort), what the conversation used, and **Queue**, **Steer** and **Stop**
 while an agent works. Pasting or dropping files attaches them, up to 50 MB
 each; a file that is too large, or whose upload stops, stays out and the
@@ -355,7 +352,7 @@ spec**, **Build prototype**, **Investigate** or **Refine**. `/ask`, `/work`,
 canvas or monitor `⌘J` was pressed on. Add more with **+** (the context picker,
 see [below](#context-picker)), `@`, **Attach** (**Blocks** opens the same
 picker; **A repository** lists the workspace's repositories), a drag from the
-sidebar, the Files panel, a canvas or a chat tab, or **Add this doc**.
+sidebar, Everything, a canvas or a chat tab, or **Add this doc**.
 On a doc, what is ticked (or, on a canvas, selected) shows as chips too,
 and removing such a chip unticks it. Your sidebar **Pinned** items are not
 added by themselves: `@` offers them first. For **Work**, each repository chip shows where the project
@@ -388,7 +385,7 @@ add here." **Add this doc** adds it, with the
 [repositories it references](#doc-repos); the **×** dismisses the banner.
 
 Drag a row of the sidebar (a doc, prototype, project or research), a row of
-the Files panel, a chat tab or blocks of a canvas onto it: it gets an accent
+Everything, a chat tab or blocks of a canvas onto it: it gets an accent
 border and "Drop to add as context", and what you drop becomes a chip.
 
 ## Chats belong to a doc {#chats}
@@ -494,7 +491,7 @@ brings those screens' pictures and their comments.
 ## The canvas {#canvas}
 
 A sheet (a canvas) is a quick group of resources: paste reference files and images, drag anything in, and see them
-at a glance, each where you put it. The workspace's sheets are listed under **Sheets** in Resources, and a
+at a glance, each where you put it. The workspace's sheets are listed on Home's **Sheets** card and in **Everything** (its **Files** chip), and a
 project keeps one of its own. Dragging a sheet onto a chat or a draft gives everything on it, nested sheets included,
 each thing once; what is cut off past ten links is listed in the draft. A canvas of the workspace is an item like a doc
 or a prototype: it opens as a page of its own, and it **gathers** what you put
@@ -678,7 +675,7 @@ with **More** for what else the selection can do:
 
 **+** in the work composer (or **Blocks** under its **Attach**) opens
 **Context for this work**. Its categories on the left (**Docs**, **Canvases**,
-**Prototypes**, **Work**, **Research**, **Repositories**, **Blocks**, **Files**)
+**Prototypes**, **Projects**, **Research projects**, **Repositories**, **Blocks**, **Files**)
 each list their things with a checkbox. A canvas ticked under **Canvases** is
 given whole, the way a doc is: the agent reads every block on it and whatever
 those blocks link or attach, so you need not pick its blocks one by one.

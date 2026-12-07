@@ -5,9 +5,11 @@ description: Give a chat or a project what it should know by dragging docs, file
 section: How-to
 group: Work together
 order: 20
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/workspace/drag.svelte.ts
+  - apps/web/src/lib/workspace/nav-items.svelte.ts
+  - apps/web/src/lib/chat/context-size.svelte.ts
   - packages/shared/ui/dnd/item.ts
   - apps/web/src/lib/palette/palette.svelte.ts
   - docker/box/yard.ts
@@ -17,9 +19,9 @@ Context is what you give an agent to read along with your message. You give it b
 
 ## What you can drag
 
-Rows from the sidebar, from [Everything](../features/everything.md) and from **Files**, and the tabs above your work: docs, prototypes, sheets and canvases, projects, research, repositories, files and pictures, monitors, chats, charts, and issues from a task tool such as Jira. You can also drag selected words and links.
+Rows from the sidebar (Recents, Projects, Messages), from [Everything](../features/everything.md), and the tabs above your work: docs, prototypes, sheets and canvases, projects, research, repositories, files and pictures, monitors, chats, charts, and issues from a task tool such as Jira. You can also drag selected words and links.
 
-Some things are only linked, not held: chats, monitors, stats, goals and uploads. A project does not keep them as context. Its chat names them with a link instead.
+Some things are only linked, not held: chats, monitors, stats, goals and uploads. Dropped on a project, they are not kept as its context: its chat names them with a link instead.
 
 ## Where to drop it
 
@@ -28,7 +30,7 @@ While you drag, each place says what a drop will do:
 | Drop on | What happens |
 | --- | --- |
 | A chat's message box | "Drop to attach to this chat". Words: "Drop to quote in this chat". |
-| A project, doc or prototype in the sidebar or its tab | "Drop to attach to …" that one. |
+| A project, doc or prototype in the sidebar or its tab | "Drop to attach to …" that one. A project row is [below](#project-row). |
 | The context box in the sidebar | "Drop to add to your context". It gathers things to start a project with later. |
 | A doc | "Drop to reference in this doc". A file is added to the doc. |
 | A **Linked** panel | "Drop to attach here". |
@@ -38,9 +40,19 @@ Dragging a tab out of its row adds it as context; the tab stays where it is.
 
 Some drops are refused, and the place says why:
 
-- A file from your computer goes on a chat, your context, a doc or **Files** only.
+- A file from your computer goes on a chat, your context or a doc only. To keep one in the workspace, use **Upload** in Everything.
 - Nothing moves between workspaces.
 - A chat that is not taking anything right now, or a doc you cannot edit, takes nothing.
+
+## On a project row {#project-row}
+
+A project's row in the sidebar, under **Projects** or **Recents**, takes anything that may be context: a doc, a file, a repository, a task, a chart, a thing a mod adds (a Jira issue). A project does not take another project. The thing is added to the project's context with everything it depends on, the same as at the project's start, and it shows as a new chip on the project's **Context**.
+
+A note says "… added to the context of …" with **Undo**. Undo takes out exactly what that drop added: the things it linked, and the files Yard wrote for them. A file that was copied into the project stays, because the agent may have changed it.
+
+## How much it takes {#size}
+
+In a chat's message box each chip says about how many tokens it takes ("3.2k"), and a bar under the chips holds the total against the model's context window: amber from 80%, red past it. A chip the agent would get nothing of says **0**. Yard works these numbers out from the same files the message would give, before you send. See [Context size](../features/chat.md#context-size).
 
 ## Without dragging
 

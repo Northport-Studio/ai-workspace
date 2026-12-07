@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your compu
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -30,7 +30,7 @@ end, an API, a worker, a database. Yard runs them on a **computer with hosting
 on** and gives each one an address under that computer's domain, so there is no
 DNS to set up per app.
 
-- The **Apps** page of the workspace (under **More** in the sidebar) runs the workspace's
+- The **Apps** page of the workspace (under **More in workspace** at the foot of the sidebar) runs the workspace's
   own apps, from its copy of each repository as it is on the base branch.
   Address: `<app>-<workspace>.<domain>`.
 - **Environments** on the same page run those apps again under a name, such
@@ -39,6 +39,10 @@ DNS to set up per app.
 - The **Apps** view of a project runs a **preview** from the project's
   worktree as it is right now (uncommitted changes included). Address:
   `<app>-<project>-<repo>.<domain>`.
+
+Hosting is the **App hosting** [mod by Yard](../mods/by-yard.md). With it
+turned off, the Apps page and a project's previews say so, `yard app` stops,
+and its API answers `404`.
 
 ## The Apps page
 
@@ -113,7 +117,7 @@ on its row when the computer is older.
 ## Turn on hosting
 
 Hosting is a feature of a computer. An organization admin (or the owner of a
-personal computer) turns it on in **Computers** (in the workspace sidebar) →
+personal computer) turns it on in **Computers** (at the foot of the workspace sidebar) →
 the computer → **Hosting**. The computer needs Docker; it then starts a proxy (Traefik) on its
 machine by itself.
 

@@ -53,7 +53,7 @@ integration keys or app and monitor secrets.
   (`vault_grant`, `<dataDir>/vault.key`). The API stores a runner's encryption
   key only when the runner's pinned Ed25519 device key signed it. A runner
   other than the first gets the vault only after an org admin approves it on
-  the Runners page, which shows its fingerprint; a holder runner wraps the key
+  the Computers page, which shows its fingerprint; a holder runner wraps the key
   for it. Official runners get it when a workspace of the org is placed on one.
 - **Sealed at the source.** The browser, the box `yard` command and runners
   seal a value (`packages/shared/src/vault`: ephemeral X25519, HKDF-SHA256,
@@ -140,6 +140,12 @@ integration keys or app and monitor secrets.
   account to see it (`GET /user/installations`), else `github=not_yours`.
   Connecting a GitHub account is bound to the browser that started it by a
   ten-minute `HttpOnly` cookie holding a hash of the OAuth state.
+- A mod's OAuth (`apps/api/src/lib/mods/oauth.ts`) is an authorization code
+  flow with PKCE, bound to the starting browser the same way (a cookie with a
+  hash of the state, checked on the callback). The workspace's computer swaps
+  the code for the token and seals it for the org vault before it comes back,
+  so the API stores `OAUTH_<PROVIDER>` like any mod secret without being able
+  to read it; refreshing happens on the computer too.
 - Box sessions, for the `yard` command inside a box, are put in an agent
   turn's or a terminal's environment, never in a file: a request file in
   `/run/yard/cli` carries a proof instead (the session's public half, a
@@ -347,6 +353,14 @@ shares, status pages and the feedback form still refuse every frame.
   parent's message: it writes the frame document it is sent over itself, and
   that document's own CSP narrows scripts to the mod's files and network to
   the hosts the mod lists (none by default). The app's own CSP is unchanged.
+- A mod's `script` step runs on the workspace's computer, in a fresh job of
+  the workspace's box (`mods.script`, `apps/runner/src/mods-script.ts`):
+  none of the workspace's files, its own `/tmp`, no network unless the mod
+  lists hosts, a time limit and a 1 MB cap on input and output. The mod's
+  secrets reach it sealed and are opened on the computer, filled in just
+  before it starts and masked in what it prints. An `ai` step is one turn of
+  the running person's agent with no tools; its prompt is bound from the
+  run's scope, never its secrets.
 - Prompt injection: text on the canvas and in repositories reaches agents.
   Every agent CLI runs without asking before it acts (Claude Code with
   `--permission-mode bypassPermissions`, Codex with
@@ -393,6 +407,13 @@ shares, status pages and the feedback form still refuse every frame.
   A workspace provisioned before member uids is migrated in its box the first
   time it starts (`chgrp` to the workspace group, `g=u`, setgid directories);
   until that finishes a member may be refused a write to an old file.
+- **Remote agent sessions on one computer share an account.** An agent
+  called onto another computer works in `sessions/<id>` in the home of one
+  account, `ws_remotesessions`, which belongs to no workspace (so it sees no
+  workspace's files, and not the remote runs' folders either). Every session
+  on that computer, from any workspace allowed to use it, runs as that same
+  account, so one session can read another's folder. Allow a computer in a
+  workspace only when its other users may see that work.
 - **A box has outbound network access.** Code in a box can reach the
   internet and anything the runner's network can reach, except other
   workspaces' boxes and the cloud metadata address. So an agent steered by

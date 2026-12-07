@@ -5,7 +5,7 @@ description: When a mod stops working, Report broken reads its last failed run, 
 section: How-to
 group: Connect and configure
 order: 35
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/shared/src/mod/diagnose.ts
   - apps/api/src/lib/mods/report.ts
@@ -38,6 +38,8 @@ Yard reads the mod's last failed run, its webhooks' calls and its setup. It name
 | **The service answered something the mod did not expect** | The service answered 404, 410 or 422. Its API may have changed, or the thing is gone. | Have an agent draft a change to the mod. |
 | **The … step failed** | One of the mod's steps failed. | Have an agent draft a fix. |
 | **Nothing failed that Yard can see** | No failed run, refused webhook or missing key. | Tell the agent what you saw. |
+
+A `script` or `ai` step that failed shows as **The script step failed** or **The ai step failed**, with the step's own reason: a script's exit code and the last lines it wrote to stderr, or an answer that did not fit the step's schema. A service you signed in to with **Connect** that refused its token fails the run with a note to connect again; press **Connect** on the setup page. See [Mod reference](reference.md#script).
 
 When the fix is a key, its button says which setup step: **Enter JIRA_TOKEN again (setup step 4)**. Press it and the page goes to that step. The other fix buttons close the dialog; do the fix yourself.
 

@@ -5,7 +5,7 @@ description: Ask an agent whether a mod for your tool is worth building, then ha
 section: How-to
 group: Connect and configure
 order: 30
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/onboarding/tools.ts
   - apps/web/src/lib/state/setup.svelte.ts
@@ -41,7 +41,7 @@ You can also ask later, from any chat.
 Ask a project's agent for a mod, in your own words. For example: "Make a mod that shows our open Sentry issues in the sidebar." It helps to say:
 
 - which service it talks to, and where its API docs are;
-- what you want to see, and where: the sidebar, a project's Mods tab, a doc;
+- what you want to see, and where: the sidebar, a project's Mods tab, a doc, a chat;
 - what agents may do with it, and what must ask a person first.
 
 The agent writes the mod's files in its folder. Then it sends them as a draft:
@@ -51,6 +51,12 @@ yard mod draft sentry ./sentry --summary "A first Sentry mod"
 ```
 
 `yard mod check sentry ./sentry` runs the same checks first, without making a draft. A draft for a mod that does not exist yet makes a new mod in the workspace.
+
+A mod that only one project needs can live in that project's repository instead, at `.yard/mods/<id>/`. Ask the agent to put it there; it is a commit, not a draft, and it is on in that project only. See [Config files in .yard/mods](config-files.md#project-mods) and the [Pulse example](examples/pulse.md).
+
+## Start from a view in a chat
+
+You can also start smaller. Ask the agent in a chat to show something ("this week's signups as stat boxes and a chart"). It draws a view in its reply. **Save to mod** under the view turns it into a draft of a new mod or one of the workspace's own. See [Views in a chat](views.md#chat).
 ## Approve it
 
 The new mod shows on the Mods page with a draft. Open it, read what it adds and what access it asks for, and **Approve**, **Refine** or **Reject**. See [Change a mod, approve or reject](drafts.md).

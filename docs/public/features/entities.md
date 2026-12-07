@@ -53,7 +53,7 @@ webhook or on a schedule. See [Mod reference](../mods/reference.md#systems).
 ## Reading and filtering
 
 `GET /v1/workspaces/{ws}/entities` lists entities newest first, including
-docs, chats, monitors, projects and tasks. Narrow it with:
+docs, chats, monitors, projects, tasks and computers. Narrow it with:
 
 | Query | Example | Means |
 | --- | --- | --- |
@@ -92,8 +92,9 @@ out to write regardless.
 `visibleTo` (a list of user ids) narrows a component to those people. Others
 do not see it in reads, filters or search.
 
-Docs, chats, monitors, projects and tasks are shown here but changed on their
-own pages: setting or deleting one answers `400 kind_has_own_routes`.
+Docs, chats, monitors, projects, tasks and computers are shown here but
+changed on their own pages: setting or deleting one answers
+`400 kind_has_own_routes`.
 
 ## As context, and personal data
 

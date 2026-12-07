@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
@@ -30,13 +30,17 @@ covers:
 ---
 
 A **prototype** shows a change before anyone specifies it. It is a page of
-its own, listed under **Prototypes** in the sidebar: a gallery of screens the workspace agent mocked on your product's
+its own, listed on the **Prototypes** page (under **More in workspace** at the foot of the sidebar) and in
+[Everything](everything.md): a gallery of screens the workspace agent mocked on your product's
 own pages. You look at the screens, comment on the ones that are not right,
 and press **Refine** for the next round. When the screens say what you
 mean, you make a spec or a project from them.
 
 A prototype is static pages and pictures of them. It is not deployed and it
 does not use real data.
+
+Prototypes is a [mod by Yard](../mods/by-yard.md): with it turned off, its pages say so and the agent's rules
+for prototypes go. The prototypes stay, and are back when it is turned on again.
 
 ## Start one
 
@@ -76,8 +80,8 @@ of two pages you mean. It asks in the block's chat, and the block says so:
 it shows **Needs you** and the question, and its primary button is
 **Answer**. Press it and the chat opens in the chat panel with the question
 as a form. Send your answer and the block is back to **Working**. The
-opened review shows the same question with **Answer**, and its row under
-**Prototypes** in the sidebar says **Needs input**. The prototype's page says
+opened review shows the same question with **Answer**, its row in the sidebar's **Recents** says
+**Needs input**, and Home lists it under **Needs you**. The prototype's page says
 **Needs you** next to its name and lists the questions over the screens (in
 their place before the first round), with **Answer**, which brings up its
 chat beside the page (full screen on a phone).
@@ -168,7 +172,7 @@ Ctrl/⌘+Enter). The comment fields grow with what you write.
 A comment, a reply or a comment on the whole screen can carry attachments: press the
 paperclip beside the field for **This device** or a search over the docs and
 blocks, paste or drop a file on it, or drag a doc, a block, a prototype or a
-file from the sidebar or Files onto it. Up to ten per comment; an uploaded file
+file from the sidebar or [Everything](everything.md) onto it. Up to ten per comment; an uploaded file
 is saved with the comment once its upload is in. They show as chips under the
 comment, and **Refine** gives them to the agent with it: files to read, docs
 and blocks as context. Comments on canvas blocks and on a spec take
