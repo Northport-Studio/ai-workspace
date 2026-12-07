@@ -147,7 +147,7 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		const query = c.req.valid("query");
 		const all = query.closed === "true" ? await containers.listClosed(scope.workspace.id) : await containers.list(scope.workspace.id);
 		const rows = query.parentId ? all.filter((r) => r.parentId === query.parentId) : all;
-		return c.json({ containers: await Promise.all(rows.map((r) => containers.toDto(r))) }, 200);
+		return c.json({ containers: await containers.toDtos(rows) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
@@ -195,13 +195,13 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		await limiter.hit(`container-bulk:${scope.auth.user.id}`, LIMITS.containerBulkCreate);
 		const body = c.req.valid("json");
 		const made = await containers.createChildren(row, scope.auth.user, body.items, { base: body.base });
-		return c.json({ containers: await Promise.all(made.map((r) => containers.toDto(r))) }, 200);
+		return c.json({ containers: await containers.toDtos(made) }, 200);
 	});
 
 	v1.openapi(childList, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
 		const rows = (await containers.list(row.workspaceId)).filter((r) => r.parentId === row.id);
-		return c.json({ containers: await Promise.all(rows.map((r) => containers.toDto(r))) }, 200);
+		return c.json({ containers: await containers.toDtos(rows) }, 200);
 	});
 
 	v1.openapi(outputs, async (c) => {
