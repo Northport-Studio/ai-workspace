@@ -23,13 +23,29 @@ function nameOf(path: string): string {
 }
 
 export async function listAttachments(db: AppDeps["db"], containerId: string): Promise<ContainerAttachment[]> {
+	return (await attachmentsOf(db, [containerId])).get(containerId) ?? [];
+}
+
+/** `listAttachments` of many projects in one query, by project. */
+export async function attachmentsOf(db: AppDeps["db"], containerIds: readonly string[]): Promise<Map<string, ContainerAttachment[]>> {
+	const byContainer = new Map<string, ContainerAttachment[]>();
+	if (!containerIds.length) return byContainer;
 	const rows = await db
 		.select({ row: containerAttachment, by: user.name })
 		.from(containerAttachment)
 		.leftJoin(user, eq(user.id, containerAttachment.attachedBy))
-		.where(eq(containerAttachment.containerId, containerId))
+		.where(inArray(containerAttachment.containerId, [...containerIds]))
 		.orderBy(asc(containerAttachment.createdAt), asc(containerAttachment.id));
-	return rows.map(({ row, by }) => ({ id: row.id, name: row.name, size: row.size, attachedBy: row.attachedBy && by !== null ? { id: row.attachedBy, name: by } : null, attachedAt: row.createdAt.toISOString(), path: row.path, keptAs: row.keptAs, pinnedRef: row.pinnedRef, originPath: row.originPath, originVersion: row.originVersion, addedBecause: row.addedBecause }));
+	for (const { row, by } of rows) {
+		const list = byContainer.get(row.containerId) ?? [];
+		list.push(attachmentDto(row, by));
+		byContainer.set(row.containerId, list);
+	}
+	return byContainer;
+}
+
+function attachmentDto(row: typeof containerAttachment.$inferSelect, by: string | null): ContainerAttachment {
+	return { id: row.id, name: row.name, size: row.size, attachedBy: row.attachedBy && by !== null ? { id: row.attachedBy, name: by } : null, attachedAt: row.createdAt.toISOString(), path: row.path, keptAs: row.keptAs, pinnedRef: row.pinnedRef, originPath: row.originPath, originVersion: row.originVersion, addedBecause: row.addedBecause };
 }
 
 /** The paths the project's agent is told with each turn, oldest first. */

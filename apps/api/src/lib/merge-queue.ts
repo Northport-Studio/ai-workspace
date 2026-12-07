@@ -27,6 +27,8 @@ export async function mergeNeedsPerson(db: AppDeps["db"], workspaceId: string): 
 export const ACTIVE: MergeQueueState[] =["queued", "preparing", "resolving", "waiting", "checks", "merging"];
 /** Items that still hold their project: it cannot be queued a second time (a failed one is retried instead). */
 const HELD: MergeQueueState[] = [...ACTIVE, "failed"];
+
+type QueuePlace = { state: MergeQueueState; position: number; error: string | null; paused: boolean; into: string | null };
 /** Turns the agent gets to resolve one project's conflicts. */
 const MAX_ATTEMPTS = 2;
 /** Errors in a row (GitHub or the runner not answering) before an item is given up. */
@@ -107,17 +109,28 @@ export class MergeQueue {
 		return this.deps.db.select().from(mergeQueueItem).where(and(eq(mergeQueueItem.workspaceId, workspaceId), inArray(mergeQueueItem.state, ACTIVE))).orderBy(asc(mergeQueueItem.position));
 	}
 
-	/** Where a project is in its queue, for its `Container`: null when it is not in it (or no longer). */
-	async placeOf(row: ContainerRow): Promise<{ state: MergeQueueState; position: number; error: string | null; paused: boolean; into: string | null } | null> {
-		const item = await this.item(row.workspaceId, row.id);
-		if (!item) return null;
-		const paused = !!(await this.pausedAt(row.workspaceId));
-		if (item.state === "failed") return { state: "failed", position: 0, error: item.error, paused, into: item.into };
-		const ahead = await this.deps.db
-			.select({ n: sql<number>`count(*)::int` })
-			.from(mergeQueueItem)
-			.where(and(eq(mergeQueueItem.workspaceId, row.workspaceId), inArray(mergeQueueItem.state, ACTIVE), sql`${mergeQueueItem.position} < ${item.position}`));
-		return { state: item.state, position: (ahead[0]?.n ?? 0) + 1, error: item.error, paused, into: item.into };
+	/**
+	 * Where each project is in its queue, for its `Container`; a project not in it (or no longer) is left out. A few
+	 * queries whatever the number of projects: a list of hundreds reads it so.
+	 */
+	async placesOf(rows: readonly ContainerRow[]): Promise<Map<string, QueuePlace>> {
+		const places = new Map<string, QueuePlace>();
+		for (const workspaceId of new Set(rows.map((r) => r.workspaceId))) {
+			const ids = rows.filter((r) => r.workspaceId === workspaceId).map((r) => r.id);
+			const items = await this.deps.db
+				.select()
+				.from(mergeQueueItem)
+				.where(and(eq(mergeQueueItem.workspaceId, workspaceId), inArray(mergeQueueItem.containerId, ids), inArray(mergeQueueItem.state, HELD)));
+			if (!items.length) continue;
+			const paused = !!(await this.pausedAt(workspaceId));
+			const active = (await this.active(workspaceId)).map((i) => i.position);
+			for (const item of items) {
+				if (places.has(item.containerId)) continue;
+				if (item.state === "failed") places.set(item.containerId, { state: "failed", position: 0, error: item.error, paused, into: item.into });
+				else places.set(item.containerId, { state: item.state, position: active.filter((p) => p < item.position).length + 1, error: item.error, paused, into: item.into });
+			}
+		}
+		return places;
 	}
 
 	private async pausedAt(workspaceId: string): Promise<Date | null> {

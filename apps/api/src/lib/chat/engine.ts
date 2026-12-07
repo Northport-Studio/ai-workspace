@@ -660,14 +660,15 @@ export class ChatEngine {
 		}
 	}
 
-	private scopeWhere(workspaceId: string, containerId: string | null, canvasId?: string | null) {
+	/** `containerId` may be several containers' ids: their chats, all together. */
+	private scopeWhere(workspaceId: string, containerId: string | readonly string[] | null, canvasId?: string | null) {
 		// A child thread or a second opinion is listed under its parent, not among the place's chats.
 		// A canvas's chats: the ones made for that canvas, whole canvas and all its tabs.
 		if (canvasId && !containerId) return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), eq(chat.sheetId, canvasId), eq(chat.scope, "canvas"), isNull(chat.blockId));
 		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`). Nor is an
 		// investigation's, which is bound to its record (`ofSheet`). A doc's kept in a document of its own is (`scope` doc).
 		// A conversation's agent chat is reached through its conversation (`ensureConversationChat`).
-		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")), or(isNull(chat.scope), ne(chat.scope, "conversation")));
+		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), containerId ? (typeof containerId === "string" ? eq(chat.containerId, containerId) : inArray(chat.containerId, [...containerId])) : isNull(chat.containerId), isNull(chat.blockId), containerId ? isNull(chat.sheetId) : or(isNull(chat.sheetId), eq(chat.scope, "doc")), or(isNull(chat.scope), ne(chat.scope, "conversation")));
 	}
 
 	/** This person's agent chat for a direct message or a channel: made the first time they ask an agent there. */
@@ -841,6 +842,21 @@ export class ChatEngine {
 	async primary(workspaceId: string, containerId: string, creatorId: string | null): Promise<ChatRow> {
 		const [first] = await this.deps.db.select().from(chat).where(this.scopeWhere(workspaceId, containerId)).orderBy(asc(chat.createdAt), asc(chat.id)).limit(1);
 		return first ?? this.ensure(workspaceId, containerId, creatorId);
+	}
+
+	/** `primary` of many containers of one workspace, in one query when each has its chat already. */
+	async primaries(workspaceId: string, containers: readonly { id: string; createdBy: string | null }[]): Promise<Map<string, ChatRow>> {
+		const firsts = new Map<string, ChatRow>();
+		if (!containers.length) return firsts;
+		const ids = containers.map((c) => c.id);
+		const rows = await this.deps.db
+			.select()
+			.from(chat)
+			.where(this.scopeWhere(workspaceId, ids))
+			.orderBy(asc(chat.createdAt), asc(chat.id));
+		for (const row of rows) if (row.containerId && !firsts.has(row.containerId)) firsts.set(row.containerId, row);
+		for (const c of containers) if (!firsts.has(c.id)) firsts.set(c.id, await this.ensure(workspaceId, c.id, c.createdBy));
+		return firsts;
 	}
 
 	/** Every chat of a container. */
@@ -3265,8 +3281,20 @@ export class ChatEngine {
 
 	/** Background work still running that the project's chats follow, oldest first. */
 	async containerBackground(containerId: string): Promise<ChatBackgroundProcess[]> {
-		const rows = await this.deps.db.select({ background: chat.background }).from(chat).where(and(eq(chat.containerId, containerId), isNull(chat.closedAt)));
-		return rows.flatMap((r) => runningBackground(r.background).map(shownBackground)).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+		return (await this.containerBackgrounds([containerId])).get(containerId) ?? [];
+	}
+
+	/** `containerBackground` of many projects in one query; a project with none is left out. */
+	async containerBackgrounds(containerIds: readonly string[]): Promise<Map<string, ChatBackgroundProcess[]>> {
+		const byContainer = new Map<string, ChatBackgroundProcess[]>();
+		if (!containerIds.length) return byContainer;
+		const rows = await this.deps.db.select({ containerId: chat.containerId, background: chat.background }).from(chat).where(and(inArray(chat.containerId, [...containerIds]), isNull(chat.closedAt)));
+		for (const r of rows) {
+			const shown = runningBackground(r.background).map(shownBackground);
+			if (r.containerId && shown.length) byContainer.set(r.containerId, [...(byContainer.get(r.containerId) ?? []), ...shown]);
+		}
+		for (const list of byContainer.values()) list.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+		return byContainer;
 	}
 
 	/** As `containerBackground`, without the servers: the work the project's agent is still waiting on. */

@@ -3,7 +3,7 @@ import { noteProjectState } from "./subscriptions.ts";
 import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
-import { listAttachments } from "./container-attachments.ts";
+import { attachmentsOf } from "./container-attachments.ts";
 import { SINGLE_FRAME_FILE_BYTES } from "./file-stream.ts";
 import { docHome, docsPlace, sheetPlace } from "./sheets.ts";
 import { addBlock, Block, keepsDocs, DEFAULT_HEIGHT, DEFAULT_WIDTH, pageBlockIds, pageFragment, placeInDoc, readDocs, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, getDoc, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief, titleOfBlock } from "@yard/shared/canvas";
@@ -25,7 +25,7 @@ import { appConfig, chat, chatMessage, container, containerCheck, containerCrite
 import { type CriterionLine, criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { pullHead, pullsRepo, readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
-import { CARRY_ON_MARK, type TurnEnd } from "./chat/engine.ts";
+import { CARRY_ON_MARK, type ChatRow, type TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { containerStatusInfo, criteriaHolding, criteriaRanked, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withBaseResults, withOpenCriteria, withRelatedPulls, type Mergeable, updatePull } from "./github/pulls.ts";
@@ -34,7 +34,7 @@ import { followUpEntries, markMergedFrom, markStartedFrom } from "./feedback-inb
 import { notify, settle, subjects } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import { provisionInput } from "./workspaces.ts";
-import { checkParent, childCountOf, liftChildren, openChildren } from "./sub-projects.ts";
+import { checkParent, childCountsOf, liftChildren, openChildren } from "./sub-projects.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 
@@ -374,14 +374,57 @@ export class Containers {
 	 * follows). `repo.slug` is the checkout's directory: a follow-up's differs from the repository's (`mainWorktreeSlug`).
 	 */
 	private async repoRows(containerId: string) {
-		const rows = await this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, containerId)).orderBy(sql`${containerRepo.deployOrder} nulls last`, repo.slug, sql`${containerRepo.part} nulls first`);
-		return rows.map(({ link, repo: r }) => ({ link, repo: link.dir ? { ...r, slug: link.dir } : r }));
+		return (await this.repoRowsOf([containerId])).get(containerId) ?? [];
+	}
+
+	/** `repoRows` of many projects in one query, by project. */
+	private async repoRowsOf(containerIds: readonly string[]) {
+		const byContainer = new Map<string, { link: typeof containerRepo.$inferSelect; repo: typeof repo.$inferSelect }[]>();
+		if (!containerIds.length) return byContainer;
+		const rows = await this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(inArray(containerRepo.containerId, [...containerIds])).orderBy(sql`${containerRepo.deployOrder} nulls last`, repo.slug, sql`${containerRepo.part} nulls first`);
+		for (const { link, repo: r } of rows) {
+			const list = byContainer.get(link.containerId) ?? [];
+			list.push({ link, repo: link.dir ? { ...r, slug: link.dir } : r });
+			byContainer.set(link.containerId, list);
+		}
+		return byContainer;
 	}
 
 	async toDto(row: ContainerRow): Promise<Container> {
+		return (await this.toDtos([row]))[0]!;
+	}
+
+	/**
+	 * The `Container` of each row, in order. Each thing a project shows beside its row is read for all of them in one
+	 * query, not one per project: listing a workspace's hundreds of projects stays a dozen queries.
+	 */
+	async toDtos(rows: readonly ContainerRow[]): Promise<Container[]> {
+		if (!rows.length) return [];
 		const { db, chats } = this.deps;
-		const repos = await this.repoRows(row.id);
-		const [creator] = row.createdBy ? await db.select({ id: user.id, name: user.name }).from(user).where(eq(user.id, row.createdBy)) : [];
+		const ids = rows.map((r) => r.id);
+		const creatorIds = [...new Set(rows.flatMap((r) => (r.createdBy ? [r.createdBy] : [])))];
+		const [reposOf, creators, backgrounds, criteria, childCounts, places, apps, attachments] = await Promise.all([
+			this.repoRowsOf(ids),
+			creatorIds.length ? db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, creatorIds)) : [],
+			chats.containerBackgrounds(ids),
+			this.storedCriteriaOf(ids),
+			childCountsOf(db, ids),
+			this.deps.mergeQueue.placesOf(rows),
+			db.select({ containerId: appConfig.containerId, n: count() }).from(appConfig).where(and(eq(appConfig.scope, "container"), inArray(appConfig.containerId, ids), eq(appConfig.disabled, false))).groupBy(appConfig.containerId),
+			attachmentsOf(db, ids),
+		]);
+		const primaries = new Map<string, ChatRow>();
+		for (const workspaceId of new Set(rows.map((r) => r.workspaceId))) for (const [id, c] of await chats.primaries(workspaceId, rows.filter((r) => r.workspaceId === workspaceId))) primaries.set(id, c);
+		const appCounts = new Map(apps.map((a) => [a.containerId, a.n]));
+		const creatorOf = new Map(creators.map((u) => [u.id, u]));
+		return Promise.all(rows.map((row) => this.dtoOf(row, { repos: reposOf.get(row.id) ?? [], creator: row.createdBy ? creatorOf.get(row.createdBy) : undefined, background: backgrounds.get(row.id) ?? [], criteria: criteria.get(row.id) ?? { ticks: [], lastCheck: null }, chatId: primaries.get(row.id)!.id, childCount: childCounts.get(row.id) ?? { open: 0, total: 0 }, mergeQueue: places.get(row.id) ?? null, projectApps: appCounts.get(row.id) ?? 0, attachments: attachments.get(row.id) ?? [] })));
+	}
+
+	private async dtoOf(
+		row: ContainerRow,
+		read: { repos: Awaited<ReturnType<Containers["repoRows"]>>; creator: { id: string; name: string } | undefined; background: ChatBackgroundProcess[]; criteria: Pick<Container["criteria"], "ticks" | "lastCheck">; chatId: string; childCount: Container["childCount"]; mergeQueue: Container["mergeQueue"]; projectApps: number; attachments: Container["attachments"] },
+	): Promise<Container> {
+		const { repos, creator } = read;
 		return {
 			id: row.id,
 			workspaceId: row.workspaceId,
@@ -398,12 +441,12 @@ export class Containers {
 			activity: this.activityOf(row),
 			setup: this.setupOf(row),
 			plan: row.plan,
-			background: await chats.containerBackground(row.id),
+			background: read.background,
 			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
 			progress: row.progress ?? null,
 			reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null,
-			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen.map(withCriterionDefaults), skipped: row.criteriaSkipped ?? [], breakdown: row.criteriaBreakdown ?? null, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...(await this.storedCriteria(row.id)) },
-			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
+			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen.map(withCriterionDefaults), skipped: row.criteriaSkipped ?? [], breakdown: row.criteriaBreakdown ?? null, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...read.criteria },
+			chatId: read.chatId,
 			blockId: row.blockId,
 			links: row.links,
 			chatLogBlockId: row.chatLogBlockId,
@@ -414,13 +457,13 @@ export class Containers {
 			context: row.context ?? [],
 			closedAt: row.closedAt?.toISOString() ?? null,
 			parentId: row.parentId ?? null,
-			childCount: await childCountOf(db, row.id),
+			childCount: read.childCount,
 			unstarted: row.unstarted,
 			convertedAt: row.convertedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
 			limits: { cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb },
 			verificationDepth: row.verificationDepth ?? null,
-			mergeQueue: await this.deps.mergeQueue.placeOf(row),
+			mergeQueue: read.mergeQueue,
 			review: row.review ? (({ fingerprint: _read, ...shown }) => shown)(row.review) : null,
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
@@ -453,8 +496,8 @@ export class Containers {
 			})),
 			additions: row.additions,
 			deletions: row.deletions,
-			projectApps: (await db.select({ n: count() }).from(appConfig).where(and(eq(appConfig.scope, "container"), eq(appConfig.containerId, row.id), eq(appConfig.disabled, false))))[0]?.n ?? 0,
-			attachments: await listAttachments(db, row.id),
+			projectApps: read.projectApps,
+			attachments: read.attachments,
 			createdBy: creator ?? null,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
@@ -1376,13 +1419,20 @@ export class Containers {
 
 	/** The ticks stored on the API that still hold, and the last check: what the DTO shows beside the counts. */
 	private async storedCriteria(containerId: string): Promise<Pick<Container["criteria"], "ticks" | "lastCheck">> {
+		return (await this.storedCriteriaOf([containerId])).get(containerId) ?? { ticks: [], lastCheck: null };
+	}
+
+	/** `storedCriteria` of many projects in two queries; a project with neither ticks nor a check is left out. */
+	private async storedCriteriaOf(containerIds: readonly string[]): Promise<Map<string, Pick<Container["criteria"], "ticks" | "lastCheck">>> {
 		const { db } = this.deps;
-		const ticks = await db.select().from(containerCriterion).where(and(eq(containerCriterion.containerId, containerId), isNull(containerCriterion.revokedAt))).orderBy(asc(containerCriterion.tickedAt));
-		const [last] = await db.select().from(containerCheck).where(eq(containerCheck.containerId, containerId)).orderBy(desc(containerCheck.createdAt)).limit(1);
-		return {
-			ticks: ticks.map((t) => ({ text: t.text, tickedAt: t.tickedAt.toISOString(), commits: t.commits })),
-			lastCheck: last ? { command: last.command, ok: last.ok, exitCode: last.exitCode, at: last.createdAt.toISOString(), commits: last.commits } : null,
-		};
+		const byContainer = new Map<string, Pick<Container["criteria"], "ticks" | "lastCheck">>();
+		if (!containerIds.length) return byContainer;
+		const of = (id: string) => byContainer.get(id) ?? byContainer.set(id, { ticks: [], lastCheck: null }).get(id)!;
+		const ticks = await db.select().from(containerCriterion).where(and(inArray(containerCriterion.containerId, [...containerIds]), isNull(containerCriterion.revokedAt))).orderBy(asc(containerCriterion.tickedAt));
+		for (const t of ticks) of(t.containerId).ticks!.push({ text: t.text, tickedAt: t.tickedAt.toISOString(), commits: t.commits });
+		const lasts = await db.selectDistinctOn([containerCheck.containerId]).from(containerCheck).where(inArray(containerCheck.containerId, [...containerIds])).orderBy(containerCheck.containerId, desc(containerCheck.createdAt));
+		for (const last of lasts) of(last.containerId).lastCheck = { command: last.command, ok: last.ok, exitCode: last.exitCode, at: last.createdAt.toISOString(), commits: last.commits };
+		return byContainer;
 	}
 
 	/** The spec's text, read from the live document. */
