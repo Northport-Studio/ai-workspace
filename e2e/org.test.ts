@@ -154,7 +154,7 @@ describe("organization", () => {
 	test("the Usage tab lists every container, with what the test runner can measure", async () => {
 		const page = await open("alex", "/:org/settings/usage");
 		try {
-			await page.waitForSelector("[data-page='settings-usage'] [data-usage-totals] [data-stat='Runners online']", T);
+			await page.waitForSelector("[data-page='settings-usage'] [data-usage-totals] [data-stat='Computers online']", T);
 			await page.waitForSelector(`[data-usage-table] tr[data-usage-container^='${e2e.seeded.workspace!.id}:']`, T);
 			// The test stack's runner works without containers: disk only, and the page says why.
 			await page.waitForSelector("[data-usage-unsupported]", T);
@@ -385,7 +385,7 @@ describe("organization", () => {
 			old = true;
 			await row.getByRole("button", { name: "Update", exact: true }).click();
 			await dialog.waitFor(T);
-			expect(await dialog.locator("[data-confirm-body]").innerText()).toContain("This runner (v0.26.0) can't say what is running");
+			expect(await dialog.locator("[data-confirm-body]").innerText()).toContain("This computer (v0.26.0) can't say what is running");
 			expect(await dialog.locator("[data-runner-busy-list]").count()).toBe(0);
 			expect(await dialog.locator("button:has-text('Update when idle')").count()).toBe(0);
 			await keepShot(page, "runner-update-dialog-old");
@@ -440,7 +440,7 @@ describe("organization", () => {
 			// The steps of the platform, and the waiting step that has seen nothing from the machine yet.
 			const steps = () => page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")));
 			// Single runner machine first: install a runner. Nothing about add-org there.
-			await page.waitForSelector("[data-runner-machine='single'] >> text=This machine has no Yard runner yet", T);
+			await page.waitForSelector("[data-runner-machine='single'] >> text=This machine is not a Yard computer yet", T);
 			if ((await steps()).includes("command")) await page.click('[data-runner-command] >> text="Terminal"');
 			expect(await steps()).toEqual(["needs", "docker", "install", "second-runner", "wait"]);
 			await page.waitForSelector("[data-runner-wait='waiting'] >> text=Waiting for the installer to check the token", T);
@@ -449,7 +449,7 @@ describe("organization", () => {
 			// Compose: leave RUNNER_DATA_DIR unset, and what a further runner on the server needs, in one step.
 			await page.click('[data-runner-command] >> text="Docker Compose"');
 			await page.waitForSelector("[data-runner-step='compose-env'] >> text=Leave RUNNER_DATA_DIR unset", T);
-			await page.waitForSelector("[data-runner-step='second-runner'] >> text=Advanced: a second runner on this server", T);
+			await page.waitForSelector("[data-runner-step='second-runner'] >> text=Advanced: a second computer on this server", T);
 			// Multi runner machine: the runner that is there serves this org too, with the org's real id.
 			await page.click('[data-runner-command] >> text="Shared computer"');
 			expect(await steps()).toEqual(["add-org", "add-org-again", "check", "wait"]);

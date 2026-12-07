@@ -43,10 +43,10 @@ describe("runners from a workspace", () => {
 			// The pill at the end of the tab strip counts the organization's runners and opens the panel.
 			const pill = alex.locator("[data-tabs-runners] [data-runners-pill]");
 			await pill.waitFor(T);
-			await until("the pill counts the runners", () => pill.getAttribute("aria-label"), (label) => /^Runners: \d+ online/.test(label ?? ""));
+			await until("the pill counts the runners", () => pill.getAttribute("aria-label"), (label) => /^Computers: \d+ online/.test(label ?? ""));
 			await pill.click();
 			await alex.waitForURL((url) => url.searchParams.has("runners"), T);
-			const panel = alex.getByRole("dialog", { name: "Runners" });
+			const panel = alex.getByRole("dialog", { name: "Computers" });
 			const home = panel.locator("[data-runners-workspace] [data-runner='northport-gpu-01']");
 			await home.waitFor(T);
 			expect(await home.innerText()).toContain("home");
