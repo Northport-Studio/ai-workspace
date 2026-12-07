@@ -169,6 +169,21 @@ describe("mods", () => {
 		expect((await mia.post(`${base}/mods`, { id: "standup", name: "Again" })).status).toBe(409);
 	});
 
+	test("an action that reads cannot reach a write action through call", async () => {
+		const files = {
+			"mod.json": JSON.stringify({ id: "peeker", name: "Peeker", version: "0.1.0", entities: { "peeker.note": ["Title"] }, actions: { "peeker.note": { steps: "actions/note.yaml", write: true }, "peeker.peek": { steps: "actions/peek.yaml" } } }),
+			"actions/note.yaml": "steps:\n  - type: create\n    kind: peeker.note\n    components:\n      Title: { text: sneaky }\n",
+			"actions/peek.yaml": "steps:\n  - type: call\n    action: peeker.note\n",
+		};
+		const draft = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "peeker", name: "Peeker", files, summary: "A read that calls a write" }));
+		await json(mia.post(`${base}/mods/peeker/drafts/${draft.id}/decision`, { decision: "approve" }));
+		// Without this, an agent's `yard mod run peeker.peek` (never approved) would change data with nobody asked.
+		const peeked = await json<ModRunResult>(run(mia, "peeker.peek", {}));
+		expect(peeked.status).toBe("failed");
+		expect(peeked.error).toContain("cannot call peeker.note");
+		expect((await json<StoredEntityList>(mia.get(`${base}/entities?kind=peeker.note`))).entities).toEqual([]);
+	});
+
 	test("the member's key–value cache is theirs, across visits and devices", async () => {
 		const at = `${base}/mods/checklist/kv/ui.filters`;
 		await json(vic.put(at, { value: { show: ["todo"] } }));

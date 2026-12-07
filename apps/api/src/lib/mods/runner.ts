@@ -206,7 +206,10 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 					const target = step.action;
 					if (!target.startsWith(`${entry.id}.`) && !manifest.needs.includes(target)) throw new StepFailure(`${entry.id} does not list ${target} under needs`);
 					const owner = await actionOwner(deps, place, target);
-					const inner = await runSteps(deps, input, owner, actionUnit(owner, target), bindArgs(step.with, scope), depth + 1, log, touched, spent);
+					const called = actionUnit(owner, target);
+					// A write action is approved where it starts: an action that reads cannot reach one, or an agent could change data with no person asked.
+					if (called.write && !unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot call ${target}, which changes data`);
+					const inner = await runSteps(deps, input, owner, called, bindArgs(step.with, scope), depth + 1, log, touched, spent);
 					if (inner.status !== "done") return inner;
 					out = inner.result;
 					break;
