@@ -20,7 +20,7 @@ import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
 import { projectNeed } from "#lib/workspace/home-lists.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import { filesOnScreen } from "#lib/files/files-list.svelte.ts";
-import { formatKeys } from "#lib/hotkey-match.ts";
+import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
 import type { IconName } from "@yard/shared/ui";
 import { countKinds, flatten, kindOf, PALETTE_CHIPS, parseScope, rank, type PaletteCommand, type PaletteKind, type PaletteScope, type PaletteSection } from "./rank.ts";
 import { EntitySearch, resultKind } from "#lib/search/search.svelte.ts";
@@ -79,6 +79,8 @@ export interface PaletteContext {
 	mods?: () => ActiveMod[];
 	/** Yard's features whose mod is off here (plan 05): their "Go to" rows go. */
 	featuresOff?: () => ReadonlySet<FeatureKey>;
+	/** Inspect mode (⌥I): which mod fills each part of the page. */
+	inspect?: () => { on: boolean; toggle: () => void };
 }
 
 /** The feature (plan 05) each workspace command belongs to. */
@@ -442,6 +444,8 @@ export class CommandPalette {
 		action("files", "Go to Everything", () => void goto(`${base}/everything`), { keywords: "everything files folder uploads search all", suggested: false });
 		action("monitors", "Go to monitors", () => void goto(`${base}/monitors`), { keywords: "monitors flows checks uptime cron insights environments alerts", suggested: false });
 		action("feedback-inbox", "Go to feedback", () => void goto(`${base}/feedback`), { keywords: "feedback inbox form ideas problems requests", suggested: false });
+		const inspecting = this.context.inspect?.();
+		if (inspecting) action("inspect", inspecting.on ? "Leave Inspect" : "Inspect: which mod fills each part of the page", () => inspecting.toggle(), { icon: "puzzle", hint: formatKeys(KEYS.inspect), keywords: "inspect mods slots layout customize outline", suggested: false });
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
 		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });
 		const off = this.context.featuresOff?.() ?? new Set<FeatureKey>();

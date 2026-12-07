@@ -29,6 +29,8 @@ export const KEYS = {
 	settingsMenu: "G S",
 	owners: "Shift+W",
 	shortcuts: "?",
+	/** Inspect mode: which mod fills each part of the page. By the physical key: ⌥I types a sign on a Mac. */
+	inspect: "Alt+KeyI",
 	// By the physical key: Shift+1 is "!" on one layout and something else on the next.
 	fit: "Shift+Digit1",
 	nearest: "Shift+Digit2",
@@ -71,8 +73,8 @@ function keyOf(event: KeyboardEvent): string {
  */
 export function matches(keys: string, event: KeyboardEvent, mac = MAC): boolean {
 	const combo = parse(keys);
-	// `Digit1` names the physical key, whatever it types with Shift held.
-	const key = /^digit\d$/.test(combo.key) ? event.code.toLowerCase() : keyOf(event);
+	// `Digit1` and `KeyI` name the physical key, whatever it types with Shift or Alt held.
+	const key = /^(digit\d|key[a-z])$/.test(combo.key) ? event.code.toLowerCase() : keyOf(event);
 	if (key !== combo.key) return false;
 	const mod = mac ? event.metaKey : event.ctrlKey;
 	const other = mac ? event.ctrlKey : event.metaKey;
@@ -109,6 +111,7 @@ export function formatKeys(keys: string, mac = MAC): string {
 	const parts = keys.split("+").map((part) => {
 		const name = NAMES[part.toLowerCase()];
 		if (/^Digit\d$/.test(part)) return part.slice(5);
+		if (/^Key[A-Z]$/.test(part)) return part.slice(3);
 		return name ? name[mac ? 0 : 1] : part.length === 1 ? part.toUpperCase() : part;
 	});
 	if (!mac) return parts.join(" ");

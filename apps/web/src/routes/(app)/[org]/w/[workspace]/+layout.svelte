@@ -25,6 +25,9 @@
 	import { hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import InspectLayer from "#lib/inspect/InspectLayer.svelte";
+	import { inspect } from "#lib/inspect/inspect.svelte.ts";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import TrayDock from "#lib/everything/TrayDock.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { BOTTOM_PANEL, CHAT_FLOAT, chatDocks, chatFloatWidth, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
@@ -245,6 +248,17 @@
 		void session?.openContainerDto?.id;
 		untrack(() => void mods?.load());
 	});
+	// Inspect mode (⌥I): the slots of this workspace's pages, the mods in them, and the open project's.
+	$effect(() => {
+		const id = workspace?.id;
+		if (!id) return;
+		const base = viewBase;
+		return untrack(() => inspect.setPlace({ workspaceId: id, base, projectId: () => session?.openContainerDto?.id ?? null, canEdit: () => session?.canEdit ?? false, active: () => mods?.mods ?? [] }));
+	});
+	$effect(() => {
+		void session?.openContainerDto?.id;
+		if (untrack(() => inspect.on)) untrack(() => void inspect.load());
+	});
 	// A page of one of Yard's features is its mod's page view; with the mod off here it says so instead (plan 17).
 	const featuresOff = $derived(mods?.featuresOff ?? new Set<FeatureKey>());
 	const pageFeature = $derived(featureOfPath(page.url.pathname, viewBase));
@@ -425,6 +439,7 @@
 		share: () => (shareOpen = true),
 		mods: () => mods?.mods ?? [],
 		featuresOff: () => featuresOff,
+		inspect: () => inspect,
 		signOut: async () => {
 			if (await auth.signOut()) await goto("/signin");
 		},
@@ -1017,6 +1032,7 @@
 				{/key}
 			{/if}
 			<PaletteHost {palette} />
+			<InspectLayer {inspect} views={viewRegistry.views} />
 			<TrayDock {session} />
 			<!-- A phone has Chats in its bottom bar instead: a conversation opens full screen in Inbox. -->
 			{#if !embedded && !settingUp && conversationList && !viewport.phone}
