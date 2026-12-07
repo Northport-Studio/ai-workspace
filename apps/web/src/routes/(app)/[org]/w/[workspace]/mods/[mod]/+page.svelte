@@ -51,6 +51,8 @@
 	async function load(): Promise<void> {
 		try {
 			mod = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}", { params: { path: { ws: workspace.id, mod: modId }, query: projectId ? { project: projectId } : {} } }));
+			// A mod still being made is only a draft: its editor is where it is.
+			if (mod.pending) return void goto(`${base}/mods/${modId}/edit`, { replaceState: true });
 			file ??= files.includes("mod.json") ? "mod.json" : (files[0] ?? null);
 			error = null;
 		} catch (err) {
@@ -131,6 +133,9 @@
 				{#if mod.origin}<Tag>{mod.origin.repo}{mod.origin.path ? `/${mod.origin.path}` : ""} · {mod.origin.sha.slice(0, 7)}</Tag>{/if}
 				<span class="flex-1"></span>
 				<Button variant="ghost" size="sm" onclick={() => report({})}>Report broken</Button>
+				{#if mod.canEdit && mod.home !== "project"}
+					<Button variant="secondary" size="sm" href={`${base}/mods/${mod.id}/edit`} data-mod-edit><Icon name={mod.source === "byyard" ? "copy" : "pencil"} size={16} />{mod.source === "byyard" ? "Copy and change" : mod.pending ? "Open editor" : "Edit"}</Button>
+				{/if}
 				{#if mod.copiedFrom && mod.canEdit}<Button variant="secondary" size="sm" loading={busy === "update"} onclick={() => void update()}>Check for By Yard's update</Button>{/if}
 				{#if mod.origin && mod.canEdit}<Button variant="secondary" size="sm" loading={busy === "update"} onclick={() => void update()}>Check for updates</Button>{/if}
 				{#if mod.source !== "byyard" && mod.canEdit}<Button variant="secondary" size="sm" onclick={() => (publishing = new PublishModState(workspace.id, mod!))}><Icon name="github" size={16} />Publish</Button>{/if}

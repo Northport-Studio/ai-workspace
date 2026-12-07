@@ -288,6 +288,18 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		kind: z.literal("needs"),
 		need: Need,
 	}),
+	/**
+	 * "This could be a mod" (prototype "mod-suggest"): something asked for again and again that a mod would do without
+	 * asking. Make the mod opens Make a mod filled in with it; Just for me makes it the person's own; Not now hides it.
+	 */
+	z.object({
+		kind: z.literal("mod"),
+		name: z.string().trim().min(1).max(60),
+		/** What the mod would do, in a sentence or two: the first message the agent that makes it gets. */
+		what: z.string().trim().min(1).max(1000),
+		/** What it adds, as chips: "chat card", "/payout command", "uses: stripe CLI". */
+		parts: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 

@@ -2,14 +2,20 @@
 	/*
 	 * Mods: every mod this workspace can see (By Yard's, the org's, the workspace's and the person's own), filtered by
 	 * where it shows (sidebar, project tab, doc block, agent), each with a switch for the workspace and for "just me".
-	 * A mod with drafts waiting says so; its page has the drafts, its files and its history. docs/public/mods/.
+	 * A mod with drafts waiting says so; its page has the drafts, its files and its history. Make a mod starts one with
+	 * an agent; mods still being made (only a draft so far) are listed apart and open in the editor. docs/public/mods/.
 	 */
-	import type { ModSummary } from "@yard/shared/contract";
+	import type { ModSummary, PendingMod } from "@yard/shared/contract";
 	import { Button, Icon, Segmented, Status, Tag, Toggle } from "@yard/shared/ui";
+	import { untrack } from "svelte";
 	import { page } from "$app/state";
+	import { goto } from "$app/navigation";
 	import { api, unwrap } from "#lib/api.ts";
 	import AddFromGitHub from "#lib/mods/AddFromGitHub.svelte";
+	import MakeModDialog from "#lib/mods/MakeModDialog.svelte";
 	import { AddFromGitHubState } from "#lib/mods/add-from-github.svelte.ts";
+	import { MakeModState, type MakeFor } from "#lib/mods/make-mod-dialog.svelte.ts";
+	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { hub } from "#lib/realtime/hub.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -30,6 +36,29 @@
 	];
 
 	let mods = $state.raw<ModSummary[]>([]);
+	let pending = $state.raw<PendingMod[]>([]);
+	const org = getOrgState();
+	/** The Make a mod dialog while it is open. `?make=` opens it with that text (a chat's "This could be a mod"). */
+	let making = $state<MakeModState | null>(null);
+	function startMaking(what = "", name = "", forWhom: MakeFor = "workspace"): void {
+		const model = new MakeModState(
+			{
+				workspaceId: workspace.id,
+				startChat: (text, title) => session.askNewProject(text, { title, open: false }),
+				open: (id) => goto(`${base}/mods/${id}/edit`),
+			},
+			what,
+		);
+		model.name = name;
+		model.forWhom = forWhom;
+		making = model;
+	}
+	/** `?make=<what>&name=&for=user`: a chat's "This could be a mod" card. */
+	$effect(() => {
+		const params = page.url.searchParams;
+		const what = params.get("make");
+		if (what !== null && session.canEdit) untrack(() => startMaking(what, params.get("name") ?? "", params.get("for") === "user" ? "user" : "workspace"));
+	});
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let surface = $state("all");
@@ -44,7 +73,9 @@
 
 	async function load(): Promise<void> {
 		try {
-			mods = (await unwrap(api.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws: workspace.id }, query: projectId ? { project: projectId } : {} } }))).mods;
+			const list = await unwrap(api.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws: workspace.id }, query: projectId ? { project: projectId } : {} } }));
+			mods = list.mods;
+			pending = list.pending ?? [];
 			error = null;
 		} catch (err) {
 			error = (err as Error).message || "Mods could not load.";
@@ -100,6 +131,7 @@
 			<span class="flex-1"></span>
 			<Button variant="ghost" size="sm" href="/docs/mods/mods">How mods work</Button>
 			{#if session.canEdit}<Button variant="secondary" size="sm" onclick={() => (adding = new AddFromGitHubState(workspace.id))}><Icon name="github" size={16} />Add from GitHub</Button>{/if}
+			{#if session.canEdit}<Button variant="primary" size="sm" onclick={() => startMaking()} data-make-mod-open><Icon name="pencil" size={16} />Make a mod</Button>{/if}
 		</div>
 		<p class="m-0 max-w-[68ch] text-body text-fg-muted">Mods add kinds of things, views, actions and agent rules. Changes to a mod, also an agent's, arrive as drafts: nothing is live before someone approves it. Turning a mod off hides it; its data stays.</p>
 		{#if projectName}
@@ -107,6 +139,25 @@
 				As {projectName} sees them, with the mods in its repo's <code>.yard/mods</code>. <a href={`${base}/mods`}>All of the workspace's</a>
 				<Button variant="ghost" size="sm" loading={reloading} onclick={() => void reload()} data-mods-reload><Icon name="refresh" size={16} />Reload</Button>
 			</p>
+		{/if}
+		{#if pending.length}
+			<section class="flex flex-col gap-2" aria-labelledby="mods-pending" data-mods-pending>
+				<h2 id="mods-pending" class="m-0 text-h3 font-semibold">Being made <span class="text-fg-muted">{pending.length}</span></h2>
+				<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-card border border-line p-0">
+					{#each pending as mod (mod.id)}
+						<li data-mod-pending={mod.id}>
+							<a href={`${base}/mods/${mod.id}/edit`} class="flex min-w-0 items-center gap-3 px-4 py-3 text-fg no-underline hover:bg-surface-hover">
+								<span class="flex size-8 flex-none items-center justify-center rounded-control bg-surface text-fg-muted"><Icon name="pencil" size={16} /></span>
+								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span class="flex flex-wrap items-center gap-2"><span class="font-semibold">{mod.name}</span><Status tone={mod.status === "refining" ? "info" : "warn"} label={mod.status === "refining" ? "Sent back" : "Draft to review"} />{#if mod.problems}<Status tone="danger" label={`${mod.problems} problem${mod.problems === 1 ? "" : "s"}`} />{/if}</span>
+									<span class="truncate text-small text-fg-muted">{mod.summary}{mod.by ? ` · ${mod.by}` : ""}</span>
+								</span>
+								<span class="flex-none text-small text-accent-text">Open editor</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
 		{/if}
 		<div class="max-sm:overflow-x-auto"><Segmented items={SURFACES} value={surface} onchange={(v) => (surface = v)} role="tabs" size="sm" /></div>
 
@@ -152,3 +203,4 @@
 </div>
 
 {#if adding}<AddFromGitHub model={adding} onclose={() => (adding = null)} ondone={() => void load()} />{/if}
+{#if making}<MakeModDialog model={making} canOrg={org.isAdmin} onclose={() => (making = null)} />{/if}

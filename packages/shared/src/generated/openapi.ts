@@ -77219,6 +77219,13 @@ export interface components {
                 /** @enum {string} */
                 kind: "needs";
                 need: components["schemas"]["Need"];
+            } | {
+                /** @enum {string} */
+                kind: "mod";
+                name: string;
+                what: string;
+                /** @default [] */
+                parts: string[];
             })[];
             feedbackSent: string[];
             specsCreated: {

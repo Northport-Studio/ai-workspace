@@ -15305,6 +15305,42 @@
 										"kind",
 										"need"
 									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"mod"
+											]
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 60
+										},
+										"what": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 1000
+										},
+										"parts": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"minLength": 1,
+												"maxLength": 40
+											},
+											"maxItems": 8,
+											"default": []
+										}
+									},
+									"required": [
+										"kind",
+										"name",
+										"what"
+									]
 								}
 							]
 						}

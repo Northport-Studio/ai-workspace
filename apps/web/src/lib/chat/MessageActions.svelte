@@ -66,7 +66,14 @@
 	};
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" | "needs" }>>): { title: string; summary: string; area?: "environment" } =>
+	/** "This could be a mod": Make a mod on the Mods page, filled in with it. */
+	let notNow = $state<Record<string, boolean>>({});
+	function makeMod(action: Extract<ChatAction, { kind: "mod" }>, forWhom: "workspace" | "user"): void {
+		const query = new URLSearchParams({ make: action.what, name: action.name, for: forWhom });
+		void goto(`/${page.params.org}/w/${page.params.workspace}/mods?${query}`);
+	}
+
+	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" | "needs" | "mod" }>>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
 			? { ...action, area: action.area ?? undefined }
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
@@ -222,6 +229,20 @@
 						onaction={(id) => void investigationUi.continueAs(id as ContinueAs, action.title)}
 					/>
 				</div>
+			{:else if action.kind === "mod"}
+				{#if !notNow[key]}
+					<div class="contents" data-mod-suggest>
+						<ActionCard
+							state="offer"
+							eyebrow="This could be a mod"
+							title={action.name}
+							text={canAct ? `${action.what}\nAn agent writes it as a draft; nothing is on before someone approves it.` : action.what}
+							items={action.parts.map((part, i) => ({ id: String(i), label: part }))}
+							actions={canAct ? [{ id: "make", label: "Make the mod", primary: true }, { id: "me", label: "Just for me" }, { id: "later", label: "Not now" }] : []}
+							onaction={(id) => (id === "later" ? (notNow[key] = true) : makeMod(action, id === "me" ? "user" : "workspace"))}
+						/>
+					</div>
+				{/if}
 			{:else if asSuggestion}
 				{@const source = suggestion(action)}
 				{@const environment = action.kind === "feedback" && action.area === "environment"}
