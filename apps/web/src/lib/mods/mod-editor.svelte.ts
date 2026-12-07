@@ -198,7 +198,7 @@ export class ModEditorState {
 	async turnOn(scope: "user" | "workspace" | "org"): Promise<void> {
 		this.busy = `on:${scope}`;
 		try {
-			await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: this.#path }, body: { scope, enabled: true } }));
+			await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: this.#path }, body: { scope, enabled: true, withNeeded: true } }));
 			await this.load();
 			this.options.toast(`${this.mod?.name ?? "The mod"} is on ${scope === "user" ? "for you" : scope === "org" ? "for the org" : "in this workspace"}.`);
 		} catch (err) {
