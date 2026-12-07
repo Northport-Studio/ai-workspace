@@ -41,7 +41,7 @@ You can also ask later, from any chat.
 Ask a project's agent for a mod, in your own words. For example: "Make a mod that shows our open Sentry issues in the sidebar." It helps to say:
 
 - which service it talks to, and where its API docs are;
-- what you want to see, and where: the sidebar, a project's Mods tab, a doc, a chat;
+- what you want to see, and where: the sidebar, a tab on a project, a doc, a chat;
 - what agents may do with it, and what must ask a person first.
 
 The agent writes the mod's files in its folder. Then it sends them as a draft:

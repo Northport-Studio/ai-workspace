@@ -46,7 +46,7 @@ import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionO
 import { ChangesSystem } from "./changes.svelte.ts";
 import { DiffReview } from "./diff-review.svelte.ts";
 import { viewRegistry } from "#lib/views/registry.svelte.ts";
-import { firstWorkTab, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, modTabOf, modTabs, modTabValue, MORE_VIEW_LABEL, MORE_VIEWS, rowTabIds, workTab, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 import { appsStatus } from "./apps-status.ts";
 import { attachmentRows, workRefOf } from "./attachment-rows.ts";
 import { SubProjects } from "./sub-projects.svelte.ts";
@@ -271,7 +271,6 @@ export class ProjectPage {
 			plan: container.flow === "spec" || !!this.specText || container.criteria.total > 0,
 			prototypes: this.prototypeCount,
 			sheets: this.sheetItems.length,
-			modViews: viewRegistry.forSlot("project.tab").length,
 			modSwitches: true,
 		});
 	});
@@ -288,16 +287,27 @@ export class ProjectPage {
 	}
 	/** The worktrees' lines added and removed: the Changes tab's badge until its git has been read. */
 	readonly diff = $derived(workTabDiff(this.container?.repos ?? []));
+	/** The view a mod's tab shows (`?tab=mod:<mod>/<view>`), or null on one of Yard's own tabs. */
+	readonly modTab = $derived(modTabOf(page.url.searchParams.get("tab")));
+	/** The tab the row marks: a mod's while one is open, else Yard's own. */
+	readonly tabValue = $derived(this.modTab ? modTabValue(this.modTab) : this.tab);
+	/** Each view mods add to a project (`project.tab`) is a tab of its own, with the name the mod gave it. */
+	readonly modTabItems = $derived(modTabs(viewRegistry.forSlot("project.tab").map((entry) => ({ key: entry.key, mod: entry.mod, title: entry.view.title }))));
 	readonly tabItems = $derived.by(() => {
 		const tab = this.tab;
 		const changed = this.changedFiles;
-		return rowTabIds(this.tabIds, tab).map((id) => {
+		const own = rowTabIds(this.tabIds, this.modTab ? "files" : tab);
+		// A view opened from the menu (All context, Crew, Mods for this project) stays last, after the mods' tabs.
+		const opened = !this.modTab && MORE_VIEWS.includes(tab) && own.at(-1) === tab ? own.pop() : undefined;
+		const item = (id: ProjectViewId) => {
 			const { label, icon } = workTab(id);
 			const count = workTabCount(id, { holding: this.container ? openCriteria(this.container) : 0, context: this.contextCount, changed });
 			const diff = id === "changes" && changed === null ? this.diff : null;
 			const status = id === "apps" ? this.appsBadge : null;
 			return { value: id as string, label: id === "apps" && this.container?.projectApps ? `${label} · Only here` : label, icon, href: this.hrefFor(id), ...(count ? { count } : {}), ...(diff ? { diff } : {}), ...(status ? { status } : {}) };
-		});
+		};
+		const mods = this.modTabItems.map((mod) => ({ value: mod.value, label: mod.label, icon: "puzzle" as const, href: `${this.hrefFor(null)}?tab=${encodeURIComponent(mod.value)}` }));
+		return [...own.map(item), ...mods, ...(opened ? [item(opened)] : [])];
 	});
 	hrefFor = (next: ProjectViewId | null, root?: string) => projectViewHref(this.base, this.slug, next, root);
 	go = (next: ProjectViewId) => {

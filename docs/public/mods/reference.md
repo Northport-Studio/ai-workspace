@@ -335,7 +335,7 @@ A view says where it shows with its slot:
 | Slot | Where |
 | --- | --- |
 | `sidebar.section` | a section in the sidebar |
-| `project.tab` | a project's Mods tab |
+| `project.tab` | a tab of its own on a project, named by the view's `title` |
 | `doc.block` | a block in a doc |
 | `everything.view` | a view in Everything |
 

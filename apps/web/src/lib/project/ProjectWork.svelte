@@ -44,17 +44,22 @@
 	/** The Mods tab's switches: each mod on or off for this project. */
 	const modSwitches = $derived(new ModSwitchesState(container.workspaceId, container.id));
 	$effect(() => {
-		if (tab === "mods") void modSwitches.load();
+		if (tab === "mods" && !project.modTab) void modSwitches.load();
 	});
 </script>
 
 <PaneHost pane={project.workPane}>
-<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-project-work={tab}>
+<div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-project-work={project.tabValue}>
 	<div class="flex flex-none items-end overflow-x-auto border-b border-line px-6 max-sm:px-4" data-project-tabs>
-		<Tabs variant="underline" label="Work" value={tab} items={project.tabItems} class="min-w-0 border-b-0" />
+		<Tabs variant="underline" label="Work" value={project.tabValue} items={project.tabItems} class="min-w-0 border-b-0" />
 	</div>
-	<div class={["min-h-0 min-w-0 flex-1", fills ? "flex flex-col overflow-hidden" : "overflow-y-auto overflow-x-hidden"]} data-scroll data-project-panel={tab} data-project-page>
-		{#if tab === "overview"}
+	<div class={["min-h-0 min-w-0 flex-1", fills && !project.modTab ? "flex flex-col overflow-hidden" : "overflow-y-auto overflow-x-hidden"]} data-scroll data-project-panel={project.tabValue} data-project-page>
+		{#if project.modTab}
+			<!-- A mod's own tab: the view it added to the project, under the name it gave it. -->
+			<div class="px-6 py-5 max-sm:px-4" data-project-mod-tab={project.modTab}>
+				<ViewSlot workspaceId={container.workspaceId} slot="project.tab" only={project.modTab} context={{ project: container, me: project.session.user }} open={(ref) => { if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href); }} />
+			</div>
+		{:else if tab === "overview"}
 			<ProjectOverview {project} />
 		{:else if tab === "changes"}
 			<ProjectChanges {project} />
@@ -100,9 +105,9 @@
 		{:else if tab === "talk"}
 			<ProjectConversation session={project.session} containerId={container.id} />
 		{:else if tab === "mods"}
+			<!-- Which mods are on for this project: opened from the project menu; the mods' own tabs are on the row. -->
 			<div class="flex flex-col gap-6 px-6 py-5 max-sm:px-4" data-project-mods>
 				<ProjectModSwitches switches={modSwitches.switches} loading={modSwitches.loading} error={modSwitches.error} busy={modSwitches.busy} canEdit={project.canEdit} href={(id) => `${project.base}/mods/${id}?project=${container.id}`} allHref={`${project.base}/mods?project=${container.id}`} onturn={(id, on) => void modSwitches.turn(id, on)} />
-				<ViewSlot workspaceId={container.workspaceId} slot="project.tab" context={{ project: container, me: project.session.user }} showTitle open={(ref) => { if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href); }} />
 			</div>
 		{:else if tab === "crew"}
 			<ProjectCrew crew={project.crew} canEdit={project.session.canEdit} canOwn={project.session.isOwner} onedit={() => void openSettings("agents")} onsteer={(id) => project.showThread(id)} onretry={() => void project.crew.load()} />

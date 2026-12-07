@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { firstWorkTab, rowTabIds, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
+import { firstWorkTab, modTabOf, modTabs, MORE_VIEWS, rowTabIds, workTabCount, workTabDiff, workTabIds } from "./work-tabs.ts";
 
 const none = { worktrees: 0, proof: false, context: 0, plan: false, prototypes: 0, sheets: 0 };
 
@@ -20,10 +20,23 @@ describe("the work tabs", () => {
 		expect(workTabIds({ ...none })).toEqual(["files", "apps", "talk", "crew"]);
 	});
 
-	test("Mods shows for mod views, and always once the project has its mod switches", () => {
-		expect(workTabIds({ ...none, modViews: 2 })).toEqual(["files", "apps", "talk", "mods", "crew"]);
-		expect(workTabIds({ ...none, modSwitches: true })).toEqual(["files", "apps", "talk", "mods", "crew"]);
+	test("the mod switches are in the menu, not on the row; each mod's view is a tab named by the mod", () => {
+		const ids = workTabIds({ ...none, modSwitches: true });
+		expect(ids).toContain("mods");
+		expect(MORE_VIEWS).toContain("mods");
+		expect(rowTabIds(ids, "files")).not.toContain("mods");
+		expect(rowTabIds(ids, "mods")).toEqual(["files", "apps", "talk", "mods"]);
 		expect(workTabIds({ ...none, modSwitches: false })).not.toContain("mods");
+
+		expect(modTabs([{ key: "pulse/today", mod: "pulse", title: "Pulse" }, { key: "jira/board", mod: "jira", title: "Board" }, { key: "linear/board", mod: "linear", title: "Board" }])).toEqual([
+			{ value: "mod:pulse/today", key: "pulse/today", label: "Pulse" },
+			{ value: "mod:jira/board", key: "jira/board", label: "Board · jira" },
+			{ value: "mod:linear/board", key: "linear/board", label: "Board · linear" },
+		]);
+		expect(modTabOf("mod:pulse/today")).toBe("pulse/today");
+		expect(modTabOf("mod:")).toBeNull();
+		expect(modTabOf("files")).toBeNull();
+		expect(modTabOf(null)).toBeNull();
 	});
 
 	test("Overview leads whatever there is to sum up; Changes is only for a worktree", () => {

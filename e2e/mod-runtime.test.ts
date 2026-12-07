@@ -136,11 +136,15 @@ describe("a project's own mod", () => {
 		["390", { width: 390, height: 844 }],
 	] as const) {
 		test(
-			`the project's Mods tab draws the mod's view at ${name}`,
+			`the mod's own project tab, named by the mod, draws its view at ${name}`,
 			journey(`mod-runtime-${name}`, () => [page], async () => {
 				page = await e2e.open("alex", "/:org/w/:workspace", viewport);
-				await gotoProject(e2e, page, project().slug, "?tab=mods");
-				const view = page.locator("[data-project-mods] [data-slot='project.tab'][data-mod='pulse']");
+				await gotoProject(e2e, page, project().slug);
+				// The tab is the view's title, on the row with Yard's own tabs; no "Mods" tab.
+				const tabs = page.locator("[data-project-tabs]");
+				await tabs.getByRole("tab", { name: "Team pulse" }).or(tabs.getByRole("link", { name: "Team pulse" })).first().click(T);
+				expect(await tabs.getByText("Mods", { exact: true }).count()).toBe(0);
+				const view = page.locator("[data-project-mod-tab='pulse/dashboard'] [data-slot='project.tab'][data-mod='pulse']");
 				await view.waitFor(T);
 				// The kept pulse (a `kv:` source): the mod's component, the stats, the svg bars and the canvas.
 				await view.getByText("Two wins and one wait.").waitFor({ state: "attached", ...T });
