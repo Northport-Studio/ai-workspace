@@ -69,10 +69,10 @@ describe("edits made while the runner was going away", () => {
 			await unsaved.click();
 			const blocked = page.locator("[data-save-blocked]");
 			await blocked.waitFor(T);
-			expect(await blocked.innerText()).toContain("The runner is offline");
+			expect(await blocked.innerText()).toContain("The computer is offline");
 			const save = blocked.locator("xpath=..").getByRole("button", { name: "Save" });
 			expect(await save.isDisabled()).toBe(true);
-			expect(await save.getAttribute("title")).toContain("The runner is offline");
+			expect(await save.getAttribute("title")).toContain("The computer is offline");
 			await page.keyboard.press("Escape");
 			await blocked.waitFor({ state: "detached", ...T });
 

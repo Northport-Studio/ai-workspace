@@ -86,7 +86,7 @@ describe("a turn refused for vault access", () => {
 			const card = alex.locator("[data-chat-error='vault']").last();
 			await card.waitFor(T);
 			const text = await card.innerText();
-			expect(text).toContain("The runner can't open this organization's secrets.");
+			expect(text).toContain("The computer can't open this organization's secrets.");
 			expect(text).toContain(MESSAGE);
 			expect(text).not.toContain("The agent stopped with an error.");
 			expect(await card.locator("[data-chat-vault-admin-only]").count()).toBe(0);
