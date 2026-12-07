@@ -63,7 +63,7 @@
 
 <svelte:window onkeydown={keys} bind:innerWidth={width} />
 
-<div class={["pointer-events-none fixed right-4 z-40 flex items-end gap-2", phone ? "bottom-20" : "bottom-4"]} data-chat-dock>
+<div class={["pointer-events-none fixed right-4 z-40 flex items-end gap-2", phone ? "bottom-20" : "bottom-12"]} data-chat-dock>
 	<!-- The boxes, newest at the right, next to the button. -->
 	{#each [...placed.shown].reverse() as id (id)}
 		{@const view = boxes.views[id]}
