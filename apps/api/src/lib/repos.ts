@@ -352,9 +352,11 @@ export class Repos {
 			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
 			// Usable but incomplete (its Git LFS files were not downloaded): ready, with the warning as its error text.
 			await db.update(workspaceRepo).set({ status: "ready", error: result.warning ?? null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
-			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
-			if (result.head && result.head !== before?.head) for (const hook of this.headChanged) hook(ws, { ...row, defaultBranch: result.defaultBranch }, result.head);
-			for (const hook of this.synced) hook(ws, { ...row, defaultBranch: result.defaultBranch });
+			// A computer that did not say its default branch leaves the one we know.
+			const defaultBranch = result.defaultBranch || row.defaultBranch;
+			if (defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch }).where(eq(repo.id, row.id));
+			if (result.head && result.head !== before?.head) for (const hook of this.headChanged) hook(ws, { ...row, defaultBranch }, result.head);
+			for (const hook of this.synced) hook(ws, { ...row, defaultBranch });
 		} catch (err) {
 			const error = cloneError(err instanceof Error ? err.message : String(err), row.fullName).slice(0, 300);
 			// The same failure again keeps the time it first happened; anything else starts now.
