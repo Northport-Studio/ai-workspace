@@ -300,6 +300,8 @@ export function ensureKinds(entry: ModEntry): void {
 registerStoreKind("mod.run", "core", { label: "Mod run", icon: "play", contextual: false });
 // A folder of Everything: a name and the things it links (`Members`), which stay where they are.
 registerStoreKind("folder", "core", { label: "Folder", icon: "folder", contextual: false });
+// A tag of Everything: a name and the things it marks (`Members`), of any kind, docs and files too.
+registerStoreKind("tag", "core", { label: "Tag", icon: "tag", contextual: false });
 // A chart of its own (`Chart`, its rows inline or from a `Query`): embedded live or as a dated snapshot (`UsedIn`).
 registerStoreKind("chart", "core", { label: "Chart", icon: "activity" });
 
