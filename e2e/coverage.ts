@@ -41,6 +41,12 @@ export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
 	{ why: "the legal pages' text (rendered from docs/legal at build time)", paths: ["docs/legal/*.md"], run: ["smoke"] },
 	{ why: "the desktop install page, whose Download section the desktop-download journey reads", paths: ["docs/public/install/desktop.md"], run: ["smoke", "desktop-download"] },
+	{ why: "the example mod that mod-runtime installs in a project's .yard/mods and runs", paths: ["docs/public/mods/examples/**"], run: ["mod-runtime"] },
+	{
+		why: "mods at run time: a project's .yard/mods, the steps (script on the computer, ai through the agent, kv, call, create), the run log's tokens, the box's yard mod run, and a mod's view in a project's Mods tab",
+		paths: ["apps/api/src/lib/mods/{runner,steps,project-mods,box-ops,catalog}.ts", "apps/runner/src/mods-*.ts", "apps/web/src/lib/views/{ViewSlot.svelte,data.svelte.ts,mods.svelte.ts}"],
+		run: ["mod-runtime"],
+	},
 	{ why: "the docs pages' text (rendered from docs/public at build time)", paths: ["docs/public/**"], run: ["smoke"] },
 	// --- no browser journey depends on these -------------------------------------------------------------------
 	{

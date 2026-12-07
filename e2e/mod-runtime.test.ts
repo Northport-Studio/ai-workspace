@@ -1,0 +1,159 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { gotoProject, journey } from "./helpers.ts";
+
+/**
+ * A mod as its author ships it: the example in `docs/public/mods/examples/pulse/`, put in a project's repo under
+ * `.yard/mods/pulse/`. It is on in that project only. Its read action runs a script on the workspace's computer; its
+ * write action calls it, asks the person's agent (the stack's scripted one) for a mood against a schema, keeps it in
+ * the mod's key–value cache and records a check; the run's log counts the tokens. The box's `yard mod run` runs it
+ * too, and the project's Mods tab draws the mod's view (grid, stats, svg, canvas and the mod's own component).
+ */
+const T = { timeout: 30_000 };
+const EXAMPLE = join(import.meta.dir, "../docs/public/mods/examples/pulse");
+const SHOTS = process.env.YARD_MOD_SHOTS ?? join(import.meta.dir, "../test-results/screenshots/test-mod");
+const NOTES = "Shipped the importer\nThe flaky test is fixed at last\nStill waiting on design review";
+const MOOD = { mood: "hopeful", score: 7, why: "Two wins and one wait." };
+
+interface RunResult {
+	runId: string;
+	status: string;
+	result: Record<string, unknown> | null;
+	error: string | null;
+	steps: { type: string; id: string | null; ok: boolean; note: string | null }[];
+	tokens: number;
+	inputTokens?: number;
+	outputTokens?: number;
+}
+
+let e2e: E2E;
+let page: Page | undefined;
+let ws = "";
+let other = "";
+const project = () => e2e.seeded.container!;
+
+function filesOf(dir: string): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? filesOf(join(dir, d.name)) : [join(dir, d.name)]));
+}
+
+/** Runs an action as alex; an error response comes back as its status and body instead of throwing. */
+async function run(action: string, body: Record<string, unknown>): Promise<{ status: number; json: RunResult & { code?: string } }> {
+	const res = await fetch(`${e2e.apiUrl}/v1/workspaces/${ws}/mod-actions/${action}/run`, {
+		method: "POST",
+		headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" },
+		body: JSON.stringify(body),
+	});
+	return { status: res.status, json: (await res.json()) as RunResult & { code?: string } };
+}
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	ws = e2e.seeded.workspace!.id;
+	// The mod's folder, written into the project's checkout of atlas before anything asks about the project's mods.
+	for (const path of filesOf(EXAMPLE)) {
+		const rel = relative(EXAMPLE, path);
+		await e2e.api("alex", `/v1/workspaces/${ws}/fs/file?scope=worktree&container=${project().slug}&repo=atlas&path=${encodeURIComponent(`.yard/mods/pulse/${rel}`)}`, { method: "PUT", json: { content: readFileSync(path, "utf8") } });
+	}
+	// Another project on the same repo, without the folder.
+	const made = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/containers`, { json: { title: "Elsewhere", instructions: "Nothing to do with pulses.", blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
+	other = made.id;
+	mkdirSync(SHOTS, { recursive: true });
+}, 240_000);
+afterAll(() => e2e?.stop());
+
+describe("a project's own mod", () => {
+	test("it is on in its project only", async () => {
+		// Yard reads a project's `.yard/mods` at most once a minute: a read from before the files were written can stand that long.
+		const mods = () => e2e.api<{ mods: { id: string; source: string; problems?: unknown[] }[] }>("alex", `/v1/workspaces/${ws}/mods?project=${project().id}`);
+		const listed = await until("the project's mod", mods, (m) => m.mods.some((x) => x.id === "pulse"), 75_000);
+		expect(listed.mods.find((m) => m.id === "pulse")).toMatchObject({ source: "project", problems: [] });
+		const on = (place: string) => e2e.api<{ mods: { id: string; views: unknown[] }[] }>("alex", `/v1/workspaces/${ws}/active-mods${place}`);
+		const here = (await on(`?project=${project().id}`)).mods.find((m) => m.id === "pulse");
+		expect(here).toBeTruthy();
+		expect((await on(`?project=${other}`)).mods.some((m) => m.id === "pulse")).toBe(false);
+		expect((await on("")).mods.some((m) => m.id === "pulse")).toBe(false);
+		// Its actions run in its project only.
+		expect((await run("pulse.count", { with: { notes: "x" }, project: other })).status).toBe(404);
+	}, 120_000);
+
+	test("the script step counts on the workspace's computer", async () => {
+		const { status, json } = await run("pulse.count", { with: { notes: NOTES }, project: project().id });
+		expect(status).toBe(200);
+		expect(json.error).toBeNull();
+		expect(json.status).toBe("done");
+		expect(json.result).toMatchObject({ lines: 3, words: 15, perLine: [3, 7, 5] });
+		expect(String(json.result!.runtime)).toStartWith("bun ");
+		expect(json.steps.map((s) => s.type)).toEqual(["script", "return"]);
+		expect(json.tokens).toBe(0);
+	}, 60_000);
+
+	test("the write action waits for approval, then asks the agent, keeps the result and records the tokens", async () => {
+		const asked = await run("pulse.measure", { with: { notes: NOTES }, project: project().id });
+		expect(asked.json.status).not.toBe("done");
+
+		// The scripted agent says what `@@say` lines in its prompt tell it to; the hint is the prompt's first line.
+		const hint = `@@say ${JSON.stringify(MOOD)}`;
+		const { status, json } = await run("pulse.measure", { with: { notes: NOTES, hint }, project: project().id, approved: true });
+		expect(status).toBe(200);
+		expect(json.error).toBeNull();
+		expect(json.status).toBe("done");
+		expect(json.result).toMatchObject({ mood: "hopeful", score: 7, lines: 3, words: 15 });
+		expect(json.steps.map((s) => s.type)).toEqual(["script", "return", "call", "ai", "kv", "create", "query", "return"]);
+		expect(json.tokens).toBeGreaterThan(0);
+		expect(json.inputTokens! + json.outputTokens!).toBe(json.tokens);
+
+		const kv = await e2e.api<{ value: Record<string, unknown> }>("alex", `/v1/workspaces/${ws}/mods/pulse/kv/last?project=${project().id}`);
+		expect(kv.value).toMatchObject({ lines: 3, words: 15, perLine: [3, 7, 5], mood: "hopeful", score: 7 });
+
+		const log = await e2e.api<{ components: Record<string, { data: Record<string, unknown> }> }>("alex", `/v1/workspaces/${ws}/entities/${encodeURIComponent(json.runId)}`);
+		expect(log.components.RunLog!.data.tokens).toEqual({ input: json.inputTokens, output: json.outputTokens });
+		expect(String(log.components.Text!.data.markdown)).toContain(`${json.tokens} tokens (${json.inputTokens} in, ${json.outputTokens} out)`);
+
+		const check = await e2e.api<{ kind: string; components: Record<string, { data: Record<string, unknown> }> }>("alex", `/v1/workspaces/${ws}/entities/${encodeURIComponent(String(json.result!.check))}`);
+		expect(check.kind).toBe("pulse.check");
+		expect(check.components.Title!.data.text).toBe("Pulse: hopeful (7/10)");
+	}, 120_000);
+
+	test("the box's yard mod run runs it from the project's agent", async () => {
+		const chat = await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws}/chat?container=${project().id}`);
+		await e2e.api("alex", `/v1/chats/${chat.id}/messages`, { json: { text: "@@yard mod run pulse.count --param notes=alpha", provider: "fake" } });
+		const talk = () => e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/workspaces/${ws}/chat?container=${project().id}`);
+		const said = await until("the agent's yard mod run", talk, (c) => c.messages.some((m) => m.role !== "user" && m.text.includes("yard mod run pulse.count")), 90_000);
+		const line = said.messages.find((m) => m.role !== "user" && m.text.includes("yard mod run pulse.count"))!.text;
+		expect(line).toContain("exit 0");
+		expect(line).toContain("DONE");
+		expect(line).toContain('"lines": 1');
+	}, 120_000);
+
+	for (const [name, viewport] of [
+		["1440", { width: 1440, height: 900 }],
+		["390", { width: 390, height: 844 }],
+	] as const) {
+		test(
+			`the project's Mods tab draws the mod's view at ${name}`,
+			journey(`mod-runtime-${name}`, () => [page], async () => {
+				page = await e2e.open("alex", "/:org/w/:workspace", viewport);
+				await gotoProject(e2e, page, project().slug, "?tab=mods");
+				const view = page.locator("[data-project-mods] [data-slot='project.tab'][data-mod='pulse']");
+				await view.waitFor(T);
+				// The kept pulse (a `kv:` source): the mod's component, the stats, the svg bars and the canvas.
+				await view.getByText("Two wins and one wait.").waitFor({ state: "attached", ...T });
+				expect(await view.locator("svg rect").count()).toBe(3);
+				expect(await view.locator("canvas").count()).toBe(1);
+				// The checks it recorded (a `query` source).
+				await view.getByText("Pulse: hopeful (7/10)").first().waitFor({ state: "attached", ...T });
+				// The view's top (the mod's component and the stats) in sight, not wherever a tall view's middle lands.
+				await view.evaluate((el) => el.scrollIntoView({ block: "start" }));
+				await page.waitForTimeout(400);
+				await page.screenshot({ path: join(SHOTS, `pulse-${name}.png`) });
+				await view.screenshot({ path: join(SHOTS, `pulse-${name}-view.png`) });
+				await page.close();
+				page = undefined;
+			}),
+			90_000,
+		);
+	}
+});
