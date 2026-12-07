@@ -182,9 +182,9 @@ describe("the doc page", () => {
 			if (await dialog.count()) await closeFile();
 
 			// The upload is a file of the uploads folder (the Uploads page, where its row opened the dialog away from a
-			// doc, went: its address opens that folder on the Files page).
+			// doc, went: its address opens that folder on the Everything page).
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/uploads")}`);
-			await alex.waitForURL((url) => url.pathname.endsWith("/files") && url.searchParams.get("dir") === "uploads", T);
+			await alex.waitForURL((url) => url.pathname.endsWith("/everything") && url.searchParams.get("dir") === "uploads", T);
 			await alex.locator("[data-view='everything'] [data-workbench-tree] [data-file-row^='uploads/'][data-file-row$='use-me.md']").first().waitFor(T);
 			await alex.goBack();
 			await alex.waitForSelector(DOC_READY, T);
