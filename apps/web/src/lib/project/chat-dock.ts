@@ -3,8 +3,11 @@
  * folded. Kept in this browser (`yard:project-chat`): the height as dragged and whether it is folded.
  */
 
-/** Its lowest, its share of the pane when nothing was dragged, its highest share, and the folded line. */
-export const CHAT_BOTTOM = { min: 160, share: 0.45, max: 0.8, folded: 40 } as const;
+/**
+ * Its lowest, its share of the pane when nothing was dragged, its highest share, and the folded line. The lowest is
+ * a chat you can read: its bar, its tabs and the box take about 250px, and the messages get the rest.
+ */
+export const CHAT_BOTTOM = { min: 360, share: 0.62, max: 0.85, folded: 40 } as const;
 
 const KEY = "yard:project-chat";
 
@@ -14,11 +17,15 @@ export interface ChatDockState {
 	folded: boolean;
 }
 
-/** How tall the docked chat is drawn in a body `body` px high: never under its lowest, never over 80 % of the body. */
+/**
+ * How tall the docked chat is drawn in a body `body` px high: never under its lowest, never over 85 % of the body. A
+ * short pane (split four ways) gives it 85 % even when that is under its lowest: the work keeps a strip to click.
+ */
 export function dockHeight(body: number, chosen: number | null): number {
-	if (body <= 0) return chosen ?? 320;
-	const most = Math.max(CHAT_BOTTOM.min, Math.round(body * CHAT_BOTTOM.max));
-	return Math.round(Math.min(Math.max(chosen ?? body * CHAT_BOTTOM.share, CHAT_BOTTOM.min), most));
+	if (body <= 0) return chosen ?? CHAT_BOTTOM.min;
+	const most = Math.round(body * CHAT_BOTTOM.max);
+	const least = Math.min(CHAT_BOTTOM.min, most);
+	return Math.round(Math.min(Math.max(chosen ?? body * CHAT_BOTTOM.share, least), most));
 }
 
 /** What was kept, as far as it can be trusted. */

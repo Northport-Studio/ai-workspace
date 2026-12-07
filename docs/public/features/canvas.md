@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, work and canvases directl
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -92,9 +92,13 @@ Then **Open in new tab**, **Pin to the sidebar** (**Unpin**), **Copy link**,
 **Tick the whole doc** (docs), **Archive** or **Restore** (docs; **Close
 project** for a project) and **Delete…** (docs and prototypes). A row can
 also be dragged onto the work composer, a chat's reply box, a doc, a canvas
-or a project to add it as context. A project's row in the sidebar takes docs,
-prototypes, blocks, files and repositories; what it does not take (another
-project, for one) is refused, and a note says why.
+or a project to add it as context. A project's row in the sidebar takes
+anything that can be context: docs, prototypes, blocks, files, repositories,
+monitors, and what [Everything](everything.md) lists (a task, a chart, a mod's
+kind). The row lights up while you hold something over it. Dropped, its files
+go into the project and a note says what was added, with **Undo**: that takes
+the links and the files back out. What it does not take (another project, or
+a thing set not to be context) is refused, and a note says why.
 
 Projects in the sidebar's **Active** list are grouped by what they wait for.
 Within a group, drag a project above or below another to put them in your
