@@ -267,7 +267,15 @@ describe("the project page", () => {
 			expect(await slots.first().locator("[data-repo-order]").innerText()).toBe("Deploys first");
 			await shot(alex, "project-stacked-1440");
 
-			// A real drag with the mouse swaps them; the API has the new order.
+			// A real drag with the mouse swaps them; the API has the new order. The next step's panel is put away and the
+			// chat docked under the work folded to one line, so the cards are in view and nothing lies over them.
+			if ((await alex.locator("[data-next-panel]").count()) > 0) await alex.locator("[data-next-more] button").click();
+			await alex.locator("[data-next-panel]").waitFor({ state: "detached", ...T });
+			const dock = alex.locator("[data-chat-side='bottom'][data-chat-docked]");
+			const chatWasOpen = (await dock.getAttribute("data-chat-window")) === "open";
+			if (chatWasOpen) await dock.locator("[data-project-chat-fold]").click();
+			await alex.locator("[data-chat-side='bottom'][data-chat-docked][data-chat-window='folded']").waitFor(T);
+			await cards.scrollIntoViewIfNeeded();
 			const firstId = await slots.first().getAttribute("data-repo-slot");
 			const a = (await slots.nth(0).boundingBox())!;
 			const b = (await slots.nth(1).boundingBox())!;
@@ -282,6 +290,10 @@ describe("the project page", () => {
 			}, (id) => !!id && id !== firstId);
 			await until("the card moved", () => slots.first().getAttribute("data-repo-slot"), (id) => id !== firstId);
 			await shot(alex, "project-multi-1440");
+			if (chatWasOpen) {
+				await dock.locator("[data-project-chat-fold]").click();
+				await alex.locator("[data-chat-side='bottom'][data-chat-docked][data-chat-window='open']").waitFor(T);
+			}
 		}),
 		180_000,
 	);
@@ -378,7 +390,7 @@ describe("the project page", () => {
 			await alex.locator("[data-changes-saved]").waitFor({ timeout: 40_000 });
 			await alex.locator("[data-changes-saved-repo='atlas']").waitFor(T);
 			await alex.locator("[data-changes-offline]").waitFor(T);
-			expect(plain(await alex.locator("[data-changes-offline] h3").innerText())).toBe("Changes can't load while the runner is offline");
+			expect(plain(await alex.locator("[data-changes-offline] h3").innerText())).toBe("Changes can't load while the computer is offline");
 			// Open app is off while the runner is away.
 			await alex.locator("[data-project-open-app='off']").waitFor(T);
 			await shot(alex, "project-offline-1440");
