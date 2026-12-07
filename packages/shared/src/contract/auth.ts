@@ -209,6 +209,16 @@ export const Preferences = z
 				pasteAsFileAt: z.number().int().min(PASTE_AS_FILE_MIN).max(PASTE_AS_FILE_MAX).nullable(),
 			})
 			.partial(),
+		/**
+		 * "This could be a mod" cards this person turned down, by topic (lowercase): `never` for good, `later` (Not now)
+		 * until the ISO time given. The chat's agent is told not to suggest them.
+		 */
+		modSuggest: z
+			.object({
+				never: z.array(z.string().max(40)).max(200),
+				later: z.record(z.string().max(40), z.string().max(40)),
+			})
+			.partial(),
 		/** Ports of a box (docs/previews.md). */
 		previews: z
 			.object({

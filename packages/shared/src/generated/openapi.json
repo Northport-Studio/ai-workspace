@@ -441,6 +441,26 @@
 							}
 						}
 					},
+					"modSuggest": {
+						"type": "object",
+						"properties": {
+							"never": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 40
+								},
+								"maxItems": 200
+							},
+							"later": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string",
+									"maxLength": 40
+								}
+							}
+						}
+					},
 					"previews": {
 						"type": "object",
 						"properties": {
@@ -736,6 +756,26 @@
 								],
 								"minimum": 1000,
 								"maximum": 100000
+							}
+						}
+					},
+					"modSuggest": {
+						"type": "object",
+						"properties": {
+							"never": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 40
+								},
+								"maxItems": 200
+							},
+							"later": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string",
+									"maxLength": 40
+								}
 							}
 						}
 					},
@@ -8459,6 +8499,18 @@
 								"message"
 							]
 						}
+					},
+					"needsMods": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModLink"
+						}
+					},
+					"neededBy": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModLink"
+						}
 					}
 				},
 				"required": [
@@ -8478,6 +8530,28 @@
 					"origin",
 					"openDrafts",
 					"problems"
+				]
+			},
+			"ModLink": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"on": {
+						"type": "boolean"
+					},
+					"missing": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"on"
 				]
 			},
 			"PendingMod": {
@@ -8549,7 +8623,12 @@
 								"plan",
 								"messages",
 								"canvas",
-								"docs"
+								"docs",
+								"sidebar",
+								"composer",
+								"preview",
+								"running",
+								"everything"
 							]
 						},
 						"default": []
@@ -8860,6 +8939,18 @@
 								"path",
 								"message"
 							]
+						}
+					},
+					"needsMods": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModLink"
+						}
+					},
+					"neededBy": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ModLink"
 						}
 					},
 					"manifest": {
@@ -9498,6 +9589,144 @@
 										"type",
 										"system"
 									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"enum": [
+												"field"
+											]
+										},
+										"key": {
+											"type": "string",
+											"pattern": "^[a-z][a-zA-Z0-9_.-]{0,63}$"
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 80
+										},
+										"help": {
+											"type": "string",
+											"maxLength": 500
+										},
+										"inputs": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string",
+														"pattern": "^[a-z][a-zA-Z0-9_]{0,39}$"
+													},
+													"label": {
+														"type": "string",
+														"maxLength": 80
+													},
+													"placeholder": {
+														"type": "string",
+														"maxLength": 120
+													},
+													"help": {
+														"type": "string",
+														"maxLength": 300
+													},
+													"required": {
+														"type": "boolean",
+														"default": false
+													}
+												},
+												"required": [
+													"name",
+													"label"
+												]
+											},
+											"minItems": 1,
+											"maxItems": 8
+										}
+									},
+									"required": [
+										"type",
+										"key",
+										"label",
+										"inputs"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"type": {
+											"type": "string",
+											"enum": [
+												"mapping"
+											]
+										},
+										"key": {
+											"type": "string",
+											"pattern": "^[a-z][a-zA-Z0-9_.-]{0,63}$"
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 80
+										},
+										"help": {
+											"type": "string",
+											"maxLength": 500
+										},
+										"from": {
+											"type": "object",
+											"properties": {
+												"label": {
+													"type": "string",
+													"maxLength": 80
+												},
+												"options": {
+													"type": "array",
+													"items": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 80
+													},
+													"maxItems": 40,
+													"default": []
+												}
+											},
+											"required": [
+												"label"
+											]
+										},
+										"to": {
+											"type": "object",
+											"properties": {
+												"label": {
+													"type": "string",
+													"maxLength": 80
+												},
+												"options": {
+													"type": "array",
+													"items": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 80
+													},
+													"minItems": 1,
+													"maxItems": 20
+												}
+											},
+											"required": [
+												"label",
+												"options"
+											]
+										}
+									},
+									"required": [
+										"type",
+										"key",
+										"label",
+										"from",
+										"to"
+									]
 								}
 							]
 						}
@@ -9544,6 +9773,16 @@
 							"$ref": "#/components/schemas/ModOAuthStatus"
 						},
 						"default": []
+					},
+					"answers": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"additionalProperties": {
+								"type": "string",
+								"maxLength": 500
+							}
+						}
 					}
 				},
 				"required": [
@@ -15506,6 +15745,47 @@
 											},
 											"maxItems": 8,
 											"default": []
+										},
+										"for": {
+											"type": "string",
+											"enum": [
+												"org",
+												"workspace",
+												"user"
+											],
+											"default": "workspace"
+										},
+										"key": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string",
+													"minLength": 1,
+													"maxLength": 60
+												},
+												"owner": {
+													"type": "string",
+													"enum": [
+														"org",
+														"workspace",
+														"user"
+													]
+												}
+											},
+											"required": [
+												"name",
+												"owner"
+											]
+										},
+										"topic": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 40
+										},
+										"count": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 99
 										}
 									},
 									"required": [
@@ -61330,6 +61610,12 @@
 									},
 									"enabled": {
 										"type": "boolean"
+									},
+									"confirm": {
+										"type": "boolean"
+									},
+									"withNeeded": {
+										"type": "boolean"
 									}
 								},
 								"required": [
@@ -62825,6 +63111,147 @@
 						"in": "query"
 					}
 				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModSetup"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mods/{mod}/setup/{key}": {
+			"put": {
+				"tags": [
+					"mods"
+				],
+				"summary": "Keep an org admin's answer to a field or mapping step of a mod's setup (the Jira site, its status mapping) in the mod's org cache",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 40
+						},
+						"required": true,
+						"name": "mod",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "key",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 80
+						},
+						"required": false,
+						"name": "project",
+						"in": "query"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"value": {
+										"type": "object",
+										"additionalProperties": {
+											"type": "string",
+											"maxLength": 500
+										}
+									}
+								},
+								"required": [
+									"value"
+								]
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": "OK",

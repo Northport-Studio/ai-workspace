@@ -14,9 +14,11 @@
 	import ActionCard, { type ChatActionButton } from "./ActionCard.svelte";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AppProposalsDialog from "./AppProposalsDialog.svelte";
+	import ModSuggestCard from "./ModSuggestCard.svelte";
+	import MakeModDialog from "#lib/mods/MakeModDialog.svelte";
 	import { NeedsCard } from "@yard/shared/ui";
 	import { page } from "$app/state";
-	import { SvelteSet } from "svelte/reactivity";
+
 	import { needLabel, plural } from "@yard/shared";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
@@ -66,12 +68,9 @@
 		runner: "Workspaces and agents run on a computer: a machine of yours with Docker.",
 	};
 
-	/** "This could be a mod": Make a mod on the Mods page, filled in with it. Not now hides the card here. */
-	const notNow = new SvelteSet<string>();
-	function makeMod(action: Extract<ChatAction, { kind: "mod" }>, forWhom: "workspace" | "user"): void {
-		const query = new URLSearchParams({ make: action.what, name: action.name, for: forWhom });
-		void goto(`/${page.params.org}/w/${page.params.workspace}/mods?${query}`);
-	}
+	/** "This could be a mod": Make a mod opens over the chat; Not now and Never are kept per member (`state.mods`). */
+	const mods = $derived(state.mods);
+	const modKeys = $derived(message.actions.map((_, index) => actionKey(message.id, index)));
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
 	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" | "needs" | "mod" }>>): { title: string; summary: string; area?: "environment" } =>
@@ -231,18 +230,16 @@
 					/>
 				</div>
 			{:else if action.kind === "mod"}
-				{#if !notNow.has(key)}
-					<div class="contents" data-mod-suggest>
-						<ActionCard
-							state="offer"
-							eyebrow="This could be a mod"
-							title={action.name}
-							text={canAct ? `${action.what}\nAn agent writes it as a draft; nothing is on before someone approves it.` : action.what}
-							items={action.parts.map((part, i) => ({ id: String(i), label: part }))}
-							actions={canAct ? [{ id: "make", label: "Make the mod", primary: true }, { id: "me", label: "Just for me" }, { id: "later", label: "Not now" }] : []}
-							onaction={(id) => (id === "later" ? void notNow.add(key) : makeMod(action, id === "me" ? "user" : "workspace"))}
-						/>
-					</div>
+				{#if !mods.hidden(action)}
+					<ModSuggestCard
+						{action}
+						orgName={state.orgName}
+						{canAct}
+						onmake={() => state.makeMod(action, action.for, key)}
+						onme={() => state.makeMod(action, "user", key)}
+						onlater={() => mods.notNow(action)}
+						onnever={() => mods.never(action)}
+					/>
 				{/if}
 			{:else if asSuggestion}
 				{@const source = suggestion(action)}
@@ -289,6 +286,10 @@
 		{/if}
 	{/each}
 </div>
+
+{#if mods.making && mods.from && modKeys.includes(mods.from)}
+	<MakeModDialog model={mods.making} canOrg={mods.canOrg} onclose={() => mods.close()} />
+{/if}
 
 {#if apps.reviewing?.messageId === message.id}
 	<AppProposalsDialog {apps} {message} index={apps.reviewing.index} {canAct} />

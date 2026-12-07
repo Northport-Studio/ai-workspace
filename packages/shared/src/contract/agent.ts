@@ -290,7 +290,8 @@ export const ChatAction = z.discriminatedUnion("kind", [
 	}),
 	/**
 	 * "This could be a mod" (prototype "mod-suggest"): something asked for again and again that a mod would do without
-	 * asking. Make the mod opens Make a mod filled in with it; Just for me makes it the person's own; Not now hides it.
+	 * asking. Make the mod opens Make a mod filled in with it, in place; Just for me makes it the person's own; Not now
+	 * hides the topic for a week and Never for good, both kept per member (`Preferences.modSuggest`).
 	 */
 	z.object({
 		kind: z.literal("mod"),
@@ -299,6 +300,14 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		what: z.string().trim().min(1).max(1000),
 		/** What it adds, as chips: "chat card", "/payout command", "uses: stripe CLI". */
 		parts: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+		/** Who gets it when made: the org, this workspace (the default) or only the person ("Just for me" is always offered). */
+		for: z.enum(["org", "workspace", "user"]).default("workspace"),
+		/** The key it would use and whose it stays: "Stripe key", `org` ("the Stripe key stays the org's, nobody sees it"). */
+		key: z.object({ name: z.string().trim().min(1).max(60), owner: z.enum(["org", "workspace", "user"]) }).optional(),
+		/** What it is about, in a word or two ("payouts"): Never and Not now are kept for this topic. Not set: the name. */
+		topic: z.string().trim().min(1).max(40).optional(),
+		/** How many times this week the person asked for it ("suggested · 3rd time this week"). */
+		count: z.number().int().min(1).max(99).optional(),
 	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;

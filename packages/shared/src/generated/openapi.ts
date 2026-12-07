@@ -21374,6 +21374,8 @@ export interface paths {
                         scope: "org" | "workspace" | "project" | "user";
                         scopeId?: string;
                         enabled: boolean;
+                        confirm?: boolean;
+                        withNeeded?: boolean;
                     };
                 };
             };
@@ -22600,6 +22602,110 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/mods/{mod}/setup/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Keep an org admin's answer to a field or mapping step of a mod's setup (the Jira site, its status mapping) in the mod's org cache */
+        put: {
+            parameters: {
+                query?: {
+                    project?: string;
+                };
+                header?: never;
+                path: {
+                    ws: string;
+                    mod: string;
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        value: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ModSetup"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -74276,6 +74382,12 @@ export interface components {
             composer?: {
                 pasteAsFileAt?: number | null;
             };
+            modSuggest?: {
+                never?: string[];
+                later?: {
+                    [key: string]: string;
+                };
+            };
             previews?: {
                 quiet?: string[];
             };
@@ -74347,6 +74459,12 @@ export interface components {
             };
             composer?: {
                 pasteAsFileAt?: number | null;
+            };
+            modSuggest?: {
+                never?: string[];
+                later?: {
+                    [key: string]: string;
+                };
             };
             previews?: {
                 quiet?: string[];
@@ -76069,6 +76187,14 @@ export interface components {
                 path: string;
                 message: string;
             }[];
+            needsMods?: components["schemas"]["ModLink"][];
+            neededBy?: components["schemas"]["ModLink"][];
+        };
+        ModLink: {
+            id: string;
+            name: string;
+            on: boolean;
+            missing?: boolean;
         };
         PendingMod: {
             id: string;
@@ -76084,7 +76210,7 @@ export interface components {
         ActiveModList: {
             mods: components["schemas"]["ActiveMod"][];
             /** @default [] */
-            featuresOff: ("actions" | "insights" | "health" | "feedback" | "prototypes" | "hosting" | "plan" | "messages" | "canvas" | "docs")[];
+            featuresOff: ("actions" | "insights" | "health" | "feedback" | "prototypes" | "hosting" | "plan" | "messages" | "canvas" | "docs" | "sidebar" | "composer" | "preview" | "running" | "everything")[];
         };
         ActiveMod: {
             id: string;
@@ -76158,6 +76284,8 @@ export interface components {
                 path: string;
                 message: string;
             }[];
+            needsMods?: components["schemas"]["ModLink"][];
+            neededBy?: components["schemas"]["ModLink"][];
             manifest: {
                 [key: string]: unknown;
             } | null;
@@ -76293,6 +76421,35 @@ export interface components {
                 system: string;
                 label?: string;
                 help?: string;
+            } | {
+                /** @enum {string} */
+                type: "field";
+                key: string;
+                label: string;
+                help?: string;
+                inputs: {
+                    name: string;
+                    label: string;
+                    placeholder?: string;
+                    help?: string;
+                    /** @default false */
+                    required: boolean;
+                }[];
+            } | {
+                /** @enum {string} */
+                type: "mapping";
+                key: string;
+                label: string;
+                help?: string;
+                from: {
+                    label: string;
+                    /** @default [] */
+                    options: string[];
+                };
+                to: {
+                    label: string;
+                    options: string[];
+                };
             })[];
             secrets: components["schemas"]["ModSecretStatus"][];
             networks: string[];
@@ -76303,6 +76460,11 @@ export interface components {
             }[];
             /** @default [] */
             oauth: components["schemas"]["ModOAuthStatus"][];
+            answers?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
         };
         ModSecretStatus: {
             name: string;
@@ -77622,6 +77784,18 @@ export interface components {
                 what: string;
                 /** @default [] */
                 parts: string[];
+                /**
+                 * @default workspace
+                 * @enum {string}
+                 */
+                for: "org" | "workspace" | "user";
+                key?: {
+                    name: string;
+                    /** @enum {string} */
+                    owner: "org" | "workspace" | "user";
+                };
+                topic?: string;
+                count?: number;
             })[];
             feedbackSent: string[];
             specsCreated: {

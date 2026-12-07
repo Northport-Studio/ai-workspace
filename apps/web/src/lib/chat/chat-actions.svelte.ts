@@ -15,6 +15,9 @@ import { openProjectResources, openSettings, type SettingsTab } from "#lib/setti
 import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import { AppProposals } from "./app-proposals.svelte.ts";
 import { MonitorProposals } from "./monitor-proposals.svelte.ts";
+import { ModSuggestions, type ModAction } from "./mod-suggest.svelte.ts";
+import type { MakeFor } from "#lib/mods/make-mod-dialog.svelte.ts";
+import { preferences } from "#lib/state/preferences.svelte.ts";
 import { type ProjectRemote, projectRemote } from "#lib/container/remote-runs.svelte.ts";
 import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
@@ -66,6 +69,15 @@ export interface ChatActionsHost {
 	navigate(href: string): void;
 	/** A file of the project whose chat is shown, to show (a remote run's screenshot); null in the workspace's. */
 	projectFileUrl?(path: string): string | null;
+	/** The org's name, for a mod card's "For <org>". */
+	orgName?(): string | null;
+	/** The person is an org admin: Make a mod may make an org mod. */
+	canOrgMods?(): boolean;
+	/**
+	 * Starts a mod's project with its first message (`session.askNewProject`), for Make a mod opened in place. Without
+	 * it, Make the mod goes to the Mods page with the dialog filled in.
+	 */
+	startProject?(text: string, title: string): Promise<unknown>;
 }
 
 /** A suggestion as the person is editing it. */
@@ -155,6 +167,8 @@ export class ChatActionsState {
 	readonly apps: AppProposals;
 	/** The monitor cards (`monitor` actions). */
 	readonly monitors: MonitorProposals;
+	/** "This could be a mod" cards (`mod` actions): Not now and Never per member, and Make a mod in place. */
+	readonly mods: ModSuggestions;
 
 	constructor(private readonly host: ChatActionsHost) {
 		this.apps = new AppProposals({
@@ -164,6 +178,31 @@ export class ChatActionsState {
 			openApps: (project) => host.openApps(project),
 		});
 		this.monitors = new MonitorProposals({ monitorsBase: () => host.monitorsBase(), open: (href) => host.navigate(href) });
+		this.mods = new ModSuggestions({
+			workspaceId: () => host.workspaceId(),
+			orgName: () => host.orgName?.() ?? null,
+			canOrg: () => host.canOrgMods?.() ?? false,
+			preferences: () => preferences.value,
+			updatePreferences: (change) => preferences.update(change),
+			startChat: (text, title) => host.startProject?.(text, title) ?? Promise.resolve(null),
+			openMod: (id) => host.navigate(`${this.modsBase}/${id}/edit`),
+		});
+	}
+
+	get orgName(): string | null {
+		return this.host.orgName?.() ?? null;
+	}
+
+	/** The workspace's Mods page. */
+	get modsBase(): string {
+		return this.host.monitorsBase().replace(/\/monitors$/, "/mods");
+	}
+
+	/** "This could be a mod": Make the mod (for whom the card says) or Just for me, in place when the chat can start its project. */
+	makeMod(action: ModAction, forWhom: MakeFor, key: string): void {
+		if (this.host.startProject) return this.mods.make(action, forWhom, key);
+		const query = new URLSearchParams({ make: action.what, name: action.name, for: forWhom === "user" ? "user" : "workspace" });
+		this.host.navigate(`${this.modsBase}?${query}`);
 	}
 
 	get accounts(): AgentAccountsState {
