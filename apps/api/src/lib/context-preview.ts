@@ -110,9 +110,13 @@ export async function previewContext(input: PreviewInput): Promise<ContextPrevie
 	return { items, total, budget: Math.max(1, input.budget), partial: items.some((item) => item.partial) };
 }
 
-/** The personal fields of an entity that `chat` does not read (`PersonalData`): those not allowed everywhere or there. */
-export function hiddenPersonal(data: { fields?: string[]; allowed?: string[]; allowedIn?: { chat: string; fields: string[] }[] } | null | undefined, chat: string | null | undefined): number {
+/**
+ * The personal fields of an entity that `chat` does not read (`PersonalData`): those not allowed everywhere or there.
+ * A member who chose Never (`never`) gets none of them, whatever was allowed.
+ */
+export function hiddenPersonal(data: { fields?: string[]; allowed?: string[]; allowedIn?: { chat: string; fields: string[] }[]; never?: string[] } | null | undefined, chat: string | null | undefined, member?: string | null): number {
 	if (!data?.fields?.length) return 0;
+	if (member && data.never?.includes(member)) return data.fields.length;
 	const allowed = new Set([...(data.allowed ?? []), ...(chat ? (data.allowedIn ?? []).filter((one) => one.chat === chat).flatMap((one) => one.fields) : [])]);
 	return data.fields.filter((field) => !allowed.has(field)).length;
 }

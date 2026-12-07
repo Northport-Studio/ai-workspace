@@ -4,9 +4,9 @@
  * does, `@` files and dictation. One model per composer, read by `Composer`; the places pass only what differs.
  */
 import { refOfEntityKey, type EntityRef } from "@yard/shared/entity";
-import { allowInChat, hiddenCount } from "./personal-context.ts";
+import { PersonalChoices } from "./personal-choice.svelte.ts";
 import { embedEntity, isChartKey, snapshotLabel } from "#lib/everything/embed.ts";
-import type { ComposerChip, QueuedMessage, WorkRef } from "@yard/shared/ui";
+import type { ComposerChip, PersonalChoice, QueuedMessage, WorkRef } from "@yard/shared/ui";
 import { homePath, type CodeRoot } from "#lib/code/roots.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { ChatController } from "./chat.svelte.ts";
@@ -64,12 +64,17 @@ export function chatComposerModel(options: ChatComposerOptions) {
 		size.request(refs, options.agent?.() ?? {}, chat?.id ?? null);
 	});
 	$effect(() => () => size.stop());
-	/** Lets this chat read a dropped entity's personal fields: asked first, saved on the entity for this chat only. */
-	async function allowPersonal(chat: ChatController, key: string): Promise<void> {
-		if (!chat.id) return options.toast("Send a message first: personal fields are allowed for a chat that exists.");
-		if (!confirm("Let the AI read this thing's personal fields in this chat? Other chats still won't.")) return;
-		if (!(await allowInChat(options.workspaceId(), key, chat.id))) return options.toast("Couldn't allow them: you may not be able to change this thing.");
-		chat.dropped = chat.dropped.map((d) => (d.id === key ? { ...d, hidden: 0 } : d));
+	/** A dropped entity's personal fields: its chip opens a popover with Ask each time, This chat and Never. */
+	const personal = new PersonalChoices({ workspaceId: options.workspaceId, me: options.me, toast: options.toast });
+	/** Opens the personal-data popover on a dropped entity's chip; a choice saved there updates the chip. */
+	function openPersonal(chat: ChatController, key: string, label: string): void {
+		const anchor = typeof document === "undefined" ? null : document.querySelector<HTMLElement>(`[data-composer-chip="${CSS.escape(key)}"]`);
+		personal.show(key, label, chat.id ?? null, anchor);
+	}
+	async function choosePersonal(chat: ChatController, choice: PersonalChoice): Promise<void> {
+		const key = personal.open?.key;
+		const state = await personal.choose(choice);
+		if (key && state) chat.dropped = chat.dropped.map((d) => (d.id === key ? { ...d, hidden: state.hidden } : d));
 	}
 	/** A live chart's chip chosen: a snapshot of it, dated now, goes with the message in its place. */
 	async function snapshotChart(chat: ChatController, key: string, label: string): Promise<void> {
@@ -111,14 +116,14 @@ export function chatComposerModel(options: ChatComposerOptions) {
 					d.kind === "conversation"
 						? { id: d.id, ref: { kind: d.kind, id: d.id, label: d.label, ...(d.range ? { range: d.range } : {}) }, label: conversationChipLabel(d), icon: "chat", choose: true }
 						: d.kind === "entity"
-							? // A store entity; with personal fields hidden, choosing it allows them for this chat.
+							? // A store entity; with personal fields, choosing it opens the popover of choices for them.
 								{
 									id: d.id,
 									...(refOfEntityKey(d.id) ? { ref: { ...refOfEntityKey(d.id)!, label: d.label } } : {}),
 									label: d.label,
 									icon: isChartKey(d.id) ? "activity" : "puzzle",
 									// A chart says how it is read; a live one can be made a snapshot by choosing it.
-									...(d.hidden ? { kind: `${d.hidden} personal hidden ·`, choose: true } : d.as ? { kind: d.as === "live" ? "Live ·" : "Snapshot ·", choose: d.as === "live" } : {}),
+									...(personal.chipKind(d.id, d.hidden) ? { kind: personal.chipKind(d.id, d.hidden)!, choose: true } : d.as ? { kind: d.as === "live" ? "Live ·" : "Snapshot ·", choose: d.as === "live" } : {}),
 								}
 							: { id: d.id, ref: { kind: d.kind, id: d.id, label: d.label } as EntityRef, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) },
 				),
@@ -148,7 +153,7 @@ export function chatComposerModel(options: ChatComposerOptions) {
 					chat.dropped = chat.dropped.map((d) => (d.id === ref.id ? { ...d, as: "live" } : d));
 					if (chat.id) void embedEntity(options.workspaceId(), ref.id, { key: `chat:${chat.id}` }, "live");
 				}
-				void hiddenCount(options.workspaceId(), ref.id, chat.id).then((hidden) => {
+				void personal.load(ref.id, chat.id ?? null).then((hidden) => {
 					if (hidden) chat.dropped = chat.dropped.map((d) => (d.id === ref.id ? { ...d, hidden } : d));
 				});
 			}
@@ -164,8 +169,8 @@ export function chatComposerModel(options: ChatComposerOptions) {
 		onopenchip(id: string): void {
 			const chat = options.chat();
 			if (!chat || blocked()) return;
-			const entity = chat.dropped.find((d) => d.id === id && d.kind === "entity" && d.hidden);
-			if (entity) return void allowPersonal(chat, entity.id);
+			const entity = chat.dropped.find((d) => d.id === id && d.kind === "entity" && (d.hidden || personal.known[d.id]));
+			if (entity) return openPersonal(chat, entity.id, entity.label);
 			const chart = chat.dropped.find((d) => d.id === id && d.kind === "entity" && d.as === "live");
 			if (chart) return void snapshotChart(chat, chart.id, chart.label);
 			pick.open(chat, id, true);
@@ -226,6 +231,12 @@ export function chatComposerModel(options: ChatComposerOptions) {
 	return {
 		/** What `Composer` takes from the model: spread onto it, beside what the place sets itself. */
 		props,
+		/** What `PersonalDataPopover` takes while a personal-data chip's popover is open; null when it is closed. */
+		get personal() {
+			const open = personal.props;
+			const chat = options.chat();
+			return open && chat ? { ...open, onchoose: (choice: PersonalChoice) => void choosePersonal(chat, choice) } : null;
+		},
 		/** Takes the attachments off the next message (`/discard`). */
 		clearFiles(): void {
 			options.chat()?.files.clear();

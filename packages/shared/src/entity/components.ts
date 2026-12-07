@@ -95,7 +95,7 @@ export const Preview = defineComponent({
 });
 export const PersonalData = defineComponent({
 	type: "PersonalData",
-	about: "Fields that are someone's personal data: hidden from the AI until someone allows them, everywhere or in one chat",
+	about: "Fields that are someone's personal data: hidden from the AI until someone allows them, everywhere or in one chat; a member may say never",
 	personal: true,
 	schema: z.object({
 		fields: z.array(z.string().max(120)).max(100),
@@ -103,6 +103,8 @@ export const PersonalData = defineComponent({
 		allowed: z.array(z.string().max(120)).max(100).default([]),
 		/** Allowed in one chat only (`chat` is its id): what was let through there. */
 		allowedIn: z.array(z.object({ chat: z.string().min(1).max(64), fields: z.array(z.string().max(120)).max(100) })).max(200).default([]),
+		/** Members (user ids) who chose Never: their chats never read these fields, and they are not asked again. Not listed is "Ask each time". */
+		never: z.array(z.string().min(1).max(64)).max(500).default([]),
 	}),
 });
 export const Schedule = defineComponent({

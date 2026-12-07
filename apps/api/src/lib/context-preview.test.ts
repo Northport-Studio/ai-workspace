@@ -65,4 +65,10 @@ describe("token estimates", () => {
 		expect(hiddenPersonal(data, "c2")).toBe(2);
 		expect(hiddenPersonal(null, "c1")).toBe(0);
 	});
+
+	test("a member who chose Never reads none of them, whatever was allowed", () => {
+		const data = { fields: ["a", "b", "c"], allowed: ["a"], allowedIn: [{ chat: "c1", fields: ["b"] }], never: ["usr_ann"] };
+		expect(hiddenPersonal(data, "c1", "usr_ann")).toBe(3);
+		expect(hiddenPersonal(data, "c1", "usr_bo")).toBe(1);
+	});
 });
