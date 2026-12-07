@@ -4,7 +4,7 @@
 	 * `sidebar-host.svelte.ts`; this draws the switcher, the places, the foot (Workspace settings, More in workspace, the
 	 * account and its bell), and the bars and dialogs of what is selected.
 	 */
-	import { ActionSheet, AccountPanel, ContextTray, ContextSwitcher, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
+	import { ActionSheet, AccountPanel, ContextTray, ContextSwitcher, Dot, Icon, Menu, MenuDivider, MenuItem, NavItemMenu, SelectionBar, BulkMenu, Sidebar, SidebarCustomizeDialog, type NavItemMenuArgs } from "@yard/shared/ui";
 	import type { NavKindSection } from "@yard/shared/ui";
 	import { viewSectionId } from "./sidebar-sections.ts";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
@@ -106,7 +106,7 @@
 				onclick={(event) => (host.moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}
 			>
 				<Icon name="dots" size={16} />
-				{#if session.feedbackNew}<span class="absolute right-1 top-1 size-2 rounded-full bg-info" aria-hidden="true"></span>{/if}
+				{#if session.feedbackNew}<Dot tone="info" class="absolute right-1 top-1" />{/if}
 			</button>
 		</span>
 	</div>

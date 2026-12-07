@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Dot from "../Dot.svelte";
 	import { progressShares, progressText } from "./plan-bar.ts";
 
 	interface Props {
@@ -34,9 +35,9 @@
 </span>
 {#if legend}
 	<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted" data-progress-legend>
-		<span class="inline-flex items-center gap-1.5"><span class={cx("size-2 rounded-full", warn ? "bg-warn" : "bg-ok")} aria-hidden="true"></span>{shares.done} done, {shares.donePercent}%</span>
+		<span class="inline-flex items-center gap-1.5"><Dot tone={warn ? "warn" : "ok"} />{shares.done} done, {shares.donePercent}%</span>
 		{#if shares.active > 0}
-			<span class="inline-flex items-center gap-1.5"><span class={cx("size-2 rounded-full", warn ? "bg-warn" : "bg-info")} aria-hidden="true"></span>{shares.active} in progress, {shares.activePercent}%</span>
+			<span class="inline-flex items-center gap-1.5"><Dot tone={warn ? "warn" : "info"} />{shares.active} in progress, {shares.activePercent}%</span>
 		{/if}
 		{#if shares.left > 0}
 			<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-surface-active" aria-hidden="true"></span>{shares.left} left</span>

@@ -22,6 +22,7 @@
 	import Avatar from "../Avatar.svelte";
 	import { floating } from "../controls/floating.ts";
 	import { cx } from "../cx.ts";
+	import Dot from "../Dot.svelte";
 	import Icon from "../Icon.svelte";
 	import Logo from "../Logo.svelte";
 	import Spinner from "../Spinner.svelte";
@@ -167,7 +168,7 @@
 	{#if sidebar}
 		<Logo markOnly size={22} />
 		<span class="min-w-0 flex-1 truncate text-left text-body font-bold text-fg">{workspace}</span>
-		{#if sidebar.dot}<span class={cx("size-2 flex-none rounded-full", sidebar.dot === "ok" ? "bg-ok" : sidebar.dot === "warn" ? "bg-warn" : "bg-danger")} role="img" aria-label={sidebar.dotLabel} data-runner-dot={sidebar.dot}></span>{/if}
+		{#if sidebar.dot}<Dot tone={sidebar.dot} label={sidebar.dotLabel} data-runner-dot={sidebar.dot} />{/if}
 	{:else if part === "org" && title}
 		<Icon name={title.icon} size={16} class="flex-none text-fg-muted" />
 		<span class="min-w-0 truncate font-semibold text-fg">{title.label}</span>

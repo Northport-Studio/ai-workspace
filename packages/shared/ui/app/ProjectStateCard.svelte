@@ -35,6 +35,7 @@
 	 */
 	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
+	import { TONE_TEXT } from "../tone.ts";
 
 	interface Props extends ProjectState {
 		/** "Open" at the foot of the card; left out where the sheet has its own buttons. */
@@ -57,7 +58,7 @@
 		return steps.slice(start, start + WINDOW).map((step, i) => ({ step, i: start + i }));
 	});
 	const SEGMENT: Record<ProjectStateStep["state"], string> = { done: "bg-ok", active: "bg-info", blocked: "bg-warn", todo: "bg-line-strong" };
-	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg" };
+	const TONE: Record<StatusTone, string> = { ...TONE_TEXT, neutral: "text-fg" };
 	const initial = (name: string) => name.trim()[0]?.toUpperCase() ?? "?";
 </script>
 

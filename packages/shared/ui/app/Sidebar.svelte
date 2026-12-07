@@ -215,7 +215,9 @@
 	import { untrack, type Snippet } from "svelte";
 	import { cx } from "../cx.ts";
 	import Spinner from "../Spinner.svelte";
+	import Dot from "../Dot.svelte";
 	import Status from "../Status.svelte";
+	import { TONE_TEXT as TONE } from "../tone.ts";
 	import ProjectStateCard from "./ProjectStateCard.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
@@ -648,8 +650,6 @@
 		onpindrop(ref, at ?? undefined);
 	}
 
-	const DOT: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
-	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
 	/** One row of the sidebar: 8px in from each side, 8px of padding, icon and words 8px apart. */
 	const ROW = "mx-2 flex items-center gap-2 rounded-control px-2 text-small no-underline";
 	/** The current place is a lichen fill with dark text; the others are stone with a hover. */
@@ -793,7 +793,7 @@
 					{#if doc.count}<span class={["flex-none text-small font-normal", aside(doc.current)]} data-nav-doc-count>{doc.count}</span>{/if}
 					{#if doc.branch}<span class={["flex min-w-0 max-w-[45%] flex-none items-center gap-1 text-small font-normal", aside(doc.current)]} title="Read at {doc.branch}" data-nav-branch={doc.branch}><span class="truncate font-mono">{doc.branch}</span></span>{/if}
 					{#if doc.mentions}<span class={["flex-none text-small font-semibold", aside(doc.current, "text-info-text")]} title="{doc.mentions} {doc.mentions === 1 ? 'mention' : 'mentions'} of you" data-nav-mentions={doc.mentions}>@{doc.mentions}</span>{/if}
-					{#if doc.dot}<span class={["size-2 flex-none rounded-full", DOT[doc.dot]]} aria-hidden="true" data-nav-dot={doc.dot}></span>
+					{#if doc.dot}<Dot tone={doc.dot} data-nav-dot={doc.dot} />
 					{:else if doc.unread}<span class={["size-2 flex-none rounded-full", doc.current ? "bg-accent-contrast" : "bg-info"]} role="img" aria-label="Unread" data-nav-unread></span>{/if}
 					{#if doc.chats}<span class={["flex-none text-small font-normal", aside(doc.current)]} title="{doc.chats} {doc.chats === 1 ? 'chat' : 'chats'}" data-nav-doc-chats>{doc.chats}</span>{/if}
 					{#if doc.unfolds && !doc.onfold}<span class={cx("flex flex-none", aside(doc.current))} data-nav-unfolds={doc.unfolds}><Icon name={doc.unfolds === "open" ? "chevron-down" : "chevron-right"} size={14} /></span>{/if}
@@ -915,7 +915,7 @@
 {#snippet placeInner(place: NavPlace)}
 	<Icon name={place.icon} size={16} class="flex-none" />
 	<span class="min-w-0 flex-1 truncate">{place.label}</span>
-	{#if place.dot}<span class={["size-2 flex-none rounded-full", DOT[place.dot.tone]]} role="img" aria-label={place.dot.label} data-nav-place-dot={place.dot.tone}></span>{/if}
+	{#if place.dot}<Dot tone={place.dot.tone} label={place.dot.label} data-nav-place-dot={place.dot.tone} />{/if}
 	{#if place.count !== undefined}<span class={["flex-none font-normal", aside(place.current)]} data-nav-count>{place.count}</span>{/if}
 	{#if place.keys && !roomy}<kbd class={["flex-none border-none bg-transparent p-0 font-sans text-small font-normal", aside(place.current)]}>{place.keys}</kbd>{/if}
 {/snippet}

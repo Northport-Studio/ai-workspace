@@ -14,6 +14,7 @@
 	import type { Snippet } from "svelte";
 	import type { StatusTone } from "../Status.svelte";
 	import Avatar from "../Avatar.svelte";
+	import Dot from "../Dot.svelte";
 	import AgentLogo from "../resource/AgentLogo.svelte";
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
@@ -81,7 +82,7 @@
 		<span class="flex-1"></span>
 		{#if chat}
 			<span class="flex flex-none" data-project-chat-toggle={chat.open ? "open" : "closed"}>
-				<Button variant="secondary" pressed={chat.open} label={chat.waiting ? "Chat, a question waits" : "Chat"} onclick={chat.ontoggle}><Icon name="chat" size={16} /><span class="pane-compact:sr-only">Chat</span>{#if chat.waiting}<span class="size-2 flex-none rounded-control bg-warn" aria-hidden="true"></span>{/if}</Button>
+				<Button variant="secondary" pressed={chat.open} label={chat.waiting ? "Chat, a question waits" : "Chat"} onclick={chat.ontoggle}><Icon name="chat" size={16} /><span class="pane-compact:sr-only">Chat</span>{#if chat.waiting}<Dot tone="warn" />{/if}</Button>
 			</span>
 		{/if}
 		{#if actions}{@render actions()}{/if}

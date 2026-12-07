@@ -3,7 +3,7 @@
 	 * The slim bar under the work. A phone has room for the hash (its tooltip says the branch), the unsaved pill and the status: the rest is in "…".
 	 * What it does is `workspace-footer.svelte.ts`.
 	 */
-	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, SavePanel } from "@yard/shared/ui";
+	import { ConfirmDialog, Dot, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, SavePanel } from "@yard/shared/ui";
 	import DesktopDownloadButtons from "#lib/runners/DesktopDownloadButtons.svelte";
 	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
 	import { workspaceFooter, type WorkspaceFooterProps } from "./workspace-footer.svelte.ts";
@@ -26,7 +26,7 @@
 			<span class="flex flex-none" data-footer-more>
 				<IconButton label={bar.conflictCount ? `More, ${conflictWord}` : "More"} size={44} active={open?.what === "more"} class="relative" onclick={(event: MouseEvent) => bar.toggle("more", (bar.moreButton = event.currentTarget as HTMLElement))}>
 					<Icon name="dots" size={20} />
-					{#if bar.conflictCount > 0}<span class="absolute right-2 top-2 size-2 rounded-full bg-danger" aria-hidden="true"></span>{/if}
+					{#if bar.conflictCount > 0}<Dot tone="danger" class="absolute right-2 top-2" />{/if}
 				</IconButton>
 			</span>
 		{:else}

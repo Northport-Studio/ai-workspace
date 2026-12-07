@@ -12,6 +12,7 @@
 	import EmptyState from "../controls/EmptyState.svelte";
 	import Kbd from "../controls/Kbd.svelte";
 	import { cx } from "../cx.ts";
+	import { toneNamed } from "../tone.ts";
 	import BarChart from "../monitors/BarChart.svelte";
 	import LineChart from "../monitors/LineChart.svelte";
 	import Meter from "../settings/Meter.svelte";
@@ -42,7 +43,6 @@
 	const WEIGHT: Record<string, string> = { regular: "font-normal", medium: "font-medium", semibold: "font-semibold", bold: "font-bold" };
 	const FONT: Record<string, string> = { system: "font-sans", product: "font-sans", mono: "font-mono", serif: "font-serif" };
 	type Tone = "neutral" | "info" | "ok" | "warn" | "danger";
-	const STATUS_TONE: Record<string, Tone> = { neutral: "neutral", info: "info", success: "ok", ok: "ok", warning: "warn", warn: "warn", danger: "danger" };
 
 	const CARD_TONE: Record<string, string> = { default: "border-line bg-surface", subtle: "border-line bg-bg-subtle", accent: "border-accent bg-accent-subtle", info: "border-line bg-info-bg", success: "border-line bg-ok-bg", warning: "border-line bg-warn-bg", danger: "border-line bg-danger-bg" };
 
@@ -73,7 +73,7 @@
 	};
 	const statusOf = (value: unknown): { label: string; tone: Tone } => {
 		const v = value as { state?: string; label?: string; tone?: string } | string | null | undefined;
-		if (v && typeof v === "object") return { label: v.label ?? humanize(v.state ?? ""), tone: STATUS_TONE[v.tone ?? ""] ?? toneOf(v.state) };
+		if (v && typeof v === "object") return { label: v.label ?? humanize(v.state ?? ""), tone: toneNamed(v.tone) ?? toneOf(v.state) };
 		return { label: humanize(String(v ?? "")), tone: toneOf(v) };
 	};
 	const humanize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/[_-]/g, " ") : "");
@@ -324,7 +324,7 @@
 		</figure>
 	{:else if node.type === "status"}
 		{@const st = statusOf(bindData(p.value, scope) ?? p.value)}
-		<Status label={p.label ? bindText(p.label, scope) : st.label} tone={p.tone ? (STATUS_TONE[bindText(p.tone, scope)] ?? st.tone) : st.tone} variant="chip" />
+		<Status label={p.label ? bindText(p.label, scope) : st.label} tone={p.tone ? (toneNamed(bindText(p.tone, scope)) ?? st.tone) : st.tone} variant="chip" />
 	{:else if node.type === "badge"}
 		<Tag>{bindText(p.text, scope)}</Tag>
 	{:else if node.type === "progress" || node.type === "meter"}
