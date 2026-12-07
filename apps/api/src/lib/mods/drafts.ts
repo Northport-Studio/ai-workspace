@@ -2,17 +2,63 @@
  * Changing a mod: every change, from an agent, a person or a By Yard update, is a draft of the folder that a person
  * approves, refines (a note back to whoever made it) or rejects. Approving writes a new revision; any revision can be
  * restored. A draft of a By Yard mod becomes a copy of it in the draft's home ("copy and change").
+ *
+ * A mod can keep part of its config elsewhere as files (a file source, `registerModFileSource`): the health-checks
+ * mod's `checks/*.yaml` are the workspace's flows. Its drafts are drafts of one workspace, show their diff against
+ * the files as they are now, and approving writes those paths back through the source instead of a revision.
+ *
+ * An agent's draft (`ai`) waits for a person unless the workspace applies AI changes to mods at once
+ * (`workspace.modAiChanges`); even then one that asks for secrets or network access, or changes an org mod, waits.
  */
 import { isOrgAdmin, RequestError, type OrgRole } from "@yard/shared";
-import type { ModDraftDto, ModFiles, ModRevisionDto } from "@yard/shared/contract";
+import type { ModDraftDto, ModFiles, ModProblem, ModRevisionDto } from "@yard/shared/contract";
 import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, newModNeeds, parseNeed } from "@yard/shared/mod";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { modDraft, modRevision, modSource, user } from "../../db/schema/index.ts";
+import { modDraft, modRevision, modSource, user, workspace } from "../../db/schema/index.ts";
 import { byYardMods, findMod, parseModFile, type ModEntry, type ModPlace } from "./catalog.ts";
 import { markReauth } from "./reauth.ts";
 
 type DraftRow = typeof modDraft.$inferSelect;
+
+/** Config a mod keeps elsewhere, read and written as some of its files (`health-check-files.ts`). */
+export interface ModFileSource {
+	/** Whether a path of the mod is one of these files. */
+	owns(path: string): boolean;
+	/** The files as they are now, in the place's workspace. */
+	read(place: ModPlace): Promise<ModFiles>;
+	/** Problems of these files among a mod's files. */
+	check(files: ModFiles): ModProblem[];
+	/** Writes changes of these paths; refuses all of them (409 `draft_stale`) when what they change moved after `since`. */
+	apply(place: ModPlace, changes: Record<string, string | null>, opts: { since: Date }): Promise<void>;
+}
+
+const fileSources = new Map<string, ModFileSource>();
+
+export function registerModFileSource(modId: string, source: ModFileSource): void {
+	fileSources.set(modId, source);
+}
+
+export const modFileSource = (modId: string): ModFileSource | null => fileSources.get(modId) ?? null;
+
+/** A mod's files as they are now where someone stands: its folder, with a file source's files in place of its own. */
+export async function liveFiles(place: ModPlace, modId: string, entry: Pick<ModEntry, "files"> | null): Promise<ModFiles> {
+	const own = entry?.files ?? {};
+	const source = fileSources.get(modId);
+	if (!source) return own;
+	return { ...Object.fromEntries(Object.entries(own).filter(([path]) => !source.owns(path))), ...(await source.read(place)) };
+}
+
+/** Changes split into a file source's paths and the mod's own. */
+function splitChanges(modId: string, changes: Record<string, string | null>): { live: Record<string, string | null>; own: Record<string, string | null> } {
+	const source = fileSources.get(modId);
+	if (!source) return { live: {}, own: changes };
+	const entries = Object.entries(changes);
+	return { live: Object.fromEntries(entries.filter(([path]) => source.owns(path))), own: Object.fromEntries(entries.filter(([path]) => !source.owns(path))) };
+}
+
+/** A draft's own workspace: where a file source reads and writes. */
+const draftPlace = <P extends ModPlace>(place: P, row: Pick<DraftRow, "workspaceId">): P => ({ ...place, workspaceId: row.workspaceId ?? place.workspaceId });
 
 /** Who is acting, and what they may do where. */
 export interface ModActor extends ModPlace {
@@ -53,9 +99,12 @@ async function currentOrNull(db: Db, place: ModPlace, modId: string): Promise<Mo
 
 export async function draftDto(db: Db, place: ModPlace, row: DraftRow, current?: ModEntry | null): Promise<ModDraftDto> {
 	const entry = current === undefined ? await currentOrNull(db, place, row.modId) : current;
-	const before = entry?.files ?? {};
+	const source = fileSources.get(row.modId);
+	// A decided draft of a file source is shown against its mod's own files: the live ones have moved on since.
+	const before = source && (row.status === "open" || row.status === "refining") ? await liveFiles(draftPlace(place, row), row.modId, entry) : (entry?.files ?? {});
 	const after = applyModChanges(before, row.changes);
 	const checked = checkModFiles(after, parseModFile, row.modId);
+	const problems = source ? [...checked.problems, ...source.check(after)] : checked.problems;
 	const [author] = row.by && !row.by.startsWith("agent:") ? await db.select({ name: user.name }).from(user).where(eq(user.id, row.by)) : [];
 	return {
 		id: row.id,
@@ -67,7 +116,7 @@ export async function draftDto(db: Db, place: ModPlace, row: DraftRow, current?:
 		baseRev: row.baseRev,
 		changes: modChanges(before, row.changes),
 		newNeeds: newModNeeds(entry?.checked.manifest ?? null, checked.manifest),
-		problems: checked.problems,
+		problems,
 		feedback: row.feedback ?? null,
 		createdAt: row.createdAt.toISOString(),
 		decidedAt: row.decidedAt?.toISOString() ?? null,
@@ -78,7 +127,8 @@ export async function draftsOf(db: Db, place: ModPlace, modId: string): Promise<
 	return db
 		.select()
 		.from(modDraft)
-		.where(and(eq(modDraft.orgId, place.orgId), eq(modDraft.modId, modId)))
+		// A file source's drafts change one workspace's config: only that workspace sees them.
+		.where(and(eq(modDraft.orgId, place.orgId), eq(modDraft.modId, modId), fileSources.has(modId) ? eq(modDraft.workspaceId, place.workspaceId) : undefined))
 		.orderBy(desc(modDraft.createdAt))
 		.limit(50);
 }
@@ -103,6 +153,8 @@ export interface NewDraft {
 	home?: "org" | "workspace" | "user";
 	/** An update from GitHub (`github.ts`): approving it moves the mod's origin to this commit. */
 	origin?: { repo: string; path: string; ref: string; sha: string; files: ModFiles };
+	/** Made by an agent (also when `by` is `agent:<name>`): the workspace's `modAiChanges` decides whether it waits. */
+	ai?: boolean;
 }
 
 const OPEN = ["open", "refining"] as const;
@@ -172,7 +224,26 @@ export async function createDraft(db: Db, place: ModPlace, input: NewDraft & { r
 			.set({ status: "rejected", decidedAt: new Date(), feedback: "Replaced by a newer draft" })
 			.where(and(eq(modDraft.orgId, place.orgId), eq(modDraft.modId, input.modId), inArray(modDraft.id, replaced), inArray(modDraft.status, [...OPEN])));
 	}
+	if (input.ai || input.by.startsWith("agent:")) return (await applyAtOnce(db, place, row!, entry)) ?? row!;
 	return row!;
+}
+
+/**
+ * An agent's draft where the workspace applies AI changes to mods: approved now, as if by the workspace. Null (the
+ * draft waits) when the workspace asks to review, the mod is an org's or someone else's, it asks for secrets or
+ * network access, or approving it fails (problems, stale): a person sees it as any draft.
+ */
+async function applyAtOnce(db: Db, place: ModPlace, row: DraftRow, entry: ModEntry | null): Promise<DraftRow | null> {
+	const [ws] = await db.select({ mode: workspace.modAiChanges }).from(workspace).where(eq(workspace.id, place.workspaceId));
+	if (ws?.mode !== "apply") return null;
+	const home = draftHome(entry, row, place);
+	if (home.home === "org" || home.homeId !== (home.home === "user" ? place.userId : place.workspaceId)) return null;
+	try {
+		return await approveRow(db, { ...place, orgRole: "member" }, row, entry, { decidedBy: null, auto: true });
+	} catch (err) {
+		if (err instanceof RequestError) return null;
+		throw err;
+	}
 }
 
 export async function draftRow(db: Db, orgId: string, id: string): Promise<DraftRow> {
@@ -220,19 +291,46 @@ export async function decideDraft(db: Db, actor: ModActor, id: string, decision:
 			.returning();
 		return saved!;
 	}
+	return approveRow(db, actor, row, entry, { decidedBy: actor.userId, auto: false });
+}
+
+/**
+ * Approves a draft, checking the result again: a draft with problems, or one whose files moved since it was made, is
+ * refused (make a new one). New access on a workspace mod needs an org admin; `auto` (applied without a person)
+ * refuses new access on any mod. A file source's paths are written back through it, after the mod's own files are
+ * checked and before they are written.
+ */
+async function approveRow(db: Db, actor: ModPlace & { orgRole: OrgRole }, row: DraftRow, entry: ModEntry | null, opts: { decidedBy: string | null; auto: boolean }): Promise<DraftRow> {
+	const id = row.id;
+	const home = draftHome(entry, row, actor);
+	const { live, own } = splitChanges(row.modId, row.changes);
+	const source = fileSources.get(row.modId);
+	const hasLive = !!source && Object.keys(live).length > 0;
+	if (hasLive) {
+		if (row.workspaceId && row.workspaceId !== actor.workspaceId) throw new RequestError(409, "other_workspace", "This draft changes another workspace's config; approve it there.");
+		const problems = source.check(applyModChanges(await source.read(actor), live));
+		if (problems.length > 0) throw new RequestError(400, "mod_has_problems", problems.map((p) => `${p.path}: ${p.message}`).join("; "));
+	}
+	if (Object.keys(own).length === 0) {
+		if (hasLive) await source.apply(actor, live, { since: row.createdAt });
+		const [saved] = await db.update(modDraft).set({ status: "approved", decidedBy: opts.decidedBy, decidedAt: new Date() }).where(eq(modDraft.id, id)).returning();
+		return saved!;
+	}
 
 	const before = entry?.files ?? {};
 	if (entry && entry.source !== "byyard" && row.baseRev !== entry.rev) {
 		const base = (await filesAt(db, actor.orgId, row.modId, row.baseRev)) ?? {};
-		const moved = Object.keys(row.changes).filter((path) => (base[path] ?? null) !== (before[path] ?? null));
+		const moved = Object.keys(own).filter((path) => (base[path] ?? null) !== (before[path] ?? null));
 		if (moved.length > 0) throw new RequestError(409, "draft_stale", `Changed since this draft was made: ${moved.join(", ")}`);
 	}
-	const after = applyModChanges(before, row.changes);
+	const after = applyModChanges(before, own);
 	const checked = checkModFiles(after, parseModFile, row.modId);
 	if (checked.problems.length > 0) throw new RequestError(400, "mod_has_problems", checked.problems.map((p) => `${p.path}: ${p.message}`).join("; "));
-	if (home.home !== "org" && newModNeeds(entry?.checked.manifest ?? null, checked.manifest).some((need) => ["secret", "network", "oauth", "cli"].includes(parseNeed(need).type)) && !isOrgAdmin(actor.orgRole) && home.home !== "user") {
+	const widens = newModNeeds(entry?.checked.manifest ?? null, checked.manifest).some((need) => ["secret", "network", "oauth", "cli"].includes(parseNeed(need).type));
+	if (widens && (opts.auto || (home.home !== "org" && !isOrgAdmin(actor.orgRole) && home.home !== "user"))) {
 		throw new RequestError(403, "needs_admin", "This draft asks for secrets or network access; an org admin approves that.");
 	}
+	if (hasLive) await source.apply(actor, live, { since: row.createdAt });
 	// A By Yard mod changed here becomes a copy based on it; a copy taking Yard's update moves its base along.
 	const original = entry?.copiedFrom ? byYardMods().get(entry.copiedFrom.id) : undefined;
 	const originalVersion = original?.checked.manifest?.version;
@@ -242,7 +340,8 @@ export async function decideDraft(db: Db, actor: ModActor, id: string, decision:
 			: original && originalVersion && originalVersion !== entry!.copiedFrom!.version && checked.manifest?.version === originalVersion
 				? { from: original.id, version: originalVersion, files: original.files }
 				: undefined;
-	await writeRevision(db, actor.orgId, row.modId, home, after, row.summary, row.by ?? actor.userId, copy);
+	await writeRevision(db, actor.orgId, row.modId, home, after, row.summary, row.by ?? opts.decidedBy ?? actor.userId, copy);
+	// A new key of each member's own, or a sign-in asking for more: every member gives it again.
 	await markReauth(db, actor.orgId, row.modId, entry?.checked.manifest ?? null, checked.manifest);
 	if (row.origin) {
 		const { files, ...origin } = row.origin;
@@ -251,7 +350,7 @@ export async function decideDraft(db: Db, actor: ModActor, id: string, decision:
 			.set({ origin, baseFiles: files, baseVersion: checked.manifest?.version ?? null })
 			.where(and(eq(modSource.orgId, actor.orgId), eq(modSource.modId, row.modId)));
 	}
-	const [saved] = await db.update(modDraft).set({ status: "approved", decidedBy: actor.userId, decidedAt: new Date() }).where(eq(modDraft.id, id)).returning();
+	const [saved] = await db.update(modDraft).set({ status: "approved", decidedBy: opts.decidedBy, decidedAt: new Date() }).where(eq(modDraft.id, id)).returning();
 	return saved!;
 }
 
