@@ -566,7 +566,8 @@ export class SidebarState {
 
 	readonly rowsOrder = $derived(this.list.find((section) => section.id === this.rowsSection)?.items ?? []);
 	readonly rowsPicked = $derived(this.rows.ordered(this.rowsOrder.map((item) => item.id)).map((id) => this.rowsOrder.find((item) => item.id === id)!).filter(Boolean));
-	readonly selecting = $derived(!this.picking ? null : this.picked.length ? ("projects" as const) : this.rowsPicked.length ? this.rowsSection : null);
+	/** The section whose rows a tap picks while a long press's selection is open: projects are the "active" section's rows. */
+	readonly selecting = $derived(!this.picking ? null : this.picked.length ? ("active" as const) : this.rowsPicked.length ? this.rowsSection : null);
 
 	/**
 	 * The selection's menu for a row's right-click or ⋯, when the row is one of two or more selected: the selection
