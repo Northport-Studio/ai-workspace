@@ -11,6 +11,7 @@ covers:
   - apps/api/src/v1/mods.ts
   - apps/web/src/routes/**/mods/**
   - docker/box/yard.ts
+  - apps/api/src/lib/mods/health-check-files.ts
 ---
 
 # Change a mod, approve or reject
@@ -67,6 +68,12 @@ Approving can fail in two cases:
 Approving a change to a By Yard mod makes the workspace's own copy. Its tag reads **Copy of** the mod's id and version. The By Yard mod itself does not change.
 
 When Yard ships a newer version, press **Check for By Yard's update** on the copy. You get a draft that merges the update into your copy. Where a file changed both in your copy and in the update, the draft keeps your file and says so in its summary.
+
+## Health checks as files
+
+The Health checks mod shows each of the workspace's health checks as a file, `checks/<name>.yaml`. The files are made from the checks when you read them. A change to them is a draft like any other: it shows the diff against the checks as they are, and approving it creates, changes or deletes the checks. A file's `id:` line ties it to its check.
+
+Approving is refused when a check changed after the draft was made. A file Yard cannot read, or one that names an environment the workspace does not have, changes nothing. Approving does not make a copy of the By Yard mod.
 
 ## Go back to an earlier version
 
