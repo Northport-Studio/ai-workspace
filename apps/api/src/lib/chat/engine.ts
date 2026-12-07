@@ -32,6 +32,7 @@ import { Investigations } from "./investigations.ts";
 import { attachmentPaths, refreshLive } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
 import { activeMods, featuresOff, type ModPlace } from "../mods/catalog.ts";
+import { loadProjectMods } from "../mods/project-mods.ts";
 import { buildPrompt, type PromptActionTools, type PromptMods,type PromptCrew, type PromptLibrary, type PromptLink, type PromptWhere, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
 import { requestedBy } from "../requested-by.ts";
 import { agentSlug } from "../crew.ts";
@@ -2599,6 +2600,8 @@ export class ChatEngine {
 	/** The mods on where this turn runs (for the person who sent it), for its prompt: their rules and tools. */
 	private async modsPrompt(place: ModPlace): Promise<PromptMods | undefined> {
 		try {
+			// A project's own `.yard/mods` (read from its computer, cached a minute) count for its chat too.
+			if (place.projectId) await loadProjectMods(this.deps, place);
 			const on = await activeMods(this.deps.db, place);
 			if (!on.length) return undefined;
 			return {
