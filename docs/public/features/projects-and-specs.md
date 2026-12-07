@@ -37,7 +37,7 @@ container of its own, in its own branch, and ends with pull requests. You
 start one from the [work composer](canvas.md#work-composer): on **Home**, or
 with **Start work** (`⌘J`) from any page. Projects belong to the workspace and
 are listed under **Projects** in the sidebar; each opens as a pane with its
-agent's chat docked at the bottom ([chat](chat.md#project-chat-and-chats-beside-things)).
+agent's chat as a column at the right ([chat](chat.md#project-chat-and-chats-beside-things)).
 
 ## Your projects {#the-projects-page}
 
@@ -204,7 +204,7 @@ context and stay on the workspace canvas as well.
 ### The spec page {#the-spec-page}
 
 A project made with a spec first opens on its spec until you start the
-work. The page is the spec, with the project's chat docked at the bottom.
+work. The page is the spec, with the project's chat as a column at the right.
 
 - The header reads **Work / <name>**, then **Writing spec** while the
   agent writes and **Spec to review** once it waits for you. At the right it

@@ -157,7 +157,7 @@ describe("a conversation docked beside a page", () => {
 			// The conversation the tests above docked beside the page goes, so the project is wide enough for its chat at the bottom.
 			await alex.evaluate((key) => localStorage.removeItem(key), `yard.dock.${ws()}`);
 			await alex.goto(at(`/c/${e2e.seeded.container!.slug}`), { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-chat-side='bottom'][data-chat-docked]").waitFor(T);
+			await alex.locator("[data-chat-side='right'][data-chat-docked]").waitFor(T);
 			await alex.locator("[data-chat-button]").click(T);
 			const list = alex.locator("[data-chat-list]");
 			await list.waitFor(T);

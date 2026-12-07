@@ -1,7 +1,7 @@
 /**
  * The chat boxes docked bottom right (plan 8): a person or a group opened from the floating chat button, several side
  * by side, the newest at the right; the ones with no room (or minimised by hand) are tabs. Kept per workspace in this
- * browser, so they come back after a reload. A project's chat is not one of these: it lives at the bottom of its pane.
+ * browser, so they come back after a reload. A project's chat is not one of these: it lives in its pane, as a column at the right.
  */
 import { CHAT_BOX } from "./chat-list.ts";
 import { ConversationView, type MessagesState } from "./messages.svelte.ts";

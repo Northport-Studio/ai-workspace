@@ -1,6 +1,6 @@
 /**
  * What the floating chat button lists (plan 8): the projects open in a pane, each with the pane it is in, then people
- * (direct messages) and groups (channels). A project's chat lives at the bottom of its pane, so a project row focuses
+ * (direct messages) and groups (channels). A project's chat lives in its pane, so a project row focuses
  * that pane, or opens the project as a pane; a person or a group opens as a chat box docked bottom right. Only what
  * this person can open is here: the conversations listed are theirs, the projects are the tabs they have open.
  * Also where those boxes go: side by side from the right, the ones with no room minimised to tabs.

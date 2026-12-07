@@ -575,7 +575,7 @@ describe("a steady frame", () => {
 	const project = () => e2e.seeded.container!.slug;
 
 	test(
-		"the sidebar and the tabs stay where they are from a board to Home, the Projects page, a project, the monitors, the files and back; a project's chat is docked under its work; the board's row is where it was",
+		"the sidebar and the tabs stay where they are from a board to Home, the Projects page, a project, the monitors, the files and back; a project's chat is a column beside its work; the board's row is where it was",
 		journey("frame-steady", pages, async () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			/** What every page of the workspace has beside it. */
@@ -612,18 +612,20 @@ describe("a steady frame", () => {
 				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// A project, from its row there: it has no canvas tabs, its chat is docked under its work, and its row is the place in the sidebar.
+				// A project, from its row there: it has no canvas tabs, its chat is a column beside its work, and its row is the place in the sidebar.
 				await page.locator(`[data-view='projects'] [data-container-row='${project()}']`).getByRole("button").first().click();
 				await page.locator("[data-view='container']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
-				// Its chat is docked at the bottom of the pane, under its work: both run from the sidebar to the window's edge.
-				const projectChat = await box(page, "[data-view='container'] [data-chat-window='open'][data-chat-docked][data-chat-side='bottom']");
+				// Its chat is a column at the right of the pane, beside its header and its work: the work starts at the sidebar,
+				// the chat ends at the window's edge and runs from the top of the page, level with the header.
+				const projectChat = await box(page, "[data-view='container'] [data-chat-window='open'][data-chat-docked][data-chat-side='right']");
 				const work = await box(page, "[data-project-work]");
+				const header = await box(page, "[data-view='container'] [data-project-header]");
 				expect(work.x).toBeGreaterThanOrEqual(board.sidebar.x + board.sidebar.width - 1);
-				expect(Math.round(projectChat.x)).toBe(Math.round(work.x));
-				expect(Math.round(projectChat.width)).toBe(Math.round(work.width));
-				expect(projectChat.y).toBeGreaterThanOrEqual(work.y + work.height - 1);
-				expect(Math.round(work.x + work.width)).toBe(WIDE.width);
+				expect(projectChat.x).toBeGreaterThanOrEqual(work.x + work.width - 1);
+				expect(projectChat.x).toBeGreaterThanOrEqual(header.x + header.width - 1);
+				expect(Math.round(projectChat.y)).toBeLessThanOrEqual(Math.round(header.y));
+				expect(Math.round(projectChat.x + projectChat.width)).toBe(WIDE.width);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
 				await page.locator(`[data-tab-strip] [data-tab='project:${project()}'][data-tab-active]`).waitFor(T);
 				const projects = await sidebarView(page, "projects");

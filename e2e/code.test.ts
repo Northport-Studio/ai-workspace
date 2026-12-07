@@ -320,10 +320,10 @@ describe("the file workbench", () => {
 				await page.goto(place.url, { waitUntil: "domcontentloaded" });
 				await editorReady(place.scope);
 				// A project's chat is docked under its work: folded to one line, the editor has the pane's height.
-				const docked = page.locator("[data-chat-side='bottom'][data-chat-docked]");
+				const docked = page.locator("[data-chat-side='right'][data-chat-docked]");
 				if (place.scope === "worktree" && (await docked.getAttribute("data-chat-window")) === "open") {
 					await docked.locator("[data-project-chat-fold]").click();
-					await page.locator("[data-chat-side='bottom'][data-chat-docked][data-chat-window='folded']").waitFor(T);
+					await page.locator("[data-chat-side='right'][data-chat-docked][data-chat-window='folded']").waitFor(T);
 				}
 				await editorShows(place.start);
 				const tab = (name: string) => page.locator(`[data-file-workbench='${place.scope}'] [data-editor-tabs] [role='tab'][aria-selected='true']:has(:text-is('${name}'))`);

@@ -68,7 +68,7 @@ The round button at the bottom right of every workspace page counts your unread 
 don't count). It opens a list of:
 
 - **Open projects**: the projects you have open as tabs. With the work split into panes, each one says which pane
-  it is in. A project's chat is at the bottom of its pane, so clicking a project focuses that pane, or opens the
+  it is in. A project's chat is a column in its pane, so clicking a project focuses that pane, or opens the
   project.
 - **People**: your direct messages, the unread ones first.
 - **Groups**: your channels.

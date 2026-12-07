@@ -162,8 +162,8 @@ Tabs reopen where you left them, with the selection and unsent text, per person 
 Drag a row, tab or chip onto a chat, tab, the context box or a sidebar project to attach it; a target
 says what a drop will do.
 
-A project opens as a pane: its work on top and its chat docked at the bottom, which you can drag
-taller or fold to one line. The work tabs are Overview, Plan, Changes, Screens, Sheet, Files, Apps,
+A project opens as a pane: its work at the left and its chat as a column at the right, which you can drag
+wider or fold to a slim rail. The work tabs are Overview, Plan, Changes, Screens, Sheet, Files, Apps,
 Chat and Mods, each when it applies; the project menu opens All context and Crew. One button says
 the next step. The chat button at the bottom right lists your chats; a person or a group opens as a
 chat box docked beside it.

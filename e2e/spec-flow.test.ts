@@ -209,12 +209,12 @@ async function rowMenu(page: Page, slug: string, title: string) {
  * Returns whether it was open before.
  */
 async function foldProjectChat(page: Page, folded: boolean): Promise<boolean> {
-	const docked = page.locator("[data-chat-side='bottom'][data-chat-docked]");
+	const docked = page.locator("[data-chat-side='right'][data-chat-docked]");
 	if ((await docked.count()) === 0) return false;
 	const open = (await docked.getAttribute("data-chat-window")) === "open";
 	if (open === folded) {
 		await docked.locator("[data-project-chat-fold]").click();
-		await page.locator(`[data-chat-side='bottom'][data-chat-docked][data-chat-window='${folded ? "folded" : "open"}']`).waitFor(T);
+		await page.locator(`[data-chat-side='right'][data-chat-docked][data-chat-window='${folded ? "folded" : "open"}']`).waitFor(T);
 	}
 	return open;
 }

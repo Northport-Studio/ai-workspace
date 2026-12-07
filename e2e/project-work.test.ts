@@ -5,8 +5,8 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { gotoProject, journey, keepShot, toast, openNextStep } from "./helpers.ts";
 
 /**
- * A project's page: the header over everything with the next step, the context row, chat on the left and the work tabs
- * on the right, the big chat from the menu. Changes: the commit picker behind "Commits and files", Changed and All
+ * A project's page: the header with the next step, the context row and the work tabs at the left, the chat a column at
+ * the right, the big chat from the menu. Changes: the commit picker behind "Commits and files", Changed and All
  * files, the commit box, discard, revert; numbered repositories, drag to reorder, follow-up worktrees; Files in Monaco,
  * Terminal and App as tabs, Crew from the menu; the phone's Chat button; offline saved state.
  */
@@ -43,47 +43,48 @@ afterAll(() => e2e?.stop());
 
 describe("the project page", () => {
 	test(
-		"the header over everything, the context row, the work above and the chat docked at the bottom of the pane, the big chat from the menu, one primary button",
+		"the header, the context row and the work at the left, the chat a column of its own at the right, the big chat from the menu, one primary button",
 		journey("project-frame", () => [alex], async () => {
 			await open();
-			const chat = alex.locator("[data-chat-side='bottom'][data-chat-docked]");
+			const chat = alex.locator("[data-chat-side='right'][data-chat-docked]");
 			await chat.waitFor(T);
 			const work = alex.locator("[data-project-work]");
 			await work.waitFor(T);
-			const [below, above] = [await chat.boundingBox(), await work.boundingBox()];
-			const left = below;
-			expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y + 1);
-			// Its grip is its top edge, against the work.
-			expect(await chat.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["top"]);
-			// Dragged up it grows, dragged down it shrinks, double-clicked it goes back; the height is kept in this browser.
-			const height0 = Math.round(below!.height);
-			const grip = (await chat.locator("[data-chat-resize='top']").boundingBox())!;
+			const [beside, main] = [await chat.boundingBox(), await work.boundingBox()];
+			expect(main!.x + main!.width).toBeLessThanOrEqual(beside!.x + 1);
+			// Its grip is its left edge, against the work.
+			expect(await chat.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["left"]);
+			// Dragged left it grows, dragged right it shrinks, double-clicked it goes back; the width is kept in this browser.
+			const width0 = Math.round(beside!.width);
+			const grip = (await chat.locator("[data-chat-resize='left']").boundingBox())!;
 			const pull = async (from: number, to: number) => {
-				await alex.mouse.move(grip.x + 300, from);
+				await alex.mouse.move(from, grip.y + 300);
 				await alex.mouse.down();
-				await alex.mouse.move(grip.x + 300, to, { steps: 5 });
+				await alex.mouse.move(to, grip.y + 300, { steps: 5 });
 				await alex.mouse.up();
 			};
-			await pull(grip.y + 2, grip.y + 2 - 60);
-			expect(Math.round((await chat.boundingBox())!.height)).toBe(height0 + 60);
-			expect(await alex.evaluate(() => JSON.parse(localStorage.getItem("yard:project-chat") ?? "{}").height)).toBe(height0 + 60);
-			await pull(grip.y + 2 - 60, grip.y + 2 - 20);
-			expect(Math.round((await chat.boundingBox())!.height)).toBe(height0 + 20);
-			await chat.locator("[data-chat-resize='top']").dblclick();
-			expect(Math.round((await chat.boundingBox())!.height)).toBe(height0);
-			// Folded to its one line, and open again; it stays mounted (the draft is kept).
+			await pull(grip.x + 2, grip.x + 2 - 60);
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0 + 60);
+			expect(await alex.evaluate(() => Number(localStorage.getItem("yard:project-chat-width")))).toBe(width0 + 60);
+			await pull(grip.x + 2 - 60, grip.x + 2 - 20);
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0 + 20);
+			await chat.locator("[data-chat-resize='left']").dblclick();
+			expect(Math.round((await chat.boundingBox())!.width)).toBe(width0);
+			// Folded to a slim rail, and open again; it stays mounted (the draft is kept).
 			await chat.locator("[data-project-chat-fold]").click();
-			await alex.locator("[data-chat-side='bottom'][data-chat-window='folded']").waitFor(T);
-			expect(Math.round((await chat.boundingBox())!.height)).toBeLessThanOrEqual(48);
+			await alex.locator("[data-chat-side='right'][data-chat-window='folded']").waitFor(T);
+			expect(Math.round((await chat.boundingBox())!.width)).toBeLessThanOrEqual(48);
 			await chat.locator("[data-project-chat-fold]").click();
-			await alex.locator("[data-chat-side='bottom'][data-chat-window='open']").waitFor(T);
+			await alex.locator("[data-chat-side='right'][data-chat-window='open']").waitFor(T);
 
-			// The header spans the chat and the work: the title, where it stands, Open app and the next step.
+			// The header is over the work, beside the chat: the title, where it stands, Open app and the next step.
 			const head = alex.locator("[data-project-header]");
 			expect(await head.locator("[data-project-title]").innerText()).toBe("Bulk select for assets");
 			await head.locator("[data-status-pill]").waitFor(T);
 			await head.locator("[data-project-open-app]").waitFor(T);
-			expect((await head.boundingBox())!.x).toBeLessThanOrEqual(left!.x + 1);
+			const headBox = (await head.boundingBox())!;
+			expect(headBox.x).toBeLessThanOrEqual(main!.x + 1);
+			expect(headBox.x + headBox.width).toBeLessThanOrEqual(beside!.x + 1);
 			// The context row: a chip per thing the agent reads, with its kind.
 			await alex.locator("[data-project-context-row] [data-project-context-chip]").first().waitFor(T);
 
@@ -117,8 +118,8 @@ describe("the project page", () => {
 			await alex.locator("[data-project-more] button").click();
 			await alex.locator("[data-project-command='show-work']").click();
 			await work.waitFor(T);
-			// The work comes back above the chat.
-			expect((await work.boundingBox())!.y).toBeLessThan((await chat.boundingBox())!.y);
+			// The work comes back at the left of the chat.
+			expect((await work.boundingBox())!.x).toBeLessThan((await chat.boundingBox())!.x);
 			await shot(alex, "project-frame-1440");
 		}),
 		120_000,
@@ -271,10 +272,10 @@ describe("the project page", () => {
 			// chat docked under the work folded to one line, so the cards are in view and nothing lies over them.
 			if ((await alex.locator("[data-next-panel]").count()) > 0) await alex.locator("[data-next-more] button").click();
 			await alex.locator("[data-next-panel]").waitFor({ state: "detached", ...T });
-			const dock = alex.locator("[data-chat-side='bottom'][data-chat-docked]");
+			const dock = alex.locator("[data-chat-side='right'][data-chat-docked]");
 			const chatWasOpen = (await dock.getAttribute("data-chat-window")) === "open";
 			if (chatWasOpen) await dock.locator("[data-project-chat-fold]").click();
-			await alex.locator("[data-chat-side='bottom'][data-chat-docked][data-chat-window='folded']").waitFor(T);
+			await alex.locator("[data-chat-side='right'][data-chat-docked][data-chat-window='folded']").waitFor(T);
 			await cards.scrollIntoViewIfNeeded();
 			const firstId = await slots.first().getAttribute("data-repo-slot");
 			const a = (await slots.nth(0).boundingBox())!;
@@ -292,7 +293,7 @@ describe("the project page", () => {
 			await shot(alex, "project-multi-1440");
 			if (chatWasOpen) {
 				await dock.locator("[data-project-chat-fold]").click();
-				await alex.locator("[data-chat-side='bottom'][data-chat-docked][data-chat-window='open']").waitFor(T);
+				await alex.locator("[data-chat-side='right'][data-chat-docked][data-chat-window='open']").waitFor(T);
 			}
 		}),
 		180_000,

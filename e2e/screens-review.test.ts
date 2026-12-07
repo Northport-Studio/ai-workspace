@@ -75,9 +75,9 @@ describe("the Screens tab", () => {
 			await view.waitFor(T);
 
 			// The project's chat is docked under the screen: fold it to one line, so the screen has the pane's height.
-			const dock = alex.locator("[data-chat-side='bottom'][data-chat-docked]");
+			const dock = alex.locator("[data-chat-side='right'][data-chat-docked]");
 			if ((await dock.getAttribute("data-chat-window")) !== "folded") await dock.locator("[data-project-chat-fold]").click();
-			await alex.locator("[data-chat-side='bottom'][data-chat-window='folded']").waitFor(T);
+			await alex.locator("[data-chat-side='right'][data-chat-window='folded']").waitFor(T);
 
 			// A pin.
 			const frame = view.locator("[data-zoom-frame]");

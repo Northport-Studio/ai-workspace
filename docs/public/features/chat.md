@@ -158,10 +158,11 @@ sheet over the page.
 ## Project chat and chats beside things
 
 There is no workspace chat. Anything you start from the workspace overview or the context box is a project, with
-its chat docked at the bottom of its pane, under the work. It takes most of the pane (about three fifths), so
-the messages have room above the box. Drag the chat's top edge to make it taller or shorter, and double-click the
-edge to go back to the default height. Click the **Chat** bar to fold it
-to one line, which keeps your draft. This browser remembers the height and whether the chat is folded. Closing the
+its chat as a column of its own at the right of its pane, beside the project's header, context and work, from the
+top of the pane to the bottom. It takes about a third of the pane's width. Drag the chat's left edge to make it wider
+or narrower, and double-click the edge to go back to the default width. The arrow in the **Chat** bar folds it to a
+slim rail at the side, which keeps your draft; click the rail to open it again. This browser remembers the width and
+whether the chat is folded. Closing the
 project's pane closes its chat with it. On a narrow window the chat and the work take turns. A doc, a file, a
 sheet and a block each have a chat beside them, about that thing. People and groups are not here: they open from
 the [chat button](inbox.md#chat-button). Old chats with no place of their own became projects, folded under
