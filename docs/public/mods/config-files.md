@@ -48,6 +48,10 @@ The folder name must be the mod's `id`. Yard reads the folder from the project's
 - You change it in the repository, with a commit, not with a draft.
 - A mod here with the same `id` as one the workspace already has is not loaded. Rename it.
 - When the workspace's computer is off, Yard keeps what it read last.
+- The project's agent runs its actions with `yard mod run <action> --param name=value`. Each value is text. An action that writes is refused there: a person runs it, from ⌘K or a view.
+- A program that runs its actions through the API (`POST /v1/workspaces/{ws}/mod-actions/{action}/run`) passes the project's id as `project` in the body. Without it, Yard does not know the mod.
+
+[Pulse](https://github.com/Northport-Studio/ai-workspace/tree/main/docs/public/mods/examples/pulse) is a whole mod made to sit here: a script step, an `ai` step with a schema, a kept value, a `call`, a kind of its own, OAuth and a secret in setup, and a project tab with a stat grid, an SVG chart, a canvas and a component of its own. Copy its folder to `.yard/mods/pulse/` in a project's repository to try it.
 
 ## Work on a copy
 

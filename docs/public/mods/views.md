@@ -80,7 +80,7 @@ Each name under `data` becomes a value that the body can read:
 | --- | --- |
 | `query: { kind, has, where, q, sort, limit }` | Entities of a kind. A single value in `where` is filtered on the server. A list, or a binding to a filter's picks, is filtered in the view. When nothing is picked, nothing is filtered. |
 | `entity: $entity` | One entity. |
-| `kv: name` | A value kept for you (`member`), the project or the org, with a `default`. |
+| `kv: name` | A value the mod keeps under that name (a `kv` step writes it), for you (`member`, the default), the project (`scope: project`) or the org, with a `default` while there is none. An input bound to it changes it for you in this view only. The view reads it again when an entity it shows changes, not when the value alone does. |
 | `action: mod.name` | What an action that only reads answers. An action that writes cannot be used as data. |
 | `value: …` | A fixed value. |
 
@@ -97,7 +97,7 @@ Any element can take `when: <expression>`, and it shows only while the expressio
 | Group | Elements |
 | --- | --- |
 | Layout | `stack`, `row`, `grid` (columns or named areas), `card` (tone), `section` (subtitle, collapsible), `tabs`, `split` (ratio), `divider`, `spacer`, `toolbar` |
-| Text | `text` (style, tone, weight, font), `markdown`, `code`, `kbd` |
+| Text | `text` (`style`: display, title, heading, body, small, mono or muted; `tone`: default, muted, info, success, warning, danger or accent; weight, font), `markdown`, `code`, `kbd` |
 | Data | `table` (selection, row actions, links), `list`, `board`, `keyvalue`, `tree`, `timeline` |
 | Charts | `chart`: `line`, `area`, `bar`, `stacked`, `pie`, `donut`, `number` (with a delta), `sparkline`, `heatmap`, `funnel`, `scatter`, `table`; `stat` (a stat box) |
 | Status | `status`, `badge`, `progress`, `meter`, `avatar`, `person`, `date` |
@@ -131,7 +131,7 @@ A `grid` with `areas` places its children by name, like CSS grid areas. Each str
 
 ### Drawings: svg and canvas {#drawings}
 
-`svg: { markup }` draws SVG you write in the view. It is sanitized: only drawing elements are kept (shapes, paths, text, groups, gradients, `use` of an `#id` in the same drawing). Scripts, event handlers, `style`, `foreignObject`, links and any outside or `javascript:`/`data:` reference are refused, and the view isn't loaded. Colours are token names (`fill="accent"`, `stroke="fg-muted"`), so the drawing follows light and dark. `{{ }}` reads the view's data in attributes and text, and `data-each="rows"` repeats an element once per row, with `$item` and `$index`.
+`svg: { markup }` draws SVG you write in the view. It is sanitized: only drawing elements are kept (shapes, paths, text, groups, gradients, `use` of an `#id` in the same drawing). Scripts, event handlers, `style`, `foreignObject`, links and any outside or `javascript:`/`data:` reference are refused, and the view isn't loaded. Colours are token names, so the drawing follows light and dark: `accent`, `accent-subtle`, `info`, `ok`, `warn`, `danger`, `fg`, `muted`, `line`, `line-strong`, `surface`, `subtle` and `bg` (`fill="accent"`, `stroke="muted"`). Any other value is used as it is written. `{{ }}` reads the view's data in attributes and text, and `data-each="rows"` repeats an element once per row, with `$item` and `$index`.
 
 ```yaml
 - svg:
@@ -142,7 +142,7 @@ A `grid` with `areas` places its children by name, like CSS grid areas. Each str
       </svg>
 ```
 
-`canvas` draws declared shapes, with no code: `rect` (`x`, `y`, `w`, `h`, `r`), `circle` (`x`, `y`, `r`), `line` (`x`, `y`, `x2`, `y2`), `path` (`d`), `polyline` and `polygon` (`points`), and `text`. Any number can be an expression, `each` repeats a shape per row (`$item`, `$index`) and `when` shows it only while true. Colours are token names. A canvas has a `width`, a `height` (default 300 × 150), a `title` read by screen readers and a `background`.
+`canvas` draws declared shapes, with no code: `rect` (`x`, `y`, `w`, `h`, `r`), `circle` (`x`, `y`, `r`), `line` (`x`, `y`, `x2`, `y2`), `path` (`d`), `polyline` and `polygon` (`points`), and `text`. Any number can be an expression, `each` repeats a shape per row (`$item`, `$index`) and `when` shows it only while true. Colours are the same token names as in `svg`, and `none`. A canvas has a `width`, a `height` (default 300 × 150), a `title` read by screen readers and a `background`.
 
 ```yaml
 - canvas:

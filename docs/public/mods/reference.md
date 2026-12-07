@@ -59,6 +59,7 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 | `actions` | | What it can do. See [Actions](#actions). |
 | `systems` | | Steps that run on their own. See [Systems](#systems). |
 | `views` | | Up to 40 view files. See [View schema](views.md). |
+| `ui` | | Components its views and other mods' views use, each name pointing to a file: `{ "moodCard": "ui/mood-card.json" }`. See [Components](views.md#components). |
 | `rules` | | A Markdown file added to the agent's instructions while the mod is on. |
 | `kv` | | Values the mod keeps, each with a `scope`: `member` (one per person, the default), `project` or `org`. |
 | `setup` | | The setup page file. See [Setup](#setup). |
@@ -173,7 +174,7 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 | `set` | `entity`, `components` | Sets components of a thing. On other mods' kinds, only components listed under `writes`. |
 | `delete` | `entity` | Deletes a thing of one of the mod's kinds. |
 | `kv` | `op` (`get`, `set`, `delete`), `key`, `scope` (default `member`), `value`, `ttl` (seconds, up to a year) | Reads or changes a kept value. Changing a `project` or `org` value needs a write action. |
-| `call` | `action`, `with` | Runs another action: the mod's own, or one listed under `needs`. Calls go at most 4 deep. |
+| `call` | `action`, `with` | Runs another action: the mod's own, or one listed under `needs`. Its steps show in the run's log among the caller's. Only a write action may call a write action. Calls go at most 4 deep. |
 | `ask` | `text` | Stops until a person approves, and shows them the text. |
 | `return` | `value` | Ends the run with this answer. A view or an agent gets it. |
 | `http` | `method`, `url`, `headers`, `body`, `auth`, `ok`, `timeout` | Calls another service. See below. |
@@ -300,7 +301,18 @@ Steps read the token like a key: `{{ secrets.OAUTH_ACME }}`. The name is `OAUTH_
 
 ## Setup {#setup}
 
-`setup.yaml` has 1 to 30 steps. They show as numbered steps on the mod's page. See [Keys, webhooks and setup](setup.md).
+`setup.yaml` has 1 to 30 steps under `steps:`, each with a `type`. They show as numbered steps on the mod's page. See [Keys, webhooks and setup](setup.md).
+
+```yaml
+steps:
+  - type: text
+    text: Pulse needs no keys to count notes.
+  - type: secret
+    name: ACME_CLIENT_ID
+    label: Acme app's client id
+  - type: test
+    action: pulse.last
+```
 
 | Step | Fields | Shows |
 | --- | --- | --- |
