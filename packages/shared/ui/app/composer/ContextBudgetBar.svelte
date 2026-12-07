@@ -24,8 +24,8 @@
 </script>
 
 <div class={["flex min-w-0 items-center gap-2", klass]} data-context-budget={level} title="Context the agent reads with this message, estimated: {words}">
-	<div class="h-1 min-w-0 flex-1 overflow-hidden rounded-control bg-surface-active" role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={budget} aria-valuenow={Math.min(used, budget)} aria-valuetext={words}>
+	<div class="h-1 min-w-16 flex-1 overflow-hidden rounded-control bg-surface-active" role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={budget} aria-valuenow={Math.min(used, budget)} aria-valuetext={words}>
 		<div class={["h-full rounded-control", level === "over" ? "bg-danger" : level === "near" ? "bg-warn" : "bg-fg-muted"]} style:width="{Math.max(share * 100, used > 0 ? 2 : 0)}%"></div>
 	</div>
-	<span class={["flex-none font-mono text-small tabular-nums", level === "over" ? "text-danger-text" : level === "near" ? "text-warn-text" : "text-fg-muted"]}>{words}</span>
+	<span class={["min-w-0 truncate text-small tabular-nums", level === "over" ? "text-danger-text" : level === "near" ? "text-warn-text" : "text-fg-muted"]}>{words}</span>
 </div>
