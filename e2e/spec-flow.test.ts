@@ -204,9 +204,31 @@ async function rowMenu(page: Page, slug: string, title: string) {
 	await row(page, slug).getByRole("button", { name: `Actions for ${title}` }).click();
 	return listOf(page).getByRole("menu", { name: `Actions for ${title}` });
 }
+/**
+ * Folds the project's chat, docked under its work, to one line (or opens it again), so the spec has the pane's height.
+ * Returns whether it was open before.
+ */
+async function foldProjectChat(page: Page, folded: boolean): Promise<boolean> {
+	const docked = page.locator("[data-chat-side='bottom'][data-chat-docked]");
+	if ((await docked.count()) === 0) return false;
+	const open = (await docked.getAttribute("data-chat-window")) === "open";
+	if (open === folded) {
+		await docked.locator("[data-project-chat-fold]").click();
+		await page.locator(`[data-chat-side='bottom'][data-chat-docked][data-chat-window='${folded ? "folded" : "open"}']`).waitFor(T);
+	}
+	return open;
+}
 /** Types a line of its own at the end of the spec, and waits until the runner's spec.md has it (the agent reads the file). */
 async function addSpecLine(page: Page, line: string) {
 	await openProjectSpec(page);
+	const wasOpen = await foldProjectChat(page, true);
+	try {
+		await typeSpecLine(page, line);
+	} finally {
+		if (wasOpen) await foldProjectChat(page, false);
+	}
+}
+async function typeSpecLine(page: Page, line: string) {
 	const editor = specEditor(page).locator(".ProseMirror[contenteditable='true']");
 	await editor.waitFor(T);
 	// The editor takes focus first (on the spec page nothing has focused it yet), then the caret goes to the end.
@@ -218,12 +240,21 @@ async function addSpecLine(page: Page, line: string) {
 		selection.collapseToEnd();
 	});
 	await page.keyboard.press("Control+End");
+	// The caret is at the very end: no text of the doc after it. (A spec of one heading has its start in the last block too.)
+	const atEnd = () =>
+		editor.evaluate((root) => {
+			const selection = window.getSelection();
+			if (!selection?.focusNode || !root.contains(selection.focusNode)) return false;
+			const after = document.createRange();
+			after.setStart(selection.focusNode, selection.focusOffset);
+			after.setEnd(root, root.childNodes.length);
+			return after.toString().trim() === "";
+		});
 	// The editor takes its selection from the browser a moment later; typed before that, the words land at the top.
-	await until("the caret is in the last block", () => editor.evaluate((root) => !!root.lastElementChild?.contains(window.getSelection()?.focusNode ?? null)), Boolean);
+	await until("the caret is at the end of the spec", atEnd, Boolean);
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
 	// The doc's first sync can still replace it and send the caret to the top: then take the Enters back and place it again.
-	const atEnd = () => editor.evaluate((root) => !!root.lastElementChild?.contains(window.getSelection()?.focusNode ?? null));
 	for (let tries = 0; tries < 5 && !(await atEnd()); tries++) {
 		await page.keyboard.press("Control+z");
 		await editor.locator(":scope > *").last().click();
@@ -1017,6 +1048,9 @@ describe("the other ways a project can go", () => {
 			}, created.slug);
 			// From the bar's Review criteria: the Plan tab offers Continue working beside the open criterion itself.
 			await nextButton(alex, "Review criteria").click();
+			// The header's panel stays open after a press in it; its chevron puts it away so the Plan tab under it can be used.
+			if ((await alex.locator("[data-next-panel]").count()) > 0) await alex.locator("[data-next-more] button").click();
+			await alex.locator("[data-next-panel]").waitFor({ state: "detached", ...T });
 			const strip = alex.locator("[data-plan-tab] [data-plan-holding='1']");
 			await strip.filter({ hasText: "1 criterion holds up the merge." }).waitFor(T);
 			await strip.getByRole("button", { name: "Continue working" }).click();
@@ -1271,7 +1305,7 @@ describe("the other ways a project can go", () => {
 			const pill = alex.locator("[data-project-header] [data-status-pill]");
 			expect(await label.innerText()).toBe("Working");
 			expect(await pill.innerText()).toBe("Working");
-			const OFFLINE = "The runner went offline while the agent was working.";
+			const OFFLINE = "The computer went offline while the agent was working.";
 			const chatError = alex.locator("[data-sidebar='right'] [data-chat-error='failed'][data-chat-interrupted]").filter({ hasText: OFFLINE });
 			// A runner that stays away is waited for five minutes, and the turn is carried on by itself a few times; this
 			// test hook skips both: the turn ends as one Yard no longer carries on by itself.
@@ -1285,9 +1319,10 @@ describe("the other ways a project can go", () => {
 				await chatError.waitFor(T);
 				await mine.and(listOf(alex).locator("[data-agent='error']")).waitFor(T);
 				await until("the row says Failed", () => mine.innerText(), (text) => text.includes("Failed") && !text.includes("Working"));
-				expect(await label.getAttribute("title")).toBe(OFFLINE);
-				expect(await label.locator("[data-status='danger']").count()).toBe(1);
-				expect(await label.locator("[data-status='info']").count()).toBe(0);
+				// The row's words in red say where it stands; their tooltip says why.
+				const where = mine.locator("[data-project-where]").first();
+				expect(await where.getAttribute("title")).toBe(OFFLINE);
+				expect(await where.getAttribute("data-project-where")).toBe("danger");
 				await until("the header says Failed", () => pill.innerText(), (text) => text === "Failed");
 				expect(await pill.getAttribute("title")).toBe(OFFLINE);
 				await until("the other person's row says Failed", () => row(hannah, created.slug).innerText(), (text) => text.includes("Failed") && !text.includes("Working"));
@@ -1295,7 +1330,7 @@ describe("the other ways a project can go", () => {
 				expect([failed.status, failed.agentState, failed.error]).toEqual(["ready", "error", OFFLINE]);
 
 				// Resume in the chat while the runner is still away: the continuation waits for it, and nothing is sent again.
-				expect(await chatError.locator("[data-chat-resume-hint]").innerText()).toBe("Resume starts when the runner is back.");
+				expect(await chatError.locator("[data-chat-resume-hint]").innerText()).toBe("Resume starts when the computer is back.");
 				await chatError.locator("[data-chat-resume-turn] button").click();
 				// The message keeps saying what happened; the chat is no longer in error, so Resume goes.
 				await chatError.locator("[data-chat-resume-turn]").waitFor({ state: "detached", ...T });
@@ -1554,6 +1589,9 @@ describe("the spec is a block editor that points at the project's blocks and fil
 	const loaded = (image: Locator) => image.evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
 	/** The handle of the block the pointer is over. */
 	async function handleOf(page: Page, target: Locator): Promise<{ x: number; y: number }> {
+		// The chat docked under the spec folded to one line: the spec has the pane's height, its blocks in view.
+		await foldProjectChat(page, true);
+		await target.scrollIntoViewIfNeeded();
 		const box = await boxOf(target);
 		const at = { x: box.x + Math.min(box.width / 2, 60), y: box.y + Math.min(box.height / 2, 9) };
 		await page.mouse.move(at.x + 3, at.y + 1);
@@ -1597,6 +1635,11 @@ describe("the spec is a block editor that points at the project's blocks and fil
 			{ file, x: at.x, y: at.y },
 		);
 	}
+
+	// The chat that handleOf folded is open again for the journeys after these.
+	afterAll(async () => {
+		await foldProjectChat(alex, false).catch(() => false);
+	});
 
 	let slug = "";
 	let briefId = "";
