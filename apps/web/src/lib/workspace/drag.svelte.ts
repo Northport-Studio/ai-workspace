@@ -18,7 +18,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 
 /** What takes a drop, by what is on the page: the first that holds the pointer wins. */
-const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-linked-drop], [data-canvas]";
+const TARGETS = "[data-drop-target], [data-questions-note], [data-field='box'], [data-tab-strip] [data-tab], [data-nav-doc], [data-doc-body], [data-linked-drop], [data-pin-drop], [data-canvas]";
 /** What a tab dragged out of its strip says over a place that takes it as context: it is added, never moved or closed. */
 export const TAB_STAYS = "Add as context. The tab stays where it is.";
 const ATTACHABLE: readonly string[] = ["doc", "project", "research", "prototype", "canvas"];
@@ -235,6 +235,8 @@ export class DragSystem {
 		// A task's, a cycle's (or anything's) Linked panel: it attaches what is dropped itself.
 		if (htmlEl.hasAttribute("data-linked-drop")) return { rect, label: tab ? TAB_STAYS : "Drop to attach here", refusal: null, mine: false };
 		if (htmlEl.hasAttribute("data-canvas")) return { rect, label: "Drop to place on this sheet", refusal: null, mine: false };
+		// The Pinned page's grid: it pins what is dropped, or puts a pin in its place, itself (not opened in the pane).
+		if (htmlEl.hasAttribute("data-pin-drop")) return { rect, label: tab ? TAB_STAYS : "Drop to pin here", refusal: null, mine: false };
 
 		// A tab, or a row of the sidebar.
 		const isTab = htmlEl.hasAttribute("data-tab");
