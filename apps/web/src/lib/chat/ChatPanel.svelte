@@ -670,6 +670,7 @@
 		},
 		mentions: () => atResources,
 		extraChips: () => (pin?.chips ?? []).map((chip) => ({ id: chip.id, label: chip.label })),
+		agent: () => ({ provider: agent.provider, model: agent.model }),
 		toast: (text) => session.toast(text),
 	});
 	/** The composer's own buttons, for the commands that stand for them. */

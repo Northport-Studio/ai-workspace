@@ -407,6 +407,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-resources", path: "/design-system?section=resources", waitFor: "main" },
 	{ id: "design-system-resource-row", path: "/design-system?c=ResourceRow&theme=both", waitFor: "main" },
 	{ id: "design-system-primitives", path: "/design-system?section=primitives", waitFor: "[data-component='Button']" },
+	// The composer's chips with their sizes and the budget bar under them, near the model's limit (amber).
+	{ id: "design-system-context-budget", path: "/design-system?c=ContextBudgetBar&tab=states", waitFor: "[data-context-budget='near']" },
 	{ id: "design-system-review", path: "/design-system?c=ReviewLedger", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
 	// A view's table: rows as cards on a phone (`[data-view-cards]`), a table on a wide screen.
 	{ id: "design-system-views", path: "/design-system?section=views", waitFor: "[data-component='ViewRenderer']" },

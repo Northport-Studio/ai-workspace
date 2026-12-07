@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, each chat in the ro
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/everything/embed.ts
@@ -158,8 +158,9 @@ sheet over the page.
 ## Project chat and chats beside things
 
 There is no workspace chat. Anything you start from the workspace overview or the context box is a project, with
-its chat docked at the bottom of its pane, under the work. Drag the chat's top edge to make it
-taller or shorter, and double-click the edge to go back to the default height. Click the **Chat** bar to fold it
+its chat docked at the bottom of its pane, under the work. It takes most of the pane (about three fifths), so
+the messages have room above the box. Drag the chat's top edge to make it taller or shorter, and double-click the
+edge to go back to the default height. Click the **Chat** bar to fold it
 to one line, which keeps your draft. This browser remembers the height and whether the chat is folded. Closing the
 project's pane closes its chat with it. On a narrow window the chat and the work take turns. A doc, a file, a
 sheet and a block each have a chat beside them, about that thing. People and groups are not here: they open from
@@ -252,6 +253,24 @@ after the first show what the agent will also look at:
 
 For repositories, the lines you highlighted are marked as worth particular
 attention.
+
+### Context size {#context-size}
+
+Each chip says about how much of the model's context it takes, in tokens
+("3.2k"); hover it for the number. Under the chips a slim bar shows the total
+against the context window of the model you picked ("14k / 200k tokens"). The
+bar turns amber from 80% of the window and red past it: remove a chip, or pick
+a smaller range of a conversation, before you send.
+
+A chip the agent would get nothing of says **0**, struck through: a thing you
+may not open, one that is gone, or one set not to be context. Its hover says
+which. Personal fields left out do not count. When the computer is offline,
+the files it would read cannot be measured yet: the chip and the bar then
+say "at least" (a **+** after the number).
+
+The sizes are estimates (about four characters a token), made from the same
+files the message would give. They are worked out again a moment after you
+add or remove a chip, or change the model.
 
 ### A conversation as context {#conversation-context}
 

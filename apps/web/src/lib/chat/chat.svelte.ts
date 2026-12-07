@@ -11,6 +11,7 @@ import { toasts } from "#lib/state/toasts.svelte.ts";
 import { ComposerAttachments, type ComposerFile } from "./composer-attachments.svelte.ts";
 import { mergeLiveText } from "./feed.ts";
 import { contextFields, sendContext } from "./send-context.ts";
+import { chatContextRefs } from "./context-size.svelte.ts";
 
 export type ChatDto = components["schemas"]["Chat"];
 export type ChatSummaryDto = components["schemas"]["ChatSummary"];
@@ -735,7 +736,7 @@ export class ChatController {
 		this.dropped = [];
 		// Blocks picked here, blocks of other tabs, and what was dropped on the composer: things, read with what they depend on.
 		const given = sendContext(
-			[...this.context.map((block) => ({ kind: "block", id: block.id, label: block.label, ...(block.sheetId !== undefined ? { sheetId: block.sheetId } : {}) })), ...monitors.map((monitor) => ({ kind: "monitor", id: monitor.id })), ...dropped.map((d) => ({ kind: d.kind, id: d.id, label: d.label, ...(d.kind === "repo" ? { repoId: d.id } : {}), ...(d.range ? { range: d.range } : {}) }))],
+			chatContextRefs({ context: this.context, monitors, dropped }).map((one) => one.ref),
 			files.flatMap((file) => (file.path ? [file.path] : [])),
 		);
 		const newly = added.length ? { blockIds: added.flatMap((a) => (a.kind === "block" ? [a.id] : [])), repos: added.flatMap((a) => (a.kind === "repository" ? [a.name ?? a.label] : [])) } : undefined;

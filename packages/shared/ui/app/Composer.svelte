@@ -96,6 +96,7 @@
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
 	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
+	import ContextBudgetBar from "./composer/ContextBudgetBar.svelte";
 	import ConversationRange from "./composer/ConversationRange.svelte";
 	import PastedTextNotice from "./composer/PastedTextNotice.svelte";
 	import ComposerAttachmentList from "./composer/ComposerAttachmentList.svelte";
@@ -208,6 +209,8 @@
 		addChipLabel?: string;
 		/** Said after the chips: "and 2 pinned". */
 		chipsNote?: string;
+		/** How much of the model's context the chips take (`POST …/context/preview`): a slim bar under them. */
+		budget?: { used: number; limit: number; partial?: boolean } | null;
 		onbranch?: (chipId: string, anchor: HTMLElement) => void;
 		/** Takes what is dragged over it besides files (a sidebar row, a block): shows "Drop to add as context". */
 		accepts?: (types: readonly string[]) => boolean;
@@ -325,6 +328,7 @@
 		onaddchip,
 		addChipLabel,
 		chipsNote,
+		budget = null,
 		onbranch,
 		accepts: acceptsProp,
 		ondropdata: ondropdataProp,
@@ -855,6 +859,7 @@
 				{#if roundChip}<span class="inline-flex h-8 flex-none items-center gap-2 rounded-control border border-gray-9 bg-bg-subtle px-2 text-small text-fg" data-composer-round><Icon name="grid" size={16} />{roundChip}</span>{/if}
 				{#if showChips}<ComposerChips {chips} onremove={onremovechip} onopen={onopenchip} onadd={work ? undefined : onaddchip} addLabel={addChipLabel} {onbranch} note={chipsNote} dropping={!work && dragging && (dragRef || dropHint)} {dropLabel} {disabled} />{/if}
 			</div>
+			{#if budget && chips.length > 0}<ContextBudgetBar used={budget.used} budget={budget.limit} partial={budget.partial} class="px-3 pt-2" />{/if}
 		{/if}
 		{#if items.length > 0}
 			<ComposerSuggest {items} {active} id={listId} onpick={(item) => void pick(item)} onhover={(i) => (active = i)} />

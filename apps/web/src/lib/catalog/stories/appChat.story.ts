@@ -186,6 +186,13 @@ export default [
 			Disabled: { disabled: true, placeholder: "Computer offline: chat is read-only" },
 		},
 	}),
+	story(AppComposerStory, {
+		component: "ContextBudgetBar",
+		note: "a chat composer's chips say how many tokens each takes (0 struck through: the agent gets none of it; + when some could not be read), and a slim bar under them adds them up against the model's window: amber from 80 %, red past it",
+		argTypes: { context: { control: "select", options: ["ok", "near", "over"], label: "How full" }, usage: { control: "boolean", label: "Usage ring" } },
+		args: { context: "near", usage: false, value: "What changed in the plan?" },
+		presets: { "Room left": { context: "ok" }, "Near the limit": { context: "near" }, "Over the limit": { context: "over" } },
+	}),
 	account({
 		component: "AccountPanel",
 		note: "the account, last in the bar: you, your organisation with your role and its links, your settings, the theme in place (Light, Dark or System), Docs, feedback and Sign out",

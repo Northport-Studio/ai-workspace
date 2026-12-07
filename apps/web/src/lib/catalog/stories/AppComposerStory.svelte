@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Composer, type ComposerAttachment, type ComposerCommand } from "@yard/shared/ui";
+	import { Composer, type ComposerAttachment, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 
 	let {
 		value = "",
@@ -13,6 +13,7 @@
 		usage = true,
 		dictation = true,
 		modelLabel = "Claude Opus, high",
+		context = "none",
 	}: {
 		value?: string;
 		placeholder?: string;
@@ -25,7 +26,21 @@
 		usage?: boolean;
 		dictation?: boolean;
 		modelLabel?: string;
+		/** Chips that say their size, and the budget bar: how full the model's context is. */
+		context?: "none" | "ok" | "near" | "over";
 	} = $props();
+	const USED = { none: 0, ok: 14_600, near: 172_000, over: 236_000 } as const;
+	const chips = $derived<ComposerChip[]>(
+		context === "none"
+			? []
+			: [
+					{ id: "doc:doc_1", label: "Bulk select spec", size: { label: "3.2k", title: "About 3,200 tokens" } },
+					{ id: "chart:ent_1", label: "Weekly signups", icon: "activity", kind: "Live ·", size: { label: context === "ok" ? "1.4k" : "158k", title: context === "ok" ? "About 1,400 tokens" : "About 158,000 tokens" } },
+					{ id: "block:blk_1", label: "Launch plan", size: { label: "0", hidden: true, title: "Not given to the agent: you may not open it" } },
+					{ id: "file:notes.md", label: "notes.md", size: { label: context === "over" ? "74k+" : "10k+", title: "Some files could not be read now" } },
+				],
+	);
+	const budget = $derived(context === "none" ? null : { used: USED[context], limit: 200_000, partial: true });
 
 	let draft = $state("");
 	$effect(() => {
@@ -71,6 +86,9 @@
 		{disabled}
 		busy={busy || undefined}
 		{modelLabel}
+		{chips}
+		{budget}
+		onremovechip={() => {}}
 		{attachments}
 		{queued}
 		{editing}

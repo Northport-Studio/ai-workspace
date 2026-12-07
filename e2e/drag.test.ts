@@ -218,11 +218,25 @@ describe("resources and dragging", () => {
 			await docRow.waitFor(T);
 			await docRow.locator("a").first().dragTo(box);
 			await until("another chip", () => p.locator("[data-content-frame] [data-composer-chip]").count(), (n) => n === chipsBefore + 1);
+			// The chip says how much of the model's context it takes, and the bar under the chips adds them up.
+			await p.locator(`[data-content-frame] [data-composer-chip='doc:${pinnedDoc.id}'] [data-composer-chip-size]`).waitFor(T);
+			const budget = p.locator("[data-content-frame] [data-context-budget]").first();
+			await budget.waitFor(T);
+			expect(await budget.innerText()).toMatch(/tokens/);
 
-			// A sidebar project takes a doc, and says so.
+			// A sidebar project takes a doc, and says so, with Undo.
 			const projects = await navSection(p, "projects");
 			const row = projects.locator(`[data-nav-doc='${project().id}']`);
 			await row.waitFor(T);
+			const onProject = await drag(p, docRow.locator("a").first(), row);
+			expect(onProject.state).not.toBe("refused");
+			const added = toast(p, "added to the context of");
+			await added.waitFor(T);
+			const undo = added.locator("[data-toast-action]");
+			if (await undo.count()) {
+				await undo.click();
+				await added.waitFor({ state: "detached", ...T });
+			}
 			// A chip of the composer drags as what it is, onto the context box (there while anything is dragged).
 			const chip = p.locator("[data-content-frame] [data-composer-chip]").last();
 			const address = p.url();

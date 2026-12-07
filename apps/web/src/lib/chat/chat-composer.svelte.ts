@@ -18,6 +18,7 @@ import { canCaptureScreen } from "./screen-capture.ts";
 import { conversationChipLabel, ConversationPick } from "./conversation-pick.svelte.ts";
 import { CHAT_TEXT_MAX } from "@yard/shared/contract";
 import { pasteTextRule } from "./paste-text.ts";
+import { chatContextRefs, ContextSize } from "./context-size.svelte.ts";
 
 export interface ChatComposerOptions {
 	/** The chat written in, when there is one yet. */
@@ -41,6 +42,8 @@ export interface ChatComposerOptions {
 	mentions?: () => readonly ResourceMention[];
 	/** Chips the place adds before the chat's own (a pin's). */
 	extraChips?: () => ComposerChip[];
+	/** The agent the next message goes to: its model's context window is the budget the chips are measured against. */
+	agent?: () => { provider?: string | null; model?: string | null };
 	toast: (text: string) => void;
 }
 
@@ -53,6 +56,14 @@ export function chatComposerModel(options: ChatComposerOptions) {
 	const mine = (author: string) => author === options.me() || options.isOwner();
 	/** A conversation dropped on the box: which of its messages go in, chosen above the box. */
 	const pick = new ConversationPick();
+	/** How much of the model's context the next message's chips take: each chip's size and the budget bar. */
+	const size = new ContextSize(options.workspaceId);
+	$effect(() => {
+		const chat = options.chat();
+		const refs = chat ? chatContextRefs({ context: chat.context, monitors: chat.monitors, dropped: chat.dropped }) : [];
+		size.request(refs, options.agent?.() ?? {}, chat?.id ?? null);
+	});
+	$effect(() => () => size.stop());
 	/** Lets this chat read a dropped entity's personal fields: asked first, saved on the entity for this chat only. */
 	async function allowPersonal(chat: ChatController, key: string): Promise<void> {
 		if (!chat.id) return options.toast("Send a message first: personal fields are allowed for a chat that exists.");
@@ -87,6 +98,11 @@ export function chatComposerModel(options: ChatComposerOptions) {
 		get chips(): ComposerChip[] {
 			const chat = options.chat();
 			if (!chat) return options.extraChips?.() ?? [];
+			// Each chip says how much of the model's context it takes, once the preview has sized it.
+			const sized = (chip: ComposerChip): ComposerChip => {
+				const known = size.sizeOf(chip.id);
+				return known ? { ...chip, size: known } : chip;
+			};
 			return [
 				...(options.extraChips?.() ?? []),
 				...chat.monitors.map((m) => ({ id: m.id, label: m.label, icon: "activity" as const })),
@@ -107,7 +123,11 @@ export function chatComposerModel(options: ChatComposerOptions) {
 							: { id: d.id, ref: { kind: d.kind, id: d.id, label: d.label } as EntityRef, label: d.label, icon: DROPPED_ICONS[d.kind], ...(d.from ? { linked: { from: d.from } } : {}) },
 				),
 				...chat.added.map((a) => ({ id: a.id, label: a.label, icon: a.kind === "repository" ? ("repo" as const) : ("square-dashed" as const), kind: "Added" })),
-			];
+			].map(sized);
+		},
+		/** The context the next message gives, against the model's budget; null until sized, or with nothing given. */
+		get budget(): { used: number; limit: number; partial: boolean } | null {
+			return options.chat() ? size.budget : null;
 		},
 		get attachments() {
 			return options.chat()?.attachments ?? [];
