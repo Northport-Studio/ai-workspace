@@ -1,30 +1,65 @@
 /**
- * Renders the brand assets from the logo mark: the SVG and PNG icons for
- * browsers and home screens, the email logo, and the 1200 × 630 card shown
- * when a link is shared. The mark is lichen on a granite tile, so it reads on
- * light and dark browser tabs alike.
- * Run after changing the mark or the tagline:
+ * Renders the brand assets from the logo (packages/shared/ui/logo-art.ts): the SVG and PNG icons for browsers and
+ * home screens, the email logo, and the 1200 × 630 card shown when a link is shared. The mark is its own dusk tile,
+ * so it reads on light and dark browser tabs alike.
+ * Run after changing the logo or the tagline:
  *
  *   bun apps/web/scripts/brand.ts        (CHROMIUM_PATH picks the browser)
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import { MARK, WORD, type BrandColour } from "../../../packages/shared/ui/logo-art.ts";
 
 const out = join(import.meta.dir, "..", "static");
-const LIT = [1, 0, 1, 0, 1, 0, 0, 1, 0];
-/** Lichen and granite, as tokens.css has them (`--accent`, the stone frame's `--surface`). */
-const LICHEN = "#C6DD5E";
-const GRANITE = "#1E2421";
-const plots = () => LIT.map((lit, i) => `<rect x="${1.5 + (i % 3) * 7.5}" y="${1.5 + Math.floor(i / 3) * 7.5}" width="6" height="6" rx="1.6"${lit ? "" : ' opacity=".42"'}/>`).join("");
-/** The one-colour mark, as Logo.svelte draws it on stone. */
-const mark = (size: number, color = LICHEN) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}">${plots()}</svg>`;
-/** The mark on a rounded granite tile: the icon. `inset` is the room around the mark, in mark units (24 across). */
-const tile = (inset: number, radius: number) => {
-	const side = 24 + inset * 2;
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-inset} ${-inset} ${side} ${side}"><rect x="${-inset}" y="${-inset}" width="${side}" height="${side}" rx="${radius}" fill="${GRANITE}"/><g fill="${LICHEN}">${plots()}</g></svg>`;
+
+/** Backyard '86, as tokens.css has them (`--brand-*`). */
+const BRAND: Record<BrandColour, string> = {
+	sun: "#F7C548",
+	orange: "#F28C28",
+	tomato: "#E2552E",
+	lichen: "#C6DD5E",
+	turf: "#6BA34A",
+	pine: "#2F6B3A",
+	cream: "#F4EAD2",
+	ink: "#1E2421",
+	dusk: "#2B4F5C",
 };
-const sized = (svg: string, size: number) => svg.replace("<svg ", `<svg width="${size}" height="${size}" `);
+/** The stone frame's granite (`--surface` in `.frame-stone`), the card's ground. */
+const GRANITE = BRAND.ink;
+
+const bands = (list: readonly { y: number; h: number; colour: BrandColour }[], x = 0, w = MARK.size) =>
+	list.map((b) => `<rect x="${x}" y="${b.y}" width="${w}" height="${b.h}" fill="${BRAND[b.colour]}"/>`).join("");
+
+/**
+ * The mark's art on its 64-unit grid. `pad` is the room around the tile, in mark units; `square` draws the tile
+ * without rounded corners (home-screen icons, which the system masks itself).
+ */
+function markSvg(px: number, { pad = 0, square = false, fence = px >= MARK.fenceFrom, id = "m" } = {}) {
+	const side = MARK.size + pad * 2;
+	const tile = BRAND[MARK.tile];
+	const fenceArt = fence
+		? `<rect x="${MARK.fenceRail.x}" y="${MARK.fenceRail.y}" width="${MARK.fenceRail.w}" height="${MARK.fenceRail.h}" fill="${tile}"/>` +
+			MARK.pickets.map((d) => `<path d="${d}" fill="${tile}"/>`).join("")
+		: "";
+	// Padded icons fill the whole square with the sky and lawn, so the art bleeds to the edge.
+	const bleed = pad > 0;
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-pad} ${-pad} ${side} ${side}" width="${px}" height="${px}">
+<defs><clipPath id="${id}t"><rect x="${-pad}" y="${-pad}" width="${side}" height="${side}" rx="${square ? 0 : MARK.radius + pad / 2}"/></clipPath><clipPath id="${id}s"><circle cx="${MARK.sun.cx}" cy="${MARK.sun.cy}" r="${MARK.sun.r}"/></clipPath></defs>
+<g clip-path="url(#${id}t)"><rect x="${-pad}" y="${-pad}" width="${side}" height="${side}" fill="${tile}"/>
+<g clip-path="url(#${id}s)">${bands(MARK.sunBands)}</g>${fenceArt}${bands(
+		bleed ? MARK.lawnBands.map((b, i, all) => (i === all.length - 1 ? { ...b, h: b.h + pad } : b)) : MARK.lawnBands,
+		-pad,
+		side,
+	)}</g></svg>`;
+}
+
+/** The wordmark: YARD slanted on its tomato shadow. */
+const wordSvg = (height: number, colour = BRAND.cream) => {
+	const width = Math.round((height * WORD.viewWidth) / WORD.viewHeight);
+	const path = (fill: string, t = "") => `<path d="${WORD.d}"${t} fill="${fill}" stroke="${fill}"/>`;
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${WORD.viewBox}" width="${width}" height="${height}"><g transform="skewX(${WORD.skew})" fill-rule="evenodd" stroke-linejoin="round" stroke-width="${WORD.round}">${path(BRAND.tomato, ` transform="translate(${WORD.drop} ${WORD.drop})"`)}${path(colour)}</g></svg>`;
+};
 
 /** The product font, inlined so the card renders the same on any machine. */
 const fontDir = join(import.meta.dir, "..", "..", "..", "packages", "shared", "node_modules", "@fontsource", "atkinson-hyperlegible-next", "files");
@@ -42,25 +77,60 @@ async function shot(name: string, width: number, height: number, html: string, t
 	console.log(`wrote static/${name}`);
 }
 
-// favicon.svg and the small sizes: a tight tile, so the mark stays large in a tab. Home-screen icons get room around it
-// (a maskable icon keeps its mark inside the middle 80%).
-writeFileSync(join(out, "favicon.svg"), tile(2, 5));
+/** The share card's sunset: the mark's sun, large, setting into lawn stripes across the card. */
+const stripeRows = [BRAND.sun, BRAND.orange, BRAND.tomato, BRAND.lichen, BRAND.turf, BRAND.pine];
+const cardArt = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" style="position:absolute;inset:0">
+<defs><clipPath id="cs"><circle cx="960" cy="470" r="250"/></clipPath></defs>
+<g clip-path="url(#cs)"><rect x="700" y="220" width="520" height="96" fill="${BRAND.sun}"/><rect x="700" y="328" width="520" height="52" fill="${BRAND.orange}"/><rect x="700" y="400" width="520" height="32" fill="${BRAND.tomato}"/></g>
+<rect x="0" y="470" width="1200" height="160" fill="${BRAND.pine}"/>
+${stripeRows.slice(3).map((c, i) => `<rect x="0" y="${470 + i * 40}" width="1200" height="28" fill="${c}"/>`).join("")}
+</svg>`;
+
+/** One-colour versions (stamps, embossing, a fax): the stripes of the sun and the lawn, gaps left open. */
+const markMono = (colour: string) =>
+	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><clipPath id="s"><circle cx="${MARK.sun.cx}" cy="${MARK.sun.cy}" r="${MARK.sun.r}"/></clipPath></defs><g fill="${colour}"><g clip-path="url(#s)">${MARK.sunBands.map((b) => `<rect x="0" y="${b.y}" width="64" height="${b.h}"/>`).join("")}</g>${MARK.lawnBands.map((b, i) => `<rect x="${4 + i * 4}" y="${b.y + 2}" width="${56 - i * 8}" height="${b.h - 3}" rx="${(b.h - 3) / 2}"/>`).join("")}</g></svg>`;
+/** The horizontal lockup: the mark, then the wordmark, on a line. `word` is the letters' colour. */
+const lockup = (word: string) => {
+	const h = 64;
+	const ww = Math.round((50 * WORD.viewWidth) / WORD.viewHeight);
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${h + 16 + ww} ${h}" width="${h + 16 + ww}" height="${h}">${markSvg(64, { id: "l" }).replace("<svg ", '<svg x="0" y="0" ')}${wordSvg(50, word).replace("<svg ", `<svg x="${h + 16}" y="7" `)}</svg>`;
+};
+
+// The master vectors for print, slides and partners (docs/design/brand/).
+const kit = join(import.meta.dir, "..", "..", "..", "docs", "design", "brand");
+mkdirSync(kit, { recursive: true });
+const KIT: Record<string, string> = {
+	"yard-mark.svg": markSvg(64, { fence: true }),
+	"yard-mark-small.svg": markSvg(24, { fence: false }),
+	"yard-mark-mono.svg": markMono(BRAND.ink),
+	"yard-wordmark-cream.svg": wordSvg(118, BRAND.cream),
+	"yard-wordmark-ink.svg": wordSvg(118, BRAND.ink),
+	"yard-lockup-on-dark.svg": lockup(BRAND.cream),
+	"yard-lockup-on-light.svg": lockup(BRAND.ink),
+};
+for (const [name, svg] of Object.entries(KIT)) {
+	writeFileSync(join(kit, name), `${svg.replace(/\n/g, "")}\n`);
+	console.log(`wrote docs/design/brand/${name}`);
+}
+
+// favicon.svg and the small sizes: the rounded tile, so the mark stays large in a tab. Home-screen icons are square
+// and keep the sun inside the middle 80% (a maskable icon may be cut to a circle).
+writeFileSync(join(out, "favicon.svg"), markSvg(64, { fence: true }).replace(/\n/g, ""));
 console.log("wrote static/favicon.svg");
-await shot("favicon-32.png", 32, 32, sized(tile(2, 5), 32), true);
-await shot("email-logo.png", 96, 96, sized(tile(2, 5), 96), true);
-await shot("apple-touch-icon.png", 180, 180, sized(tile(6, 0), 180));
-await shot("icon-192.png", 192, 192, sized(tile(7, 0), 192));
-await shot("icon-512.png", 512, 512, sized(tile(7, 0), 512));
+await shot("favicon-32.png", 32, 32, markSvg(32, { fence: false }), true);
+await shot("email-logo.png", 96, 96, markSvg(96), true);
+await shot("apple-touch-icon.png", 180, 180, markSvg(180, { pad: 6, square: true }));
+await shot("icon-192.png", 192, 192, markSvg(192, { pad: 7, square: true }));
+await shot("icon-512.png", 512, 512, markSvg(512, { pad: 7, square: true }));
 await shot(
 	"og.png",
 	1200,
 	630,
-	`<div style="width:100%;height:100%;box-sizing:border-box;padding:80px 88px;display:flex;flex-direction:column;justify-content:space-between;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;color:#E9EDE9;background:${GRANITE}">
-		<div style="display:flex;align-items:center;gap:18px;font-size:44px;font-weight:700">${mark(56)}Yard</div>
-		<div>
-			<div style="font-size:64px;font-weight:700;line-height:1.15;max-width:1000px">A shared workspace where your team plans a change and a coding agent builds it in its own container.</div>
-			<div style="margin-top:28px;font-size:30px;color:#A9B2AC">useyard.app</div>
-		</div>
+	`<div style="position:relative;width:100%;height:100%;box-sizing:border-box;padding:72px 88px;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;color:${BRAND.cream};background:${GRANITE};overflow:hidden">
+		${cardArt}
+		<div style="position:relative;display:flex;align-items:center;gap:22px">${markSvg(72, { id: "og" })}${wordSvg(64)}</div>
+		<div style="position:relative;margin-top:48px;font-size:52px;font-weight:700;line-height:1.15;max-width:640px">Plan a change together. A coding agent builds it in its own container.</div>
+		<div style="position:absolute;left:88px;bottom:28px;font-size:28px;font-weight:700;color:${BRAND.cream}">useyard.app</div>
 	</div>`,
 );
 await browser.close();

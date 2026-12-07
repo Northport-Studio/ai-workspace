@@ -19,13 +19,24 @@
 		["--text", "Text (text-fg)"],
 		["--text-muted", "Secondary text (text-fg-muted)"],
 		["--accent-text", "Olive on light: links, the selected tab, toggles"],
-		["--logo", "The logo mark"],
+		["--logo-word", "The wordmark: granite on white, cream on stone and dark"],
 	] as const;
 	const ACCENT = [
 		["--accent", "Lichen: the primary button, the current place"],
 		["--accent-hover", "Its hover"],
 		["--accent-contrast", "Dark text on lichen"],
 		["--accent-subtle", "A lichen wash: a chosen option"],
+	] as const;
+	/** Backyard '86: the logo's own colours, the same in every theme (logo and brand trim only). */
+	const BRAND = [
+		["--brand-sun", "Sun"],
+		["--brand-orange", "Sunset orange"],
+		["--brand-tomato", "Tomato: the wordmark's shadow"],
+		["--brand-lichen", "Lichen lawn (also the accent)"],
+		["--brand-turf", "Turf"],
+		["--brand-pine", "Pine"],
+		["--brand-cream", "Cream paper"],
+		["--brand-ink", "Granite ink: the tile"],
 	] as const;
 	const STATUS = [
 		["ok", "Running, done"],
@@ -57,12 +68,13 @@
 	] as const;
 	/** The rules of Lichen and stone (docs/design/README.md). */
 	const RULES = [
-		"Lichen is a fill with dark text on it: the primary button, the current place, the logo on stone.",
+		"Lichen is a fill with dark text on it: the primary button, the current place.",
 		"Never lichen text or lines on white. On light, links, the selected tab and the focus ring are olive.",
 		"The frame is stone, the work is light: the board, chat and dialogs stay the brightest thing.",
 		"No lichen in charts, statuses or tags. Status colours keep their word and icon.",
 		"12px panels around 6px controls, flat; one shadow, for things that float.",
 		"No gradients, glows or stone textures: granite is a flat colour.",
+		"The brand colours (Backyard '86) are for the logo and the striped brand trim only, never for text, status or controls.",
 	] as const;
 	const THEMES = [
 		["theme-light", "Light"],
@@ -112,6 +124,7 @@
 						{@render group("Lines", LINES, "border")}
 						{@render group("Text", TEXT, "text")}
 						{@render group("Accent", ACCENT)}
+						{@render group("Brand (Backyard '86): the same in every theme", BRAND)}
 						<div class="flex flex-col gap-2">
 							<span class="text-small font-medium text-fg-muted">The stone frame (frame-stone): the same aliases, on granite</span>
 							<div class="frame-stone flex flex-col gap-4 rounded-panel bg-bg p-4" data-stone-sample>
