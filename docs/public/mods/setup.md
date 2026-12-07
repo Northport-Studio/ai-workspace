@@ -76,7 +76,7 @@ When a webhook keeps refusing calls, it has a **Report broken** button. See [Rep
 
 ## Which hosts a mod can reach
 
-A mod calls only the hosts it lists in its `mod.json`, such as `network: *.atlassian.net`. A call to any other host is refused. The calls go out from the workspace's computer, not from Yard's servers.
+A mod calls only the hosts it lists in its `mod.json`, such as `network: *.atlassian.net`. A call to any other host is refused. The calls go out from the workspace's computer, not from Yard's servers. `http` steps are checked on each call and each redirect. A `script` step's calls go through a proxy on the computer that lets through the same hosts. See [script](reference.md#script) for what holds on a computer without Docker.
 
 A draft that adds a host or a key says **Asks for new access** on its own line. See [Change a mod, approve or reject](drafts.md).
 
@@ -88,14 +88,25 @@ If the service answers "too many requests", the mod waits for as long as the ser
 
 The Jira mod's setup has these steps:
 
-1. Text: an admin first runs **Set the Jira site** from ⌘K, with the site (`acme.atlassian.net`) and the id of the transition to use.
+1. Text: an admin first runs **Set the Jira site** from ⌘K, with the site (`acme.atlassian.net`), the project keys to sync (`SHOP, OPS`; empty means every project the key can see) and the id of the transition to use.
 2. **Make an API token**: a link to Atlassian.
 3. **Your Atlassian email**: a key, yours.
 4. **The API token**: a key, yours.
 5. **Test the key**.
-6. **Jira's webhook**: make it, then in Jira go to Settings → System → WebHooks → Create. Paste the address and the secret, and tick Issue created and Issue updated.
+6. Text: how the sync works (below).
+7. **Jira's webhook**, optional but quicker: make it, then in Jira go to Settings → System → WebHooks → Create. Paste the address and the secret, and tick Issue created and Issue updated.
 
 Issues then arrive as things you can open, search and start a project from. When the project is ready, the mod moves the issue on in Jira.
+
+### The sync
+
+Every 5 minutes the mod asks Jira for the issues changed since it last looked, with Jira's search (`GET /rest/api/3/search/jql`, `updated >= …`, oldest first, page by page). It runs as the person who turned Jira on for the workspace with the switch, with their email and token. Until someone turns it on that way, the sync does not run.
+
+- The first run brings in issues changed in the last 30 days, up to 500. Each later run starts from the newest change it saw, less 2 minutes, in the Jira user's time zone. A run brings at most 500; the next run goes on from there.
+- The webhook and the sync save issues the same way, so an issue is one thing whichever brings it. An older change never overwrites a newer one.
+- **Sync Jira now** in ⌘K runs it at once, with your own key.
+- If Jira says to slow down, the sync waits as long as Jira asks: up to 20 seconds within the run, or else it skips runs until then.
+- If Jira refuses the key, the run fails and **Report broken** points at setup step 4.
 
 ## Write your own setup
 

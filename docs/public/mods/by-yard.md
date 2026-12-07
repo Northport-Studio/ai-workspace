@@ -29,12 +29,12 @@ These mods ship with Yard. They are on in every workspace until you turn one off
 | Feedback | An inbox for what people send from your app or a hosted form, with a spec, work or a prototype one click away. |
 | Health checks | Flows, cron monitors and environments that check your apps, incidents when they fail, and public status pages. |
 | Insights | Charts and numbers from your databases, read-only. A query an agent writes waits for a person; a chart can be dropped into a doc, a chat or a project. |
-| Jira | Jira issues in the workspace, kept fresh by Jira's webhook. Start a project from an issue; the issue moves on when the project is ready. |
+| Jira | Jira issues in the workspace, kept fresh by a sync every 5 minutes and, if you add it, Jira's webhook. Start a project from an issue; the issue moves on when the project is ready. |
 | Messages | Direct messages, groups and channels with the people in the workspace. A project's chat with its agent stays either way. |
 | Plan | Tasks, cycles and the calendar. Turn it off to plan in Jira or Linear instead. |
 | Prototypes | Screens an agent builds to look at before the work: rounds, variants and a page to review them. |
 
-Jira needs setup before it does anything. See [Keys, webhooks and setup](setup.md).
+Jira needs setup before it does anything, and its sync runs only once someone turns it on with the workspace's switch. See [Keys, webhooks and setup](setup.md).
 
 ## Yard's own features
 

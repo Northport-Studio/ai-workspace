@@ -39,7 +39,7 @@ Yard reads the mod's last failed run, its webhooks' calls and its setup. It name
 | **The … step failed** | One of the mod's steps failed. | Have an agent draft a fix. |
 | **Nothing failed that Yard can see** | No failed run, refused webhook or missing key. | Tell the agent what you saw. |
 
-A `script` or `ai` step that failed shows as **The script step failed** or **The ai step failed**, with the step's own reason: a script's exit code and the last lines it wrote to stderr, or an answer that did not fit the step's schema. A service you signed in to with **Connect** that refused its token fails the run with a note to connect again; press **Connect** on the setup page. See [Mod reference](reference.md#script).
+A `script` or `ai` step that failed shows as **The script step failed** or **The ai step failed**, with the step's own reason: a script's exit code and the last lines it wrote to stderr, or an answer that did not fit the step's schema. A script that stops because the service answered 401 or 403, and says `401 Unauthorized` or `403 Forbidden` on stderr, counts as a refused key; the Jira mod's sync does this. A service you signed in to with **Connect** that refused its token fails the run with a note to connect again; press **Connect** on the setup page. See [Mod reference](reference.md#script).
 
 When the fix is a key, its button says which setup step: **Enter JIRA_TOKEN again (setup step 4)**. Press it and the page goes to that step. The other fix buttons close the dialog; do the fix yourself.
 

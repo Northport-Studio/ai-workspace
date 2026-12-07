@@ -30,18 +30,20 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 {
   "id": "jira",
   "name": "Jira",
-  "version": "1.0.0",
-  "description": "Jira issues in the workspace, kept fresh by Jira's webhook.",
+  "version": "1.1.0",
+  "description": "Jira issues in the workspace, kept fresh by Jira's webhook and a sync every 5 minutes.",
   "icon": "ticket",
   "needs": ["network: *.atlassian.net", "secret: JIRA_TOKEN person"],
   "entities": { "jira.issue": ["Title", "Link", "Status"] },
-  "kv": { "site": { "scope": "org" } },
+  "kv": { "site": { "scope": "org" }, "sync": { "scope": "org" } },
   "setup": "setup.yaml",
   "systems": {
-    "jira.inbound": { "on": ["webhook"], "steps": "systems/inbound.yaml", "webhook": { "verify": "hmac-sha256", "header": "x-hub-signature" } }
+    "jira.inbound": { "on": ["webhook"], "steps": "systems/inbound.yaml", "webhook": { "verify": "hmac-sha256", "header": "x-hub-signature" } },
+    "jira.poll": { "on": ["every 5 min"], "steps": "systems/poll.yaml" }
   },
   "actions": {
-    "jira.me": { "label": "Test the Jira key", "steps": "actions/me.yaml" }
+    "jira.me": { "label": "Test the Jira key", "steps": "actions/me.yaml" },
+    "jira.sync": { "label": "Sync Jira now", "write": true, "steps": "actions/sync.yaml" }
   }
 }
 ```
@@ -102,6 +104,14 @@ Names of kinds, actions and systems must start with the mod's id and a dot: `jir
 
 An action with `write: true` asks first, every time. When an agent calls it, the run stops and waits. A person runs it from ⌘K or from a view. People with view-only access cannot run it.
 
+A yes is checked by Yard, not only by the app. When you say yes, the app asks Yard for an approval, then runs the action with it. An approval:
+
+- lasts 5 minutes and works once;
+- works only for the same action, the same inputs, the same place (the workspace, or one project) and the same person;
+- is only given to a person who may run the action. People with view-only access get none for a write action.
+
+A run that writes, or that reaches an `ask` step, without a valid approval is refused with `needs_approval`, even when it says `approved: true`. Through the API, ask for one with `POST /v1/workspaces/{ws}/mod-actions/{action}/approvals` and the body `{ "with": …, "project": … }`, then send its `id` as `approval` when you run the action. `yard mod run --yes` does both.
+
 An action without `write: true` cannot create, set or delete anything. Its steps fail if they try.
 
 ### Project events
@@ -128,10 +138,10 @@ An action with `on: ["project.ready"]` runs by itself when a project starts, in 
 
 A system with `webhook` must have `webhook` in `on`. The webhook's body is `$event` in the steps.
 
-A schedule runs once for each place the mod is on.
+A schedule runs once for each place the mod is on, as the person who turned it on there. A mod that is on by default runs no schedule until someone turns it on with the switch. To run it more or less often, change `on` in a draft or a copy of the mod.
 
 > **Note**
-> There is no **Sync now** button for a `manual` system yet. It runs through the API: `POST /v1/workspaces/{ws}/mods/{mod}/systems/{system}/run`.
+> There is no **Sync now** button for a `manual` or scheduled system yet. It runs through the API: `POST /v1/workspaces/{ws}/mods/{mod}/systems/{system}/run`. A mod can add a write action that does the same work and have the system `call` it. The Jira mod's **Sync Jira now** works this way.
 
 ## Steps
 
@@ -163,6 +173,8 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 | `$project` | the project it runs in, when there is one |
 | `$from` | on a project event: the thing the project was started from |
 | `$event` | in a webhook system: the call's body |
+| `$workspace` | the workspace it runs in: `$workspace.id` |
+| `$item` | in a `create` with `each`: the item it is making |
 | `secrets.NAME` | a key, only inside an `http` step or a `script` step's `with` |
 
 ### Kinds of steps
@@ -170,12 +182,12 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 | Step | Fields | What it does |
 | --- | --- | --- |
 | `query` | `kind`, `where`, `limit` (up to 200, default 50) | Lists things, as the person running it sees them. |
-| `create` | `kind`, `components`, `match` | Makes a thing of one of the mod's kinds. `match: Link` updates the thing with the same `Link` service and `externalId` instead of making a second one. |
+| `create` | `kind`, `components`, `match`, `updated`, `each` | Makes a thing of one of the mod's kinds. `match: Link` updates the thing with the same `Link` service and `externalId` instead of making a second one. With `match`, `updated` is when the other service last changed it: the time is kept as `Link.syncedAt`, and an update that is not newer is skipped, so an old webhook or sync never overwrites a newer one. `each` is a list of up to 1000: it makes or updates one thing per item, read as `$item`, and its result is `{ made, set, skipped, ids }`. |
 | `set` | `entity`, `components` | Sets components of a thing. On other mods' kinds, only components listed under `writes`. |
 | `delete` | `entity` | Deletes a thing of one of the mod's kinds. |
 | `kv` | `op` (`get`, `set`, `delete`), `key`, `scope` (default `member`), `value`, `ttl` (seconds, up to a year) | Reads or changes a kept value. Changing a `project` or `org` value needs a write action. |
 | `call` | `action`, `with` | Runs another action: the mod's own, or one listed under `needs`. Its steps show in the run's log among the caller's. Only a write action may call a write action. Calls go at most 4 deep. |
-| `ask` | `text` | Stops until a person approves, and shows them the text. |
+| `ask` | `text` | Stops until a person approves, and shows them the text. The run starts again from the top with an approval ([Write actions](#write-actions)). |
 | `return` | `value` | Ends the run with this answer. A view or an agent gets it. |
 | `http` | `method`, `url`, `headers`, `body`, `auth`, `ok`, `timeout` | Calls another service. See below. |
 | `script` | `run`, `with`, `timeout` | Runs a script from the mod's folder on the workspace's computer. See below. |
@@ -198,7 +210,14 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 - `ok`: statuses that do not fail the step. Otherwise a status of 400 or more fails it.
 - `timeout`: seconds, up to 60.
 
-The call is made from the workspace's computer. It may only go to hosts listed under `needs`. `{{ secrets.NAME }}` is filled in on the computer; the key must be listed under `needs`.
+The call is made from the workspace's computer. It may only go to hosts listed under `needs`, and each redirect is checked again. `{{ secrets.NAME }}` is filled in on the computer; the key must be listed under `needs`.
+
+The computer looks up the host and connects to the address it checked, so a name cannot switch to another address between the check and the call. A name that leads to a private, loopback or link-local address is refused. The exceptions are:
+
+- an address the mod lists as itself, such as `network: 10.0.0.5:8080`;
+- a computer you run yourself, where private addresses are allowed. Cloud metadata addresses (`169.254.169.254`) never are, unless listed as themselves.
+
+An address written another way (`2130706433`, `0x7f.1`, `[::ffff:127.0.0.1]`) counts as the address it means.
 
 ### script {#script}
 
@@ -222,11 +241,17 @@ console.log(JSON.stringify({ count: args.issues.length }));
 - `timeout`: seconds, up to 120. The default is 30.
 - A script that exits with a code other than 0 fails the step. The run log shows the code and the last lines it wrote to stderr.
 
-The script runs in the workspace's box, in a fresh folder with only the mod's code and data files. It does not see the workspace's files. It has no network, unless the mod lists a host under `needs`. Then it has the box's network. Yard checks hosts for each call only in `http` steps, so call services from an `http` step where you can.
+The script runs in the workspace's box, in a fresh folder with only the mod's code and data files. It does not see the workspace's files. It has no network, unless the mod lists a host under `needs`. Then its calls go through a proxy on the computer that lets through only those hosts, with the same checks as an `http` step. Other hosts get 403. The script gets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` (and the lower-case ones). `fetch` in Bun and most tools use them by themselves. A tool that ignores them cannot reach the internet when the box runs in Docker. Without Docker, see below.
 
 `{{ secrets.NAME }}` in `with` is filled in on the computer. The key never passes through Yard's API in the clear.
 
-A script step needs the workspace's computer at version 0.64.0 or newer. On an older one the run fails and says to update it. On a computer that runs projects without Docker, the script runs as a plain process, without the box's limits.
+A script step needs the workspace's computer at version 0.64.0 or newer, and 0.66.0 or newer when the mod lists hosts. On an older one the run fails and says to update it.
+
+| The computer runs projects | A script that lists hosts |
+| --- | --- |
+| In Docker on Linux | Runs on a network of its own with no way out but the proxy. |
+| In Docker Desktop on a Mac or Windows | Fails with "could not be kept to the mod's hosts": the proxy cannot listen on that network, so the script does not run. |
+| Without Docker | Runs as a plain process, without the box's limits. The proxy variables are set, but a script can ignore them and call any host. |
 
 ### ai {#ai}
 
