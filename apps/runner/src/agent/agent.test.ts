@@ -752,7 +752,7 @@ describe("load gate", () => {
 			t.runner.turns.setMaxQueueWait(0.005);
 			const expired = turn({ prompt: "@@say never" });
 			await until(() => done(expired), 5000, "gave up waiting");
-			expect(expired.chunks.find((e) => e.type === "error")).toMatchObject({ message: expect.stringContaining("waited 1 minute in the runner's queue") });
+			expect(expired.chunks.find((e) => e.type === "error")).toMatchObject({ message: expect.stringContaining("waited 1 minute in the computer's queue") });
 			expect(started(expired)).toBe(false);
 		} finally {
 			t.runner.turns.setMaxQueueWait(null);
@@ -899,7 +899,7 @@ describe("agent sign-in", () => {
 		// A runner that does not have the attempt (it restarted) says so instead of hanging.
 		const unknown = openStream<AgentLoginEvent>("agent.login", { loginId: "login-gone", provider: "fake", resume: true });
 		await unknown.opened;
-		expect(unknown.chunks).toEqual([{ type: "error", message: "The runner restarted during the sign-in. Start again." }]);
+		expect(unknown.chunks).toEqual([{ type: "error", message: "The computer restarted during the sign-in. Start again." }]);
 		expect(unknown.ended).toBe(0);
 	});
 

@@ -1172,7 +1172,7 @@ Mode: coolify — runner runs in a container; proxy is coolify-proxy (Coolify) o
 
 ✓ Port 443 holder: coolify-proxy holds 443 (a container).
 ✓ Listen address: 172.17.0.1:8443 is a loopback or private address.
-✓ Proxy reaches the runner: coolify-proxy shares the network coolify with the runner's container …
+✓ Proxy reaches the computer: coolify-proxy shares the network coolify with the computer's container …
 ✓ Request from inside the proxy: 172.17.0.1:8443: answers.
 
 ✓ hosting.example.com → 203.0.113.10

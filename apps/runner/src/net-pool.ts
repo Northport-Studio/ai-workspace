@@ -29,7 +29,7 @@ export class NetworkPoolExhausted extends Error {
 		readonly inUse: number,
 	) {
 		super(
-			`The runner has no network addresses left for this project (${inUse} networks in use). Stop apps of finished projects, or widen RUNNER_NETWORK_POOL on the runner.`,
+			`The computer has no network addresses left for this project (${inUse} networks in use). Stop apps of finished projects, or widen RUNNER_NETWORK_POOL on the runner.`,
 		);
 		this.name = "NetworkPoolExhausted";
 	}

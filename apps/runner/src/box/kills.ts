@@ -44,7 +44,7 @@ export function killWhy(record: Pick<KillRecord, "reason" | "by">): string {
 		case "idle_stop":
 			return "the box was stopped after a while with no activity";
 		case "load_pause":
-			return "the box was paused because the runner was under heavy load";
+			return "the box was paused because the computer was under heavy load";
 		case "box_replaced":
 			return "the box was replaced to apply new settings";
 		case "workspace_stopped":
@@ -52,7 +52,7 @@ export function killWhy(record: Pick<KillRecord, "reason" | "by">): string {
 		case "box_removed":
 			return "the box was removed (its project or workspace was closed or moved)";
 		case "runner_update":
-			return "the runner restarted for an update";
+			return "the computer restarted for an update";
 	}
 }
 

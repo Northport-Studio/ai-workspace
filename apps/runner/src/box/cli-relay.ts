@@ -130,7 +130,7 @@ export class BoxCliRelay {
 			const code = (err as { code?: string }).code ?? "unavailable";
 			// The runner knew the command and Yard's server did not: the server is the older one.
 			if (code === "invalid_params") return { ok: false, code: "api_too_old", error: `Yard's server does not know this command yet (this computer's Yard, ${RUNNER_VERSION}, is newer). It works once the server is updated.` };
-			return { ok: false, code, error: code === "link_closed" ? "The runner is not connected to Yard right now; try again in a moment." : (err as Error).message || "The request failed." };
+			return { ok: false, code, error: code === "link_closed" ? "The computer is not connected to Yard right now; try again in a moment." : (err as Error).message || "The request failed." };
 		}
 	}
 }

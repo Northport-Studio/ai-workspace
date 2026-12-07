@@ -18,7 +18,7 @@ export async function setControlLevel(dataDir: string, input: string, request: t
 	if (!level.success) return { ok: false, error: `unknown control level "${input}". Levels: ${ControlLevel.options.join(", ")}` };
 	const answer = await request(dataDir, { op: "level", level: level.data });
 	if (answer?.ok) return { ok: true, level: level.data, live: true };
-	if (answer && !answer.ok) return { ok: false, error: answer.error ?? "the runner refused it" };
+	if (answer && !answer.ok) return { ok: false, error: answer.error ?? "the computer refused it" };
 	// No runner listens here: saved for its next start.
 	const saved = loadPersistedConfig(dataDir)?.control;
 	updatePersistedConfig(dataDir, { control: { paused: false, approvedWorkspaces: [], blockedWorkspaces: [], ...saved, level: level.data } });

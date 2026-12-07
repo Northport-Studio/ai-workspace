@@ -77,7 +77,7 @@ export class RemoteRunner {
 	/** Starts a run and answers at once; it ends with a `remote.status` event. */
 	start(p: RemoteRunParams): { accepted: true } {
 		if (this.runs.has(p.runId)) return { accepted: true };
-		if (this.runs.size >= MAX_REMOTE_RUNS) throw new RpcError("runner_busy", `This runner already has ${MAX_REMOTE_RUNS} remote runs going; try again when one has ended.`);
+		if (this.runs.size >= MAX_REMOTE_RUNS) throw new RpcError("runner_busy", `This computer already has ${MAX_REMOTE_RUNS} remote runs going; try again when one has ended.`);
 		if (!p.probe && !p.command.trim()) throw new RpcError("invalid_params", "a command to run");
 		const state: Running = { handle: null, cancelled: false, timedOut: false };
 		this.runs.set(p.runId, state);

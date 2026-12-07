@@ -215,7 +215,7 @@ export async function fetchSource(dir: string, source: { url: string; sha: strin
 		utimesSync(file, now, now);
 		return new Uint8Array(await Bun.file(file).arrayBuffer());
 	}
-	if (source.url.startsWith("local:")) throw new RpcError("source_unavailable", "the packed source is not on this runner (any more): start the app again");
+	if (source.url.startsWith("local:")) throw new RpcError("source_unavailable", "the packed source is not on this computer (any more): start the app again");
 	const url = new URL(source.url);
 	if (url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_params", "the source URL is not http(s)");
 	const res = await fetcher(url, { redirect: "follow", signal: AbortSignal.timeout(300_000) });

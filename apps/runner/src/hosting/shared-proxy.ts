@@ -16,7 +16,7 @@ export class SharedProxy implements HostingProxy {
 
 	private get proxy(): Proxy {
 		const p = this.owner();
-		if (!p) throw new Error("the proxy of this runner is not set up yet: the first org's hosting starts it (this is retried)");
+		if (!p) throw new Error("the proxy of this computer is not set up yet: the first org's hosting starts it (this is retried)");
 		return p;
 	}
 

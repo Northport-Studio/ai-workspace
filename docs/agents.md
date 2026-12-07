@@ -121,7 +121,7 @@ browser ──POST /v1/chats/{id}/messages──▶ API ──agent.turn stream�
   admins only.
 - The runner also holds new turns while its **machine is overloaded** (the
   load gate, see [runner.md](runner.md#load-gate)). A turn queued for load
-  says so in the chat: a system line ("The runner is under heavy load (CPU
+  says so in the chat: a system line ("The computer is under heavy load (CPU
   94%). Your message is queued (position 3) and will start automatically.")
   that the API rewrites in place as the turn moves up (`ChatEngine.update`
   publishes `chat.message` again with the same id) and once more when it

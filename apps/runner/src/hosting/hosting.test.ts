@@ -797,7 +797,7 @@ describe("a runner that is itself a container", () => {
 			try {
 				const state = await call("hosting.configure", settings());
 				expect(state.result.proxy).toBe("down");
-				expect(state.result.lastError).toContain("the runner runs in a container but cannot find its own id");
+				expect(state.result.lastError).toContain("the computer runs in a container but cannot find its own id");
 				expect((await call("app.start", request())).error?.code).toBe("proxy_down");
 			} finally {
 				hosting.stop();
@@ -1452,7 +1452,7 @@ describe("project networks and the address pool", () => {
 			expect((await call("app.start", db("hin_full", "ctr_full"))).ok).toBe(true);
 			await until(() => stateOf(api, "hin_full")?.state === "error", 5000, "the error");
 			const error = String(stateOf(api, "hin_full")!.error);
-			expect(error).toMatch(/^The runner has no network addresses left for this project \(\d+ networks in use\)\. Stop apps of finished projects, or widen RUNNER_NETWORK_POOL on the runner\.$/);
+			expect(error).toMatch(/^The computer has no network addresses left for this project \(\d+ networks in use\)\. Stop apps of finished projects, or widen RUNNER_NETWORK_POOL on the runner\.$/);
 			expect(error).not.toContain("predefined");
 		} finally {
 			hosting.stop();

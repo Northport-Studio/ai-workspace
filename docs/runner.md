@@ -1811,7 +1811,7 @@ removed when its last app stops, and the runner sweeps its own project
 networks that no app is on (labels `yard.hosting=1`, `yard.runner=<id>` and,
 with several orgs, `yard.org`) at start and on the health check, and once more
 before giving up when no address is left. The error then says so plainly
-("The runner has no network addresses left for this project…"), and the
+("The computer has no network addresses left for this project…"), and the
 hosting doctor's `network-pool` check shows how full the range is. Code:
 `apps/runner/src/net-pool.ts`.
 

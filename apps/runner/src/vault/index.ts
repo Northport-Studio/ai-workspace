@@ -247,7 +247,7 @@ export class RunnerVault {
 			if (!held) throw vaultMissing(vaultId);
 			// The target's encryption key must be vouched for by its own device key, not only by the API's word.
 			if (!(await verifyEncryptionKey(target.devicePublicKey, target.encryptionPublicKey, target.signature))) {
-				throw new RpcError("vault_target_unverified", "The runner's encryption key is not signed by its device key.");
+				throw new RpcError("vault_target_unverified", "The computer's encryption key is not signed by its device key.");
 			}
 			const wrapped = await wrapKey({ id: target.runnerId, publicKey: target.encryptionPublicKey }, held.key);
 			log.info("vault_granted", { vaultId, to: target.runnerId });

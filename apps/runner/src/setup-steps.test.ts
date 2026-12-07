@@ -35,7 +35,7 @@ describe("why a service did not come online", () => {
 	test("a data directory of another runner, and a crash with its last error line", () => {
 		expect(failureCause({ exitCode: 78, logs: journal({ level: "error", tag: "data_dir_owned_by_other_runner", note: "/var/lib/yard belongs to runner rnr_a" }), timedOut: false, waitSeconds: 90 }).fix).toContain("adopt-data-dir");
 		const crash = failureCause({ exitCode: 1, logs: [...journal({ level: "info", tag: "runner_starting" }, { level: "error", tag: "uncaught", error: "EACCES: permission denied, open '/var/lib/yard/state'" }), "yard-runner.service: Main process exited, code=exited, status=1/FAILURE"], timedOut: false, waitSeconds: 90 });
-		expect(crash.cause).toBe("the runner stopped with exit code 1: yard-runner.service: Main process exited, code=exited, status=1/FAILURE");
+		expect(crash.cause).toBe("the computer stopped with exit code 1: yard-runner.service: Main process exited, code=exited, status=1/FAILURE");
 		expect(lastErrorLine(journal({ level: "error", tag: "uncaught", error: "boom" }, { level: "info", tag: "fine" }))).toBe("uncaught: boom");
 	});
 

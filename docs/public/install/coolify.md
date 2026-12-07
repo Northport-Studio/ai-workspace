@@ -4,7 +4,7 @@ slug: install/coolify
 description: Deploy a Yard computer as a Docker Compose resource on a Coolify server, and host apps on it next to Coolify's own proxy.
 section: Install
 order: 3
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - docker-compose.runner.yml
   - apps/api/src/lib/install-scripts.ts

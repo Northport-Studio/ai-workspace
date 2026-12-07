@@ -56,7 +56,7 @@ export async function ensureBoxImage(options: EnsureImageOptions): Promise<Ensur
 		const present = await exec(["docker", "image", "inspect", "--format", `{{index .Config.Labels "${BOX_CONTEXT_LABEL}"}}`, image]);
 		// A registry image is whatever was published; one built here must come from this runner's context.
 		if (present.code === 0 && (looksRemote(image) || present.stdout.trim() === contextHash)) return "present";
-		if (present.code === 0) onLine?.(`${image} was built from an older box context than this runner's; rebuilding it`);
+		if (present.code === 0) onLine?.(`${image} was built from an older box context than this computer's; rebuilding it`);
 		else if (looksRemote(image)) {
 			onLine?.(`pulling ${image}…`);
 			if ((await streamDocker(["pull", image], onLine)) === 0) return "pulled";

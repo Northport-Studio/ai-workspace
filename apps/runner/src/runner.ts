@@ -611,7 +611,7 @@ export class Runner {
 	/** The account for a provisioned workspace, or a typed error the API can show. */
 	account(workspaceId: string): WorkspaceAccount {
 		const account = this.accounts.lookup(workspaceId);
-		if (!account) throw new RpcError("workspace_not_provisioned", "This workspace is not on this runner.");
+		if (!account) throw new RpcError("workspace_not_provisioned", "This workspace is not on this computer.");
 		return account;
 	}
 
@@ -860,7 +860,7 @@ export class Runner {
 			return { ok: true as const, fromEnv: this.config.tokenFromEnv === true };
 		});
 		r.method("runner.update", async (p) => {
-			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This runner cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
+			if (!this.selfUpdate) throw new RpcError("update_unavailable", "This computer cannot update itself (it runs from a checkout). Update the checkout: git pull && bun install.");
 			// "Update when idle": nothing is cut off; it installs once the last hold is released.
 			if (p.whenIdle && !p.force && this.boxes.anyBusy()) {
 				this.setUpdatePending(true);
@@ -872,7 +872,7 @@ export class Runner {
 			return this.selfUpdate(p.force === true);
 		});
 		r.method("runner.restart", async (p) => {
-			if (!this.selfRestart) throw new RpcError("restart_unavailable", "This runner cannot restart itself (it runs from a checkout). Restart its process.");
+			if (!this.selfRestart) throw new RpcError("restart_unavailable", "This computer cannot restart itself (it runs from a checkout). Restart its process.");
 			this.setUpdatePending(false);
 			return this.selfRestart(p.force === true);
 		});
@@ -1706,7 +1706,7 @@ export class Runner {
 			if (p.resume) {
 				// The API is back after a dropped link: the attempt it started is still waiting here, unless this runner restarted.
 				if (!this.logins.attach(p.loginId, sink)) {
-					stream.write({ type: "error", message: "The runner restarted during the sign-in. Start again." } satisfies AgentLoginEvent);
+					stream.write({ type: "error", message: "The computer restarted during the sign-in. Start again." } satisfies AgentLoginEvent);
 					stream.end(0);
 					return;
 				}

@@ -216,7 +216,7 @@ export function failureCause(input: { exitCode: number | null; logs: string[]; t
 		return { cause: "its data directory belongs to another runner", fix: `give this runner its own data directory (yard runner up --data-dir <path>), or, if that runner is gone for good: yard runner adopt-data-dir --yes${d}`, code: "YRD-DATADIR-001" };
 	if (/an admin refused this machine|link_pending_approval/i.test(text))
 		return { cause: "this runner was registered from another machine: an admin has to approve this one in Yard → Runners", fix: `approve it in Yard → Runners, then: yard runner service status${d}` };
-	if (/too old for the API|versionMismatch|protocol/i.test(text)) return { cause: "this runner is too old for the API", fix: "yard update" };
+	if (/too old for the API|versionMismatch|protocol/i.test(text)) return { cause: "this computer is too old for the API", fix: "yard update" };
 	if (input.exitCode === 78) return { cause: "the token was refused, or this runner is not enrolled (exit code 78)", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
 	const last = lastErrorLine(input.logs);
 	if (input.timedOut)
@@ -226,7 +226,7 @@ export function failureCause(input: { exitCode: number | null; logs: string[]; t
 			code: "YRD-ONLINE-001",
 		};
 	return {
-		cause: `the runner stopped${input.exitCode !== null ? ` with exit code ${input.exitCode}` : ""}${last ? `: ${last}` : ""}`,
+		cause: `the computer stopped${input.exitCode !== null ? ` with exit code ${input.exitCode}` : ""}${last ? `: ${last}` : ""}`,
 		fix: `yard runner service logs -n 100${d}, fix what it says, then: yard runner up${d}`,
 		code: "YRD-SERVICE-001",
 	};

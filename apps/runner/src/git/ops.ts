@@ -130,7 +130,7 @@ function lfsWarning(result: { stdout: string; stderr: string; timedOut?: boolean
 }
 
 /** What a repository says when it uses Git LFS and the runner has no git-lfs: its LFS files are pointers only. */
-export const LFS_MISSING = "Git LFS files were not downloaded: install git-lfs on the runner's machine (git lfs install), then fetch the repository again.";
+export const LFS_MISSING = "Git LFS files were not downloaded: install git-lfs on the computer (git lfs install), then fetch the repository again.";
 
 /**
  * Windows: where `git worktree add` put a checkout when an older runner handed git.exe `/c/…` for `C:\…`
