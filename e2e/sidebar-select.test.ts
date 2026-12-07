@@ -164,11 +164,21 @@ describe("selecting several rows of the sidebar", () => {
 			const url = phone.url();
 			// A finger held on the row opens its action sheet; its Select selects it, nothing opens, and the drawer stays.
 			await row(two.id).scrollIntoViewIfNeeded();
-			const box = (await row(one.id).locator("a").first().boundingBox())!;
-			await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] });
 			const sheet = phone.locator("[data-action-sheet]");
-			await sheet.waitFor(T);
-			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			// A raw touch lands on a point, not on a row: the drawer still settling (it slides in, its lists fill) can move
+			// another row under that point. Press where the row has stopped, and check the sheet is the row's (it is titled
+			// by it); a sheet for its neighbour is closed and the press made again.
+			for (let tries = 0; ; tries++) {
+				const where = () => row(one.id).locator("a").first().boundingBox();
+				const box = await until("the row has stopped moving", async () => [await where(), await phone!.waitForTimeout(300).then(where)] as const, ([a, b]) => !!a && !!b && a.x === b.x && a.y === b.y).then(([, b]) => b!);
+				await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] });
+				await sheet.waitFor(T);
+				await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				if (await sheet.getByRole("menu", { name: "Touch one", exact: true }).count()) break;
+				if (tries === 2) throw new Error(`the long press kept opening another row's sheet: ${await sheet.getByRole("menu").getAttribute("aria-label")}`);
+				await phone.keyboard.press("Escape");
+				await sheet.waitFor({ state: "detached", ...T });
+			}
 			await sheet.locator("[data-sheet-action='select']").tap();
 			await section.locator(`[data-nav-doc='${one.id}'][data-selected]`).waitFor(T);
 			// The lift's click is not a press on the bar that now lies under the finger: still one row, no composer.
