@@ -22,6 +22,8 @@ const PREFS_KEY = (workspaceId: string, view: string) => `yard:view-prefs:${work
 export interface PrefsStore {
 	read: () => Promise<Record<string, unknown> | null>;
 	write: (prefs: Record<string, unknown>) => Promise<void>;
+	/** A value the mod keeps under `kv` (written by its `kv` steps), for a `kv:` source. */
+	kv?: (key: string, scope: "member" | "project" | "org") => Promise<unknown>;
 }
 
 export class ViewData {
@@ -136,7 +138,11 @@ export class ViewData {
 			if (!id) return ref;
 			return unwrap(api.GET("/v1/workspaces/{ws}/entities/{entity}", { params: { path: { ws: this.workspaceId, entity: id } } }));
 		}
-		if ("kv" in src) return this.prefs[src.kv] ?? src.default ?? null;
+		if ("kv" in src) {
+			// The mod's kept value first (what its actions wrote); the person's pick or the default when there is none.
+			const kept = this.prefsStore?.kv ? await this.prefsStore.kv(src.kv, src.scope ?? "member").catch(() => null) : null;
+			return kept ?? this.prefs[src.kv] ?? src.default ?? null;
+		}
 		if (this.runAction) return this.runAction(src.action, bindArgs(src.with, scope));
 		return null;
 	}

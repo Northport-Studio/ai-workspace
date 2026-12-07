@@ -117,11 +117,18 @@ export class ModLoader {
 /** The per-member preferences of a mod's view, kept in the mod's key–value cache so they follow the person. */
 export const prefsKey = (viewKey: string): string => `ui.prefs.${viewKey.split("/").slice(1).join("/") || viewKey}`;
 
-export async function readModPrefs(workspaceId: string, mod: string, viewKey: string): Promise<Record<string, unknown> | null> {
-	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member" } } }));
+// With the project, so a project's own mod (`.yard/mods`) is found: without it the API knows no such mod.
+export async function readModPrefs(workspaceId: string, mod: string, viewKey: string, project?: unknown): Promise<Record<string, unknown> | null> {
+	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member", project: projectId(project) } } }));
 	return found.value && typeof found.value === "object" ? (found.value as Record<string, unknown>) : null;
 }
 
-export async function writeModPrefs(workspaceId: string, mod: string, viewKey: string, prefs: Record<string, unknown>): Promise<void> {
-	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member" } }, body: { value: prefs } }));
+export async function writeModPrefs(workspaceId: string, mod: string, viewKey: string, prefs: Record<string, unknown>, project?: unknown): Promise<void> {
+	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member", project: projectId(project) } }, body: { value: prefs } }));
+}
+
+/** A value the mod keeps (mod.json's `kv`, written by a `kv` step), for a view's `kv:` source: the person's, the project's or the org's. */
+export async function readModKv(workspaceId: string, mod: string, key: string, scope: "member" | "project" | "org", project?: unknown): Promise<unknown> {
+	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key }, query: { scope, project: projectId(project) } } }));
+	return found.value ?? null;
 }
