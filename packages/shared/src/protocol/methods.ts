@@ -19,7 +19,8 @@ import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
 import { actionEvents, actionMethods } from "./actions.ts";
-import { remoteEvents, remoteMethods } from "./remote.ts";
+import { RemoteSessionParams, remoteEvents, remoteMethods } from "./remote.ts";
+import { modsMethods } from "./mods.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -911,6 +912,13 @@ export const AgentTurnParams = z.object({
 	keepBackground: z.array(z.string()).max(200).optional(),
 	/** Read the models the CLI offers this account after the turn and report them (`models` event): the API has none, or old ones. */
 	discoverModels: z.boolean().optional(),
+	/**
+	 * A remote agent session (plan 20): the turn runs on this computer for a workspace that lives on another one. It
+	 * runs in the box of the account that belongs to no workspace (as remote runs do), in `sessions/<id>` of its home:
+	 * made on the first turn, with each packed repository unpacked there as a git repository of its own, and kept
+	 * afterwards for review. `workspaceId` and `container` then only name where the turn belongs. Runners from 0.62.0.
+	 */
+	session: RemoteSessionParams.optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 

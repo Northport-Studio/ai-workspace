@@ -5,7 +5,7 @@ description: Have an agent hand a task to another of the workspace's agents, in 
 section: How-to
 group: Run a project
 order: 12
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - docker/box/yard.ts
   - apps/api/src/lib/chat/delegation.ts
@@ -47,7 +47,7 @@ The agent is found by its id or its name. It must be turned on.
 The call works only inside a running agent turn. In a terminal you type in yourself, it says to start the work from the chat instead.
 
 > **Note**
-> Another computer needs a project, and the computer must be online, up to date and allowed in the workspace. It becomes the project's remote computer, and the child runs its commands there with `yard remote run`. See [Work on another computer](another-computer.md).
+> Another computer needs a project, and the computer must be online, up to date and allowed in the workspace. From 0.62.0 the child works there in a live session: its own folder `sessions/<session>` on that computer, with the project's repositories in it, and a card in the calling chat that follows it while it runs and keeps a summary after. See [An agent on another computer](../features/agents.md#remote-sessions). An older computer becomes the project's remote computer instead, and the child runs its commands there with `yard remote run` (see [Work on another computer](another-computer.md)).
 
 ## The child chat
 

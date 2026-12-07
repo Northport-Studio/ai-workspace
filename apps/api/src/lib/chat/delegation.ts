@@ -6,7 +6,11 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { chat, chatMessage, container, user, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { agentSlug } from "../crew.ts";
+import { compareVersions } from "@yard/shared";
+import { REMOTE_SESSION_RUNNER_VERSION } from "@yard/shared/protocol";
+import type { ChatRemoteSession } from "../../db/schema/agent.ts";
 import { type ChatRow, type TurnEnd } from "./engine.ts";
+import { newCard, RemoteSessionCards } from "./remote-sessions.ts";
 
 type UserRow = { id: string; name: string; email: string };
 type WorkspaceRow = typeof workspace.$inferSelect;
@@ -43,6 +47,8 @@ export class Delegation {
 
 	install(): void {
 		this.deps.chats.turnEnded.push((end) => this.onTurnEnd(end));
+		// A child working on another computer: its card in the parent follows it live.
+		new RemoteSessionCards(this.deps).install();
 	}
 
 	/** Who a child's first message comes from. Not by the parent's title: that is its first message, and a child gets only its task. */
@@ -125,14 +131,26 @@ export class Delegation {
 		const need = request.computer ?? agent.computer;
 		let text = request.task;
 		let computer: string | null = null;
+		let remote: ChatRemoteSession | null = null;
 		if (need && need.toLowerCase() !== "any") {
-			computer = await this.computerFor(ws, parent, me.id, need, agent.name);
-			text = `${request.task}\n\nThis task needs ${need}. Run its builds and commands on ${computer} with \`yard remote run "<command>"\` (this project's remote computer is now ${computer}; \`yard remote status\` follows a run). What a run writes comes back under \`.yard/remote/<run>/\`; commit what belongs in the repository from here.`;
+			const target = await this.computerFor(ws, parent, me.id, need, agent.name);
+			computer = target.name;
+			const version = this.deps.links.version(target.id);
+			if (version && compareVersions(version, REMOTE_SESSION_RUNNER_VERSION) >= 0) {
+				// A live session on that computer (plan 20): the agent itself works there, in a folder of its own.
+				const words = need.toLowerCase();
+				remote = { runnerId: target.id, runnerName: target.name, agent: agent.name, cardMessageId: null, folder: null, ...(/\bgpu\b/.test(words) ? { gpu: true } : {}), ...(/\b(kvm|android)\b/.test(words) ? { kvm: true } : {}) };
+				text = `${request.task}\n\nThis task needs ${need}, so you work on ${computer}: your working directory there is a folder of this session's own (\`sessions/<session>\`), with each of the project's repositories in it as a git repository of its own, starting from the project's current state (your changes are its diff). Build and run commands there directly. The folder stays after you finish, for review; nothing you change reaches the project by itself, so say in your reply what you changed and where.`;
+			} else {
+				// An older runner: the agent stays here and runs commands there.
+				await this.deps.db.update(container).set({ remoteRunnerId: target.id }).where(eq(container.id, parent.containerId!));
+				text = `${request.task}\n\nThis task needs ${need}. Run its builds and commands on ${computer} with \`yard remote run "<command>"\` (this project's remote computer is now ${computer}; \`yard remote status\` follows a run). What a run writes comes back under \`.yard/remote/<run>/\`; commit what belongs in the repository from here.`;
+			}
 		}
 		const title = `${agent.name}: ${request.task.split("\n")[0]!}`.slice(0, 120);
-		const made = await this.startChild(ws, parent, me, { choice: { agentId: agent.id }, text, title, key: request.key });
+		const made = await this.startChild(ws, parent, me, { choice: { agentId: agent.id }, text, title, key: request.key, remote });
 		if ("existing" in made) return made;
-		console.log(JSON.stringify({ tag: "agent_called", parent: parent.id, child: made.id, agent: agent.id, computer }));
+		console.log(JSON.stringify({ tag: "agent_called", parent: parent.id, child: made.id, agent: agent.id, computer, session: !!remote }));
 		return { ...(await this.report(made)), agent: agent.name, computer, existing: false };
 	}
 
@@ -146,8 +164,8 @@ export class Delegation {
 	 * A computer for `need` (a computer's name, or words its platform and spec must hold: `windows`, `gpu`) that the
 	 * workspace allows and is online, made the project's remote computer. None: 409 `no_computer`.
 	 */
-	private async computerFor(ws: WorkspaceRow, parent: ChatRow, userId: string, need: string, agentName: string): Promise<string> {
-		const { db, remoteRuns } = this.deps;
+	private async computerFor(ws: WorkspaceRow, parent: ChatRow, userId: string, need: string, agentName: string): Promise<{ id: string; name: string }> {
+		const { remoteRuns } = this.deps;
 		if (!parent.containerId) throw new RequestError(409, "no_project", `${agentName} works on another computer, which needs a project: start one for this work, or call it with --computer any.`);
 		const words = need.toLowerCase().replace(/^os:\s*/, "").split(/[\s,]+/).filter(Boolean);
 		const fits = (r: { name: string; platform: string; spec: string }) => agentSlug(r.name) === agentSlug(need) || words.every((w) => `${r.platform} ${r.spec}`.toLowerCase().includes(w));
@@ -159,12 +177,11 @@ export class Delegation {
 			const why = offline.length ? `${offline.join(", ")} ${offline.length === 1 ? "fits but is" : "fit but are"} offline` : notAllowed.length ? `${notAllowed.join(", ")} ${notAllowed.length === 1 ? "fits but is" : "fit but are"} not allowed in this workspace` : "no computer of the organization fits";
 			throw new RequestError(409, "no_computer", `${agentName} needs ${need}, and ${why}. Ask the person: wait for it (call again once it is online), or have it done elsewhere (--computer any).`);
 		}
-		await db.update(container).set({ remoteRunnerId: usable.id }).where(eq(container.id, parent.containerId));
-		return usable.name;
+		return { id: usable.id, name: usable.name };
 	}
 
 	/** A child chat of `parent` that is sent `text` with `choice`; or the one a retry with the same key already made. */
-	private async startChild(ws: WorkspaceRow, parent: ChatRow, me: UserRow, input: { choice: { ruleId?: string; agentId?: string }; text: string; title: string; key?: string }): Promise<ChatRow | (ChildReport & { existing: true })> {
+	private async startChild(ws: WorkspaceRow, parent: ChatRow, me: UserRow, input: { choice: { ruleId?: string; agentId?: string }; text: string; title: string; key?: string; remote?: ChatRemoteSession | null }): Promise<ChatRow | (ChildReport & { existing: true })> {
 		const { db, chats, agents } = this.deps;
 		if ((await this.depthOf(parent)) + 1 > ws.delegateMaxDepth) throw new RequestError(409, "delegate_depth", `This workspace lets work be handed on ${ws.delegateMaxDepth} level${ws.delegateMaxDepth === 1 ? "" : "s"} deep: do this yourself.`);
 		if ((await this.workingChildren(parent)) >= ws.delegateMaxChildren) throw new RequestError(429, "delegate_limit", `This workspace runs at most ${ws.delegateMaxChildren} children at once: wait for one (yard crew status), or do this yourself.`);
@@ -175,7 +192,7 @@ export class Delegation {
 		const request = { key: input.key };
 		const [made] = await db
 			.insert(chat)
-			.values({ workspaceId: ws.id, containerId: parent.containerId, userId: me.id, parentChatId: parent.id, kind: "child", requestKey: request.key ?? null, sourceSeq: parent.nextSeq - 1, blockTitle: title })
+			.values({ workspaceId: ws.id, containerId: parent.containerId, userId: me.id, parentChatId: parent.id, kind: "child", requestKey: request.key ?? null, sourceSeq: parent.nextSeq - 1, blockTitle: title, remoteSession: input.remote ?? null })
 			.onConflictDoNothing()
 			.returning();
 		if (!made) {
@@ -184,8 +201,16 @@ export class Delegation {
 			throw new RequestError(409, "chat_not_made", "The child could not be made. Try again.");
 		}
 		chats.announce(made);
+		const remote = input.remote;
+		if (remote) {
+			// Its card first, so the session's first events have somewhere to go.
+			const card = newCard({ chatId: made.id, title, agent: remote.agent, computer: remote.runnerName });
+			const posted = await chats.post(parent, { role: "system", text: `${remote.agent} works on ${remote.runnerName}: ${title}`, meta: { childChat: { chatId: made.id, title }, remoteSession: card } });
+			made.remoteSession = { ...remote, cardMessageId: posted.id };
+			await db.update(chat).set({ remoteSession: made.remoteSession }).where(eq(chat.id, made.id));
+		}
 		await chats.send(made, me, { text, ...choice, fromChat: await this.leadOf(parent) }, "chat");
-		await chats.post(parent, { role: "system", text: `Started a child: ${title}`, meta: { childChat: { chatId: made.id, title } } });
+		if (!remote) await chats.post(parent, { role: "system", text: `Started a child: ${title}`, meta: { childChat: { chatId: made.id, title } } });
 		return made;
 	}
 

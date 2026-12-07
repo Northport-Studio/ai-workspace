@@ -1320,6 +1320,36 @@ Remote runs need the organization's storage bucket (`409 storage_required`
 without one) and runner 0.53.0 or later on both sides
 (`409 runner_update_required`).
 
+### Remote agent sessions
+
+From 0.62.0 an agent called onto another computer (`yard agent call` with a
+computer) runs its whole turn there: `agent.turn` with `session: { id,
+sources, gpu?, kvm? }`, opened by the API to that runner over the same stream
+as any turn, so its events reach the chat like any other. The session id is
+the child chat's id.
+
+**Folder.** Each session works in `sessions/<id>` in the home of the
+`ws_remotesessions` account, in that account's box (no workspace's home, no
+Docker socket; a GPU or `/dev/kvm` only when the agent's need asks). The id
+must match `^[A-Za-z0-9_-]{1,64}$`; a `sessions/` that is a symlink is
+refused, and the folder is made, filled and cleaned only by commands run inside
+the box as its user. On the first turn each source (a packed worktree, as for
+a remote run) is downloaded and unpacked into `sessions/<id>/<repo>`, which
+becomes a git repository of its own on the branch `yard-session` with the
+project's state as its first commit. A source that cannot be fetched leaves no
+folder behind. Later turns reuse the folder (the API sends no sources once it
+knows the folder). The first event of every turn is `folder { path, repos }`;
+the agent is told the folder in a note added to its prompt.
+
+**Card.** The API follows the child chat's events and rewrites one system
+message in the parent chat (`meta.remoteSession`), at most once a second, then
+once more with the end state and a summary. The folder is stored on the child
+chat (`chat.remote_session`).
+
+**Cleanup.** The housekeeping sweep removes session folders unused for longer
+than `archiveDays` (0 keeps them); a folder with a turn running is never
+removed.
+
 ## KVM and the Android emulator
 
 An agent working on a React Native or Expo app needs an Android emulator to

@@ -363,12 +363,22 @@ export class RemoteRuns {
 	 * source too large, or no bucket, refuses the run before anything is sent.
 	 */
 	private async pack(ws: WorkspaceRow, ctr: ContainerRow, runId: string): Promise<{ repo: string; url: string; sha: string }[]> {
+		const out = await this.packSources(ws, ctr, runId);
+		await this.deps.db.update(remoteRun).set({ sourceSha: out.map((s) => `${s.repo}:${s.sha}`).join(",") }).where(eq(remoteRun.id, runId));
+		return out;
+	}
+
+	/**
+	 * The project's worktrees packed into the bucket under `id` (a run's, or a remote agent session's chat), each with a
+	 * signed GET for the runner that unpacks them.
+	 */
+	async packSources(ws: WorkspaceRow, ctr: ContainerRow, id: string): Promise<{ repo: string; url: string; sha: string }[]> {
 		const { links, storage } = this.deps;
 		const where = { orgId: ws.orgId, workspaceId: ws.id };
 		const repos = (await this.deps.containers.reposOf(ctr.id)).filter((r) => r.link.mode === "worktree" && !r.link.stats?.removed);
 		const out: { repo: string; url: string; sha: string }[] = [];
 		for (const { repo } of repos) {
-			const key = keys.remote(ws.orgId, runId, repo.slug);
+			const key = keys.remote(ws.orgId, id, repo.slug);
 			const put = await storage.sign(where, "PUT", key, 1800);
 			if (!put) throw new RequestError(409, "storage_required", "Remote runs travel through a storage bucket: set one up in Settings → Storage.");
 			const packed = await links.call(ws.runnerId!, "container.sourceArchive", { workspaceId: ws.id, slug: ctr.slug, repo: repo.slug, url: put, maxBytes: SOURCE_MAX_BYTES }, { timeoutMs: PACK_TIMEOUT_MS }).catch((err) => {
@@ -378,7 +388,6 @@ export class RemoteRuns {
 			const get = await storage.sign(where, "GET", key, 3 * 3600);
 			out.push({ repo: repo.slug, url: get!, sha: packed.sha });
 		}
-		await this.deps.db.update(remoteRun).set({ sourceSha: out.map((s) => `${s.repo}:${s.sha}`).join(",") }).where(eq(remoteRun.id, runId));
 		return out;
 	}
 

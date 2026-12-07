@@ -28,6 +28,9 @@ interface Turn {
 	turnId: string;
 	provider: string;
 	resume?: string;
+	/** The runner it was opened on, and the remote session it works in (plan 20). */
+	on: string;
+	session?: { id: string; sources: unknown[] };
 	written: unknown[];
 	emit(event: unknown): void;
 	/** Writes `text` as the reply, and ends the turn. */
@@ -92,13 +95,15 @@ beforeAll(async () => {
 	links.version = () => "0.40.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true })) as never;
-	links.openStream = (async (_r: string, _m: string, params: { prompt: string; turnId: string; provider: string; resume?: string }) => {
+	links.openStream = (async (on: string, _m: string, params: { prompt: string; turnId: string; provider: string; resume?: string; session?: { id: string; sources: unknown[] } }) => {
 		let listener: (e: unknown) => void = () => {};
 		const turn: Turn = {
 			prompt: params.prompt,
 			turnId: params.turnId,
 			provider: params.provider,
 			resume: params.resume,
+			on,
+			session: params.session,
 			written: [],
 			ended: false,
 			emit: (e) => listener(e),
@@ -551,6 +556,55 @@ describe("yard agent (plan 10)", () => {
 			lead.end();
 			await idle(id);
 		} finally {
+			await t.deps.db.update(workspaceAgent).set({ computer: null }).where(eq(workspaceAgent.id, codexAgent));
+		}
+	});
+
+	test("on a computer from 0.62.0 it is a live session: its turn runs there in its own folder, and its card in the lead's chat follows it", async () => {
+		await t.deps.db.update(workspaceAgent).set({ computer: "windows" }).where(eq(workspaceAgent.id, codexAgent));
+		const [{ orgId }] = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId))) as [{ orgId: string }];
+		const [win] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "win-02", tokenHash: "h-win-02", version: "0.62.0", capabilities: { ...caps, os: "windows" } }).returning();
+		t.deps.links.version = (id: string) => (id === win!.id ? "0.62.0" : "0.40.0");
+		try {
+			const id = await newChat();
+			const from = turns.length;
+			await say(id, "Ship the Windows build");
+			const lead = await nextTurn(from);
+			runners([{ id: win!.id, name: "win-02", online: true, platform: "windows x64" }]);
+			const called = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" });
+			expect(called).toMatchObject({ ok: true, data: { computer: "win-02" } });
+			const child = await nextTurn(from, 1);
+			const [childRow] = await t.deps.db.select().from(chat).where(eq(chat.parentChatId, id));
+			// Over the same stream as any turn, to that computer, in a session named after the child chat.
+			expect(child.on).toBe(win!.id);
+			expect(child.session).toEqual({ id: childRow!.id, sources: [] });
+			expect(child.prompt).toContain("sessions/<session>");
+			const [chatRow] = await t.deps.db.select().from(chat).where(eq(chat.id, id));
+			const [ctr] = await t.deps.db.select().from(container).where(eq(container.id, chatRow!.containerId!));
+			expect(ctr!.remoteRunnerId).toBeNull();
+
+			const card = async () => (await messages(id)).find((m) => m.meta.remoteSession)?.meta.remoteSession;
+			expect(await card()).toMatchObject({ chatId: childRow!.id, agent: "Codex", computer: "win-02", folder: null });
+			expect((await messages(id)).some((m) => m.text.startsWith("Started a child"))).toBe(false);
+
+			const folder = `/home/yard/sessions/${childRow!.id}`;
+			child.emit({ type: "folder", path: folder, repos: [] });
+			await until(async () => (await card())?.folder === folder, "the card to show the folder");
+			expect((await t.deps.chats.byId(childRow!.id))!.remoteSession).toMatchObject({ runnerId: win!.id, folder });
+			child.emit({ type: "text.delta", text: "Building the installer" });
+			child.emit({ type: "tool", id: "t1", phase: "start", kind: "command", label: "msbuild installer.sln" });
+			child.emit({ type: "tool", id: "t1", phase: "end", kind: "command", label: "msbuild installer.sln", ok: true, output: "Build succeeded.\n0 Warning(s)" });
+			await until(async () => (await card())?.output.includes("Build succeeded.") ?? false, "the card to follow the session");
+			expect(await card()).toMatchObject({ state: "running", text: "Building the installer", steps: [{ label: "msbuild installer.sln", done: true, ok: true }] });
+
+			child.end("Built: installer.msi");
+			await until(async () => (await card())?.state === "done", "the card to end");
+			expect(await card()).toMatchObject({ state: "done", summary: "Built: installer.msi", folder });
+			await until(() => lead.written.some((w) => JSON.stringify(w).includes("Built: installer.msi")), "the lead to be told");
+			lead.end();
+			await idle(id);
+		} finally {
+			t.deps.links.version = () => "0.40.0";
 			await t.deps.db.update(workspaceAgent).set({ computer: null }).where(eq(workspaceAgent.id, codexAgent));
 		}
 	});

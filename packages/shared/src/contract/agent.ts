@@ -557,6 +557,33 @@ export const ChatFindingDto = z
 	.object({ finding: z.string(), by: z.string().optional(), verdict: z.enum(["confirmed", "rejected", "unsure"]), path: z.string().optional(), line: z.number().int().optional(), note: z.string().optional() })
 	.meta({ id: "ChatFinding" });
 
+/**
+ * A live remote agent session (plan 20): an agent called onto another computer works there in a folder of its own,
+ * and the calling chat's card follows it while it runs (its last words, steps and command output), then shows its
+ * summary. `chatId` is the session's child chat, which holds the whole conversation.
+ */
+export const RemoteSessionCard = z
+	.object({
+		chatId: z.string(),
+		title: z.string(),
+		agent: z.string(),
+		computer: z.string(),
+		/** Its folder on that computer, once the session has made it; kept there after the session for review. */
+		folder: z.string().nullable(),
+		state: z.enum(["starting", "running", "done", "failed", "stopped"]),
+		/** The end of what the agent is saying now (running), or the start of its reply (ended). */
+		text: z.string(),
+		/** Its latest steps, oldest first. */
+		steps: z.array(z.object({ label: z.string(), kind: ToolKind, done: z.boolean(), ok: z.boolean().optional() })),
+		/** The last lines a command it ran printed. */
+		output: z.array(z.string()),
+		/** Once ended: what the agent said it did, short. */
+		summary: z.string().nullable(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "RemoteSessionCard" });
+export type RemoteSessionCard = z.infer<typeof RemoteSessionCard>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -614,6 +641,8 @@ export const ChatMessage = z
 		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
 		/** A system line about a child this chat started. */
 		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line about an agent working on another computer, followed live: its session card. */
+		remoteSession: RemoteSessionCard.optional(),
 		/** A system line: the agent proposed a change to an action (`yard action propose|create`). Its card has Apply and View diff. */
 		actionVersion: z.object({ actionId: z.string(), versionId: z.string(), title: z.string(), branch: z.string(), files: z.array(z.object({ path: z.string(), added: z.number().int(), removed: z.number().int() })), problems: z.array(z.string()) }).optional(),
 		/** A system line: the agent called an action as a tool (`yard action run`). Its card follows the run. */

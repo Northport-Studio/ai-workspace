@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -18,6 +18,9 @@ covers:
   - apps/web/src/lib/chat/AgentPickerPopover.svelte
   - apps/api/src/lib/crew.ts
   - apps/api/src/lib/chat/delegation.ts
+  - apps/api/src/lib/chat/remote-sessions.ts
+  - apps/runner/src/remote/session.ts
+  - packages/shared/ui/app/RemoteSessionCard.svelte
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
   - docker/box/yard-oom.sh
@@ -155,12 +158,41 @@ each gets first. It hands a task to one by name with
 [`yard agent call <agent> --task <file>`](../reference/cli.md#inside-a-yard-box).
 The task runs in a child chat of the same conversation, under that agent's name,
 and its end wakes the caller, just like `yard crew run`. If the agent runs on
-another computer, that computer becomes the project's remote computer, and the
-agent runs its builds there with `yard remote run`. If no computer that fits is
+another computer, it works there in a [live session](#remote-sessions). If no computer that fits is
 online, the call fails with `no_computer` and names the one that is offline;
 the lead then asks you whether to wait or to have the work done on the
 workspace's computer (`--computer any`). `yard agent list` shows the agents and
 their specs.
+
+### An agent on another computer {#remote-sessions}
+
+An agent whose **Runs on** names another computer (or what it needs, like
+`windows` or `gpu`) works on that computer in a session of its own:
+
+- **Live in the chat.** The chat that called it shows a card that follows the
+  session while it runs: what the agent is saying, its last steps, and the last
+  lines its commands printed. **Stop** ends it. When it ends, the card shows a
+  summary of the reply (or why it failed); **Show details** opens the rest
+  again, and **Open its chat** opens the session's own chat.
+- **Its own folder.** The session works in `sessions/<session>` under that
+  computer's data folder, shown on the card. Each of the project's
+  repositories is in it as a git repository of its own, on the branch
+  `yard-session`, whose first commit is the project's state, so `git diff`
+  there shows what the agent changed. It never touches the project's own
+  checkout, and two sessions never share a folder. Later messages in the same
+  session work in the same folder.
+- **Kept for review.** The folder stays after the session ends. Nothing in it
+  reaches the project by itself: the agent says in its reply what it changed
+  and where. Folders unused for longer than the computer keeps archives
+  (`archiveDays`, 30 days by default) are removed; one with a session running
+  is never removed.
+
+This needs the other computer on 0.62.0 or later. With an older one, that
+computer becomes the project's remote computer instead, and the agent runs its
+builds there with `yard remote run`. Bringing the project's repositories along
+needs a [storage bucket](../projects/another-computer.md), as remote runs do. If
+the computer is offline when you send a message in the session, the message
+fails and says so; send it again once the computer is back.
 
 ### Who builds, who reviews, ask before {#review}
 

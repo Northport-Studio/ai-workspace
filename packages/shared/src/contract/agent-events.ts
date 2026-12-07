@@ -132,6 +132,11 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	 * each time it changes. `idle`: the main agent has finished its reply and only these are still at work.
 	 */
 	z.object({ type: z.literal("background"), processes: z.array(BackgroundProcess), idle: z.boolean() }),
+	/**
+	 * A remote session's turn (`session` in its params): the folder it works in on that computer, as the box sees it,
+	 * and the repositories it holds. Sent once the folder is ready, before the CLI starts. Runners from 0.62.0.
+	 */
+	z.object({ type: z.literal("folder"), path: z.string().max(1000), repos: z.array(z.string().max(100)).max(20) }),
 	/** Before the turn started, processes left in the box by earlier sessions were stopped: every one of them. */
 	z.object({ type: z.literal("cleanup"), stopped: z.array(z.object({ command: z.string() })) }),
 	/** `background`: processes the turn started that were still running when the CLI exited. */

@@ -22,7 +22,9 @@ import { cleanPath, readTar, type TarEntry } from "../hosting/preflight.ts";
 /** The account remote runs run as: it belongs to no workspace, and its home holds nothing but run directories. */
 export const REMOTE_RUNS_WORKSPACE = "ws_remoteruns";
 /** Accounts the runner keeps for itself, never listed as workspaces. */
-export const isInternalWorkspace = (workspaceId: string): boolean => workspaceId === "ws_agentlogin" || workspaceId === REMOTE_RUNS_WORKSPACE;
+export const isInternalWorkspace = (workspaceId: string): boolean => workspaceId === "ws_agentlogin" || workspaceId === REMOTE_RUNS_WORKSPACE || workspaceId === REMOTE_SESSIONS_WORKSPACE;
+/** The account remote agent sessions run as (`remote/session.ts`): apart from remote runs, so a run's command never sees a session's folder. */
+export const REMOTE_SESSIONS_WORKSPACE = "ws_remotesessions";
 
 /** One packed worktree may be this large. */
 const MAX_SOURCE_BYTES = 512 * 1024 * 1024;

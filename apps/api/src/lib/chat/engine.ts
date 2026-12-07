@@ -8,7 +8,8 @@ import { GENERATED_DIR, type Given } from "@yard/shared/entity";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatFindings, parseChatQuestions, parseChatSteps } from "@yard/shared/chat";
 import { type AgentChoice, capabilitiesOf, AGENT_CATALOG, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatTerminal, type ChatSummary, type ChatOverview, type ChatUsage, type ChatContextCanvas, type ChatContextDoc, type ChatContextLink, type ContextEntity, type ChatFromChat, type ChatPlace, type ChatScopeKind, type ChatFiledAction, type PrototypePrefs, type QueueReason, TOOL_TEXT_MAX, joinAsks, waitsOn } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import type { AgentTerminalParams, AgentTurnParams, LoadPolicy, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
+import type { AgentTerminalParams, AgentTurnParams, LoadPolicy, RemoteSessionParams, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
+import { REMOTE_SESSION_RUNNER_VERSION } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, canvasSheet, chat, chatMessage, type ChatCliSession, type ChatMessageMeta, type ChatSessionSeen, chatQueue, type DraftMonitorsChoice, container, containerRepo, goal, org, repo, runner, type StoredBackground, type TurnMode, user, userPreference, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -506,6 +507,8 @@ export class ChatEngine {
 	readonly planChanged: ((chat: ChatRow, todos: AgentTodo[]) => Promise<void>)[] = [];
 	/** A step of a running turn started or finished. */
 	readonly activityChanged: ((chat: ChatRow, step: ChatActivity) => void)[] = [];
+	/** Each event of a running turn, as it arrives (a remote session's card follows these). */
+	readonly turnEvent: ((chat: ChatRow, event: AgentEvent) => void)[] = [];
 	readonly statusChanged: ((chat: ChatRow, status: ChatStatus) => Promise<void>)[] = [];
 	/** The background work a chat follows changed. */
 	readonly backgroundChanged: ((chat: ChatRow) => Promise<void>)[] = [];
@@ -1245,6 +1248,7 @@ export class ChatEngine {
 			...(meta.handoff ? { handoff: meta.handoff } : {}),
 			...(meta.secondOpinion ? { secondOpinion: meta.secondOpinion } : {}),
 			...(meta.childChat ? { childChat: meta.childChat } : {}),
+			...(meta.remoteSession ? { remoteSession: meta.remoteSession } : {}),
 			...(meta.actionVersion ? { actionVersion: meta.actionVersion } : {}),
 			...(meta.actionRun ? { actionRun: meta.actionRun } : {}),
 			...(meta.turnLimit !== undefined ? { turnLimit: meta.turnLimit } : {}),
@@ -2133,7 +2137,7 @@ export class ChatEngine {
 			// take it), or one started for it. Another agent, account or model than the live session's ends that one,
 			// and the message starts the next.
 			const live = this.live.get(row.id);
-			session = this.takesTurns(live) ? live : null;
+			session = !row.remoteSession && this.takesTurns(live) ? live : null;
 			if (session && (session.agent?.provider !== turn.agent.provider || session.agent?.accountId !== turn.agent.accountId || (session.agent?.model ?? null) !== (turn.agent.model ?? null))) {
 				await db.insert(chatQueue).values(item);
 				this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
@@ -2141,7 +2145,8 @@ export class ChatEngine {
 				await this.endTerminal(row);
 				return;
 			}
-			const viaTerminal = !!session || this.startsTerminal(row, item, turn.agent, ws.runnerId);
+			// A remote session (plan 20) runs headless on its computer, never in this runner's terminal.
+			const viaTerminal = !row.remoteSession && (!!session || this.startsTerminal(row, item, turn.agent, ws.runnerId));
 
 			// What the agent is told about: repositories, the selected blocks, the spec, and the conversation so far.
 			let repos: PromptRepo[];
@@ -2435,6 +2440,17 @@ export class ChatEngine {
 			// `git fetch` in the turn: read-only on the mounted repositories, never the sender's own token (a turn can be
 			// steered by what it reads; pushing goes through Yard). In the process's environment only.
 			const github = await this.deps.repos.turnGithub(ws.orgId, ws.id).catch(() => undefined);
+			const remote = row.remoteSession && ctr ? await this.remoteSessionTarget(row, ws, ctr) : null;
+			if (remote) {
+				// On another computer of the org: its own folder there, nothing of this workspace's box. Same stream, same events.
+				const params: AgentTurnParams = { workspaceId: ws.id, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, remote.runnerId)), author, mode: item.mode, session: remote.session, ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, remote.version, null) };
+				Object.assign(turn, { runnerId: remote.runnerId, runnerVersion: remote.version, params });
+				const stream = await links.openStream(remote.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
+				turn.stream = stream;
+				this.wire(turn, stream);
+				if (turn.cancelled) stream.write({ type: "cancel" });
+				return;
+			}
 			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, member: sender.id, requestedBy: await requestedBy(this.deps.db, sender.id), boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, links.version(ws.runnerId), (turn.phase = ctr?.progress?.currentPhase ?? null)) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
@@ -2463,6 +2479,20 @@ export class ChatEngine {
 			this.live.set(row.id, turn);
 			await this.finish(turn, 1);
 		}
+	}
+
+	/**
+	 * Where a remote session's turn goes (plan 20): its computer, online and new enough, and what its folder starts
+	 * from. The first turn packs the project's worktrees; later ones find the folder made and send none.
+	 */
+	private async remoteSessionTarget(row: ChatRow, ws: typeof workspace.$inferSelect, ctr: typeof container.$inferSelect): Promise<{ runnerId: string; version: string; session: RemoteSessionParams }> {
+		const { links } = this.deps;
+		const remote = row.remoteSession!;
+		if (!links.isOnline(remote.runnerId)) throw new RequestError(409, "runner_offline", `${remote.runnerName}, the computer this session works on, is offline. Send the message again once it is back.`);
+		const version = links.version(remote.runnerId) ?? "0.0.0";
+		if (compareVersions(version, REMOTE_SESSION_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `${remote.runnerName} runs Yard ${version}; remote sessions need ${REMOTE_SESSION_RUNNER_VERSION} or later. Update it (yard update).`);
+		const sources = remote.folder ? [] : await this.deps.remoteRuns.packSources(ws, ctr, row.id);
+		return { runnerId: remote.runnerId, version, session: { id: row.id, sources, ...(remote.gpu ? { gpu: true } : {}), ...(remote.kvm ? { kvm: true } : {}) } };
 	}
 
 	/** What `agent` has not seen of this chat, when someone else worked here since it last did. */
@@ -2675,6 +2705,13 @@ export class ChatEngine {
 	private async onEvent(turn: LiveTurn, event: AgentEvent): Promise<void> {
 		if (turn.finished) return;
 		const ids = { chatId: turn.chat.id, turnId: turn.turnId };
+		for (const hook of this.turnEvent) {
+			try {
+				hook(turn.chat, event);
+			} catch (err) {
+				console.error(JSON.stringify({ tag: "turn_event_hook_failed", chatId: turn.chat.id, error: String(err) }));
+			}
+		}
 		switch (event.type) {
 			case "session":
 				if (event.model) turn.reportedModel = event.model;

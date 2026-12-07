@@ -2,7 +2,7 @@
 	import { tick, untrack, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 	import { stripReviewExplanations } from "@yard/shared/review";
-	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, MentionPeek, MessageMentions, ModelTag, QuestionsCard, refsOfDrop, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { AgentLogo, AgentMessageCard, Composer, FindingsTable, Menu, MenuItem, StepsCard, BackgroundWorkList, type BackgroundRow, Banner, PortNotice, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, ImageLightbox, MentionPeek, MessageMentions, ModelTag, QuestionsCard, refsOfDrop, RemoteSessionCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import { openAccount } from "#lib/account/tabs.ts";
 	import { agentName } from "./agent-choice.svelte.ts";
 	import SecondOpinion from "./SecondOpinion.svelte";
@@ -112,6 +112,8 @@
 
 	let askAnchor = $state<HTMLElement | null>(null);
 	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, actionCards, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref }: Props = $props();
+	/** Ended remote sessions whose details are open again (plan 20); a running one always shows them. */
+	let remoteOpen = $state<Record<string, boolean>>({});
 	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
 	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
 	const chat = untrack(() => given);
@@ -713,6 +715,18 @@
 					{/if}
 				{:else if message.role === "system" && message.secondOpinion && together}
 					<SecondOpinion together={together.state} parent={chat} child={together.controller(message.secondOpinion.chatId)} stage={message.secondOpinion.state} first={together.firstAgent} {fileHref} {fileSrc} />
+				{:else if message.role === "system" && message.remoteSession && together}
+					{@const session = message.remoteSession}
+					<div class="flex w-full min-w-0" data-chat-message="system" data-chat-remote-session={session.chatId}>
+						<RemoteSessionCard
+							{session}
+							expanded={!!remoteOpen[message.id]}
+							busy={together.state.busy === `stop:${session.chatId}`}
+							ontoggle={() => (remoteOpen[message.id] = !remoteOpen[message.id])}
+							onstop={together.canAct ? () => void together.state.stop(session.chatId) : undefined}
+							onopen={() => together.onopen(session.chatId)}
+						/>
+					</div>
 				{:else if message.role === "system"}
 					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-message-via={message.via} data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined} data-chat-follow-up={message.followUp?.slug} data-chat-sent-to={message.sentTo?.slug}>
 						<ChatMessage

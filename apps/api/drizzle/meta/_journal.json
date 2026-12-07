@@ -967,6 +967,13 @@
       "when": 1796591745407,
       "tag": "0137_sudden_shiver_man",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1796610153705,
+      "tag": "0138_right_sinister_six",
+      "breakpoints": true
     }
   ]
 }

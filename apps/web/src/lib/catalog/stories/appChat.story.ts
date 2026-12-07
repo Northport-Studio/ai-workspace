@@ -346,6 +346,7 @@ export default [
 	}),
 	story(TogetherStory, { component: "AgentMessageCard", note: "one agent to another, in the chat: who from, who for, what it attached", argTypes: {}, args: { kind: "AgentMessageCard" } }),
 	story(TogetherStory, { component: "SecondOpinionCard", note: "another agent's answer the first agent has not seen, with Send, Ask a follow-up and Dismiss", argTypes: {}, args: { kind: "SecondOpinionCard" } }),
+	story(TogetherStory, { component: "RemoteSessionCard", note: "an agent working on another computer, live: what it says, its steps and output while it runs, a summary once it ends; its folder there is kept", argTypes: { phase: { control: "select", options: ["starting", "running", "done", "failed", "stopped"] } }, args: { kind: "RemoteSessionCard", phase: "running" }, presets: { Running: { phase: "running" }, Starting: { phase: "starting" }, Done: { phase: "done" }, Failed: { phase: "failed" } } }),
 	story(TogetherStory, { component: "StepsCard", note: "the steps an agent proposes, editable, by when they run", argTypes: {}, args: { kind: "StepsCard" } }),
 	story(TogetherStory, { component: "FindingsTable", note: "who found what, with the reviewer's verdict", argTypes: {}, args: { kind: "FindingsTable" } }),
 ];
