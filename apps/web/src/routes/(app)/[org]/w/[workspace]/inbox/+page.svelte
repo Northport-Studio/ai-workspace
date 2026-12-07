@@ -5,6 +5,7 @@
 	 * `uploads/messages/<id>/` and is shown inline when it is a picture. Only the author edits or deletes a message.
 	 */
 	import { untrack } from "svelte";
+	import { copyText } from "#lib/format/nav.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
@@ -250,12 +251,8 @@
 		if (chip?.matches(":focus-visible")) mentions.focus(chip);
 	}
 	async function copy(text: string, said: string) {
-		try {
-			await navigator.clipboard.writeText(text);
-			session.toast(said);
-		} catch {
-			session.toast("Could not copy", "error");
-		}
+		if (await copyText(text)) session.toast(said);
+		else session.toast("Could not copy", "error");
 	}
 	/** Tasks made here, so "Links here" names them rather than showing their ids. */
 	const madeTasks = new SvelteMap<string, string>();

@@ -4,6 +4,7 @@
  * The rows are the sidebar's own (`SidebarState`), so the two always agree.
  */
 import { refKey, type NavDoc, type MissingPinCard, type OverviewTile, type PinnedCard, type ResourceCard, type ResourceCardRow, type WorkRef } from "@yard/shared/ui";
+import { plural } from "@yard/shared";
 import { api, unwrap } from "#lib/api.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
@@ -19,7 +20,6 @@ const UPLOADS = "uploads/";
 /** Workspace files the overview never lists: the workspace's own bookkeeping. */
 const INTERNAL = /^\.(yard|git)\//;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const fileIcon = (path: string) => (/\.(png|jpe?g|gif|webp|svg)$/i.test(path) ? ("image" as const) : /\.(csv|xlsx?)$/i.test(path) ? ("table" as const) : ("file" as const));
 
 /** What a pin is, in words under its title: "Project · Working", "Pull request", "Branch · atlas". */

@@ -3,6 +3,7 @@
  * with a mod, a run or a webhook, and the copy for an agent chat. Made each time the dialog opens.
  */
 import type { ModReportDto } from "@yard/shared/contract";
+import { copyText } from "#lib/format/nav.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -42,6 +43,6 @@ export class ReportBrokenState {
 	/** The prompt and what the agent would need, for an agent chat. */
 	copy(): void {
 		const report = this.report;
-		if (report) void navigator.clipboard?.writeText(`${report.prompt}\n\n${report.context}`).then(() => toasts.show("Copied: paste it into an agent chat."));
+		if (report) void copyText(`${report.prompt}\n\n${report.context}`).then((ok) => ok && toasts.show("Copied: paste it into an agent chat."));
 	}
 }

@@ -5,6 +5,7 @@
 	 * workspaces as one list (its runner, what is going on in it, when it was last edited), the archived ones folded.
 	 */
 	import { page } from "$app/state";
+	import { plural } from "@yard/shared";
 	import { Banner, Button, ResourceRow, ConfirmDialog, Icon, Spinner, Status, type StatusTone } from "@yard/shared/ui";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -67,8 +68,6 @@
 	const shown = $derived(list.workspaces.filter((w) => !filter.trim() || `${w.name} ${w.slug} ${w.runner?.name ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase())));
 	const onlineRunners = $derived(nav ? nav.runners.runners.filter((r) => r.online).length : 0);
 	const hostingCount = $derived(nav ? nav.runners.runners.filter((r) => r.hosting.enabled && !r.hosting.edge).length : 0);
-
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 	/**
 	 * What is going on in a workspace, in a few words, after how many projects it has: "3 projects · 1 needs you, 1

@@ -6,7 +6,7 @@
 import { page } from "$app/state";
 import { goto } from "$app/navigation";
 import type { HealthTab, HistoryCommit } from "@yard/shared/ui";
-import { belowMinimum, loadSource } from "@yard/shared";
+import { belowMinimum, loadSource, plural } from "@yard/shared";
 import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
 import { connectUrl, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 import { DESKTOP_DOCS, desktopDownloads } from "#lib/runners/register-steps.ts";
@@ -34,7 +34,6 @@ export interface WorkspaceFooterProps {
 
 const AWAY_TEXT = "The computer is offline. These changes are kept and can be saved to history once it is back.";
 const LAG_TEXT = { reconnecting: "Reconnecting", "no-reply": "No reply from the API", "runner-quiet": "Computer not responding" };
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 type Commit = HistoryCommit & { author: string };
 

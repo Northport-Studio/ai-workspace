@@ -4,6 +4,7 @@
  * page that shows it makes it and loads it.
  */
 import type { ModRunResult, ModSetupDto, ModWebhookCreated, ModWebhookDto } from "@yard/shared/contract";
+import { copyText } from "#lib/format/nav.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -108,6 +109,6 @@ export class ModSetupState {
 	}
 
 	copy(text: string, what: string): void {
-		void navigator.clipboard?.writeText(text).then(() => toasts.show(`${what} copied.`));
+		void copyText(text).then((ok) => ok && toasts.show(`${what} copied.`));
 	}
 }

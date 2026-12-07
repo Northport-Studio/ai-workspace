@@ -5,6 +5,7 @@
  * and, where it helps, a snippet to copy (an `.env` block, a cron line).
  */
 import type { ReviewRename, ReviewSetupItem } from "@yard/shared/contract";
+import { plural } from "@yard/shared";
 import type { z } from "zod";
 import { diffLines, splitLines } from "./lines.ts";
 
@@ -83,8 +84,6 @@ export function removedLines(before: string | null, after: string | null): strin
 		.filter((o) => o.op === "-")
 		.map((o) => a[o.a]!);
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What the SQL of a migration does, counted by statement. */
 export function sqlCounts(sql: string): { create: number; alter: number; drop: number; index: number } {

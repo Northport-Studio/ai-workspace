@@ -3,6 +3,7 @@
  * project, or done. Plain logic, decided from the facts alone, so it can be tested on its own.
  */
 import type { PrototypeStage } from "@yard/shared/ui";
+import { plural } from "@yard/shared";
 import type { CanvasProject } from "#lib/canvas/host.ts";
 
 type StageProject = Pick<CanvasProject, "slug" | "title" | "state" | "statusLabel" | "tone">;
@@ -24,7 +25,6 @@ export interface StageFacts {
 	projects: readonly StageProject[];
 }
 
-const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const quoted = (projects: readonly StageProject[]): string => projects.map((p) => `"${p.title || "Project"}"`).join(", ");
 
 /**

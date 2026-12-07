@@ -1,5 +1,6 @@
 <script lang="ts">
 	import DiffFile, { type DiffFileStatus } from "#lib/code/DiffFile.svelte";
+	import { plural } from "@yard/shared";
 	import ConflictNotice from "./ConflictNotice.svelte";
 	import PushToMain from "./PushToMain.svelte";
 
@@ -38,7 +39,6 @@
 	const repo = $derived(changes.current);
 	const uncommitted = $derived(git?.selected === "uncommitted");
 	const readOnly = $derived(!project.canEdit || project.offline);
-	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 	const statusOf = (file: GitFileChange): DiffFileStatus => (file.status === "U" ? "A" : file.status);
 
 	const commitOptions = $derived(

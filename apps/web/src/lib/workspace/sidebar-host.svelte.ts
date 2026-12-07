@@ -3,6 +3,7 @@
  * links. What `SidebarHost` draws.
  */
 import { goto } from "$app/navigation";
+import { plural } from "@yard/shared";
 import { page } from "$app/state";
 import { untrack } from "svelte";
 import type { AccountPanelLink, ContextOrg, IconName, NavKindSection, NavMenuAction, NavPlace, SidebarCustomizeItem } from "@yard/shared/ui";
@@ -118,7 +119,6 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const store = $derived(session.containerState);
 	const orgName = $derived(org?.name ?? orgSlug);
 	const roleLabel = (role: string) => ROLE_LABEL[role as keyof typeof ROLE_LABEL] ?? role;
-	const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 	// ── The switcher ────────────────────────────────────────────────────
 	const query = $derived(nav.queries.workspace);

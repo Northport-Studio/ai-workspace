@@ -10,9 +10,9 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { container, conversation, conversationMember, conversationMessage, conversationReaction, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { linksGone, registerLinkGuard, syncLinks } from "./links.ts";
+import { entityGone, registerLinkGuard, syncLinks } from "./links.ts";
 import { proposalsOfMessages } from "./proposals.ts";
-import { indexEntry, unindex } from "./search.ts";
+import { indexEntry } from "./search.ts";
 import { noteActivity } from "./subscriptions.ts";
 
 export type ConversationRow = typeof conversation.$inferSelect;
@@ -154,8 +154,7 @@ export async function messageDtos(db: Db, rows: MessageRow[], viewer: string): P
 export async function messageWritten(db: Db, conv: ConversationRow, row: MessageRow, convName: string): Promise<void> {
 	const key = messageKey(row.id);
 	if (row.deletedAt) {
-		await linksGone(db, conv.workspaceId, key);
-		await unindex(db, conv.workspaceId, key);
+		await entityGone(db, conv.workspaceId, key);
 		return;
 	}
 	// A doc passage quoted just above the doc's reference is what the message discusses: its link keeps the passage.

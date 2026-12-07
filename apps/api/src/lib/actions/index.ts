@@ -79,7 +79,7 @@ export function starterManifest(title: string, kind: "action" | "workflow", desc
 	].join("\n");
 }
 
-export const slugify = (title: string) =>
+export const actionSlug = (title: string) =>
 	title
 		.toLowerCase()
 		.normalize("NFKD")
@@ -349,7 +349,7 @@ export class Actions {
 	/** A new action: a draft whose first version is a proposal on `draft/<slug>`, until someone applies it. */
 	async create(ws: { id: string; orgId: string }, body: CreateActionBody, by: ActionAuthor, from?: string): Promise<ActionRow> {
 		await this.assertAgentsMayEdit(ws.id, by);
-		const slug = await this.freeSlug(ws.id, body.slug ?? slugify(body.title));
+		const slug = await this.freeSlug(ws.id, body.slug ?? actionSlug(body.title));
 		const files: ActionFileWrite[] = [...body.files];
 		if (!from && !files.some((f) => f.path === "action.yaml")) files.push({ path: "action.yaml", content: starterManifest(body.title, body.kind, body.describe) });
 		if (!from && !files.some((f) => f.path !== "action.yaml")) files.push({ path: "run.sh", content: "#!/usr/bin/env bash\nset -euo pipefail\n# Write the steps of this action here. Inputs: $YARD_INPUTS (JSON), INPUT_<NAME> variables.\necho \"Nothing to do yet\"\n" });

@@ -1,4 +1,4 @@
-import { RequestError } from "@yard/shared";
+import { fullSlug, RequestError } from "@yard/shared";
 import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, type CrewOverview, type CrewRule as CrewRuleDto, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, org, workspace, workspaceAgent } from "../db/schema/index.ts";
@@ -47,7 +47,7 @@ export interface CrewFallback {
 }
 
 /** A name as `--agent` and a mention say it: "Claude Code" is `claude-code`. */
-export const agentSlug = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const agentSlug = fullSlug;
 
 /** How a name is matched to a rule or an agent: its id, its slug, or its exact name. */
 const named = (row: { id: string; name: string }, wanted: string) => row.id === wanted || row.name === wanted || agentSlug(row.name) === agentSlug(wanted);

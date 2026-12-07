@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SITE } from "#lib/marketing/content.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import { Icon } from "@yard/shared/ui";
 	import type { Snippet } from "svelte";
@@ -56,12 +57,7 @@
 		const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-copy]");
 		const code = button?.closest(".code-block")?.querySelector("pre")?.innerText;
 		if (!button || code === undefined) return;
-		try {
-			await navigator.clipboard.writeText(code);
-			button.textContent = "Copied";
-		} catch {
-			button.textContent = "Select the text to copy it";
-		}
+		button.textContent = (await copyText(code)) ? "Copied" : "Select the text to copy it";
 		setTimeout(() => (button.textContent = "Copy"), 1600);
 	}
 </script>

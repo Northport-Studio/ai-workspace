@@ -364,12 +364,6 @@ export class WorkbenchState {
 	}
 }
 
-export function formatSize(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 /** A Markdown file: opened rendered, with Source a switch away. */
 export const isMarkdownPath = (path: string): boolean => /\.(md|markdown)$/i.test(path);
 

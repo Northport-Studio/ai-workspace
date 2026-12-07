@@ -4,6 +4,9 @@ import type { Db } from "../db/client.ts";
 import { searchDocument } from "../db/schema/index.ts";
 import { linkCounts } from "./links.ts";
 
+/** An `ilike` pattern for text that holds `q` (trimmed), its `%`, `_` and `\` matched as themselves. */
+export const likeContains = (q: string): string => `%${q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+
 /** The most text kept of one thing. */
 export const SEARCH_BODY_MAX = 200 * 1024;
 
@@ -86,7 +89,7 @@ export async function searchWorkspace(db: Db, input: { workspaceId: string; user
 	const query = tsQueryOf(input.q);
 	const conditions = [eq(searchDocument.workspaceId, input.workspaceId), or(isNull(searchDocument.visibleTo), arrayContains(searchDocument.visibleTo, [input.userId]))];
 	if (input.kinds?.length) conditions.push(inArray(searchDocument.kind, input.kinds));
-	if (query) conditions.push(or(sql`${searchDocument.tsv} @@ to_tsquery('simple', ${query})`, sql`${searchDocument.title} ilike ${`%${input.q.trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%`}`));
+	if (query) conditions.push(or(sql`${searchDocument.tsv} @@ to_tsquery('simple', ${query})`, sql`${searchDocument.title} ilike ${likeContains(input.q)}`));
 	const rank = query ? sql`ts_rank(${searchDocument.tsv}, to_tsquery('simple', ${query}))` : sql`0`;
 	const rows = await db
 		.select({ key: searchDocument.entityKey, kind: searchDocument.kind, title: searchDocument.title, body: searchDocument.body, by: searchDocument.byName, updatedAt: searchDocument.updatedAt })

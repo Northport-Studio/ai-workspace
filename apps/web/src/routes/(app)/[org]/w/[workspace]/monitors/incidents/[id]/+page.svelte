@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* An incident: its timeline of updates, its details, the postmortem, and AI drafts shown next to their evidence. */
 	import { onDestroy, untrack } from "svelte";
+	import { copyText } from "#lib/format/nav.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { IncidentStatus } from "@yard/shared/contract";
@@ -42,12 +43,8 @@
 	async function copyMarkdown() {
 		if (!inc) return;
 		if (inc.pmDirty && !(await inc.savePostmortem())) return;
-		try {
-			await navigator.clipboard.writeText(inc.postmortem?.markdown ?? "");
-			shell.toast("The postmortem is copied as Markdown.");
-		} catch {
-			shell.toast("The clipboard is not available here.", "error");
-		}
+		if (await copyText(inc.postmortem?.markdown ?? "")) shell.toast("The postmortem is copied as Markdown.");
+		else shell.toast("The clipboard is not available here.", "error");
 	}
 	function toggleComponent(id: string, on: boolean) {
 		if (!incident) return;

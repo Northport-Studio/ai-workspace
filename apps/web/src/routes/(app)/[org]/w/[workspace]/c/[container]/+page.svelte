@@ -6,6 +6,7 @@
 	 * project shows read-only as `ClosedProject`.
 	 */
 	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
+	import { plural } from "@yard/shared";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, IconButton, Icon, ImageLightbox, Menu, MenuItem, Modal, ProjectContextBar, ProjectHeader, ResizeHandle, Select, Spinner } from "@yard/shared/ui";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
@@ -31,7 +32,6 @@
 	project.start();
 	const container = $derived(project.container);
 	const closed = $derived(project.closed);
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 	let titleInput = $state<HTMLInputElement | null>(null);
 	$effect(() => {
 		if (project.renaming) titleInput?.select();

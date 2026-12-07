@@ -1,4 +1,5 @@
 import { getContext, setContext } from "svelte";
+import { plural } from "@yard/shared";
 import type { NavMenuAction, NavMenuGroup, NavMenuItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { OrgSummary } from "#lib/state/auth.svelte.ts";
@@ -15,7 +16,6 @@ import { needsYouEntries, sortNeedsYou, waitsOnYou } from "./home-lists.ts";
 /** The top bar's menus: the breadcrumb's two switchers, Settings, and the menus of a level (Runners; Projects, Files). */
 export type MenuName = "org" | "workspace" | "runners" | "settings" | "projects" | "files";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const matches = (query: string, ...text: (string | null | undefined)[]) => {
 	const q = query.trim().toLowerCase();
 	return !q || text.some((t) => t?.toLowerCase().includes(q));

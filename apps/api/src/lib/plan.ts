@@ -3,8 +3,8 @@ import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { container, containerRepo, cycle, cycleGoal, task, user } from "../db/schema/index.ts";
-import { linksGone, syncLinks } from "./links.ts";
-import { indexEntry, unindex } from "./search.ts";
+import { entityGone, syncLinks } from "./links.ts";
+import { indexEntry } from "./search.ts";
 import { follow, noteActivity } from "./subscriptions.ts";
 
 export type CycleRow = typeof cycle.$inferSelect;
@@ -132,8 +132,7 @@ export async function taskWritten(db: Db, row: TaskRow, userId: string | null): 
 }
 
 export async function taskRemoved(db: Db, row: TaskRow): Promise<void> {
-	await linksGone(db, row.workspaceId, `task:${row.id}`);
-	await unindex(db, row.workspaceId, `task:${row.id}`);
+	await entityGone(db, row.workspaceId, `task:${row.id}`);
 }
 
 /** A cycle's search entry: its name, key dates and goals; and who follows it (its maker), and that it changed (by `userId`). */

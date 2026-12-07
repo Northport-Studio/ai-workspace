@@ -6,7 +6,7 @@
 	 */
 	import { Button, DialogBody, DialogFooter, DialogHeader, Icon, Modal, Segmented, Select, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { IMPACT, INCIDENT_STATUS } from "@yard/shared/status";
-	import { count } from "./format.ts";
+	import { plural } from "@yard/shared";
 	import { HEALTH_METHODS, type HandKind, type MonitorsViewState } from "./view.svelte.ts";
 
 	interface Props {
@@ -138,7 +138,7 @@
 			{#if view.imported}
 				<div class="flex flex-col gap-2" data-import-result>
 					<TextField label="Name" value={view.name} oninput={(v) => (view.name = v)} />
-					<span class="text-small text-fg">{count(view.imported.steps.length, "step")}: {view.imported.steps.slice(0, 4).map((s) => `${s.method} ${s.url}`).join(", ")}{view.imported.steps.length > 4 ? ", …" : ""}</span>
+					<span class="text-small text-fg">{plural(view.imported.steps.length, "step")}: {view.imported.steps.slice(0, 4).map((s) => `${s.method} ${s.url}`).join(", ")}{view.imported.steps.length > 4 ? ", …" : ""}</span>
 					{#each view.imported.warnings as warning, i (i)}<span class="text-small text-warn-text">{warning}</span>{/each}
 				</div>
 			{/if}

@@ -5,7 +5,7 @@
 	 */
 	import type { InsightSource } from "@yard/shared/contract";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, MonitorRow, TextField } from "@yard/shared/ui";
-	import { count } from "./format.ts";
+	import { plural } from "@yard/shared";
 	import { readSourceTables, removeSource, renameSource } from "./sources.ts";
 
 	interface Props {
@@ -25,8 +25,8 @@
 	let name = $state("");
 	let doomed = $state.raw<InsightSource | null>(null);
 
-	const tablesText = (source: InsightSource) => (source.introspectedAt ? count(source.tables.length, "table") : "Tables not read yet");
-	const detail = (source: InsightSource) => `${source.display}. ${source.stats ? `Used by ${count(source.stats, "stat")}` : "No stat uses it"}. ${tablesText(source)}.`;
+	const tablesText = (source: InsightSource) => (source.introspectedAt ? plural(source.tables.length, "table") : "Tables not read yet");
+	const detail = (source: InsightSource) => `${source.display}. ${source.stats ? `Used by ${plural(source.stats, "stat")}` : "No stat uses it"}. ${tablesText(source)}.`;
 
 	async function attempt(id: string, work: () => Promise<unknown>, done: string, failed: string) {
 		busy = id;
@@ -100,7 +100,7 @@
 	<ConfirmDialog
 		title={`Remove "${source.name}"?`}
 		body={source.stats
-			? `${count(source.stats, "stat")} ${source.stats === 1 ? "asks" : "ask"} this database. Their queries and results are removed with it, and their blocks on the boards say so until you delete them. The database itself is not touched.`
+			? `${plural(source.stats, "stat")} ${source.stats === 1 ? "asks" : "ask"} this database. Their queries and results are removed with it, and their blocks on the boards say so until you delete them. The database itself is not touched.`
 			: "No stat uses it. Its sealed address is deleted; the database itself is not touched."}
 		confirmLabel="Remove database"
 		tone="danger"

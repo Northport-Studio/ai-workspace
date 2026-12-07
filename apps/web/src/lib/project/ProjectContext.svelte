@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* Context: what the project was given and linked, its repositories, and what it made. */
 	import { goto } from "$app/navigation";
+	import { plural } from "@yard/shared";
 	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, Card, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow, ViewState } from "@yard/shared/ui";
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
@@ -18,7 +19,6 @@
 	const view = $derived(project.view);
 	const canEdit = $derived(project.canEdit);
 	const narrow = $derived(project.phone);
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11";
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
 	let fileInput = $state<HTMLInputElement | null>(null);

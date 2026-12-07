@@ -6,7 +6,8 @@
 	import type { StatusComponent } from "@yard/shared/contract";
 	import { COMPONENT_STATE, affectedLabel, overallView } from "@yard/shared/status";
 	import { Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, Select, Spinner, Status, TextArea, TextField, Toggle } from "@yard/shared/ui";
-	import { count, maintenanceStatus, pageStatus, shortDateTime } from "#lib/monitors/format.ts";
+	import { maintenanceStatus, pageStatus, shortDateTime } from "#lib/monitors/format.ts";
+	import { plural } from "@yard/shared";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
 	import { StatusPageEditorState } from "#lib/monitors/status-page.svelte.ts";
@@ -47,7 +48,7 @@
 	];
 
 	function members(c: StatusComponent): string {
-		const parts = [c.flowIds.length ? count(c.flowIds.length, "flow") : "", c.cronIds.length ? count(c.cronIds.length, "cron monitor") : ""].filter(Boolean);
+		const parts = [c.flowIds.length ? plural(c.flowIds.length, "flow") : "", c.cronIds.length ? plural(c.cronIds.length, "cron monitor") : ""].filter(Boolean);
 		return parts.length ? parts.join(", ") : "No monitors yet";
 	}
 	function toggleMember(c: StatusComponent, key: "flowIds" | "cronIds", id: string, on: boolean) {
@@ -233,7 +234,7 @@
 					<section class="flex flex-col gap-2 rounded-panel border border-line p-5 max-sm:p-4" data-status-subscribers>
 						<div class="flex flex-wrap items-baseline justify-between gap-2">
 							<h2 class="m-0 text-h3 font-semibold">Subscribers</h2>
-							<span class="text-small text-fg-muted">{count(statusPage.subscribers, "confirmed", "confirmed")}</span>
+							<span class="text-small text-fg-muted">{plural(statusPage.subscribers, "confirmed", "confirmed")}</span>
 						</div>
 						{#if editor.subscribers.length}
 							<ul class="m-0 flex list-none flex-col p-0">

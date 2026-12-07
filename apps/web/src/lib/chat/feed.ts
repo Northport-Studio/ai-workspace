@@ -1,13 +1,12 @@
 /** Pure helpers for the chat feed. */
 
 import { askedInEdit } from "@yard/shared/doc";
+import { plural } from "@yard/shared";
 import type { ChatLogTone } from "@yard/shared/ui";
 import type { ChatGitEvent } from "@yard/shared/contract";
 import { previewKind } from "#lib/files/preview-kind.ts";
 
 export type StepKind = "read" | "edit" | "run" | "search" | "other";
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What the tests the turn ran came to: the last run's counts. */
 export interface TurnTests {

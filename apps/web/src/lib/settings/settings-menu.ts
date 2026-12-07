@@ -1,4 +1,5 @@
 import type { IconName, SettingsEntry, SettingsScope } from "@yard/shared/ui";
+import { plural } from "@yard/shared";
 import { accountUrl } from "#lib/account/tabs.ts";
 import { ADMIN_SECTIONS } from "#lib/admin/sections.ts";
 import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
@@ -15,8 +16,6 @@ import { SETTINGS_TABS, settingsUrl } from "./tabs.ts";
 
 /** Which level the page on screen is: the menu opens on its scope. */
 export type SettingsPage = "workspace" | "org" | "admin";
-
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** What each tab is about, under its name, and the words "Find a setting" also matches. */
 interface About {

@@ -4,6 +4,7 @@
 	 * ports, edge names), with the name, tier, hosting and domains the admin may still change. The submitter may confirm.
 	 */
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, Modal, Segmented, TextField, Toggle } from "@yard/shared/ui";
+	import { plural } from "@yard/shared";
 	import { type ConfirmForm, HOSTING_CHOICES } from "./promotion.svelte.ts";
 
 	interface Props {
@@ -22,7 +23,6 @@
 	const hint = $derived(HOSTING_CHOICES.find((c) => c.value === form.hosting)?.hint ?? "");
 	const apps = $derived(p.preview.runningApps);
 	const appsLine = $derived(form.hosting === "keep" ? `${apps} running app${apps === 1 ? "" : "s"} keep running` : form.hosting === "off" ? `${apps} running app${apps === 1 ? "" : "s"} stop, data kept` : "runs no apps");
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 </script>
 
 <Modal label="Make {p.runner.name} official" width={600} onclose={() => !busy && oncancel()}>

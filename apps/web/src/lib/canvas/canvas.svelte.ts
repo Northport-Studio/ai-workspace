@@ -218,13 +218,6 @@ export function previewPatch(block: BlockOf<"link">, preview: LinkPreviewInfo): 
 	return next;
 }
 
-export function formatBytes(bytes: number | undefined): string {
-	if (bytes === undefined) return "—";
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 const plainLine = (line: string): string =>
 	// A reference reads as its label.
 	referencesAsText(line)

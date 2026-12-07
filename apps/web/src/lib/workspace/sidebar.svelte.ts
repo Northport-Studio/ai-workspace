@@ -4,6 +4,7 @@
  * Pinned's fold is remembered per workspace in this browser. The sidebar component draws them.
  */
 import { getContext, setContext, untrack } from "svelte";
+import { plural } from "@yard/shared";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavSectionLink, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
@@ -57,8 +58,6 @@ export const MERGING_STATUS = {
 type ActiveNode = ProjectNode<{ id: string; entry: { container: ContainerDto; row: NavDoc } }>;
 /** Where a project's own state puts it among Active's groups (lower is more urgent). */
 const activeRank = (item: { entry: { container: ContainerDto } }): number => SIDEBAR_SECTIONS.findIndex(({ group }) => group === projectGroup(item.entry.container));
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The second line of a project's row: where it works, and where it stands (`merging`: what this browser's merge of it is at). */
 export function projectLine(container: ContainerDto, merging: "merging" | "finishing" | null = null): string {

@@ -10,7 +10,7 @@
  * customer apps: an org needs a runner of its own with hosting on.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { compareVersions, RequestError } from "@yard/shared";
+import { compareVersions, fullSlug, RequestError } from "@yard/shared";
 import type { AppEnvVar, AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
 import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, maskSealed, parseAppRef, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
 import { newId } from "@yard/shared";
@@ -471,17 +471,16 @@ export class Apps {
 		}
 		const repoSlug = this.slugOf(ctx, app.repoId);
 		const several = publicPorts(app.spec).length > 1;
-		const tidy = (x: string) => x.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 		for (const p of missing) {
-			const base = tidy([app.name, several ? p.name : null].filter(Boolean).join("-"));
+			const base = fullSlug([app.name, several ? p.name : null].filter(Boolean).join("-"));
 			// An app of the workspace itself asks for `<app>-<workspace>` first, as under a domain of its own; taken, it gets a suffix.
-			const readable = !ctx.row ? tidy([base, ctx.environment?.slug, ctx.ws.slug].filter(Boolean).join("-")) : o?.readable ? tidy([base, repoSlug, ctx.orgSlug].join("-")) : null;
+			const readable = !ctx.row ? fullSlug([base, ctx.environment?.slug, ctx.ws.slug].filter(Boolean).join("-")) : o?.readable ? fullSlug([base, repoSlug, ctx.orgSlug].join("-")) : null;
 			const link = isLink(p);
 			for (let attempt = 0; attempt < 8; attempt++) {
 				const suffix = randomLabelPart(link ? LINK_LABEL_CHARS : attempt < 4 ? 8 : 12);
 				const label = link
-					? `${tidy(base.slice(0, 63 - suffix.length - 1)) || "app"}-${suffix}`
-					: tidy(readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`);
+					? `${fullSlug(base.slice(0, 63 - suffix.length - 1)) || "app"}-${suffix}`
+					: fullSlug(readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`);
 				if (!validEdgeLabel(label)) continue;
 				const [made] = await db.insert(publicHost).values({ label, orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, environmentId: ctx.environment?.id ?? null, repoId: app.repoId, appName: app.name, port: p.name }).onConflictDoNothing().returning();
 				const kept = made ?? (await db.select().from(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, app.repoId), eq(publicHost.appName, app.name), eq(publicHost.port, p.name))))[0];

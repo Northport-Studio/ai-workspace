@@ -16,7 +16,7 @@
 	import AppProposalsDialog from "./AppProposalsDialog.svelte";
 	import { NeedsCard } from "@yard/shared/ui";
 	import { page } from "$app/state";
-	import { needLabel } from "@yard/shared";
+	import { needLabel, plural } from "@yard/shared";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
 
@@ -73,8 +73,6 @@
 
 	/** Actions that can become a suggestion, in order: the message counts what was sent from it the same way. */
 	const suggestable = (action: ChatAction) => action.kind === "feedback" || (action.kind === "connect" && action.target === "integration");
-
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 	/** A spec card's text: the start of the instructions, then what the project gets. */
 	function specText(action: SpecAction): string {

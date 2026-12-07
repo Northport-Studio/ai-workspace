@@ -3,7 +3,7 @@
 	import { afterNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { slugify } from "@yard/shared/canvas";
+	import { docFileSlug } from "@yard/shared/canvas";
 	import type { ChatPlace } from "@yard/shared/contract";
 	import { Button, ConfirmDialog, Drawer, Icon, Menu, MenuItem, OfflineBanner, PaneGrid, PaneTabs, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, contextMenuAt, type MenuPoint, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
 	import { isSplitFrame, PaneLayout, postSplitAt, SPLIT_FRAME, splitMessage } from "#lib/workspace/layout.svelte.ts";
@@ -707,7 +707,7 @@
 			},
 			doc: (id) => {
 				const found = current?.sheets?.library.docs.find((doc) => doc.id === id);
-				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${slugify(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
+				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${docFileSlug(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
 			},
 			feedbackNew: () => current?.feedbackNew,
 		});

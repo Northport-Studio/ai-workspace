@@ -2,6 +2,7 @@
  * What a spec block shows of its Markdown without opening it: the title, the first paragraph, the first picture and
  * how much it holds. Pure text work, shared by the block, the list views and the API.
  */
+import { plural } from "../format.ts";
 
 /** A picture on a line of its own: `![title](uploads/sketch.png)`. */
 const IMAGE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
@@ -105,11 +106,9 @@ export function specSummary(markdown: string): SpecSummary {
 	return { title, paragraph, image: specImages(markdown)[0] ?? null };
 }
 
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-
 /** "3 linked blocks, 4 criteria, 1 image": only what there is. Empty when the spec holds none of them. */
 export function specCountLine(input: { links: number; criteria: number; images: number }): string {
-	return [input.links ? count(input.links, "linked block", "linked blocks") : "", input.criteria ? count(input.criteria, "criterion", "criteria") : "", input.images ? count(input.images, "image", "images") : ""].filter(Boolean).join(", ");
+	return [input.links ? plural(input.links, "linked block", "linked blocks") : "", input.criteria ? plural(input.criteria, "criterion", "criteria") : "", input.images ? plural(input.images, "image", "images") : ""].filter(Boolean).join(", ");
 }
 
 /**

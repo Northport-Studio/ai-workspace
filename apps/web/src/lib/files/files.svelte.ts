@@ -5,6 +5,7 @@
  * (`session.files`); the trees only report what was pressed.
  */
 import { SvelteMap } from "svelte/reactivity";
+import { copyText } from "#lib/format/nav.ts";
 import * as Y from "yjs";
 import { addBlock, codeHeightFor, connectBlocks, DEFAULT_WIDTH, docIds, emptySpot, noteFilePath, placeNew, readBlocks, readEdges, readSettings, spotBeside, type Block } from "@yard/shared/canvas";
 import { DocProvider } from "@yard/shared/realtime";
@@ -669,12 +670,8 @@ export class WorkspaceFiles {
 	async copyPath(root: CodeRoot, path: string): Promise<void> {
 		const inside = path.replace(/\/+$/, "");
 		const text = inside ? `${rootLabel(root)}/${inside}` : rootLabel(root);
-		try {
-			await navigator.clipboard.writeText(text);
-			this.session.toast(`Copied ${text}`);
-		} catch {
-			this.session.toast("The path could not be copied: this browser does not allow it here.", "error");
-		}
+		if (await copyText(text)) this.session.toast(`Copied ${text}`);
+		else this.session.toast("The path could not be copied: this browser does not allow it here.", "error");
 	}
 
 	setCopiesToCanvas(on: boolean): void {

@@ -14,7 +14,8 @@
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
-	import { formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { formatBytes } from "@yard/shared";
+	import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -59,7 +60,7 @@
 	{#if block.type === "file" && shownKind === "other" && ondownload}
 		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-bg p-6 text-center">
 			<span class="max-w-[560px] break-words text-h3 font-semibold">{block.title}</span>
-			<span class="text-small text-fg-muted">{formatBytes(block.size)}{#if block.mime}, <span class="font-mono">{block.mime}</span>{/if}</span>
+			<span class="text-small text-fg-muted">{formatBytes(block.size, "—")}{#if block.mime}, <span class="font-mono">{block.mime}</span>{/if}</span>
 			<span class="max-w-[420px] text-body text-fg-muted">There is no preview for this kind of file.</span>
 			<Button variant="secondary" size="md" disabled={!block.file || uploading} onclick={ondownload}>Download</Button>
 		</div>

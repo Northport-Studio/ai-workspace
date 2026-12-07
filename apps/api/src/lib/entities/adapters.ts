@@ -13,6 +13,7 @@ import { and, desc, eq, exists, ilike, inArray, isNull, lt, not, like, or, type 
 import type { Db } from "../../db/client.ts";
 import { container, conversation, conversationMember, cronMonitor, flow, runner, searchDocument, task, workspace, workspaceRunner } from "../../db/schema/index.ts";
 import { conversationDtos } from "../conversations.ts";
+import { likeContains } from "../search.ts";
 import type { ListInput, Viewer } from "./store.ts";
 
 export interface EntityAdapter {
@@ -63,7 +64,7 @@ function passes(entity: StoredEntity, input: ListInput): boolean {
 	return true;
 }
 
-const qOf = (input: ListInput, column: Parameters<typeof ilike>[0]): SQL | undefined => (input.q?.trim() ? ilike(column, `%${input.q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`) : undefined);
+const qOf = (input: ListInput, column: Parameters<typeof ilike>[0]): SQL | undefined => (input.q?.trim() ? ilike(column, likeContains(input.q)) : undefined);
 
 type ContainerRow = typeof container.$inferSelect;
 function projectEntity(row: ContainerRow, workspaceId: string): StoredEntity {

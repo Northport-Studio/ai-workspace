@@ -11,6 +11,7 @@ import { componentType, entityContextMarkdown, entityKindOf, parseComponent, reg
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { entity, entityComponent, eventOutbox } from "../../db/schema/index.ts";
+import { likeContains } from "../search.ts";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type EntityRow = typeof entity.$inferSelect;
@@ -177,7 +178,7 @@ export async function listStoreEntities(db: Db, input: ListInput, viewer: Viewer
 	}
 	if (input.place) conditions.push(sql`exists (select 1 from ${entityComponent} c where c.entity_id = ${entity.id} and c.type = 'UsedIn' and ${visible} and c.data->'places' @> ${JSON.stringify([{ key: input.place }])}::jsonb)`);
 	if (input.q?.trim()) {
-		const like = `%${input.q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+		const like = likeContains(input.q);
 		conditions.push(sql`exists (select 1 from ${entityComponent} c where c.entity_id = ${entity.id} and c.type = 'Title' and ${visible} and c.data->>'text' ilike ${like})`);
 	}
 	const rows = await db

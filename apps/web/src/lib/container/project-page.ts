@@ -3,7 +3,7 @@
  * Markdown of its spec. Plain logic, so it can be tested on its own.
  */
 import type { components } from "@yard/shared/client";
-import { criteriaAreas, type CriterionPriority } from "@yard/shared";
+import { criteriaAreas, plural, type CriterionPriority } from "@yard/shared";
 import { specSummary } from "@yard/shared/canvas";
 import type { StatusTone } from "@yard/shared/ui";
 import { projectPlan } from "./progress.ts";
@@ -71,8 +71,6 @@ export function specOutline(markdown: string): SpecOutline {
 	return { title: summary.title, goal: summary.paragraph, criteria };
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /** How many steps the project's plan has: its progress file's, else the agent's to-do list's. */
 export function planSteps(container: Pick<ContainerDto, "progress" | "plan">): number {
 	return projectPlan(container)?.total ?? 0;
@@ -81,7 +79,7 @@ export function planSteps(container: Pick<ContainerDto, "progress" | "plan">): n
 /** What the summary leaves out, said before "Open the spec": "3 more criteria and a plan in 4 steps." Empty when it left nothing out. */
 export function moreLine(input: { criteria: number; shown: number; steps: number }): string {
 	const rest = Math.max(0, input.criteria - input.shown);
-	const parts = [rest ? `${count(rest, "more criterion", "more criteria")}` : "", input.steps ? `a plan in ${count(input.steps, "step")}` : ""].filter(Boolean);
+	const parts = [rest ? `${plural(rest, "more criterion", "more criteria")}` : "", input.steps ? `a plan in ${plural(input.steps, "step")}` : ""].filter(Boolean);
 	if (parts.length === 0) return "";
 	const text = parts.join(" and ");
 	return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
@@ -112,13 +110,13 @@ export function worktreeLine(repo: ContainerRepoDto): WorktreeLine {
 	const state: WorktreeLine["state"] = repo.operation
 		? { label: `A ${repo.operation} is half done`, tone: "warn" }
 		: repo.conflicted.length
-			? { label: `${count(repo.conflicted.length, "file")} in conflict`, tone: "danger" }
+			? { label: `${plural(repo.conflicted.length, "file")} in conflict`, tone: "danger" }
 			: repo.pr?.state === "open" && repo.pr.mergeable === "conflicting"
 				? { label: `Conflicts with ${baseName(repo.base)}`, tone: "danger" }
 				: repo.dirty
-					? { label: `${count(repo.dirty, "file")} not committed`, tone: "warn" }
+					? { label: `${plural(repo.dirty, "file")} not committed`, tone: "warn" }
 					: repo.commits > 0 && (!repo.pushed || repo.unpushed > 0) && repo.pr?.state !== "merged"
-						? { label: `${count(repo.pushed ? repo.unpushed : repo.commits, "commit")} not pushed`, tone: "warn" }
+						? { label: `${plural(repo.pushed ? repo.unpushed : repo.commits, "commit")} not pushed`, tone: "warn" }
 						: null;
 	return { sub: repo.branch, subMono: true, changes: repo.additions || repo.deletions ? `+${repo.additions} −${repo.deletions}` : "No changes yet", state, pr };
 }
@@ -173,7 +171,7 @@ export function projectStage(container: StageInput): 0 | 1 | 2 | 3 {
  * `place` is where it was started, as `placeName` says it.
  */
 export function startedLine(input: { by?: string | null; blocks?: number; place?: string | null; when?: string }): string {
-	const from = input.blocks ? `from ${count(input.blocks, "block")}${input.place ? ` in ${input.place}` : ""}` : input.place ? `in ${input.place}` : "";
+	const from = input.blocks ? `from ${plural(input.blocks, "block")}${input.place ? ` in ${input.place}` : ""}` : input.place ? `in ${input.place}` : "";
 	const lead = [input.by ? `Started by ${input.by}` : from || input.when ? "Started" : "", from].filter(Boolean).join(" ");
 	if (!lead) return "";
 	return `${lead}${input.when ? `, ${input.when}` : ""}.`;
@@ -200,8 +198,8 @@ export function startSentence(repos: Pick<ContainerRepoDto, "mode" | "slug" | "c
 	const commits = withWork.reduce((sum, repo) => sum + repo.commits, 0);
 	const dirty = withWork.reduce((sum, repo) => sum + dirtyOf(repo), 0);
 	const branch = `${withWork.length === 1 ? "branch" : "branches"} of ${repoNames(withWork.map((repo) => repo.slug))}`;
-	if (!commits) return `${count(dirty, "changed file")} ${dirty === 1 ? "is" : "are"} already in the ${branch}, not committed yet. Starting carries on from ${dirty === 1 ? "it" : "them"}.`;
-	const what = dirty ? `${count(commits, "commit")} and ${count(dirty, "changed file")}` : count(commits, "commit");
+	if (!commits) return `${plural(dirty, "changed file")} ${dirty === 1 ? "is" : "are"} already in the ${branch}, not committed yet. Starting carries on from ${dirty === 1 ? "it" : "them"}.`;
+	const what = dirty ? `${plural(commits, "commit")} and ${plural(dirty, "changed file")}` : plural(commits, "commit");
 	return `${what} ${commits + dirty === 1 ? "is" : "are"} already on the ${branch}. Starting carries on from ${commits + dirty === 1 ? "it" : "them"}.`;
 }
 
@@ -238,10 +236,10 @@ export function gitLadder(repos: ContainerRepoDto[], active: boolean): GitLadder
 	const steps: Omit<GitLadderStep, "state">[] = [];
 	const done: boolean[] = [];
 	if (dirty > 0 || halfDone) {
-		steps.push({ id: "commit", title: "Commit the changes", sub: halfDone ? "A merge is half done" : `${count(dirty, "file")} not committed` });
+		steps.push({ id: "commit", title: "Commit the changes", sub: halfDone ? "A merge is half done" : `${plural(dirty, "file")} not committed` });
 		done.push(false);
 	}
-	steps.push({ id: "push", title: "Push the branch", sub: pushed ? "Pushed" : unpushedCommits > 0 ? `${count(unpushedCommits, "commit")} not pushed yet` : "Once there is a commit" });
+	steps.push({ id: "push", title: "Push the branch", sub: pushed ? "Pushed" : unpushedCommits > 0 ? `${plural(unpushedCommits, "commit")} not pushed yet` : "Once there is a commit" });
 	done.push(pushed);
 	steps.push({ id: "pr", title: "Open a pull request", sub: opened ? `${numbers(prs)} ${prs.length === 1 ? (prs[0]!.state === "open" && prs[0]!.draft ? "is a draft" : prs[0]!.state === "open" ? "is open" : `is ${prs[0]!.state}`) : "opened"}` : `Into ${base}, once the branch is pushed` });
 	done.push(pushed && opened);
@@ -252,7 +250,7 @@ export function gitLadder(repos: ContainerRepoDto[], active: boolean): GitLadder
 }
 
 /** "6 files": how many files a project's worktrees changed, for the Changes card. */
-export const filesCount = (n: number): string => count(n, "file");
+export const filesCount = (n: number): string => plural(n, "file");
 
 /** "4 of 9 steps" beside the Progress heading (the bar under it says how many are done and in progress); empty without a plan. */
 export const stepsDone = (done: number, total: number, unit = "steps"): string => (total > 0 ? `${done} of ${total} ${unit}` : "");
@@ -368,14 +366,14 @@ const isOpenRow = (row: CriterionRow) => row.state === "open" || row.state === "
  * reports; without one either, every criterion a must-have, as the counts say.
  */
 export function criteriaSummary(rows: CriterionRow[], read: boolean, stored?: { done: number; total: number; skipped?: unknown[]; breakdown?: ContainerDto["criteria"]["breakdown"] }): CriteriaSummary {
-	const count = (): CriteriaCount => ({ done: 0, total: 0, skipped: 0 });
+	const zero = (): CriteriaCount => ({ done: 0, total: 0, skipped: 0 });
 	if (!read && stored) {
 		const b = stored.breakdown;
 		if (b) return { ranked: b.priorities.should.total + b.priorities.nice.total > 0, priorities: b.priorities, areas: b.areas, tags: b.tags };
 		const skipped = stored.skipped?.length ?? 0;
-		return { ranked: false, priorities: { must: { done: stored.done, total: stored.total, skipped }, should: count(), nice: count() }, areas: [{ name: null, done: stored.done, total: stored.total, skipped, mustOpen: Math.max(0, stored.total - stored.done - skipped) }], tags: [] };
+		return { ranked: false, priorities: { must: { done: stored.done, total: stored.total, skipped }, should: zero(), nice: zero() }, areas: [{ name: null, done: stored.done, total: stored.total, skipped, mustOpen: Math.max(0, stored.total - stored.done - skipped) }], tags: [] };
 	}
-	const priorities = { must: count(), should: count(), nice: count() };
+	const priorities = { must: zero(), should: zero(), nice: zero() };
 	const areas = new Map<string | null, CriteriaSummary["areas"][number]>();
 	const tags = new Map<string, { tag: string; open: number; total: number }>();
 	for (const row of rows) {
@@ -385,7 +383,7 @@ export function criteriaSummary(rows: CriterionRow[], read: boolean, stored?: { 
 			if (row.state === "skipped") c.skipped++;
 		};
 		add(priorities[row.priority]);
-		const area = areas.get(row.area) ?? { name: row.area, ...count(), mustOpen: 0 };
+		const area = areas.get(row.area) ?? { name: row.area, ...zero(), mustOpen: 0 };
 		add(area);
 		if (row.priority === "must" && isOpenRow(row)) area.mustOpen++;
 		areas.set(row.area, area);
@@ -408,8 +406,6 @@ export interface CriteriaVerdict {
 	head: string;
 	text: string;
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * Whether the important criteria are met: open must-haves hold up the merge (warn); with every must met, open shoulds
@@ -566,6 +562,6 @@ export function linkedLine(items: readonly LinkedItemRef[]): string {
 	return (Object.keys(names) as LinkedItemRef["kind"][])
 		.map((kind) => [kind, items.filter((item) => item.kind === kind).length] as const)
 		.filter(([, n]) => n > 0)
-		.map(([kind, n]) => count(n, names[kind][0], names[kind][1]))
+		.map(([kind, n]) => plural(n, names[kind][0], names[kind][1]))
 		.join(", ");
 }

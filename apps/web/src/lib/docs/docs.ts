@@ -7,6 +7,7 @@
  */
 import { createMarkdown, parseFrontMatter } from "#lib/marketing/markdown.ts";
 import type { IconName } from "@yard/shared/ui";
+import { fullSlug } from "@yard/shared";
 import { DEMO_IDS } from "./demos/index.ts";
 import { TOPICS, topicOf, type DocTopic } from "./topics.ts";
 
@@ -86,7 +87,7 @@ md.core.ruler.push("heading_ids", (state) => {
 		const text = (inline.children ?? []).filter((t) => t.type === "text" || t.type === "code_inline").map((t) => t.content).join("");
 		let id = open.attrGet("id");
 		if (!id) {
-			const base = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "section";
+			const base = fullSlug(text) || "section";
 			id = base;
 			for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
 			open.attrSet("id", id);

@@ -3,6 +3,7 @@
  * hands it the organisation and the workspace; call while the component starts.
  */
 import { goto } from "$app/navigation";
+import { plural } from "@yard/shared";
 import { page } from "$app/state";
 import type { AccountPanelLink, ContextOrg, NavMenuAction } from "@yard/shared/ui";
 import { accountUrl } from "#lib/account/tabs.ts";
@@ -30,7 +31,6 @@ export interface AppTopBarProps {
 	onfeedback?: () => void;
 }
 
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 const roleLabel = (role: string) => ROLE_LABEL[role as keyof typeof ROLE_LABEL] ?? role;
 
 export function appTopBar(props: () => AppTopBarProps) {

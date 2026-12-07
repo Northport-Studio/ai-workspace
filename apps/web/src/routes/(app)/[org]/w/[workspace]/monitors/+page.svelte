@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { investigationHref } from "#lib/workspace/investigations.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	/*
 	 * Monitors: the checks that run on the runner against any address. The one line about drafts, the list of checks
 	 * (each with its last runs, its state, what the last run said and one next step: "Fix with an agent" on a failing
@@ -20,7 +21,7 @@
 	import { checkKind, checkSource, ChecksState, cronCheckLine, cronResult, cronRuns, draftsSource, failingLine, flowLine, flowRuns } from "#lib/monitors/checks.svelte.ts";
 	import { kindCounts } from "#lib/monitors/draft-text.ts";
 	import EnvironmentEditor from "#lib/monitors/EnvironmentEditor.svelte";
-	import { count } from "#lib/monitors/format.ts";
+	import { plural } from "@yard/shared";
 	import IncidentsSection from "#lib/monitors/IncidentsSection.svelte";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
 	import StatusPagesSection from "#lib/monitors/StatusPagesSection.svelte";
@@ -83,7 +84,7 @@
 	const draftsFrom = $derived(draftsSource(drafts));
 	const waitingLine = (kinds: string, total: number, ready: number) => {
 		const need = total - ready;
-		return `${kinds || count(total, "draft")}. ${[ready ? `${ready} ready` : "", need ? `${need} ${need === 1 ? "needs" : "need"} values` : ""].filter(Boolean).join(", ")}.`;
+		return `${kinds || plural(total, "draft")}. ${[ready ? `${ready} ready` : "", need ? `${need} ${need === 1 ? "needs" : "need"} values` : ""].filter(Boolean).join(", ")}.`;
 	};
 
 	// ── Filter and the folded foot ──────────────────────────────────────
@@ -126,8 +127,8 @@
 	const loaded = $derived(store.loaded.has("flows") && store.loaded.has("cron") && store.loaded.has("waiting"));
 	const error = $derived(store.errors.flows ?? store.errors.cron ?? store.errors.waiting ?? null);
 	const nothing = $derived(loaded && !error && flows.length + crons.length + checks.environments.length + draftCount === 0);
-	const lead = $derived(`Checks run on your computer against any address.${loaded && !error && flows.length + crons.length + draftCount ? ` ${[`${checks.passing} passing`, `${failing} failing`, draftCount ? count(draftCount, "draft") : ""].filter(Boolean).join(", ")}.` : ""}`);
-	const alertsSummary = $derived([store.channels.length ? count(store.channels.length, "channel") : "", store.pages.length ? count(store.pages.length, "page") : "", store.incidents.filter((i) => i.status !== "resolved").length ? count(store.incidents.filter((i) => i.status !== "resolved").length, "open incident") : ""].filter(Boolean).join(", "));
+	const lead = $derived(`Checks run on your computer against any address.${loaded && !error && flows.length + crons.length + draftCount ? ` ${[`${checks.passing} passing`, `${failing} failing`, draftCount ? plural(draftCount, "draft") : ""].filter(Boolean).join(", ")}.` : ""}`);
+	const alertsSummary = $derived([store.channels.length ? plural(store.channels.length, "channel") : "", store.pages.length ? plural(store.pages.length, "page") : "", store.incidents.filter((i) => i.status !== "resolved").length ? plural(store.incidents.filter((i) => i.status !== "resolved").length, "open incident") : ""].filter(Boolean).join(", "));
 	const runnerNote = $derived(shell.runnerOnline ? "" : "The computer is offline: nothing runs until it is back.");
 	const filters = $derived([
 		{ value: "running", label: `Running ${flows.length + crons.length}` },
@@ -160,7 +161,7 @@
 		busy = row.docId;
 		try {
 			const n = (await store.turnOnReady({ sheetId: row.sheetId })).turnedOn.length;
-			shell.toast(n ? `Turned on ${count(n, "monitor")} in ${placeOf(row)}.` : "Nothing was ready to turn on.");
+			shell.toast(n ? `Turned on ${plural(n, "monitor")} in ${placeOf(row)}.` : "Nothing was ready to turn on.");
 		} catch (err) {
 			shell.toast(`The drafts were not turned on: ${(err as Error).message}`, "error");
 		} finally {
@@ -173,7 +174,7 @@
 		try {
 			// Without ids the API merges the ready ones, into the document the project was made from.
 			const result = await unwrap(api.POST("/v1/containers/{id}/merge-outputs", { params: { path: { id: project.id } }, body: {} }));
-			shell.toast(result.merged.length ? `Merged ${count(result.merged.length, "monitor")} from "${project.title}" into ${placeOf(result.target)}.` : "Nothing was ready to merge.");
+			shell.toast(result.merged.length ? `Merged ${plural(result.merged.length, "monitor")} from "${project.title}" into ${placeOf(result.target)}.` : "Nothing was ready to merge.");
 			void store.load("waiting");
 		} catch (err) {
 			shell.toast(`The monitors were not merged: ${(err as Error).message}`, "error");
@@ -223,7 +224,7 @@
 				{#if draftCount > 0 && filter !== "drafts"}
 					<div data-drafts-banner={draftCount}>
 						<Banner tone="info">
-							<span class="text-fg">The agent wrote {count(draftCount, "draft check")}{#if draftsFrom}{" "}from <span class={draftsFrom.mono ? "font-mono text-small" : ""}>{draftsFrom.label}</span>{/if}. {draftCount === 1 ? "It does" : "They do"} not run until you turn {draftCount === 1 ? "it" : "them"} on.</span>
+							<span class="text-fg">The agent wrote {plural(draftCount, "draft check")}{#if draftsFrom}{" "}from <span class={draftsFrom.mono ? "font-mono text-small" : ""}>{draftsFrom.label}</span>{/if}. {draftCount === 1 ? "It does" : "They do"} not run until you turn {draftCount === 1 ? "it" : "them"} on.</span>
 							{#snippet action()}<Button variant="secondary" size="sm" onclick={() => (filter = "drafts")}>Review drafts</Button>{/snippet}
 						</Banner>
 					</div>
@@ -278,7 +279,7 @@
 					{:else}
 						{#if runWithName}
 							<p class="m-0 pb-2 text-small text-fg-muted" role="status" data-run-with-note>
-								{checks.trying.size ? `Running ${count(checks.trying.size, "check")} once with ${runWithName}.` : `These are the results of one run with ${runWithName}.`} The checks keep their own environment; choose "{checks.runWithOptions[0]?.label}" to see how they do in it.
+								{checks.trying.size ? `Running ${plural(checks.trying.size, "check")} once with ${runWithName}.` : `These are the results of one run with ${runWithName}.`} The checks keep their own environment; choose "{checks.runWithOptions[0]?.label}" to see how they do in it.
 							</p>
 						{/if}
 						<div class="flex min-w-0 flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface" data-monitors-group="running" data-open="true" data-checks>
@@ -391,7 +392,7 @@
 			{#if canEdit}<MenuItem onselect={() => ((rowMenu = null), void goto(`${flowHref(menu.flow)}/edit`))}>Edit steps</MenuItem>{/if}
 		{:else}
 			{@const url = menu.pingUrl}
-			{#if url}<MenuItem onselect={() => ((rowMenu = null), void navigator.clipboard.writeText(url).then(() => shell.toast("Copied the ping URL.")))}>Copy the ping URL</MenuItem>{/if}
+			{#if url}<MenuItem onselect={() => ((rowMenu = null), void copyText(url).then((ok) => ok && shell.toast("Copied the ping URL.")))}>Copy the ping URL</MenuItem>{/if}
 			<MenuItem onselect={() => ((rowMenu = null), void goto(`${base}/monitors/cron/${menu.id}`))}>Open its history</MenuItem>
 		{/if}
 	</Menu>

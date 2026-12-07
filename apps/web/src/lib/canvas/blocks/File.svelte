@@ -2,7 +2,8 @@
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { FilePreviewBlock } from "@yard/shared/ui";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
-	import { fileKind, formatBytes, type CanvasState } from "../canvas.svelte.ts";
+	import { formatBytes } from "@yard/shared";
+	import { fileKind, type CanvasState } from "../canvas.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;

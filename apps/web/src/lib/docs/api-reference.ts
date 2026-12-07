@@ -4,6 +4,7 @@
  * drift from the routes. Built into the prerendered page; nothing is fetched.
  */
 import document from "@yard/shared/openapi.json";
+import { fullSlug } from "@yard/shared";
 
 interface Schema {
 	$ref?: string;
@@ -139,7 +140,7 @@ function operation(method: string, path: string, op: Operation): ApiOperation {
 	const ok = statuses.find((s) => s.startsWith("2"));
 	const response = ok ? op.responses![ok]! : undefined;
 	return {
-		id: `${method}-${path}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+		id: fullSlug(`${method}-${path}`),
 		method: method.toUpperCase(),
 		path,
 		summary: op.summary ?? "",

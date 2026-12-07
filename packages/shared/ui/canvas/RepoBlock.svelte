@@ -25,6 +25,7 @@
 <script lang="ts">
 	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
+	import { plural } from "../../src/format.ts";
 	import { cx } from "../cx.ts";
 
 	interface Props {
@@ -114,7 +115,6 @@
 		highlights = 0,
 	}: Props = $props();
 
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 	const main = $derived(mainBranch ?? branch);
 	/** The workspace keeps a main branch other than GitHub's default. */
 	const offDefault = $derived(!!defaultBranch && main !== defaultBranch);
