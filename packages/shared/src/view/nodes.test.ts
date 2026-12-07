@@ -46,7 +46,7 @@ describe("svg sanitizer", () => {
 		expect(out).not.toContain("foreignObject");
 		expect(out).not.toContain("evil.test");
 		expect(out).not.toContain("style=");
-		expect(out).toContain('fill="var(--color-accent)"');
+		expect(out).toContain('fill="var(--accent)"');
 		expect(out).toContain('xmlns="http://www.w3.org/2000/svg"');
 		expect(problems.length).toBeGreaterThanOrEqual(6);
 	});
@@ -63,7 +63,7 @@ describe("svg sanitizer", () => {
 		const out = renderSvg(nodes, { bars: [{ v: 3, c: "ok" }, { v: 7, c: "javascript:alert(1)" }], label: '<script>"x"</script>', ref: "https://evil.test/a" }, { title: "Bars" });
 		expect(out).toContain('x="0"');
 		expect(out).toContain('x="20"');
-		expect(out).toContain('fill="var(--color-ok)"');
+		expect(out).toContain('fill="var(--ok)"');
 		expect(out).not.toContain("javascript");
 		expect(out).toContain("&lt;script&gt;");
 		expect(out).not.toContain("evil.test");

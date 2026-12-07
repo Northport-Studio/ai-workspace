@@ -42,21 +42,21 @@ const ATTRS = new Set(
 /** Said and then left out: they change nothing a person sees. */
 const IGNORED = new Set(["xmlns", "xmlns:xlink", "version", "class", "data-key"]);
 
-/** Colours a drawing may name, which follow the theme: `fill="accent"`. */
+/** Colours a drawing may name, which follow the theme: `fill="accent"`. The plain aliases (`--accent`), set on :root; `@theme inline` never writes `--color-*` out. */
 export const SVG_COLORS: Record<string, string> = {
-	accent: "var(--color-accent)",
-	"accent-subtle": "var(--color-accent-subtle)",
-	info: "var(--color-info)",
-	ok: "var(--color-ok)",
-	warn: "var(--color-warn)",
-	danger: "var(--color-danger)",
-	fg: "var(--color-fg)",
-	muted: "var(--color-fg-muted)",
-	line: "var(--color-line)",
-	"line-strong": "var(--color-line-strong)",
-	surface: "var(--color-surface)",
-	subtle: "var(--color-bg-subtle)",
-	bg: "var(--color-bg)",
+	accent: "var(--accent)",
+	"accent-subtle": "var(--accent-subtle)",
+	info: "var(--info)",
+	ok: "var(--ok)",
+	warn: "var(--warn)",
+	danger: "var(--danger)",
+	fg: "var(--text)",
+	muted: "var(--text-muted)",
+	line: "var(--line)",
+	"line-strong": "var(--line-strong)",
+	surface: "var(--surface)",
+	subtle: "var(--bg-subtle)",
+	bg: "var(--bg)",
 };
 const COLOR_ATTRS = new Set(["fill", "stroke", "stop-color"]);
 

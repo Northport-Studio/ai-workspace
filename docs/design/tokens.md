@@ -14,11 +14,14 @@ tokens.
 | --- | --- | --- |
 | Interface and reading | Atkinson Hyperlegible Next | 400, 500, 700 |
 | Code, paths, hashes, branches, terminal | Atkinson Hyperlegible Mono | 400, 500, 700 |
+| Interface, when Appearance, Font is "Dyslexia-friendly" | OpenDyslexic | 400, 700 |
 
-Both are self-hosted through `@fontsource`. The Braille Institute designed
-them so similar characters (I, l and 1; 0 and O) are easy to tell apart.
-The fallback is `system-ui` and `ui-monospace`. `font-semibold` renders as
-700.
+All are self-hosted through `@fontsource`. The Braille Institute designed
+Atkinson Hyperlegible so similar characters (I, l and 1; 0 and O) are easy
+to tell apart. The fallback is `system-ui` and `ui-monospace`. The interface
+font is the variable `--font-ui` (`font-sans`), which `data-font="dyslexic"`
+on the root switches; code keeps the mono font. Weights are `font-normal`
+(400), `font-medium` (500) and `font-semibold` (700: it renders as bold).
 
 ## Type scale
 
@@ -51,6 +54,8 @@ below). Components use the semantic aliases:
 | `--surface` | `bg-surface` | Panels, cards, fields, menus |
 | `--surface-hover` | `bg-surface-hover` | Hover fill; menu tiles |
 | `--surface-active` | `bg-surface-active` | Pressed, selected tile |
+| `--scrim` | `bg-scrim` | Behind a dialog or the phone drawer |
+| `--grid-dot` | (CSS only) | The board's dot grid (`canvas-dots`) |
 | `--line` | `border-line` | Dividers and panel borders |
 | `--line-strong` | `border-line-strong` | Control borders |
 | `--line-overlay` | `border-line-overlay` | The edge of what floats (menus, popovers, toasts): the line in light, gray-9 in dark so an overlay keeps an edge (3:1) |
@@ -68,6 +73,7 @@ below). Components use the semantic aliases:
 | `--ok`, `--warn`, `--danger`, `--info` | `bg-ok`, … | Status icons and dots |
 | `--ok-bg`, … | `bg-ok-bg`, … | Status backgrounds |
 | `--ok-text`, … | `text-ok-text`, … | Status words |
+| `--avatar-1` … `--avatar-6`, `--avatar-fg` | `bg-avatar-1`, … | People's avatar tints and the dark text on them; mention chips mix them into the surface |
 
 Accent values:
 
@@ -254,5 +260,6 @@ icons and words on it to its dark text colour.
   (`animate-rise-in`) and leave at once. Drag answers at once: the ghost
   follows the pointer and the drop target outlines with no fade. Pages and
   tabs swap at once.
+- A spinner turns once every 0.8s (`animate-spin-fast`).
 - `prefers-reduced-motion: reduce` turns off every transition and animation,
   pseudo-elements included.

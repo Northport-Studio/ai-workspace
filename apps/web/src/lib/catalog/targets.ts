@@ -412,6 +412,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-review", path: "/design-system?c=ReviewLedger", waitFor: "[data-component='ReviewLedger'] [data-review-ledger]" },
 	// A view's table: rows as cards on a phone (`[data-view-cards]`), a table on a wide screen.
 	{ id: "design-system-views", path: "/design-system?section=views", waitFor: "[data-component='ViewRenderer']" },
+	// The view components' states (loading, failed, empty, long words) on the All states tab.
+	{ id: "design-system-view-states", path: "/design-system?c=ViewRenderer&tab=states", waitFor: "[data-views-story='ViewRenderer'][data-views-state='long text']" },
+	{ id: "design-system-view-stat-states", path: "/design-system?c=ViewStat&tab=states", waitFor: "[data-views-story='ViewStat'][data-views-state='long text']" },
+	{ id: "design-system-view-card-states", path: "/design-system?c=ViewCard&tab=states", waitFor: "[data-views-story='ViewCard'][data-views-state='long text']" },
+	{ id: "design-system-tokens", path: "/design-system?section=tokens", waitFor: "[data-gray-scale]" },
 	{ id: "design-system-controls", path: "/design-system?section=controls", waitFor: "main" },
 	{ id: "design-system-app", path: "/design-system?section=app", waitFor: "main" },
 	{ id: "design-system-chat-tabs", path: "/design-system?c=ChatForkConfirm", waitFor: "[data-component='ChatForkConfirm'] [data-chat-fork]" },

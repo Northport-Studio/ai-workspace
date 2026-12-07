@@ -19,19 +19,19 @@ export const CANVAS_COLORS = ["accent", "accent-subtle", "info", "ok", "warn", "
 export type CanvasColor = (typeof CANVAS_COLORS)[number];
 /** The CSS variable a colour name reads. */
 export const CANVAS_COLOR_VARS: Record<Exclude<CanvasColor, "none">, string> = {
-	accent: "--color-accent",
-	"accent-subtle": "--color-accent-subtle",
-	info: "--color-info",
-	ok: "--color-ok",
-	warn: "--color-warn",
-	danger: "--color-danger",
-	fg: "--color-fg",
-	muted: "--color-fg-muted",
-	line: "--color-line",
-	"line-strong": "--color-line-strong",
-	surface: "--color-surface",
-	subtle: "--color-bg-subtle",
-	bg: "--color-bg",
+	accent: "--accent",
+	"accent-subtle": "--accent-subtle",
+	info: "--info",
+	ok: "--ok",
+	warn: "--warn",
+	danger: "--danger",
+	fg: "--text",
+	muted: "--text-muted",
+	line: "--line",
+	"line-strong": "--line-strong",
+	surface: "--surface",
+	subtle: "--bg-subtle",
+	bg: "--bg",
 };
 
 /** A number, or an expression that gives one (`"$index * 20"`). */

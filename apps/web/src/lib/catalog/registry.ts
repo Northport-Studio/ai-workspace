@@ -52,7 +52,7 @@ export interface CatalogSection {
 }
 
 export const CATALOG: CatalogSection[] = [
-	{ id: "tokens", title: "Tokens", blurb: "Colour, type and elevation. Components use these and nothing else.", component: Tokens, covers: [] },
+	{ id: "tokens", title: "Tokens", blurb: "Colour, type, radius, shadow and motion. Components use these and nothing else.", component: Tokens, covers: [] },
 	{ id: "primitives", title: "Primitives", blurb: "Buttons, fields, badges and the dialog shell.", component: Primitives, covers: primitivesCovers },
 	{ id: "controls", title: "Controls & overlays", blurb: "Menus, selects, tabs, toasts, option rows and resizable panes.", component: Controls, covers: controlsCovers },
 	{ id: "app", title: "App chrome", blurb: "Header, sidebars, chat, footer, org pages.", component: App, covers: appCovers },
