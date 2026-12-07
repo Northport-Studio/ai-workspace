@@ -194,13 +194,13 @@ export class ModEditorState {
 		}
 	}
 
-	/** Turns the mod on for me or for the workspace (after it is approved). */
-	async turnOn(scope: "user" | "workspace"): Promise<void> {
+	/** Turns the mod on for me, the workspace or (an org admin) the org, after it is approved. */
+	async turnOn(scope: "user" | "workspace" | "org"): Promise<void> {
 		this.busy = `on:${scope}`;
 		try {
 			await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: this.#path }, body: { scope, enabled: true } }));
 			await this.load();
-			this.options.toast(`${this.mod?.name ?? "The mod"} is on ${scope === "user" ? "for you" : "in this workspace"}.`);
+			this.options.toast(`${this.mod?.name ?? "The mod"} is on ${scope === "user" ? "for you" : scope === "org" ? "for the org" : "in this workspace"}.`);
 		} catch (err) {
 			this.options.toast((err as Error).message || "That did not work.", "error");
 		} finally {
