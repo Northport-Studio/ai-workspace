@@ -189,7 +189,7 @@ export async function installFromRepo(
 		if (missing.length) throw new RequestError(400, "mod_needs_missing", `${mod.id} needs ${missing.join(", ")}, which is not installed here`);
 		if (mod.problems.length) throw new RequestError(400, "mod_has_problems", `${mod.id}: ${mod.problems.map((p) => `${p.path}: ${p.message}`).join("; ")}`);
 		const files = withoutNeeds(mod.files, input.without);
-		const asks = parseNeeds(checkModFiles(files, parseModFile).manifest?.needs ?? []).some((n) => n.type === "secret" || n.type === "network" || n.type === "oauth");
+		const asks = parseNeeds(checkModFiles(files, parseModFile).manifest?.needs ?? []).some((n) => n.type === "secret" || n.type === "network" || n.type === "oauth" || n.type === "cli");
 		if (asks && target.home === "workspace" && !isOrgAdmin(actor.orgRole)) throw new RequestError(403, "needs_admin", `${mod.id} asks for secrets or network access; an org admin installs it for the workspace (or install it for yourself).`);
 		const [existing] = await deps.db
 			.select({ origin: modSource.origin })

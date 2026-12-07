@@ -245,7 +245,9 @@ The script runs in the workspace's box, in a fresh folder with only the mod's co
 
 `{{ secrets.NAME }}` in `with` is filled in on the computer. The key never passes through Yard's API in the clear.
 
-A script step needs the workspace's computer at version 0.64.0 or newer, and 0.66.0 or newer when the mod lists hosts. On an older one the run fails and says to update it.
+Its `PATH` has only the command-line tools the mod lists, such as `cli: stripe`. Run one with `Bun.spawn(["stripe", …])` or `` Bun.$`stripe …` ``. A tool the mod does not list is not found, and the run fails with "add `cli: git` under needs". A tool listed but not installed on the computer stops the step before the script starts. A tool that runs other tools needs those listed too (`gh` runs `git`).
+
+A script step needs the workspace's computer at version 0.64.0 or newer, 0.66.0 or newer when the mod lists hosts, and 0.67.0 or newer when it lists a CLI. On an older one the run fails and says to update it.
 
 | The computer runs projects | A script that lists hosts |
 | --- | --- |
@@ -288,8 +290,9 @@ The run log counts the tokens it used: **1,240 tokens (1,000 in, 240 out)**. A r
 | `<mod>.<action>` | Another mod's action it may call. |
 | `core.<action>` | One of Yard's own actions it may call. |
 | `oauth: provider` | A service a person signs in to. The provider is described under `oauth`. See [OAuth](#oauth). |
+| `cli: name` | A command-line tool its scripts run, such as `stripe` or `gcloud`. Only listed tools are on a script's `PATH`. See [script](#script). |
 
-Adding a key or a host in a draft shows **Asks for new access**. See [Change a mod, approve or reject](drafts.md).
+Adding a key, a host or a CLI in a draft shows **Asks for new access**. See [Change a mod, approve or reject](drafts.md).
 
 ## OAuth {#oauth}
 

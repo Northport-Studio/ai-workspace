@@ -13,6 +13,11 @@ export const MODS_STEP3_RUNNER_VERSION = "0.64.0";
  * no script step with network access on an older one.
  */
 export const MODS_EGRESS_RUNNER_VERSION = "0.66.0";
+/**
+ * The first runner version whose script jobs have only the mod's `cli:` tools on PATH (`clis`). The API runs no
+ * script step of a mod that lists one on an older computer, which would give it the box's whole PATH.
+ */
+export const MODS_CLI_RUNNER_VERSION = "0.67.0";
 
 const Secrets = {
 	/** Secret values sealed to the org vault: opened on the computer, never written down. */
@@ -46,6 +51,11 @@ export const modsMethods = {
 			allow: z.array(z.string().max(300)).max(100).optional(),
 			/** Private addresses may be reached by a listed name (not an official computer). Never the metadata address. */
 			allowPrivate: z.boolean().optional(),
+			/**
+			 * The command-line tools the mod lists (`cli: stripe`): the only commands on the script's PATH. Missing (an
+			 * older API): none.
+			 */
+			clis: z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)).max(50).optional(),
 			timeoutMs: z.number().int().min(1000).max(120_000),
 			maxBytes: z.number().int().min(1).max(5_000_000),
 		}),

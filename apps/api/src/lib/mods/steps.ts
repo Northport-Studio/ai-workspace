@@ -3,7 +3,8 @@
  *
  * `script` runs a Bun file from the mod's folder on the workspace's computer, in a fresh job of its box with none of
  * the workspace's files and no network unless the mod lists hosts (`mods.script`). Its `with` goes in as JSON on
- * stdin; what it prints is the step's result (JSON when it parses, else the text). 0 tokens.
+ * stdin; what it prints is the step's result (JSON when it parses, else the text). 0 tokens. Only the command-line
+ * tools the mod lists (`cli: stripe`) are on its PATH; running another fails with a line saying to list it.
  *
  * `ai` is one turn of the running person's own agent with no tools (`askOnce`, the workspace's AI layer). The prompt
  * is bound from the run's scope (never its secrets); with `schema` the answer is asked for, parsed and checked as a
@@ -11,8 +12,8 @@
  */
 import { compareVersions, RequestError } from "@yard/shared";
 import type { ModStep } from "@yard/shared/contract";
-import { networkHosts, secretsIn } from "@yard/shared/mod";
-import { MODS_EGRESS_RUNNER_VERSION, MODS_STEP3_RUNNER_VERSION } from "@yard/shared/protocol";
+import { cliNeeds, networkHosts, secretsIn } from "@yard/shared/mod";
+import { MODS_CLI_RUNNER_VERSION, MODS_EGRESS_RUNNER_VERSION, MODS_STEP3_RUNNER_VERSION } from "@yard/shared/protocol";
 import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
 import type { AppDeps } from "../../deps.ts";
 import { askOnce, firstJsonObject } from "../one-shot.ts";
@@ -31,6 +32,12 @@ export interface StepOutcome {
 const SCRIPT_FILE = /\.(m?[jt]sx?|cjs|json|txt|csv|ya?ml|md)$/;
 const MAX_OUTPUT = 1_000_000;
 
+/** The command a script tried to run that is not on its PATH, from Bun's and the shell's own words. */
+export function missingCli(stderr: string): string | null {
+	const m = stderr.match(/Executable not found in \$PATH: "([^"]+)"|command not found: (\S+)|(?:^|\n)(?:\/bin\/sh: \d+: )?([\w.-]+): not found/);
+	return m ? (m[1] ?? m[2] ?? m[3] ?? null) : null;
+}
+
 const parseOutput = (text: string): unknown => {
 	const trimmed = text.trim();
 	if (!trimmed) return null;
@@ -47,6 +54,7 @@ export async function runScriptStep(deps: Pick<AppDeps, "db" | "links" | "sealed
 	if (input.length > MAX_OUTPUT) throw new HttpStepError("The script's input is over 1 MB", null);
 	const allow = networkHosts(manifest.needs);
 	const network = allow.length > 0;
+	const clis = cliNeeds(manifest.needs);
 	const target = await modsRunner(deps, place.workspaceId).catch((err: unknown) => {
 		const message = err instanceof Error ? err.message : String(err);
 		throw new HttpStepError(message, `${step.run} · computer offline`);
@@ -56,13 +64,15 @@ export async function runScriptStep(deps: Pick<AppDeps, "db" | "links" | "sealed
 	if (version && compareVersions(version, MODS_STEP3_RUNNER_VERSION) < 0) throw new HttpStepError(outdated, `${step.run} · computer too old`);
 	// An older computer gives a script with network access the box's whole network; a newer one only the listed hosts.
 	if (network && (!version || compareVersions(version, MODS_EGRESS_RUNNER_VERSION) < 0)) throw new HttpStepError(`Update the workspace's computer (${MODS_EGRESS_RUNNER_VERSION} or newer) to run a script step that uses the network: it keeps the script to the hosts the mod lists`, `${step.run} · computer too old for network`);
+	// An older computer gives a script the box's whole PATH; a newer one only the tools the mod lists.
+	if (clis.length && (!version || compareVersions(version, MODS_CLI_RUNNER_VERSION) < 0)) throw new HttpStepError(`Update the workspace's computer (${MODS_CLI_RUNNER_VERSION} or newer) to run a script step that uses a CLI: it keeps the script to the tools the mod lists`, `${step.run} · computer too old for cli`);
 	const used = secretsIn(input);
 	const { sealedSecrets, plainSecrets } = await gatherSecrets(deps, place, by, entry, used, (name, why) => new HttpStepError(why, `${step.run} · secret ${name} is not set`), target);
 	const files = Object.fromEntries(Object.entries(entry.files).filter(([path]) => path === step.run || SCRIPT_FILE.test(path)));
 	const timeoutMs = (step.timeout ?? 30) * 1000;
 	let res: { code: number; stdout: string; stderr: string; truncated: boolean; timedOut: boolean; ms: number };
 	try {
-		res = await deps.links.call(target.runnerId, "mods.script", { workspaceId: place.workspaceId, modId: entry.id, files, run: step.run, input, sealedSecrets, plainSecrets, network, allow, allowPrivate: target.allowPrivate, timeoutMs, maxBytes: MAX_OUTPUT }, { timeoutMs: timeoutMs + 30_000 });
+		res = await deps.links.call(target.runnerId, "mods.script", { workspaceId: place.workspaceId, modId: entry.id, files, run: step.run, input, sealedSecrets, plainSecrets, network, allow, allowPrivate: target.allowPrivate, clis, timeoutMs, maxBytes: MAX_OUTPUT }, { timeoutMs: timeoutMs + 30_000 });
 	} catch (err) {
 		if (err instanceof RequestError && err.code === "unknown_method") throw new HttpStepError(outdated, `${step.run} · computer too old`);
 		const message = err instanceof Error ? err.message : String(err);
@@ -71,6 +81,8 @@ export async function runScriptStep(deps: Pick<AppDeps, "db" | "links" | "sealed
 	const secretNote = used.length ? ` · secrets: ${used.join(", ")}` : "";
 	if (res.timedOut) throw new HttpStepError(`${step.run} did not finish within ${timeoutMs / 1000} s`, `${step.run} → timed out after ${timeoutMs / 1000} s${secretNote}`);
 	const lastErr = res.stderr.trim().split("\n").filter(Boolean).slice(-3).join(" / ").slice(0, 300);
+	const notListed = res.code !== 0 ? missingCli(res.stderr) : null;
+	if (notListed && !clis.includes(notListed)) throw new HttpStepError(`${step.run} ran ${notListed}, a CLI the mod does not list: add \`cli: ${notListed}\` under needs in mod.json`, `${step.run} → refused ${notListed} · not under needs (cli: …)${secretNote}`);
 	if (res.code !== 0) throw new HttpStepError(`${step.run} exited with ${res.code}${lastErr ? `: ${lastErr}` : ""}`, `${step.run} → exit ${res.code}, ${res.ms} ms${lastErr ? ` · ${lastErr}` : ""}${secretNote}`);
 	return { out: parseOutput(res.stdout), note: `${step.run} → exit 0, ${res.ms} ms${res.truncated ? ", output cut at 1 MB" : ""}${network ? "" : ", no network"}${secretNote}` };
 }

@@ -8,6 +8,10 @@
  * lists), named in HTTP_PROXY / HTTPS_PROXY / ALL_PROXY. On Docker it runs on the workspace's egress network, which has
  * no way out but that proxy, so a tool that ignores the variables reaches nothing. The process driver has no network of
  * its own for a job: there the variables are all there is, and a script can go around them.
+ *
+ * The script's PATH holds only the command-line tools the mod lists (`cli: stripe`, `clis`): a folder of links to
+ * where the box has them. A listed tool the box does not have stops the job before the script starts (exit 127, a
+ * line saying which); an unlisted one is simply not found.
  */
 import { fillSecrets, maskSecrets } from "@yard/shared/mod";
 import type { MethodResult, runnerMethods } from "@yard/shared/protocol";
@@ -27,9 +31,9 @@ export const PROXY_VARS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy
 export const proxyEnv = (url: string): Record<string, string> => Object.fromEntries(PROXY_VARS.map((k) => [k, url]));
 
 /**
- * Reads `{ files, run, input }` on stdin, writes the files under a fresh folder (never outside it), and runs the
- * script there with `input` on its stdin, passing on only the proxy variables of its own environment. Its exit code
- * is the job's.
+ * Reads `{ files, run, input, clis }` on stdin, writes the files under a fresh folder (never outside it), links each
+ * listed tool into a folder of its own that is the script's whole PATH, and runs the script there with `input` on its
+ * stdin, passing on only the proxy variables of its own environment. Its exit code is the job's.
  */
 export const SCRIPT_BOOTSTRAP = `(async () => {
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
@@ -41,10 +45,24 @@ for (const [p, text] of Object.entries(req.files)) {
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, text);
 }
+const bin = fs.mkdtempSync(path.join(os.tmpdir(), "mod-bin-"));
+const boxPath = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
+for (const name of req.clis ?? []) {
+	if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name) || /^\\.+$/.test(name)) continue;
+	const found = Bun.which(name, { PATH: boxPath });
+	if (!found) {
+		console.error("The mod needs the " + name + " CLI (cli: " + name + "), which is not installed on the workspace's computer");
+		fs.rmSync(dir, { recursive: true, force: true });
+		fs.rmSync(bin, { recursive: true, force: true });
+		process.exit(127);
+	}
+	fs.symlinkSync(found, path.join(bin, name));
+}
 const proxy = Object.fromEntries(${JSON.stringify(PROXY_VARS)}.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-const proc = Bun.spawn([process.execPath, path.resolve(dir, req.run)], { cwd: dir, stdin: new Blob([req.input]), stdout: "inherit", stderr: "inherit", env: { HOME: os.tmpdir(), PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin", NO_COLOR: "1", ...proxy } });
+const proc = Bun.spawn([process.execPath, path.resolve(dir, req.run)], { cwd: dir, stdin: new Blob([req.input]), stdout: "inherit", stderr: "inherit", env: { HOME: os.tmpdir(), PATH: bin, NO_COLOR: "1", ...proxy } });
 const code = await proc.exited;
 fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(bin, { recursive: true, force: true });
 process.exit(code);
 })().catch((err) => { console.error(String(err && err.message || err)); process.exit(70); });`;
 
@@ -63,7 +81,7 @@ export async function modsScript(deps: ModsScriptDeps, p: Params): Promise<Metho
 	if (p.files[p.run] === undefined) throw new RpcError("invalid_params", `${p.run} is not in the mod`);
 	const values: Record<string, string> = { ...p.plainSecrets };
 	for (const [name, sealed] of Object.entries(p.sealedSecrets)) values[name] = await deps.open(sealed.sealed, sealed.aad);
-	const stdin = JSON.stringify({ files: p.files, run: p.run, input: fillSecrets(p.input, values) });
+	const stdin = JSON.stringify({ files: p.files, run: p.run, input: fillSecrets(p.input, values), clis: p.clis ?? [] });
 	const spec = await deps.box();
 	const started = performance.now();
 	const argv = ["bun", "-e", SCRIPT_BOOTSTRAP];
