@@ -110,12 +110,12 @@
 		</header>
 
 		<section aria-label="As context">
-			<h3 class="m-0 mb-1 text-xs font-medium uppercase tracking-wide text-fg-muted">As context</h3>
+			<h3 class="m-0 mb-1 text-xs font-medium text-fg-muted">As context</h3>
 			{@render line("Sends", facts.sends.length ? facts.sends.join(", ") : "What it shows")}
 		</section>
 
 		<section aria-label="Block">
-			<h3 class="m-0 mb-1 text-xs font-medium uppercase tracking-wide text-fg-muted">Block</h3>
+			<h3 class="m-0 mb-1 text-xs font-medium text-fg-muted">Block</h3>
 			<div class="flex items-center justify-between gap-3 border-b border-line py-2 text-small">
 				<span class="text-fg">Refresh</span>
 				<span class="flex items-center gap-2 text-fg-muted">{facts.reads}<IconButton label="Refresh now" size={26} variant="bare" disabled={!known} onclick={() => refreshes++}><Icon name="refresh" size={13} /></IconButton></span>
@@ -134,7 +134,7 @@
 		</section>
 
 		<section aria-label="Without access">
-			<h3 class="m-0 mb-1 text-xs font-medium uppercase tracking-wide text-fg-muted">Readers without access</h3>
+			<h3 class="m-0 mb-1 text-xs font-medium text-fg-muted">Readers without access</h3>
 			<p class="m-0 rounded-control bg-surface-hover p-2.5 text-small text-fg-muted" data-doc-block-panel-fallback>{fallbackText(facts)}</p>
 		</section>
 
