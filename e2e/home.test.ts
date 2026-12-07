@@ -166,8 +166,9 @@ describe("Home", () => {
 		"sidebar pins are not context: the composer opens without them; a pin added with @ is a chip and goes with the project, the other pin does not (Start work)",
 		journey("home-pins", () => [alex], async () => {
 			const chips = () => field(alex).locator("[data-composer-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-composer-chip")!));
-			// Two pins in the sidebar, and not one chip for them.
-			await alex.locator("[data-sidebar='left'] [data-nav-kind-section='pinned']").first().waitFor(T);
+			// Two pins (More counts them; they are on the Pinned page), and not one chip for them.
+			await until("More counts the two pins", async () => Number((await (await moreItem(alex, "pinned")).innerText()).replace(/\D+/g, "") || "0"), (n) => n >= 2);
+			await alex.keyboard.press("Escape");
 			await field(alex).locator("[data-composer-text]").waitFor(T);
 			expect(await chips()).toEqual([]);
 
@@ -225,12 +226,12 @@ describe("Home", () => {
 			await alex.keyboard.press("Enter");
 			await field(alex).locator(`[data-composer-chip^='block:${brief}']`).waitFor(T);
 			await field(alex).locator("[data-composer-text]").fill("A settings screen for teams");
-			const protos = alex.locator("[data-section-overview='prototypes'] [data-overview-card]");
 			const listed = async () => (await e2e.api<{ prototypes: unknown[] }>("alex", `/v1/workspaces/${ws}/library`)).prototypes.length;
 			const before = await listed();
 			await submit(field(alex)).click();
-			await alex.waitForURL(/\/prototypes(\?|$)/, { timeout: 30_000 });
-			await until("the prototype is listed under Prototypes", () => protos.count(), (n) => n === before + 1, 45_000);
+			// The Prototypes page holds the request, then opens the one prototype's page once the library lists it.
+			await alex.waitForURL(/\/prototypes\/[^/?]+/, { timeout: 60_000 });
+			await alex.getByRole("heading", { name: "A settings screen for teams" }).first().waitFor(T);
 			expect(await listed()).toBe(before + 1);
 			expect(await alex.locator("[data-dialog]").count()).toBe(0);
 			await until("the guide counts it", async () => (await guide()).steps.prototype, Boolean, 30_000);
