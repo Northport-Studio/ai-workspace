@@ -47,7 +47,7 @@
 	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
 	import { featureOfPath, homeHref, placeOf } from "#lib/workspace/places.ts";
-	import type { FeatureKey } from "@yard/shared/mod";
+	import { shellParts, type FeatureKey } from "@yard/shared/mod";
 	import PageSlot from "#lib/views/PageSlot.svelte";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
@@ -144,6 +144,9 @@
 		},
 		get runnerOnline() {
 			return session?.runnerOnline ?? false;
+		},
+		get featuresOff() {
+			return featuresOff;
 		},
 		socket: hub,
 		fileUrl: (path, container) => session!.fileUrl(path, container),
@@ -262,6 +265,8 @@
 	});
 	// A page of one of Yard's features is its mod's page view; with the mod off here it says so instead (plan 17).
 	const featuresOff = $derived(mods?.featuresOff ?? new Set<FeatureKey>());
+	// The whole app as mods: which parts of this frame show. With the Sidebar off, a compact switcher at the top.
+	const parts = $derived(shellParts(featuresOff));
 	const pageFeature = $derived(featureOfPath(page.url.pathname, viewBase));
 	let frameEl = $state<HTMLElement>();
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
@@ -797,7 +802,7 @@
 				{@const view = cardOf(item.value)}
 				{#if view}<TabCard {...view} />{/if}
 			{/snippet}
-			{#snippet sidebarHost(variant: "beside" | "drawer")}
+			{#snippet sidebarHost(variant: "beside" | "drawer" | "top")}
 				<SidebarHost
 					session={session!}
 					sidebar={sidebar!}
@@ -825,11 +830,13 @@
 			{/snippet}
 
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} data-workspace-row>
-				{#if !embedded && !settingUp && !drawerMode && layout.sidebarOpen && sidebar}{@render sidebarHost("beside")}{/if}
+				{#if !embedded && !settingUp && !drawerMode && layout.sidebarOpen && sidebar && parts.sidebar}{@render sidebarHost("beside")}{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col" data-work-area>
 					{#snippet sidebarButton()}
-							{#if drawerMode || !layout!.sidebarOpen}
+							{#if !parts.sidebar}
+								{#if sidebar && !settingUp}{@render sidebarHost("top")}{/if}
+							{:else if drawerMode || !layout!.sidebarOpen}
 								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-small font-medium text-fg hover:bg-surface-hover", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout!.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout!.drawer = true) : layout!.setSidebar(true))}>
 									<Icon name="menu" size={viewport.phone ? 20 : 16} />{#if !viewport.phone}Menu{/if}
 									{#if sidebar?.needsYou}<Dot tone="warn" class="absolute right-1.5 top-1.5" />{/if}
@@ -954,13 +961,13 @@
 						{/if}
 						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} chats={{ unread: chats.unread, open: chatBoxes.listOpen, toggle: () => (chatBoxes.listOpen = !chatBoxes.listOpen) }} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
 						{#if viewport.phone}
-							<PhoneTabBar base={viewBase} {place} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} running={session ? runningCount(session.containers, runningApps.count) : 0} />
+							<PhoneTabBar base={viewBase} {place} {parts} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} running={session ? runningCount(session.containers, runningApps.count) : 0} />
 						{/if}
 					{/if}
 				</div>
 			</div>
 
-			{#if drawerMode && layout.drawer && !settingUp && sidebar}
+			{#if drawerMode && layout.drawer && !settingUp && sidebar && parts.sidebar}
 				<Drawer label="Workspace" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
 					{@render sidebarHost("drawer")}
 				</Drawer>

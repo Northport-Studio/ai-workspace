@@ -56,6 +56,7 @@
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
 	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
+	import { useShell } from "#lib/workspace/shell.ts";
 	import { DROPPED_ICONS } from "#lib/chat/chat-room.ts";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { DocEdits, placeBatches, type DocEdit as DocEditDto, type DocEditBatch } from "#lib/chat/doc-edits.svelte.ts";
@@ -361,7 +362,10 @@
 	// directory: the container's (with its worktrees), or the workspace home.
 	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
 	/** A project's ports, read while the agent has work running in its box: what listens gets an Open button. */
-	const previews = $derived(scope ? projectPreviews(scope.containerId) : null);
+	// The whole app as mods: Composer off reads the chat only (with the way to turn it on); Preview off drops its cards.
+	const shell = useShell();
+	const composerOff = $derived(!!shell?.featuresOff?.has("composer"));
+	const previews = $derived(scope && !shell?.featuresOff?.has("preview") ? projectPreviews(scope.containerId) : null);
 	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
 	/** Where the publish dialog sends someone: the runner's hosting settings, and the project's apps. */
 	const publishHrefs = $derived({
@@ -492,9 +496,12 @@
 	/** Someone else's chat, for a person who may write: only its owner carries it on, so a note takes the composer's place. */
 	const othersChat = $derived(!!chat?.othersChat && canAct);
 
+
 	/** Why nothing can be sent, or null when it can. */
 	const blocked = $derived(
-		doc?.library.readOnly
+		composerOff
+			? "Composer is turned off here, so this chat is read-only. Agents still post; nothing was removed."
+			: doc?.library.readOnly
 			? "This doc is read-only here."
 			: !chat
 			? doc && !doc.chats.waiting ? null : room.id === null && !doc ? (workspace.role === "viewer" ? "Viewers can read the chat but not send messages." : null) : "Loading the chat…"
@@ -1011,7 +1018,7 @@
 				<ChatTerminalBanner onshow={chat.terminalId ? () => void showTerminal() : undefined} onend={chat.mine && canAct ? () => void chat.endTerminal() : undefined} ending={chat.endingTerminal} pending={!chat.inTerminal && chat.terminalPending} />
 			{/if}
 			{#if blocked}
-				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
+				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}{#if composerOff}{" "}<a class="font-medium text-accent-text" href="{filesBase}/mods/composer" data-turn-on-composer>Turn on Composer</a>{/if}</p>
 			{/if}
 			<!-- The tab shown is not on the open doc: said where the reply is written, with the way back to the doc's chats. -->
 			{#if detached && doc}
@@ -1028,7 +1035,7 @@
 		{#if othersChat}
 		<!-- While "Start my chat" is asked (over this area), it is the one question: the note waits underneath. -->
 		{#if chat && !chat.forkAsk}<ChatOwnerNote owner={chat.owner?.name ?? null} busy={chat.continuing} disabled={blocked !== null || chat.forking} oncontinue={() => void chat.continueInNew(agent.choice)} />{/if}
-		{:else}
+		{:else if !composerOff}
 		<Composer
 			room={shownRoom}
 			roomShown={contextRow}

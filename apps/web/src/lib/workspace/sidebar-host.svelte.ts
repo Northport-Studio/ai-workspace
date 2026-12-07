@@ -47,7 +47,8 @@ export interface SidebarHostProps {
 	admin: boolean;
 	base: string;
 	place: WorkspacePlace;
-	variant: "beside" | "drawer";
+	/** `top`: the Sidebar mod is off, and a compact switcher at the top stands in for it (the switcher and the places). */
+	variant: "beside" | "drawer" | "top";
 	width?: number;
 	resize?: { min: number; max: number; onresize: (width: number) => void; onend: () => void; onreset: () => void };
 	appsRunning: number;
@@ -78,6 +79,9 @@ const ROW_FEATURE: Partial<Record<string, FeatureKey>> = {
 	"new-doc": "docs",
 	"new-canvas": "canvas",
 	"new-prototype": "prototypes",
+	// The places at the top of the sidebar that are a feature of their own.
+	running: "running",
+	everything: "everything",
 };
 
 /** Call while the component starts: the effects run for as long as it is there. */
@@ -224,14 +228,14 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const messagesList = $derived(messages?.loaded && !isOff("messages") ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
 	// Plan 6: the ⌘K field, then Home, Inbox and Everything. Projects is a section (its heading opens the list); Files and
 	// Search are Everything and ⌘K; Calendar, Plan, Pinned and the rest are under More.
-	const places = $derived<NavPlace[]>([
+	const places = $derived<NavPlace[]>(([
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
 		{ id: "running", label: "Running", icon: "play", href: `${base}/running`, count: runningCount(session.containers, appsRunning) || undefined, current: place === "running", data: { "data-sidebar-running": "" } },
 		{ id: "everything", label: "Everything", icon: "folder", href: `${base}/everything`, current: place === "files" || place === "search", data: { "data-sidebar-everything": "" } },
 		{ id: "accounts", label: "AI accounts", icon: "key", href: `${base}/accounts`, count: usageBadge.text(workspace?.id), current: place === "accounts", data: { "data-sidebar-accounts": "" } },
-	]);
+	] satisfies NavPlace[]).filter((row) => !isOff(ROW_FEATURE[row.id])));
 
 	// ── The sections, in the person's order ─────────────────────────────
 	const sidebarPrefs = $derived(preferences.value.sidebar ?? {});

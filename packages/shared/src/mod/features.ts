@@ -8,7 +8,7 @@
  * A leaf module: the contract, the API and the web app all read it.
  */
 
-export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs"] as const;
+export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs", "sidebar", "composer", "preview", "running", "everything"] as const;
 export type FeatureKey = (typeof FEATURES)[number];
 
 export interface FeatureDef {
@@ -80,7 +80,34 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 		places: [],
 		routes: ["/workspaces/{ws}/docs", "/workspaces/{ws}/doc-shares", "/orgs/{org}/doc-shares", "/workspaces/{ws}/doc-edits", "/doc-edits", "/workspaces/{ws}/doc-edit-batches", "/workspaces/{ws}/migrate-docs"],
 	},
+	// The workspace shell's own parts (the whole app as mods, so it can go back to a plain chat). They own no data and
+	// no routes: off, the part leaves the screen and a minimal stand-in takes its place (`shellParts` below).
+	// Off, the sidebar gives way to a compact switcher at the top.
+	sidebar: { mod: "sidebar", name: "Sidebar", ops: [], places: [], routes: [] },
+	// Off, chats read only, with a hint to turn Composer on; agents still post, and messages already sent stay.
+	composer: { mod: "composer", name: "Composer", ops: [], places: [], routes: [] },
+	// The agent's look at the app it runs. Port previews and publishing stay App hosting's (`previews.`).
+	preview: { mod: "preview", name: "Preview", ops: [], places: [], routes: [] },
+	// What agents left running: its page, sidebar row and phone tab. Stopping a server stays the core's.
+	running: { mod: "running", name: "Running", ops: [], places: ["running"], routes: [] },
+	// The one place to browse anything (Files and Search redirect to it). ⌘K search stays the core's.
+	everything: { mod: "everything", name: "Everything", ops: [], places: ["files"], routes: [] },
 };
+
+/** The parts of the workspace shell each shell feature draws; what the layout hides when its feature is off. */
+export interface ShellParts {
+	sidebar: boolean;
+	composer: boolean;
+	preview: boolean;
+	running: boolean;
+	everything: boolean;
+}
+
+/** Which shell parts show, given the features that are off. Everything on is the full shell; all off, a plain chat. */
+export function shellParts(off: ReadonlySet<FeatureKey> | readonly FeatureKey[]): ShellParts {
+	const set: ReadonlySet<FeatureKey> = off instanceof Set ? off : new Set(off as readonly FeatureKey[]);
+	return { sidebar: !set.has("sidebar"), composer: !set.has("composer"), preview: !set.has("preview"), running: !set.has("running"), everything: !set.has("everything") };
+}
 
 const isFeature = (value: string): value is FeatureKey => (FEATURES as readonly string[]).includes(value);
 export { isFeature };

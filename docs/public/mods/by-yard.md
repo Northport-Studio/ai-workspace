@@ -53,7 +53,19 @@ All of these except Checklist and Jira are parts of Yard itself. Turning one off
 | Plan | Plan, Calendar and `yard task` |
 | Prototypes | The Prototypes pages |
 
-The agent's rules for that part go too. Mods, Computers, Home, Inbox, Everything, projects and the agent itself cannot be turned off.
+The agent's rules for that part go too.
+
+The workspace's frame is made of mods as well, so you can switch it back to a plain chat one part at a time:
+
+| Mod | What goes when it is off |
+| --- | --- |
+| Sidebar | The column on the left. A compact switcher at the top shows the workspace and its places instead |
+| Composer | Writing in a chat. Chats become read-only, with **Turn on Composer**; agents still post |
+| Preview | The preview cards of a project's running ports in its chat. Publishing a port stays with App hosting |
+| Running | The Running page, its sidebar row and its phone tab. What runs keeps running |
+| Everything | The Everything page, its sidebar row and its phone tab. ⌘K still finds things |
+
+Mods, Computers, Home, Inbox, projects and the agent itself cannot be turned off.
 
 ## Turning one off
 
