@@ -2136,7 +2136,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		id: "home-r38-empty",
 		path: "/:org/w/:workspace",
 		home: true,
-		waitFor: "[data-home-section='start'] [data-home-start='work']",
+		waitFor: "[data-home-section='start'] [data-home-start='prototype']",
 		needsStack: true,
 		as: "alex",
 		mocks: [
