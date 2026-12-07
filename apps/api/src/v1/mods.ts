@@ -48,12 +48,12 @@ import { disconnectOAuth, finishOAuth, MOD_OAUTH_CALLBACK, modOAuthStates, oauth
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, featuresOff, findMod, getKv, installsOf, isOn, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
 import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
 import { startProjectEvents } from "../lib/mods/project-events.ts";
-import { loadProjectMods } from "../lib/mods/project-mods.ts";
+import { forgetProjectMods, forgetWorkspaceProjectMods, loadProjectMods, startProjectModsWatch } from "../lib/mods/project-mods.ts";
 import { reportBroken } from "../lib/mods/report.ts";
 import { runModAction, runModSystem } from "../lib/mods/runner.ts";
 import { createWebhook, deleteWebhook, hasHookSecret, replayWebhookEvent, rotateWebhookSecret, webhookDto, webhookEvents, webhookRow, webhooksOf } from "../lib/mods/webhooks.ts";
@@ -71,6 +71,7 @@ const KvQuery = PlaceQuery.extend({ scope: z.enum(KV_SCOPES).default("member") }
 const Restore = z.object({ rev: z.number().int().min(1) });
 const UpdateResult = z.object({ draft: ModDraftDto.nullable(), conflicts: z.array(z.string()) });
 
+const reload = createRoute({ method: "post", path: "/workspaces/{ws}/mods/reload", tags, summary: "Read a project's own .yard/mods again now (every project's read so far, when none is named); the mods seen there", request: { params: WsParam, query: PlaceQuery }, responses: { 200: jsonRes(ModList), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/mods", tags, summary: "Every mod the caller can see here, By Yard ones included, with whether each is on", request: { params: WsParam, query: PlaceQuery }, responses: { 200: jsonRes(ModList), ...errorResponses } });
 const active = createRoute({ method: "get", path: "/workspaces/{ws}/active-mods", tags, summary: "The mods that are on here (for the caller and the project given): their kinds, actions and views", request: { params: WsParam, query: PlaceQuery }, responses: { 200: jsonRes(ActiveModList), ...errorResponses } });
 const show = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}", tags, summary: "One mod with its files, history and drafts", request: { params: ModParam, query: PlaceQuery }, responses: { 200: jsonRes(ModDetail), ...errorResponses } });
@@ -126,6 +127,7 @@ const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv
 export function registerModRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 	startProjectEvents(deps);
+	startProjectModsWatch(deps);
 
 	/** The project id from `ctr_…` or `project:ctr_…`, checked to be in the workspace. */
 	async function projectIn(workspaceId: string, raw: string | undefined | null): Promise<string | null> {
@@ -164,6 +166,19 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			canAdmin: mayChange(actor, entry.home, entry.homeId),
 		};
 	}
+
+	// Before `/mods/{mod}/…`: `reload` is not a mod.
+	v1.openapi(reload, async (c) => {
+		const ws = c.req.valid("param").ws;
+		const project = c.req.valid("query").project;
+		const scope = await requireWorkspace(c, ws, "view");
+		const projectId = await projectIn(scope.workspace.id, project);
+		if (projectId) forgetProjectMods(projectId);
+		else forgetWorkspaceProjectMods(scope.workspace.id);
+		const actor = await actorFor(c, ws, "view", project);
+		deps.broker.publish(`ws:${actor.workspaceId}`, "mods.changed", { modId: null, projectId });
+		return c.json({ mods: await summarize(db, actor, await visibleMods(db, actor)) }, 200);
+	});
 
 	v1.openapi(list, async (c) => {
 		const actor = await actorFor(c, c.req.valid("param").ws, "view", c.req.valid("query").project);
@@ -278,7 +293,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const actor = await actorFor(c, params.ws, write && query.scope !== "member" ? "edit" : "view", query.project);
 		if (write && query.scope === "org" && !isOrgAdmin(actor.orgRole)) throw new RequestError(403, "forbidden", "Only org admins can change org-wide values.");
 		const entry = await findMod(db, actor, params.mod);
-		return { orgId: actor.orgId, modId: entry.id, scope: query.scope, userId: actor.userId, projectId: actor.projectId };
+		return { orgId: actor.orgId, workspaceId: actor.workspaceId, modId: entry.id, scope: query.scope, userId: actor.userId, projectId: actor.projectId };
 	};
 
 	v1.openapi(kvGet, async (c) => {
@@ -294,6 +309,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		const place = await kvPlace(c, params, { ...query, project: body.project ?? query.project }, true);
 		await setKv(db, place, params.key, body.value ?? null);
+		kvChanged(deps.broker, place, params.key);
 		return c.json({ key: params.key, value: body.value ?? null, updatedAt: new Date().toISOString() }, 200);
 	});
 

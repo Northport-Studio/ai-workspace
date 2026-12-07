@@ -18,6 +18,7 @@ import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
 import { registerStoreKind } from "../entities/store.ts";
+import type { Broker } from "../../ws/broker.ts";
 
 export type ModHome = "byyard" | "org" | "workspace" | "user" | "project";
 
@@ -294,6 +295,16 @@ export interface KvPlace {
 	scope: "member" | "project" | "org";
 	userId: string;
 	projectId?: string | null;
+}
+
+/**
+ * Tells the views reading a kept value that it changed (`mod.kv.changed`; the value is not sent, they read it again
+ * with their own rights): a member's value goes to that member's channel only, a project's to its workspace, the
+ * org's to the org.
+ */
+export function kvChanged(broker: Pick<Broker, "publish">, place: KvPlace & { workspaceId: string }, key: string): void {
+	const channel = place.scope === "member" ? `user:${place.userId}` : place.scope === "project" ? `ws:${place.workspaceId}` : `org:${place.orgId}`;
+	broker.publish(channel, "mod.kv.changed", { modId: place.modId, key, scope: place.scope, projectId: place.scope === "project" ? (place.projectId ?? null) : null });
 }
 
 function kvScopeId(place: KvPlace): string {

@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ActiveMod, ModRunResult, ModSetupDto, ModSummary, StoredEntity } from "@yard/shared/contract";
 import { secretToken } from "@yard/shared/mod";
+import { eq } from "drizzle-orm";
 import { container, containerRepo, modSource, repo, runner, workspace } from "../db/schema/index.ts";
 import { activeMods, findMod } from "../lib/mods/catalog.ts";
 import { modOAuthStates, storeTokens } from "../lib/mods/oauth.ts";
@@ -281,6 +282,81 @@ describe("mods step 3", () => {
 			};
 			const none = await json<ModList>(mia.get(`${base}/mods?project=${projectId}`));
 			expect(none.mods.some((m) => m.id === "deploys")).toBe(false);
+		});
+
+		test("a read that found nothing stands a few seconds; a write under .yard/mods and Reload read again", async () => {
+			const found = (method: string, params: Record<string, unknown>) => {
+				if (method === "fs.list") return { entries: Object.entries(REPO_MODS).map(([path, text]) => ({ path, name: path.split("/").pop(), dir: false, size: text.length, mtimeMs: 0 })), truncated: false };
+				if (method === "fs.read") return { content: REPO_MODS[params.path as string], encoding: "utf8", size: 1, truncated: false };
+				throw new Error(`unexpected ${method}`);
+			};
+			const missing = () => {
+				throw new Error("ENOENT");
+			};
+			const has = async () => (await json<ModList>(mia.get(`${base}/mods?project=${projectId}`))).mods.some((m) => m.id === "deploys");
+			forgetProjectMods();
+			answer = missing;
+			expect(await has()).toBe(false);
+			// The files arrive: the empty read still stands (for 5 s, not a minute).
+			answer = found;
+			expect(await has()).toBe(false);
+			// The runner says a file under `.yard/mods/` changed in that project: the next read sees it.
+			const [ws] = await t.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, wsId));
+			const handlers = (t.deps.links as unknown as { eventHandlers: Map<string, ((runnerId: string, p: unknown) => unknown)[]> }).eventHandlers;
+			const fire = (name: string, p: unknown) => Promise.all((handlers.get(name) ?? []).map((h) => h(ws!.runnerId!, p)));
+			// A change elsewhere in the project does not count.
+			await fire("fs.changed", { workspaceId: wsId, container: "checkout", paths: ["src/app.ts"] });
+			await Bun.sleep(20);
+			expect(await has()).toBe(false);
+			await fire("fs.changed", { workspaceId: wsId, container: "checkout", paths: [".yard/mods/deploys/mod.json"] });
+			await Bun.sleep(20);
+			expect(await has()).toBe(true);
+			// The re-read after a burst (half a second) tells the pages when something changed since the burst began.
+			await Bun.sleep(600);
+			const published: { channel: string; name: string }[] = [];
+			const publish = t.deps.broker.publish.bind(t.deps.broker);
+			t.deps.broker.publish = (channel, name, payload, except) => {
+				published.push({ channel, name });
+				publish(channel, name, payload, except);
+			};
+			try {
+				answer = missing;
+				await fire("git.changed", { workspaceId: wsId, container: "checkout", repo: null });
+				await Bun.sleep(700);
+				expect(published).toContainEqual({ channel: `ws:${wsId}`, name: "mods.changed" });
+				// Reload: read now, the mods seen there in the answer.
+				answer = found;
+				const reloaded = await json<ModList>(mia.post(`${base}/mods/reload?project=${projectId}`, {}));
+				expect(reloaded.mods.some((m) => m.id === "deploys")).toBe(true);
+				answer = missing;
+				expect(await has()).toBe(true);
+				expect((await json<ModList>(mia.post(`${base}/mods/reload?project=${projectId}`, {}))).mods.some((m) => m.id === "deploys")).toBe(false);
+			} finally {
+				t.deps.broker.publish = publish;
+			}
+		});
+	});
+
+	describe("kv live", () => {
+		test("a kept value's change is told to its readers: a member's to that member only, the project's to the workspace", async () => {
+			const published: { channel: string; name: string; payload: unknown }[] = [];
+			const publish = t.deps.broker.publish.bind(t.deps.broker);
+			t.deps.broker.publish = (channel, name, payload, except) => {
+				published.push({ channel, name, payload });
+				publish(channel, name, payload, except);
+			};
+			try {
+				await json(mia.put(`${base}/mods/lab/kv/last?project=${projectId}`, { value: { n: 1 } }));
+				expect(published.filter((p) => p.name === "mod.kv.changed")).toEqual([{ channel: `user:${mia.id}`, name: "mod.kv.changed", payload: { modId: "lab", key: "last", scope: "member", projectId: null } }]);
+				published.length = 0;
+				await json(alex.put(`${base}/mods/lab/kv/last?project=${projectId}&scope=project`, { value: { n: 2 } }));
+				expect(published.filter((p) => p.name === "mod.kv.changed")).toEqual([{ channel: `ws:${wsId}`, name: "mod.kv.changed", payload: { modId: "lab", key: "last", scope: "project", projectId } }]);
+				published.length = 0;
+				await json(alex.put(`${base}/mods/lab/kv/last?scope=org`, { value: { n: 3 } }));
+				expect(published.filter((p) => p.name === "mod.kv.changed")).toEqual([{ channel: `org:${orgId}`, name: "mod.kv.changed", payload: { modId: "lab", key: "last", scope: "org", projectId: null } }]);
+			} finally {
+				t.deps.broker.publish = publish;
+			}
 		});
 	});
 });

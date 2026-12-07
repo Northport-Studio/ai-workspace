@@ -748,6 +748,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/mods": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/active-mods": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/mods/reload": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods": { policy: "ws.edit", body: { id: "authz-new", name: "Authz new" } },
 	"PUT /v1/workspaces/{ws}/mods/{mod}/enabled": { policy: "ws.edit", body: { scope: "workspace", enabled: true } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/drafts": { policy: "ws.edit", body: { summary: "Kinder rules", files: { "rules.md": "Be kind." } } },

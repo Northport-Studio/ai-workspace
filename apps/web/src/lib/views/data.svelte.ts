@@ -1,11 +1,13 @@
 /**
  * A view's data in one slot: each source it declares, loaded and kept live by the workspace channel's
- * `entity.changed`, with the slot's context (`$entity`, `$project`, `$me`), the person's picks (`prefs.*`) and the
- * selection. What the renderer reads is `scope`.
+ * `entity.changed` (and, for a `kv:` source, `mod.kv.changed`: on the person's own channel for a member's value, the
+ * workspace's for the project's, the org's for the org's), with the slot's context (`$entity`, `$project`, `$me`), the
+ * person's picks (`prefs.*`) and the selection. What the renderer reads is `scope`.
  */
 import { applyQuery, bindArgs, queryParams, type Scope, type ViewDataSource, type ViewDef, type ViewQuery } from "@yard/shared/view";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
 
 export interface ViewContext {
 	entity?: unknown;
@@ -24,7 +26,22 @@ export interface PrefsStore {
 	write: (prefs: Record<string, unknown>) => Promise<void>;
 	/** A value the mod keeps under `kv` (written by its `kv` steps), for a `kv:` source. */
 	kv?: (key: string, scope: "member" | "project" | "org") => Promise<unknown>;
+	/** The mod whose cache this is: its `mod.kv.changed` events read the view's `kv:` sources again. */
+	mod?: string;
 }
+
+interface KvChanged {
+	modId?: string;
+	key?: string;
+	scope?: string;
+	projectId?: string | null;
+}
+
+const idOf = (value: unknown): string | undefined => {
+	if (typeof value === "string") return value;
+	const id = (value as { id?: unknown } | null | undefined)?.id;
+	return typeof id === "string" ? id : undefined;
+};
 
 export class ViewData {
 	values = $state.raw<Record<string, unknown>>({});
@@ -34,6 +51,7 @@ export class ViewData {
 	/** Selected row ids, by the data name they come from. */
 	selection = $state.raw<Record<string, string[]>>({});
 	#off: (() => void) | null = null;
+	#offKv: (() => void)[] = [];
 	#reading = 0;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#keep: ReturnType<typeof setTimeout> | null = null;
@@ -59,18 +77,22 @@ export class ViewData {
 		this.#off = hub.subscribe(
 			`ws:${workspaceId}`,
 			(event) => {
+				if (event.name === "mod.kv.changed") return this.#kvChanged(event.payload as KvChanged);
 				if (event.name !== "entity.changed") return;
 				const kind = (event.payload as { kind?: string }).kind;
 				if (!kind || kinds.has("*") || kinds.has(kind)) this.#soon();
 			},
 			{ onReady: () => void this.load() },
 		);
+		this.#followKv();
 		void this.load();
 	}
 
 	destroy(): void {
 		this.#off?.();
 		this.#off = null;
+		for (const off of this.#offKv) off();
+		this.#offKv = [];
 		if (this.#timer) clearTimeout(this.#timer);
 	}
 
@@ -158,6 +180,34 @@ export class ViewData {
 			}),
 		);
 		return applyQuery(result.entities, query, scope);
+	}
+
+	/** The `kv:` sources, each with its scope. */
+	#kvSources(): { key: string; scope: string }[] {
+		return Object.values(this.view.data).flatMap((src) => ("kv" in src ? [{ key: src.kv, scope: src.scope ?? "member" }] : []));
+	}
+
+	/** A member's values change on the person's own channel, the org's on the org's; the project's come on the workspace's (above). */
+	#followKv(): void {
+		const sources = this.#kvSources();
+		if (!this.prefsStore?.mod || sources.length === 0) return;
+		const on = (event: { name: string; payload: unknown }) => event.name === "mod.kv.changed" && this.#kvChanged(event.payload as KvChanged);
+		const me = idOf(this.context().me) ?? auth.user?.id;
+		if (me && sources.some((s) => s.scope === "member")) this.#offKv.push(hub.subscribe(`user:${me}`, on));
+		if (sources.some((s) => s.scope === "org")) {
+			void unwrap(api.GET("/v1/workspaces/{ws}", { params: { path: { ws: this.workspaceId } } }))
+				.then((ws) => {
+					if (this.#off) this.#offKv.push(hub.subscribe(`org:${ws.orgId}`, on));
+				})
+				.catch(() => undefined);
+		}
+	}
+
+	#kvChanged(change: KvChanged): void {
+		if (!this.prefsStore?.mod || change.modId !== this.prefsStore.mod) return;
+		// Another project's value of the same key is not this view's.
+		if (change.scope === "project" && change.projectId && change.projectId !== idOf(this.context().project)) return;
+		if (this.#kvSources().some((s) => s.key === change.key && s.scope === change.scope)) this.#soon();
 	}
 
 	#kinds(): Set<string> {

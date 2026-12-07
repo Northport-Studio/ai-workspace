@@ -267,6 +267,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  posts to ($YARD_FEEDBACK_URL), and the fields it takes
 
   yard mod list                                  the mods on here, their kinds and the actions you may call
+  yard mod reload                                read this project's .yard/mods again now (after changing them)
   yard mod show <mod>                            a mod's files and problems
   yard mod run <action> [--param k=v]…           run a mod's action; one that writes waits for a person
   yard mod draft <mod> [<dir>] --summary "<text>"
@@ -2570,7 +2571,7 @@ if (group === "insight" || group === "insights") {
 
 if (group === "mod" || group === "mods") {
 	const usage =
-		'usage: yard mod list | show <mod> | run <action> [--param k=v]… | draft <mod> [<dir>] --summary "<what changed>"\n' +
+		'usage: yard mod list | reload | show <mod> | run <action> [--param k=v]… | draft <mod> [<dir>] --summary "<what changed>"\n' +
 		"       | add <owner/repo> [--ref <ref>] [--mod <path>]… [--for me|workspace|org] | update <mod> | remove <mod>\n" +
 		'       | check <mod> [<dir>] | publish <mod> [--repo owner/name] [--path <folder>] [--version x.y.z] [--changelog "…"] [--yes]';
 	const readModDir = (dir: string): Record<string, string> => {
@@ -2634,8 +2635,9 @@ if (group === "mod" || group === "mods") {
 			console.log(p.problems.length ? "Fix the problems first." : "Run again with --yes to publish.");
 		});
 	}
-	if ((command ?? "list") === "list") {
-		done(await ask({ op: "mods.list" }), (d) => {
+	if ((command ?? "list") === "list" || command === "reload") {
+		done(await ask({ op: command === "reload" ? "mods.reload" : "mods.list" }), (d) => {
+			if (command === "reload") console.log("Read .yard/mods again.");
 			if (!d.mods.length) return console.log("No mods are on here.");
 			for (const m of d.mods) {
 				console.log(`${m.name} (${m.id} ${m.version})${m.kinds.length ? ` · kinds: ${m.kinds.join(", ")}` : ""}`);

@@ -49,6 +49,7 @@
 						read: () => readModPrefs(workspaceId, entry.mod, entry.key, context.project),
 						write: (prefs: Record<string, unknown>) => writeModPrefs(workspaceId, entry.mod, entry.key, prefs, context.project),
 						kv: (key: string, scope: "member" | "project" | "org") => readModKv(workspaceId, entry.mod, key, scope, context.project),
+						mod: entry.mod,
 					};
 		const data = new ViewData(workspaceId, entry.view, () => context, (name, args) => actions.read(name, args), store);
 		found = { data, actions };

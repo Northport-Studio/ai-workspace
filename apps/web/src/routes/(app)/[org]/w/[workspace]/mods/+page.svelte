@@ -35,6 +35,8 @@
 	let surface = $state("all");
 	/** The Add from GitHub dialog while it is open: a fresh search each time. */
 	let adding = $state<AddFromGitHubState | null>(null);
+	/** Reading the project's `.yard/mods` again. */
+	let reloading = $state(false);
 
 	const shown = $derived(mods.filter((m) => surface === "all" || (surface === "agent" ? m.surfaces.some((s) => s.startsWith("agent.")) : m.surfaces.includes(surface))));
 	const mine = (m: ModSummary) => m.installs.find((i) => i.scope === "user");
@@ -48,6 +50,21 @@
 			error = (err as Error).message || "Mods could not load.";
 		} finally {
 			loading = false;
+		}
+	}
+
+	/** Yard keeps a project's `.yard/mods` read up to a minute: Reload reads them again now. */
+	async function reload(): Promise<void> {
+		if (!projectId) return;
+		reloading = true;
+		try {
+			mods = (await unwrap(api.POST("/v1/workspaces/{ws}/mods/reload", { params: { path: { ws: workspace.id }, query: { project: projectId } } }))).mods;
+			error = null;
+			toasts.show("Read the project's .yard/mods again.");
+		} catch (err) {
+			toasts.show((err as Error).message || "That did not work.", "error");
+		} finally {
+			reloading = false;
 		}
 	}
 
@@ -86,7 +103,10 @@
 		</div>
 		<p class="m-0 max-w-[68ch] text-body text-fg-muted">Mods add kinds of things, views, actions and agent rules. Changes to a mod, also an agent's, arrive as drafts: nothing is live before someone approves it. Turning a mod off hides it; its data stays.</p>
 		{#if projectName}
-			<p class="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted" data-mods-project>As {projectName} sees them, with the mods in its repo's <code>.yard/mods</code>. <a href={`${base}/mods`}>All of the workspace's</a></p>
+			<p class="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted" data-mods-project>
+				As {projectName} sees them, with the mods in its repo's <code>.yard/mods</code>. <a href={`${base}/mods`}>All of the workspace's</a>
+				<Button variant="ghost" size="sm" loading={reloading} onclick={() => void reload()} data-mods-reload><Icon name="refresh" size={16} />Reload</Button>
+			</p>
 		{/if}
 		<div class="max-sm:overflow-x-auto"><Segmented items={SURFACES} value={surface} onchange={(v) => (surface = v)} role="tabs" size="sm" /></div>
 

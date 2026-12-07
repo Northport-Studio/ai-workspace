@@ -80,7 +80,7 @@ Each name under `data` becomes a value that the body can read:
 | --- | --- |
 | `query: { kind, has, where, q, sort, limit }` | Entities of a kind. A single value in `where` is filtered on the server. A list, or a binding to a filter's picks, is filtered in the view. When nothing is picked, nothing is filtered. |
 | `entity: $entity` | One entity. |
-| `kv: name` | A value the mod keeps under that name (a `kv` step writes it), for you (`member`, the default), the project (`scope: project`) or the org, with a `default` while there is none. An input bound to it changes it for you in this view only. The view reads it again when an entity it shows changes, not when the value alone does. |
+| `kv: name` | A value the mod keeps under that name (a `kv` step writes it), for you (`member`, the default), the project (`scope: project`) or the org, with a `default` while there is none. An input bound to it changes it for you in this view only. The view reads it again when the value changes (a `kv` step, or `PUT …/mods/{mod}/kv/{key}`): your own value only on your screens, the project's for everyone in the workspace, the org's for everyone in the org. |
 | `action: mod.name` | What an action that only reads answers. An action that writes cannot be used as data. |
 | `value: …` | A fixed value. |
 

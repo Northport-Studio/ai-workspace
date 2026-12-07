@@ -66,9 +66,12 @@ afterAll(() => e2e?.stop());
 
 describe("a project's own mod", () => {
 	test("it is on in its project only", async () => {
-		// Yard reads a project's `.yard/mods` at most once a minute: a read from before the files were written can stand that long.
-		const mods = () => e2e.api<{ mods: { id: string; source: string; problems?: unknown[] }[] }>("alex", `/v1/workspaces/${ws}/mods?project=${project().id}`);
-		const listed = await until("the project's mod", mods, (m) => m.mods.some((x) => x.id === "pulse"), 75_000);
+		// Yard keeps a project's read of `.yard/mods` a while (and follows writes there); Reload (the Mods page's button,
+		// `yard mod reload`) reads it again now, so a read from before the files were written does not stand.
+		type Listed = { mods: { id: string; source: string; problems?: unknown[] }[] };
+		const reloaded = await e2e.api<Listed>("alex", `/v1/workspaces/${ws}/mods/reload?project=${project().id}`, { method: "POST" });
+		expect(reloaded.mods.some((m) => m.id === "pulse")).toBe(true);
+		const listed = await e2e.api<Listed>("alex", `/v1/workspaces/${ws}/mods?project=${project().id}`);
 		expect(listed.mods.find((m) => m.id === "pulse")).toMatchObject({ source: "project", problems: [] });
 		const on = (place: string) => e2e.api<{ mods: { id: string; views: unknown[] }[] }>("alex", `/v1/workspaces/${ws}/active-mods${place}`);
 		const here = (await on(`?project=${project().id}`)).mods.find((m) => m.id === "pulse");
@@ -145,6 +148,24 @@ describe("a project's own mod", () => {
 				expect(await view.locator("canvas").count()).toBe(1);
 				// The checks it recorded (a `query` source).
 				await view.getByText("Pulse: hopeful (7/10)").first().waitFor({ state: "attached", ...T });
+				if (name === "1440") {
+					// A kept value that changes redraws the view (`mod.kv.changed` on the person's channel), with no entity changed.
+					const kvPath = `/v1/workspaces/${ws}/mods/pulse/kv/last?project=${project().id}`;
+					const kept = (await e2e.api<{ value: Record<string, unknown> }>("alex", kvPath)).value;
+					await e2e.api("alex", kvPath, { method: "PUT", json: { value: { ...kept, why: "Read live from the cache." } } });
+					await view.getByText("Read live from the cache.").waitFor({ state: "attached", ...T });
+					await e2e.api("alex", kvPath, { method: "PUT", json: { value: kept } });
+					await view.getByText("Two wins and one wait.").waitFor({ state: "attached", ...T });
+					// The form's action writes: the view asks first, and nothing runs when the person says no.
+					await view.locator("summary", { hasText: "Take the pulse" }).click();
+					await view.locator("textarea").first().fill("One more note");
+					await view.getByRole("button", { name: "Take the pulse" }).last().click();
+					const confirm = page.locator("[data-dialog='view-confirm']");
+					await confirm.waitFor(T);
+					await confirm.getByRole("button", { name: "Cancel" }).click();
+					await confirm.waitFor({ state: "detached", ...T });
+					await view.locator("summary", { hasText: "Take the pulse" }).click();
+				}
 				// The view's top (the mod's component and the stats) in sight, not wherever a tall view's middle lands.
 				await view.evaluate((el) => el.scrollIntoView({ block: "start" }));
 				await page.waitForTimeout(400);

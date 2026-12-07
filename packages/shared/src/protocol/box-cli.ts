@@ -361,6 +361,8 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * to a mod as a draft a person approves. The CLI reads the folder and sends its files; nothing is live until approved.
 	 */
 	z.object({ op: z.literal("mods.list") }),
+	/** Read the project's own `.yard/mods` again now (Yard keeps a read up to a minute); the mods on here after. */
+	z.object({ op: z.literal("mods.reload") }),
 	z.object({ op: z.literal("mods.run"), action: z.string().max(120), params: z.record(z.string(), z.string().max(4000)).default({}) }),
 	z.object({ op: z.literal("mods.show"), mod: z.string().max(64) }),
 	z.object({ op: z.literal("mods.draft"), mod: z.string().max(64), summary: z.string().trim().min(1).max(500), files: z.record(z.string().max(200), z.string().max(256 * 1024).nullable()), home: z.enum(["org", "workspace", "user"]).optional() }),

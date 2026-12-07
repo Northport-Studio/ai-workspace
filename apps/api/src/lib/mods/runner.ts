@@ -15,7 +15,7 @@ import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
 import type { AppDeps } from "../../deps.ts";
 import { createEntity, deleteEntity, entityRow, getEntity, listStoreEntities, setComponent } from "../entities/store.ts";
 import { deliverOutbox } from "../entities/systems.ts";
-import { activeMods, getKv, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
+import { activeMods, getKv, kvChanged, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
 import { HttpStepError, runHttpStep } from "./outside.ts";
 import { AiStepError, runAiStep, runScriptStep } from "./steps.ts";
 
@@ -197,6 +197,7 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 					else {
 						if (step.scope !== "member") needWrite();
 						await setKv(db, kvPlace, key, step.op === "delete" ? null : bindArgs({ v: step.value }, scope).v, step.ttl);
+						kvChanged(deps.broker, { ...kvPlace, workspaceId: place.workspaceId }, key);
 						out = null;
 					}
 					break;

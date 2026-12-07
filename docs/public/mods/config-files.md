@@ -40,7 +40,11 @@ Put a mod in a project's repository at `.yard/mods/<id>/mod.json`, with the file
     scripts/collect.ts
 ```
 
-The folder name must be the mod's `id`. Yard reads the folder from the project's checkout, on the workspace's computer, about once a minute while the project is in use. It runs the same checks as any mod.
+The folder name must be the mod's `id`. Yard reads the folder from the project's checkout, on the workspace's computer. It runs the same checks as any mod.
+
+- Yard keeps what it read for a minute. When it found no mods, it keeps that for only 5 seconds, because the files may still be coming.
+- A file saved under `.yard/mods/` in the project (from the Files page or the API), and a change to the checkout (an agent's turn ending, a commit, a pull), make Yard read the folder again. Open pages update when something changed.
+- To read it again by hand: **Reload** on the Mods page opened from the project, `yard mod reload` in the project's box, or `yard mod reload --project <slug>` on your own computer. The API call is `POST /v1/workspaces/{ws}/mods/reload?project=<id>`.
 
 - The mod is on in that project only, and nowhere else. Its tag is **Project**.
 - The project's **Mods** tab lists it, first, with a switch to turn it off there.

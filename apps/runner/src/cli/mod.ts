@@ -12,6 +12,7 @@ import { currentWorkspace, orgOf, projectIdOf } from "./workspace.ts";
 const VALUE_FLAGS = ["server", "api", "org", "workspace", "project", "for", "param", "ref", "mod", "feedback", "run", "entity", "webhook", "note"];
 const USAGE = `usage:
   yard mod list [--project <slug>] [--json]           Every mod you can see here, and whether it is on
+  yard mod reload [--project <slug>] [--json]         Read a project's .yard/mods again now (every project's, without one)
   yard mod show <mod> [--json]                        Its version, source, where it is on, its drafts and problems
   yard mod on|off <mod> [--for workspace|project|me|org] [--project <slug>]
   yard mod run <mod>.<action> [--param k=v]… [--project <slug>] [--yes] [--json]
@@ -108,8 +109,13 @@ export function modCommand(): Promise<number> {
 		};
 		switch (action) {
 			case "list":
-			case "ls": {
-				const data = await unwrap(s.client.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws }, query: { project } } }));
+			case "ls":
+			case "reload": {
+				const data =
+					action === "reload"
+						? await unwrap(s.client.POST("/v1/workspaces/{ws}/mods/reload", { params: { path: { ws }, query: { project } } }))
+						: await unwrap(s.client.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws }, query: { project } } }));
+				if (action === "reload" && !json) say(project ? "Read the project's .yard/mods again." : "Read every project's .yard/mods again.");
 				if (json) say(JSON.stringify(data, null, 2));
 				else if (!data.mods.length) say("no mods");
 				else
