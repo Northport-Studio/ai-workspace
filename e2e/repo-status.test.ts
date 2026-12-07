@@ -39,16 +39,16 @@ describe("the repository block", () => {
 			await until("the fetch is running", atlas, (r) => r.state === "fetching");
 			await e2e.stack.runner.stop();
 			await fetching;
-			expect(await atlas()).toMatchObject({ status: "error", state: "offline", error: "The runner disconnected." });
+			expect(await atlas()).toMatchObject({ status: "error", state: "offline", error: "The computer disconnected." });
 
 			// The block says the runner is offline, and since when, without a reload.
-			await until("the block says the runner is offline", () => block.locator("[data-repo-error]").innerText().catch(() => ""), (t) => t.includes("The runner is offline."), 10_000);
+			await until("the block says the computer is offline", () => block.locator("[data-repo-error]").innerText().catch(() => ""), (t) => t.includes("The computer is offline."), 10_000);
 			expect(await block.locator("[data-repo-error-detail]").innerText()).toMatch(/since (just now|\dm ago)/);
 
 			// The runner is back: the failed fetch is tried again by itself and the error goes.
 			await e2e.stack.runner.start();
 			await until("the fetch was tried again", atlas, (r) => r.state === "ready" && r.error === null, 30_000);
-			await until("the block shows its branch again", () => block.innerText(), (t) => t.includes("main") && !t.includes("The runner") && !t.includes("fetching"), 15_000);
+			await until("the block shows its branch again", () => block.innerText(), (t) => t.includes("main") && !t.includes("The computer") && !t.includes("fetching"), 15_000);
 			expect(await block.locator("[data-repo-error]").count()).toBe(0);
 		}),
 		120_000,
