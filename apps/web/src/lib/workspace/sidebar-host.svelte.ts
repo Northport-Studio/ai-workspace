@@ -36,6 +36,7 @@ import { PlacesNotes } from "./places-notes.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
 import { runningCount } from "#lib/running/running.ts";
+import { usageBadge } from "#lib/accounts/usage-badge.svelte.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -229,6 +230,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
 		{ id: "running", label: "Running", icon: "play", href: `${base}/running`, count: runningCount(session.containers, appsRunning) || undefined, current: place === "running", data: { "data-sidebar-running": "" } },
 		{ id: "everything", label: "Everything", icon: "folder", href: `${base}/everything`, current: place === "files" || place === "search", data: { "data-sidebar-everything": "" } },
+		{ id: "accounts", label: "AI accounts", icon: "key", href: `${base}/accounts`, count: usageBadge.text(workspace?.id), current: place === "accounts", data: { "data-sidebar-accounts": "" } },
 	]);
 
 	// ── The sections, in the person's order ─────────────────────────────

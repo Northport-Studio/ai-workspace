@@ -7,6 +7,7 @@ export * from "./github.ts";
 export * from "./agent-events.ts";
 export * from "./context.ts";
 export * from "./agent.ts";
+export * from "./agent-usage.ts";
 export * from "./crew.ts";
 export * from "./conflict.ts";
 export * from "./api-key.ts";

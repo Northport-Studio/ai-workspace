@@ -27,6 +27,7 @@ import { registerDirectRoutes } from "./direct.ts";
 import { registerAuthRoutes } from "./auth.ts";
 import { registerChatRoutes } from "./chats.ts";
 import { registerCrewRoutes } from "./crew.ts";
+import { registerAgentUsageRoutes } from "./agent-usage.ts";
 import { registerWorkspaceAgentRoutes } from "./workspace-agents.ts";
 import { registerContainerRoutes } from "./containers.ts";
 import { registerMergeQueueRoutes } from "./merge-queue.ts";
@@ -111,6 +112,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAgentAccountRoutes(v1, deps);
 	registerChatRoutes(v1, deps);
 	registerCrewRoutes(v1, deps);
+	registerAgentUsageRoutes(v1, deps);
 	registerWorkspaceAgentRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerMergeQueueRoutes(v1, deps);

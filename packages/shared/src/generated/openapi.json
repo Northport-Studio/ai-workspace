@@ -18929,6 +18929,173 @@
 					}
 				}
 			},
+			"AgentUsageView": {
+				"type": "object",
+				"properties": {
+					"accounts": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AgentAccountUsage"
+						}
+					},
+					"waiting": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AgentUsageWaiting"
+						}
+					}
+				},
+				"required": [
+					"accounts",
+					"waiting"
+				]
+			},
+			"AgentAccountUsage": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"accountId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"grok",
+							"fake"
+						]
+					},
+					"windows": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AgentLimitWindow"
+						}
+					},
+					"observedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"limited": {
+						"type": "boolean"
+					},
+					"limitedUntil": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"key",
+					"accountId",
+					"provider",
+					"windows",
+					"observedAt",
+					"limited",
+					"limitedUntil"
+				]
+			},
+			"AgentUsageWaiting": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					},
+					"title": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"projectSlug": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"key": {
+						"type": "string"
+					},
+					"accountId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"grok",
+							"fake"
+						]
+					},
+					"resetsAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"messages": {
+						"type": "integer"
+					},
+					"ask": {
+						"type": "boolean"
+					},
+					"moveTo": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"agentId": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"provider": {
+									"type": "string",
+									"enum": [
+										"claude",
+										"codex",
+										"cursor",
+										"grok",
+										"fake"
+									]
+								}
+							},
+							"required": [
+								"agentId",
+								"name",
+								"provider"
+							]
+						}
+					}
+				},
+				"required": [
+					"chatId",
+					"title",
+					"projectSlug",
+					"key",
+					"accountId",
+					"provider",
+					"resetsAt",
+					"messages",
+					"ask",
+					"moveTo"
+				]
+			},
 			"WorkspaceAgentList": {
 				"type": "object",
 				"properties": {
@@ -76584,6 +76751,96 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/CrewRule"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{id}/agent-usage": {
+			"get": {
+				"tags": [
+					"agent accounts"
+				],
+				"summary": "The caller's agent accounts with the plan limits each last reported and whether it ran out, and the workspace's chats where the caller's messages wait for a limit",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AgentUsageView"
 								}
 							}
 						}

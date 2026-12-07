@@ -34659,6 +34659,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{id}/agent-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's agent accounts with the plan limits each last reported and whether it ran out, and the workspace's chats where the caller's messages wait for a limit */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentUsageView"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/agents": {
         parameters: {
             query?: never;
@@ -78287,6 +78379,38 @@ export interface components {
             instructions?: string | null;
             name?: string | null;
             removed?: boolean;
+        };
+        AgentUsageView: {
+            accounts: components["schemas"]["AgentAccountUsage"][];
+            waiting: components["schemas"]["AgentUsageWaiting"][];
+        };
+        AgentAccountUsage: {
+            key: string;
+            accountId: string | null;
+            /** @enum {string} */
+            provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            windows: components["schemas"]["AgentLimitWindow"][];
+            observedAt: string | null;
+            limited: boolean;
+            limitedUntil: string | null;
+        };
+        AgentUsageWaiting: {
+            chatId: string;
+            title: string | null;
+            projectSlug: string | null;
+            key: string;
+            accountId: string | null;
+            /** @enum {string} */
+            provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            resetsAt: string | null;
+            messages: number;
+            ask: boolean;
+            moveTo: {
+                agentId: string;
+                name: string;
+                /** @enum {string} */
+                provider: "claude" | "codex" | "cursor" | "grok" | "fake";
+            }[];
         };
         WorkspaceAgentList: {
             agents: components["schemas"]["WorkspaceAgent"][];
