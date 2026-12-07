@@ -1,21 +1,22 @@
 ---
 title: Config files in .yard/mods
 slug: mods/config-files
-description: Where a mod's files are kept, how to get a copy to work on, and the one file Yard writes into your repository, .yard/mods.lock.
+description: Where a mod's files are kept, how to get a copy to work on, a project's own mods in .yard/mods, and the one file Yard writes into your repository, .yard/mods.lock.
 section: How-to
 group: Connect and configure
 order: 32
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/shared/src/mod/lock.ts
   - apps/api/src/lib/mods/github.ts
   - apps/api/src/lib/mods/drafts.ts
+  - apps/api/src/lib/mods/project-mods.ts
   - docker/box/yard.ts
 ---
 
 # Config files in .yard/mods
 
-A mod is a folder of files: `mod.json` and the files it names. This page says where those files are kept, and which file Yard puts in your repository.
+A mod is a folder of files: `mod.json` and the files it names. This page says where those files are kept, how a project's repo can hold its own mods, and which file Yard puts in your repository.
 
 ## Where a mod's files are kept
 
@@ -25,8 +26,28 @@ Yard keeps each mod's files itself, with every version. They are not files in yo
 - **History** on that page lists the versions.
 - A change goes in as a draft, not as a commit. See [Change a mod, approve or reject](drafts.md).
 
-> **Note**
-> Yard does not read mods from a `.yard/mods/` folder in your repository yet. A folder you put there is not loaded as a mod. Send it as a draft instead.
+A project's own mods are the exception: they live in its repository. See below.
+
+## A project's own mods in .yard/mods {#project-mods}
+
+Put a mod in a project's repository at `.yard/mods/<id>/mod.json`, with the files it names beside it:
+
+```text
+.yard/mods/
+  release-notes/
+    mod.json
+    actions/draft.yaml
+    scripts/collect.ts
+```
+
+The folder name must be the mod's `id`. Yard reads the folder from the project's checkout, on the workspace's computer, about once a minute while the project is in use. It runs the same checks as any mod.
+
+- The mod is on in that project only, and nowhere else. Its tag is **Project**.
+- The project's **Mods** tab lists it, first, with a switch to turn it off there.
+- **Mods** in the sidebar shows it when opened from the project, through **Open on the Mods page**.
+- You change it in the repository, with a commit, not with a draft.
+- A mod here with the same `id` as one the workspace already has is not loaded. Rename it.
+- When the workspace's computer is off, Yard keeps what it read last.
 
 ## Work on a copy
 

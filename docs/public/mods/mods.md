@@ -5,7 +5,7 @@ description: A mod is a folder of files that adds kinds of things, views, action
 section: Reference
 group: Mods
 order: 1
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - mods/**
   - packages/shared/src/contract/mod.ts
@@ -13,6 +13,7 @@ covers:
   - apps/api/src/lib/mods/catalog.ts
   - apps/api/src/v1/mods.ts
   - apps/web/src/lib/views/mods.svelte.ts
+  - apps/web/src/lib/mods/project-mods.svelte.ts
   - apps/web/src/routes/**/mods/**
 ---
 
@@ -61,8 +62,9 @@ Yard checks a mod whenever its files change. A mod with problems stays off, and 
 - **By Yard**: mods that ship with Yard. See [Mods by Yard](by-yard.md). Changing one makes this workspace's own copy.
 - **Yours, the workspace's or the org's**: mods made here, by you or by an agent. See [Make a mod with AI](make-with-ai.md).
 - **From GitHub**: mods added from a repository. See [Add a mod from GitHub](from-github.md).
+- **A project's repo**: mods in `.yard/mods/` of a project's repository, on in that project only. See [Config files in .yard/mods](config-files.md#project-mods).
 
-The Mods page tags each mod: **By Yard**, **Copy**, **Yours**, **Workspace** or **Org**, and the repo for a mod from GitHub. It also shows how many drafts and problems a mod has.
+The Mods page tags each mod: **By Yard**, **Copy**, **Yours**, **Workspace**, **Org** or **Project**, and the repo for a mod from GitHub. It also shows how many drafts and problems a mod has.
 
 ## Turning a mod on {#turning-a-mod-on}
 
@@ -75,8 +77,10 @@ On the Mods page each mod has two switches:
 
 A mod's own page has the same two: **On in this workspace** and **On for me**. A choice made for a project shows as a tag.
 
+A project's **Mods** tab lists every mod with a switch for that project. It wins over the workspace's choice. A mod that follows the workspace says **As the workspace**.
+
 > **Note**
-> Turning a mod on for one project, or for the whole org, is not available in the app yet. It works through the API: `PUT /v1/workspaces/{ws}/mods/{mod}/enabled` with `{ "scope": "project", "scopeId": "…", "enabled": true }`. The org needs an org admin. See [API](../api.md).
+> Turning a mod on or off for the whole org is not available in the app yet. It works through the API: `PUT /v1/workspaces/{ws}/mods/{mod}/enabled` with `{ "scope": "org", "enabled": true }`. It needs an org admin. See [API](../api.md).
 
 A mod with problems cannot be turned on.
 

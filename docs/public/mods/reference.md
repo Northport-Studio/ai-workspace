@@ -5,7 +5,7 @@ description: Every field of mod.json, every kind of step in an action or a syste
 section: Reference
 group: Mods
 order: 3
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/shared/src/contract/mod.ts
   - packages/shared/src/mod/index.ts
@@ -13,6 +13,8 @@ covers:
   - packages/shared/src/view/schema.ts
   - apps/api/src/lib/mods/runner.ts
   - apps/api/src/lib/mods/outside.ts
+  - apps/api/src/lib/mods/steps.ts
+  - apps/api/src/lib/mods/oauth.ts
   - apps/api/src/lib/mods/project-events.ts
 ---
 
@@ -61,6 +63,7 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 | `kv` | | Values the mod keeps, each with a `scope`: `member` (one per person, the default), `project` or `org`. |
 | `setup` | | The setup page file. See [Setup](#setup). |
 | `needs` | | What it may use beyond its own data, up to 50. See [Needs](#needs). |
+| `oauth` | | Services a person signs in to. See [OAuth](#oauth). |
 | `writes` | | Up to 30 components of other kinds the mod may set. Its own kinds it always may. |
 | `feature` | | Only for Yard's own feature mods and copies of them. See [Mods by Yard](by-yard.md). |
 
@@ -159,7 +162,7 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 | `$project` | the project it runs in, when there is one |
 | `$from` | on a project event: the thing the project was started from |
 | `$event` | in a webhook system: the call's body |
-| `secrets.NAME` | a key, only inside an `http` step |
+| `secrets.NAME` | a key, only inside an `http` step or a `script` step's `with` |
 
 ### Kinds of steps
 
@@ -174,6 +177,8 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 | `ask` | `text` | Stops until a person approves, and shows them the text. |
 | `return` | `value` | Ends the run with this answer. A view or an agent gets it. |
 | `http` | `method`, `url`, `headers`, `body`, `auth`, `ok`, `timeout` | Calls another service. See below. |
+| `script` | `run`, `with`, `timeout` | Runs a script from the mod's folder on the workspace's computer. See below. |
+| `ai` | `prompt`, `schema`, `agent`, `timeout` | Asks the agent of the person running it, once. See below. |
 
 `create`, `set` and `delete`, and changing a shared value, only work in a write action, or in a system.
 
@@ -194,8 +199,54 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 
 The call is made from the workspace's computer. It may only go to hosts listed under `needs`. `{{ secrets.NAME }}` is filled in on the computer; the key must be listed under `needs`.
 
-> **Note**
-> `script` (run a script from the mod's folder) and `ai` (one turn of an agent) steps are accepted in files but not available yet. A run that reaches one fails with a reason.
+### script {#script}
+
+```yaml
+- type: script
+  id: summary
+  run: scripts/summarize.ts
+  with: { issues: $issues, token: "{{ secrets.OAUTH_ACME }}" }
+  timeout: 60
+```
+
+```ts
+// scripts/summarize.ts
+const args = await Bun.stdin.json();
+console.log(JSON.stringify({ count: args.issues.length }));
+```
+
+- `run`: a file in the mod's folder. It runs with Bun, so `.ts` and `.js` both work.
+- `with`: the script's input. It arrives as JSON on stdin.
+- What the script prints is the step's result. JSON is parsed; other text is kept as text. Up to 1 MB.
+- `timeout`: seconds, up to 120. The default is 30.
+- A script that exits with a code other than 0 fails the step. The run log shows the code and the last lines it wrote to stderr.
+
+The script runs in the workspace's box, in a fresh folder with only the mod's code and data files. It does not see the workspace's files. It has no network, unless the mod lists a host under `needs`. Then it has the box's network. Yard checks hosts for each call only in `http` steps, so call services from an `http` step where you can.
+
+`{{ secrets.NAME }}` in `with` is filled in on the computer. The key never passes through Yard's API in the clear.
+
+A script step needs the workspace's computer at version 0.64.0 or newer. On an older one the run fails and says to update it. On a computer that runs projects without Docker, the script runs as a plain process, without the box's limits.
+
+### ai {#ai}
+
+```yaml
+- type: ai
+  id: triage
+  prompt: "Sort these issues by how urgent they are: {{ $issues }}"
+  schema:
+    type: object
+    required: [urgent]
+    properties: { urgent: { type: array }, note: { type: string } }
+```
+
+- `prompt`: filled in like any step. A value that is not text goes in as JSON. Secrets cannot be read in an `ai` step: what it is given goes to the agent.
+- `schema`: a JSON schema for the answer. With one, the agent is asked for a JSON object, and the step checks it has the `required` keys and their types. An answer that does not fit fails the step. Without one, the result is the agent's text.
+- `agent`: a model to use, such as `sonnet`. The person's default otherwise.
+- `timeout`: seconds, 5 to 300. The default is 120.
+
+The step is one turn of the agent of the person running the action, with no tools. A system or an agent's run has no person, so it cannot have an `ai` step.
+
+The run log counts the tokens it used: **1,240 tokens (1,000 in, 240 out)**. A run with no `ai` step uses 0 tokens.
 
 ## Needs {#needs}
 
@@ -210,9 +261,42 @@ The call is made from the workspace's computer. It may only go to hosts listed u
 | `mod: id` | Another mod that must be here. A version range can follow: `>=1.2.0`, `^1.2.0`, `~1.2.0`, `<2.0.0`, `=1.2.0`, `*`. |
 | `<mod>.<action>` | Another mod's action it may call. |
 | `core.<action>` | One of Yard's own actions it may call. |
-| `oauth: provider` | Accepted, but signing in with OAuth is not available yet. |
+| `oauth: provider` | A service a person signs in to. The provider is described under `oauth`. See [OAuth](#oauth). |
 
 Adding a key or a host in a draft shows **Asks for new access**. See [Change a mod, approve or reject](drafts.md).
+
+## OAuth {#oauth}
+
+A mod can have people sign in to a service instead of pasting a key. Describe the service under `oauth`, and list it under `needs`:
+
+```json
+"needs": ["oauth: acme", "network: api.acme.com", "secret: ACME_CLIENT_ID", "secret: ACME_CLIENT_SECRET"],
+"oauth": {
+  "acme": {
+    "label": "Acme",
+    "authorize": "https://acme.com/oauth/authorize",
+    "token": "https://api.acme.com/oauth/token",
+    "scopes": ["read"],
+    "clientId": "{{ secrets.ACME_CLIENT_ID }}",
+    "clientSecret": "{{ secrets.ACME_CLIENT_SECRET }}",
+    "scope": "person"
+  }
+}
+```
+
+| Field | What it is |
+| --- | --- |
+| `authorize` | The service's sign-in page. |
+| `token` | Where the code is swapped for a token. Its host must be listed under `network:`. |
+| `scopes` | What to ask for. |
+| `clientId` | The app's id at the service. Text, or a key: `{{ secrets.NAME }}`. |
+| `clientSecret` | Optional. Always a key, `{{ secrets.NAME }}`, never written in the mod. Leave it out for a service that only uses PKCE. |
+| `scope` | `person` (the default: each person signs in) or `org` (an org admin signs in once, for everyone). |
+| `label` | The name on the **Connect** button. |
+
+The service must send people back to `https://<your Yard>/v1/mods/oauth/callback`. Add that address to the app at the service.
+
+Steps read the token like a key: `{{ secrets.OAUTH_ACME }}`. The name is `OAUTH_` and the provider in capitals, with `_` for `-`. Yard keeps the token sealed with the mod's keys. When it has run out, Yard gets a new one on the workspace's computer before the step runs. If the service refuses, the run fails and asks the person to connect again. See [Keys, webhooks and setup](setup.md#oauth).
 
 ## Setup {#setup}
 

@@ -5,11 +5,12 @@ description: Set up a mod that talks to another service. Save its keys, test the
 section: How-to
 group: Connect and configure
 order: 33
-updated: 2026-12-06
+updated: 2026-12-07
 covers:
   - packages/shared/src/mod/needs.ts
   - apps/api/src/lib/mods/outside.ts
   - apps/api/src/lib/mods/webhooks.ts
+  - apps/api/src/lib/mods/oauth.ts
   - apps/web/src/lib/mods/ModSetup.svelte
   - apps/web/src/lib/mods/ModWebhooks.svelte
   - mods/jira/**
@@ -35,9 +36,23 @@ After you save a key, it is never shown again, also not to you. The step says **
 
 Keys never pass through Yard's API in the clear. They are filled in on the workspace's computer, when the mod calls the service.
 
+## Sign in to a service (OAuth) {#oauth}
+
+Some mods have you sign in to the service instead of pasting a key. Setup then shows the service with **Connect**:
+
+1. Press **Connect Acme**. The service's own sign-in page opens.
+2. Sign in there and allow what Yard asks for.
+3. You come back to the mod's page. The service says **Connected**.
+
+Its tag says whose sign-in it is. **Yours** is used for your runs only. **For the org** is used for everyone's, and only an org admin can connect it.
+
+Yard keeps the token sealed, like a key, and never shows it. When it runs out, Yard gets a new one by itself. If the service refuses, the next run fails and asks you to connect again. **Disconnect** forgets the token.
+
+The mod's maker sets up the app at the service first. Its client id and secret are keys on this page. See [Mod reference](reference.md#oauth).
+
 ## Test
 
-A test step runs an action that only reads, such as "who am I" on the service. It shows **Works** and the answer, or the error. Test after you save the keys.
+A test step runs an action that only reads, such as "who am I" on the service. It shows **Works** and the answer, or the error, and the tokens it used when it asks an agent. Test after you save the keys.
 
 ## Webhooks
 
@@ -85,6 +100,4 @@ Issues then arrive as things you can open, search and start a project from. When
 ## Write your own setup
 
 A mod's setup page comes from its `setup.yaml`. The steps are `text`, `link`, `secret`, `test` and `webhook`. See [Mod reference](reference.md#setup).
-
-> **Note**
-> Signing in to a service with OAuth is not available yet. A mod can list `oauth:` under `needs`, but there is no sign-in step.
+A service people sign in to is not a setup step: list it under `oauth` in `mod.json`, and Setup shows it. See [Mod reference](reference.md#oauth).
