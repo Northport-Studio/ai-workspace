@@ -124,6 +124,9 @@ describe("packages on GitHub", () => {
 		expect(problems.map((p) => p.message).join("\n")).toContain("Stripe key");
 		expect(problems.map((p) => p.message).join("\n")).toContain("api.other.com");
 		expect(warnings.some((w) => w.path === "README.md")).toBe(true);
+		// A key's name under needs is not a key; a value after it still is.
+		const named = publishChecks({ "mod.json": '{ "needs": ["secret: ACME_CLIENT_ID person"] }', "a.yaml": "password: hunter2hunter2" }, manifest, []);
+		expect(named.problems.map((p) => p.path)).toEqual(["a.yaml"]);
 	});
 });
 

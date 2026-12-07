@@ -110,8 +110,11 @@ const KEY_PATTERNS: [RegExp, string][] = [
 	[/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, "a Slack token"],
 	[/\bATATT[A-Za-z0-9_\-=]{20,}\b/, "an Atlassian API token"],
 	[/\bsk-ant-[A-Za-z0-9_-]{20,}\b/, "an Anthropic key"],
-	[/\b(password|passwd|api[_-]?key|secret|token)\s*[:=]\s*["']?[A-Za-z0-9_\-/+=]{12,}/i, "a value that looks like a password or key"],
+	[/\b(password|passwd|api[_-]?key|secret|token)\s*[:=]\s*["']?([A-Za-z0-9_\-/+=]{12,})/gi, "a value that looks like a password or key"],
 ];
+/** A key's name, as `secret: ACME_CLIENT_ID` under needs writes it: capitals, digits and `_`, not a key. */
+const KEY_NAME = /^[A-Z][A-Z0-9_]*$/;
+const hasKey = (pattern: RegExp, text: string): boolean => (pattern.global ? [...text.matchAll(pattern)].some((m) => !KEY_NAME.test(m[2] ?? "")) : pattern.test(text));
 const PERSONAL = [/\b[A-Za-z0-9._%+-]+@(?!example\.)[A-Za-z0-9.-]+\.[a-z]{2,}\b/];
 
 /**
@@ -123,7 +126,7 @@ export function publishChecks(files: ModFiles, manifest: ModManifest | null, pro
 	const warnings: ModProblem[] = [];
 	if (!manifest) return { problems: problems.length ? problems : [{ path: "mod.json", message: "not a valid mod.json" }], warnings };
 	for (const [path, text] of Object.entries(files)) {
-		for (const [pattern, what] of KEY_PATTERNS) if (pattern.test(text)) problems.push({ path, message: `has ${what}: keys belong in the vault, set on the mod's setup page` });
+		for (const [pattern, what] of KEY_PATTERNS) if (hasKey(pattern, text)) problems.push({ path, message: `has ${what}: keys belong in the vault, set on the mod's setup page` });
 		for (const pattern of PERSONAL) {
 			const m = text.match(pattern);
 			if (m) warnings.push({ path, message: `has an email address (${m[0]}): is it all right to publish?` });
