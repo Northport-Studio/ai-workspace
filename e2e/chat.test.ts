@@ -1258,7 +1258,7 @@ describe("a chat", () => {
 			await steps.locator("a[data-file-link]", { hasText: "Open notes/release.md" }).waitFor(T);
 
 			await links(reply).first().click();
-			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md$/, T);
+			await alex.waitForURL(/\/everything\?path=notes%2Frelease\.md$/, T);
 			await until("the file is open", () => openFile(alex, "workspace").innerText().catch(() => ""), (name) => name.includes("release.md"), 20_000);
 			// A Markdown file opens rendered; the link with a line opens it in Source, on that line.
 			await until("its contents are shown", () => alex.locator("[data-file-workbench] [data-workbench-md-preview]").innerText().catch(() => ""), (text) => text.includes("Release notes"), 20_000);
@@ -1266,7 +1266,7 @@ describe("a chat", () => {
 			await alex.goBack({ waitUntil: "domcontentloaded" });
 			await links(reply).nth(1).waitFor(T);
 			await links(reply).nth(1).click();
-			await alex.waitForURL(/\/files\?path=notes%2Frelease\.md&line=5$/, T);
+			await alex.waitForURL(/\/everything\?path=notes%2Frelease\.md&line=5$/, T);
 			await until("the caret is on line 5", () => alex.locator("[data-code-editor] .active-line-number").innerText().catch(() => ""), (line) => line.trim() === "5");
 
 			// A container's chat: its own files, and its worktrees under the repository's name.

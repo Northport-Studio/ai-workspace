@@ -650,8 +650,8 @@
 
 <div bind:this={root} class="relative flex min-h-0 flex-1 flex-col">
 	{#if !chat.hasMore && chat.loaded && scrolledDown}
-		<!-- Every message is here but the first ones are scrolled away: the same solid bar covers the top, over the feed so nothing moves, and goes back to them. -->
-		<div class="absolute inset-x-0 top-0 z-10 flex justify-center border-b border-line bg-surface py-1" data-chat-top-bar>
+		<!-- Every message is here but the first ones are scrolled away: the same solid bar covers the top, over the feed so nothing moves, and goes back to them. Never over the turn rail: its ticks stay clickable. -->
+		<div class={["absolute inset-x-0 top-0 z-10 flex justify-center border-b border-line bg-surface py-1", turns.length >= 2 && "[@media(hover:hover)]:left-4"]} data-chat-top-bar>
 			{@render earlier(() => scroller?.scrollTo({ top: 0, behavior: "smooth" }), { "data-chat-to-start": "" })}
 		</div>
 	{/if}
