@@ -150,7 +150,7 @@ at one project.
 | `yard mod reload [--project <slug>]` | Read a project's [`.yard/mods`](../mods/config-files.md#project-mods) again now, or every project's without `--project`. |
 | `yard mod show <mod>` | Its version and source, where it is turned on, its open drafts and its problems. |
 | `yard mod on\|off <mod>` | Turn it on or off for the workspace. `--for project --project <slug>`, `--for me` or `--for org` turns it on or off there instead. |
-| `yard mod run <mod>.<action>` | Run one of its actions. Each `--param key=value` is one input (values that read as JSON are taken as JSON). An action that asks first only runs with `--yes`. A failed run exits with 1. |
+| `yard mod run <mod>.<action>` | Run one of its actions. Each `--param key=value` is one input (values that read as JSON are taken as JSON). An action that asks first only runs with `--yes`, which gets a one-time approval for these inputs as you. A failed run exits with 1. |
 | `yard mod draft list <mod>` | Changes proposed to it that wait for a person, with the files each changes. |
 | `yard mod draft approve\|reject <mod> <draft>` | Approve a draft (it goes live) or reject it. `yard mod draft refine <mod> <draft> --feedback "…"` sends it back with what to change. |
 | `yard mod setup <mod>` | Its setup steps, its secrets and whether each is set, and its services and whether each is connected. |
@@ -205,7 +205,7 @@ gives the terminal one.
 | --- | --- | --- | --- |
 | Workspaces | Workspace pages · `/v1/orgs/{org}/workspaces` | `yard workspace` | **Workspaces** |
 | Entities | Pages, Everything · `/v1/workspaces/{ws}/entities` | `yard entity` | Not shown |
-| Search | Search box · `/v1/workspaces/{ws}/search` | `yard search` | Not shown |
+| Search | Search box · `/v1/workspaces/{ws}/entities/search` | `yard search` | Not shown |
 | Mods | **Mods** · `/v1/workspaces/{ws}/mods` | `yard mod` | Links to each workspace's **Mods** |
 | Features | **Mods → By Yard** · `/v1/workspaces/{ws}/active-mods` | `yard feature` | Not shown |
 | Agents | **Settings → Agents**, chat · `/v1/workspaces/{ws}/agents`, `/v1/chats/{id}/messages` | `yard agent` | Not shown |

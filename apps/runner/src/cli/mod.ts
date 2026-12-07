@@ -150,7 +150,10 @@ export function modCommand(): Promise<number> {
 			}
 			case "run": {
 				const name = need(mod, "yard mod run <mod>.<action> [--param k=v]…");
-				const body = { with: params(flagValues("param")), ...(project ? { project } : {}), ...(has("yes") ? { approved: true } : {}) };
+				const args = params(flagValues("param"));
+				// --yes is the person's yes: the API issues an approval for this run (these inputs, here, them), used once.
+				const approval = has("yes") ? (await unwrap(s.client.POST("/v1/workspaces/{ws}/mod-actions/{action}/approvals", { params: { path: { ws, action: name } }, body: { with: args, ...(project ? { project } : {}) } }))).id : undefined;
+				const body = { with: args, ...(project ? { project } : {}), ...(approval ? { approval } : {}) };
 				const r = await unwrap(s.client.POST("/v1/workspaces/{ws}/mod-actions/{action}/run", { params: { path: { ws, action: name } }, body }));
 				if (json) say(JSON.stringify(r, null, 2));
 				else {

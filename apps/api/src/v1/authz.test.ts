@@ -756,6 +756,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/mods/{mod}/restore": { policy: "ws.edit", body: { rev: 1 } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/update": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/mod-actions/{action}/run": { policy: "ws.view", body: {} },
+	"POST /v1/workspaces/{ws}/mod-actions/{action}/approvals": { policy: "ws.view", body: {} },
 	"GET /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view", body: { value: { status: ["todo"] } } },
 	"GET /v1/workspaces/{ws}/mods/{mod}/setup": { policy: "ws.view" },

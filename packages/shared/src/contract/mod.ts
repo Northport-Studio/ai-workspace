@@ -39,6 +39,14 @@ export const ModStep = z.discriminatedUnion("type", [
 		 * given is set instead of a second made. What a sync or a webhook uses.
 		 */
 		match: z.literal("Link").optional(),
+		/**
+		 * With `match`: when the outside thing last changed (its ISO time, bound). A thing whose `Link.syncedAt` is
+		 * already at or after it is left as it is, so an older update never overwrites a newer one; else `syncedAt`
+		 * is set to it. What a sync and a webhook for the same thing share.
+		 */
+		updated: z.string().max(300).optional(),
+		/** A list (bound, up to 1000 items): one thing per item, each read as `$item` in the other fields. */
+		each: z.string().max(200).optional(),
 	}),
 	/** Set components of an entity. */
 	z.object({ type: z.literal("set"), id: z.string().max(40).optional(), entity: z.string().max(300), components: z.record(z.string(), z.unknown()) }),
@@ -335,7 +343,29 @@ export const CreateModDraft = z.object({
 });
 export const NewMod = z.object({ id: ModId, name: z.string().min(1).max(60), home: z.enum(["workspace", "org", "user"]).default("workspace"), files: z.record(ModPath, z.string().max(256_000)).optional(), summary: z.string().max(300).optional() });
 export const DecideModDraft = z.object({ decision: z.enum(["approve", "reject", "refine"]), feedback: z.string().max(4000).optional() });
-export const RunModAction = z.object({ with: z.record(z.string(), z.unknown()).default({}), project: z.string().optional(), approved: z.boolean().optional() });
+export const RunModAction = z.object({
+	with: z.record(z.string(), z.unknown()).default({}),
+	project: z.string().optional(),
+	/**
+	 * The approval the API issued to the caller for this action and these exact inputs (`…/approvals`): needed by an
+	 * action that writes and by `ask` steps. Used once.
+	 */
+	approval: z.string().max(64).optional(),
+	/** No longer trusted: `true` without `approval` is refused (409 `needs_approval`). */
+	approved: z.boolean().optional(),
+});
+/** Asks the API for an approval of one run: the same `with` and `project` the run will send. */
+export const RequestModApproval = z.object({ with: z.record(z.string(), z.unknown()).default({}), project: z.string().optional() });
+export const ModApproval = z
+	.object({
+		/** Send it as `approval` with the run. */
+		id: z.string(),
+		action: z.string(),
+		/** A few minutes from now; it works once, for the person it was issued to, with the same inputs. */
+		expiresAt: z.string(),
+	})
+	.meta({ id: "ModApproval" });
+export type ModApproval = z.infer<typeof ModApproval>;
 export const ModRunResult = z
 	.object({
 		runId: z.string(),
@@ -347,7 +377,7 @@ export const ModRunResult = z
 		tokens: z.number().int(),
 		inputTokens: z.number().int().optional(),
 		outputTokens: z.number().int().optional(),
-		/** `ask`: what to approve before it goes on (run again with `approved`). */
+		/** `ask`: what to approve before it goes on (ask for an approval, then run again with it). */
 		ask: z.string().nullable(),
 	})
 	.meta({ id: "ModRunResult" });

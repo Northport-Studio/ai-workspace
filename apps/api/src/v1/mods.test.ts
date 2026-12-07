@@ -23,7 +23,14 @@ describe("mods", () => {
 		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
 		return (await r.json()) as T;
 	};
-	const run = (who: TestUser, action: string, body: Record<string, unknown>) => who.post(`${base}/mod-actions/${action}/run`, body);
+	/** `approved: true` here stands for the person's yes: an approval asked for with the same inputs, then sent. */
+	const run = async (who: TestUser, action: string, body: Record<string, unknown>) => {
+		const { approved, ...rest } = body;
+		if (!approved) return who.post(`${base}/mod-actions/${action}/run`, rest);
+		const asked = await who.post(`${base}/mod-actions/${action}/approvals`, { with: rest.with, project: rest.project });
+		if (asked.status !== 200) return asked;
+		return who.post(`${base}/mod-actions/${action}/run`, { ...rest, approval: ((await asked.json()) as { id: string }).id });
+	};
 	const active = async (who: TestUser, project?: string) => (await json<{ mods: ActiveMod[] }>(who.get(`${base}/active-mods${project ? `?project=${project}` : ""}`))).mods;
 
 	beforeAll(async () => {
@@ -81,6 +88,65 @@ describe("mods", () => {
 		const runs = await json<StoredEntityList>(mia.get(`${base}/entities?kind=mod.run`));
 		expect(runs.entities.length).toBeGreaterThanOrEqual(4);
 		expect(String(runs.entities.at(-1)?.components.Text?.data && (runs.entities.at(-1)!.components.Text!.data as { markdown: string }).markdown)).toContain("0 tokens");
+	});
+
+	test("a run that writes needs the server's approval: one use, the same inputs, the same person", async () => {
+		const runAt = `${base}/mod-actions/checklist.add/run`;
+		const approve = async (who: TestUser, args: Record<string, unknown>) => json<{ id: string; action: string; expiresAt: string }>(who.post(`${base}/mod-actions/checklist.add/approvals`, { with: args }));
+		const count = async () => (await json<StoredEntityList>(mia.get(`${base}/entities?kind=checklist.item`))).entities.length;
+		const before = await count();
+
+		// No approval, and a forged `approved: true`: refused, nothing written.
+		const none = await mia.post(runAt, { with: { title: "No yes" } });
+		expect(none.status).toBe(409);
+		expect(((await none.json()) as { code: string }).code).toBe("needs_approval");
+		const forged = await mia.post(runAt, { with: { title: "Forged" }, approved: true });
+		expect(forged.status).toBe(409);
+		expect(((await forged.json()) as { code: string }).code).toBe("needs_approval");
+		expect(await mia.post(runAt, { with: { title: "Made up" }, approval: "mda_madeup" }).then((r) => r.status)).toBe(409);
+		expect(await count()).toBe(before);
+
+		// One approval, one run.
+		const ok = await approve(mia, { title: "Approved once" });
+		expect(ok.action).toBe("checklist.add");
+		expect(new Date(ok.expiresAt).getTime()).toBeGreaterThan(Date.now());
+		const first = await json<ModRunResult>(mia.post(runAt, { with: { title: "Approved once" }, approval: ok.id }));
+		expect(first.status).toBe("done");
+		const again = await mia.post(runAt, { with: { title: "Approved once" }, approval: ok.id });
+		expect(again.status).toBe(409);
+		expect(((await again.json()) as { code: string }).code).toBe("approval_invalid");
+		expect(await count()).toBe(before + 1);
+
+		// Only for the inputs it was given; a wrong use does not spend it.
+		const other = await approve(mia, { title: "This one" });
+		expect((await mia.post(runAt, { with: { title: "Something else" }, approval: other.id })).status).toBe(409);
+		// Only for the person it was given to.
+		expect((await alex.post(runAt, { with: { title: "This one" }, approval: other.id })).status).toBe(409);
+		// Only for the action it was given for.
+		expect((await mia.post(`${base}/mod-actions/checklist.toggle/run`, { with: { title: "This one" }, approval: other.id })).status).toBe(409);
+		// Only in the place it was given for.
+		expect((await mia.post(runAt, { with: { title: "This one" }, project: projectId, approval: other.id })).status).toBe(409);
+		const second = await json<ModRunResult>(mia.post(runAt, { with: { title: "This one" }, approval: other.id }));
+		expect(second.status).toBe("done");
+		expect(await count()).toBe(before + 2);
+
+		// Who approves must be allowed to run it: a viewer gets no approval for a write.
+		expect((await vic.post(`${base}/mod-actions/checklist.add/approvals`, { with: { title: "Nope" } })).status).toBe(403);
+		for (const made of [first, second]) expect((await mia.delete(`${base}/entities/${(made.result as { id: string }).id}`)).status).toBe(200);
+	});
+
+	test("an `ask` step waits for a yes, and goes on with an approval", async () => {
+		const files = {
+			"mod.json": JSON.stringify({ id: "asker", name: "Asker", version: "0.1.0", actions: { "asker.go": { steps: "actions/go.yaml", params: { what: { type: "text" } } } } }),
+			"actions/go.yaml": "steps:\n  - type: ask\n    text: \"Go ahead with {{ what }}?\"\n  - type: return\n    value: went\n",
+		};
+		const draft = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "asker", name: "Asker", files, summary: "Asks first" }));
+		await json(mia.post(`${base}/mods/asker/drafts/${draft.id}/decision`, { decision: "approve" }));
+		const waiting = await json<ModRunResult>(mia.post(`${base}/mod-actions/asker.go/run`, { with: { what: "lunch" } }));
+		expect(waiting).toMatchObject({ status: "waiting", ask: "Go ahead with lunch?" });
+		expect((await mia.post(`${base}/mod-actions/asker.go/run`, { with: { what: "lunch" }, approved: true })).status).toBe(409);
+		const went = await json<ModRunResult>(run(mia, "asker.go", { with: { what: "lunch" }, approved: true }));
+		expect(went).toMatchObject({ status: "done", result: "went" });
 	});
 
 	test("a mod's kind, from its mod.json alone, is found by search, listed for Everything and read as context", async () => {

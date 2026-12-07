@@ -63,7 +63,9 @@ describe("the Jira mod", () => {
 		const after = await json<ModSetupDto>(mia.put(`${base}/mods/jira/secrets/JIRA_TOKEN`, { scope: "person", value: "jira-tok-1" }));
 		expect(after.secrets.every((s) => s.ready)).toBe(true);
 
-		expect((await json<ModRunResult>(alex.post(`${base}/mod-actions/jira.site/run`, { with: { site: "northport.atlassian.net", transition: "31" }, approved: true }))).status).toBe("done");
+		const siteArgs = { site: "northport.atlassian.net", transition: "31" };
+		const siteApproval = await json<{ id: string }>(alex.post(`${base}/mod-actions/jira.site/approvals`, { with: siteArgs }));
+		expect((await json<ModRunResult>(alex.post(`${base}/mod-actions/jira.site/run`, { with: siteArgs, approval: siteApproval.id }))).status).toBe("done");
 		const me = await json<ModRunResult>(mia.post(`${base}/mod-actions/jira.me/run`, { with: {} }));
 		expect(me.status).toBe("done");
 		const call = calls.at(-1)!;

@@ -73,7 +73,7 @@ describe("mods step 3", () => {
 		const [rp] = await t.deps.db.insert(repo).values({ orgId, slug: "site", fullName: "northport/site", cloneUrl: "https://github.com/northport/site.git" }).returning();
 		await t.deps.db.insert(containerRepo).values({ containerId: projectId, repoId: rp!.id, mode: "worktree", branch: "ctr/checkout", base: "origin/main" });
 		t.deps.links.isOnline = () => true;
-		t.deps.links.version = () => "0.64.0";
+		t.deps.links.version = () => "0.66.0";
 		t.deps.links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
 			calls.push({ method, params });
 			return answer(method, params);
@@ -90,7 +90,8 @@ describe("mods step 3", () => {
 			const call = calls.findLast((c) => c.method === "mods.script")!;
 			expect(JSON.parse(call.params.input as string)).toEqual({ a: 2, b: 40 });
 			// The mod lists api.acme.test under needs, so this one may go out.
-			expect(call.params).toMatchObject({ run: "scripts/sum.ts", network: true, timeoutMs: 30_000, modId: "lab" });
+			// It goes out only through the computer's egress proxy, to the listed hosts (an org computer: private addresses too).
+			expect(call.params).toMatchObject({ run: "scripts/sum.ts", network: true, allow: ["api.acme.test"], allowPrivate: true, timeoutMs: 30_000, modId: "lab" });
 			expect(Object.keys(call.params.files as object).sort()).toEqual(["scripts/sum.ts"].concat(Object.keys(LAB).filter((p) => p.endsWith(".yaml") || p === "mod.json")).sort());
 			expect(run.steps[0]!.note).toBe("scripts/sum.ts → exit 0, 87 ms");
 			const kv = await json<{ value: unknown }>(mia.get(`${base}/mods/lab/kv/last`));
@@ -111,7 +112,13 @@ describe("mods step 3", () => {
 			t.deps.links.version = () => "0.59.0";
 			const run = await json<ModRunResult>(mia.post(`${base}/mod-actions/lab.sum/run`, { with: { a: 1, b: 1 } }));
 			expect(run.error).toContain("0.64.0 or newer");
-			t.deps.links.version = () => "0.64.0";
+			// One that would give the script the box's whole network does not run a script that uses the network.
+			t.deps.links.version = () => "0.65.0";
+			const before = calls.length;
+			const open = await json<ModRunResult>(mia.post(`${base}/mod-actions/lab.sum/run`, { with: { a: 1, b: 1 } }));
+			expect(open.error).toContain("0.66.0 or newer");
+			expect(calls.length).toBe(before);
+			t.deps.links.version = () => "0.66.0";
 		});
 	});
 

@@ -148,3 +148,31 @@ export const modKv = pgTable(
 	},
 	(t) => [primaryKey({ columns: [t.orgId, t.modId, t.scope, t.scopeId, t.key] })],
 );
+
+/**
+ * A person's yes to one run of a mod's action (an action that writes, or one with `ask` steps): issued by the API to
+ * that person for that action, place and exact inputs (`argsHash`), good for a few minutes and used once. A run is
+ * approved only by a row here, never by a flag in the request.
+ */
+export const modApproval = pgTable(
+	"mod_approval",
+	{
+		id: id("mda"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		workspaceId: text("workspace_id").notNull(),
+		/** The project the run is for; "" when none. */
+		projectId: text("project_id").notNull().default(""),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		action: text("action").notNull(),
+		/** sha256 of the canonical JSON of the run's inputs (`with`). */
+		argsHash: text("args_hash").notNull(),
+		expiresAt: ts("expires_at").notNull(),
+		usedAt: ts("used_at"),
+		createdAt: createdAt(),
+	},
+	(t) => [index("mod_approval_user_idx").on(t.userId, t.expiresAt)],
+);

@@ -12,7 +12,7 @@
 import { compareVersions, RequestError } from "@yard/shared";
 import type { ModStep } from "@yard/shared/contract";
 import { networkHosts, secretsIn } from "@yard/shared/mod";
-import { MODS_STEP3_RUNNER_VERSION } from "@yard/shared/protocol";
+import { MODS_EGRESS_RUNNER_VERSION, MODS_STEP3_RUNNER_VERSION } from "@yard/shared/protocol";
 import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
 import type { AppDeps } from "../../deps.ts";
 import { askOnce, firstJsonObject } from "../one-shot.ts";
@@ -45,7 +45,8 @@ export async function runScriptStep(deps: Pick<AppDeps, "db" | "links" | "sealed
 	const manifest = entry.checked.manifest!;
 	const input = JSON.stringify(bindArgs(step.with ?? {}, secretScope(manifest, scope)));
 	if (input.length > MAX_OUTPUT) throw new HttpStepError("The script's input is over 1 MB", null);
-	const network = networkHosts(manifest.needs).length > 0;
+	const allow = networkHosts(manifest.needs);
+	const network = allow.length > 0;
 	const target = await modsRunner(deps, place.workspaceId).catch((err: unknown) => {
 		const message = err instanceof Error ? err.message : String(err);
 		throw new HttpStepError(message, `${step.run} · computer offline`);
@@ -53,13 +54,15 @@ export async function runScriptStep(deps: Pick<AppDeps, "db" | "links" | "sealed
 	const version = deps.links.version(target.runnerId);
 	const outdated = `Update the workspace's computer (${MODS_STEP3_RUNNER_VERSION} or newer) to run script steps`;
 	if (version && compareVersions(version, MODS_STEP3_RUNNER_VERSION) < 0) throw new HttpStepError(outdated, `${step.run} · computer too old`);
+	// An older computer gives a script with network access the box's whole network; a newer one only the listed hosts.
+	if (network && (!version || compareVersions(version, MODS_EGRESS_RUNNER_VERSION) < 0)) throw new HttpStepError(`Update the workspace's computer (${MODS_EGRESS_RUNNER_VERSION} or newer) to run a script step that uses the network: it keeps the script to the hosts the mod lists`, `${step.run} · computer too old for network`);
 	const used = secretsIn(input);
 	const { sealedSecrets, plainSecrets } = await gatherSecrets(deps, place, by, entry, used, (name, why) => new HttpStepError(why, `${step.run} · secret ${name} is not set`), target);
 	const files = Object.fromEntries(Object.entries(entry.files).filter(([path]) => path === step.run || SCRIPT_FILE.test(path)));
 	const timeoutMs = (step.timeout ?? 30) * 1000;
 	let res: { code: number; stdout: string; stderr: string; truncated: boolean; timedOut: boolean; ms: number };
 	try {
-		res = await deps.links.call(target.runnerId, "mods.script", { workspaceId: place.workspaceId, modId: entry.id, files, run: step.run, input, sealedSecrets, plainSecrets, network, timeoutMs, maxBytes: MAX_OUTPUT }, { timeoutMs: timeoutMs + 30_000 });
+		res = await deps.links.call(target.runnerId, "mods.script", { workspaceId: place.workspaceId, modId: entry.id, files, run: step.run, input, sealedSecrets, plainSecrets, network, allow, allowPrivate: target.allowPrivate, timeoutMs, maxBytes: MAX_OUTPUT }, { timeoutMs: timeoutMs + 30_000 });
 	} catch (err) {
 		if (err instanceof RequestError && err.code === "unknown_method") throw new HttpStepError(outdated, `${step.run} · computer too old`);
 		const message = err instanceof Error ? err.message : String(err);

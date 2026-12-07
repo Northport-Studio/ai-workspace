@@ -30,6 +30,10 @@ export interface ViewActionContext {
 	caller: string;
 	entity: unknown;
 	project: unknown;
+	/** The person said yes to this run in the confirm dialog: a mod's action goes with an approval. */
+	approved?: boolean;
+	/** Asks the person an `ask` step's words; a read (a view's data) has none and never goes past an `ask`. */
+	confirm?: (ask: string) => Promise<boolean>;
 }
 
 export class ViewRegistry {

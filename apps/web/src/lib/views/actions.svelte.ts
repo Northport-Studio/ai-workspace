@@ -60,14 +60,16 @@ export class ViewActions {
 		if (!mayCall(this.host.mod, this.host.needs, name)) return this.#fail(name, `This view may not call ${name}: the mod does not list it under needs.`);
 		const handler = this.registry.action(name);
 		if (!handler) return this.#fail(name, `${actionWords(name)} is not available: its mod is not on.`);
-		if (handler.writes || action.confirm) {
+		const asked = !!(handler.writes || action.confirm);
+		if (asked) {
 			const words = typeof action.confirm === "string" ? action.confirm : `${handler.label}${this.host.mod === actionOwner(name).owner ? "" : ` (from ${actionOwner(name).owner})`}?`;
 			const ok = await this.#ask({ title: handler.label, body: words, confirmLabel: action.label ?? handler.label });
 			if (!ok) return null;
 		}
 		this.busy = new Set([...this.busy, name]);
 		try {
-			const result = await handler.run(args, { workspaceId: this.host.workspaceId, caller: this.host.mod, entity: this.host.entity(), project: this.host.project() });
+			const confirm = (ask: string) => this.#ask({ title: handler.label, body: ask, confirmLabel: "Go ahead" });
+			const result = await handler.run(args, { workspaceId: this.host.workspaceId, caller: this.host.mod, entity: this.host.entity(), project: this.host.project(), approved: asked, confirm });
 			this.last = { action: name, result, error: null };
 			if (handler.writes) toasts.show(`${handler.label}: done`);
 			return result;

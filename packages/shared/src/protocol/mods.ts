@@ -8,6 +8,11 @@ import { SealedValue, SealTarget } from "./vault.ts";
 
 /** The first runner version with `mods.script` and `mods.oauth`. */
 export const MODS_STEP3_RUNNER_VERSION = "0.64.0";
+/**
+ * The first runner version whose script jobs reach the network only through its egress proxy (`allow`). The API runs
+ * no script step with network access on an older one.
+ */
+export const MODS_EGRESS_RUNNER_VERSION = "0.66.0";
 
 const Secrets = {
 	/** Secret values sealed to the org vault: opened on the computer, never written down. */
@@ -25,7 +30,8 @@ export const modsMethods = {
 	 * A mod's `script` step: a fresh job in the workspace's box (`docker run --rm`, its own `/tmp`). The mod's files are
 	 * written to a folder there, then `bun <run>` gets `input` on stdin and its stdout is the answer. `⟦yard-secret:NAME⟧`
 	 * tokens in `input` are filled just before it starts, and masked in what comes back. Without `network` the job has
-	 * none at all.
+	 * none at all. With it, the job's way out is the computer's egress proxy (HTTP_PROXY, HTTPS_PROXY, ALL_PROXY), which
+	 * lets through only the hosts in `allow` (the mod's `network:` needs); on Docker the job has no other way out.
 	 */
 	"mods.script": defineMethod(
 		z.object({
@@ -36,6 +42,10 @@ export const modsMethods = {
 			input: z.string().max(1_000_000),
 			...Secrets,
 			network: z.boolean(),
+			/** The hosts the proxy lets through (`hostAllowed` patterns). Missing (an older API) with `network`: none. */
+			allow: z.array(z.string().max(300)).max(100).optional(),
+			/** Private addresses may be reached by a listed name (not an official computer). Never the metadata address. */
+			allowPrivate: z.boolean().optional(),
 			timeoutMs: z.number().int().min(1000).max(120_000),
 			maxBytes: z.number().int().min(1).max(5_000_000),
 		}),

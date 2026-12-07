@@ -3,20 +3,33 @@
  * none of the workspace's files, its own `/tmp`, no network unless the mod lists hosts. A small bootstrap writes the
  * mod's files to a folder in that `/tmp`, runs `bun <run>` with the step's input on stdin and passes its output on.
  * Secrets in the input (`⟦yard-secret:NAME⟧`) are opened here, filled just before it starts and masked in the answer.
+ *
+ * A job that may use the network gets an egress proxy of its own for the run (egress-proxy.ts: only the hosts the mod
+ * lists), named in HTTP_PROXY / HTTPS_PROXY / ALL_PROXY. On Docker it runs on the workspace's egress network, which has
+ * no way out but that proxy, so a tool that ignores the variables reaches nothing. The process driver has no network of
+ * its own for a job: there the variables are all there is, and a script can go around them.
  */
 import { fillSecrets, maskSecrets } from "@yard/shared/mod";
 import type { MethodResult, runnerMethods } from "@yard/shared/protocol";
 import type { z } from "zod";
 import type { BoxDriver, BoxSpec, RunResult } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
+import { startEgressProxy, type EgressProxy, type EgressResolve } from "./egress-proxy.ts";
 import { RpcError } from "./rpc.ts";
 
 type Methods = typeof runnerMethods;
 type Params = z.output<Methods["mods.script"]["params"]>;
 
+/** The variables that name the egress proxy: upper case for Bun and most tools, lower case for curl and wget. */
+export const PROXY_VARS = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"];
+
+/** The job's environment for an egress proxy at `url`. */
+export const proxyEnv = (url: string): Record<string, string> => Object.fromEntries(PROXY_VARS.map((k) => [k, url]));
+
 /**
  * Reads `{ files, run, input }` on stdin, writes the files under a fresh folder (never outside it), and runs the
- * script there with `input` on its stdin. Its exit code is the job's.
+ * script there with `input` on its stdin, passing on only the proxy variables of its own environment. Its exit code
+ * is the job's.
  */
 export const SCRIPT_BOOTSTRAP = `(async () => {
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
@@ -28,7 +41,8 @@ for (const [p, text] of Object.entries(req.files)) {
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, text);
 }
-const proc = Bun.spawn([process.execPath, path.resolve(dir, req.run)], { cwd: dir, stdin: new Blob([req.input]), stdout: "inherit", stderr: "inherit", env: { HOME: os.tmpdir(), PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin", NO_COLOR: "1" } });
+const proxy = Object.fromEntries(${JSON.stringify(PROXY_VARS)}.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const proc = Bun.spawn([process.execPath, path.resolve(dir, req.run)], { cwd: dir, stdin: new Blob([req.input]), stdout: "inherit", stderr: "inherit", env: { HOME: os.tmpdir(), PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin", NO_COLOR: "1", ...proxy } });
 const code = await proc.exited;
 fs.rmSync(dir, { recursive: true, force: true });
 process.exit(code);
@@ -40,7 +54,9 @@ export interface ModsScriptDeps {
 	/** The workspace's box, started if it was not. */
 	box: () => Promise<BoxSpec>;
 	/** For tests: what runs the job. */
-	run?: (spec: BoxSpec, argv: string[], options: { stdin: string; timeoutMs: number; maxBytes: number; network: boolean }) => Promise<RunResult>;
+	run?: (spec: BoxSpec, argv: string[], options: { stdin: string; timeoutMs: number; maxBytes: number; network: boolean; env?: Record<string, string>; egressNetwork?: string }) => Promise<RunResult>;
+	/** For tests: what the egress proxy resolves names with. */
+	resolve?: EgressResolve;
 }
 
 export async function modsScript(deps: ModsScriptDeps, p: Params): Promise<MethodResult<Methods, "mods.script">> {
@@ -51,9 +67,27 @@ export async function modsScript(deps: ModsScriptDeps, p: Params): Promise<Metho
 	const spec = await deps.box();
 	const started = performance.now();
 	const argv = ["bun", "-e", SCRIPT_BOOTSTRAP];
-	const res = deps.run
-		? await deps.run(spec, argv, { stdin, timeoutMs: p.timeoutMs, maxBytes: p.maxBytes, network: p.network })
-		: await runInBox(deps.driver, spec, argv, { stdin, timeoutMs: p.timeoutMs, maxBytes: p.maxBytes, sandbox: { network: p.network } });
+	let proxy: EgressProxy | null = null;
+	let res: RunResult;
+	try {
+		let egressNetwork: string | undefined;
+		if (p.network) {
+			// Without a way to keep it to the listed hosts, the job does not run: never with the box's whole network.
+			try {
+				const net = deps.driver.egressNetwork ? await deps.driver.egressNetwork(spec) : null;
+				egressNetwork = net?.network;
+				proxy = await startEgressProxy({ policy: { allow: p.allow ?? [], allowPrivate: p.allowPrivate ?? false }, hostname: net?.gateway ?? "127.0.0.1", resolve: deps.resolve, context: { workspaceId: p.workspaceId, modId: p.modId } });
+			} catch (err) {
+				throw new RpcError("egress_unavailable", `The script's network could not be kept to the mod's hosts: ${err instanceof Error ? err.message : String(err)}`);
+			}
+		}
+		const env = proxy ? proxyEnv(proxy.url) : undefined;
+		res = deps.run
+			? await deps.run(spec, argv, { stdin, timeoutMs: p.timeoutMs, maxBytes: p.maxBytes, network: p.network, env, egressNetwork })
+			: await runInBox(deps.driver, spec, argv, { stdin, timeoutMs: p.timeoutMs, maxBytes: p.maxBytes, env, sandbox: { network: p.network, egressNetwork } });
+	} finally {
+		await proxy?.stop();
+	}
 	return {
 		code: res.code,
 		stdout: maskSecrets(res.stdout, values),

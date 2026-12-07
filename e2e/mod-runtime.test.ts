@@ -39,13 +39,18 @@ function filesOf(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? filesOf(join(dir, d.name)) : [join(dir, d.name)]));
 }
 
-/** Runs an action as alex; an error response comes back as its status and body instead of throwing. */
+/**
+ * Runs an action as alex; an error response comes back as its status and body instead of throwing. `approved: true`
+ * stands for alex's yes: an approval asked for with the same inputs, sent with the run.
+ */
 async function run(action: string, body: Record<string, unknown>): Promise<{ status: number; json: RunResult & { code?: string } }> {
-	const res = await fetch(`${e2e.apiUrl}/v1/workspaces/${ws}/mod-actions/${action}/run`, {
-		method: "POST",
-		headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" },
-		body: JSON.stringify(body),
-	});
+	const headers = { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" };
+	const { approved, ...rest } = body;
+	if (approved) {
+		const asked = await fetch(`${e2e.apiUrl}/v1/workspaces/${ws}/mod-actions/${action}/approvals`, { method: "POST", headers, body: JSON.stringify({ with: rest.with, project: rest.project }) });
+		rest.approval = ((await asked.json()) as { id: string }).id;
+	}
+	const res = await fetch(`${e2e.apiUrl}/v1/workspaces/${ws}/mod-actions/${action}/run`, { method: "POST", headers, body: JSON.stringify(rest) });
 	return { status: res.status, json: (await res.json()) as RunResult & { code?: string } };
 }
 

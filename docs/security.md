@@ -353,10 +353,31 @@ shares, status pages and the feedback form still refuse every frame.
   parent's message: it writes the frame document it is sent over itself, and
   that document's own CSP narrows scripts to the mod's files and network to
   the hosts the mod lists (none by default). The app's own CSP is unchanged.
+- A mod action that writes, or reaches an `ask` step, runs only with a
+  server-issued approval (`mod_approval`, `apps/api/src/lib/mods/approvals.ts`):
+  5 minutes, single use (consumed by one conditional UPDATE), bound to the
+  action, a hash of its canonical inputs, the place and the person, and only
+  issued to someone who may run it (edit for a write action). A client's
+  `approved: true` alone is refused with `needs_approval`. The approval
+  proves a fresh yes by that person's session or key, not that a human
+  clicked: a script holding their key can mint one.
 - A mod's `script` step runs on the workspace's computer, in a fresh job of
   the workspace's box (`mods.script`, `apps/runner/src/mods-script.ts`):
   none of the workspace's files, its own `/tmp`, no network unless the mod
-  lists hosts, a time limit and a 1 MB cap on input and output. The mod's
+  lists hosts, a time limit and a 1 MB cap on input and output. With hosts,
+  the job gets `HTTP(S)_PROXY`/`ALL_PROXY` pointing at an allowlisting
+  CONNECT/forward proxy the runner starts for that step
+  (`apps/runner/src/egress-proxy.ts`). The proxy resolves each name itself,
+  refuses private, loopback and link-local answers unless the address is
+  listed as itself (or the computer is self-hosted, never metadata),
+  connects to the address it checked, answers 403 and logs
+  `egress_blocked` otherwise. With Docker on Linux the job runs on a
+  per-workspace `--internal` bridge (`yard-egress-<ws>`) whose only reachable
+  address is the proxy on its gateway; Docker Desktop cannot bind that
+  gateway, so such a step fails closed. Without Docker the variables are
+  set but nothing stops a script from ignoring them. `http` steps
+  (`mods.http`) use the same check and pin the address for each hop. The
+  mod's
   secrets reach it sealed and are opened on the computer, filled in just
   before it starts and masked in what it prints. An `ai` step is one turn of
   the running person's agent with no tools; its prompt is bound from the

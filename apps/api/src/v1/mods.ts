@@ -30,6 +30,8 @@ import {
 	PutModSecret,
 	ReportModBroken,
 	RotateModWebhook,
+	ModApproval,
+	RequestModApproval,
 	RunModAction,
 	RunModSystem,
 	SetModEnabled,
@@ -55,7 +57,8 @@ import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan
 import { startProjectEvents } from "../lib/mods/project-events.ts";
 import { forgetProjectMods, forgetWorkspaceProjectMods, loadProjectMods, startProjectModsWatch } from "../lib/mods/project-mods.ts";
 import { reportBroken } from "../lib/mods/report.ts";
-import { runModAction, runModSystem } from "../lib/mods/runner.ts";
+import { actionOwner, runModAction, runModSystem } from "../lib/mods/runner.ts";
+import { consumeApproval, issueApproval } from "../lib/mods/approvals.ts";
 import { createWebhook, deleteWebhook, hasHookSecret, replayWebhookEvent, rotateWebhookSecret, webhookDto, webhookEvents, webhookRow, webhooksOf } from "../lib/mods/webhooks.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
@@ -81,7 +84,8 @@ const draft = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/d
 const decide = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/drafts/{draft}/decision", tags, summary: "Approve, refine (send a note back) or reject a draft", request: { params: DraftParam, body: jsonBody(DecideModDraft) }, responses: { 200: jsonRes(ModDraftDto), ...errorResponses } });
 const restore = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/restore", tags, summary: "Put an earlier version of a mod back, as a new version", request: { params: ModParam, body: jsonBody(Restore) }, responses: { 200: jsonRes(ModDetail), ...errorResponses } });
 const update = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/update", tags, summary: "A copy of a By Yard mod: a draft with Yard's newer version merged under the copy's changes", request: { params: ModParam }, responses: { 200: jsonRes(UpdateResult), ...errorResponses } });
-const run = createRoute({ method: "post", path: "/workspaces/{ws}/mod-actions/{action}/run", tags, summary: "Run a mod's action; one that writes must be approved by the person first", request: { params: ActionParam, body: jsonBody(RunModAction) }, responses: { 200: jsonRes(ModRunResult), ...errorResponses } });
+const run = createRoute({ method: "post", path: "/workspaces/{ws}/mod-actions/{action}/run", tags, summary: "Run a mod's action; one that writes, or that asks, runs only with an approval issued for this run", request: { params: ActionParam, body: jsonBody(RunModAction) }, responses: { 200: jsonRes(ModRunResult), ...errorResponses } });
+const approve = createRoute({ method: "post", path: "/workspaces/{ws}/mod-actions/{action}/approvals", tags, summary: "The caller confirms one run of a mod's action with these inputs: an approval, good for 5 minutes and one run", request: { params: ActionParam, body: jsonBody(RequestModApproval) }, responses: { 200: jsonRes(ModApproval), ...errorResponses } });
 const kvGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/kv/{key}", tags, summary: "A value from a mod's key–value cache, for me, the project or the org", request: { params: KvParam, query: KvQuery }, responses: { 200: jsonRes(ModKvValue), ...errorResponses } });
 // Step 2 (plan 04): setup, secrets, webhooks, systems, Report broken.
 const SecretParam = ModParam.extend({ name: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/) });
@@ -284,8 +288,24 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const params = c.req.valid("param");
 		const body = c.req.valid("json");
 		const actor = await actorFor(c, params.ws, "view", body.project);
-		const result = await runModAction(deps, { place: actor, by: actor.userId, action: params.action, args: body.with, approved: body.approved, canWrite: actor.canEditWorkspace });
+		// The request's own flag is never trusted: only an approval this server issued for this exact run counts.
+		if (body.approved && !body.approval) throw new RequestError(409, "needs_approval", "approved is not accepted on its own: confirm the run (POST …/approvals with the same inputs) and send the approval");
+		if (body.approval) {
+			await actionOwner(deps, actor, params.action);
+			await consumeApproval(db, actor, actor.userId, params.action, body.with, body.approval);
+		}
+		const result = await runModAction(deps, { place: actor, by: actor.userId, action: params.action, args: body.with, approved: !!body.approval, canWrite: actor.canEditWorkspace });
 		return c.json(result, 200);
+	});
+
+	v1.openapi(approve, async (c) => {
+		const params = c.req.valid("param");
+		const body = c.req.valid("json");
+		const actor = await actorFor(c, params.ws, "view", body.project);
+		// Only someone who may run it gets a yes for it: the action is on here, and one that writes needs edit rights.
+		const entry = await actionOwner(deps, actor, params.action);
+		if (entry.checked.manifest!.actions[params.action]!.write && !actor.canEditWorkspace) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
+		return c.json(await issueApproval(db, actor, actor.userId, params.action, body.with), 200);
 	});
 
 	/** A mod's cache: the member's own needs only view rights; the project's and the org's need edit rights to write. */

@@ -1240,7 +1240,16 @@ From 0.64.0 a mod's `script` step runs on the workspace's computer
 (`mods.script`, `apps/runner/src/mods-script.ts`); the API refuses it with
 "Update the workspace's computer" on an older one. Each step is a fresh job
 of the workspace's box (started if it was not): none of the workspace's
-files, its own `/tmp`, no network unless the mod lists hosts. A small
+files, its own `/tmp`, no network unless the mod lists hosts. From 0.66.0 a
+step with hosts gets `allow` (the mod's `network:` hosts) and
+`allowPrivate`, and its calls go through a proxy the runner starts for that
+step (`apps/runner/src/egress-proxy.ts`), named in `HTTP_PROXY`,
+`HTTPS_PROXY` and `ALL_PROXY`; the API refuses such a step on an older
+runner. With Docker the job runs on `yard-egress-<ws>`, an `--internal`
+bridge, and the proxy listens on its gateway, so the proxy is the only way
+out; the network is removed with the box's. If the proxy or the network
+cannot be set up the step fails with `egress_unavailable` and the script
+does not run. The process driver only sets the variables. A small
 bootstrap writes the mod's files to a new folder in that `/tmp`, runs
 `bun <run>` with the step's input as JSON on stdin and passes on what it
 prints, within the step's time limit and 1 MB each way. Secrets in the input

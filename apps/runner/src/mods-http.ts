@@ -1,14 +1,17 @@
 /**
  * A mod's `http` step (plan 04), run on this computer. The API sends the request with `⟦yard-secret:NAME⟧` tokens
  * where secrets go and the values sealed to the org vault; they are opened in this process, put in place just before
- * the call, and masked out of the answer. Every hop, redirects included, must go to a host the mod lists under
- * `needs` (`allow`), or the call is refused with `blocked_host`. On official computers private and metadata addresses
- * are refused too (`secureFetch`).
+ * the call, and masked out of the answer. Every hop, redirects included, goes through the same allowlist as a
+ * script's egress proxy (`resolveEgress`, egress-proxy.ts): a host the mod lists under `needs` (`allow`), resolved
+ * here, every address public unless listed as itself (or, on a computer that allows private addresses, anything but
+ * the metadata address), and the request sent to that checked address. Anything else is `blocked_host`.
  */
-import { secureFetch, sendPinnedRequest } from "@yard/monitors";
+import { sendPinnedRequest } from "@yard/monitors";
 import { fillSecrets, hostAllowed, hostOf, maskSecrets } from "@yard/shared/mod";
 import type { MethodResult, runnerMethods } from "@yard/shared/protocol";
 import type { z } from "zod";
+import { EgressRefused, resolveEgress, type EgressPolicy, type EgressResolve } from "./egress-proxy.ts";
+import { log } from "./log.ts";
 import { RpcError } from "./rpc.ts";
 
 type Methods = typeof runnerMethods;
@@ -20,14 +23,21 @@ const REDIRECTS = [301, 302, 303, 307, 308];
 export interface ModsHttpDeps {
 	/** Opens one sealed value (the vault). */
 	open: (sealed: string, aad: string) => Promise<string>;
-	/** For tests: what sends one hop. */
+	/** For tests: what sends one hop (in place of the check and the pinned request). */
 	fetchHop?: (url: string, init: RequestInit, allowPrivate: boolean) => Promise<Response>;
+	/** For tests: what names resolve to. */
+	resolve?: EgressResolve;
 }
 
 const blocked = (url: string) => new RpcError("blocked_host", `Blocked: ${hostOf(url)} is not under needs (network: …)`);
 
-const hop = (url: string, init: RequestInit, allowPrivate: boolean): Promise<Response> =>
-	allowPrivate ? fetch(url, { ...init, redirect: "manual" }) : secureFetch(url, init, { allowPrivate: false }, { maxRedirects: 0, send: (req) => sendPinnedRequest({ ...req, init: { ...req.init, redirect: "manual" } }) });
+/** One hop: checked by the egress allowlist, then sent to the address that was checked. */
+async function hop(url: string, init: RequestInit, policy: EgressPolicy, resolve?: EgressResolve): Promise<Response> {
+	const parsed = new URL(url);
+	const port = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
+	const to = await resolveEgress(parsed.hostname, port, policy, resolve);
+	return sendPinnedRequest({ url: parsed, address: to.address, family: to.family, init: { ...init, redirect: "manual" } });
+}
 
 async function readCapped(res: Response, maxBytes: number): Promise<{ text: string; truncated: boolean }> {
 	const reader = res.body?.getReader();
@@ -63,11 +73,16 @@ export async function modsHttp(deps: ModsHttpDeps, p: Params): Promise<RunnerMet
 	else if (auth) headers.authorization = `Basic ${Buffer.from(`${fill(auth.basic.user)}:${fill(auth.basic.password)}`).toString("base64")}`;
 	if (headers.authorization) values.$authorization = headers.authorization.replace(/^(Bearer|Basic) /, "");
 	let init: RequestInit = { method: p.request.method, headers, body: p.request.body === null ? undefined : fill(p.request.body), signal: AbortSignal.timeout(p.timeoutMs) };
-	const send = deps.fetchHop ?? hop;
+	const policy: EgressPolicy = { allow: p.allow, allowPrivate: p.allowPrivate };
+	const send = (to: string, how: RequestInit) => (deps.fetchHop ? deps.fetchHop(to, how, p.allowPrivate) : hop(to, how, policy, deps.resolve));
 	const started = performance.now();
 	let res: Response;
 	for (let hops = 0; ; hops++) {
-		res = await send(url, init, p.allowPrivate).catch((err: unknown) => {
+		res = await send(url, init).catch((err: unknown) => {
+			if (err instanceof EgressRefused) {
+				log.warn("egress_blocked", { workspaceId: p.workspaceId, modId: p.modId, method: p.request.method, host: err.host, port: err.port, reason: err.reason });
+				throw new RpcError("blocked_host", err.message);
+			}
 			const message = err instanceof Error ? err.message : String(err);
 			throw new RpcError(/timeout|abort/i.test(message) ? "timeout" : "http_failed", maskSecrets(`${p.request.method} ${hostOf(url)}: ${message}`, values));
 		});

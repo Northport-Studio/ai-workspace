@@ -974,6 +974,13 @@
       "when": 1796610153705,
       "tag": "0138_right_sinister_six",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796673208811,
+      "tag": "0139_open_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

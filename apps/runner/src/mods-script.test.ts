@@ -82,6 +82,75 @@ describe("mods.script", () => {
 		const online = buildJobArgs(spec, "yard-box:latest", "/var/lib/yard/box-tools", "yard-job-x", ["bun"], { sandbox: { network: true } }).join(" ");
 		expect(online).not.toContain("--network none");
 		expect(online).toContain("--network yard-box-ws_1");
+		// With the egress network, the job's only way out is the proxy; the proxy's address comes in its environment.
+		const kept = buildJobArgs(spec, "yard-box:latest", "/var/lib/yard/box-tools", "yard-job-x", ["bun"], { env: { HTTPS_PROXY: "http://10.213.4.1:41234" }, sandbox: { network: true, egressNetwork: "yard-egress-ws_1" } }).join(" ");
+		expect(kept).toContain("--network yard-egress-ws_1");
+		expect(kept).not.toContain("yard-box-ws_1");
+		expect(kept).toContain("-e HTTPS_PROXY");
+		expect(kept).not.toContain("10.213.4.1");
+	});
+
+	test("a script that may use the network goes out through the egress proxy, only to the mod's hosts", async () => {
+		const upstream = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("listed host") });
+		const seen: { env?: Record<string, string>; egressNetwork?: string }[] = [];
+		try {
+			const res = await modsScript(
+				{
+					open: async () => "",
+					driver: {} as BoxDriver,
+					box: async () => spec,
+					// listed.test resolves to this computer: it goes because private addresses are allowed here.
+					resolve: async (host) => (host === "listed.test" ? [{ address: "127.0.0.1", family: 4 }] : []),
+					run: async (s, argv, o) => {
+						seen.push({ env: o.env, egressNetwork: o.egressNetwork });
+						// The bootstrap gets the proxy variables in its environment, as the job would.
+						const cwd = mkdtempSync(join(tmpdir(), "mods-script-"));
+						try {
+							const proc = Bun.spawn([process.execPath, ...argv.slice(1)], { cwd, env: { ...o.env, PATH: process.env.PATH ?? "" }, stdin: new Blob([o.stdin]), stdout: "pipe", stderr: "pipe" });
+							const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+							return { code, stdout, stderr, truncated: false, timedOut: false };
+						} finally {
+							rmSync(cwd, { recursive: true, force: true });
+						}
+					},
+				},
+				{
+					...base,
+					network: true,
+					allow: [`listed.test:${upstream.port}`],
+					allowPrivate: true,
+					files: {
+						"s.ts": `const ok = await fetch("http://listed.test:${upstream.port}/");\nconst no = await fetch("http://elsewhere.test/");\nconsole.log(JSON.stringify({ ok: ok.status, text: await ok.text(), no: no.status, why: no.headers.get("x-yard-egress"), proxy: process.env.HTTP_PROXY?.startsWith("http://127.0.0.1:") }));`,
+					},
+					run: "s.ts",
+					input: "{}",
+				},
+			);
+			expect(res.code).toBe(0);
+			expect(JSON.parse(res.stdout)).toEqual({ ok: 200, text: "listed host", no: 403, why: "blocked", proxy: true });
+			expect(Object.keys(seen[0]!.env ?? {}).sort()).toEqual(["ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "all_proxy", "http_proxy", "https_proxy"]);
+			// No driver network of its own here (the process driver): the variables are all there is.
+			expect(seen[0]!.egressNetwork).toBeUndefined();
+		} finally {
+			upstream.stop(true);
+		}
+	});
+
+	test("on a driver with an egress network the job runs on it, and does not run when it cannot be made", async () => {
+		const seen: { network: boolean; egressNetwork?: string; proxy?: string }[] = [];
+		const run = async (_s: BoxSpec, _argv: string[], o: { network: boolean; env?: Record<string, string>; egressNetwork?: string }) => {
+			seen.push({ network: o.network, egressNetwork: o.egressNetwork, proxy: o.env?.HTTPS_PROXY });
+			return { code: 0, stdout: "", stderr: "", truncated: false, timedOut: false };
+		};
+		const driver = { egressNetwork: async () => ({ network: "yard-egress-ws_1", gateway: "127.0.0.1" }) } as unknown as BoxDriver;
+		await modsScript({ open: async () => "", driver, box: async () => spec, run }, { ...base, network: true, allow: ["api.example.com"], files: { "s.ts": "" }, run: "s.ts", input: "{}" });
+		expect(seen[0]).toMatchObject({ network: true, egressNetwork: "yard-egress-ws_1" });
+		expect(seen[0]!.proxy).toStartWith("http://127.0.0.1:");
+
+		const broken = { egressNetwork: async () => Promise.reject(new Error("no IPv4 gateway")) } as unknown as BoxDriver;
+		const err = await modsScript({ open: async () => "", driver: broken, box: async () => spec, run }, { ...base, network: true, allow: ["api.example.com"], files: { "s.ts": "" }, run: "s.ts", input: "{}" }).catch((e: unknown) => e);
+		expect(String(err)).toContain("could not be kept to the mod's hosts: no IPv4 gateway");
+		expect(seen).toHaveLength(1);
 	});
 });
 

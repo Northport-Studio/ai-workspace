@@ -6,6 +6,7 @@
 import type { ActiveMod } from "@yard/shared/contract";
 import { networkHosts, type FeatureKey } from "@yard/shared/mod";
 import { api, unwrap } from "#lib/api.ts";
+import { runModWithApproval } from "#lib/mods/run-action.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { viewRegistry, type ViewRegistry } from "./registry.svelte.ts";
 
@@ -96,14 +97,11 @@ export class ModLoader {
 				this.registry.registerAction(action.name, {
 					label: action.label,
 					writes: action.write,
-					// The view asked first when it writes (ViewActions), so the run is approved.
+					// The view asked first when it writes (ViewActions): that yes becomes an approval the API issues for
+					// this run. An `ask` step it stops at is asked here, and a yes runs it again with one.
 					run: async (args, ctx) => {
-						const result = await unwrap(
-							api.POST("/v1/workspaces/{ws}/mod-actions/{action}/run", {
-								params: { path: { ws: ctx.workspaceId, action: action.name } },
-								body: { with: args, approved: action.write, project: projectId(ctx.project) },
-							}),
-						);
+						const result = await runModWithApproval(ctx.workspaceId, action.name, args, { approved: !!ctx.approved, confirm: ctx.confirm, project: projectId(ctx.project) });
+						if (result.status === "waiting") throw new Error(result.ask ? `${action.label} did not run: ${result.ask}` : `${action.label} is waiting.`);
 						if (result.status === "failed") throw new Error(result.error ?? `${action.label} failed.`);
 						return result.result;
 					},
