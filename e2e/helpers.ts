@@ -3,7 +3,7 @@
  * blocks on it, and keeping a picture when a test fails.
  */
 import type { Locator, Page } from "@playwright/test";
-import { type E2E, snapshotFailure, type Who } from "./harness.ts";
+import { type E2E, snapshotFailure, until, type Who } from "./harness.ts";
 
 /** A block drawn on the canvas itself (not a tile inside a context or container). */
 export const TOP = "[data-canvas-layer] > [data-bid]";
@@ -415,12 +415,35 @@ export async function pinnedSection(e2e: E2E, page: Page, pins: { kind: string; 
 	return section;
 }
 
+/**
+ * Opens these docs on `page` (the last one given is the latest) and returns the sidebar's Recents section: its rows are
+ * `[data-nav-doc='recent:<id>']`, rows a drag can start from and drop onto, beside whatever page is open next. Recents
+ * lists five: opening more things pushes these out again. Waits until the account has the visits, so a reload keeps them.
+ */
+export async function recentsSection(e2e: E2E, page: Page, docs: { id: string }[]): Promise<Locator> {
+	const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
+	const section = page.locator("[data-sidebar='left'] [data-nav-kind-section='recent']").first();
+	for (const doc of docs) {
+		await page.goto(`${base}/docs/${encodeURIComponent(doc.id)}`, { waitUntil: "domcontentloaded" });
+		await page.locator(`[data-doc-page='${doc.id}']`).waitFor({ timeout: 20_000 });
+		await showProjects(page, "sidebar");
+		await section.locator(`[data-nav-doc='recent:${doc.id}']`).waitFor({ timeout: 20_000 });
+	}
+	await until(
+		"the visits are kept",
+		() => e2e.api<{ preferences: { recent?: { id: string }[] } }>("alex", "/v1/auth/me/preferences"),
+		({ preferences }) => docs.every((doc) => preferences.recent?.some((item) => item.id === doc.id)),
+		20_000,
+	);
+	return section;
+}
+
 export async function filesList(page: Page): Promise<Locator> {
 	const list = page.locator("[data-view='everything'] [data-files-list]").first();
 	if (!(await list.count())) {
-		// The sidebar's Files place (in the drawer on a narrow window or a phone).
+		// The sidebar's Everything place (in the drawer on a narrow window or a phone).
 		await showProjects(page, "sidebar");
-		await page.locator("[data-sidebar='left'] [data-sidebar-places] [data-sidebar-nav='files']").first().click();
+		await page.locator("[data-sidebar='left'] [data-sidebar-nav='everything']").first().click();
 	}
 	await list.waitFor({ timeout: 20_000 });
 	return list;
