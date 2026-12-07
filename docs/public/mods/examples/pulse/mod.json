@@ -1,0 +1,47 @@
+{
+  "id": "pulse",
+  "name": "Pulse",
+  "version": "0.1.0",
+  "yard": "2.0.0",
+  "description": "Takes the team's pulse from a batch of notes: a script counts them, the agent names the mood, and a small dashboard on the project shows the last check.",
+  "icon": "chart",
+  "entities": { "pulse.check": ["Title", "Status"] },
+  "kv": { "last": { "scope": "member" } },
+  "needs": ["oauth: acme", "network: api.acme.test", "secret: ACME_CLIENT_ID"],
+  "oauth": {
+    "acme": {
+      "label": "Acme",
+      "authorize": "https://acme.test/oauth/authorize",
+      "token": "https://api.acme.test/oauth/token",
+      "scopes": ["read"],
+      "clientId": "{{ secrets.ACME_CLIENT_ID }}",
+      "scope": "person"
+    }
+  },
+  "setup": "setup.yaml",
+  "actions": {
+    "pulse.count": {
+      "label": "Count notes",
+      "description": "Counts the lines and words of some notes, one note per line. Runs a script on the workspace's computer.",
+      "params": { "notes": { "type": "text", "required": true, "description": "One note per line." } },
+      "steps": "actions/count.yaml"
+    },
+    "pulse.measure": {
+      "label": "Take the pulse",
+      "description": "Counts the notes, asks the agent for the mood, keeps it as the last pulse and records a check.",
+      "params": {
+        "notes": { "type": "text", "required": true, "description": "One note per line." },
+        "hint": { "type": "text", "description": "Anything the agent should know first." }
+      },
+      "steps": "actions/measure.yaml",
+      "write": true
+    },
+    "pulse.last": {
+      "label": "The last pulse",
+      "description": "The last pulse you took, or null.",
+      "steps": "actions/last.yaml"
+    }
+  },
+  "views": ["views/dashboard.yaml"],
+  "ui": { "moodCard": "ui/mood-card.json" }
+}
