@@ -16,7 +16,7 @@ covers:
 
 # Change a mod, approve or reject
 
-A change to a mod never goes live on its own. It arrives as a **draft** first. This is true for a change from an agent, from you, from a By Yard update and from GitHub. The one exception is a project's own mod in `.yard/mods`: it lives in the project's repository, so you change it there, with a commit, and `yard mod draft` refuses it. See [Config files in .yard/mods](config-files.md#project-mods).
+A change to a mod arrives as a **draft** first. It goes live only when approved, or at once for an agent's change when the workspace says so (see [AI changes to mods](mods.md#changes-an-agent-makes)). This is true for a change from an agent, from you, from a By Yard update and from GitHub. The one exception is a project's own mod in `.yard/mods`: it lives in the project's repository, so you change it there, with a commit, and `yard mod draft` refuses it. See [Config files in .yard/mods](config-files.md#project-mods).
 
 ## Make a change
 
