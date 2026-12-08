@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { inContainer } from "./data-dir-mount.ts";
+import { checkRunnerEnv } from "./env.ts";
 import { migrateOldHostingConfig } from "./hosting/migrate.ts";
 import { layoutRoot, PRIMARY_ORG } from "./layout.ts";
 import { type NetworkPool, parseNetworkPool } from "./net-pool.ts";
@@ -12,8 +13,10 @@ import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 /**
  * The Yard this machine talks to, from the environment: `YARD_SERVER`. Null when it is not set.
  *
- * `RUNNER_API_URL` is still read after it: every runner-compose.yml handed out so far (and its .env) sets that name, and
- * those containers install the newest runner each time they start, so dropping it would point them at the official Yard.
+ * `RUNNER_API_URL`, its older name, is still read after it for one more release: runner-compose.yml before version 5
+ * (and its .env) set it, and those containers install the newest runner each time they start, so dropping it now would
+ * point them at the official Yard. Version 5 sets YARD_SERVER (falling back to RUNNER_API_URL inside the file); drop
+ * the name once the Runners page has asked those deployments to take the new file (docs/roadmap.md).
  */
 export function serverFromEnv(env: Record<string, string | undefined> = process.env): string | null {
 	const set = [env.YARD_SERVER, env.RUNNER_API_URL].find((v) => v?.trim());
@@ -208,6 +211,7 @@ const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true"
 
 /** Environment first, then the config persisted by `enroll`. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): RunnerConfig {
+	checkRunnerEnv(env);
 	const dataDir = resolve(env.RUNNER_DATA_DIR ?? defaultDataDir());
 	// A hoster's settings from before hosting was part of the runner move in first (once).
 	migrateOldHostingConfig(dataDir);
