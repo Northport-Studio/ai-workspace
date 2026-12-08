@@ -12,7 +12,8 @@
  * A link to a workspace file that is made to be saved (a PDF, a spreadsheet, an archive: anything but code and
  * Markdown, or any file whose link's title is "download") is followed by a Download button. It needs `workspaceUrl`.
  */
-import MarkdownIt, { type StateCore, type StateInline } from "markdown-it";
+import type { StateCore, StateInline } from "markdown-it";
+import { createMarkdown } from "@yard/shared/markdown";
 import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
 import { stripReviewExplanations } from "@yard/shared/review";
 import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
@@ -20,7 +21,8 @@ import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pil
 import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
 import type { Reference } from "@yard/shared/doc";
 import { ICONS } from "@yard/shared/ui/icons.ts";
-import { escapeHtml, highlightLines, languageFor } from "#lib/code/highlight.ts";
+import { escapeHtml } from "@yard/shared";
+import { highlightLines, languageFor } from "#lib/code/highlight.ts";
 import { downloadUrl } from "#lib/files/download.ts";
 import { previewKind } from "#lib/files/preview-kind.ts";
 
@@ -37,9 +39,8 @@ const pathFor = (info: string): string => {
 };
 const cacheKey = (info: string, code: string) => `${pathFor(info)}\n${code}`;
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
 // A reply must not make the browser fetch from wherever the agent (or text it read) points: images stay as written.
-md.disable("image");
+const md = createMarkdown({ linkify: true, images: false });
 
 /** The state tags of a Decisions block (`DecisionsBlock.svelte`), so a table of decisions reads the same here. */
 const STATE_CLASS: Record<DecisionState, string> = {
@@ -443,7 +444,7 @@ md.core.ruler.push("github_links", githubLinks);
 md.inline.ruler.before("link", "yard_reference", references);
 
 /** The same rules with images read: only used when the caller says where images load from. */
-const withImages = new MarkdownIt({ html: false, linkify: true, breaks: false });
+const withImages = createMarkdown({ linkify: true });
 withImages.renderer.rules = md.renderer.rules;
 withImages.core.ruler.push("github_links", githubLinks);
 withImages.core.ruler.push("galleries", galleries);

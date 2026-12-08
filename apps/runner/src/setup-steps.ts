@@ -3,28 +3,14 @@
  * come online is explained. Pure, so it can be tested; cli.ts does the work and prints these lines.
  */
 
-import { runnerError, runnerErrorLine, type RunnerErrorCode, type RunnerErrorReport } from "@yard/shared";
+import { runnerError, runnerErrorLine, type RunnerErrorCode } from "@yard/shared";
+import type { SetupEvent as SharedSetupEvent, StepMark } from "@yard/shared/desktop";
 
 export const SETUP_STEPS = ["Data directory", "Token", "Mode", "Docker", "Box image", "Service", "Online"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
-/**
- * `--json`: the setup as one JSON object per line on stdout, for the desktop app. The same lines a person reads are
- * made from these events, so the two never say different things; every question becomes a flag and is never asked.
- */
-export type SetupEvent =
-	| { type: "step"; step: SetupStep; n: number; mark: StepMark; detail: string }
-	| { type: "detail"; text: string }
-	| { type: "progress"; step: SetupStep; done: number; total: number | null; unit: string }
-	| { type: "next"; text: string; error: RunnerErrorReport | null }
-	| { type: "done"; ok: boolean; exitCode: number }
-	/** `yard runner check`: one per check (`deps/check.ts`). */
-	| { type: "check"; result: import("./deps/check.ts").CheckResult }
-	/** `yard runner connect`: the code and link to confirm in the browser, then who the machine now runs for. */
-	| { type: "connect"; code: string; verifyUrl: string; expiresAt: string }
-	| { type: "connected"; runners: { name: string; scope: "personal" | "org"; orgName: string | null }[] }
-	/** `yard runner install`: each step of the plan as it starts and ends. */
-	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
+/** `--json`: the setup as one JSON object per line on stdout, for the desktop app (`@yard/shared/desktop`). */
+export type SetupEvent = SharedSetupEvent<SetupStep>;
 
 let sink: ((event: SetupEvent) => void) | null = null;
 
@@ -68,7 +54,6 @@ export function stepErrorCode(step: SetupStep): RunnerErrorCode | null {
 
 const WIDTH = Math.max(...SETUP_STEPS.map((s) => s.length)) + 1;
 
-export type StepMark = "done" | "failed" | "skipped" | "waiting";
 const MARKS: Record<StepMark, string> = { done: "✓", failed: "✗", skipped: "-", waiting: "…" };
 
 /** `  4. Docker         ✓ docker 29.8.2 (installed just now)` */
@@ -216,7 +201,7 @@ export function failureCause(input: { exitCode: number | null; logs: string[]; t
 		return { cause: "its data directory belongs to another computer", fix: `give this computer its own data directory (yard runner up --data-dir <path>), or, if that computer is gone for good: yard runner adopt-data-dir --yes${d}`, code: "YRD-DATADIR-001" };
 	if (/an admin refused this machine|link_pending_approval/i.test(text))
 		return { cause: "this computer was registered from another machine: an admin has to approve this one in Yard → Computers", fix: `approve it in Yard → Computers, then: yard runner service status${d}` };
-	if (/too old for the API|versionMismatch|protocol/i.test(text)) return { cause: "this computer is too old for the API", fix: "yard update" };
+	if (/too old for the API|versionMismatch|runner_outdated|protocol/i.test(text)) return { cause: "this computer is too old for the API", fix: "yard update" };
 	if (input.exitCode === 78) return { cause: "the token was refused, or this computer is not enrolled (exit code 78)", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
 	const last = lastErrorLine(input.logs);
 	if (input.timedOut)

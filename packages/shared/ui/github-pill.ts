@@ -1,3 +1,4 @@
+import { escapeHtml as escape } from "../src/html.ts";
 import { ICONS, type IconName } from "./icons.ts";
 
 /** What a GitHub link is about, as the chip shows it. */
@@ -5,8 +6,6 @@ export type GithubPillKind = "file" | "tree" | "pull" | "issue" | "commit" | "re
 export type GithubPillState = "open" | "draft" | "merged" | "closed";
 
 export const GITHUB_PILL_ICONS: Record<GithubPillKind, IconName> = { file: "file", tree: "folder", pull: "pull-request", issue: "issue", commit: "commit", repo: "github" };
-
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The glyph of a kind, as markup (the same drawing as `<Icon>`). */
 export function githubPillIcon(kind: GithubPillKind, size = 14): string {

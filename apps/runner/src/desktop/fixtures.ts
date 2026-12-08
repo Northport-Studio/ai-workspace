@@ -3,8 +3,7 @@
  * window's browser test. Never used outside them: nothing here touches the computer, the API or a runner.
  */
 import { runnerError } from "@yard/shared";
-import type { CheckResult } from "../deps/check.ts";
-import type { ActivityEntry } from "../control/activity.ts";
+import type { ActivityEntry, CheckResult } from "@yard/shared/desktop";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 

@@ -14,11 +14,11 @@ import { ensureBoxImage, ensureDockerSidecarImage, looksRemote } from "./box/ima
 import { detectCapabilities, detectTools } from "./capabilities.ts";
 import { DECLARED_AUTO, parseGpu } from "./declared.ts";
 import { missingToolsAction, toolChecks, toolLines } from "./setup-tools.ts";
-import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, normalizeServer, orgRoot, type RunnerConfig, serverFromEnv, validateDataDir } from "./config.ts";
+import { defaultDataDir, directToolsDir, isRoot, isYardDataDir, loadConfig, orgRoot, type RunnerConfig, validateDataDir } from "./config.ts";
 import { configView, envWinsNotice, formatConfigView, isConfigKey, CONFIG_KEYS, setToken, type TokenCheck } from "./config-command.ts";
 import { type DockerGroup, dockerGroup, dockerPlan, dockerProblem, yes } from "./docker-install.ts";
 import { commandChain, detailLine, emitSetup, failureCause, imageProgress, headerLine, type SetupStep, nextLine, noUserSessionLines, preflight, prompt, resumeSkips, setSetupSink, stepErrorCode, stepLine, tildePath, yesNoPrompt } from "./setup-steps.ts";
-import { dockerErrorCode, type RunnerErrorCode, runnerError, windowsToolErrorCode } from "@yard/shared";
+import { dockerErrorCode, type RunnerErrorCode, runnerError, timeAgo, windowsToolErrorCode } from "@yard/shared";
 import { checkLine, checksReady, type Probe, runChecks } from "./deps/check.ts";
 import { DesktopBackend } from "./desktop/backend.ts";
 import { hostDesktopDeps } from "./desktop/host.ts";
@@ -41,7 +41,7 @@ import { agentCommand } from "./cli/agent.ts";
 import { contextCommand, searchCommand } from "./cli/context.ts";
 import { hosterAlias } from "./cli/hoster.ts";
 import { hostingClash, hostingCommand } from "./cli/hosting.ts";
-import { DEFAULT_API_URL, serverLabel } from "./cli/util.ts";
+import { arg, DEFAULT_API_URL, has, serverArg, serverFor, serverLabel } from "./cli/util.ts";
 import { loadConfig as loadCliConfig } from "./cli/credentials.ts";
 import { saveCliKey, type SavedKey, storeText } from "./cli/login.ts";
 import { apiUrl as cliServer, connectHint, explain, NotSignedIn, session, unwrap } from "./cli/api.ts";
@@ -203,20 +203,6 @@ give it only for a self-hosted Yard (a bare host is fine: --server yard.example.
 Settings come from the environment (YARD_SERVER, RUNNER_TOKEN, RUNNER_DATA_DIR, …; see docs/runner.md).
 `;
 
-function arg(name: string): string | undefined {
-	const i = process.argv.indexOf(name.length === 1 ? `-${name}` : `--${name}`);
-	return i > -1 ? process.argv[i + 1] : undefined;
-}
-const has = (name: string) => process.argv.includes(`--${name}`);
-
-/** `--server`, or its older name `--api`. */
-const serverArg = () => arg("server") ?? arg("api");
-
-/** The Yard a runner command talks to: the flag, then `YARD_SERVER` (or the older variables), then `saved`, then the official one. */
-function serverFor(saved: string | null | undefined): string {
-	const flag = serverArg();
-	return flag ? normalizeServer(flag) : (serverFromEnv() ?? saved ?? DEFAULT_API_URL);
-}
 
 /** True inside a `bun build --compile` binary: the sources live in the embedded filesystem. */
 /** What a service should run to get this same program. */
@@ -433,8 +419,8 @@ async function connectCommand(): Promise<number> {
 		say(`  Saved in ${config.dataDir}${enrolled.confirmed ? ` (computer ${enrolled.runnerId})` : ""}: this computer connects when Yard starts.`);
 		return 0;
 	}
-	// `up` reads the API from --api next to a token: the one this connection was made with.
-	process.argv.push("--api", api);
+	// `up` reads the API from --server next to a token: the one this connection was made with.
+	process.argv.push("--server", api);
 	return up(main.token);
 }
 
@@ -1280,7 +1266,7 @@ async function restartSelf(): Promise<number> {
 async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: string) => void } = {}): Promise<number> {
 	const by = startedBy();
 	if (!config.apiUrl || !config.token) {
-		fail("this computer is not enrolled. Run: yard runner up --token <token> [--api <url>]");
+		fail("this computer is not enrolled. Run: yard runner up --token <token> [--server <url>]");
 		return configExit();
 	}
 	redact(config.token);
@@ -1399,6 +1385,9 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 			},
 			onFatal: (reason) => {
 				state.outcome = "fatal";
+				// The API's own sentence when it names the oldest runner it supports (`runner_outdated`).
+				const outdated = /runner_outdated: (.*)\)$/.exec(reason)?.[1];
+				if (outdated) fail(outdated);
 				if (/protocol/.test(reason)) fail("Yard on this computer is too old for the API. Run: yard update");
 				resolve();
 			},
@@ -1855,9 +1844,7 @@ function when(iso: string | null | undefined): string {
 	if (!iso) return "";
 	const t = Date.parse(iso);
 	if (!Number.isFinite(t)) return iso;
-	const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-	const ago = s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : s < 86_400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86_400)} d`;
-	return `${new Date(t).toISOString().replace(/\.\d+Z$/, "Z")} (${ago} ago)`;
+	return `${new Date(t).toISOString().replace(/\.\d+Z$/, "Z")} (${timeAgo(t, { round: Math.round, units: "spaced", recent: null })})`;
 }
 
 /** When a process started, from `ps` (launchd does not say). */
@@ -2951,7 +2938,7 @@ async function main(): Promise<number> {
 		case "add-org":
 		case "remove-org": {
 			const config = loadConfig();
-			const [id, token] = process.argv.slice(3).filter((a, i, all) => !a.startsWith("-") && !["--api", "--data-dir"].includes(all[i - 1] ?? ""));
+			const [id, token] = process.argv.slice(3).filter((a, i, all) => !a.startsWith("-") && !["--server", "--data-dir"].includes(all[i - 1] ?? ""));
 			try {
 				if (command === "remove-org") {
 					if (!id) throw new Error("usage: yard runner remove-org <org-id>");
@@ -2991,7 +2978,7 @@ async function main(): Promise<number> {
 			const token = given ? currentToken(loadConfig().dataDir, given) : undefined;
 			const apiUrl = serverFor(loadPersistedConfig(loadConfig().dataDir)?.apiUrl);
 			if (!token) {
-				fail("usage: yard runner enroll --token <token> [--api <url>]");
+				fail("usage: yard runner enroll --token <token> [--server <url>]");
 				return 1;
 			}
 			const current = loadConfig();
@@ -2999,7 +2986,7 @@ async function main(): Promise<number> {
 			if (running !== null) {
 				// Its handshake would be refused while the running one holds the link on this token, and a new token would not reach it.
 				if (token === current.token && apiUrl === current.apiUrl) say(`already enrolled with this token, and running (pid ${running}).`);
-				else fail(`Yard is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --token <token> [--api <url>] --service`);
+				else fail(`Yard is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --token <token> [--server <url>] --service`);
 				return token === current.token && apiUrl === current.apiUrl ? 0 : 1;
 			}
 			const enrolled = await enroll(current, apiUrl, token);

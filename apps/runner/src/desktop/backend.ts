@@ -8,9 +8,9 @@
  * effect comes in through `DesktopDeps` so it is tested without a machine.
  */
 import { type RunnerErrorReport, runnerError } from "@yard/shared";
-import type { Connection } from "../cli/connect.ts";
+import { redactSecrets } from "@yard/shared/redact";
+import type { CheckResult, Connection, Isolation, RunMode, ServerChoice, ServerKind, Task } from "@yard/shared/desktop";
 import type { RequestedBy } from "@yard/shared/protocol";
-import type { CheckResult } from "../deps/check.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { ControlRequest } from "../control/socket.ts";
 
@@ -18,19 +18,6 @@ export interface Account {
 	apiUrl: string;
 	user: { id: string; name: string; email: string };
 	orgs: { id: string; slug: string; name: string }[];
-}
-
-/** How workspaces run on this computer: a container each, or as programs on the computer itself. */
-export type RunMode = "docker" | "direct";
-
-export interface Task {
-	kind: "connect" | "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
-	label: string;
-	running: boolean;
-	ok: boolean | null;
-	/** The last events of the command, newest last. */
-	events: SetupEvent[];
-	error: RunnerErrorReport | null;
 }
 
 export interface ExistingRunner {
@@ -116,16 +103,6 @@ export interface DesktopDeps {
 	appendTrace?(dataDir: string, line: string): void;
 }
 
-/** Workspaces kept out of the owner's files (direct mode on Windows): each runs as a hidden account of its own. */
-export interface Isolation {
-	on: boolean;
-	/** How many workspace accounts there are, and how many workspaces have one. */
-	accounts: number;
-	inUse: number;
-	/** Folders outside their workspaces the owner approved, each for one workspace (none: every workspace, from before). */
-	shared: { path: string; write: boolean; workspace?: string }[];
-}
-
 /** One line of what the backend is doing, shown while the window waits for it (the "Starting" screen). */
 export interface TraceLine {
 	n: number;
@@ -156,21 +133,6 @@ function eventLine(e: SetupEvent): string | null {
 	}
 }
 
-/**
- * Which Yard this computer works with (the window's Help & logs → Server): the hosted Yard (the default), another
- * Yard server someone runs, or a Yard server on this computer itself (`yard server`, started by the desktop app).
- */
-export type ServerKind = "official" | "custom" | "local";
-
-export interface ServerChoice {
-	kind: ServerKind;
-	apiUrl: string;
-	/** The web app of that server (its `/v1/health`), where "Open Yard" goes; null while it does not answer. */
-	webUrl: string | null;
-	/** The server answers `/v1/health`. */
-	reachable: boolean;
-}
-
 export interface DesktopUpdates {
 	notice: { to: string; at: string } | null;
 	entries: unknown[];
@@ -179,10 +141,6 @@ export interface DesktopUpdates {
 	/** With automatic updates off: the newer version waiting for "Update now". */
 	available: string | null;
 }
-
-/** Tokens and keys in support text, whatever the process redacted already. */
-const SECRET = /\b(?:yr[a-z]_|yard_|ghs_|ghp_|gho_|sk-ant-|sk-)[A-Za-z0-9_\-.]{8,}|Bearer\s+[A-Za-z0-9_\-.]{8,}/g;
-export const redactSecrets = (text: string) => text.replace(SECRET, "[redacted]");
 
 export class DesktopBackend {
 	account: Account | null = null;
@@ -494,7 +452,7 @@ export class DesktopBackend {
 	async addOrganizations(): Promise<boolean> {
 		if (!this.account) throw new Error("connect this computer first");
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
-		return this.run("orgs", "Adding organizations", ["connect", "--add", "--api", this.account.apiUrl, "--no-browser", "--data-dir", this.dataDir], undefined, argv);
+		return this.run("orgs", "Adding organizations", ["connect", "--add", "--server", this.account.apiUrl, "--no-browser", "--data-dir", this.dataDir], undefined, argv);
 	}
 
 	/** Stops serving one organization (`yard runner remove-org`); its files stay in the data folder. */

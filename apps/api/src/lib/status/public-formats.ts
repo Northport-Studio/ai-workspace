@@ -1,3 +1,4 @@
+import { escapeHtml as escapeXml } from "@yard/shared";
 import type { PublicIncident, PublicStatusPage, StatusSummary } from "@yard/shared/contract";
 import { COMPONENT_STATE, type ComponentState, INCIDENT_STATUS, overallView, statusIncidentUrl } from "@yard/shared/status";
 
@@ -19,10 +20,6 @@ export function buildSummary(page: PublicStatusPage, apiUrl: string): StatusSumm
 		activeIncidents: page.incidents.map((i) => ({ title: i.title, status: i.status, impact: i.impact, startedAt: i.startedAt, url: statusIncidentUrl(apiUrl, page.page.slug, i.id) })),
 		nextMaintenance: next ? { title: next.title, startsAt: next.startsAt, endsAt: next.endsAt } : null,
 	};
-}
-
-export function escapeXml(value: string): string {
-	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
 /** Published incidents, newest first. Callers pass public incidents only (drafts never get here). */

@@ -6,7 +6,7 @@
  * more with a summary when the turn ends.
  */
 import type { AgentEvent, RemoteSessionCard } from "@yard/shared/contract";
-import { redact } from "../redact.ts";
+import { redact } from "@yard/shared/redact";
 import { and, desc, eq } from "drizzle-orm";
 import { chat, chatMessage } from "../../db/schema/index.ts";
 import type { ChatRemoteSession } from "../../db/schema/agent.ts";

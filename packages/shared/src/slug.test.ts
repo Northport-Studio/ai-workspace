@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hostSafeSegment, looksLikeDomain, shortId } from "./slug.ts";
+import { foldAccents, fullSlug, hostSafeSegment, looksLikeDomain, shortId, slugify } from "./slug.ts";
 
 describe("hostSafeSegment", () => {
 	test("dotless names are just slugified", () => {
@@ -23,5 +23,19 @@ describe("looksLikeDomain", () => {
 		expect(looksLikeDomain("api.example.com")).toBe(true);
 		expect(looksLikeDomain("my project")).toBe(false);
 		expect(looksLikeDomain("v1.2")).toBe(false);
+	});
+});
+
+describe("slugify", () => {
+	test("lowercase words joined by one dash, cut at a length without a dash at the end", () => {
+		expect(slugify("  Bulk select: the asset library! ")).toBe("bulk-select-the-asset-librar");
+		expect(slugify("Build box 2", 10)).toBe("build-box");
+		expect(fullSlug("#Claude Code — v2")).toBe("claude-code-v2");
+		expect(slugify("!!!")).toBe("");
+	});
+
+	test("accents folded first keep their letter", () => {
+		expect(slugify("Café résumé")).toBe("caf-r-sum");
+		expect(slugify(foldAccents("Café résumé"))).toBe("cafe-resume");
 	});
 });

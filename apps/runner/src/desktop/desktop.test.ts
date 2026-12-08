@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DesktopBackend, redactSecrets } from "./backend.ts";
+import { DesktopBackend } from "./backend.ts";
 import { fixtureDeps } from "./fixtures.ts";
 import { serveDesktop } from "./server.ts";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -153,7 +153,7 @@ describe("Yard for desktop's backend", () => {
 		expect(text).toContain("YRD-DOCKER-002");
 		expect(text).toContain("runner_link_up");
 		expect(text).not.toContain("yrn_abcdefghijklmnop");
-		expect(redactSecrets("Authorization: Bearer yard_0123456789abcdef and ghs_abcdefghijklmnop")).toBe("Authorization: [redacted] and [redacted]");
+
 	});
 
 	test("a CLI-installed runner is offered to be managed, not a second install", async () => {

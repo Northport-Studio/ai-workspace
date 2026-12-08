@@ -5,7 +5,8 @@
  * or malformed, a link to a page that does not exist, an unknown demo) stops
  * the build instead of shipping a broken page.
  */
-import { createMarkdown, parseFrontMatter } from "#lib/marketing/markdown.ts";
+import { createMarkdown } from "@yard/shared/markdown";
+import { parseFrontMatter } from "#lib/marketing/markdown.ts";
 import type { IconName } from "@yard/shared/ui";
 import { fullSlug } from "@yard/shared";
 import { DEMO_IDS } from "./demos/index.ts";
@@ -72,7 +73,7 @@ interface Env {
 	headings: DocHeading[];
 }
 
-const md = createMarkdown();
+const md = createMarkdown({ headingIds: true });
 type Token = ReturnType<typeof md.parse>[number];
 
 // Headings without an explicit `{#id}` get one from their text; `##` and `###` make the "On this page" list.

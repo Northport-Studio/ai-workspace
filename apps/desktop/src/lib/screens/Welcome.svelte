@@ -5,7 +5,7 @@
 	 */
 	import { Button, Logo, Status } from "@yard/shared/ui";
 	import ServerRow from "./ServerRow.svelte";
-	import type { ServerChoice, ServerKind, Task } from "../types.ts";
+	import type { ServerChoice, ServerKind, Task } from "@yard/shared/desktop";
 
 	interface Props {
 		server: ServerChoice | null;

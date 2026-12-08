@@ -4,7 +4,7 @@
 	 * Your files), the folders outside it that it may use, chosen workspace by workspace.
 	 */
 	import { Button, Checkbox, PageHeader, Status, TextField } from "@yard/shared/ui";
-	import type { DesktopState } from "../types.ts";
+	import type { DesktopState } from "@yard/shared/desktop";
 
 	interface Props {
 		desk: DesktopState;

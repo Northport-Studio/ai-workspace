@@ -17,7 +17,7 @@ import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
-import { redact } from "../redact.ts";
+import { redact } from "@yard/shared/redact";
 import { canvasPlace, docsPlace, otherTabs, sheetPlace } from "../sheets.ts";
 import { runnerKind, sheetAccess, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
@@ -46,10 +46,6 @@ type UserRow = { id: string; name: string; email: string };
 const PAGE = 60;
 /** How long All chats waits for the documents that keep doc titles before it lists doc chats unnamed. */
 const DOC_TITLES_WAIT_MS = 3000;
-/** Runners from this version on apply `yard-canvas file`, `place` and `docs`: the prompt tells the agent to file things only then. */
-const MIN_FILING_VERSION = "0.28.0";
-/** Runners from this version read ```question fences in docs, so a doc chat's agent is told to ask in the doc. */
-const MIN_DOC_QUESTION_VERSION = "0.31.0";
 const HISTORY_MESSAGES = 12;
 const HISTORY_CHARS = 1500;
 /** What "Summarize and continue" reads of a chat (`transcript`): at most this many messages and characters, the newest. */
@@ -64,25 +60,10 @@ const MAX_ACTIVITY = 300;
 const MAX_TOOL_TEXT = 200_000;
 /** Subagents one turn keeps track of. */
 const MAX_SUBAGENTS = 50;
-/** Runners from this version write a message into a running turn (`user_message`). */
-const MIN_STEER_VERSION = "0.17.0";
 /** How long a steer waits for the runner to say the message went in; past it, the message stays queued. */
 const STEER_TIMEOUT_MS = 5_000;
 /** How long a turn whose runner dropped off waits for it to come back before it ends as interrupted. */
 const TURN_RECONNECT_MS = 5 * 60_000;
-/** Runners from this version keep a turn running through a dropped link and let a new stream attach to it. */
-const MIN_REATTACH_VERSION = "0.10.0";
-/** Runners from this version keep each chat's CLI transcripts between turns, so a turn can resume the chat's CLI session. */
-export const MIN_CLI_SESSION_VERSION = "0.35.0";
-/**
- * Runners from this version wait for a terminal session's CLI before typing into it and interrupt it on Stop: a
- * person's own chat turns run in the chat's terminal session (`CHAT_TERMINAL_AGENTS`).
- */
-export const MIN_TERMINAL_TURN_VERSION = "0.36.0";
-/** Runners from this version have `yard crew` in their boxes: the prompt offers it only then. */
-export const MIN_CREW_VERSION = "0.40.0";
-/** Runners from this version have `yard agent call|list` in their boxes: the prompt offers calling agents by name only then. */
-export const MIN_AGENT_CALL_VERSION = "0.59.0";
 /** A terminal session started for a turn, before anyone looks at it: the first viewer gives it its own size. */
 const TURN_TERMINAL_SIZE = { cols: 120, rows: 32 };
 /** What the chat says once the agent's terminal session ended. */
@@ -148,8 +129,6 @@ function usageText(resetsAt: Date | null): string {
 	return `Your AI usage limit was reached. This message is waiting and will start when usage is available again.${when}`;
 }
 
-/** Runners from this version find, follow and stop the processes a turn leaves in its box. */
-const MIN_BACKGROUND_VERSION = "0.15.0";
 
 /** A stored background entry as the chat shows it. */
 const shownBackground = ({ mode: _m, userId: _u, ...p }: StoredBackground): ChatBackgroundProcess => p;
@@ -221,9 +200,8 @@ interface LiveTurn {
 	userId: string;
 	agent: ResolvedAgent | null;
 	stream: RunnerStreamHandle | null;
-	/** Where the turn runs, that runner's version, and what it was started with: what a stream after a dropped link needs. */
+	/** Where the turn runs, and what it was started with: what a stream after a dropped link needs. */
 	runnerId: string | null;
-	runnerVersion: string | null;
 	params: AgentTurnParams | AgentTerminalParams | null;
 	/** Set while the link to the runner is down: gives up on the turn when it does not come back in time. */
 	reconnect: ReturnType<typeof setTimeout> | null;
@@ -386,7 +364,7 @@ export const isSheetChat = (row: Pick<ChatRow, "blockId" | "sheetId" | "containe
 
 /**
  * What a chat is about: a project, a prototype or stat block, an investigation, a canvas or a doc. Old rows are read from
- * their columns. A chat with none of them (`id` null) is one `convertOldChats` has not reached: it becomes a project.
+ * their columns. A chat with none of them (`id` null) reads as a project.
  */
 export function chatScopeOf(row: Pick<ChatRow, "blockId" | "sheetId" | "containerId" | "scope" | "docId"> & { conversationId?: string | null }): { scope: ChatScopeKind; id: string | null } {
 	if (row.containerId) return { scope: "project", id: row.containerId };
@@ -437,11 +415,9 @@ export function chatNotice(row: Pick<ChatRow, "id" | "containerId" | "blockId">,
 
 /**
  * A turn of a chat keeps its CLI's transcripts in the chat's folder (`chatId`) and resumes the chat's CLI session when
- * it runs on the provider and account that session belongs to. A runner too old to keep them gets neither: every turn
- * is a fresh session there, as before (the prompt carries the conversation either way).
+ * it runs on the provider and account that session belongs to.
  */
-export function cliSessionParams(row: Pick<ChatRow, "id" | "cliSession"> & { cliSessions?: ChatRow["cliSessions"] }, agent: Pick<ResolvedAgent, "provider" | "accountId" | "agentId">, runnerVersion: string | null, phase: number | null = null): { chatId?: string; resume?: string } {
-	if (!runnerVersion || compareVersions(runnerVersion, MIN_CLI_SESSION_VERSION) < 0) return {};
+export function cliSessionParams(row: Pick<ChatRow, "id" | "cliSession"> & { cliSessions?: ChatRow["cliSessions"] }, agent: Pick<ResolvedAgent, "provider" | "accountId" | "agentId">, phase: number | null = null): { chatId?: string; resume?: string } {
 	const seen = row.cliSessions?.[agentKey(agent)];
 	// A new phase of the plan starts a fresh session: every turn re-reads the whole session, and the work so far is in
 	// `.yard/progress.md` and the chat the prompt carries, not in the earlier phase's reads and command output.
@@ -625,9 +601,7 @@ export class ChatEngine {
 				await this.onBackgroundReport(row, null, []);
 				continue;
 			}
-			const version = links.version(runnerId);
 			try {
-				if (version && compareVersions(version, MIN_BACKGROUND_VERSION) < 0) throw new Error("runner too old");
 				await links.call(runnerId, "agent.background.watch", { workspaceId: row.workspaceId, ...(slug ? { container: slug } : {}), turnIds }, { timeoutMs: 15_000 });
 			} catch (err) {
 				console.warn(JSON.stringify({ tag: "background_watch_unavailable", chatId: row.id, error: String(err) }));
@@ -1590,8 +1564,6 @@ export class ChatEngine {
 		if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 		if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
 		if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
-		const version = links.version(ws.runnerId);
-		if (!version || compareVersions(version, MIN_CLI_SESSION_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This computer (${version ?? "unknown"}) is too old to run the agent in a terminal. Update it to ${MIN_CLI_SESSION_VERSION} or later.`);
 		// The agent the chat carries on: the one its CLI session is of, unless another is asked for.
 		const agent = await agents.resolve(owner.id, { provider: choice.provider ?? (row.cliSession?.provider as AgentChoice["provider"]), model: choice.model, effort: choice.effort }, await agents.defaultsFor(ws, ctr));
 		if (!capabilitiesOf(agent.provider).terminal) throw new RequestError(409, "agent_unsupported", "Only Claude Code and Codex run in a terminal. Pick one of them for this chat.");
@@ -1618,7 +1590,7 @@ export class ChatEngine {
 	private async startSession(row: ChatRow, owner: { id: string; name: string; email: string }, agent: ResolvedAgent, ws: typeof workspace.$inferSelect, ctr: typeof container.$inferSelect | undefined, size: { cols: number; rows: number }, busy = false): Promise<LiveTurn> {
 		const { db, links, agents, githubUsers } = this.deps;
 		const runnerId = ws.runnerId!;
-		const version = links.version(runnerId);
+
 		const turn = this.newTurn(row, owner.id, "chat", null);
 		const ptyId = `agent-${row.id}`;
 		// The session that opens is the one asked for after the turn: it is not opened again.
@@ -1646,12 +1618,12 @@ export class ChatEngine {
 				loadPolicy: limit ? loadPolicyOf(limit) : undefined,
 				mode: "chat",
 				keepBackground: await this.keepBackground(row),
-				...cliSessionParams(row, turn.agent, version, (turn.phase = ctr?.progress?.currentPhase ?? null)),
+				...cliSessionParams(row, turn.agent, (turn.phase = ctr?.progress?.currentPhase ?? null)),
 				terminalId: ptyId,
 				cols: size.cols,
 				rows: size.rows,
 			};
-			Object.assign(turn, { runnerId, runnerVersion: version, params });
+			Object.assign(turn, { runnerId, params });
 			this.live.set(row.id, turn);
 			await this.setStatus(row, "terminal");
 			const title = (await this.summary(row)).title ?? "Untitled chat";
@@ -1670,11 +1642,11 @@ export class ChatEngine {
 	}
 
 	/**
-	 * The chat's terminal session takes its turns (a runner from `MIN_TERMINAL_TURN_VERSION`): queued messages are typed
+	 * The chat's terminal session takes its turns: queued messages are typed
 	 * into it with their prompt, one at a time, and Stop interrupts its CLI rather than ending it.
 	 */
 	private takesTurns(turn: LiveTurn | undefined): turn is LiveTurn & { terminal: NonNullable<LiveTurn["terminal"]>; stream: RunnerStreamHandle } {
-		return !!turn?.terminal && !turn.finished && !turn.cancelled && !!turn.stream && compareVersions(turn.runnerVersion ?? "0.0.0", MIN_TERMINAL_TURN_VERSION) >= 0;
+		return !!turn?.terminal && !turn.finished && !turn.cancelled && !!turn.stream;
 	}
 
 	/**
@@ -1685,10 +1657,9 @@ export class ChatEngine {
 		return item.mode === "chat" && !!row.userId && item.userId === row.userId && !item.resumesTurnId && !item.fromContainerId && !item.fromChat && !row.blockId && !isSheetChat(row) && !item.text.startsWith(REVIEW_EXPLAIN_MARK) && !item.text.startsWith(DIFF_REVIEW_MARK);
 	}
 
-	/** The message starts the chat's terminal session and runs in it: one it can take, on an agent `CHAT_TERMINAL_AGENTS` names and a runner that takes turns there. */
-	private startsTerminal(row: ChatRow, item: QueueRow, agent: ResolvedAgent, runnerId: string): boolean {
-		const version = this.deps.links.version(runnerId);
-		return this.terminalItem(row, item) && !!agent.accountId && capabilitiesOf(agent.provider).terminal && this.deps.env.CHAT_TERMINAL_AGENTS.includes(agent.provider) && !!version && compareVersions(version, MIN_TERMINAL_TURN_VERSION) >= 0;
+	/** The message starts the chat's terminal session and runs in it: one it can take, on an agent `CHAT_TERMINAL_AGENTS` names. */
+	private startsTerminal(row: ChatRow, item: QueueRow, agent: ResolvedAgent): boolean {
+		return this.terminalItem(row, item) && !!agent.accountId && capabilitiesOf(agent.provider).terminal && this.deps.env.CHAT_TERMINAL_AGENTS.includes(agent.provider);
 	}
 
 	/** A turn's prompt, typed into the chat's terminal session: its CLI is busy with it until `turn_end`. */
@@ -1731,7 +1702,7 @@ export class ChatEngine {
 
 	/** A turn's state, empty. */
 	private newTurn(row: ChatRow, userId: string, mode: TurnMode, item: QueueRow | null): LiveTurn {
-		return { turnId: newId("evc"), chat: row, mode, userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], subagents: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, limits: null, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false, leftRunning: [], waitingOnShells: false, started: false, steers: new Map(), steering: Promise.resolve(), steeredIds: [] };
+		return { turnId: newId("evc"), chat: row, mode, userId, agent: null, stream: null, runnerId: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], subagents: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, limits: null, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false, leftRunning: [], waitingOnShells: false, started: false, steers: new Map(), steering: Promise.resolve(), steeredIds: [] };
 	}
 
 	/** A chat message while the agent runs in a terminal: posted at once, and typed into the CLI rather than queued. */
@@ -1857,7 +1828,7 @@ export class ChatEngine {
 			turn.started = true;
 			turn.agent = await agents.resolve(row.userId, { provider: row.cliSession?.provider as AgentChoice["provider"] }, await agents.defaultsFor(ws, ctr)).catch(() => null);
 			const params: AgentTerminalParams = { workspaceId: ws.id, container: ctr?.slug, turnId: row.turnId, provider: (turn.agent?.provider ?? "claude") as AgentTerminalParams["provider"], chatId: row.id, terminalId: turn.terminal.ptyId, cols: 120, rows: 32 };
-			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
+			Object.assign(turn, { runnerId: ws.runnerId, params });
 			this.live.set(row.id, turn);
 			this.deps.terminals.add({ id: turn.terminal.recordId, workspaceId: ws.id, container: ctr?.slug ?? null, runnerId: ws.runnerId, title: `Agent · ${(await this.summary(row)).title ?? "Untitled chat"}`.slice(0, 120), userId: row.userId, shared: true, agent: { chatId: row.id, ptyId: turn.terminal.ptyId } });
 			try {
@@ -1923,7 +1894,6 @@ export class ChatEngine {
 		if (turn.terminal) return "The agent runs in a terminal: messages sent to the chat are typed into it.";
 		if (!turn.started || turn.queuedPosition !== null) return "The turn is still waiting for the computer.";
 		if (!capabilitiesOf(turn.agent?.provider).steering) return "This agent takes no messages while it works.";
-		if (!turn.runnerVersion || compareVersions(turn.runnerVersion, MIN_STEER_VERSION) < 0) return "The computer is too old to pass a message into a running turn.";
 		return null;
 	}
 
@@ -2163,7 +2133,7 @@ export class ChatEngine {
 				return;
 			}
 			// A remote session (plan 20) runs headless on its computer, never in this runner's terminal.
-			const viaTerminal = !row.remoteSession && (!!session || this.startsTerminal(row, item, turn.agent, ws.runnerId));
+			const viaTerminal = !row.remoteSession && (!!session || this.startsTerminal(row, item, turn.agent));
 
 			// What the agent is told about: repositories, the selected blocks, the spec, and the conversation so far.
 			let repos: PromptRepo[];
@@ -2322,10 +2292,7 @@ export class ChatEngine {
 			if (docsHome && !row.blockId) {
 				const workspaceRules = await rooms.read(docIds.workspace(ws.id), runnerId, (home) => readSettings(home).filingRules ?? "").catch(() => "");
 				const read = await rooms.read(docsHome.docId, runnerId, (doc) => ({ library: docsLibrary(doc, docsHome.prefix, workspaceRules), folders: keepsDocs(doc) ? filedFolders(doc) : null })).catch(() => null);
-				// The filing tools (`yard-canvas file`, `place`, `docs`) came with this runner version; an older one keeps the canvas section.
-				const filingTools = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_FILING_VERSION) >= 0;
-				const docQuestions = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_DOC_QUESTION_VERSION) >= 0;
-				if (read?.library && filingTools) library = docQuestions ? { ...read.library, chat: row.id } : read.library;
+				if (read?.library) library = { ...read.library, chat: row.id };
 				if (read?.folders) turn.filing = { docId: docsHome.docId, runnerId, before: read.folders, chatDocId: row.docId ?? item.contextDocs?.[0]?.docId ?? null };
 			}
 			const investigation: PromptInvestigation | undefined = investigates && place?.sheetId ? await this.investigations.promptFor(row, place, docId, runnerId) : undefined;
@@ -2424,7 +2391,7 @@ export class ChatEngine {
 				...(ctr ? { testRuns: await this.deps.testRuns.forContainer(ws.id, ctr.id) } : {}),
 				...(ctr && item.added && (addedBlocks.length || item.added.repos.length) ? { added: { blocks: addedBlocks, repos: item.added.repos } } : {}),
 				...(item.contextLinks?.length ? { links: await this.linksOf(ws.id, item.contextLinks) } : {}),
-				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent, links.version(ws.runnerId)),
+				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent),
 				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
 				mods: await this.modsPrompt({ orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }),
 				featuresOff: await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }).catch(() => []),
@@ -2460,16 +2427,16 @@ export class ChatEngine {
 			const remote = row.remoteSession && ctr ? await this.remoteSessionTarget(row, ws, ctr) : null;
 			if (remote) {
 				// On another computer of the org: its own folder there, nothing of this workspace's box. Same stream, same events.
-				const params: AgentTurnParams = { workspaceId: ws.id, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, remote.runnerId)), author, mode: item.mode, session: remote.session, ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, remote.version, null) };
-				Object.assign(turn, { runnerId: remote.runnerId, runnerVersion: remote.version, params });
+				const params: AgentTurnParams = { workspaceId: ws.id, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, remote.runnerId)), author, mode: item.mode, session: remote.session, ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, null) };
+				Object.assign(turn, { runnerId: remote.runnerId, params });
 				const stream = await links.openStream(remote.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 				turn.stream = stream;
 				this.wire(turn, stream);
 				if (turn.cancelled) stream.write({ type: "cancel" });
 				return;
 			}
-			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, member: sender.id, requestedBy: await requestedBy(this.deps.db, sender.id), boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, links.version(ws.runnerId), (turn.phase = ctr?.progress?.currentPhase ?? null)) };
-			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
+			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, ...(await agents.turnSecrets(turn.agent, sender.id, ws.orgId, ws.runnerId ?? "")), author, member: sender.id, requestedBy: await requestedBy(this.deps.db, sender.id), boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row), ...(turn.agent.discoverModels ? { discoverModels: true } : {}), ...cliSessionParams(row, turn.agent, (turn.phase = ctr?.progress?.currentPhase ?? null)) };
+			Object.assign(turn, { runnerId: ws.runnerId, params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;
 			this.wire(turn, stream);
@@ -2645,7 +2612,7 @@ export class ChatEngine {
 		}
 	}
 
-	private async crewPrompt(workspaceId: string, containerId: string | null, agent: ResolvedAgent, runnerVersion: string | null): Promise<PromptCrew | undefined> {
+	private async crewPrompt(workspaceId: string, containerId: string | null, agent: ResolvedAgent): Promise<PromptCrew | undefined> {
 		const { crew } = this.deps;
 		const [agents, rules] = await Promise.all([crew.agents(workspaceId), crew.rules(workspaceId, containerId)]);
 		const enabled = agents.filter((a) => a.enabled);
@@ -2659,12 +2626,10 @@ export class ChatEngine {
 			...(rule ? { rule: { name: rule.name, instructions: rule.instructions } } : {}),
 			rules: rules.map((r) => ({ name: r.name, mode: r.mode, isDefault: r.isDefault, agents: r.agentIds.flatMap((id) => nameOf(id) ?? []) })),
 			agents: enabled.map((a) => ({ name: agentSlug(a.name), cli: a.provider, lead: a.lead, tags: a.tags, firstFor: a.firstFor, computer: a.computer, self: a.id === agent.agentId })),
-			delegates: compareVersions(runnerVersion ?? "0.0.0", MIN_CREW_VERSION) >= 0,
-			calls: compareVersions(runnerVersion ?? "0.0.0", MIN_AGENT_CALL_VERSION) >= 0,
 		};
 	}
 
-	/** Follows a turn's stream. A link that drops under it is waited out, on runners that keep the turn running meanwhile. */
+	/** Follows a turn's stream. A link that drops under it is waited out: the runner keeps the turn running meanwhile. */
 	private wire(turn: LiveTurn, stream: RunnerStreamHandle): void {
 		stream.onData((chunk) => {
 			if (!turn.terminal) return void this.onEvent(turn, chunk as AgentEvent);
@@ -2674,7 +2639,7 @@ export class ChatEngine {
 			if (turn.finished || turn.stream !== stream) return;
 			turn.stream = null;
 			const offline = info.error === "runner_offline" || info.error === "superseded";
-			if (offline && !turn.cancelled && turn.runnerId && turn.runnerVersion && compareVersions(turn.runnerVersion, MIN_REATTACH_VERSION) >= 0) {
+			if (offline && !turn.cancelled && turn.runnerId) {
 				console.warn(JSON.stringify({ tag: "chat_turn_link_lost", chatId: turn.chat.id, turnId: turn.turnId, reason: info.error }));
 				if (turn.reconnect) clearTimeout(turn.reconnect);
 				turn.reconnect = setTimeout(() => {
