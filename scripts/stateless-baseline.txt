@@ -12,7 +12,6 @@ own-state-class apps/web/src/lib/code/FileWorkbench.svelte
 own-state-class apps/web/src/lib/code/RepoExplorer.svelte
 own-state-class apps/web/src/lib/container/ReportCard.svelte
 own-state-class apps/web/src/lib/container/ScreenshotsCard.svelte
-own-state-class apps/web/src/lib/container/TakeFilesDialog.svelte
 own-state-class apps/web/src/lib/library/DocShell.svelte
 own-state-class apps/web/src/lib/monitors/ProjectOutputs.svelte
 own-state-class apps/web/src/lib/project/ProjectScreens.svelte

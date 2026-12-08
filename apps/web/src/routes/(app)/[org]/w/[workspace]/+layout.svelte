@@ -57,6 +57,7 @@
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import { CrewState } from "#lib/crew/crew.svelte.ts";
 	import { FieldAccessState } from "#lib/insights/field-access.svelte.ts";
+	import { TakeFilesState } from "#lib/container/take-files.svelte.ts";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
@@ -106,6 +107,13 @@
 		const id = settingsWorkspaceId;
 		if (settingsTab !== "agents" || !current || !id) return null;
 		return untrack(() => new CrewState({ workspaceId: id, toast: (text, tone) => current.toast(text, tone) }));
+	});
+	/** "Take files into the workspace…": one model per request, as the dialog is drawn again for each. */
+	const takeFilesId = $derived(session?.takeFilesRequest?.id ?? null);
+	const takeFiles = $derived.by(() => {
+		const current = session;
+		if (!current || !takeFilesId) return null;
+		return untrack(() => new TakeFilesState(current.workspace!.id, current.takeFilesRequest!.slug));
 	});
 	const settingsFieldAccess = $derived.by(() => {
 		const current = session;
@@ -1008,7 +1016,7 @@
 					{#snippet failed()}{/snippet}
 				</svelte:boundary>
 			{/if}
-			<ContainerDialogs {session} />
+			<ContainerDialogs {session} {takeFiles} />
 			{#if confirmReset}
 				<ConfirmDialog
 					title="Reset workspace files?"

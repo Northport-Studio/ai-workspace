@@ -5,21 +5,22 @@
 	 * but the spec, the canvas and Yard's bookkeeping) and copies or moves the
 	 * ticked ones into the workspace, where they outlive the project.
 	 */
-	import { untrack } from "svelte";
 	import { plural } from "@yard/shared";
 	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, Segmented, Spinner } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { TakeFilesState } from "./take-files.svelte.ts";
+	import type { TakeFilesState } from "./take-files.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		project: { id: string; slug: string; title: string };
+		/** The project's files, made by the workspace layout for this request. */
+		take: TakeFilesState;
 		onclose: () => void;
 	}
 
-	let { session, project, onclose }: Props = $props();
+	let { session, project, take, onclose }: Props = $props();
 
-	const take = untrack(() => new TakeFilesState(session.workspace!.id, project.slug));
+	// svelte-ignore state_referenced_locally
 	void take.load();
 
 	/** Taken files can go straight onto the workspace canvas (`session.addFileToCanvas`); a viewer cannot change it. */
