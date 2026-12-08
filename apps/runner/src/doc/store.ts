@@ -1,128 +1,32 @@
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { embedTitles, labelEmbeds, addBlock, keepsDocs, fileBlocks, folderCounts, placeInDoc, titleOfBlock, docsMap, pageFragment, readDocs, renameDoc, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PROTOTYPE_MANIFEST_MAX_BYTES, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
-import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown, writeReference } from "@yard/shared/doc";
-import { mimeFor, newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress, readReport, REPORT_FILE } from "@yard/shared";
-import { merge3, resolveHunks } from "@yard/shared/merge";
-import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
+import { Block, blocksMap, CanvasSettings, type CanvasSnapshot, Edge, edgesMap, hasNoteText, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, readBlocks, readEdges, readSettings, settingsMap, SPEC_FRAGMENT, specSummary } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
+import { newId, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
+import { merge3 } from "@yard/shared/merge";
+import type { DocRef, GitAuthor } from "@yard/shared/protocol";
 import * as Y from "yjs";
-import { safeCopy, safeList, safeMkdir, safeRead, safeReadFrom, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
+import { safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
-import { CANVAS_REQUEST_DIR, CanvasRequest, type CanvasResult, RequestName } from "./canvas-requests.ts";
+import { CANVAS_REQUEST_DIR } from "./canvas-requests.ts";
+import { CanvasRequests } from "./canvas-ops.ts";
+import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, filesDir, hash, measure, META_DIR, place, safeJson, SETTINGS_FILE, SNAPSHOT_FILE, STATE_FILE, withoutGeometry } from "./canvas-doc.ts";
+import { type DocWriter, materializeDocs, moveFiledFiles, pollDocs, reconcileDocs } from "./docs-sync.ts";
+import { DOCS_DIR, DOCS_INDEX } from "./docs-files.ts";
 import { isMigrated, migrateTabsToDocs, type TabSource } from "./migrate-docs.ts";
-import { DOCS_DIR, DOCS_INDEX, docFiles, docFileText, docOfFile, formerFiles, parseDocIndex, readDocFile } from "./docs-files.ts";
+import { DirWatch, type WatchTarget } from "./watch.ts";
+
+export { CanvasDoc, type DocStoreDeps } from "./canvas-doc.ts";
 
 const MATERIALIZE_MS = 1_500;
 const AUTOSAVE_MS = 20_000;
+/** After a change on disk, how long to wait for the writer to finish before looking. */
+const SETTLE_MS = 100;
+/** A look at the files of every open canvas however quiet the watches are: for a change they cannot report. */
+const RESCAN_MS = 30_000;
+/** How often to look when a watch could not be made: the file polling the watches replaced. */
 const POLL_MS = 1_500;
-
-/** Below this much space to a neighbour, a block an agent resized is moved clear of it. */
-const MIN_GAP = 20;
-
-/** Where a block ended up, for the agent's answer: its box (the height as drawn or as best guessed). */
-const placed = (block: Block, measure: MeasureBlock, relocated = false) => ({ ...boxOf(block, measure), ...(relocated ? { relocated: true as const } : {}) });
-
-const hash = (text: string) => createHash("sha1").update(text).digest("hex");
-/** The largest file `yard-canvas spec` copies into a block, in characters. Separate from the prototype manifest's limit. */
-const SPEC_MAX_CHARS = 400_000;
-/** A size in bytes as people read it: `4.3 MB`, `512 KB`. */
-const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${Number((bytes / 1024 / 1024).toFixed(1))} MB` : `${Math.ceil(bytes / 1024)} KB`);
-const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
-
-export interface DocStoreDeps {
-	/** Directory of the canvas: the workspace home, a sheet's directory (`~/sheets/<id>`), or a container directory. */
-	dirFor(ref: DocRef): { account: WorkspaceAccount; dir: string };
-	/** Gives files the runner wrote to the workspace user. */
-	chown(path: string, account: WorkspaceAccount): void;
-	/** Commits everything tracked in `dir`. Returns the new head, or null when nothing changed. */
-	commit(ref: DocRef, dir: string, message: string, author: GitAuthor): Promise<string | null>;
-	restore(ref: DocRef, dir: string, sha: string, author: GitAuthor): Promise<string>;
-	head(ref: DocRef, dir: string): Promise<string | null>;
-	emitUpdate(ref: DocRef, update: string): void;
-	emitDirty(ref: DocRef, changes: string[], blocks: number): void;
-	emitHistory(ref: DocRef, head: string): void;
-	/** A project's progress file (`.yard/progress.md`) changed, appeared or went away. */
-	emitProgress?(ref: DocRef, progress: ProjectProgress | null): void;
-	/** A project's report (`.yard/report.md`) was written, changed or went away. */
-	emitReport?(ref: DocRef, report: string | null): void;
-	/**
-	 * A note file (or spec.md) was changed on disk while the document had edits of its own that were not written
-	 * yet, and the two could not be merged. The document's text is written; the file's is handed over here to be kept.
-	 */
-	conflict?(ref: DocRef, account: WorkspaceAccount, input: { path: string; blockId: string | null; base: string; ours: string; theirs: string; author: GitAuthor }): void;
-	/** Files changed on disk: schedule a bucket sync. */
-	touched(account: WorkspaceAccount): void;
-	/** A canvas directory vanished (see `evict`); the API can bring the workspace back. */
-	rootGone?(ref: DocRef): void;
-	timings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
-}
-
-// Everything below is relative to a canvas directory the workspace user controls, and is only ever
-// touched through `fs/safe.ts`: the runner usually runs as root and must not follow a planted symlink.
-const META_DIR = ".yard/canvas";
-/** The canvas's connectors and settings, beside the block metadata (neither parses as a block). */
-const EDGES_FILE = `${META_DIR}/edges.json`;
-const SETTINGS_FILE = `${META_DIR}/settings.json`;
-/** A meta file's text as a value; undefined for none or a broken one. */
-const safeJson = (text: string | undefined): unknown => {
-	try {
-		return text === undefined ? undefined : JSON.parse(text);
-	} catch {
-		return undefined;
-	}
-};
-const STATE_FILE = ".yard/docs/canvas.ybin";
-const SNAPSHOT_FILE = ".yard/snapshot.json";
-
-const DEFAULT_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
-
-/** One canvas document, authoritative on the runner, mirrored to plain files. */
-export class CanvasDoc {
-	readonly doc = new Y.Doc();
-	/** Content hashes of files as last written or read, so the watcher can tell our writes from someone else's. */
-	readonly files = new Map<string, string>();
-	/** Text of each note file (and spec.md) as last written or read: what a change on disk is merged against. */
-	readonly texts = new Map<string, string>();
-	/** Serialized block metadata as last written. */
-	readonly metas = new Map<string, string>();
-	/** What changed since the last commit, in words. */
-	dirty: string[] = [];
-	lastAuthor: GitAuthor = DEFAULT_AUTHOR;
-	materializeTimer: ReturnType<typeof setTimeout> | null = null;
-	autosaveTimer: ReturnType<typeof setTimeout> | null = null;
-	pollTimer: ReturnType<typeof setInterval> | null = null;
-	/** Hash of the progress file as last reported; "" once it was seen missing, undefined before the first look. */
-	progressHash: string | undefined;
-	/** The same for the report file. */
-	reportHash: string | undefined;
-	fresh = false;
-	busy: Promise<unknown> = Promise.resolve();
-
-	constructor(
-		readonly ref: DocRef,
-		readonly account: WorkspaceAccount,
-		readonly dir: string,
-	) {}
-
-	get id(): string {
-		return this.ref.container ? docIds.container(this.ref.workspaceId, this.ref.container) : docIds.sheet(this.ref.workspaceId, this.ref.sheet ?? null);
-	}
-
-	/** Where repositories are, for an excerpt: the workspace home (`repos/<slug>`), also for a sheet (`~/sheets/<id>` is two levels down). */
-	get workspaceDir(): string {
-		return this.ref.sheet ? dirname(dirname(this.dir)) : this.dir;
-	}
-
-	get metaDir(): string {
-		return join(this.dir, META_DIR);
-	}
-
-	get stateFile(): string {
-		return join(this.dir, STATE_FILE);
-	}
-}
 
 /**
  * Holds the authoritative copy of every open canvas document and keeps it in
@@ -134,8 +38,12 @@ export class CanvasDoc {
 export class DocStore {
 	private readonly docs = new Map<string, CanvasDoc>();
 	private readonly loading = new Map<string, Promise<CanvasDoc>>();
+	private readonly requests: CanvasRequests;
+	private readonly writer: DocWriter = { write: (entry, rel, content) => this.write(entry, rel, content), put: (entry, rel, content) => this.put(entry, rel, content) };
 
-	constructor(private readonly deps: DocStoreDeps) {}
+	constructor(private readonly deps: DocStoreDeps) {
+		this.requests = new CanvasRequests(deps);
+	}
 
 	/** Only the identifying fields: callers pass whole RPC params. */
 	private ref(ref: DocRef): DocRef {
@@ -241,9 +149,53 @@ export class DocStore {
 			if (origin !== "api" && origin !== "load") this.deps.emitUpdate(entry.ref, b64(update));
 			if (origin !== "load") this.scheduleMaterialize(entry);
 		});
-		entry.pollTimer = setInterval(() => {
-			entry.busy = entry.busy.then(() => this.pollFiles(entry)).catch((err) => log.warn("doc_poll_failed", { doc: entry.id, error: String(err) }));
-		}, this.deps.timings?.pollMs ?? POLL_MS);
+		entry.watch = new DirWatch((name) => {
+			// The offline snapshot is rewritten with every write-out: our own write, nothing to look at.
+			if (name !== "snapshot.json") this.nudge(entry);
+		});
+		this.syncWatch(entry);
+		this.startRescan(entry);
+	}
+
+	/** The slow look at the files; as often as the old polling when a watch could not be made. */
+	private startRescan(entry: CanvasDoc): void {
+		if (entry.rescanTimer) clearInterval(entry.rescanTimer);
+		const every = entry.watch?.failed ? POLL_MS : (this.deps.timings?.rescanMs ?? RESCAN_MS);
+		entry.rescanTimer = setInterval(() => this.look(entry), every);
+	}
+
+	/** A watch saw a change: look at the files once it settled. */
+	private nudge(entry: CanvasDoc): void {
+		if (entry.lookTimer) return;
+		entry.lookTimer = setTimeout(() => {
+			entry.lookTimer = null;
+			this.look(entry);
+		}, this.deps.timings?.settleMs ?? SETTLE_MS);
+	}
+
+	private look(entry: CanvasDoc): void {
+		entry.busy = entry.busy.then(() => this.pollFiles(entry)).catch((err) => log.warn("doc_poll_failed", { doc: entry.id, error: String(err) }));
+	}
+
+	/** Watches what the next look reads: the notes' directories, the docs, the box's requests, the prototypes' folders. */
+	private syncWatch(entry: CanvasDoc): void {
+		if (!entry.watch) return;
+		const { dir } = entry;
+		const rels = new Set<string>(["canvas", CANVAS_REQUEST_DIR]);
+		// A project's spec.md is at its top, and its progress and report files in `.yard`.
+		if (entry.ref.container) rels.add(".").add(".yard");
+		else rels.add(DOCS_DIR);
+		const blocks = readBlocks(entry.doc);
+		for (const block of blocks) if (hasNoteText(block)) rels.add(dirname(noteFilePath(block)));
+		const targets: WatchTarget[] = [...rels].map((rel) => ({ root: dir, rel }));
+		const files = filesDir(this.deps, entry);
+		for (const block of blocks) if (block.type === "prototype" && block.dir) targets.push({ root: files, rel: block.dir });
+		const failed = entry.watch.failed;
+		entry.watch.sync(targets);
+		if (entry.watch.failed && !failed) {
+			log.warn("doc_watch_failed", { doc: entry.id });
+			this.startRescan(entry);
+		}
 	}
 
 	private scheduleMaterialize(entry: CanvasDoc): void {
@@ -254,6 +206,11 @@ export class DocStore {
 				this.materialize(entry);
 			} catch (err) {
 				log.error("doc_materialize_failed", { doc: entry.id, error: String(err) });
+			}
+			// A look that waited for this write: taken now, a watch may not fire again.
+			if (entry.lookMissed) {
+				entry.lookMissed = false;
+				this.nudge(entry);
 			}
 		}, this.deps.timings?.materializeMs ?? MATERIALIZE_MS);
 	}
@@ -299,179 +256,7 @@ export class DocStore {
 			const fragment = doc.getXmlFragment(SPEC_FRAGMENT);
 			if (fragmentToMarkdown(fragment) !== text) applyMarkdownToFragment(fragment, text, origin);
 		}
-		if (!entry.ref.container) this.reconcileDocs(entry, origin);
-	}
-
-	/**
-	 * A document's docs as their files say (`.yard/docs.json` and `docs/<id prefix>-<slug>.md`), when the index is there: the files
-	 * win, as block metadata does. A document without the index keeps what it holds.
-	 */
-	private reconcileDocs(entry: CanvasDoc, origin: string): void {
-		const { doc, dir } = entry;
-		const indexText = safeReadText(dir, DOCS_INDEX);
-		const index = parseDocIndex(indexText);
-		if (!index) return;
-		doc.transact(() => {
-			const map = docsMap(doc);
-			for (const id of [...map.keys()]) if (!index.some((e) => e.id === id)) map.delete(id);
-			for (const { file: _file, formerFiles: _former, ...meta } of index) if (JSON.stringify(map.get(meta.id)) !== JSON.stringify(meta)) map.set(meta.id, meta);
-		}, origin);
-		entry.metas.set(DOCS_INDEX, indexText!);
-		for (const { id, file } of index) {
-			const text = safeReadText(dir, file);
-			if (text === null) continue;
-			entry.files.set(file, hash(text));
-			entry.texts.set(file, text);
-			const page = pageFragment(doc, id);
-			const body = readDocFile(text).page;
-			if (fragmentToMarkdown(page) !== body) applyMarkdownToFragment(page, body, origin);
-		}
-	}
-
-	/** Writes a document's docs out: one Markdown file per doc and the index. Returns what changed, in words. */
-	private materializeDocs(entry: CanvasDoc): string[] {
-		const { doc } = entry;
-		// A doc's file an agent edited since the last look is read first: an edit of the document that arrives meanwhile
-		// (a canvas or a block placed in the doc) is written out over the file, and would otherwise undo that edit.
-		if (!entry.ref.container) this.pollDocs(entry);
-		const docs = readDocs(doc);
-		const changes: string[] = [];
-		const files = docFiles(docs);
-		const before = parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? [];
-		const titles = embedTitles(doc);
-		if (!docs.length && !before.length) return changes;
-		for (const meta of docs) {
-			const file = files.get(meta.id)!;
-			const text = docFileText(meta, labelEmbeds(fragmentToMarkdown(pageFragment(doc, meta.id)), titles));
-			if (this.write(entry, file, text) && before.some((e) => e.id === meta.id)) changes.push(`Edited the doc ${meta.title || "Untitled"}`);
-		}
-		// A doc that went, or was renamed to another file: its old file goes. A renamed doc's old text is kept, as the base
-		// to merge against when an agent still writes to that path (see `pollDocs`).
-		const taken = new Set(files.values());
-		for (const old of before) {
-			if (files.get(old.id) === old.file) continue;
-			if (!taken.has(old.file)) safeRemove(entry.dir, old.file);
-			entry.files.delete(old.file);
-			if (!files.has(old.id)) {
-				entry.texts.delete(old.file);
-				changes.push(`Deleted the doc ${old.title || "Untitled"}`);
-			}
-		}
-		for (const meta of docs) if (!before.some((e) => e.id === meta.id)) changes.push(`Added the doc ${meta.title || "Untitled"}`);
-		const indexText = `${JSON.stringify(
-			docs.map((meta) => {
-				const file = files.get(meta.id)!;
-				const former = formerFiles(
-					before.find((e) => e.id === meta.id),
-					file,
-					taken,
-				);
-				return { ...meta, file, ...(former.length ? { formerFiles: former } : {}) };
-			}),
-			null,
-			2,
-		)}\n`;
-		if (entry.metas.get(DOCS_INDEX) !== indexText && this.put(entry, DOCS_INDEX, indexText)) entry.metas.set(DOCS_INDEX, indexText);
-		return changes;
-	}
-
-	/**
-	 * An image or file block of the library filed into a folder: its file moves to `files/<folder>/<name>` in the workspace
-	 * home. The block keeps its id, so the docs and chats that use it keep working.
-	 */
-	private moveFiledFiles(entry: CanvasDoc): void {
-		if (entry.ref.container) return;
-		const files = this.filesDir(entry);
-		for (const block of readBlocks(entry.doc)) {
-			if ((block.type !== "image" && block.type !== "file") || !block.folder || !block.file || block.uploading) continue;
-			const folder = `files/${block.folder}`;
-			if (block.file.startsWith(`${folder}/`)) continue;
-			const name = block.file.split("/").pop()!;
-			let target = `${folder}/${name}`;
-			if (safeRead(files, target, 1) !== null) target = `${folder}/${block.id.slice(-8)}-${name}`;
-			try {
-				let rel = "";
-				for (const part of folder.split("/")) {
-					rel = rel ? `${rel}/${part}` : part;
-					if (!existsSync(join(files, rel))) this.deps.chown(safeMkdir(files, rel), entry.account);
-				}
-				if (!safeCopy(files, block.file, files, target)) continue;
-				this.deps.chown(join(files, target), entry.account);
-				safeRemove(files, block.file);
-			} catch (err) {
-				log.warn("doc_file_move_failed", { doc: entry.id, block: block.id, error: (err as Error).message });
-				continue;
-			}
-			updateBlock(entry.doc, block.id, { file: target } as Partial<Block>, "file");
-		}
-	}
-
-	/**
-	 * A doc file edited on disk (by an agent, or by hand): its page, and its title when the heading changed, go into the
-	 * document. So does what was written to a path the doc's file had before a rename (the last one written, not moved
-	 * yet, any other file of `docs/` that starts with the doc's id prefix, and those `.yard/docs.json` lists as
-	 * `formerFiles`): an agent given that path keeps writing there, and its write-up would otherwise land in a file no
-	 * doc reads.
-	 */
-	private pollDocs(entry: CanvasDoc): void {
-		const { doc, dir } = entry;
-		const docs = readDocs(doc);
-		const files = docFiles(docs);
-		const index = parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? [];
-		const taken = new Set(files.values());
-		for (const meta of docs) {
-			const listed = index.find((e) => e.id === meta.id);
-			for (const former of listed ? [listed.file, ...(listed.formerFiles ?? [])] : []) if (!taken.has(former)) this.adoptFormerFile(entry, meta.id, former);
-		}
-		for (const name of safeList(dir, DOCS_DIR)) {
-			const rel = `${DOCS_DIR}/${name}`;
-			const owner = taken.has(rel) ? null : docOfFile(rel, docs);
-			if (owner) this.adoptFormerFile(entry, owner.id, rel);
-		}
-		for (const meta of readDocs(doc)) {
-			const rel = files.get(meta.id)!;
-			const text = safeReadText(dir, rel);
-			if (text === null || entry.files.get(rel) === hash(text)) continue;
-			// Not written by us yet (a doc made a moment ago): the next write-out puts it there.
-			if (!entry.files.has(rel)) continue;
-			// The doc changed too since its file was last written (a canvas or a block placed in it a moment ago): the
-			// file's edit and the doc's are merged, as for a note. Lines both added at the same place are kept, the file's
-			// first. When the two changed the same lines, the file wins, as it always did.
-			const base = entry.texts.get(rel);
-			const ours = docFileText(meta, labelEmbeds(fragmentToMarkdown(pageFragment(doc, meta.id)), embedTitles(doc)));
-			const merged = base !== undefined && base !== ours && ours !== text ? merge3(base, text, ours) : null;
-			const addedOnly = !!merged && merged.hunks.every((hunk) => hunk.kind !== "conflict" || hunk.base.length === 0);
-			if (merged && !addedOnly) log.info("doc_page_conflict", { doc: entry.id, path: rel });
-			entry.files.set(rel, hash(text));
-			entry.texts.set(rel, text);
-			const { title, page } = readDocFile(merged && addedOnly ? resolveHunks(merged.hunks, () => "both") : text);
-			doc.transact(() => {
-				applyMarkdownToFragment(pageFragment(doc, meta.id), page, "file");
-				if (title && title !== meta.title && title !== "Untitled") renameDoc(doc, meta.id, title, "file");
-			}, "file");
-		}
-	}
-
-	/**
-	 * A path a doc's file had before a rename, written to since: its page is merged into the doc's, as an edit of the
-	 * doc's own file is, and the file goes (the doc's file now is where the text is). Its heading is the old title and is
-	 * not taken.
-	 */
-	private adoptFormerFile(entry: CanvasDoc, docId: string, rel: string): void {
-		const { doc, dir } = entry;
-		const text = safeReadText(dir, rel);
-		if (text === null || entry.files.get(rel) === hash(text)) return;
-		const base = entry.texts.get(rel);
-		const ours = labelEmbeds(fragmentToMarkdown(pageFragment(doc, docId)), embedTitles(doc));
-		const theirs = readDocFile(text).page;
-		const baseText = base === undefined ? undefined : readDocFile(base).page;
-		const merged = baseText !== undefined && baseText !== ours && ours !== theirs ? merge3(baseText, theirs, ours) : null;
-		const addedOnly = !!merged && merged.hunks.every((hunk) => hunk.kind !== "conflict" || hunk.base.length === 0);
-		log.info("doc_former_file_adopted", { doc: entry.id, docId, path: rel, conflict: !!merged && !addedOnly });
-		applyMarkdownToFragment(pageFragment(doc, docId), merged && addedOnly ? resolveHunks(merged.hunks, () => "both") : theirs, "file");
-		safeRemove(dir, rel);
-		entry.files.delete(rel);
-		entry.texts.set(rel, text);
+		if (!entry.ref.container) reconcileDocs(entry, origin);
 	}
 
 	/**
@@ -568,8 +353,8 @@ export class DocStore {
 		}
 		if (moved) changes.push(`Moved ${moved} block${moved === 1 ? "" : "s"}`);
 		if (!entry.ref.container) {
-			changes.push(...this.materializeDocs(entry));
-			this.moveFiledFiles(entry);
+			changes.push(...materializeDocs(this.writer, entry));
+			moveFiledFiles(this.deps, entry);
 		}
 
 		// Connectors and settings: one file each, written only when they changed (and not at all for a canvas that never had any).
@@ -631,7 +416,7 @@ export class DocStore {
 
 	/**
 	 * The text to write for a note (or the spec), when its file may have been changed on disk since it was last
-	 * written or read, while the document has edits that are not written yet (the poll waits for a pending write,
+	 * written or read, while the document has edits that are not written yet (a look waits for a pending write,
 	 * so both happened in the same moment: an agent writing the file while someone types). The two are merged
 	 * against the text both started from; the merge goes into the document too, so editors follow. When they
 	 * cannot be merged, the document's text is written and the file's is kept in a conflict.
@@ -644,7 +429,7 @@ export class DocStore {
 		if (known === undefined || base === undefined) return ours;
 		const disk = safeReadText(entry.dir, rel);
 		if (disk === null || hash(disk) === known || disk === ours) return ours;
-		// Nobody typed since the last write: the file simply changed, which the poll takes in as it is.
+		// Nobody typed since the last write: the file simply changed, which a look takes in as it is.
 		if (ours === base) {
 			entry.files.set(rel, hash(disk));
 			entry.texts.set(rel, disk);
@@ -674,7 +459,11 @@ export class DocStore {
 
 	/** Picks up edits made to note files and spec.md on disk, and note files that appeared or vanished. */
 	private async pollFiles(entry: CanvasDoc): Promise<void> {
-		if (entry.materializeTimer) return; // our own write is pending; look again next tick
+		// Our own write is pending: look again once it is out.
+		if (entry.materializeTimer) {
+			entry.lookMissed = true;
+			return;
+		}
 		const { doc, dir } = entry;
 		const notes = readBlocks(doc).filter(hasNoteText);
 		const known = new Set(notes.map((b) => noteFilePath(b)));
@@ -701,44 +490,41 @@ export class DocStore {
 		}
 
 		// A markdown file someone dropped into canvas/ becomes a note block.
-		{
-			for (const name of safeList(dir, "canvas")) {
-				const rel = `canvas/${name}`;
-				// Only names a note may point at (see `NoteFile` in the canvas model); anything else is left alone.
-				if (!NoteFile.safeParse(rel).success || known.has(rel)) continue;
-				const text = safeReadText(dir, rel);
-				if (text === null) continue;
-				const id = newId("blk");
-				// Sized for what it holds: a write-up with pictures opens wide, not as a narrow column.
-				const size = noteSizeFor(text);
-				const spot = this.place(entry, size.w, size.h ?? noteHeightFor(text, size.w));
-				doc.transact(() => {
-					blocksMap(doc).set(id, Block.parse({ id, type: "note", x: spot.x, y: spot.y, ...size, title: titleFromMarkdown(text, ""), file: rel, by: "Agent", createdAt: new Date().toISOString() }));
-				}, "file");
-				entry.files.set(rel, hash(text));
-				entry.texts.set(rel, text);
-				applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(id)), text, "file");
-			}
+		for (const name of safeList(dir, "canvas")) {
+			const rel = `canvas/${name}`;
+			// Only names a note may point at (see `NoteFile` in the canvas model); anything else is left alone.
+			if (!NoteFile.safeParse(rel).success || known.has(rel)) continue;
+			const text = safeReadText(dir, rel);
+			if (text === null) continue;
+			const id = newId("blk");
+			// Sized for what it holds: a write-up with pictures opens wide, not as a narrow column.
+			const size = noteSizeFor(text);
+			const spot = place(entry, size.w, size.h ?? noteHeightFor(text, size.w));
+			doc.transact(() => {
+				blocksMap(doc).set(id, Block.parse({ id, type: "note", x: spot.x, y: spot.y, ...size, title: titleFromMarkdown(text, ""), file: rel, by: "Agent", createdAt: new Date().toISOString() }));
+			}, "file");
+			entry.files.set(rel, hash(text));
+			entry.texts.set(rel, text);
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(id)), text, "file");
 		}
 
-		if (!entry.ref.container) this.pollDocs(entry);
-		this.applyCanvasRequests(entry);
-		this.followManifests(entry);
+		if (!entry.ref.container) pollDocs(entry);
+		this.requests.apply(entry);
+		this.requests.followManifests(entry);
 
 		const specText = entry.ref.container ? safeReadText(dir, "spec.md") : null;
-		if (specText !== null) {
-			const text = specText;
-			if (entry.files.get("spec.md") !== hash(text)) {
-				entry.files.set("spec.md", hash(text));
-				entry.texts.set("spec.md", text);
-				applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), text, "file");
-			}
+		if (specText !== null && entry.files.get("spec.md") !== hash(specText)) {
+			entry.files.set("spec.md", hash(specText));
+			entry.texts.set("spec.md", specText);
+			applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), specText, "file");
 		}
 
 		if (entry.ref.container) {
 			this.pollProgress(entry);
 			this.pollReport(entry);
 		}
+		// Blocks and folders come and go: watch what the next look reads.
+		this.syncWatch(entry);
 	}
 
 	/** Reports the agent's progress file when it changed. Missing from the start is not reported: there is nothing to clear. */
@@ -776,252 +562,15 @@ export class DocStore {
 		const now = noteHeightFor(after, block.w);
 		if (now <= was) return;
 		const blocks = readBlocks(entry.doc);
-		const measure = this.measure(entry);
+		const measured: MeasureBlock = measure(entry);
 		const self = new Set([block.id]);
 		const old = { x: block.x, y: block.y, w: block.w, h: was };
-		const newly = blocks.filter((b) => !b.parent && b.id !== block.id && !overlapsAny(old, [b], 0, measure) && overlapsAny({ ...old, h: now }, [b], 0, measure));
+		const newly = blocks.filter((b) => !b.parent && b.id !== block.id && !overlapsAny(old, [b], 0, measured) && overlapsAny({ ...old, h: now }, [b], 0, measured));
 		if (newly.length === 0) return;
 		// Past the height a note opens at by itself it scrolls, as a long note an agent writes does from the start.
 		const h = now > NOTE_MAX_HEIGHT ? NOTE_MAX_HEIGHT : undefined;
-		const spot = overlapsAny({ ...old, h: h ?? now }, newly, 0, measure) ? nearestFreeSpot(blocks, block.w, h ?? now, block, { measure, without: self }) : block;
+		const spot = overlapsAny({ ...old, h: h ?? now }, newly, 0, measured) ? nearestFreeSpot(blocks, block.w, h ?? now, block, { measure: measured, without: self }) : block;
 		entry.doc.transact(() => blocksMap(entry.doc).set(block.id, { ...block, x: spot.x, y: spot.y, ...(h ? { h } : {}) } as Block), "file");
-	}
-
-	/** `yard-canvas extract …` from inside the box: a read-only code block beside its repo block, as "Extract to canvas" makes. */
-	private applyCanvasRequests(entry: CanvasDoc): void {
-		const { dir } = entry;
-		for (const name of safeList(dir, CANVAS_REQUEST_DIR)) {
-			if (!RequestName.test(name) || name.endsWith(".result.json")) continue;
-			const rel = `${CANVAS_REQUEST_DIR}/${name}`;
-			const raw = safeReadText(dir, rel);
-			safeRemove(dir, rel);
-			const result = this.request(entry, raw);
-			try {
-				this.deps.chown(safeWrite(dir, rel.replace(/\.json$/, ".result.json"), JSON.stringify(result)), entry.account);
-			} catch (err) {
-				log.warn("canvas_request_result_failed", { doc: entry.id, error: String(err) });
-			}
-			if (!result.ok) log.info("canvas_request_refused", { doc: entry.id, error: result.error });
-		}
-	}
-
-	/**
-	 * Where a block the runner adds goes (a note an agent wrote, an excerpt): by the canvas's layout, covering nothing.
-	 * The web app places what a person adds with the same search (`placeNew`).
-	 */
-	private place(entry: CanvasDoc, w: number, h: number, near?: { x: number; y: number }): { x: number; y: number } {
-		return placeNew(readBlocks(entry.doc), w, h, readSettings(entry.doc).layout, { measure: this.measure(entry), near });
-	}
-
-	/** Heights of the notes of a canvas as their text suggests, for placing new blocks around notes that size themselves. */
-	private measure(entry: CanvasDoc): MeasureBlock {
-		return (b) => (hasNoteText(b) ? noteHeightFor(entry.texts.get(noteFilePath(b)) ?? "", b.w) : undefined);
-	}
-
-	/** One request from the box: checked, then carried out. */
-	private request(entry: CanvasDoc, raw: string | null): CanvasResult {
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(raw ?? "");
-		} catch {
-			return { ok: false, error: "not a valid request" };
-		}
-		const req = CanvasRequest.safeParse(parsed);
-		if (!req.success) return { ok: false, error: "not a valid request" };
-		// A document that keeps docs has no canvas to place blocks on: those requests are refused there (a project's canvas keeps them).
-		const docs = !entry.ref.container && keepsDocs(entry.doc);
-		if (docs && (req.data.op === "size" || req.data.op === "move")) return { ok: false, error: "the docs have no canvas: use file/place" };
-		if (!docs && (req.data.op === "file" || req.data.op === "place" || req.data.op === "docs")) return { ok: false, error: entry.ref.container ? "a project's canvas has no docs: file and place are for the workspace's docs" : "this document has no docs yet: file and place work once it has" };
-		switch (req.data.op) {
-			case "extract":
-				return this.extract(entry, req.data);
-			case "size":
-				return this.size(entry, req.data);
-			case "move":
-				return this.move(entry, req.data);
-			case "monitor":
-				return this.monitor(entry, req.data);
-			case "goal":
-				return this.goal(entry, req.data);
-			case "spec":
-				return this.spec(entry, req.data);
-			case "prototype":
-				return this.prototype(entry, req.data);
-			case "file":
-				return this.file(entry, req.data);
-			case "place":
-				return this.placeBlock(entry, req.data);
-			case "docs":
-				return this.listDocs(entry);
-		}
-	}
-
-	/**
-	 * `yard-canvas file <path|block> --folder <folder>`: the block goes into that folder of the library and out
-	 * of Uploads. A path that is no block yet becomes one, made by the agent: a note for `canvas/<name>.md` (in this
-	 * document's directory), an image for a picture and a file for anything else (under the workspace home).
-	 */
-	private file(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "file" }>): CanvasResult {
-		const { doc } = entry;
-		let block = this.target(readBlocks(doc), req.target);
-		// A path (a block id never holds a slash) that no block shows yet.
-		if (!block && req.target.includes("/")) {
-			const made = this.blockForPath(entry, req.target);
-			if ("error" in made) return { ok: false, error: made.error };
-			block = made.block;
-		}
-		if (!block) return { ok: false, error: `nothing in this library is ${req.target}` };
-		if (block.type === "container" || block.type === "setup" || block.type === "chatlog") return { ok: false, error: `${req.target} cannot be filed` };
-		const done = fileBlocks(doc, [block.id], req.folder, "file");
-		if (!done.length) return { ok: false, error: `${req.folder} is not a folder name` };
-		return { ok: true, blockId: block.id, folder: req.folder };
-	}
-
-	/** A block for a file the agent wrote: a note for a note file of this document, an image or a file for one under the workspace home. */
-	private blockForPath(entry: CanvasDoc, path: string): { block: Block } | { error: string } {
-		const { doc, dir } = entry;
-		const cameFrom = { via: "agent" as const };
-		if (NoteFile.safeParse(path).success) {
-			const text = safeReadText(dir, path);
-			if (text === null) return { error: `${path} is not a file here` };
-			const size = noteSizeFor(text);
-			const spot = this.place(entry, size.w, size.h ?? noteHeightFor(text, size.w));
-			const block = addBlock(doc, { type: "note", x: spot.x, y: spot.y, ...size, title: titleFromMarkdown(text, ""), file: path, by: "Agent", cameFrom } as Parameters<typeof addBlock>[1], "file");
-			entry.files.set(path, hash(text));
-			entry.texts.set(path, text);
-			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), text, "file");
-			return { block };
-		}
-		const files = this.filesDir(entry);
-		const found = safeReadFrom(files, path, 0, 1);
-		if (!found) return { error: `${path} is not a file in the workspace` };
-		const name = path.split("/").pop()!;
-		const image = mimeFor(name).startsWith("image/");
-		const w = DEFAULT_WIDTH[image ? "image" : "file"];
-		const spot = this.place(entry, w, heightOf({ type: image ? "image" : "file", x: 0, y: 0, w } as Block));
-		const block = addBlock(doc, (image ? { type: "image", x: spot.x, y: spot.y, w, title: name, file: path, by: "Agent", cameFrom } : { type: "file", x: spot.x, y: spot.y, w, title: name, file: path, size: found.size, mime: mimeFor(name), by: "Agent", cameFrom }) as Parameters<typeof addBlock>[1], "file");
-		return { block };
-	}
-
-	/** `yard-canvas place <block> --doc <doc> [--after "<heading>"]`: the block shown in that doc, at its end or at the end of a section. */
-	private placeBlock(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "place" }>): CanvasResult {
-		const { doc } = entry;
-		const block = this.target(readBlocks(doc), req.target);
-		if (!block) return { ok: false, error: `nothing in this library is ${req.target} (file it first: yard-canvas file <path> --folder <folder>)` };
-		const docs = readDocs(doc);
-		const want = req.doc.trim().toLowerCase();
-		const meta = docs.find((d) => d.id === req.doc) ?? docs.find((d) => (d.title || "Untitled").trim().toLowerCase() === want);
-		if (!meta) return { ok: false, error: `no doc ${req.doc} here. There: ${docs.map((d) => `${d.title || "Untitled"} (${d.id})`).join(", ") || "none"}` };
-		const placed = placeInDoc(doc, meta.id, [block.id], req.after ? { afterHeading: req.after } : "end", "file");
-		if (!placed.length) return { ok: false, error: `${req.target} could not be placed` };
-		return { ok: true, blockId: block.id, docId: meta.id };
-	}
-
-	/** `yard-canvas docs`: the docs with their files, and its folders with how many blocks each. */
-	private listDocs(entry: CanvasDoc): CanvasResult {
-		const docs = readDocs(entry.doc);
-		const files = docFiles(docs);
-		return { ok: true, blockId: "", docs: docs.map((d) => ({ id: d.id, title: d.title || "Untitled", file: files.get(d.id)! })), folders: folderCounts(readBlocks(entry.doc)) };
-	}
-
-	/** Where the files a block of this canvas names are: the workspace home for every document of the workspace, the project's directory in a project. */
-	private filesDir(entry: CanvasDoc): string {
-		return entry.ref.sheet && !entry.ref.container ? this.deps.dirFor({ workspaceId: entry.ref.workspaceId, container: null, sheet: null }).dir : entry.dir;
-	}
-
-	/**
-	 * `yard-canvas prototype <dir>`: the prototype block of the folder `dir`, made or brought up to its manifest
-	 * (`prototype.json`): title, the current round's screens, the earlier rounds, the sources. Every page and picture
-	 * the manifest names must be there. When the round is a new one, the comments that were sent for it become its
-	 * history (`roundArrived`); one written meanwhile stays open. Without `block`, the block that shows `dir` is the
-	 * one, else the only block that has no prototype yet, else a new one. The block is connected to each `links` block and
-	 * to the blocks the manifest says it was made from.
-	 */
-	private prototype(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "prototype" }>): CanvasResult {
-		const { doc } = entry;
-		const files = this.filesDir(entry);
-		const text = safeReadText(files, `${req.dir}/${PROTOTYPE_MANIFEST}`);
-		if (text === null) return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is not a file here: write the manifest first` };
-		// Measured before it is parsed: a manifest too large for the block is refused whatever it holds.
-		const bytes = Buffer.byteLength(text, "utf8");
-		if (bytes > PROTOTYPE_MANIFEST_MAX_BYTES)
-			return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is ${sizeLabel(bytes)}, over the ${sizeLabel(PROTOTYPE_MANIFEST_MAX_BYTES)} limit: shorten the change logs of earlier rounds (why, note, areas) or drop rounds nobody looks at any more` };
-		const parsed = parseManifest(text);
-		if (!parsed.ok) return { ok: false, error: parsed.error };
-		const view = manifestView(parsed.manifest, req.dir);
-		// What a block shows becomes a file name on the way to a browser: checked like any path on a block.
-		const screensOk = [view.screens, ...view.rounds.map((r) => r.screens)].every((list) => list.every((screen) => PrototypeScreen.safeParse(screen).success));
-		if (!screensOk) return { ok: false, error: "a page or picture path in the manifest is not a path inside the prototype's folder" };
-		const missing = view.files.filter((path) => safeRead(files, path, 1) === null);
-		if (missing.length) return { ok: false, error: `missing: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}. Render every page (yard-shot) before running this` };
-
-		const blocks = readBlocks(doc);
-		const targets = [...req.links.map((link) => ({ link, block: this.target(blocks, link) })), ...parsed.manifest.sources.blocks.map((link) => ({ link, block: blocks.find((b) => b.id === link), soft: true }))];
-		const unknown = targets.filter((t) => !t.block && !("soft" in t)).map((t) => t.link);
-		if (unknown.length) return { ok: false, error: `nothing on this canvas is ${unknown.join(", ")}` };
-		const named = req.block ? blocks.find((b) => b.id === req.block) : undefined;
-		if (req.block && named?.type !== "prototype") return { ok: false, error: `${req.block} is not a prototype block on this canvas` };
-		// Asked without `--block`: the block that shows the folder, else the one block still waiting for its prototype
-		// (what "Prototype" put in the library), so the request it came from is filled instead of left empty beside a second.
-		const waiting = blocks.filter((b) => b.type === "prototype" && !b.dir && b.screens.length === 0);
-		const existing = (named ?? blocks.find((b) => b.type === "prototype" && b.dir === req.dir) ?? (waiting.length === 1 ? waiting[0] : undefined)) as BlockOf<"prototype"> | undefined;
-		const measure = this.measure(entry);
-		let block: Block | null;
-		let used = 0;
-		if (existing) {
-			// Rounds the block knew that the manifest no longer lists stay viewable, the one it showed until now among them.
-			const kept = [...existing.rounds, ...(existing.round >= 1 && existing.round < view.round ? [{ round: existing.round, screens: existing.screens, changes: existing.changes }] : [])];
-			const rounds = [...new Map([...kept, ...view.rounds].filter((r) => r.round < view.round).map((r) => [r.round, r])).values()].sort((a, b) => a.round - b.round).slice(-50);
-			const comments = roundArrived(existing.comments, existing.round, view.round);
-			used = comments.filter((c, i) => c.usedInRound !== existing.comments[i]?.usedInRound).length;
-			// Screens marked "Not kept" are left out of the next round, whatever its manifest lists; the same round keeps its marks.
-			const notKept = new Set(existing.screens.filter((screen) => screen.kept === false).map((screen) => screen.id));
-			const screens = view.round > existing.round ? view.screens.filter((screen) => !notKept.has(screen.id)) : view.screens.map((screen) => (notKept.has(screen.id) ? { ...screen, kept: false } : screen));
-			block = updateBlock(doc, existing.id, { title: view.title, dir: req.dir, round: view.round, screens, rounds, changes: view.changes, sources: view.sources, comments } as Partial<Block>, "file");
-			if (!block) return { ok: false, error: "the block could not take this manifest" };
-		} else {
-			const w = DEFAULT_WIDTH.prototype;
-			const spot = this.place(entry, w, 220 + Math.ceil(view.screens.length / 3) * 160);
-			block = addBlock(doc, { type: "prototype", x: spot.x, y: spot.y, w, title: view.title, dir: req.dir, round: view.round, screens: view.screens, rounds: view.rounds, changes: view.changes, sources: view.sources, by: "Agent" }, "file");
-		}
-		let connected = 0;
-		for (const { block: about } of targets) if (about && about.id !== block.id && about.type !== "container" && connectBlocks(doc, block.id, about.id, { by: "Agent" }, "file")) connected++;
-		this.trackPrototypes(files);
-		return { ok: true, blockId: block.id, existing: !!existing, round: view.round, screens: view.screens.length, used, connected, ...placed(block, measure) };
-	}
-
-	/**
-	 * Prototype blocks follow their folder's manifest: a round written to `prototype.json` without `yard-canvas
-	 * prototype` (by hand, or by an agent that forgot it) is brought onto the block, as that command would, and the
-	 * comments sent for it become its history (`roundArrived`), so Refine no longer offers them. Only a manifest whose
-	 * round is past the block's is acted on; one that cannot be taken is left for the command to explain. Runs with
-	 * every look at the files, and when a turn ends (`followPrototypes`).
-	 */
-	private followManifests(entry: CanvasDoc): number {
-		const files = this.filesDir(entry);
-		let moved = 0;
-		for (const block of readBlocks(entry.doc)) {
-			if (block.type !== "prototype" || !block.dir) continue;
-			const text = safeReadText(files, `${block.dir}/${PROTOTYPE_MANIFEST}`);
-			if (text === null) continue;
-			const key = `manifest:${block.id}`;
-			const digest = hash(text);
-			if (entry.files.get(key) === digest) continue;
-			entry.files.set(key, digest);
-			// Too large for the block: it stays on its round, and the runner log says why (once per content of the file).
-			const bytes = Buffer.byteLength(text, "utf8");
-			if (bytes > PROTOTYPE_MANIFEST_MAX_BYTES) {
-				log.warn("prototype_manifest_too_large", { doc: entry.id, block: block.id, dir: block.dir, bytes, limit: PROTOTYPE_MANIFEST_MAX_BYTES });
-				continue;
-			}
-			const parsed = parseManifest(text);
-			if (!parsed.ok || manifestView(parsed.manifest, block.dir).round <= block.round) continue;
-			const result = this.prototype(entry, { op: "prototype", dir: block.dir, block: block.id, links: [] });
-			if (result.ok) moved++;
-			// Not ready (a picture still missing): looked at again once the folder changes.
-			else entry.files.delete(key);
-		}
-		return moved;
 	}
 
 	/**
@@ -1032,183 +581,9 @@ export class DocStore {
 		let moved = 0;
 		for (const entry of this.docs.values()) {
 			if (entry.ref.workspaceId !== workspaceId || (entry.ref.container && entry.ref.container !== container)) continue;
-			moved += this.followManifests(entry);
+			moved += this.requests.followManifests(entry);
 		}
 		return moved;
-	}
-
-	/** A history repo made before prototypes existed learns to track `prototypes/`. */
-	private trackPrototypes(dir: string): void {
-		const current = safeReadText(dir, ".git/info/exclude");
-		if (current === null || current.split("\n").includes("!/prototypes")) return;
-		try {
-			safeWrite(dir, ".git/info/exclude", `${current.replace(/\n*$/, "")}\n!/prototypes\n`);
-		} catch (err) {
-			log.warn("prototype_track_failed", { error: String(err) });
-		}
-	}
-
-	/**
-	 * `yard-canvas spec <file.md> [--link <block>]…`: a spec block with that file's text, connected to the blocks it is
-	 * about. A file in `canvas/` is the block's own file from then on (a note block that already shows it becomes the
-	 * spec, in its place); the text of any other file is copied. Asked again for the same file, it only adds connectors.
-	 */
-	private spec(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "spec" }>): CanvasResult {
-		const { doc, dir } = entry;
-		const text = safeReadText(dir, req.source);
-		if (text === null) return { ok: false, error: `${req.source} is not a file here` };
-		if (text.length > SPEC_MAX_CHARS) return { ok: false, error: `${req.source} is too large for a spec (400 KB at most)` };
-		const blocks = readBlocks(doc);
-		const targets = req.links.map((link) => ({ link, block: this.target(blocks, link) }));
-		const missing = targets.filter((t) => !t.block).map((t) => t.link);
-		if (missing.length) return { ok: false, error: `nothing on this canvas is ${missing.join(", ")} (a note written a moment ago appears within a few seconds)` };
-		const own = NoteFile.safeParse(req.source).success;
-		const shown = own ? blocks.find((b) => hasNoteText(b) && noteFilePath(b) === req.source) : undefined;
-		const measure = this.measure(entry);
-		const title = specSummary(text).title;
-		let block: Block | null;
-		let existing = false;
-		if (shown?.type === "spec") {
-			block = shown;
-			existing = true;
-		} else if (shown) {
-			// The note the runner made of the file a moment ago: the same block, now a spec.
-			const { h: _h, ...rest } = shown;
-			block = Block.parse({ ...rest, type: "spec", w: DEFAULT_WIDTH.spec, title, file: req.source });
-			doc.transact(() => blocksMap(doc).set(block!.id, block!), "file");
-		} else {
-			const w = DEFAULT_WIDTH.spec;
-			const spot = this.place(entry, w, Math.min(NOTE_MAX_HEIGHT, noteHeightFor(text, w)));
-			block = addBlock(doc, { type: "spec", x: spot.x, y: spot.y, w, title, ...(own ? { file: req.source } : {}), by: "Agent" }, "file");
-			const rel = noteFilePath(block);
-			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), text, "file");
-			if (own) {
-				entry.files.set(rel, hash(text));
-				entry.texts.set(rel, text);
-			}
-		}
-		let connected = 0;
-		for (const { block: about } of targets) if (about && about.id !== block.id && connectBlocks(doc, block.id, about.id, { by: "Agent" }, "file")) connected++;
-		return { ok: true, blockId: block.id, existing, connected, ...placed(block, measure) };
-	}
-
-	/**
-	 * `yard-canvas monitor <id>`: a block for one of the workspace's monitors (flow, cron monitor, insight board or
-	 * environment), or the one already showing it. The id is not checked against the API (the runner cannot); a
-	 * block whose monitor does not exist shows as missing in the app.
-	 */
-	private monitor(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "monitor" }>): CanvasResult {
-		const { doc } = entry;
-		const type = monitorBlockTypeOf(req.id);
-		if (!type) return { ok: false, error: `${req.id} is not a monitor id` };
-		const measure = this.measure(entry);
-		const existing = readBlocks(doc).find((b) => b.type === type && isMonitorBlock(b) && monitorIdOf(b) === req.id);
-		if (existing) return { ok: true, blockId: existing.id, existing: true, ...placed(existing, measure) };
-		const w = DEFAULT_WIDTH[type];
-		const spot = this.place(entry, w, heightOf({ type, x: 0, y: 0, w } as Block));
-		const ref = type === "environment" ? { environmentId: req.id } : { monitorId: req.id };
-		const block = addBlock(doc, { type, x: spot.x, y: spot.y, w, title: req.title ?? "", ...ref, by: "Agent" } as Parameters<typeof addBlock>[1], "file");
-		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
-	}
-
-	/**
-	 * `yard-canvas goal <id>`: a block for one of the workspace's goals, or the one already showing it. As for a monitor,
-	 * the id is not checked against the API; a block whose goal does not exist says so in the app.
-	 */
-	private goal(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "goal" }>): CanvasResult {
-		const { doc } = entry;
-		const measure = this.measure(entry);
-		const existing = readBlocks(doc).find((b) => b.type === "goal" && b.goalId === req.id);
-		if (existing) return { ok: true, blockId: existing.id, existing: true, ...placed(existing, measure) };
-		const w = DEFAULT_WIDTH.goal;
-		const spot = this.place(entry, w, heightOf({ type: "goal", x: 0, y: 0, w } as Block));
-		const block = addBlock(doc, { type: "goal", x: spot.x, y: spot.y, w, title: req.title ?? "", goalId: req.id, by: "Agent" }, "file");
-		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
-	}
-
-
-	/** `yard-canvas move`: the block goes to `x`,`y`, or to the free place nearest it when that would cover another block. */
-	private move(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "move" }>): CanvasResult {
-		const { doc } = entry;
-		const block = this.target(readBlocks(doc), req.target);
-		if (!block || block.type === "container") return { ok: false, error: `nothing on this canvas is ${req.target}` };
-		const measure = this.measure(entry);
-		const self = new Set([block.id]);
-		const box = { ...boxOf(block, measure), x: req.x, y: req.y };
-		// Out of its group, onto the canvas: a block moved by place is one the agent wants seen there.
-		if (block.parent) moveOutOfContext(doc, block.id, req.x, req.y, "file");
-		const blocks = readBlocks(doc);
-		const relocated = overlapsAny(box, blocks, MIN_GAP, measure, self);
-		const spot = relocated ? nearestFreeSpot(blocks, box.w, box.h, box, { measure, without: self }) : { x: req.x, y: req.y };
-		moveBlocks(doc, [{ id: block.id, ...spot }], "file");
-		return { ok: true, blockId: block.id, ...placed(getBlock(doc, block.id)!, measure, relocated) };
-	}
-
-
-
-	/** The block a request names: by id, by its note's file, or by the file it shows. */
-	private target(blocks: Block[], target: string): Block | undefined {
-		return blocks.find((b) => b.id === target) ?? blocks.find((b) => (hasNoteText(b) ? noteFilePath(b) === target : (b.type === "image" || b.type === "file") && b.file === target));
-	}
-
-	/** `yard-canvas size`: a width, and a height or none (as tall as the content). */
-	private size(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "size" }>): CanvasResult {
-		const block = this.target(readBlocks(entry.doc), req.target);
-		if (!block || block.type === "container" || block.type === "setup") return { ok: false, error: `nothing on this canvas is ${req.target}` };
-		const clamped = clampSize(block.type, req.w, req.h ?? 0);
-		const { h: _h, ...rest } = block;
-		const sized = (req.h === undefined ? { ...rest, w: clamped.w } : { ...rest, w: clamped.w, h: clamped.h }) as Block;
-		const measure = this.measure(entry);
-		const box = boxOf(sized, measure);
-		// At its new size it must not cover another block: it moves to the nearest free place, and nothing else does.
-		const self = new Set([block.id]);
-		const relocated = !sized.parent && overlapsAny(box, readBlocks(entry.doc), MIN_GAP, measure, self);
-		const spot = relocated ? nearestFreeSpot(readBlocks(entry.doc), box.w, box.h, block, { measure, without: self }) : block;
-		const next = { ...sized, x: spot.x, y: spot.y } as Block;
-		entry.doc.transact(() => blocksMap(entry.doc).set(block.id, next), "file");
-		return { ok: true, blockId: block.id, ...placed(next, measure, relocated) };
-	}
-
-
-	/**
-	 * In the workspace the excerpt hangs off the repository's block (`repos/<repo>`). A project's canvas has no repo
-	 * blocks: there it names its repository, a checkout in the project directory (`<repo>/`, with its `.git`).
-	 */
-	private extract(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "extract" }>): CanvasResult {
-		const { doc, dir } = entry;
-		const project = !!entry.ref.container;
-		const { repo: slug, path } = req;
-		const from = req.from;
-		const to = from === undefined ? undefined : (req.to ?? from);
-		const blocks = readBlocks(doc);
-		const measure = this.measure(entry);
-		if (project) {
-			if (!isRepoSlug(slug) || !safeList(dir, slug).includes(".git")) return { ok: false, error: `no repository ${slug} in this project` };
-			if (safeRead(dir, `${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
-			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
-			if (same) return { ok: true, blockId: same.id, existing: true, ...placed(same, measure) };
-			const spot = this.place(entry, DEFAULT_WIDTH.code, codeHeightFor(from, to));
-			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
-			return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
-		}
-		const repo = blocks.find((b) => b.type === "repo" && b.slug === slug);
-		if (entry.ref.sheet && repo?.type !== "repo") {
-			// A sheet other than the first usually has no repo blocks: the excerpt names its repository under `repos/` itself.
-			if (!isRepoSlug(slug) || safeRead(entry.workspaceDir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
-			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
-			if (same) return { ok: true, blockId: same.id, existing: true, ...placed(same, measure) };
-			const spot = this.place(entry, DEFAULT_WIDTH.code, codeHeightFor(from, to));
-			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
-			return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
-		}
-		if (repo?.type !== "repo") return { ok: false, error: `no repository block for ${slug} on the canvas` };
-		if (safeRead(entry.workspaceDir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
-		const existing = blocks.find((b) => b.type === "code" && b.repoBlockId === repo.id && b.path === path && b.from === from && b.to === to);
-		if (existing) return { ok: true, blockId: existing.id, existing: true, ...placed(existing, measure) };
-		const layout = readSettings(doc).layout;
-		const spot = layout === "free" ? spotBeside(blocks, repo, DEFAULT_WIDTH.code, codeHeightFor(from, to), measure) : this.place(entry, DEFAULT_WIDTH.code, codeHeightFor(from, to), { x: repo.x + repo.w + 40, y: repo.y });
-		const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: repo.id, repoId: repo.repoId, path, from, to, by: "Agent" }, "file");
-		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 	}
 
 	/** Moves a canvas into docs, once (see `migrate-docs.ts`). `ref` is the document that keeps the docs, the first of `tabs`. */
@@ -1225,7 +600,7 @@ export class DocStore {
 		return made;
 	}
 
-	/** Checks the files right now instead of waiting for the next poll (after an agent turn, say). */
+	/** Checks the files right now instead of waiting for a watch or the next rescan (after an agent turn, say). */
 	async rescan(ref: DocRef): Promise<void> {
 		const entry = await this.open(ref);
 		if (entry.materializeTimer) {
@@ -1321,7 +696,9 @@ export class DocStore {
 	private close(entry: CanvasDoc): void {
 		if (entry.materializeTimer) clearTimeout(entry.materializeTimer);
 		if (entry.autosaveTimer) clearTimeout(entry.autosaveTimer);
-		if (entry.pollTimer) clearInterval(entry.pollTimer);
+		if (entry.rescanTimer) clearInterval(entry.rescanTimer);
+		if (entry.lookTimer) clearTimeout(entry.lookTimer);
+		entry.watch?.close();
 		entry.doc.destroy();
 	}
 
@@ -1371,50 +748,5 @@ export class DocStore {
 			this.close(entry);
 		}
 		this.docs.clear();
-	}
-}
-
-
-
-/** How many connectors an `edges.json` as last written (or read) holds. */
-function countEdges(text: string | undefined): number {
-	try {
-		const parsed: unknown = JSON.parse(text ?? "[]");
-		return Array.isArray(parsed) ? parsed.length : 0;
-	} catch {
-		return 0;
-	}
-}
-
-/** A block's content with position and size left out, for telling a move from an edit. */
-function withoutGeometry(block: Block): string {
-	const { x: _x, y: _y, w: _w, h: _h, ...rest } = block;
-	return JSON.stringify(rest);
-}
-
-function describe(block: Block): string {
-	switch (block.type) {
-		case "note":
-			return block.title || "note";
-		case "code":
-			return block.path.split("/").pop() ?? "file";
-		case "setup":
-			return "setup";
-		case "chatlog":
-			return "chat log";
-		case "mirror":
-			return "block shown from another sheet";
-		case "tree":
-			return `tree ${block.title || block.nodes[0]?.title || ""}`.trim();
-		case "flow":
-		case "cron":
-		case "insight":
-			return `${block.type === "cron" ? "cron monitor" : block.type === "insight" ? "insight board" : "flow"} ${block.title || block.monitorId}`;
-		case "environment":
-			return `environment ${block.title || block.environmentId}`;
-		case "goal":
-			return `goal ${block.title || block.goalId}`;
-		default:
-			return block.title || block.type;
 	}
 }
