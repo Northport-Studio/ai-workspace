@@ -51,7 +51,7 @@
 	}
 
 	/** My own agent session on this project: the chat whose summary I may share. */
-	const myChat = $derived(session.chats.tabs(containerId).room.find((chat) => chat.owner?.id === me) ?? null);
+	const myChat = $derived(session.chats.tabs(containerId).ordered.find((chat) => chat.owner?.id === me) ?? null);
 </script>
 
 <section class="mx-auto flex min-h-0 w-full max-w-[820px] flex-1 flex-col gap-4 px-5 py-4 max-sm:px-4" data-project-conversation>

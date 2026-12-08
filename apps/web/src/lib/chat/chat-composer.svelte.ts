@@ -183,8 +183,8 @@ export function chatComposerModel(options: ChatComposerOptions) {
 		get pasteText() {
 			return pasteTextRule(CHAT_TEXT_MAX);
 		},
-		onremoveattachment: (id: string) => options.chat()?.removeAttachment(id),
-		onretryattachment: (id: string) => options.chat()?.retryAttachment(id),
+		onremoveattachment: (id: string) => options.chat()?.files.remove(id),
+		onretryattachment: (id: string) => options.chat()?.files.retry(id),
 		/** An `@file`: a file of the chat's directory, attached as it is. */
 		async onmention(path: string): Promise<void> {
 			(await ensure())?.addPaths([{ name: path.split("/").pop() || path, path: homePath(options.root(), path) }]);
