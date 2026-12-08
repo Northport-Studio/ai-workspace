@@ -2,8 +2,14 @@
  * Groups drawn as frames on the canvas itself, like Figma's frames: a thin border around blocks that keep their own
  * size and place. A group stays a `context` block and its members keep `parent`, with their `x`,`y` relative to the
  * frame's top-left corner, so a member is drawn at the frame's place plus its own, and moving the frame moves it.
+ *
+ * Older documents kept members in a space of the group's own whose origin meant nothing (a member could keep the canvas
+ * position it had before it was grouped, or sit at 0,0). Such a frame is recognised by members that do not sit inside
+ * its box (or sit on top of each other): they are laid out as before (`groupLayout`) and drawn `FRAME_PAD` in from the
+ * frame's corner, with the frame sized around them. The first change to a frame writes that down (`frameFixes`), so
+ * nothing jumps; until then nothing is written, and no document is migrated.
  */
-import type { Block } from "@yard/shared/canvas";
+import { groupLayout, type Block } from "@yard/shared/canvas";
 
 /** Room between a frame's border and the blocks inside it, when it is fitted to them or grows to hold one. */
 export const FRAME_PAD = 16;
@@ -20,6 +26,17 @@ export interface FrameLayout {
 	abs: Map<string, Box>;
 	/** Each member's place relative to its frame's top-left corner, as it is drawn. */
 	rel: Map<string, { x: number; y: number }>;
+	/** Frames of an older document whose members are drawn somewhere else than their stored place says. */
+	legacy: Set<string>;
+}
+
+/** Two boxes overlap by more than this share of the smaller one: they are stacked. */
+const STACKED = 0.5;
+
+function stacked(a: Box, b: Box): boolean {
+	const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+	const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+	return w > 0 && h > 0 && w * h > STACKED * Math.min(a.w * a.h, b.w * b.h);
 }
 
 /** The box around some boxes, or null for none. */
@@ -54,6 +71,7 @@ export function layoutFrames(blocks: readonly Block[], heightOf: (block: Block) 
 	}
 	const rel = new Map<string, { x: number; y: number }>();
 	const size = new Map<string, { w: number; h: number }>();
+	const legacy = new Set<string>();
 	const sizeOf = (block: Block) => size.get(block.id) ?? { w: block.w, h: block.type === "context" ? (block.h ?? 0) : heightOf(block) };
 
 	// Inner frames first: a frame's size depends on the frames inside it.
@@ -66,10 +84,23 @@ export function layoutFrames(blocks: readonly Block[], heightOf: (block: Block) 
 		done.add(frame.id);
 		if (members.length === 0) return;
 		const boxes = members.map((member) => ({ id: member.id, x: member.x, y: member.y, ...sizeOf(member) }));
-		for (const b of boxes) rel.set(b.id, { x: b.x, y: b.y });
-		// Never smaller than what it holds: a note that grew past the bottom is still inside.
-		const box = boundsOf(boxes)!;
-		size.set(frame.id, { w: Math.max(frame.w, box.x + box.w + FRAME_PAD), h: Math.max(frame.h ?? 0, box.y + box.h + FRAME_PAD) });
+		const inside = boxes.every((b) => b.x >= 0 && b.y >= 0 && b.x < frame.w && b.y < (frame.h ?? 0)) && !boxes.some((a, i) => boxes.some((b, j) => j > i && stacked(a, b)));
+		if (inside) {
+			for (const b of boxes) rel.set(b.id, { x: b.x, y: b.y });
+			// Never smaller than what it holds: a note that grew past the bottom is still inside.
+			const box = boundsOf(boxes)!;
+			size.set(frame.id, { w: Math.max(frame.w, box.x + box.w + FRAME_PAD), h: Math.max(frame.h ?? 0, box.y + box.h + FRAME_PAD) });
+			return;
+		}
+		legacy.add(frame.id);
+		const laid = groupLayout(members, (member) => sizeOf(member).h);
+		const placed = members.map((member) => {
+			const at = laid.get(member.id) ?? { x: member.x, y: member.y };
+			return { id: member.id, x: at.x, y: at.y, ...sizeOf(member) };
+		});
+		const box = boundsOf(placed)!;
+		for (const b of placed) rel.set(b.id, { x: Math.round(b.x - box.x + FRAME_PAD), y: Math.round(b.y - box.y + FRAME_PAD) });
+		size.set(frame.id, { w: Math.round(box.w + 2 * FRAME_PAD), h: Math.round(box.h + 2 * FRAME_PAD) });
 	};
 	for (const block of blocks) if (block.type === "context") visit(block, new Set());
 
@@ -92,5 +123,25 @@ export function layoutFrames(blocks: readonly Block[], heightOf: (block: Block) 
 		return box;
 	};
 	for (const block of blocks) place(block, new Set());
-	return { abs, rel };
+	return { abs, rel, legacy };
+}
+
+/**
+ * What to write so that every older frame's members are stored where they are drawn, relative to the frame, and the
+ * frame has the size it is drawn at. Written in the same change as the first edit of a frame.
+ */
+export function frameFixes(blocks: readonly Block[], layout: FrameLayout): { id: string; patch: Partial<Box> }[] {
+	if (layout.legacy.size === 0) return [];
+	const out: { id: string; patch: Partial<Box> }[] = [];
+	for (const block of blocks) {
+		if (block.parent && layout.legacy.has(block.parent)) {
+			const r = layout.rel.get(block.id);
+			if (r && (r.x !== block.x || r.y !== block.y)) out.push({ id: block.id, patch: { x: r.x, y: r.y } });
+		}
+		if (layout.legacy.has(block.id)) {
+			const box = layout.abs.get(block.id);
+			if (box) out.push({ id: block.id, patch: { w: box.w, h: box.h } });
+		}
+	}
+	return out;
 }
