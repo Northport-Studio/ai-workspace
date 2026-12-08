@@ -1,3 +1,2 @@
 # Components that break the stateless rules today (scripts/check-stateless.ts). This list may only shrink.
 own-state-class apps/web/src/lib/chat/ChatFeed.svelte
-own-state-class apps/web/src/lib/chat/ChatPanel.svelte

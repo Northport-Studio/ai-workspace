@@ -18,8 +18,7 @@
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
 	import { ChatCompaction } from "#lib/chat/compaction.svelte.ts";
-	import { Together } from "#lib/chat/together.svelte.ts";
-	import { CrewState } from "#lib/crew/crew.svelte.ts";
+	import { chatPanelStatesOf } from "#lib/chat/chat-panel-states.ts";
 	import { usageView } from "#lib/chat/usage.ts";
 	import NextStepCards from "#lib/chat/NextStepCards.svelte";
 	import DocChatsHead from "#lib/library/DocChatsHead.svelte";
@@ -28,7 +27,7 @@
 	import { DEFAULT_FILING_RULES } from "@yard/shared/canvas";
 	import { roomOf } from "#lib/chat/chat-room.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
-	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
+
 	import ChatFeed from "#lib/chat/ChatFeed.svelte";
 	import SaveViewDialog from "#lib/views/SaveViewDialog.svelte";
 	import { ViewSaver } from "#lib/views/save-view.svelte.ts";
@@ -55,7 +54,7 @@
 	import { DocEdits, placeBatches, type DocEdit as DocEditDto, type DocEditBatch } from "#lib/chat/doc-edits.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { ActionChatCards } from "#lib/actions/chat-cards.svelte.ts";
-	import { blockedReason, chatActionsHost, checkBaseOf, fileHrefFor, fileSrcFor, limitHrefOf, pictureOf as pictureIn, signedInAgain, usageAccountOf } from "#lib/chat/chat-panel.ts";
+	import { blockedReason, checkBaseOf, fileHrefFor, fileSrcFor, limitHrefOf, pictureOf as pictureIn, signedInAgain, usageAccountOf } from "#lib/chat/chat-panel.ts";
 	import ChatActionCards from "#lib/chat/ChatActionCards.svelte";
 	import ChatComposerNotices from "#lib/chat/ChatComposerNotices.svelte";
 	import ChatHeadActions from "#lib/chat/ChatHeadActions.svelte";
@@ -191,7 +190,9 @@
 	const defaults = $derived(contextDefaults(preferences.value));
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
-	const agent = untrack(() => workspaceAgent(session));
+	// Shared by every chat panel of the workspace: the cards, the crew, agents working together and the agent accounts.
+	const { actions: actionsState, crew, together: togetherState, accounts } = untrack(() => chatPanelStatesOf(session));
+	const agent = untrack(() => workspaceAgent(session, accounts));
 	let pickerAnchor = $state<HTMLElement | null>(null); // ui-state: the picker is open, hanging from this element
 
 	onMount(() => void agent.load());
@@ -202,8 +203,6 @@
 	const usageAccount = $derived(usageAccountOf(agent.accounts, chat?.usage?.limits?.accountId, agent.provider, session.workspace!.id));
 	const signedIn = (provider: string | null, accountId: string | null) => signedInAgain(agent.accounts, session.workspace!.id, provider, accountId);
 
-	// The cards under agent replies (suggest it, connect what is missing, create a project), and connecting an agent right here.
-	const actionsState = untrack(() => new ChatActionsState(chatActionsHost(session, agent.accounts)));
 	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.
 	$effect(() => session.onSpecCreated((source, container) => actionsState.markCreated(source, container.id)));
 	// The project's own "needs signing in again" bar signs in through this sidebar's dialog too.
@@ -535,8 +534,6 @@
 	}
 
 	// ── Agents working together ──
-	const crew = untrack(() => new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) }));
-	const togetherState = untrack(() => new Together((text, tone) => session.toast(text, tone)));
 	onMount(() => void crew.load());
 	const togetherProps = $derived({
 		state: togetherState,
