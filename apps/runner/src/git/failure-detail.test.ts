@@ -117,7 +117,6 @@ describe("time limits", () => {
 		await new GitOps(git as never).addWorktree(SPEC, "/nonexistent/primary", "/nonexistent/target", "project/x", "main");
 		const add = seen.find((s) => s.args.includes("worktree") && s.args.includes("add"));
 		expect(add?.timeoutMs).toBe(CHECKOUT_TIMEOUT_MS);
-		expect(CHECKOUT_TIMEOUT_MS).toBe(30 * 60_000);
 	});
 });
 

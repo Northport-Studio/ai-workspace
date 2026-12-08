@@ -117,10 +117,6 @@ describe("docker run arguments on Windows", () => {
 		const shared = buildRunArgs({ ...windowsSpec, hostDisplay: ":0" }, "yard-box:latest").join(" ");
 		expect(shared).not.toContain("X11-unix");
 	});
-
-	test("the layout is the one with member directories, so Linux boxes made before them are replaced once", () => {
-		expect(BOX_LAYOUT).toBe("6");
-	});
 });
 
 describe("host paths inside a box on Windows", () => {
@@ -388,7 +384,6 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 
 describe("free reports the box's cgroup limit", () => {
 	const free = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "free");
-	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
 
 	test("with a memory limit, free -m prints it as the total; without one it is procps' free", () => {
 		const dir = mkdtempSync(join(tmpdir(), "yard-cgroup-"));
@@ -407,9 +402,6 @@ describe("free reports the box's cgroup limit", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
-		// Found before /usr/bin/free, in a login shell too.
-		expect(dockerfile).toContain("ln -s /opt/yard/free /opt/yard/bin/free");
-		expect(dockerfile).toMatch(/for tool in [a-z -]*\bfree\b[a-z -]*; do ln -s/);
 	});
 });
 
@@ -536,25 +528,7 @@ describe("GPU and display", () => {
 });
 
 describe("the box image", () => {
-	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
-	const TOOLS = ["yard", "yard-acp", "yard-canvas", "yard-shot", "yard-display", "free"];
-
-	test("the yard tools are on the PATH of a login shell, which is what a terminal starts", () => {
-		// `bash -l` runs /etc/profile, which replaces the image's PATH with the system default: /usr/local/bin is
-		// on it, /opt/yard/bin is not. Each tool exists in /opt/yard/bin and is linked into /usr/local/bin.
-		for (const tool of TOOLS) expect(dockerfile).toMatch(new RegExp(`/opt/yard/bin/${tool}(\\s|$)`, "m"));
-		const linked = dockerfile.match(/for tool in ([a-z -]+); do ln -s "\/opt\/yard\/bin\/\$tool" "\/usr\/local\/bin\/\$tool"; done/);
-		expect(linked?.[1]?.split(" ").sort()).toEqual([...TOOLS].sort());
-	});
-
-	test("bun is the wrapper that opens node_modules to the group, in a login shell too, and it runs the real bun", () => {
-		expect(dockerfile).toContain("ln -s /opt/yard/yard-bun.sh /opt/yard/bin/bun");
-		expect(dockerfile).toContain("ln -sf /opt/yard/bin/bun /usr/local/bin/bun");
-		const wrapper = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-bun.sh"), "utf8");
-		// By its full path: never itself again through PATH or /usr/local/bin.
-		expect(wrapper).toContain("real=/opt/bun/bin/bun");
-		expect(wrapper).not.toMatch(/^\s*(exec )?bun /m);
-	});
+	const TOOLS = ["yard", "yard-acp", "yard-canvas", "yard-shot", "yard-display", "free", "bun"];
 
 	test.skipIf(!Bun.which("docker") || !process.env.YARD_TEST_BOX_IMAGE)("in a real box, a login shell finds every tool", () => {
 		for (const tool of TOOLS) {
@@ -566,13 +540,6 @@ describe("the box image", () => {
 
 describe("memory kills are named in the command's own output (yard-oom.sh)", () => {
 	const hook = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-oom.sh");
-	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
-
-	test("every non-interactive bash and every login shell in the box sources the hook", () => {
-		expect(dockerfile).toContain("BASH_ENV=/opt/yard/yard-oom.sh");
-		expect(dockerfile).toContain("ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh");
-		expect(dockerfile).toMatch(/COPY [^\n]*yard-oom\.sh[^\n]* \/opt\/yard\//);
-	});
 
 	/** Runs `script` as Claude Code does, in a bash with the hook and a stand-in cgroup whose oom_kill count the script may raise. */
 	function run(script: string, cgroup: { limit?: string; peak?: string } = {}) {

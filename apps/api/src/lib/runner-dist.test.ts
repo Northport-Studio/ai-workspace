@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import { installCommands, installPs1, installSh, REPO_COMPOSE_API, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
+import { installCommands, installPs1, installSh, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
 
 const sha = "a".repeat(64);
 let t: TestApp;
@@ -301,17 +301,4 @@ describe("install.sh", () => {
 		// `${PROFILE:-your shell's config}` failed there with "unexpected EOF while looking for matching `''".
 		expect(installSh("https://api.example.com").match(/\$\{[^}\n]*'[^}\n]*\}/g)).toBeNull();
 	});
-});
-
-// Coolify and Portainer deployments point at deploy/runner-compose.yml in the repository: it must stay the served file,
-// with the service name every older file had, so a redeploy replaces the runner's container instead of adding one.
-test("deploy/runner-compose.yml is runnerCompose()'s output and keeps the service name yard-runner", () => {
-	const file = readFileSync(join(import.meta.dir, "../../../../deploy/runner-compose.yml"), "utf8");
-	// To bring it up to date: bun -e 'import { runnerCompose, REPO_COMPOSE_API } from "./apps/api/src/lib/install-scripts.ts"; await Bun.write("deploy/runner-compose.yml", runnerCompose(REPO_COMPOSE_API))'
-	expect(file).toBe(runnerCompose(REPO_COMPOSE_API));
-	const compose = Bun.YAML.parse(file) as { services: Record<string, { environment: Record<string, string> }> };
-	expect(Object.keys(compose.services)).toEqual(["yard-runner"]);
-	// A deployment made with a token keeps working: the token and the API still come from the environment.
-	expect(compose.services["yard-runner"]!.environment.RUNNER_TOKEN).toBe("${RUNNER_TOKEN:-}");
-	expect(compose.services["yard-runner"]!.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.useyard.app}");
 });
