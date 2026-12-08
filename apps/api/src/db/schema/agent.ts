@@ -231,7 +231,7 @@ export const container = pgTable(
 		remoteRunnerId: text("remote_runner_id").references(() => runner.id, { onDelete: "set null" }),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
-		/** Made from an old chat (`convertOldChats`): folded under Earlier, with no directory or box until its next message. */
+		/** Made from a chat from before projects: folded under Earlier, with no directory or box until its next message. */
 		convertedAt: ts("converted_at"),
 		/** The canvas it was made from (null: the workspace's own document): where its merged monitors' blocks go unless another is picked. */
 		sourceSheetId: text("source_sheet_id"),
@@ -248,8 +248,6 @@ export const container = pgTable(
 		parentId: text("parent_id").references((): AnyPgColumn => container.id, { onDelete: "set null" }),
 		/** The goal this project is part of (`goal.id`); null for any other project. */
 		goalId: text("goal_id"),
-		/** @deprecated Not read since the goal backfill; kept with `goal_stage` so the data can be recovered, dropped in a later release. */
-		goalStageId: text("goal_stage_id"),
 		/** Its order within its column of the goal's board. */
 		goalPosition: integer("goal_position"),
 		/** Not now: the card is back in Next up, unstarted, and the driver leaves it alone. */

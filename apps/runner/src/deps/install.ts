@@ -7,7 +7,7 @@
  * The plans are pure (tested for each platform); cli.ts runs them.
  */
 import type { RunnerErrorCode } from "@yard/shared";
-import type { Dep } from "./check.ts";
+import type { Dep } from "@yard/shared/desktop";
 
 export interface InstallStep {
 	/** What the person reads while it runs. */

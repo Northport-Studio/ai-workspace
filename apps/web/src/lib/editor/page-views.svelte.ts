@@ -9,12 +9,13 @@ import { Extension } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView, type NodeView } from "@tiptap/pm/view";
-import { mount, unmount } from "svelte";
+import { mount, unmount, untrack } from "svelte";
 import { decisionsAttrs, decisionsOf, moveIntoCards, questionAttrs, questionOf, referenceOf, type DecisionRow, type DocQuestion, type Reference } from "@yard/shared/doc";
 import { DecisionsBlock, dragKinds, DocAnswered, DocQuestion as DocQuestionCard, type DocEmbedData, type DragItem } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { EditorFiles } from "./attachments.svelte.ts";
 import type { CanvasPreviewState } from "#lib/canvas/canvas-preview.svelte.ts";
+import type { RegisteredView } from "#lib/views/registry.svelte.ts";
 import CanvasEmbedView from "./CanvasEmbedView.svelte";
 import CardsView from "./CardsView.svelte";
 import RefGroupView from "./RefGroupView.svelte";
@@ -73,6 +74,8 @@ export interface EditorPage {
 	notice?(message: string): void;
 	/** A question the agent asked in the doc was answered: the pick is written in its place already. */
 	answered?(question: DocQuestion, answer: string): void;
+	/** Mods' views for docs (the `doc.block` slot), offered under Blocks. Read reactively. */
+	blockViews?(): RegisteredView[];
 }
 
 /** A reference inside a group of them is a compact row. */
@@ -251,7 +254,20 @@ const isCanvas = (node: PmNode) => (node.attrs.kind === "canvas" || node.attrs.k
 class CanvasNodeView implements NodeView {
 	readonly dom: HTMLElement;
 	#node = $state.raw<PmNode | null>(null);
-	#props = $state<{ data: DocEmbedData; onopen?: () => void; collapsed: boolean; ontoggle?: (collapsed: boolean) => void; preview?: () => CanvasPreviewState; oncount?: (count: number) => void }>({ data: { id: "", kind: "missing", icon: "grid", label: "", title: "" }, collapsed: true });
+	#props = $state<{ data: DocEmbedData; onopen?: () => void; collapsed: boolean; ontoggle?: (collapsed: boolean) => void; full: boolean; onfull?: (full: boolean) => void; view: CanvasPreviewState | null; oncount?: (count: number) => void }>({
+		data: { id: "", kind: "missing", icon: "grid", label: "", title: "" },
+		collapsed: true,
+		full: false,
+		view: null,
+	});
+	/** Makes a quick view of the canvas; none where the canvas cannot be shown (a missing one). */
+	#preview: (() => CanvasPreviewState) | undefined;
+	#canPreview = $state(false);
+	/** The canvas whose quick view is needed: expanded in place, or folded but shown full screen. */
+	readonly #shownId = $derived.by(() => {
+		const props = this.#props;
+		return this.#canPreview && props.data.kind === "canvas" && (!props.collapsed || props.full) ? props.data.id : null;
+	});
 	readonly #view: Record<string, unknown>;
 	readonly #stop: () => void;
 
@@ -271,7 +287,9 @@ class CanvasNodeView implements NodeView {
 			this.#props.collapsed = !this.#node!.attrs.expanded;
 			// Folding is the doc's: only someone who may write it does it. The quick view is anyone's.
 			this.#props.ontoggle = view.editable && data.kind !== "missing" ? (collapsed: boolean) => this.#toggle(view, getPos, collapsed) : undefined;
-			this.#props.preview = page?.canvasPreview && data.kind !== "missing" ? () => page.canvasPreview!(ref.target) : undefined;
+			this.#preview = page?.canvasPreview && data.kind !== "missing" ? () => page.canvasPreview!(ref.target) : undefined;
+			this.#canPreview = !!this.#preview;
+			this.#props.onfull = this.#preview && data.kind === "canvas" ? (full: boolean) => void (this.#props.full = full) : undefined;
 			this.#props.oncount = page?.canvasSeen ? (count: number) => page.canvasSeen!(ref.target, count) : undefined;
 			this.dom.dataset.reference = ref.kind;
 			this.dom.dataset.target = ref.target;
@@ -280,6 +298,17 @@ class CanvasNodeView implements NodeView {
 		this.#view = mount(CanvasEmbedView, { target: this.dom, props: this.#props });
 		this.#stop = $effect.root(() => {
 			$effect(draw);
+			// One quick view per canvas while it is shown: the node redraws often, the view is not made again for that.
+			$effect(() => {
+				if (!this.#shownId) return;
+				const made = untrack(() => this.#preview?.());
+				if (!made) return;
+				this.#props.view = made;
+				return () => {
+					made.destroy();
+					if (this.#props.view === made) this.#props.view = null;
+				};
+			});
 		});
 	}
 

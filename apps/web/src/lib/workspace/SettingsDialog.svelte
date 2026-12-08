@@ -18,6 +18,8 @@
 	import { WorkspaceSettings } from "#lib/settings/settings.svelte.ts";
 	import { SETTINGS_TABS, type SettingsTab } from "#lib/settings/tabs.ts";
 	import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { CrewState } from "#lib/crew/crew.svelte.ts";
+	import type { FieldAccessState } from "#lib/insights/field-access.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -33,9 +35,13 @@
 		/** "Open Share" on the Access tab. */
 		onshare: () => void;
 		onclose: () => void;
+		/** The Agents tab's agents, while it is open. */
+		crew: CrewState | null;
+		/** The Field access tab's model, while it is open. */
+		fieldAccess: FieldAccessState | null;
 	}
 
-	let { session, tab, project = null, ontab, onsaved, onarchived, onshare, onclose }: Props = $props();
+	let { session, tab, project = null, ontab, onsaved, onarchived, onshare, onclose, crew, fieldAccess }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	const settings = new WorkspaceSettings(session);
@@ -59,7 +65,7 @@
 	{#if tab === "general"}
 		<GeneralTab {session} {form} onsave={save} {onarchived} />
 	{:else if tab === "agents"}
-		<AgentsSettingsTab {session} {form} />
+		{#if crew}<AgentsSettingsTab {session} {form} {crew} />{/if}
 	{:else if tab === "repositories"}
 		<RepositoriesTab {session} />
 	{:else if tab === "runner"}
@@ -73,7 +79,7 @@
 	{:else if tab === "actions"}
 		<ActionsTab actions={settings.actions} />
 	{:else if tab === "field-access"}
-		<FieldAccessTab {session} />
+		{#if fieldAccess}<FieldAccessTab {session} access={fieldAccess} />{/if}
 	{:else}
 		<AccessTab {session} {onshare} />
 	{/if}

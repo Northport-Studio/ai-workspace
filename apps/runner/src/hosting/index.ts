@@ -42,6 +42,7 @@ import {
 	type HostedAppRequest,
 	type SealedValue,
 } from "@yard/shared/protocol";
+import { escapeHtml } from "@yard/shared";
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { connect as tlsConnect } from "node:tls";
@@ -71,7 +72,7 @@ import { type BoxPorts, PublishedPorts } from "./published.ts";
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
-export { BEHIND_PROXY_PORT } from "./listen.ts";
+;
 
 /** What `hosting.json` in the hosting directory holds: the last settings and state, for the CLI. */
 export interface HostingSnapshot {
@@ -153,7 +154,7 @@ export interface HostingOptions {
 
 const page = (title: string, body: string) =>
 	`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><body style="font:15px/1.5 system-ui;background:#0b0b0c;color:#e8e8ea;display:grid;place-items:center;min-height:100vh;margin:0"><main style="max-width:520px;padding:24px"><h1 style="font-size:22px">${title}</h1><p>${body}</p></main>`;
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 const isLocalName = (d: string) => d === "localhost" || d.endsWith(".localhost") || d.endsWith(".test");
 
 export class Hosting {

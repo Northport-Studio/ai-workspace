@@ -50,13 +50,13 @@ beforeAll(async () => {
 	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" }));
 	hannah = await t.signUp("hannah@northport.dev", "Hannah Berg");
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.24.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: hannah.id, role: "editor" }).onConflictDoNothing();
 
 	links.isOnline = () => true;
-	links.version = () => "0.24.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true })) as never;
 	// A one-shot question (`tools: false`) is answered at once with the summary; a chat turn ends when the test says so.

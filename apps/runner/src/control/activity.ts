@@ -7,17 +7,7 @@
  */
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { RequestedBy } from "@yard/shared/protocol";
-
-export type ActivityOutcome = "ok" | "refused" | "approved" | "denied" | "error";
-
-export interface ActivityEntry {
-	at: string;
-	method: string;
-	workspaceId: string | null;
-	requestedBy: RequestedBy | null;
-	outcome: ActivityOutcome;
-}
+import type { ActivityEntry, ActivityOutcome } from "@yard/shared/desktop";
 
 /** Past this size the file is moved to `activity.1.jsonl` (one older file kept). */
 export const ACTIVITY_MAX_BYTES = 10 * 1024 * 1024;

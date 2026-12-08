@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, MemberRow, Modal, Select, ShareAccessRow, Spinner, TextField, type SelectOption } from "@yard/shared/ui";
+	import { Banner, Button, MemberRow, Select, ShareAccessRow, Spinner, TextField, type SelectOption } from "@yard/shared/ui";
+	import ShareFrame from "./ShareFrame.svelte";
 	import type { ShareMember } from "#lib/state/share.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { shareDialog } from "./share-dialog.svelte.ts";
@@ -38,10 +39,7 @@
 	const isAdmin = (member: ShareMember) => member.orgRole === "owner" || member.orgRole === "admin";
 </script>
 
-<Modal width={520} label={`Share "${workspace.name}"`} {onclose}>
-	<div class="contents" data-dialog="share">
-		<DialogHeader title={`Share "${workspace.name}"`} description={`People in ${orgName} with access can open the canvas, projects and chats.`} gap={8} />
-		<DialogBody class="gap-[10px] py-[8px]">
+<ShareFrame title={workspace.name} description={`People in ${orgName} with access can open the canvas, projects and chats.`} dialog="share" bodyClass="gap-[10px] py-[8px]" footerJustify="between" {onclose}>
 			{#if canManage}
 				<div class="flex gap-[8px]">
 					<TextField value={dialog.email} type="email" name="share-email" size="sm" class="min-w-0 flex-1 [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-small [&>span]:!rounded-panel" placeholder="Email address" oninput={(value) => (dialog.email = value)} onenter={invite} />
@@ -101,10 +99,8 @@
 					<a class="text-accent-text underline underline-offset-2" href="/docs/features/sharing-and-roles#canvases-and-docs">How sharing works</a>
 				</p>
 			{/if}
-		</DialogBody>
-		<DialogFooter justify="between">
-			<Button variant="secondary" size="sm" class="!border-line-strong" onclick={copyLink}>Copy link</Button>
-			<Button variant="secondary" size="sm" onclick={() => onclose()}>Done</Button>
-		</DialogFooter>
-	</div>
-</Modal>
+	{#snippet footer()}
+		<Button variant="secondary" size="sm" class="!border-line-strong" onclick={copyLink}>Copy link</Button>
+		<Button variant="secondary" size="sm" onclick={() => onclose()}>Done</Button>
+	{/snippet}
+</ShareFrame>

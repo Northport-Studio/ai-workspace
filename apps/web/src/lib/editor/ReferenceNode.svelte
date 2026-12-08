@@ -30,7 +30,7 @@
 	const strip = $derived(!inline && !missing && !!screens?.length);
 
 	/** The address that failed to load, so a new address gets its own try. */
-	let failed = $state<string | null>(null);
+	let failed = $state<string | null>(null); // ui-state: the image address that failed to load
 	const picture = $derived(kind === "image" && !inline && !missing && !!src && failed !== src);
 	const facts = $derived([label, meta].filter(Boolean).join(", "));
 	const hint = $derived(missing ? `${title}: ${meta ?? "missing"}` : onopen ? `Open ${title}` : title);

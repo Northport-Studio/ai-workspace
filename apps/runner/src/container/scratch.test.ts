@@ -1,22 +1,16 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import { ownTree } from "../posix/accounts.ts";
 import { applyPlan, CONTAINER_EXCLUDE, type ContainerDeps, createContainer, ensureAgentTmp, ensureScratch } from "./lifecycle.ts";
 
 const owner = { uid: process.getuid?.() ?? 0, gid: process.getgid?.() ?? 0, chown: false };
-const homes: string[] = [];
 const accountAt = (home: string) => ({ workspaceId: "ws_1", home }) as unknown as WorkspaceAccount;
 
-afterEach(() => {
-	for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
-});
-
 function project(exclude?: string): string {
-	const home = mkdtempSync(join(tmpdir(), "yard-scratch-"));
-	homes.push(home);
+	const home = tempDir("yard-scratch-");
 	mkdirSync(join(home, "app", ".git", "info"), { recursive: true });
 	if (exclude !== undefined) writeFileSync(join(home, "app", ".git", "info", "exclude"), exclude);
 	return home;
@@ -137,8 +131,7 @@ describe("a member's CLI temp folder before their turn (ensureAgentTmp)", () => 
 
 	test("a scratch folder swapped for a link out of the project is not touched", () => {
 		const { home, dir } = withAgentTmp();
-		const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
-		homes.push(outside);
+		const outside = tempDir("yard-outside-");
 		mkdirSync(join(outside, "claude-4242"));
 		rmSync(join(dir, ".yard", "scratch"), { recursive: true });
 		symlinkSync(outside, join(dir, ".yard", "scratch"));

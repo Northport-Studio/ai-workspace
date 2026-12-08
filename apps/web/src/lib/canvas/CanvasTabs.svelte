@@ -29,7 +29,7 @@
 			? [sheets.byId(null)!, ...sheets.canvases].filter(Boolean).map((sheet) => ({ id: sheet.id, name: tabName(sheet), canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit, investigation: sheet.kind === "investigation" }))
 			: [{ id: null, name: tabName({ id: null, name: "" }), canEdit: false, canManage: false }],
 	);
-	let creating = $state(false);
+	let creating = $state(false); // ui-state: a new tab is being made, so the button waits
 	const actions = $derived(
 		new SheetActions(session, {
 		// The open canvas goes: the workspace's own document takes over.

@@ -1,14 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { PtyServerChunk } from "@yard/shared/protocol";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "../box/driver.ts";
 import { ProcessDriver } from "../box/process.ts";
 import { PtyRegistry, PtySession } from "./session.ts";
 
 function setup() {
-	const base = mkdtempSync(join(tmpdir(), "yard-pty-"));
+	const base = tempDir("yard-pty-");
 	const home = join(base, "home");
 	const runDir = join(base, "run");
 	mkdirSync(home);

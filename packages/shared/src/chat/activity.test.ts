@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatActivity } from "../contract/agent.ts";
-import { ACTIVITY_STEPS, activityText, nextActivity, resetSteps, rowActivityText, writesSpec, type AgentActivity } from "./activity.ts";
+import { activityText, nextActivity, resetSteps, rowActivityText, writesSpec, type AgentActivity } from "./activity.ts";
 
 const step = (label: string, done: boolean, extra: Partial<ChatActivity> = {}): ChatActivity => ({ id: label, kind: "read", label, done, ...extra });
 
@@ -15,7 +15,6 @@ describe("the live line", () => {
 	});
 
 	test("the newest unfinished step is the line; finished ones are kept, the last five", () => {
-		expect(ACTIVITY_STEPS).toBe(5);
 		let now: AgentActivity | null = null;
 		for (const name of ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts"]) {
 			now = nextActivity(now, step(`Read ${name}`, false));

@@ -193,4 +193,3 @@ export const RESERVED_STATUS_SLUGS = new Set(["confirm", "unsubscribe", "prefere
 export function isValidStatusSlug(slug: string): boolean {
 	return STATUS_SLUG_PATTERN.test(slug) && !RESERVED_STATUS_SLUGS.has(slug);
 }
-export * from "./redact.ts";

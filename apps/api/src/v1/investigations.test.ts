@@ -85,7 +85,7 @@ beforeAll(async () => {
 	outsider = await t.signUp("outsider@elsewhere.dev", "Otto");
 	await outsider.post("/v1/orgs", { name: "Elsewhere" });
 
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.24.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
@@ -110,7 +110,7 @@ beforeAll(async () => {
 
 	// The runner: documents in memory, turns that keep their prompt and end when the test says so.
 	links.isOnline = () => true;
-	links.version = () => "0.24.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
 		calls.push({ method, params });
@@ -398,10 +398,10 @@ describe("blocks of several tabs", () => {
 		const ctr = await json<Container>(res);
 		// Both picked blocks are linked, and nothing else.
 		expect([...ctr.links!].sort()).toEqual([blk.first, blk.dev].sort());
-		await until(() => calls.slice(before).some((c) => c.method === "container.copyBlocks"), "the other tab's block to be linked");
-		const created = calls.slice(before).find((c) => c.method === "container.create")!;
-		expect(created.params.blockIds).toEqual([blk.first]);
-		expect(created.params.blockIds).not.toContain(blk.dev);
-		expect(calls.slice(before).find((c) => c.method === "container.copyBlocks")!.params).toMatchObject({ slug: ctr.slug, direction: "link", blockIds: [blk.dev], sheet: devSheet });
+		await until(() => calls.slice(before).some((c) => c.method === "container.create"), "the project to be made");
+		// The runner is handed one plan: each block with its own tab.
+		const plan = (calls.slice(before).find((c) => c.method === "container.create")!.params as { plan: { blocks: { sheet: string | null; ids: string[] }[] } }).plan;
+		expect(plan.blocks.flatMap((g) => g.ids).sort()).toEqual([blk.first, blk.dev].sort());
+		expect(plan.blocks.find((g) => g.ids.includes(blk.dev))!.sheet).toBe(devSheet);
 	});
 });

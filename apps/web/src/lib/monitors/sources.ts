@@ -1,11 +1,5 @@
 /** The workspace's databases (insight sources): read, renamed, read again and removed. */
-import type { InsightSource } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
-
-/** The databases connected to the workspace. */
-export async function listSources(ws: string): Promise<InsightSource[]> {
-	return (await unwrap(api.GET("/v1/workspaces/{ws}/insights/sources", { params: { path: { ws } } }))).sources as InsightSource[];
-}
 
 export const renameSource = (id: string, name: string) => unwrap(api.PATCH("/v1/insights/sources/{id}", { params: { path: { id } }, body: { name } }));
 

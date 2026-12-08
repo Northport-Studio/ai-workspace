@@ -15,7 +15,7 @@ import type { SheetRow } from "./workspace-scope.ts";
  * workspace and that `runnerId` is live.
  */
 export async function createCanvas(deps: Pick<AppDeps, "db" | "rooms" | "broker">, workspaceId: string, runnerId: string, title: string, userId: string): Promise<SheetRow> {
-	const position = await sheetRoom(deps.db, workspaceId, runnerId);
+	const position = await sheetRoom(deps.db, workspaceId);
 	const [row] = await deps.db.insert(canvasSheet).values({ workspaceId, name: title, position, createdBy: userId, kind: "canvas" }).returning();
 	deps.broker.publish(`ws:${workspaceId}`, "sheets.changed", { workspaceId });
 	await deps.rooms.read(docIds.sheet(workspaceId, row!.id), runnerId, () => null).catch((err) => console.error(JSON.stringify({ tag: "canvas_open_failed", sheetId: row!.id, error: String(err) })));

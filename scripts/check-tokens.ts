@@ -10,24 +10,11 @@
  * under 14px becomes `text-small`), radii to `rounded-control` / `rounded-panel`, and the old colour names
  * to the semantic aliases. tokens.css itself is the one place values live.
  */
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
-
-const root = join(import.meta.dir, "..");
-const dirs = ["apps/web/src", "packages/shared/ui"].map((d) => join(root, d));
-const fix = process.argv.includes("--fix");
+import { writeFileSync } from "node:fs";
+import { type SourceFile, sourceFiles } from "./lib/walk.ts";
 
 /** Files that hold values by design: the tokens, and generated syntax themes built from them. */
 const exempt = new Set(["packages/shared/ui/tokens.css"]);
-
-function walk(dir: string, out: string[] = []): string[] {
-	for (const name of readdirSync(dir)) {
-		const path = join(dir, name);
-		if (statSync(path).isDirectory()) walk(path, out);
-		else if (/\.(svelte|ts|css)$/.test(name) && !name.endsWith(".test.ts") && !name.endsWith(".d.ts")) out.push(path);
-	}
-	return out;
-}
 
 // ---- Type scale ------------------------------------------------------------------------------
 
@@ -304,13 +291,13 @@ const RULES: { re: RegExp; why: string; only?: RegExp }[] = [
 /** Lines that may break a rule on purpose; the comment says why. */
 const ALLOW = /tokens-allow/;
 
-let changed = 0;
-const problems: string[] = [];
-for (const dir of dirs) {
-	for (const path of walk(dir)) {
-		const rel = relative(root, path);
-		if (exempt.has(rel)) continue;
-		let src = readFileSync(path, "utf8");
+/** The token problems in these files, after rewriting them onto the tokens first with `fix`. */
+export function checkTokens(files: SourceFile[], fix = false): string[] {
+	let changed = 0;
+	const problems: string[] = [];
+	for (const { path, rel, text } of files) {
+		if (exempt.has(rel) || path.endsWith(".test.ts") || path.endsWith(".d.ts")) continue;
+		let src = text;
 		if (fix) {
 			const next = rewrite(src, path.endsWith(".css"));
 			if (next !== src) {
@@ -322,9 +309,6 @@ for (const dir of dirs) {
 		const lines = src.split("\n");
 		lines.forEach((line, i) => {
 			if (ALLOW.test(line) || ALLOW.test(lines[i - 1] ?? "")) return;
-			if (/href="#|#L\d|&#|#\d{2,}\b/.test(line) && !/#[0-9a-fA-F]{6}\b/.test(line)) {
-				// Anchors, line links and issue numbers are not colours.
-			}
 			for (const rule of RULES) {
 				if (rule.only && !rule.only.test(path)) continue;
 				const m = line.match(rule.re);
@@ -334,12 +318,12 @@ for (const dir of dirs) {
 			}
 		});
 	}
+	if (fix) console.log(`rewrote ${changed} files`);
+	if (problems.length) {
+		console.error(problems.join("\n"));
+		console.error(`\n✗ ${problems.length} token problems. Mark a deliberate exception with a "tokens-allow: <reason>" comment.`);
+	} else console.log("tokens ok");
+	return problems;
 }
 
-if (fix) console.log(`rewrote ${changed} files`);
-if (problems.length) {
-	console.error(problems.join("\n"));
-	console.error(`\n✗ ${problems.length} token problems. Mark a deliberate exception with a "tokens-allow: <reason>" comment.`);
-	process.exit(1);
-}
-console.log("tokens ok");
+if (import.meta.main && checkTokens(sourceFiles(), process.argv.includes("--fix")).length) process.exit(1);

@@ -3,6 +3,7 @@
  * "Context: this project" in a project. One small table, so a page that narrows the chat to one thing (an opened
  * stat, a prototype) adds its words here and sets `session.chatFocus = { kind }` while it is open.
  */
+import type { ChatPlace } from "@yard/shared/contract";
 import type { ContextDefaults } from "#lib/format/default-context.ts";
 import type { WorkspacePlace } from "./places.ts";
 
@@ -75,4 +76,28 @@ export function chatPlaceLabel(input: ChatPlaceInput): string {
 	if (focus) return focus;
 	if (input.project) return input.defaults?.project === "selected" ? PROJECT_SELECTED : PLACE.project;
 	return (input.defaults?.workspace === "workspace" ? WHOLE[input.place] : undefined) ?? PLACE[input.place];
+}
+
+/** Where the person is, told to the agent with every message: the page, the item on it and, on a canvas, the tab. */
+export function chatLocationOf(input: {
+	place: WorkspacePlace;
+	containerSlug?: string;
+	projectTitle?: string;
+	docId: string | null;
+	block?: string;
+	sheetId: string | null;
+	sheet: { kind: string; name?: string | null } | null | undefined;
+}): ChatPlace {
+	const { place, containerSlug, projectTitle, docId, block, sheetId, sheet } = input;
+	return place === "project" ? { page: "project", ...(containerSlug ? { id: containerSlug } : {}), ...(projectTitle ? { title: projectTitle } : {}) }
+		: place === "prototype" ? { page: "prototype", ...(block ? { id: block } : {}) }
+		: place === "sheet" && docId ? { page: "doc", id: docId, sheetId }
+		: place === "sheet" && sheet?.kind === "investigation" ? { page: "investigation", id: sheetId ?? undefined, sheetId, ...(sheet.name ? { title: sheet.name } : {}) }
+		: place === "sheet" ? { page: "canvas", sheetId, ...(sheet?.name ? { tab: sheet.name } : {}), ...(sheet?.kind === "canvas" && sheet.name ? { title: sheet.name } : {}) }
+		: place === "prototypes" ? { page: "prototypes" }
+		: place === "projects" ? { page: "projects" }
+		: place === "monitors" ? { page: "monitors" }
+		: place === "files" ? { page: "files" }
+		: place === "home" ? { page: "workspace" }
+		: { page: "other" };
 }

@@ -11,7 +11,7 @@
 	import Setup from "#lib/screens/Setup.svelte";
 	import TraceLog from "#lib/screens/TraceLog.svelte";
 	import Welcome from "#lib/screens/Welcome.svelte";
-	import type { RunMode } from "#lib/types.ts";
+	import type { RunMode } from "@yard/shared/desktop";
 
 	const app = new Desktop();
 	/** An error as one line, with where it was thrown (the stack's first frames). */

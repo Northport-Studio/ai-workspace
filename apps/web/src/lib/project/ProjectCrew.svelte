@@ -24,8 +24,8 @@
 	let { crew, canEdit, canOwn = false, onedit, onsteer, onretry }: Props = $props();
 
 	/** The rule edited in place, and whether it opened for a rename (the name takes the focus). */
-	let editing = $state<{ id: string; rename: boolean } | null>(null);
-	let deleting = $state<CrewRule | null>(null);
+	let editing = $state<{ id: string; rename: boolean } | null>(null); // ui-state: the rule being edited in place
+	let deleting = $state<CrewRule | null>(null); // ui-state: the delete confirmation is open for this rule
 	const workspaceRefusal = $derived(canOwn ? null : "Only the workspace's owners change its rules.");
 	const DEFAULT_REASON = "The default rule takes the work no other rule does.";
 	function actionsOf(rule: CrewRule): RuleCardAction[] {
@@ -56,9 +56,9 @@
 		{ value: "ask", label: "Ask me" },
 		{ value: "wait", label: "Wait for the reset" },
 	];
-	let adding = $state(false);
-	let newName = $state("");
-	let newAgent = $state<string | null>(null);
+	let adding = $state(false); // ui-state: the new-rule form is open
+	let newName = $state(""); // ui-state: the new rule's draft
+	let newAgent = $state<string | null>(null); // ui-state: the new rule's draft
 	const agentForNew = $derived(available.some((agent) => agent.id === newAgent) ? newAgent : (available[0]?.id ?? null));
 	/** Why Add cannot be pressed, in words; null when it can. */
 	const addRefusal = $derived(!available.length ? "No agent is on in this workspace: turn one on under Edit for the workspace." : !newName.trim() ? "Name the rule to add it." : null);

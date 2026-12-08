@@ -36,7 +36,7 @@ beforeAll(async () => {
 		if (email.startsWith("hannah")) hannah = who;
 		else vera = who;
 	}
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.52.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	const [other] = await db.insert(workspace).values({ orgId, slug: "hearth", name: "Hearth", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
@@ -51,7 +51,7 @@ beforeAll(async () => {
 	const [ctr] = await db.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "x", status: "draft", createdBy: alex.id }).returning();
 	ctrId = ctr!.id;
 	links.isOnline = () => true;
-	links.version = () => "0.52.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true, diff: "", truncated: false })) as never;
 	links.openStream = (async (_r: string, _m: string, params: { prompt: string }) => {

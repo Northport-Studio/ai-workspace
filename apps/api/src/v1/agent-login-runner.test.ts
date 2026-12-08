@@ -24,8 +24,8 @@ beforeAll(async () => {
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	sam = await t.signUp("sam@elsewhere.dev", "Sam Ortiz");
 	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [personal] = await t.deps.db.insert(runner).values({ scope: "personal", ownerId: alex.id, name: "alex-laptop", tokenHash: "h-laptop", version: "0.19.0" }).returning();
-	const [shared] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.19.0" }).returning();
+	const [personal] = await t.deps.db.insert(runner).values({ scope: "personal", ownerId: alex.id, name: "alex-laptop", tokenHash: "h-laptop", version: "0.66.0" }).returning();
+	const [shared] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning();
 	personalId = personal!.id;
 	orgRunnerId = shared!.id;
 	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: orgRunnerId, createdBy: alex.id }).returning();
@@ -67,8 +67,8 @@ describe("agent sign-in runner", () => {
 	test("the workspace's runner offline: another runner of its org beats a personal one and other orgs' runners", async () => {
 		const orgId = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace))[0]!.orgId;
 		const otherOrgId = ((await (await alex.post("/v1/orgs", { name: "Overiit" })).json()) as { id: string }).id;
-		const [sibling] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-02", tokenHash: "h-box-02", version: "0.19.0" }).returning();
-		const [foreign] = await t.deps.db.insert(runner).values({ scope: "org", orgId: otherOrgId, name: "overiit-1", tokenHash: "h-overiit", version: "0.19.0" }).returning();
+		const [sibling] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-02", tokenHash: "h-box-02", version: "0.66.0" }).returning();
+		const [foreign] = await t.deps.db.insert(runner).values({ scope: "org", orgId: otherOrgId, name: "overiit-1", tokenHash: "h-overiit", version: "0.66.0" }).returning();
 		offline.add(orgRunnerId);
 		try {
 			const state = await start(alex, { workspaceId: wsId });

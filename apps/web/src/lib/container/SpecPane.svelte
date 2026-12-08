@@ -16,7 +16,7 @@
 	import type { ContainerView } from "./view.svelte.ts";
 	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
 
-	let specRoot = $state<HTMLElement | null>(null);
+	let specRoot = $state<HTMLElement | null>(null); // ui-state: the spec's element
 
 	interface Props {
 		session: WorkspaceSession;
@@ -67,7 +67,7 @@
 
 
 	/** Why the setup could not be retried. */
-	let failure = $state<string | null>(null);
+	let failure = $state<string | null>(null); // ui-state: why the last retry failed
 	async function retry() {
 		failure = null;
 		if (!(await containers.retry(container.id))) failure = containers.error ?? "That did not work.";

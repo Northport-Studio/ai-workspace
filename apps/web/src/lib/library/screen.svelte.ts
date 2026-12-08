@@ -11,6 +11,7 @@ import { DocChatsState } from "./doc-chats.svelte.ts";
 import { DocPageState } from "./doc-page.svelte.ts";
 import type { LibraryScreen } from "./nav-props.svelte.ts";
 import { libraryPlace, type RefinePlace } from "./work-place.ts";
+import { libraryHref } from "#lib/workspace/places.ts";
 
 export interface LibraryParts {
 	library: LibraryState;
@@ -18,15 +19,8 @@ export interface LibraryParts {
 	chats: DocChatsState;
 }
 
-/** The address of the doc page (`/docs/<doc>`), with `?sheet=` of the document that keeps the doc when it is not the workspace's own. On another page of the library (`path`), the doc stays a query. */
-export function libraryHref(base: string, sheetId: string | null, params: Record<string, string | null> = {}, path = ""): string {
-	const { doc, ...rest } = params;
-	const url = new URL(`${base}${path || (doc ? `/docs/${encodeURIComponent(doc)}` : "")}`, "http://x");
-	if (sheetId) url.searchParams.set("sheet", sheetId);
-	if (path && doc) url.searchParams.set("doc", doc);
-	for (const [key, value] of Object.entries(rest)) if (value !== null) url.searchParams.set(key, value);
-	return `${url.pathname}${url.search}`;
-}
+// Kept with the workspace's other addresses, which load without the library's state.
+export { libraryHref };
 
 export function openLibraryScreen(
 	session: WorkspaceSession,

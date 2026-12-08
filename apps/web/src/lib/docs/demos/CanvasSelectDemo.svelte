@@ -18,10 +18,10 @@
 		`<svg xmlns='http://www.w3.org/2000/svg' width='190' height='96'><rect width='190' height='96' fill='#ffffff'/><g fill='#e9ece6'><rect x='12' y='14' width='38' height='30' rx='5'/><rect x='58' y='14' width='38' height='30' rx='5'/><rect x='104' y='14' width='38' height='30' rx='5'/></g><g fill='none' stroke='#4f630c' stroke-width='2'><rect x='12' y='14' width='38' height='30' rx='5'/><rect x='58' y='14' width='38' height='30' rx='5'/></g><rect x='40' y='60' width='110' height='22' rx='7' fill='#1b1a20'/></svg>`,
 	)}`;
 	// Read in the browser only: the prerendered page says "Ctrl G".
-	let isMac = $state(false);
+	let isMac = $state(false); // ui-state: the platform, read in the browser for the shortcut shown
 	onMount(() => (isMac = /Mac|iPhone|iPad/.test(navigator.platform)));
 	/** The "More" menu over the work composer: what the selection can also do. */
-	let more = $state<HTMLElement | null>(null);
+	let more = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
 </script>
 
 <DemoFrame title="Selecting and grouping blocks" said={demo.said} onreset={() => demo.reset()}>

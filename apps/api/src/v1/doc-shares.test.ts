@@ -83,7 +83,7 @@ beforeAll(async () => {
 	vera = await join("vera@northport.dev", "Vera Viewer");
 	eve = await t.signUp("eve@elsewhere.dev", "Eve");
 	await eve.post("/v1/orgs", { name: "Elsewhere" });
-	const [host] = await db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.30.0" }).returning();
+	const [host] = await db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.66.0" }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: vera.id, role: "viewer" });

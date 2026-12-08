@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
+	import { CONTINUE, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	/*
 	 * The cards under an agent's reply: a suggestion for the Yard team (a small form, then "Sent"), or a way to
 	 * connect what is missing (a button to where it is set up, "Connected ✓" once it is there). An integration
@@ -32,6 +32,7 @@
 	let { message, state, canAct, skip = [] }: Props = $props();
 
 	const apps = $derived(state.apps);
+	const investigationUi = $derived(state.investigation);
 	// A Needs card reads the project's runners and runs, and follows them while it shows.
 	const hasNeeds = $derived(message.actions.some((action) => action.kind === "needs"));
 	$effect(() => {

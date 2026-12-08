@@ -8,7 +8,7 @@
 	import { FEATURE_DEFS, type FeatureKey } from "@yard/shared/mod";
 	import type { Snippet } from "svelte";
 	import FeatureOff from "#lib/mods/FeatureOff.svelte";
-	import { viewRegistry } from "./registry.svelte.ts";
+	import type { RegisteredView } from "./registry.svelte.ts";
 
 	interface Props {
 		/** The feature whose page this URL is, or null for the core's. */
@@ -19,13 +19,15 @@
 		loaded: boolean;
 		/** The workspace's base URL. */
 		base: string;
+		/** The views registered for the `pane.tab` slot. */
+		views: RegisteredView[];
 		children: Snippet;
 	}
-	let { feature, off, loaded, base, children }: Props = $props();
+	let { feature, off, loaded, base, views, children }: Props = $props();
 
 	/** `<mod>/page`, the view the feature's mod declared for its page. */
 	const key = $derived(feature ? `${FEATURE_DEFS[feature].mod}/page` : null);
-	const view = $derived(key ? (viewRegistry.forSlot("pane.tab").find((entry) => entry.key === key) ?? null) : null);
+	const view = $derived(key ? (views.find((entry) => entry.key === key) ?? null) : null);
 </script>
 
 {#if feature && off}

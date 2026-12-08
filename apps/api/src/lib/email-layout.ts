@@ -4,6 +4,7 @@
  * and flexbox; the colours are the `.paper-light` tokens of `packages/shared/ui/tokens.css`, kept light in every
  * client. The plain-text part is made from the same content, so a text-only client misses nothing.
  */
+import { escapeHtml } from "@yard/shared";
 
 /** `.paper-light` and accent tokens (packages/shared/ui/tokens.css). */
 const C = {
@@ -45,9 +46,6 @@ export interface EmailContent {
 		links?: EmailLink[];
 	};
 }
-
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-export const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (ch) => ESCAPES[ch]!);
 
 /** Paragraph text keeps its line breaks. */
 const para = (value: string) => escapeHtml(value).replace(/\r?\n/g, "<br>");

@@ -4,7 +4,7 @@
  * passes them to the workspace's computer per call. Its `http` steps go out from that computer, only to the hosts the
  * mod lists under `needs`; a 429 makes the mod wait the time the service asked for.
  */
-import { compareVersions, RequestError } from "@yard/shared";
+import { RequestError } from "@yard/shared";
 import type { ModSecretStatus, ModStep } from "@yard/shared/contract";
 import { hostAllowed, hostOf, modSecrets, networkHosts, secretNeeds, secretToken, secretsIn, setupStepOf } from "@yard/shared/mod";
 import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
@@ -16,8 +16,6 @@ import { customerSecretForRunner, deleteCustomerSecret, hasCustomerSecret, putCu
 import { getKv, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
 import { freshenOAuth } from "./oauth.ts";
 
-/** The first computer version with `mods.http`. */
-export const MODS_RUNNER_VERSION = "0.58.0";
 const MAX_BODY = 1_000_000;
 export const RATE_LIMIT_KEY = "$rate_limited_until";
 
@@ -64,13 +62,12 @@ export async function deleteModSecret(deps: Pick<AppDeps, "sealed" | "secrets">,
 /** The computer a workspace's mods call out from. */
 export async function modsRunner(deps: Pick<AppDeps, "db" | "links">, workspaceId: string): Promise<{ runnerId: string; allowPrivate: boolean }> {
 	const [row] = await deps.db
-		.select({ runnerId: workspace.runnerId, scope: runner.scope, version: runner.version })
+		.select({ runnerId: workspace.runnerId, scope: runner.scope })
 		.from(workspace)
 		.leftJoin(runner, eq(runner.id, workspace.runnerId))
 		.where(eq(workspace.id, workspaceId));
 	if (!row?.runnerId || !deps.links.isOnline(row.runnerId)) throw new RequestError(409, "runner_offline", "The workspace's computer is offline, so the mod cannot call outside");
-	const version = deps.links.version(row.runnerId) ?? row.version;
-	if (version && compareVersions(version, MODS_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `Update the workspace's computer (${MODS_RUNNER_VERSION} or newer) to let mods call outside`);
+
 	return { runnerId: row.runnerId, allowPrivate: row.scope !== "official" };
 }
 
@@ -130,7 +127,7 @@ export async function runHttpStep(deps: GatherDeps, place: ModPlace, by: string,
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		if (err instanceof RunnerCallError && err.code === "blocked_host") throw new HttpStepError(message, message);
-		if (err instanceof RequestError && err.code === "unknown_method") throw new HttpStepError(`Update the workspace's computer (${MODS_RUNNER_VERSION} or newer) to let mods call outside`, null);
+		if (err instanceof RequestError && err.code === "unknown_method") throw new HttpStepError("Update the workspace's computer (yard update) to let mods call outside", null);
 		throw new HttpStepError(message, `${step.method} ${host} · ${message}${secretNote}`);
 	}
 

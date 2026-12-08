@@ -5,3 +5,5 @@ exact = false
 [test]
 # Each app owns its tests; the root never runs a combined suite.
 coverage = false
+# Removes the tests' temp directories when they are done (`bun test apps/api/...` from here).
+preload = ["./packages/shared/src/testing/cleanup.ts"]

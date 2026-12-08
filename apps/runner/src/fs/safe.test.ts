@@ -1,18 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { copyFileSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { type ReplaceIo, replaceWith, safeWrite, safeWriteStream } from "./safe.ts";
 
-const dirs: string[] = [];
-const fresh = () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-safe-"));
-	dirs.push(dir);
-	return dir;
-};
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+const fresh = () => tempDir("yard-safe-");
 
 const leftovers = (dir: string) => readdirSync(dir).filter((n) => n.startsWith(".yard-tmp-"));
 

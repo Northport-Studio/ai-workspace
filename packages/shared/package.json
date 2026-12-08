@@ -20,6 +20,7 @@
     "./ui/base.css": "./ui/base.css",
     "./ui/*": "./ui/*",
     "./testing": "./src/testing/index.ts",
+    "./testing/cleanup": "./src/testing/cleanup.ts",
     "./doc": "./src/doc/index.ts",
     "./entity": "./src/entity/index.ts",
     "./view": "./src/view/index.ts",
@@ -31,6 +32,9 @@
     "./tests": "./src/tests/index.ts",
     "./review": "./src/review/index.ts",
     "./status": "./src/status/index.ts",
+    "./redact": "./src/redact.ts",
+    "./markdown": "./src/markdown.ts",
+    "./desktop": "./src/desktop.ts",
     "./vault": "./src/vault/index.ts",
     "./s3": "./src/s3/index.ts"
   },

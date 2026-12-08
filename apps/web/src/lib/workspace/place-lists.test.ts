@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { NavDoc } from "@yard/shared/ui";
-import { ACTIVE_ROWS, cutActive, needsYouRows } from "./place-lists.ts";
+import { cutActive, needsYouRows } from "./place-lists.ts";
 
 const row = (id: string, extra: Partial<NavDoc> = {}): NavDoc => ({ id, title: id, href: `#${id}`, icon: "layers", kind: "project", ...extra });
 
@@ -18,7 +18,6 @@ describe("cutActive", () => {
 	const ids = (cut: { shown: { id: string }[] }) => cut.shown.map((entry) => entry.id);
 
 	test("lists eight or fewer whole, with no toggle", () => {
-		expect(ACTIVE_ROWS).toBe(8);
 		for (const all of [false, true]) {
 			const cut = cutActive(entries(8), all, current);
 			expect(cut.shown).toHaveLength(8);

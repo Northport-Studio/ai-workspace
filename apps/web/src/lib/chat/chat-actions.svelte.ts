@@ -16,6 +16,7 @@ import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import { AppProposals } from "./app-proposals.svelte.ts";
 import { MonitorProposals } from "./monitor-proposals.svelte.ts";
 import { type ProjectRemote, projectRemote } from "#lib/container/remote-runs.svelte.ts";
+import { type InvestigationUi, investigationUi } from "#lib/workspace/investigation.svelte.ts";
 import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
 export type ChatAction = ChatMessageDto["actions"][number];
@@ -26,7 +27,6 @@ export type ConfigureAction = Extract<ChatAction, { kind: "configure" }>;
 export type FeedbackAction = Extract<ChatAction, { kind: "feedback" }>;
 export type AppAction = Extract<ChatAction, { kind: "app" }>;
 export type MonitorAction = Extract<ChatAction, { kind: "monitor" }>;
-export type NeedsAction = Extract<ChatAction, { kind: "needs" }>;
 type OrgStorage = components["schemas"]["OrgStorage"];
 
 /** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */
@@ -136,6 +136,8 @@ export class ChatActionsState {
 	errors = $state.raw<Record<string, string>>({});
 	/** Suggestions sent from this browser: action key → feedback id. The message also counts them (`feedbackSent`). */
 	sent = $state.raw<Record<string, string>>(readSent());
+	/** The open investigation's "Suggested next step" actions. */
+	readonly investigation: InvestigationUi = investigationUi;
 
 	/** The organization's storage, once read; null while unknown (not read yet, or not readable by this person). */
 	storage = $state.raw<OrgStorage | null>(null);

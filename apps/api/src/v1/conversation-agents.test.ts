@@ -26,7 +26,7 @@ describe("agents in conversations", () => {
 		};
 		mia = await join("mia@northport.dev", "Mia Chen");
 		sam = await join("sam@northport.dev", "Sam Ruiz");
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
+		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
 		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
 		wsId = ws!.id;
 		// Mia's project: Alex's agent may only suggest changes to it.

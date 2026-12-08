@@ -24,7 +24,7 @@ beforeAll(async () => {
 	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
 	caps = { os: "linux", arch: "x64", hostname: "box-01", cpus: 16, memBytes: 64 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric", sandboxedDocker: false };
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.19.0", capabilities: caps }).returning();
+	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "menu", title: "Menu", instructions: "Menu", status: "ready", createdBy: alex.id });

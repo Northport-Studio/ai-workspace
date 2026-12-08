@@ -39,7 +39,7 @@
 	const tab = $derived(canvas.host.sheets?.find((sheet) => sheet.docId === canvas.host.docId)?.name);
 	const where = $derived(project ? `Project: ${project.title}` : tab ? `On tab ${tab}` : "On this canvas");
 
-	let editor = $state<RichEditor>();
+	let editor = $state<RichEditor>(); // ui-state: the editor component bound in the markup
 	const APPEND: { kind: AppendKind; label: string }[] = [
 		{ kind: "heading", label: "Add heading" },
 		{ kind: "text", label: "Add text" },

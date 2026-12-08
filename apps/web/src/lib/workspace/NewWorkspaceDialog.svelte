@@ -19,12 +19,12 @@
 	}
 
 	let { runners, loaded, connectHref, busy, error, buckets = [], oncreate, onclose }: Props = $props();
-	let bucketPicked = $state<string | null>(null);
+	let bucketPicked = $state<string | null>(null); // ui-state: the form's choice
 	const bucketId = $derived(buckets.find((b) => b.id === bucketPicked)?.id ?? buckets[0]?.id ?? null);
 
-	let name = $state("");
-	let picked = $state<string | null>(null);
-	let useGpu = $state(false);
+	let name = $state(""); // ui-state: the form's draft
+	let picked = $state<string | null>(null); // ui-state: the form's choice
+	let useGpu = $state(false); // ui-state: the form's choice
 
 	// Someone else's personal runner is not offered: only its owner can put workspaces on it.
 	const offered = $derived(runners.filter((runner) => (runner.kind !== "personal" || runner.mine) && runner.hosting.acceptsWorkspaces));

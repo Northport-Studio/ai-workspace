@@ -8,9 +8,9 @@
 
 	let { signedIn = false }: Props = $props();
 
-	let scrollY = $state(0);
+	let scrollY = $state(0); // ui-state: the page's scroll position
 	/** The phone's "Menu" panel. */
-	let menuOpen = $state(false);
+	let menuOpen = $state(false); // ui-state: the phone menu is open
 </script>
 
 <svelte:window bind:scrollY onkeydown={(event) => event.key === "Escape" && (menuOpen = false)} />

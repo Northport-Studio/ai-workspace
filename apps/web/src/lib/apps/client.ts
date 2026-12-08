@@ -4,7 +4,6 @@
  */
 import type { PutAppEnvBody } from "@yard/shared/contract";
 import { type AppSecretProposal, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
-import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import type { SealedSecretInput } from "@yard/shared/vault";
 import { sealForWorkspace, withSealed } from "#lib/vault.ts";
@@ -130,6 +129,4 @@ export const appsApi = {
 	// ── Opening a team app ─────────────────────────────────────────────
 	ticket: (url: string) => unwrap(api.POST("/v1/hosted/auth/ticket", { body: { url } })),
 };
-
-export type WorkspaceAppsSettingsDto = components["schemas"]["WorkspaceAppsSettings"];
 

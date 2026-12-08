@@ -23,7 +23,7 @@
 	const headings = $derived(given ?? page.headings);
 
 	/** The heading being read: the last one scrolled past the sticky header. "On this page" marks it with an olive line. */
-	let reading = $state(0);
+	let reading = $state(0); // ui-state: the heading scrolled to
 	$effect(() => {
 		const ids = headings.map((heading) => heading.id);
 		const onscroll = () => {

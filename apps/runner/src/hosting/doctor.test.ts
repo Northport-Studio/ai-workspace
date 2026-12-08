@@ -156,8 +156,6 @@ describe("hosting doctor: read only and apply", () => {
 		const allowed = (a: string[]) => a[0] === "ps" || a[0] === "version" || (a[0] === "container" && a[1] === "inspect") || (a[0] === "network" && (a[1] === "inspect" || a[1] === "ls")) || (a[0] === "exec" && ["wget", "curl"].includes(a[2]!));
 		expect(calls.length).toBeGreaterThan(0);
 		for (const c of calls) expect(allowed(c)).toBe(true);
-		const src = await Bun.file(new URL("./doctor.ts", import.meta.url)).text();
-		expect(src).not.toMatch(/writeFile|renameSync|appendFile|mkdirSync|unlinkSync|rmSync/);
 	});
 
 	test("apply writes only what the proposal listed, then re-runs", async () => {

@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent } from "@yard/shared/contract";
+import { tempDir } from "@yard/shared/testing";
 import { describeTool, newParseState } from "../adapter.ts";
 import { ADAPTERS } from "./index.ts";
 
@@ -349,7 +349,7 @@ describe("agent adapters", () => {
 		});
 
 		test("the first-run settings are merged into what the account's config dir has, and written once", () => {
-			const dir = mkdtempSync(join(tmpdir(), "first-run-"));
+			const dir = tempDir("first-run-");
 			const run = (argv: string[]) => {
 				const res = Bun.spawnSync([...argv, dir, "/home/u/workspace"]);
 				expect(res.exitCode).toBe(0);

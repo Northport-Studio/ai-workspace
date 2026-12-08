@@ -7,7 +7,6 @@
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 	import type { LinkedRow } from "@yard/shared/ui";
-	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 
 	interface Props {
@@ -21,29 +20,11 @@
 	const narrow = $derived(project.phone);
 	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11";
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
-	let fileInput = $state<HTMLInputElement | null>(null);
+	let fileInput = $state<HTMLInputElement | null>(null); // ui-state: the hidden file input's element
 
 	// The project's links: the doc it was started from (with the passage), what it mentions, what mentions it.
-	let linked = $state<EntityLinked | null>(null);
-	$effect(() => {
-		const wsId = project.session.workspace?.id;
-		const id = container.id;
-		if (!wsId) return;
-		const titleOf = (key: string): string | undefined => {
-			const [kind, ...rest] = key.split(":");
-			const ref = rest.join(":");
-			if (kind === "doc") return project.session.sheets?.library.docs.find((doc) => doc.id === ref)?.title || "Untitled";
-			if (kind === "project") return project.linkedTitle({ kind: "project", id: ref });
-			return undefined;
-		};
-		const state = new EntityLinked(wsId, `project:${id}`, { label: () => container.title, titles: titleOf, toast: (text) => project.session.toast(text, "error") });
-		linked = state;
-		const stop = state.start();
-		return () => {
-			stop();
-			if (linked === state) linked = null;
-		};
-	});
+	const linked = $derived(project.linked);
+	$effect(() => project.followLinked());
 	function openLinked(row: LinkedRow) {
 		const [kind, ...rest] = row.key.split(":");
 		const id = rest.join(":");
@@ -77,7 +58,7 @@
 		}
 	}
 	/** Update on a copy that was edited here: that discards the edits, so it asks. */
-	let overwriting = $state<AttachmentTableRow | null>(null);
+	let overwriting = $state<AttachmentTableRow | null>(null); // ui-state: the overwrite confirmation is open for this row
 	function update(row: AttachmentTableRow) {
 		const id = offKept(row);
 		if (!id) return;
@@ -171,8 +152,7 @@
 		<section class="flex flex-col gap-2" id="made" aria-label="Made by this project" data-project-section="made" data-made={project.madeCount}>
 			<h2 class="m-0 text-body font-bold">Made by this project</h2>
 			<p class="m-0 text-small text-fg-muted">{project.madeWords}</p>
-			<!-- The count comes from the one ProjectWork keeps mounted: this one starts empty, and would hide itself. -->
-			<ProjectOutputs session={project.session} containerId={container.id} />
+			<ProjectOutputs session={project.session} outputs={project.outputs} />
 		</section>
 	{/if}
 

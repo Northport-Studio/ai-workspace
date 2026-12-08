@@ -2,7 +2,7 @@ import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { undoDeletes } from "./undo-delete.svelte.ts";
-export { FIRST_TAB_NAME, tabName, placeName } from "#lib/format/sheets.ts";
+export {  tabName, placeName } from "#lib/format/sheets.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
 export type LibraryDto = components["schemas"]["Library"];

@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { git, gitRepo, tempDir } from "@yard/shared/testing";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { GitOps, LFS_MISSING } from "./ops.ts";
 import type { Git } from "./run.ts";
 
@@ -14,16 +14,7 @@ let remote: string;
 beforeAll(async () => {
 	t = createTestRunner();
 	await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" });
-	const work = mkdtempSync(join(tmpdir(), "yard-lfs-"));
-	const src = join(work, "src");
-	mkdirSync(join(src, "assets"), { recursive: true });
-	await git(src, "init", "-q", "-b", "main");
-	writeFileSync(join(src, "assets", ".gitattributes"), "*.png filter=lfs diff=lfs merge=lfs -text\n");
-	writeFileSync(join(src, "README.md"), "game\n");
-	await git(src, "add", "-A");
-	await git(src, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", "init");
-	remote = join(work, "game.git");
-	await git(work, "clone", "-q", "--bare", src, remote);
+	remote = await gitRepo({ bare: true, files: { "assets/.gitattributes": "*.png filter=lfs diff=lfs merge=lfs -text\n", "README.md": "game\n" } });
 });
 afterAll(() => t.stop());
 
@@ -100,7 +91,7 @@ describe("Git LFS in a project's worktree", () => {
 	beforeAll(async () => {
 		t2 = createTestRunner();
 		home = (await t2.call("workspace.provision", { workspaceId: WS2, orgId: "org_x" })).home;
-		const work = mkdtempSync(join(tmpdir(), "yard-lfs-work-"));
+		const work = tempDir("yard-lfs-work-");
 		const src = join(work, "src");
 		mkdirSync(src);
 		await git(src, "init", "-q", "-b", "main");

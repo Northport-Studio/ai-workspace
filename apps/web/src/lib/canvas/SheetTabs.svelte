@@ -44,8 +44,8 @@
 	let { tabs, active, canCreate, renaming = null, onselect, oncreate, onrenamestart, onrename, onmove, ondelete, count, onfind, onrunstats, dock = false }: Props = $props();
 
 	/** The tab whose menu is open, and the button it hangs from. */
-	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
-	let input = $state<HTMLInputElement | null>(null);
+	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null); // ui-state: the tab menu that is open
+	let input = $state<HTMLInputElement | null>(null); // ui-state: the rename field's element
 
 	const others = $derived(tabs.filter((tab) => tab.id !== null));
 	/** The first tab has no id: its menu (it only has one while it holds stats) is kept under this. */

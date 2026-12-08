@@ -5,7 +5,7 @@
  * uses it.
  */
 import { envelopeVaultId, fingerprint, generateKeyPair, open, seal, sealedAad, unwrapKey, type VaultPrivate, VaultError, verifyEncryptionKey, wrapKey } from "@yard/shared/vault";
-import { redactEvidence } from "@yard/shared/status";
+import { redactEvidence } from "@yard/shared/redact";
 import { presign } from "@yard/shared/s3";
 import { secureFetch } from "@yard/monitors";
 import { createHash } from "node:crypto";

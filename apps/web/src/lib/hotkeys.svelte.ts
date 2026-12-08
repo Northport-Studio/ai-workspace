@@ -18,7 +18,7 @@
 import { untrack } from "svelte";
 import { formatKeys, isTyping, matches, sequenceOf } from "./hotkey-match.ts";
 
-export { formatKeys, isTyping, KEYS, matches, withKeys } from "./hotkey-match.ts";
+export { formatKeys, isTyping, KEYS, matches,  } from "./hotkey-match.ts";
 
 export interface Hotkey {
 	/** One combination, or several that do the same (`["Delete", "Backspace"]`). The first is the one shown. */
@@ -48,7 +48,7 @@ const SEQUENCE_MS = 1500;
 
 const modalOpen = () => document.querySelector("[aria-modal='true']") !== null;
 
-class Hotkeys {
+export class Hotkeys {
 	/** Every row on the page now, oldest first. */
 	rows = $state.raw<Hotkey[]>([]);
 	/** The shortcut sheet (`?`) is open. */

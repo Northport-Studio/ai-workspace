@@ -39,7 +39,7 @@ beforeAll(async () => {
 	await eve.post("/v1/orgs", { name: "Elsewhere" });
 
 	const d = t.deps.db;
-	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.19.0", capabilities: {} as RunnerCapabilities }).returning();
+	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: {} as RunnerCapabilities }).returning();
 	runnerId = r!.id;
 	const [ws] = await d.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;

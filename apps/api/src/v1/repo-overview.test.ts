@@ -38,7 +38,7 @@ beforeAll(async () => {
 	const { db, githubUsers, links } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.46.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	const [rp] = await db.insert(repo).values({ orgId, slug: "hearth", fullName: "northport/hearth", cloneUrl: "https://github.com/northport/hearth.git", defaultBranch: "main" }).returning();
@@ -46,7 +46,7 @@ beforeAll(async () => {
 	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId, status: "ready", head: "1111111" });
 	githubUsers.token = (async () => token) as never;
 	links.isOnline = () => true;
-	links.version = () => "0.46.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string, params: unknown) => {
 		if (method === "git.log") logged.push(params);

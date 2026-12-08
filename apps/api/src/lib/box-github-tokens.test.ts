@@ -60,7 +60,7 @@ beforeAll(async () => {
 	const { db, links, githubUsers, github: app, agents } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.46.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
@@ -78,7 +78,7 @@ beforeAll(async () => {
 	app.installationToken = (async (_id: number, scope: { permissions: { contents?: string } }) => (scope.permissions.contents === "write" ? WRITE : READ)) as never;
 	agents.resolve = (async () => ({ provider: "fake", model: null, effort: null })) as never;
 	links.isOnline = () => true;
-	links.version = () => "0.46.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string, params: { auth?: { token?: string; url?: string } }) => {
 		if (params?.auth?.token) sent.push({ where: `runner ${method}`, token: params.auth.token, url: params.auth.url });

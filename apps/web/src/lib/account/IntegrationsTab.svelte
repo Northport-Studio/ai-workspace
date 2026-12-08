@@ -1,10 +1,8 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
 	import IntegrationsPanel from "#lib/settings/IntegrationsPanel.svelte";
+	import { integrationsTab } from "./integrations-tab.svelte.ts";
 
-	const integrations = new IntegrationsState(() => ({ kind: "user" }));
-	onMount(() => void integrations.load());
+	const { integrations } = integrationsTab();
 </script>
 
 <div class="contents" data-page="account-integrations">

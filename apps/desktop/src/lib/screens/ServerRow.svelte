@@ -6,7 +6,7 @@
 	import { Icon, Status } from "@yard/shared/ui";
 	import { serverName } from "../desktop.svelte.ts";
 	import ServerChoice from "./ServerChoice.svelte";
-	import type { ServerChoice as Server, ServerKind } from "../types.ts";
+	import type { ServerChoice as Server, ServerKind } from "@yard/shared/desktop";
 
 	interface Props {
 		server: Server | null;

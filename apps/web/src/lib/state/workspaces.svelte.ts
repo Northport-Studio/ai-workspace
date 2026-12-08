@@ -1,5 +1,5 @@
 import { api, unwrap } from "#lib/api.ts";
-import { hub } from "#lib/realtime/hub.ts";
+import { live } from "#lib/realtime/live.ts";
 import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceDto } from "./workspace.svelte.ts";
 
@@ -11,7 +11,6 @@ export class WorkspacesState {
 	archivedLoaded = $state(false);
 	error = $state<string | null>(null);
 
-	#reload: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
 	constructor(private readonly orgId: () => string | undefined) {}
@@ -48,30 +47,25 @@ export class WorkspacesState {
 	/** Loads the list and follows status changes of workspaces and runners. Returns the stop function. */
 	watch(): () => void {
 		const org = this.orgId();
-		void this.load();
-		if (!org) return () => {};
-		hub.start();
-		const off = hub.subscribe(`org:${org}`, (event) => {
-			if (event.name === "workspace.load") return this.#loadChanged(event.payload);
-			if (event.name !== "workspace.status" && event.name !== "runner.status") return;
-			// Provisioning reports several steps in a row: one reload covers them.
-			if (this.#reload) return;
-			this.#reload = setTimeout(() => {
-				this.#reload = null;
+		if (!org) {
+			void this.load();
+			return () => {};
+		}
+		// Read again after a reconnect (what was published meanwhile was missed), and each minute only while the socket is down.
+		const off = live({
+			channels: [`org:${org}`],
+			matches: (event) => {
+				if (event.name === "workspace.load") this.#loadChanged(event.payload);
+				return event.name === "workspace.status" || event.name === "runner.status";
+			},
+			load: () => {
 				void this.load();
 				if (this.archivedLoaded) void this.loadArchived();
-			}, 150);
+			},
+			// Provisioning reports several steps in a row: one reload covers them.
+			delayMs: 150,
 		});
-		// The status event can be published before this tab subscribed: while one is being set up, look now and then too.
-		const poll = setInterval(() => {
-			if (this.workspaces.some((w) => w.status === "provisioning") && document.visibilityState === "visible") void this.load();
-		}, 2000);
-		return () => {
-			off();
-			clearInterval(poll);
-			if (this.#reload) clearTimeout(this.#reload);
-			this.#reload = null;
-		};
+		return () => off();
 	}
 
 	/** A workspace's load level changed: only its card changes, nothing is reloaded. */

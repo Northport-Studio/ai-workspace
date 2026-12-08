@@ -8,7 +8,7 @@ export type PaperFileNode = { path: string; name: string; depth: number; dir: bo
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
-import { fileView, INTERNAL } from "#lib/files/view-options.svelte.ts";
+import { fileView, INTERNAL, type FileViewOptions } from "#lib/files/view-options.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { FileSearch } from "./file-search.svelte.ts";
@@ -47,6 +47,10 @@ export class WorkbenchState {
 	listError = $state<string | null>(null);
 	truncated = $state(false);
 	readonly openDirs = new SvelteSet<string>();
+	/** Which files the tree shows (hidden ones or not), for every workbench. */
+	readonly view: FileViewOptions = fileView;
+	/** Preview or Source for each Markdown file, kept for the session. */
+	readonly markdownViews: MarkdownViews = markdownViews;
 	/** Uncommitted changes by path, for the `A` / `M` / `D` badges. Empty where the root is not under git. */
 	#badges = $state.raw<ReadonlyMap<string, Badge>>(new Map());
 

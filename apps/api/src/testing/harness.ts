@@ -1,5 +1,5 @@
 import { createApp, type App } from "../app.ts";
-import { createDb, type DbHandle } from "../db/client.ts";
+import type { DbHandle } from "../db/client.ts";
 import { createDeps, type AppDeps } from "../deps.ts";
 import { loadEnv, type Env } from "../env.ts";
 import { createTestDatabase } from "./database.ts";
@@ -47,12 +47,7 @@ export function cookieFrom(res: Response): string {
 export async function createTestApp(overrides: Record<string, string> = {}): Promise<TestApp> {
 	const env = loadEnv({ NODE_ENV: "test", WEB_ORIGINS: TEST_ORIGIN, YARD_TEST_ENDPOINTS: "1", ...overrides });
 	const database = await createTestDatabase();
-	const dbHandle = await createDb(database.url).catch(async (error) => {
-		await database.drop();
-		throw error;
-	});
-	await dbHandle.migrate().catch(async (error) => {
-		await dbHandle.close();
+	const dbHandle = await database.open().catch(async (error) => {
 		await database.drop();
 		throw error;
 	});

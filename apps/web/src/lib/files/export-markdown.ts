@@ -3,6 +3,7 @@
  * file, or the page as a PDF. The PDF is the browser's own: the rendered Markdown is printed from a hidden frame,
  * so the print dialog opens with "Save as PDF", the text stays text, and nothing is sent anywhere.
  */
+import { escapeHtml } from "@yard/shared";
 import { referencesAsText } from "@yard/shared/doc";
 import { renderMarkdown } from "#lib/chat/markdown.ts";
 
@@ -67,8 +68,6 @@ a:has(> img) { text-decoration: none; }
 input[type="checkbox"] { margin: 0 0.4em 0 0; }
 button, [data-chat-image-more], [data-schema-toggle] { display: none !important; }
 `;
-
-const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** The page that is printed: `html` (Markdown already rendered and sanitised), under `heading` when there is one. */
 export function printDocument(html: string, title: string, heading?: string): string {

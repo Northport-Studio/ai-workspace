@@ -1,18 +1,20 @@
 <script lang="ts">
 	/* Draws a command palette and owns its key (⌘K / Ctrl+K): the organisation and the workspace layouts each mount one. */
 	import { CommandPalette as PaletteView } from "@yard/shared/ui";
-	import { formatKeys, hotkeys, KEYS, matches } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS, matches, type Hotkey } from "#lib/hotkeys.svelte.ts";
 	import { ACT_KEYS, type CommandPalette } from "./palette.svelte.ts";
 
 	interface Props {
 		palette: CommandPalette;
 		placeholder?: string;
+		/** Puts the palette's key on the page (`hotkeys.register`); gives back what takes it away. */
+		register: (rows: Hotkey[]) => () => void;
 	}
 
-	let { palette, placeholder }: Props = $props();
+	let { palette, placeholder, register }: Props = $props();
 
 	$effect(() =>
-		hotkeys.register([
+		register([
 			{
 				keys: KEYS.palette,
 				label: "Search",

@@ -74,9 +74,9 @@
 		choice.view = onScreen?.id && onScreen.kind !== "tab" && onScreen.kind !== "investigation" ? { kind: "canvas", sheetId: onScreen.id } : { kind: "library", sheetId: onScreen?.kind === "tab" ? onScreen.id : null };
 	});
 	let category = $state<CatalogCategory | "all">(untrack(() => (only ? "blocks" : "all"))); // ui-state: the category shown, from where the dialog opened
-	let query = $state("");
-	let onlySelected = $state(false);
-	let over = $state(false);
+	let query = $state(""); // ui-state: the search field's text
+	let onlySelected = $state(false); // ui-state: the filter picked
+	let over = $state(false); // ui-state: a drag is over the dialog
 
 	// ── A canvas given whole: every block on it is read, with what they link ──
 	const canvasRefOf = (id: string): WorkRef => ({ kind: "canvas", id, label: sheets?.byId(id)?.name || "Canvas" });

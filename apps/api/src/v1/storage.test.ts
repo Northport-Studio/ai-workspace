@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
-import { eq } from "drizzle-orm";
-import { storageBucket, storageMigration, workspace } from "../db/schema/index.ts";
+import { storageBucket } from "../db/schema/index.ts";
 import { keys } from "../lib/storage.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -80,28 +79,16 @@ describe("org storage", () => {
 });
 
 describe("S3_* is account content only", () => {
-	test("it never holds workspace files, and a bucket imported from it earlier is dropped", async () => {
+	test("it never holds workspace files", async () => {
 		const app = await createTestApp({ S3_ENDPOINT: s3.url, S3_BUCKET: "northport-yard", S3_ACCESS_KEY_ID: "AKIATEST", S3_SECRET_ACCESS_KEY: "secret" });
 		try {
-			const { db, storage, secrets } = app.deps;
+			const { db, storage } = app.deps;
 			const user = await app.signUp("env@northport.dev");
 			const org = (await body(await user.post("/v1/orgs", { name: "Env Org" }))).id as string;
 			expect(await db.select().from(storageBucket)).toHaveLength(0);
 			expect(await storage.bucketFor(org)).toBeNull();
 			expect(await storage.sign(org, "PUT", keys.workspace(org, "ws_1", "manifest.json"))).toBeNull();
 			expect(storage.signAccount("PUT", keys.account("users", "usr_1", "avatar.png"))).toStartWith("http");
-
-			const [env] = await db.insert(storageBucket).values({ scope: "instance", name: "Default", provider: "s3c", endpoint: s3.url, bucket: "northport-yard", isDefault: true, source: "env" }).returning();
-			const [added] = await db.insert(storageBucket).values({ scope: "instance", name: "Admin", provider: "s3c", endpoint: s3.url, bucket: "northport-yard", accessKeyId: "AKIATEST", isDefault: false, source: "added" }).returning();
-			await secrets.put("instance", "storage", `bucket:${added!.id}`, "secret");
-			const [ws] = await db.insert(workspace).values({ orgId: org, slug: "w", name: "W", storageBucketId: env!.id }).returning();
-			const [move] = await db.insert(storageMigration).values({ workspaceId: ws!.id, fromBucketId: env!.id, toBucketId: added!.id, state: "copying" }).returning();
-
-			await storage.importLegacy();
-
-			expect(await db.select().from(storageBucket).where(eq(storageBucket.id, env!.id))).toHaveLength(0);
-			expect((await db.select().from(workspace).where(eq(workspace.id, ws!.id)))[0]!.storageBucketId).toBe(added!.id);
-			expect((await db.select().from(storageMigration).where(eq(storageMigration.id, move!.id)))[0]!.state).toBe("failed");
 		} finally {
 			await app.close();
 		}

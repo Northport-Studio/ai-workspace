@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-12-07
+updated: 2026-12-08
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -54,7 +54,7 @@ again](../install/cli.md#updating).
 
 | Flag | What it does |
 | --- | --- |
-| `--server <url>` | The Yard to connect to; a bare host is fine (`yard.example.com`). Default: `YARD_SERVER`, then the server this machine last connected to, then `https://api.useyard.app`. `--api` is an older name. |
+| `--server <url>` | The Yard to connect to; a bare host is fine (`yard.example.com`). Default: `YARD_SERVER`, then the server this machine last connected to, then `https://api.useyard.app`. |
 | `--no-browser` | Print the confirmation address without opening a browser. |
 | `--json` | One JSON object per line on stdout: `connect` (`code`, `verifyUrl`, `expiresAt`), `connected` (`runners`, `cliKey`: `keychain`, `file` or null, `server`), the computer's setup events, and `done`. |
 | `--add` | Computers only, for a computer already on this machine: serve more organizations. |
@@ -70,7 +70,7 @@ accept (computer commands take `--server` too):
 
 | Flag | What it does |
 | --- | --- |
-| `--server <url>` | Which Yard to talk to. Default: `YARD_SERVER`, then the server this machine last connected to (for computer commands: the one the computer is enrolled with), then `https://api.useyard.app`. `--api` is an older name. |
+| `--server <url>` | Which Yard to talk to. Default: `YARD_SERVER`, then the server this machine last connected to (for computer commands: the one the computer is enrolled with), then `https://api.useyard.app`. |
 | `--org <slug>` | Which organization to use for this command, instead of the one picked with `yard org use`. |
 
 When you belong to only one organization, it is used without asking.
@@ -502,7 +502,7 @@ box's own project's comments, and do not work in the workspace's box.
 
 | Variable | Used by | What it does |
 | --- | --- | --- |
-| `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. The older `YARD_API_URL`, `RUNNER_API_URL` and `YARD_API` are still read, in that order. |
+| `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. A computer in a container from runner-compose.yml before version 5 reads `RUNNER_API_URL`, its older name, after it. |
 | `YARD_API_KEY` | sign-in, org, workspace | An API key to use instead of the saved one; also read by `yard login --with-key`. |
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
 | `YARD_CREDENTIAL_STORE` | `yard connect`, `yard login` | `file`: keep the key in a file even where there is a keychain. |

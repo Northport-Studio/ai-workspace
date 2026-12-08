@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button, Status, type StatusTone } from "@yard/shared/ui";
-	import type { CheckResult, Task } from "../types.ts";
+	import type { CheckResult, Task } from "@yard/shared/desktop";
 
 	interface Props {
 		checks: CheckResult[];

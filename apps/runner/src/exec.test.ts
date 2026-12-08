@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { hostCwd, hostExec } from "./exec.ts";
 
 const startedIn = process.cwd();
@@ -17,7 +17,7 @@ afterEach(() => {
 /** Host commands (docker, useradd, …): the program by its absolute path, in a directory this account can enter. */
 describe("host commands", () => {
 	test("run from a working directory this account cannot enter (su <user> from /root)", async () => {
-		const locked = mkdtempSync(join(tmpdir(), "yard-cwd-"));
+		const locked = tempDir("yard-cwd-");
 		dirs.push(locked);
 		mkdirSync(join(locked, "inside"));
 		process.chdir(join(locked, "inside"));
@@ -37,7 +37,7 @@ describe("host commands", () => {
 	});
 
 	test("a program that cannot be started keeps the error code and names its path and directory", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-noexec-"));
+		const dir = tempDir("yard-noexec-");
 		dirs.push(dir);
 		const program = join(dir, "docker");
 		writeFileSync(program, "#!/bin/sh\necho hi\n", { mode: 0o644 });
@@ -49,7 +49,7 @@ describe("host commands", () => {
 });
 
 test("a program on PATH this account may not run is not reported as missing", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-noexec-"));
+	const dir = tempDir("yard-noexec-");
 	dirs.push(dir);
 	writeFileSync(join(dir, "yard-test-docker"), "#!/bin/sh\n", { mode: 0o644 });
 	const res = await hostExec(["yard-test-docker", "version"], { env: { PATH: `${dir}:/usr/bin:/bin` } });

@@ -10,9 +10,11 @@
 	import { ViewActions } from "./actions.svelte.ts";
 	import { ViewData, type ViewContext } from "./data.svelte.ts";
 	import { readModKv, readModPrefs, writeModPrefs } from "./mods.svelte.ts";
-	import { viewRegistry, type RegisteredView } from "./registry.svelte.ts";
+	import type { RegisteredView, ViewRegistry } from "./registry.svelte.ts";
 
 	interface Props {
+		/** The views the app knows (`viewRegistry`), from the route. */
+		registry: ViewRegistry;
 		workspaceId: string;
 		slot: Slot;
 		context?: ViewContext;
@@ -26,9 +28,9 @@
 		frameScript?: (mod: string, src: string) => { url: string; origin: string | null } | null;
 	}
 
-	let { workspaceId, slot, context = {}, only, showTitle = false, theme = "light", open, askAgent, frameScript }: Props = $props();
+	let { registry, workspaceId, slot, context = {}, only, showTitle = false, theme = "light", open, askAgent, frameScript }: Props = $props();
 
-	const views = $derived(viewRegistry.forSlot(slot).filter((v) => !only || v.key === only));
+	const views = $derived(registry.forSlot(slot).filter((v) => !only || v.key === only));
 
 	interface Live {
 		data: ViewData;
@@ -68,8 +70,8 @@
 			onbind: (name, value) => it.data.bind(name, value),
 			markdown: (text) => renderMarkdown(text),
 			frameScript: (src) => frameScript?.(entry.mod, src) ?? null,
-			frameNetwork: viewRegistry.network(entry.mod),
-			component: (name) => viewRegistry.component(name, entry.mod),
+			frameNetwork: registry.network(entry.mod),
+			component: (name) => registry.component(name, entry.mod),
 			theme,
 			get busy() {
 				return it.actions.busy;

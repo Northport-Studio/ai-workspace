@@ -8,10 +8,9 @@
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import DiffFile from "#lib/code/DiffFile.svelte";
 	import "#lib/code/highlight.css";
-	import type { CodeRoot } from "#lib/code/roots.ts";
 	import ReportCard from "#lib/container/ReportCard.svelte";
 	import { projectViewHref } from "./view-tabs.ts";
-	import { PANE_FRAME, type PaneEntry, type PaneStack } from "./pane.svelte.ts";
+	import { PANE_FRAME, paneProject, type PaneEntry, type PaneStack } from "./pane.svelte.ts";
 	import { projectStatus } from "./project-groups.ts";
 
 	interface Props {
@@ -23,20 +22,19 @@
 
 	let { entry, session, base, ondirty }: Props = $props();
 	const ref = $derived(entry.ref);
-	const slug = $derived(ref.scope?.containerId ?? (ref.kind === "project" ? ref.id : null));
+	const slug = $derived(paneProject(ref));
 	const project = $derived(slug ? (session.containerState?.bySlug(slug) ?? null) : null);
 	const workspaceId = $derived(session.workspace?.id ?? "");
 	const LINK = "text-small text-accent-text underline underline-offset-2 hover:text-fg";
 
-	const root = $derived<CodeRoot>(slug ? (ref.repo?.repoId ? { scope: "worktree", container: slug, repo: ref.repo.repoId } : { scope: "container", container: slug }) : { scope: "workspace" });
 	const target = $derived(entry.view === "file" ? { path: ref.id, ...(ref.repo?.lines ? { line: ref.repo.lines.from } : {}) } : null);
 
 	const diff = $derived(entry.diff);
 </script>
 
-{#if entry.view === "file"}
+{#if entry.view === "file" && entry.bench}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-pane-file={ref.id}>
-		<FileWorkbench {workspaceId} {root} initialPath={ref.id} {target} readOnly={!session.canEdit} toast={(text, tone) => session.toast(text, tone)} compact ondirtychange={ondirty} />
+		<FileWorkbench {workspaceId} bench={entry.bench} {target} readOnly={!session.canEdit} compact ondirtychange={ondirty} />
 	</div>
 {:else if entry.view === "report"}
 	<div class="min-h-0 flex-1 overflow-y-auto p-4" data-scroll>

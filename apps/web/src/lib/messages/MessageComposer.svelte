@@ -23,10 +23,10 @@
 	let { value, placeholder = "Message", mentions, oninput, onsend, onattach, onpaste, disabled = false }: Props = $props();
 
 	const listId = `message-mention-${Math.random().toString(36).slice(2, 8)}`;
-	let field = $state<HTMLTextAreaElement | null>(null);
-	let caret = $state(0);
-	let active = $state(0);
-	let dismissed = $state(false);
+	let field = $state<HTMLTextAreaElement | null>(null); // ui-state: the text field's element
+	let caret = $state(0); // ui-state: the caret position, for the mention list
+	let active = $state(0); // ui-state: the mention row highlighted
+	let dismissed = $state(false); // ui-state: the mention list was dismissed
 	const typed = $derived(dismissed || disabled ? null : currentMention(value, caret));
 	$effect(() => {
 		if (typed && mentions) mentions.load();

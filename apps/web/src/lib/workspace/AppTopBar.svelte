@@ -45,7 +45,7 @@
 	let { nav, orgSlug, org, workspace = null, admin, instanceAdmin = false, links = [], onsearch, onshare, onfeedback, home = false, sidebar, people, workspaceActions = [], onworkspaceaction }: Props = $props();
 
 	const bar = appTopBar(() => ({ nav, orgSlug, org, workspace, admin, instanceAdmin, onfeedback }));
-	let presenceOpen = $state(false);
+	let presenceOpen = $state(false); // ui-state: the presence list is open
 	const searchKeys = $derived(bar.searchKeys);
 	const phone = $derived(bar.phone);
 	const level = $derived(bar.level);

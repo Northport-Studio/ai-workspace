@@ -118,9 +118,6 @@ export function formatKeys(keys: string, mac = MAC): string {
 	return [...mods, ...parts.filter((part) => !order.includes(part))].join("");
 }
 
-/** A tooltip naming its keys: `Organize… (Shift O)`. */
-export const withKeys = (text: string, keys: string): string => `${text} (${formatKeys(keys)})`;
-
 /** True when keystrokes on `target` are text input and must not act as shortcuts. */
 export function isTyping(target: EventTarget | null): boolean {
 	if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;

@@ -8,12 +8,11 @@
 	 * lists and fade what a canvas does not match.
 	 */
 	import { tick, untrack } from "svelte";
-	import { docIds, contextual, linkable, type Block } from "@yard/shared/canvas";
+	import { contextual, linkable, type Block } from "@yard/shared/canvas";
 	import { Button, Checkbox, Icon, IconButton, ResourceRow, Spinner } from "@yard/shared/ui";
 	import CanvasBlock from "#lib/canvas/CanvasBlock.svelte";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import { MiniBoard } from "#lib/container/mini-board.svelte.ts";
-	import { pickerHost } from "#lib/container/picker-host.ts";
+	import { pickerCanvas } from "#lib/container/picker-canvas.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
 	import { blockIcon } from "#lib/library/library.svelte.ts";
 	import { placeName, tabName } from "#lib/format/sheets.ts";
@@ -56,19 +55,17 @@
 
 	// ── The library or canvas looked at: its live document, read-only ──
 	const board = new MiniBoard();
-	let canvas = $state.raw<CanvasState | null>(null);
 	$effect(() => {
-		if (view.kind === "whole" || !session.workspace) return;
-		const docId = docIds.sheet(session.workspace.id, view.sheetId);
-		const state = untrack(() => new CanvasState(pickerHost(session.canvasHost, docId)));
-		canvas = state;
-		untrack(() => board.refit());
-		return () => {
-			state.destroy();
-			canvas = null;
-		};
+		void view;
+		void session.workspace;
+		return untrack(() => {
+			const close = choice.openCanvas((sheetId) => pickerCanvas(session, sheetId));
+			board.refit();
+			return close;
+		});
 	});
-	let area = $state<HTMLElement>();
+	const canvas = $derived(choice.canvas);
+	let area = $state<HTMLElement>(); // ui-state: the area's element
 	$effect(() => {
 		const node = area;
 		if (!node) return;
@@ -90,7 +87,7 @@
 	$effect(() => board.settle(rects));
 
 	// Blocks that size to their content are measured, as on the canvas, so a picked block's outline is its real height.
-	let layer = $state<HTMLElement>();
+	let layer = $state<HTMLElement>(); // ui-state: the block layer's element
 	$effect(() => {
 		const root = layer;
 		const state = canvas;

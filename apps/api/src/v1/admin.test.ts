@@ -190,7 +190,7 @@ describe("the admin panel", () => {
 		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
 		const [box] = await t.deps.db
 			.insert(runner)
-			.values({ scope: "org", orgId, name: "gpu-01", tokenHash: "h-gpu-01", version: "0.14.2", capabilities: { os: "linux", arch: "x64", hostname: "gpu-01", cpus: 8, memBytes: 1, docker: "27.1", gpu: ["NVIDIA L4"], display: true, driver: "docker", posixMode: "numeric" } })
+			.values({ scope: "org", orgId, name: "gpu-01", tokenHash: "h-gpu-01", version: "0.66.0", capabilities: { os: "linux", arch: "x64", hostname: "gpu-01", cpus: 8, memBytes: 1, docker: "27.1", gpu: ["NVIDIA L4"], display: true, driver: "docker", posixMode: "numeric" } })
 			.returning();
 		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", runnerId: box!.id, createdBy: alex.id }).returning();
 		const forged = { kind: "personal", version: "9.9.9", driver: "process", os: "evil", arch: "x", gpu: false, useGpu: false };
@@ -203,7 +203,7 @@ describe("the admin panel", () => {
 		const mine = rows.find((r) => r.title === "ffmpeg is missing")!;
 		expect(mine.kind).toBe("bug");
 		expect(mine.workspaceId).toBe(ws!.id);
-		expect(mine.context).toEqual({ area: "environment", runner: { kind: "org", version: "0.14.2", driver: "docker", os: "linux", arch: "x64", gpu: true, useGpu: false } });
+		expect(mine.context).toEqual({ area: "environment", runner: { kind: "org", version: "0.66.0", driver: "docker", os: "linux", arch: "x64", gpu: true, useGpu: false } });
 		const peek = rows.find((r) => r.title === "Peek")!;
 		expect(peek.workspaceId).toBeNull();
 		expect(peek.context).toEqual({ area: "environment" });

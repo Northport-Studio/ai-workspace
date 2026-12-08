@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 
 /**
  * The `yard` command in a box (`docker/box/yard.ts`) against a stand-in relay: a request another box's relay took
@@ -10,7 +10,7 @@ import { expect, test } from "bun:test";
 const YARD = join(import.meta.dir, "../../../docker/box/yard.ts");
 
 async function run(answers: Record<string, unknown>[]): Promise<{ code: number; stderr: string; stdout: string; asked: string[] }> {
-	const dir = mkdtempSync(join(tmpdir(), "yard-cli-"));
+	const dir = tempDir("yard-cli-");
 	const env = { ...process.env, YARD_BOX_SESSION: "e30.c2ln", YARD_RUN_DIR: dir, YARD_CLI_DIR: join(dir, "cli") };
 	const proc = Bun.spawn(["bun", YARD, "whoami"], { env, stdout: "pipe", stderr: "pipe" });
 	const asked: string[] = [];
@@ -30,7 +30,6 @@ async function run(answers: Record<string, unknown>[]): Promise<{ code: number; 
 	})();
 	const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	await relay;
-	rmSync(dir, { recursive: true, force: true });
 	return { code, stdout, stderr, asked };
 }
 

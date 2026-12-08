@@ -5,7 +5,7 @@ import type { AppEnv } from "../app.ts";
 import { adminClaim, auditEvent, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { clientIp } from "../middleware/auth.ts";
-import { redactValue } from "./redact.ts";
+import { redactValue } from "@yard/shared/redact";
 
 const CLAIM_TTL_MS = 10 * 60_000;
 const CLAIM_TRIES = 5;

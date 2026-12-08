@@ -10,7 +10,7 @@
  * a `public_host` row too: the edge's namespace, the org's label limit and its usage are all keyed by that label.
  */
 import { createHmac } from "node:crypto";
-import { compareVersions, fullSlug, RequestError } from "@yard/shared";
+import { fullSlug, RequestError } from "@yard/shared";
 import type { BoxPort, PublishedPort, PublishOptions, PublishPortBody, PublishLabel } from "@yard/shared/contract";
 import { channels, type PublishedRoute, type UnpublishReason, validEdgeLabel } from "@yard/shared/protocol";
 import { and, count, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
@@ -20,8 +20,7 @@ import { audit } from "./admin.ts";
 import type { ContainerRow } from "./containers.ts";
 import { LIVE_STATES } from "./hosting.ts";
 
-/** The first runner version that serves published ports. */
-export const PUBLISH_RUNNER_VERSION = "0.39.0";
+
 const LABEL_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 /** Names under a runner's own domain that are its own pages. */
 const OWN_NAMES = new Set(["yard", "hello", "www"]);
@@ -65,7 +64,7 @@ export class PublishedPorts {
 
 	/** The box's runner, when it may serve this workspace's ports, with its domains, or why it cannot. */
 	async place(ws: Pick<WorkspaceRow, "runnerId" | "orgId">, canEdit: boolean): Promise<Place> {
-		const { db, hosting, links } = this.deps;
+		const { db, hosting } = this.deps;
 		const blocked = (reason: PublishOptions["reason"], message: string, r: RunnerRow | null = null): Place => ({ runner: r, domains: [], edgeDomain: null, options: { possible: false, reason, message, runner: null } });
 		const [r] = ws.runnerId ? await db.select().from(runner).where(eq(runner.id, ws.runnerId)) : [];
 		// The box runs here, so an official runner with hosting (official hosting) serves its ports too; never the edge.
@@ -73,8 +72,7 @@ export class PublishedPorts {
 		if (!r || !mayHost || !r.hostingEnabled) {
 			return blocked("no_hosting_runner", "No computer of this workspace hosts apps yet. Publishing serves the port from the computer that holds the project's box, with hosting on. An admin turns hosting on in the computer's settings.");
 		}
-		const version = links.version(r.id) ?? r.version;
-		if (version && compareVersions(version, PUBLISH_RUNNER_VERSION) < 0) return blocked("runner_update", `Update the computer ${r.name} to publish ports (it runs ${version}; publishing needs ${PUBLISH_RUNNER_VERSION}).`, r);
+
 		if (!hosting.canHost(r)) return blocked("hosting_down", `The computer ${r.name} is not connected right now.`, r);
 		const state = hosting.state(r.id);
 		if (state && state.proxy !== "up") return blocked("hosting_down", `Hosting on the computer ${r.name} is not running: ${state.lastError ?? "its proxy is down"}.`, r);
@@ -268,8 +266,7 @@ export class PublishedPorts {
 	async syncRunner(runnerId: string): Promise<void> {
 		const { db, links } = this.deps;
 		const [r] = await db.select().from(runner).where(eq(runner.id, runnerId));
-		const version = links.version(runnerId) ?? r?.version;
-		if (!r || !r.hostingEnabled || r.hostingEdge || !version || compareVersions(version, PUBLISH_RUNNER_VERSION) < 0) return;
+		if (!r || !r.hostingEnabled || r.hostingEdge) return;
 		const live = await db
 			.select({ p: publishedPort, slug: container.slug })
 			.from(publishedPort)

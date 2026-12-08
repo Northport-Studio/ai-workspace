@@ -2,9 +2,9 @@ import { createHmac, generateKeyPairSync } from "node:crypto";
 import { mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { git, startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { containerDir, repoDir, worktreeDir } from "./fs/layout.ts";
-import { git, type TestRunner } from "./testing/harness.ts";
+import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until, newPlainChat } from "./testing/stack.ts";
 
 let gh: FakeGithub;

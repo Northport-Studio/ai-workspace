@@ -4,9 +4,10 @@
 	 * update), then its two jobs side by side: the terminal (`yard` commands act as the person) and the computer (who may
 	 * run workspaces here, or the offer to start doing so), what runs now, what the computer has and the agent sessions on it, and the server at the foot.
 	 */
+	import { timeAgo } from "@yard/shared";
 	import { Banner, Button, Icon, PageHeader, Status } from "@yard/shared/ui";
 	import { serverName } from "../desktop.svelte.ts";
-	import type { DesktopState, RunMode, ServerKind } from "../types.ts";
+	import type { DesktopState, RunMode, ServerKind } from "@yard/shared/desktop";
 	import ModeCard from "./ModeCard.svelte";
 	import ProblemBanner from "./ProblemBanner.svelte";
 	import ServerRow from "./ServerRow.svelte";
@@ -81,10 +82,7 @@
 		{ label: "Agents", value: caps.agents.length ? caps.agents.join(", ") : "None installed" },
 	] : []);
 	const sessions = $derived(r?.sessions ?? []);
-	const ago = (at: string) => {
-		const s = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
-		return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
-	};
+
 	const lead = $derived(!hasRunner ? "The yard command works as you. No workspaces run on this computer." : !r ? "Yard does not run on this computer right now: start it to take work." : r.control.paused ? "Paused: nothing new starts on this computer." : r.connected ? `Online. It runs work for ${runnerFor === "you" ? "you" : runnerFor} and waits for agents' commands.` : "This computer is not connected to the server.");
 </script>
 
@@ -248,7 +246,7 @@
 							<div class="flex items-center gap-3 py-1.5 {i ? 'border-t border-line' : ''}" data-session={s.id}>
 								<div class="min-w-0 flex-1">
 									<p class="m-0 truncate font-mono text-small">{s.id}</p>
-									<p class="m-0 truncate text-small text-fg-muted">{s.repos.length ? s.repos.join(", ") : "No repositories"} · {ago(s.usedAt)}</p>
+									<p class="m-0 truncate text-small text-fg-muted">{s.repos.length ? s.repos.join(", ") : "No repositories"} · {timeAgo(s.usedAt, { units: "spaced" })}</p>
 								</div>
 								{#if s.running}<Status label="Working" tone="ok" variant="plain" />{:else}<Status label="Idle" tone="neutral" variant="plain" />{/if}
 							</div>

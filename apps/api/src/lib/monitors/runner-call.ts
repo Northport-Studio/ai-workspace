@@ -1,18 +1,16 @@
-import { compareVersions, RequestError } from "@yard/shared";
+import { RequestError } from "@yard/shared";
 import type { MethodParams, MethodResult, runnerMethods } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import { runner, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { RunnerCallError } from "../link-registry.ts";
 
-/** The first runner version with `monitor.run` and `insight.query` (`yard-check` in the box). */
-export const MONITORS_RUNNER_VERSION = "0.22.0";
 
 type Methods = typeof runnerMethods;
 type MonitorMethod = "monitor.run" | "insight.query";
 
 export const runnerOutdated = () =>
-	new RequestError(409, "runner_outdated", `This workspace's computer is too old to run monitors: update the computer (${MONITORS_RUNNER_VERSION} or newer).`);
+	new RequestError(409, "runner_outdated", `This workspace's computer is too old to run monitors: update the computer (yard update).`);
 
 export interface MonitorRunner {
 	runnerId: string;
@@ -23,18 +21,17 @@ export interface MonitorRunner {
 /**
  * The runner a workspace's monitors run on, and its network policy. Org and personal runners reach private
  * addresses (testing your own network is the point); official runners do not. Throws `runner_offline` when
- * it is not connected and `runner_outdated` when it is older than `MONITORS_RUNNER_VERSION`.
+ * it is not connected.
  */
 export async function monitorRunner(deps: Pick<AppDeps, "db" | "links">, workspaceId: string): Promise<MonitorRunner> {
 	const [row] = await deps.db
-		.select({ runnerId: workspace.runnerId, scope: runner.scope, version: runner.version })
+		.select({ runnerId: workspace.runnerId, scope: runner.scope })
 		.from(workspace)
 		.leftJoin(runner, eq(runner.id, workspace.runnerId))
 		.where(eq(workspace.id, workspaceId));
 	if (!row?.runnerId) throw new RequestError(409, "runner_offline", "This workspace has no computer, so monitors cannot run.");
 	if (!deps.links.isOnline(row.runnerId)) throw new RequestError(409, "runner_offline", "This workspace's computer is offline, so monitors cannot run.");
-	const version = deps.links.version(row.runnerId) ?? row.version;
-	if (version && compareVersions(version, MONITORS_RUNNER_VERSION) < 0) throw runnerOutdated();
+
 	return { runnerId: row.runnerId, allowPrivate: row.scope !== "official" };
 }
 

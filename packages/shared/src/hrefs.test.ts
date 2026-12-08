@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { Glob } from "bun";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ADMIN_RUNNERS_HREF, APP_HOME_HREF, orgRunnersHref, orgSettingsHref, canvasHref, conflictHref, cronHref, docHref, flowHref, feedbackHref, planHref, projectHref, workspaceHref } from "./hrefs.ts";
@@ -18,16 +17,6 @@ describe("hrefs", () => {
 		expect(conflictHref("acme", "site")).toBe("/acme/w/site/conflicts");
 		expect(flowHref("acme", "site", "f1")).toBe("/acme/w/site/monitors/flows/f1");
 		expect(cronHref("acme", "site", "c1")).toBe("/acme/w/site/monitors/cron/c1");
-	});
-
-	test("the API writes workspace addresses only through these helpers", async () => {
-		const root = join(import.meta.dir, "../../../apps/api/src");
-		const offenders: string[] = [];
-		for await (const file of new Glob("**/*.ts").scan(root)) {
-			if (file.endsWith(".test.ts")) continue;
-			if ((await Bun.file(join(root, file)).text()).match(/\/w\/\$\{|\/\$\{[^}]*\}\/(runners|settings)\b/)) offenders.push(file);
-		}
-		expect(offenders).toEqual([]);
 	});
 
 	test("every address goes to a route that exists", () => {

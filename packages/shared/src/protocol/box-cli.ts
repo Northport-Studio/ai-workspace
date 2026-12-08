@@ -10,7 +10,6 @@ import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
-import { GoalHealth } from "../contract/goal.ts";
 import { Need } from "../needs.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
@@ -414,7 +413,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("goal.project.add"), goal: Slug.optional(), title: z.string().trim().min(1).max(80), plan: z.string().trim().min(1).max(20_000) }),
 	z.object({ op: z.literal("goal.met"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.section"), goal: Slug.optional(), heading: z.string().trim().min(1).max(200) }),
-	z.object({ op: z.literal("goal.update"), goal: Slug.optional(), health: GoalHealth, text: z.string().trim().min(1).max(2000) }),
+	z.object({ op: z.literal("goal.update"), goal: Slug.optional(), health: z.enum(["on-track", "at-risk", "off-track"]), text: z.string().trim().min(1).max(2000) }),
 	z.object({ op: z.literal("goal.repo"), goal: Slug.optional(), repo: RepoSlug, branch: z.string().trim().max(200).optional() }),
 	/**
 	 * Remote runs (docs/runner.md → Remote runs), from a project's box only: what the project needs from a machine, the

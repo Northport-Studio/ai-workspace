@@ -15,7 +15,8 @@
 	import { FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
 	import { untrack } from "svelte";
 	import type { SearchResult } from "@yard/shared/contract";
-	import ResultLinked from "#lib/search/ResultLinked.svelte";
+	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
+	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 	import { MessageFilesList, conversationLabel, messageFileName } from "#lib/messages/messages.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { EntitySearch, FILES_KINDS } from "#lib/search/search.svelte.ts";
@@ -42,7 +43,7 @@
 	const kindWord = (row: FileRow) => (row.entityKind ? modKindLabel(row.entityKind).replace(/s$/, "") : KIND_WORD[row.kind]);
 
 	// Files as a tree when the Files filter is on: a folder per kind, each file under it.
-	let closedGroups = $state<Set<string>>(new Set());
+	let closedGroups = $state<Set<string>>(new Set()); // ui-state: the groups folded shut
 	const GROUP_WORD: Record<string, string> = { upload: "Uploads", sheet: "Sheets", prototype: "Prototypes", repo: "Repositories", research: "Research" };
 	const treeNodes = $derived.by<FileTreeNode[]>(() => {
 		if (list.filter !== "files") return [];
@@ -64,14 +65,14 @@
 		closedGroups = next;
 	}
 	const anyFilter = $derived(list.status !== "any" || list.person !== "any" || list.date !== "any" || list.project !== "any");
-	let newFolder = $state("");
+	let newFolder = $state(""); // ui-state: the new folder's name, being typed
 
 	// "Edited by" shows only when a listed file knows who: a column with nothing in it says nothing.
 	const withBy = $derived(list.found.some((row) => !!row.by));
 	const COLUMNS = $derived(withBy ? "minmax(0,1fr) 140px 150px 112px" : "minmax(0,1fr) 140px 112px");
 	const SHORTCUTS = "Select with X, a range with Shift, all with ⌘A";
-	let picker = $state<HTMLInputElement>();
-	let newAt = $state<HTMLElement | null>(null);
+	let picker = $state<HTMLInputElement>(); // ui-state: the hidden file input's element
+	let newAt = $state<HTMLElement | null>(null); // ui-state: the new folder field is open, hanging from this element
 	const menuRow = $derived(list.menu ? list.found.find((row) => row.key === list.menu!.key) : undefined);
 	const selected = $derived(list.selection.set);
 	const byKey = $derived(new Map(list.found.map((row) => [row.key, row])));
@@ -93,13 +94,21 @@
 		return messageFiles.files.filter((file) => !needle || messageFileName(file.path).toLowerCase().includes(needle));
 	});
 
-	let linked = $state.raw<Pick<SearchResult, "ref" | "title"> | null>(null);
+	let linked = $state.raw<Pick<SearchResult, "ref" | "title"> | null>(null); // ui-state: the result whose linked panel is open
 	function openLinked(result: SearchResult) {
 		linked = linked?.ref === result.ref ? null : result;
 	}
 	/** An upload as search keys it, for its Linked panel. */
 	const fileResult = (path: string, title: string) => ({ ref: `file:${path}`, title });
 	const titleOf = (key: string) => content.results.find((other) => other.ref === key)?.title;
+	/** The open Linked panel's links and threads, read while it is open. */
+	const linkedRef = $derived(linked?.ref ?? null);
+	const entity = $derived.by(() => {
+		const ws = list.workspaceId;
+		const ref = linkedRef;
+		return ws && ref ? untrack(() => new EntityLinked(ws, ref, { label: () => linked?.title ?? "", titles: titleOf, toast: list.toast })) : null;
+	});
+	$effect(() => entity?.start());
 	/** A row action of `resultActions`, the same as Search's, on a found row or an upload row. */
 	async function act(id: ResultActionId, result: Pick<SearchResult, "ref" | "title">, href?: string) {
 		const path = filePathOf(result);
@@ -280,9 +289,9 @@
 				<Button variant="ghost" size="sm" onclick={() => (linked = null)}>Close</Button>
 			</div>
 			<div class="rounded-panel border border-line bg-surface">
-				{#key linked.ref}
-					<ResultLinked workspaceId={list.workspaceId} result={linked} titles={titleOf} canEdit={list.canEdit} me={list.me} toast={list.toast} />
-				{/key}
+				{#if entity}
+					<EntityLinkedPanel state={entity} title={linked.title || "Untitled"} canEdit={list.canEdit} me={list.me} />
+				{/if}
 			</div>
 		</section>
 	{/if}

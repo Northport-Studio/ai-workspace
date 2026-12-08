@@ -16,6 +16,8 @@
 	import StorageSection from "./StorageSection.svelte";
 	import UsageSection from "./UsageSection.svelte";
 	import VaultSection from "./VaultSection.svelte";
+	import type { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
+	import type { OrgUsageState } from "#lib/settings/org-usage.svelte.ts";
 
 	interface Props {
 		orgState: OrgState;
@@ -23,9 +25,13 @@
 		section: string;
 		onsection: (section: string) => void;
 		onclose: () => void;
+		/** The Integrations section's model, while it is open. */
+		integrations: IntegrationsState | null;
+		/** The Usage section's model, while it is open. */
+		usage: OrgUsageState | null;
 	}
 
-	let { orgState, section, onsection, onclose }: Props = $props();
+	let { orgState, section, onsection, onclose, integrations, usage }: Props = $props();
 
 	const org = $derived(orgState.org);
 	// Sections for admins are offered to admins only; one opened by its address still shows, and explains itself.
@@ -45,13 +51,13 @@
 		{:else if section === "models"}
 			<ModelsSection {orgState} />
 		{:else if section === "integrations"}
-			<IntegrationsSection {orgState} />
+			{#if integrations}<IntegrationsSection {orgState} {integrations} />{/if}
 		{:else if section === "storage"}
 			<StorageSection {orgState} />
 		{:else if section === "vault"}
 			<VaultSection {orgState} />
 		{:else if section === "usage"}
-			<UsageSection {orgState} />
+			{#if usage}<UsageSection {orgState} {usage} />{/if}
 		{:else if section === "api-keys"}
 			<ApiKeysSection {orgState} />
 		{:else}

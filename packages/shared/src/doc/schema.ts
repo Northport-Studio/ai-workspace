@@ -1,5 +1,5 @@
 import { Extension, getSchema, Mark, mergeAttributes, Node, type Extensions } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
@@ -522,6 +522,9 @@ export const isBareLink = (text: string): boolean => /^(?:https?:\/\/|mailto:)\S
 
 /** Marks a transaction that removed a link on purpose: `{ from, to }` of the text that must stay unlinked. */
 export const unlinkedKey = new PluginKey<{ from: number; to: number }[]>("unlinked");
+
+/** Marks the transaction as removing the link over its selection on purpose: that text stays unlinked. */
+export const keepUnlinked = (tr: Transaction): Transaction => tr.setMeta(unlinkedKey, { from: tr.selection.from, to: tr.selection.to });
 
 /**
  * A link someone removed stays removed. Autolink looks at the word before every space typed, so without this an

@@ -44,7 +44,7 @@ describe("mods", () => {
 			if (email.startsWith("mia")) mia = person;
 			else vic = person;
 		}
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
+		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
 		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
 		wsId = ws!.id;
 		base = `/v1/workspaces/${wsId}`;

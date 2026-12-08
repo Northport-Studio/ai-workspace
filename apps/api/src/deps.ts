@@ -22,13 +22,13 @@ import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
 import { Hosting } from "./lib/hosting.ts";
 import { Cluster } from "./lib/cluster/cluster.ts";
+import { Scheduler } from "./lib/cluster/scheduler.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { unsubscribeKey } from "./lib/email-preferences.ts";
 import { takeBackKey } from "./lib/feedback-take-back.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
-import { RunnerDist } from "./lib/runner-dist.ts";
 import { Integrations } from "./lib/integrations.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
 import { Storage } from "./lib/storage.ts";
@@ -87,6 +87,8 @@ export interface AppDeps {
 	hosting: Hosting;
 	/** Several API processes: the bus, the process registry, forwarding and job locks. Inert with CLUSTER=off. */
 	cluster: Cluster;
+	/** The periodic jobs, each on the process that holds its cluster lock, with jitter. */
+	scheduler: Scheduler;
 	/** Realtime fan-out to browsers. */
 	broker: Broker;
 	presence: Presence;
@@ -105,8 +107,6 @@ export interface AppDeps {
 	/** Changes to one file by two writers that could not be merged. */
 	conflicts: Conflicts;
 	retention: Retention;
-	/** Compiled runner builds people download from the app. */
-	runnerDist: RunnerDist;
 	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
 	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
 	/** Apps of projects on runners with hosting. */
@@ -190,6 +190,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		storageMoves: null as never,
 		hosting: null as never,
 		cluster,
+		scheduler: new Scheduler((name, job) => cluster.leader(name, job)),
 		github: new GithubApp(env),
 		githubUsers: new GithubUsers(db, env, secrets),
 		githubWebhook: [],
@@ -203,7 +204,6 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		mergeQueue: null as never,
 		conflicts: null as never,
 		retention: null as never,
-		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
 		repoUnmountGuards: [],
 		apps: null as never,
 		previews: null as never,

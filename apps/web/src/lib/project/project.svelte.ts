@@ -19,8 +19,11 @@ import { AppsView } from "#lib/apps/apps.svelte.ts";
 import { askToSetUpApps } from "#lib/apps/setup.ts";
 import { displayUrl } from "#lib/canvas/canvas.svelte.ts";
 import { LightboxState, type ViewerImage } from "#lib/chat/image-viewer.svelte.ts";
+import { ProjectOutputs } from "#lib/monitors/outputs.svelte.ts";
+import { ProjectScreens } from "./screens.svelte.ts";
 import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
-import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
+import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
+import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { projectPreviews } from "#lib/container/previews.svelte.ts";
 import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
@@ -29,6 +32,7 @@ import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, sp
 import { ContainerView } from "#lib/container/view.svelte.ts";
 import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
+import { ProjectModSwitches } from "#lib/mods/project-mods.svelte.ts";
 import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 import { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
 import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
@@ -42,6 +46,7 @@ import { tabHref } from "#lib/workspace/places.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
+import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
 import { DiffReview } from "./diff-review.svelte.ts";
@@ -80,8 +85,12 @@ export class ProjectPage {
 	constructor(session: WorkspaceSession, shell: WorkspaceShell) {
 		this.session = session;
 		this.subProjects = new SubProjects(session, () => this.container?.id ?? null);
+		this.screens = new ProjectScreens(session, () => this.view?.canvas ?? null);
 		this.shell = shell;
 	}
+
+	/** The Screens tab: the prototype and screen picked, and the picked prototype's review. */
+	readonly screens: ProjectScreens;
 
 	readonly slug = $derived(page.params.container ?? "");
 	readonly base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -533,6 +542,28 @@ export class ProjectPage {
 		if (item.kind === "file") return item.label || item.id.split("/").pop() || item.id;
 		return item.label || "Untitled";
 	};
+	/** Context's Linked panel: the doc the project was started from (with the passage), what it mentions, what mentions it. Kept while `followLinked()` runs. */
+	linked = $state.raw<EntityLinked | null>(null);
+	/** Reads and follows `linked` for the project on screen; what an `$effect` returns stops it. */
+	followLinked(): (() => void) | undefined {
+		const wsId = this.session.workspace?.id;
+		const container = this.container;
+		if (!wsId || !container) return;
+		const titleOf = (key: string): string | undefined => {
+			const [kind, ...rest] = key.split(":");
+			const ref = rest.join(":");
+			if (kind === "doc") return this.session.sheets?.library.docs.find((doc) => doc.id === ref)?.title || "Untitled";
+			if (kind === "project") return this.linkedTitle({ kind: "project", id: ref });
+			return undefined;
+		};
+		const state = new EntityLinked(wsId, `project:${container.id}`, { label: () => this.container?.title ?? container.title, titles: titleOf, toast: (text) => this.session.toast(text, "error") });
+		this.linked = state;
+		const stop = state.start();
+		return () => {
+			stop();
+			if (this.linked === state) this.linked = null;
+		};
+	}
 	linkedHref = (item: LinkedItemRef): string | null => {
 		const sheets = this.session.sheets;
 		if (item.kind === "project") {
@@ -561,7 +592,12 @@ export class ProjectPage {
 	});
 
 	// ── Made by this project ──────────────────────────────────────────
-	outputCount = $state(0);
+	/** The monitors the project's agent made that are not merged yet: one list per workspace and project while it opens. */
+	outputs = $state.raw<ProjectOutputs | null>(null);
+	// By value: the workspace and the project are read again whenever anything about them changes (a sync, the agent's
+	// state), and a list made anew for that would go back to "Loading" and forget what was unticked.
+	readonly #outputsKey = $derived(this.openable && this.session.workspace && this.container ? `${this.session.workspace.id}\n${this.container.id}` : null);
+	readonly outputCount = $derived(this.outputs?.outputs.length ?? 0);
 	prototypeCount = $state(0);
 	readonly madeCount = $derived(this.outputCount + this.prototypeCount);
 	readonly madeWords = $derived([this.outputCount ? plural(this.outputCount, "monitor") : "", this.prototypeCount ? plural(this.prototypeCount, "prototype") : ""].filter(Boolean).join(", "));
@@ -614,6 +650,16 @@ export class ProjectPage {
 		];
 	});
 	readonly root = $derived(this.roots.find((choice) => choice.value === (page.url.searchParams.get("root") ?? "")) ?? this.roots[0] ?? null);
+	/** The Files tab's root in the editor: one per root, made while the tab shows. */
+	readonly #benchKey = $derived(this.tab === "files" && this.root ? `${this.container?.workspaceId ?? ""}\n${rootKey(this.root.root)}` : null);
+	readonly bench = $derived.by(() => {
+		if (!this.#benchKey) return null;
+		return untrack(() => {
+			const root = this.root!.root;
+			const session = this.session;
+			return new WorkbenchState({ workspaceId: this.container?.workspaceId ?? "", root, initialPath: root.scope === "container" ? "spec.md" : null, toast: (text, tone) => session.toast(text, tone), conflicted: (path) => session.files.conflicted(root, path) });
+		});
+	});
 	readonly readOnlyReason = $derived(this.viewer ? "You have view access to this workspace." : this.offline ? "The computer is offline. Files can be edited again when it is back." : this.root?.readonly ? READ_ONLY_CHECKOUT : undefined);
 	#navigations = $state(0);
 	readonly wantedFile = $derived.by(() => {
@@ -711,6 +757,9 @@ export class ProjectPage {
 		return this.#diffReview;
 	}
 
+	/** The Mods tab's switches: each mod on or off for the project shown. */
+	readonly modSwitches = $derived(this.container ? new ProjectModSwitches(this.container.workspaceId, this.container.id) : null);
+
 	#crew: CrewState | null = null;
 	get crew(): CrewState {
 		return (this.#crew ??= new CrewState({ workspaceId: this.session.workspace!.id, containerId: () => this.container?.id ?? null, toast: (text, tone) => this.session.toast(text, tone) }));
@@ -806,6 +855,17 @@ export class ProjectPage {
 			if (this.tab !== "apps" && this.apps) return this.apps.start();
 		});
 		$effect(() => this.previews?.follow());
+		$effect(() => {
+			const key = this.#outputsKey;
+			if (!key) return;
+			const [ws, id] = key.split("\n") as [string, string];
+			const created = untrack(() => new ProjectOutputs(ws, id));
+			this.outputs = created;
+			return () => {
+				created.destroy();
+				if (this.outputs === created) this.outputs = null;
+			};
+		});
 		// A navigation that would drop unsaved edits in the open file asks first.
 		afterNavigate(() => void (this.#navigations += 1));
 		beforeNavigate((navigation) => {
@@ -853,4 +913,4 @@ export class ProjectPage {
 	};
 }
 
-export type { ContainerDto };
+;

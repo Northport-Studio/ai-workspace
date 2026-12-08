@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
@@ -7,10 +6,10 @@ import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, Cha
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
-import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { git, startFakeGithub, tempDir, type FakeGithub } from "@yard/shared/testing";
 import { newId } from "@yard/shared";
 import { seal, sealedAad } from "@yard/shared/vault";
-import { git, type TestRunner } from "./testing/harness.ts";
+import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until, plainChat, newPlainChat, plainChats } from "./testing/stack.ts";
 
 const { bundleDigest } = (await import(join(import.meta.dir, "..", "..", "api", "src", "lib", "agents.ts"))) as typeof import("../../api/src/lib/agents.ts");
@@ -368,7 +367,7 @@ describe("the workspace chat", () => {
 
 	test("a queued message steered into the running turn: it leaves the queue, the reply splits around it, and the agent answers it", async () => {
 		const steer = (who: Person, item: string) => who.request(`/v1/chats/${chatId}/queue/${item}/steer`, { method: "POST" });
-		const chats = stack.api.deps.chats as unknown as { live: Map<string, { agent: { provider: string } | null; runnerVersion: string | null; stream: { write(chunk: unknown): void } | null }>; onEvent(turn: unknown, event: unknown): Promise<void> };
+		const chats = stack.api.deps.chats as unknown as { live: Map<string, { agent: { provider: string } | null; stream: { write(chunk: unknown): void } | null }>; onEvent(turn: unknown, event: unknown): Promise<void> };
 		const before = (await chatOf(alex, chatId)).messages.length;
 		await say(alex, chatId, "@@say working\n@@sleep 4000\n@@say end");
 		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("working"), 10_000, "streaming");
@@ -378,18 +377,13 @@ describe("the workspace chat", () => {
 		// As with taking a message back: not someone else's, and nothing from outside the organization.
 		expect((await steer(hannah, item)).status).toBe(404);
 		expect((await steer(mallory, item)).status).toBe(404);
-		// Agents that take no messages while they work, and runners too old to pass one in, are refused.
+		// Agents that take no messages while they work are refused.
 		const turn = chats.live.get(chatId)!;
-		for (const [patch, undo] of [
-			[() => (turn.agent!.provider = "codex"), () => (turn.agent!.provider = "fake")],
-			[() => (turn.runnerVersion = "0.14.0"), () => (turn.runnerVersion = stack.api.deps.links.version(runner.runnerId))],
-		] as const) {
-			patch();
-			const refused = await steer(alex, item);
-			expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "cannot_steer"]);
-			expect((await chatOf(alex, chatId)).live?.canSteer).toBe(false);
-			undo();
-		}
+		turn.agent!.provider = "codex";
+		const refused = await steer(alex, item);
+		expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "cannot_steer"]);
+		expect((await chatOf(alex, chatId)).live?.canSteer).toBe(false);
+		turn.agent!.provider = "fake";
 		// The runner could not take it now: it stays queued.
 		const stream = turn.stream!;
 		const write = stream.write.bind(stream);
@@ -1129,7 +1123,7 @@ describe("containers", () => {
 
 		// Someone else adds the same file on main, with other content, after the project branched off.
 		const remote = await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir");
-		const other = mkdtempSync(join(tmpdir(), "yard-conflict-"));
+		const other = tempDir("yard-conflict-");
 		await git(other, "clone", "-q", remote, "atlas");
 		writeFileSync(join(other, "atlas", "yard-changes.md"), "- written on main by someone else\n");
 		await git(join(other, "atlas"), "add", "-A");

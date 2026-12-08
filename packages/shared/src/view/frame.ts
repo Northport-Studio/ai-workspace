@@ -5,6 +5,7 @@
  * own inline code and the mod's files, and no network unless the mod lists hosts under `needs` (`network: host`).
  * It hears its data and answers with actions and its height through `postMessage`.
  */
+import { escapeHtml as escapeAttr } from "../html.ts";
 
 /**
  * The page every frame loads: a shell of the web app's own (apps/web/static/view-frame.html). A `srcdoc` document would
@@ -30,8 +31,6 @@ export function frameCsp(assetOrigin: string | null, network: readonly string[] 
 	const connect = hosts.length ? hosts.join(" ") : "'none'";
 	return [`default-src 'none'`, `script-src 'unsafe-inline'${own}`, `style-src 'unsafe-inline'${own}`, `img-src data: blob:${own}`, `font-src data:${own}`, `connect-src ${connect}`, `form-action 'none'`, `base-uri 'none'`, `frame-src 'none'`].join("; ");
 }
-
-const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 /** The bridge every frame gets: `yard.on("data", f)`, `yard.call(action, with)`, `yard.resize(height)`. */
 const BRIDGE = `<script>

@@ -4,7 +4,6 @@
 	 * (`FileEditor`) in Preview or Edit, Save, and what can be done with it while the chat, the Start work composer or a
 	 * doc is open. A repository's files are read only. Mount it under `{#key}` of the file.
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog, FileDialog } from "@yard/shared/ui";
@@ -13,7 +12,7 @@
 	import { isImagePath, rawFileUrl } from "#lib/code/roots.ts";
 	import { downloadUrl } from "./download.ts";
 	import { copyToUploads } from "./transfer.ts";
-	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
+	import type { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 	import { errorText } from "#lib/format/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { fileTargets, fileUses, kindLabel, openNow } from "./file-dialog.svelte.ts";
@@ -22,23 +21,24 @@
 	interface Props {
 		session: WorkspaceSession;
 		subject: FileSubject;
+		/** The editor of the file, made by the layout for each file opened. */
+		bench: WorkbenchState;
 		/** What the panel knows about the file (where it is, who made it, what refers to it). */
 		panel: FilesPanelState;
 		onclose: () => void;
 	}
 
-	let { session, subject, panel, onclose }: Props = $props();
+	let { session, subject, bench, panel, onclose }: Props = $props();
 
 	const workspaceId = $derived(session.workspace!.id);
 	const root = $derived(subject.root);
-	const bench = untrack(() => new WorkbenchState({ workspaceId: session.workspace!.id, root: subject.root, toast: (text, tone) => session.toast(text, tone), onconflict: (id) => session.openConflict(id) }));
 	$effect(() => untrack(() => bench.open(subject.path)));
 
 	const name = $derived(subject.path.split("/").pop() ?? subject.path);
 	const file = $derived(bench.file);
 	/** A repository's files are never written here; neither is anything while the runner is away or by a viewer. */
 	const editable = $derived(root.scope !== "repo" && session.canEdit && session.runnerOnline && file?.kind === "text");
-	let mode = $state<"preview" | "edit">("preview");
+	let mode = $state<"preview" | "edit">("preview"); // ui-state: the dialog shows preview or edit
 	const locked = $derived(!editable || mode !== "edit");
 
 	const targets = $derived(fileTargets(session));
@@ -68,7 +68,7 @@
 	}
 
 	/** Closing with unsaved edits asks first. */
-	let leaving = $state<(() => void) | null>(null);
+	let leaving = $state<(() => void) | null>(null); // ui-state: leaving with unsaved edits is being confirmed
 	function guard(then: () => void) {
 		if (bench.dirty) leaving = then;
 		else then();
@@ -101,7 +101,7 @@
 </FileDialog>
 
 {#if leaving}
-	<DiscardChangesDialog file={name} action="close"
+	<ConfirmDialog title="Discard unsaved changes?" body={`${name || "The open file"} has changes that are not saved. Closing it drops them.`} confirmLabel="Discard changes" tone="danger"
 		onconfirm={() => {
 			const then = leaving;
 			leaving = null;

@@ -9,7 +9,8 @@
  * so the pages only ever contain what Markdown can express.
  */
 import { LEGAL } from "./legal.ts";
-import { createMarkdown, parseFrontMatter } from "./markdown.ts";
+import { createMarkdown } from "@yard/shared/markdown";
+import { parseFrontMatter } from "./markdown.ts";
 
 export interface LegalDoc {
 	slug: string;
@@ -25,7 +26,7 @@ export interface LegalDoc {
 
 const sources = import.meta.glob("../../../../../docs/legal/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-const md = createMarkdown();
+const md = createMarkdown({ headingIds: true });
 
 /** `{{operator}}` and the like, from `LEGAL`; an unknown name stops the build instead of shipping a hole. */
 function fill(text: string, file: string): string {

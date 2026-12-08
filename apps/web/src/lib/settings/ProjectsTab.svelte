@@ -27,7 +27,7 @@
 	const archived = $derived(resources.usage?.disk.archivedBytes ?? null);
 	/** What has to be typed before every closed project is deleted. */
 	const PHRASE = "delete closed projects";
-	let typed = $state("");
+	let typed = $state(""); // ui-state: the confirmation phrase being typed
 </script>
 
 <SettingsSection title="Checkout" description="How a new project gets each repository it changes. Each project keeps the choice it was made with.">

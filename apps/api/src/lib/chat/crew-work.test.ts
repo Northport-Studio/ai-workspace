@@ -86,13 +86,13 @@ beforeAll(async () => {
 	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
 	hannah = await t.signUp("hannah@northport.dev", "Hannah Berg");
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.40.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	cli = new BoxCli(t.deps);
 	links.isOnline = () => true;
-	links.version = () => "0.40.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true })) as never;
 	links.openStream = (async (on: string, _m: string, params: { prompt: string; turnId: string; provider: string; resume?: string; session?: { id: string; sources: unknown[] } }) => {
@@ -542,7 +542,9 @@ describe("yard agent (plan 10)", () => {
 			expect((refused as { error: string }).error).toContain("win-01 fits but is offline");
 
 			const [{ orgId }] = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId))) as [{ orgId: string }];
-			const [win] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "win-01", tokenHash: "h-win-01", version: "0.59.0", capabilities: { ...caps, os: "windows" } }).returning();
+			const [win] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "win-01", tokenHash: "h-win-01", version: "0.61.0", capabilities: { ...caps, os: "windows" } }).returning();
+			// Older than remote sessions (0.62.0): the agent runs here and sends its work over with yard remote run.
+			t.deps.links.version = (runnerId: string) => (runnerId === win!.id ? "0.61.0" : "0.66.0");
 			runners([{ id: win!.id, name: "win-01", online: true, platform: "windows x64" }]);
 			const called = await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" });
 			expect(called).toMatchObject({ ok: true, data: { computer: "win-01" } });
@@ -556,6 +558,7 @@ describe("yard agent (plan 10)", () => {
 			lead.end();
 			await idle(id);
 		} finally {
+			t.deps.links.version = () => "0.66.0";
 			await t.deps.db.update(workspaceAgent).set({ computer: null }).where(eq(workspaceAgent.id, codexAgent));
 		}
 	});
@@ -564,7 +567,7 @@ describe("yard agent (plan 10)", () => {
 		await t.deps.db.update(workspaceAgent).set({ computer: "windows" }).where(eq(workspaceAgent.id, codexAgent));
 		const [{ orgId }] = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId))) as [{ orgId: string }];
 		const [win] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "win-02", tokenHash: "h-win-02", version: "0.62.0", capabilities: { ...caps, os: "windows" } }).returning();
-		t.deps.links.version = (id: string) => (id === win!.id ? "0.62.0" : "0.40.0");
+		t.deps.links.version = (id: string) => (id === win!.id ? "0.62.0" : "0.66.0");
 		try {
 			const id = await newChat();
 			const from = turns.length;
@@ -604,26 +607,21 @@ describe("yard agent (plan 10)", () => {
 			lead.end();
 			await idle(id);
 		} finally {
-			t.deps.links.version = () => "0.40.0";
+			t.deps.links.version = () => "0.66.0";
 			await t.deps.db.update(workspaceAgent).set({ computer: null }).where(eq(workspaceAgent.id, codexAgent));
 		}
 	});
 
-	test("the prompt lists the agents with what they get first, and offers yard agent call from 0.59.0", async () => {
-		t.deps.links.version = () => "0.59.0";
-		try {
-			const id = await newChat();
-			const from = turns.length;
-			await say(id, "Hello");
-			const turn = await nextTurn(from);
-			expect(turn.prompt).toContain("- codex (codex");
-			expect(turn.prompt).toContain("give it first: Second opinions");
-			expect(turn.prompt).toContain("yard agent call <agent> --task <file>");
-			turn.end();
-			await idle(id);
-		} finally {
-			t.deps.links.version = () => "0.40.0";
-		}
+	test("the prompt lists the agents with what they get first, and offers yard agent call", async () => {
+		const id = await newChat();
+		const from = turns.length;
+		await say(id, "Hello");
+		const turn = await nextTurn(from);
+		expect(turn.prompt).toContain("- codex (codex");
+		expect(turn.prompt).toContain("give it first: Second opinions");
+		expect(turn.prompt).toContain("yard agent call <agent> --task <file>");
+		turn.end();
+		await idle(id);
 	});
 
 	test("crew rules become tags and first tasks once; one lead per workspace", async () => {

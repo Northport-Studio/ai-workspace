@@ -28,7 +28,7 @@ beforeAll(async () => {
 	t = await createTestApp();
 	owner = await t.signUp("retention@northport.dev", "Owner");
 	orgId = ((await (await owner.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	runnerId = (await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0" }).returning())[0]!.id;
+	runnerId = (await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning())[0]!.id;
 	t.deps.links.isOnline = (id: string) => online && id === runnerId;
 	t.deps.links.call = (async (_runner: string, method: string, params: { slug?: string }) => {
 		if (method === "container.remove") removed.push(params.slug ?? "");

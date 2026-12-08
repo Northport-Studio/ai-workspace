@@ -2,7 +2,7 @@ import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { categoryLabel } from "#lib/format/email-preferences.ts";
-export { EMAIL_GROUPS, categoryLabel } from "#lib/format/email-preferences.ts";
+export {  categoryLabel } from "#lib/format/email-preferences.ts";
 
 export type EmailPreferences = components["schemas"]["EmailPreferences"];
 export type EmailCategory = components["schemas"]["EmailCategory"];

@@ -74,10 +74,10 @@ describe("pins follow a merged board tab", () => {
 		const { db, links, rooms } = t.deps;
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
 		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.30.0" }).returning();
+		const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning();
 		// Pins already moved, so only the merge and the repair touch them.
-		const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId: r!.id, createdBy: alex.id, canvasPinsMovedAt: new Date() }).returning();
-		const [ws2] = await db.insert(workspace).values({ orgId, slug: "other", name: "Other", status: "ready", runnerId: r!.id, createdBy: alex.id, canvasPinsMovedAt: new Date() }).returning();
+		const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
+		const [ws2] = await db.insert(workspace).values({ orgId, slug: "other", name: "Other", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 		wsId = ws!.id;
 		otherWs = ws2!.id;
 		const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Old board", kind: "tab", createdBy: alex.id }).returning();

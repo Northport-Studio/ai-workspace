@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { readLoginIdentity } from "./identity.ts";
 
 const FIXTURES = join(import.meta.dir, "../__fixtures__/identity");
@@ -16,7 +16,7 @@ describe("readLoginIdentity", () => {
 	});
 
 	test("nothing to read, or files that do not say: null", () => {
-		const empty = mkdtempSync(join(tmpdir(), "identity-"));
+		const empty = tempDir("identity-");
 		expect(readLoginIdentity("claude", empty)).toBeNull();
 		expect(readLoginIdentity("codex", empty)).toBeNull();
 		expect(readLoginIdentity("cursor", join(FIXTURES, "claude"))).toBeNull();

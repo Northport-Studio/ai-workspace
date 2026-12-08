@@ -172,7 +172,7 @@ export const MonitorSource = z
 	.meta({ id: "MonitorSource" });
 export type MonitorSource = z.infer<typeof MonitorSource>;
 
-/** `note`: why the files could not be checked just now (the runner is offline, or older than 0.23.0). */
+/** `note`: why the files could not be checked just now (the runner is offline). */
 export const MonitorSourceList = z.object({ sources: z.array(MonitorSource), changedCount: z.number().int(), note: z.string().nullable() }).meta({ id: "MonitorSourceList" });
 export type MonitorSourceList = z.infer<typeof MonitorSourceList>;
 export const AddMonitorSourceBody = z.object({ repoId: z.string(), path: SourcePath }).meta({ id: "AddMonitorSourceBody" });

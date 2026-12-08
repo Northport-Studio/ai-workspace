@@ -185,26 +185,12 @@ export class Storage {
 	}
 
 	/**
-	 * Brings the registry up to date with what the instance used before it (idempotent; at boot, and after the old
-	 * single-bucket settings change): an env bucket from before S3_* became account-only is dropped, each org's own bucket its default,
-	 * and every workspace not pinned yet is pinned to the bucket that holds its files today.
+	 * Brings the registry up to date with the org's single-bucket setting (after it changes): the org's own bucket
+	 * becomes its default, and every workspace of the org not pinned yet is pinned to the bucket that holds its files today.
 	 */
-	async importLegacy(onlyOrg?: string): Promise<void> {
+	private async syncOrgBucket(orgId: string): Promise<void> {
 		const { db } = this;
-		if (!onlyOrg) {
-			// S3_* is for account content only. A bucket imported from it earlier is dropped; its workspaces are re-pinned below.
-			for (const env of await db.select().from(storageBucket).where(eq(storageBucket.source, "env"))) {
-				await db.transaction(async (tx) => {
-					await tx
-						.update(storageMigration)
-						.set({ state: "failed", error: "The S3_* bucket no longer holds workspace files.", finishedAt: new Date() })
-						.where(and(inArray(storageMigration.state, ["copying", "catchup"]), or(eq(storageMigration.fromBucketId, env.id), eq(storageMigration.toBucketId, env.id))));
-					await tx.update(workspace).set({ storageBucketId: null }).where(eq(workspace.storageBucketId, env.id));
-					await tx.delete(storageBucket).where(eq(storageBucket.id, env.id));
-				});
-			}
-		}
-		const legacy = await db.select().from(orgStorage).where(onlyOrg ? eq(orgStorage.orgId, onlyOrg) : undefined);
+		const legacy = await db.select().from(orgStorage).where(eq(orgStorage.orgId, orgId));
 		for (const row of legacy) {
 			const [existing] = await db.select().from(storageBucket).where(and(eq(storageBucket.orgId, row.orgId), eq(storageBucket.source, "legacy")));
 			if (row.kind === "managed" || !row.bucket) {
@@ -227,8 +213,16 @@ export class Storage {
 				await this.secrets.delete(where.scope, where.owner, where.name);
 			}
 		}
-		// Pin what is not pinned yet to the bucket that resolves for it now.
-		const unpinned = await db.select({ id: workspace.id, orgId: workspace.orgId }).from(workspace).where(and(isNull(workspace.storageBucketId), onlyOrg ? eq(workspace.orgId, onlyOrg) : undefined));
+		await this.pinUnpinned(orgId);
+	}
+
+	/**
+	 * Pins every workspace not pinned yet (made while no bucket took new workspaces) to the bucket that resolves for it
+	 * now, the one its files went to: of one org, or of all when a host bucket changed.
+	 */
+	async pinUnpinned(orgId?: string): Promise<void> {
+		const { db } = this;
+		const unpinned = await db.select({ id: workspace.id, orgId: workspace.orgId }).from(workspace).where(and(isNull(workspace.storageBucketId), orgId ? eq(workspace.orgId, orgId) : undefined));
 		for (const ws of unpinned) {
 			const row = await this.defaultBucketRow(ws.orgId);
 			if (row) await db.update(workspace).set({ storageBucketId: row.id }).where(and(eq(workspace.id, ws.id), isNull(workspace.storageBucketId)));
@@ -262,7 +256,7 @@ export class Storage {
 		if (input.kind === "managed") await deleteCustomerSecret(this.stores, "org", orgId, SECRET_NAME);
 		else await put({ sealed: input.sealedSecretAccessKey, value: input.secretAccessKey });
 		// The registry follows: new workspaces use the new setting, existing ones stay on the bucket that holds their files.
-		await this.importLegacy(orgId);
+		await this.syncOrgBucket(orgId);
 	}
 
 	async sign(where: StorageScope, method: "GET" | "PUT" | "DELETE", key: string, expiresIn = 900): Promise<string | null> {

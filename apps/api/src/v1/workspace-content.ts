@@ -194,7 +194,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		}
 		const bytes = Buffer.from(await c.req.arrayBuffer());
 		if (bytes.length > UPLOAD_RELAY_MAX_BYTES) throw new RequestError(413, "too_large", "Files relayed through the API can be at most 50 MB.");
-		if (bytes.length > SINGLE_FRAME_FILE_BYTES) throw tooLargeForLink(links, runnerId, "upload");
+		if (bytes.length > SINGLE_FRAME_FILE_BYTES) throw tooLargeForLink("upload");
 		const written = await links.call(runnerId, "fs.write", { root: upload.root, path: upload.path, content: bytes.toString("base64"), encoding: "base64" }, { timeoutMs: 120_000 });
 		uploads.delete(c.req.param("id"));
 		if (upload.root.scope === "workspace") await uploadIndexed(deps.db, { workspaceId: upload.workspaceId, path: upload.path, by: scope.auth.user.name, text: textOfUpload(upload.path, bytes) }).catch(() => {});
@@ -266,7 +266,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		}
 		const file = await links.call(runnerId, "fs.read", { root: rootFor(ws.id, container), path, encoding: "base64", maxBytes: SINGLE_FRAME_FILE_BYTES }, { timeoutMs: 60_000 });
 		// Never a cut-off file passed off as the whole one.
-		if (file.truncated) throw tooLargeForLink(links, runnerId, "download");
+		if (file.truncated) throw tooLargeForLink("download");
 		return new Response(Buffer.from(file.content, "base64"), { headers });
 	});
 

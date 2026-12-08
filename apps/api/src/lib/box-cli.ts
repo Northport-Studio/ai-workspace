@@ -1,4 +1,4 @@
-import { canEditWorkspace, canvasHref, compareVersions, feedbackHref, memorySize, RequestError } from "@yard/shared";
+import { canEditWorkspace, canvasHref, feedbackHref, memorySize, RequestError } from "@yard/shared";
 import { ContextPath, CreateContainerBody, PublishPortBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
@@ -31,17 +31,10 @@ import { familyOf, relationOf } from "./sub-projects.ts";
 import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
 import { isTaskOp, taskBoxOp } from "./tasks-box.ts";
 
-/** Runners from this version raise a box's memory for a check run (`box.memory`). */
-export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 
 /** How many feedback items one agent turn (or terminal) may send with `yard feedback`. */
 export const FEEDBACK_PER_TURN = 5;
 
-/**
- * The runner that sweeps each box's own folder of a member's `yard` requests (`run/cli/<box id>`, #540). An older one
- * swept one folder per member for every box they were in, and could hand a request to the API as from the wrong box.
- */
-export const MEMBER_CLI_RUNNER_VERSION = "0.56.0";
 
 /** The one variable an app connected to a workspace's Feedback inbox runs with: the form's `submitUrl`. */
 export const FEEDBACK_URL_VARIABLE = "YARD_FEEDBACK_URL";
@@ -146,12 +139,8 @@ export class BoxCli {
 		if (!access || access.workspace.runnerId !== runnerId) throw notHere();
 		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
 		// A good session of this workspace from another box was picked up by the wrong box's relay: still refused, but
-		// said for what it is (an outdated runner shares one request folder between a member's boxes).
+		// said for what it is.
 		if ((claims.container ?? null) !== (params.container ?? null)) {
-			const version = this.deps.links.version(runnerId);
-			if (version && compareVersions(version, MEMBER_CLI_RUNNER_VERSION) < 0) {
-				throw new RequestError(409, "runner_outdated", `This workspace's computer (${version}) hands a member's yard requests to the wrong box. Update the computer to ${MEMBER_CLI_RUNNER_VERSION} or newer (yard update on its machine), then run the command again.`);
-			}
 			throw new RequestError(409, "wrong_box", "This request reached Yard from another box of yours. Run it again.");
 		}
 		const ws = access.workspace;
@@ -894,8 +883,6 @@ export class BoxCli {
 			case "box.memory.raise":
 			case "box.memory.lower": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot raise its memory.");
-				const version = this.deps.links.version(runnerId);
-				if (!version || compareVersions(version, MIN_BOX_MEMORY_VERSION) < 0) throw new RequestError(409, "runner_outdated", `This workspace's computer must be updated to ${MIN_BOX_MEMORY_VERSION} or newer before check runs can borrow memory.`);
 				if (request.op === "box.memory.lower") return this.deps.links.call(runnerId, "box.memory", { workspaceId: ws.id, container: params.container, memoryMb: null });
 				const allowed = ws.checkMemoryMb;
 				// Without a memory limit there is nothing to borrow: the command already may use what the machine has.

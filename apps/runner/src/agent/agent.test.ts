@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, boxOf, groupBlocks, noteFragmentName, noteHeightFor, readBlocks, updateBlock } from "@yard/shared/canvas";
@@ -13,7 +12,8 @@ import { usageLimitOf } from "./adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { listTurnProcesses } from "./background.ts";
 import type { Runner } from "../runner.ts";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { git, gitRepo, tempDir } from "@yard/shared/testing";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { until } from "../testing/stack.ts";
 
@@ -214,7 +214,7 @@ describe("agent turns", () => {
 	});
 
 	test("an adapter's first-run settings are written before every headless turn when it asks for that (Claude Code's hooks)", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		const dir = tempDir("creds-");
 		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
 		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
 		const fake = ADAPTERS.fake;
@@ -235,7 +235,7 @@ describe("agent turns", () => {
 
 	test("credentials exist in the box only during the turn; refreshed tokens come back", async () => {
 		// A bundle as a login would produce it.
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		const dir = tempDir("creds-");
 		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
 		const tar = Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]);
 		const bundle = Buffer.from(tar.stdout).toString("base64");
@@ -254,7 +254,7 @@ describe("agent turns", () => {
 			await until(() => refreshed.ended !== null, 10_000);
 			const returned = refreshed.chunks.find((e) => e.type === "credentials") as { bundle: string } | undefined;
 			expect(returned).toBeDefined();
-			const out = mkdtempSync(join(tmpdir(), "creds-out-"));
+			const out = tempDir("creds-out-");
 			writeFileSync(join(out, "b.tgz"), Buffer.from(returned!.bundle, "base64"));
 			Bun.spawnSync(["tar", "-xzf", join(out, "b.tgz"), "-C", out]);
 			expect(JSON.parse(readFileSync(join(out, "credentials.json"), "utf8"))).toMatchObject({ token: "fake-oauth-token", refreshedAt: expect.any(Number) });
@@ -266,7 +266,7 @@ describe("agent turns", () => {
 	});
 
 	test("a turn for a person keeps their credentials and `yard` requests in their own directory, never in the shared run directory", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		const dir = tempDir("creds-");
 		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "member-token" }));
 		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
 		const s = turn({ prompt: '@@run printf "%s\\n%s\\n%s\\n" "$FAKE_AGENT_CREDS" "$YARD_CLI_DIR" "$HOME" > member-paths.txt; stat -c %a "$FAKE_AGENT_CREDS" >> member-paths.txt\n@@say ok', credentials: bundle, boxSession: "bs_member", member: "usr_alice", turnId: "tmember" });
@@ -289,7 +289,7 @@ describe("agent turns", () => {
 	});
 
 	test("a chat's turns keep the CLI's transcripts and resume its session; one the box no longer has starts afresh", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		const dir = tempDir("creds-");
 		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
 		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
 		const sessionOf = (events: AgentEvent[]) => (events.find((e) => e.type === "session") as { id: string } | undefined)?.id;
@@ -327,7 +327,7 @@ describe("agent turns", () => {
 	});
 
 	test("an agent terminal session: typed prompts and chat messages reach the CLI, its transcript comes back, and the chat carries it on", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		const dir = tempDir("creds-");
 		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
 		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
 		const screen = (chunks: { type: string; data?: string }[]) => chunks.filter((c) => c.type === "output").map((c) => Buffer.from(c.data!, "base64").toString()).join("");
@@ -418,7 +418,7 @@ describe("agent turns", () => {
 	});
 
 	test("refreshed tokens go back over an acknowledged call while the turn still runs; with the link down they wait for it", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
+		const dir = tempDir("creds-");
 		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
 		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
 		const sha = (b: string) => createHash("sha256").update(b).digest("hex");
@@ -591,7 +591,7 @@ describe("background work", () => {
 
 	test("a check started with `yard run` is never a leftover: a turn carrying on keeps it, and so does a fresh one; the rest is stopped", async () => {
 		// A stand-in for the box's `yard run`: the command line is what matters (`withoutYardRun`), and it waits for its command.
-		const dir = mkdtempSync(join(tmpdir(), "yard-run-"));
+		const dir = tempDir("yard-run-");
 		writeFileSync(join(dir, "yard.ts"), 'const dash = process.argv.indexOf("--");\nawait Bun.spawn(process.argv.slice(dash + 1), { stdio: ["ignore", "ignore", "ignore"] }).exited;\n');
 		const cut = turn({ turnId: "tbg_cut", prompt: `@@bg bun ${join(dir, "yard.ts")} run -- sleep 43.5\n@@bg sleep 43.6\n@@sleep 20000` });
 		await until(() => running("43.5") && running("43.6"), 10_000, "the check and the other process");
@@ -832,7 +832,7 @@ describe("agent sign-in", () => {
 		const boxes = t.runner.boxes;
 		const spec = boxes.spec(t.runner.accounts.lookup(WS)!, null);
 		// A stand-in for the box's `yard run`: the command line is what matters, and it waits for its command.
-		const dir = mkdtempSync(join(tmpdir(), "yard-run-"));
+		const dir = tempDir("yard-run-");
 		writeFileSync(join(dir, "yard.ts"), 'const dash = process.argv.indexOf("--");\nawait Bun.spawn(process.argv.slice(dash + 1), { stdio: ["ignore", "ignore", "ignore"] }).exited;\n');
 		const started = turn({ turnId: "tbg_check", prompt: `@@bg bun ${join(dir, "yard.ts")} run -- sleep 47.5\n@@say Started.` });
 		await until(() => started.ended !== null, 15_000, "turn end");
@@ -869,7 +869,7 @@ describe("agent sign-in", () => {
 		s.send({ type: "code", code: "letmein" });
 		await until(() => s.ended !== null, 8000, "login end");
 		const authorized = s.chunks.find((e) => e.type === "authorized") as { bundle: string };
-		const out = mkdtempSync(join(tmpdir(), "login-out-"));
+		const out = tempDir("login-out-");
 		writeFileSync(join(out, "b.tgz"), Buffer.from(authorized.bundle, "base64"));
 		Bun.spawnSync(["tar", "-xzf", join(out, "b.tgz"), "-C", out]);
 		expect(JSON.parse(readFileSync(join(out, "credentials.json"), "utf8")).token).toBe("fake-oauth-token");
@@ -936,17 +936,7 @@ describe("containers", () => {
 	let noteId: string;
 
 	test("creating one copies the linked blocks, checks out worktrees on ctr/<slug>, and keeps its own history", async () => {
-		const base = mkdtempSync(join(tmpdir(), "yard-remote-"));
-		const remote = join(base, "atlas.git");
-		const seed = join(base, "seed");
-		mkdirSync(remote);
-		mkdirSync(seed);
-		await git(remote, "init", "--bare", "-q", "-b", "main");
-		await git(seed, "init", "-q", "-b", "main");
-		writeFileSync(join(seed, "README.md"), "# atlas\n");
-		await git(seed, "add", "-A");
-		await git(seed, "commit", "-q", "-m", "init");
-		await git(seed, "push", "-q", remote, "main");
+		const remote = await gitRepo({ bare: true, files: { "README.md": "# atlas\n" }, dir: join(tempDir("yard-remote-"), "atlas.git") });
 		await t.call("repo.ensure", { workspaceId: WS, slug: "atlas", url: `file://${remote}` });
 		await t.call("repo.ensure", { workspaceId: WS, slug: "design-system", url: `file://${remote}` });
 

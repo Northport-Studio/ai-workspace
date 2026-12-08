@@ -17,7 +17,7 @@
 	import { Button, ChatMessage, Checkbox, ExportMenu, Icon, ImageLightbox, Card, SelectionBar, Spinner } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
-	import { LightboxState, imagesAround } from "#lib/chat/image-viewer.svelte.ts";
+	import { type OpenPictures, imagesAround, openPictures } from "#lib/chat/image-viewer.svelte.ts";
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 	import { printMarkdown, saveMarkdown } from "#lib/files/export-markdown.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -72,7 +72,7 @@
 		return { title, ...reportFollowUps(body) };
 	});
 	/** Bumped when highlighted code for the report becomes available. */
-	let highlighted = $state(0);
+	let highlighted = $state(0); // ui-state: bumped to draw again with the highlighted code
 	const html = $derived.by(() => {
 		void highlighted;
 		return parts ? renderMarkdown(parts.body, { fileHref: hrefOf, workspaceUrl: srcOf }) : "";
@@ -100,17 +100,17 @@
 
 	// A long report is folded to its start; whether it is long is measured, not guessed from its length.
 	const FOLDED = 420;
-	let all = $state(false);
-	let height = $state(0);
+	let all = $state(false); // ui-state: the report is unfolded
+	let height = $state(0); // ui-state: measured height
 	const long = $derived(height > FOLDED + 80);
 
-	const viewer = new LightboxState();
+	let viewer = $state.raw<OpenPictures | null>(null); // ui-state: the pictures open in the lightbox
 	function clicked(event: MouseEvent) {
 		const picture = event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-chat-image]") : null;
 		if (!picture || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		event.preventDefault();
 		const { images, index } = imagesAround(picture);
-		viewer.show(images, index);
+		viewer = openPictures(images, index);
 	}
 
 	const followUps = $derived.by(() => {
@@ -249,7 +249,7 @@
 			<p class="m-0 flex items-center gap-2 text-body text-fg-muted" role="status"><Spinner size={14} />Reading the report.</p>
 		{/if}
 	</Card>
-	{#if viewer.open}
-		<ImageLightbox images={viewer.images} index={viewer.index} comment="" onindex={(i) => viewer.go(i)} onclose={() => viewer.close()} onopen={() => viewer.close()} />
+	{#if viewer}
+		<ImageLightbox images={viewer.images} index={viewer.index} comment="" onindex={(i) => viewer && (viewer = { ...viewer, index: i })} onclose={() => (viewer = null)} onopen={() => (viewer = null)} />
 	{/if}
 {/if}

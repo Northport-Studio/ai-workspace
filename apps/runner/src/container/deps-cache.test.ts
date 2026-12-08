@@ -1,8 +1,8 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { gitRepo, tempDir } from "@yard/shared/testing";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { DEPS_CACHE_DIR, needsSharing, shareDependencyDirs } from "./deps-cache.ts";
 
 /**
@@ -26,15 +26,15 @@ beforeAll(async () => {
 	t = createTestRunner();
 	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: ORG })).home;
 	// The workspace's clone of a repository with a lockfile and a workspace package.
-	const primary = join(home, "repos", "atlas");
-	mkdirSync(primary, { recursive: true });
-	await git(primary, "init", "-q", "-b", "main");
-	put(join(primary, "package.json"), '{ "name": "atlas", "workspaces": ["packages/*"] }\n');
-	put(join(primary, "bun.lock"), "lock v1\n");
-	put(join(primary, ".gitignore"), "node_modules\n");
-	put(join(primary, "packages", "ui", "package.json"), '{ "name": "ui" }\n');
-	await git(primary, "add", "-A");
-	await git(primary, "commit", "-q", "-m", "init");
+	await gitRepo({
+		dir: join(home, "repos", "atlas"),
+		files: {
+			"package.json": '{ "name": "atlas", "workspaces": ["packages/*"] }\n',
+			"bun.lock": "lock v1\n",
+			".gitignore": "node_modules\n",
+			"packages/ui/package.json": '{ "name": "ui" }\n',
+		},
+	});
 });
 afterAll(() => t.stop());
 
@@ -111,12 +111,11 @@ describe("sharing node_modules with the workspace group", () => {
 	const walkDirs = (dir: string): string[] => [dir, ...readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkDirs(join(dir, e.name)) : []))];
 
 	beforeAll(() => {
-		root = mkdtempSync(join(tmpdir(), "deps-share-"));
+		root = tempDir("deps-share-");
 		wt = join(root, "wt");
 		mkdirSync(join(root, "outside"), { mode: 0o755 });
 		chmodSync(join(root, "outside"), 0o755);
 	});
-	afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 	test("0755 directories under every node_modules root become group-writable, setgid, in the group", async () => {
 		install();

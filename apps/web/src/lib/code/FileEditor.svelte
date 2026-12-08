@@ -35,7 +35,7 @@
 	const markdown = $derived(file?.kind === "text" && isMarkdownPath(file.path) ? file.path : null);
 
 	/** Bumped when fenced code was highlighted: the preview is rendered again with it. */
-	let fenced = $state(0);
+	let fenced = $state(0); // ui-state: bumped to draw the preview again
 	const mdHtml = $derived.by(() => {
 		if (!markdown || view !== "preview") return "";
 		void fenced;
