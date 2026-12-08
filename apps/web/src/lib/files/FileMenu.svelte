@@ -25,7 +25,7 @@
 	let { files, root, node, anchor, onopen, onextract, onclose }: Props = $props();
 
 	/** Second step: which project. */
-	let pick = $state<"copy" | "move" | "canvas" | null>(null);
+	let pick = $state<"copy" | "move" | "canvas" | null>(null); // ui-state: the sub-menu picked
 	/** Set while the first step hands over to the second: that press must not close the menu. */
 	let handing = false;
 

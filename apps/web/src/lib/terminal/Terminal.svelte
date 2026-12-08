@@ -21,8 +21,8 @@
 
 	let { workspaceId, container, terminalId, active, takeFocus = true, relayOnly = false, agent = false }: Props = $props();
 
-	let host = $state<HTMLDivElement>();
 	let session = $state.raw<TerminalSession | null>(null);
+	let host = $state<HTMLDivElement>(); // ui-state: the element the terminal is mounted in
 
 	// Props are re-read whenever anything behind them changes; these only change when the value does.
 	const workspace = $derived(workspaceId);
@@ -41,8 +41,8 @@
 	});
 
 	/** Where the right-click menu hangs: the point that was pressed. */
-	let menuAt = $state.raw<{ x: number; y: number } | null>(null);
-	let menuAnchor = $state<HTMLElement | null>(null);
+	let menuAt = $state.raw<{ x: number; y: number } | null>(null); // ui-state: where the context menu opened
+	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the context menu's anchor element
 	const KEYS = MAC ? { copy: "⌘C", paste: "⌘V", all: "⌘A" } : { copy: "Ctrl+Shift+C", paste: "Ctrl+V", all: "" };
 
 	function contextMenu(event: MouseEvent) {

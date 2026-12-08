@@ -6,8 +6,8 @@
 	const view = new AgentsTabView();
 	const { agents, startRename, confirmRename, signedIn, submitKey, useAccount, confirmRemove, copyUserCode } = view;
 
-	let addAnchor = $state<HTMLElement | null>(null);
-	let addOpen = $state(false);
+	let addAnchor = $state<HTMLElement | null>(null); // ui-state: the add menu is open, hanging from this element
+	let addOpen = $state(false); // ui-state: the add menu is open
 </script>
 
 <div class="contents" data-account-section="agents">
