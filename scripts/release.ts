@@ -3,6 +3,7 @@
  * hosted Mac or Windows machine, or GitHub's token):
  *
  *   bun run release check [--base <ref>] [--no-e2e]     every check, as the checks workflow runs them
+ *   bun run release check --system                      what differs per system, before a desktop build
  *   bun run release build web                           dist/web, once per release (runner and web image reuse it)
  *   bun run release build runner [--targets a,b | --host] [--sign] [--out <dir>] [--rebuild-web]
  *                                                       dist/runner/<version>: archives, .sha256, manifest.json
@@ -12,6 +13,7 @@
  *   bun run release publish --to dir|s3|github [<where>] [--version <v>] [--dist <dir>] [--replace]
  *   bun run release version [set <v> | write | --check | --tag <tag>]
  *   bun run release env [--check]                       the generated .env examples and runner compose file
+ *   bun run release plan [--publish]                    the release workflow's first job (scripts/release/plan.ts)
  *
  * The version is the root VERSION file (scripts/release/version.ts); a release is tagged v<version>. Signing keys
  * come from the environment (YARD_RELEASE_SIGNING_KEY, TAURI_SIGNING_PRIVATE_KEY, APPLE_*) and are never printed.
@@ -20,6 +22,8 @@ import { check } from "./release/check.ts";
 import { Args, ReleaseError } from "./release/common.ts";
 import { buildDesktop, findDesktopTarget } from "./release/desktop.ts";
 import { releaseEnv } from "./release/env.ts";
+import { plan } from "./release/plan.ts";
+import { checkSystem } from "./release/system.ts";
 import { buildImages } from "./release/images.ts";
 import { writeManifests } from "./release/manifest.ts";
 import { publish } from "./release/publish.ts";
@@ -34,7 +38,7 @@ async function main(argv: string[]): Promise<void> {
 	const [command, ...words] = args.words(VALUED);
 	switch (command) {
 		case "check":
-			return check(args);
+			return args.has("system") ? checkSystem() : check(args);
 		case "build":
 			switch (words[0]) {
 				case "web":
@@ -60,6 +64,8 @@ async function main(argv: string[]): Promise<void> {
 		}
 		case "version":
 			return versionCommand(words, { check: args.has("check"), tag: args.opt("tag") });
+		case "plan":
+			return plan({ publish: args.has("publish") });
 		case "env": {
 			const problems = releaseEnv({ check: args.has("check") });
 			if (problems.length) throw new ReleaseError(problems.join("\n"));

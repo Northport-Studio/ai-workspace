@@ -66,26 +66,10 @@ jobs:
           bun-version: 1.3.14
       - name: The tag is this commit's version
         if: github.ref_type == 'tag'
-        run: bun scripts/release.ts version --tag "$GITHUB_REF_NAME"
+        run: bun run release version --tag "$GITHUB_REF_NAME"
       - id: plan
-        shell: bash
-        run: |
-          version="$(bun scripts/release.ts version)"
-          publish="${{ github.ref_type == 'tag' || inputs.publish }}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
-          draft="$(gh release view "v$version" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
-          if [ "$draft" = false ] && [ "$publish" = true ]; then
-            if [ "${{ github.ref_type }}" = tag ]; then
-              echo "::notice::The release v$version is already published; nothing to do."
-              echo "build=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "::error::The release v$version is already published. Bump VERSION. Nothing was built."
-            exit 1
-          fi
-          echo "build=true" >> "$GITHUB_OUTPUT"
-          if [ "$publish" = true ]; then echo "Building $version into the draft release v$version"; else echo "Building $version (build only)"; fi
+        name: bun run release plan
+        run: bun run release plan ${{ inputs.publish && '--publish' || '' }}
 
   runner:
     needs: plan
@@ -125,32 +109,9 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
-      - name: Local control, the desktop backend, checks and updates on this system
-        run: bun test apps/runner/src/control apps/runner/src/desktop apps/runner/src/deps apps/runner/src/desktop-update.test.ts apps/runner/src/setup-json.test.ts
-      - name: The window's backend answers with its key only
-        shell: bash
-        run: |
-          bun apps/runner/src/cli.ts desktop --fixture computer --port 47811 --port-file desktop.json &
-          for i in $(seq 1 50); do [ -s desktop.json ] && break; sleep 0.2; done
-          key="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("desktop.json","utf8")).key)')"
-          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47811/api/state)" = 403 ]
-          curl -sf -H "x-yard-desktop-key: $key" http://127.0.0.1:47811/api/state | grep -q '"connected":true'
-      # The check runs to the end and says what this machine lacks. GitHub's hosted runners lack things a person's
-      # computer would have (macOS ones have no container engine), so a check that finds something missing (exit 1,
-      # with its `done` line) passes here; one that stops without finishing, or ends otherwise, fails.
-      - name: yard runner check on this system
-        shell: bash
-        run: |
-          set +e
-          bun apps/runner/src/cli.ts runner check --json | tee check.jsonl
-          code="${PIPESTATUS[0]}"
-          set -e
-          done_line="$(grep '"type":"done"' check.jsonl | tail -1)"
-          [ -n "$done_line" ] || { echo "::error::yard runner check stopped before its done line (exit $code)"; exit 1; }
-          reported="$(bun -e 'console.log(JSON.parse(process.argv[1]).exitCode)' "$done_line")"
-          [ "$reported" = "$code" ] || { echo "::error::yard runner check said exit $reported but exited $code"; exit 1; }
-          [ "$code" -le 1 ] || { echo "::error::yard runner check exited $code"; exit 1; }
-          [ "$code" = 0 ] || echo "::notice::yard runner check found something missing on this ${{ runner.os }} runner (see above); expected on GitHub's hosted machines."
+      # scripts/release/system.ts says what it checks.
+      - name: bun run release check --system
+        run: bun run release check --system
 
   desktop:
     needs: [plan, runner, test]
