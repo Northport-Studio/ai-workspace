@@ -3,7 +3,7 @@
  * download was not cut off. A signature made with a key that never leaves the release pipeline proves the build is
  * Yard's: an API (or anything in front of it) that served another file could not sign it.
  *
- * `scripts/build-runner.ts` signs the SHA-256 of each archive with Ed25519 when YARD_RELEASE_SIGNING_KEY (a PKCS#8
+ * `bun run release build runner --sign` (scripts/release/runner.ts) signs the SHA-256 of each archive with Ed25519 when YARD_RELEASE_SIGNING_KEY (a PKCS#8
  * private key, base64 DER) is set; the public half goes in RELEASE_PUBLIC_KEYS. A runner that updates itself without
  * asking (the desktop app's runners) installs only builds signed by one of these keys.
  */

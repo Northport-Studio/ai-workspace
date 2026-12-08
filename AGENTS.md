@@ -180,8 +180,10 @@ the visual contract: `docs/design/`.
 - Plain conventional commit messages, no attribution trailers.
 - **Runner version.** A change to what runs on a runner (`apps/runner`,
   `docker/box`, the link protocol and contract in
-  `packages/shared/src/protocol`) bumps `apps/runner/src/version.ts` in the
-  same change, or runners are never offered the build. Use a **patch** for a
+  `packages/shared/src/protocol`) bumps the root `VERSION` file in the same
+  change (`bun run release version set <v>`, which also writes
+  `apps/runner/src/version.ts` and the desktop app's version; `bun run check`
+  fails when they differ), or runners are never offered the build. Use a **patch** for a
   small fix older runners can do without until the next minor. Use a
   **minor** when the API now needs something from the runner (a new link
   method or stream, changed params, a box tool the prompts rely on); older

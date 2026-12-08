@@ -60,6 +60,7 @@ bun run dev        # API on :8787, web on :5173
 bun run check      # typecheck, tests, generated types, docs, component catalog
 bun run e2e        # browser tests against the built app (bun run build:web first)
 bun run build:runner --host   # the yard executable for this machine, in dist/runner
+bun run release    # check, build, manifest, publish, version (scripts/release.ts)
 ```
 
 See [docs/development.md](docs/development.md).

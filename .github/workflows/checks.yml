@@ -1,7 +1,10 @@
+# Every check a change must pass, as `bun run release check` runs them on a laptop (scripts/release/check.ts):
+# bun run check, the API tests on postgres-js, the web build, a runner compiled for this machine, and the
+# end-to-end tests. Pull requests run the journeys their changes can break (e2e/coverage.ts); main runs every one.
 name: checks
 
 on:
-  # TODO: temporarily off for pull requests; add `pull_request:` back here to run the checks on them again.
+  pull_request:
   push:
     branches: [main]
 
@@ -30,38 +33,16 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run test
-      - name: API tests on postgres-js
-        # PGlite accepts parameters postgres-js refuses (a JS Date inside a raw sql template), which once broke setting a goal in production.
-        working-directory: apps/api
+      - run: bunx playwright install --with-deps chromium
+      - name: bun run release check
+        id: check
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-        run: bun run test:postgres
-      - run: bun run check:codegen
-      - run: bun run check:docs
-      - run: bun run check:catalog
-      - run: bun run check:stateless
-      - run: bun run build:web
-      - name: Compile the runner for this platform
-        run: |
-          bun run build:runner --host
-          tar -xzf dist/runner/*/yard-linux-x64.tar.gz -C /tmp
-          /tmp/yard version
-          /tmp/yard-runner version
-      - name: End-to-end tests
-        id: e2e
-        # Pull requests run the journeys their changes can break (e2e/coverage.ts); main runs every one.
-        run: |
-          bunx playwright install --with-deps chromium
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            bun run e2e:changed --base "origin/${{ github.base_ref }}" --no-build
-          else
-            bun run e2e
-          fi
+          BASE_REF: ${{ github.base_ref }}
+        run: bun run release check ${BASE_REF:+--base "origin/$BASE_REF"}
       - uses: actions/upload-artifact@v4
-        # Only when the browser tests themselves failed: an earlier step failing leaves nothing to upload.
-        if: failure() && steps.e2e.outcome == 'failure'
+        # When the browser tests failed (an earlier failure leaves nothing to upload).
+        if: failure() && steps.check.outcome == 'failure'
         with:
           name: e2e-failures
           path: test-results/e2e-failures

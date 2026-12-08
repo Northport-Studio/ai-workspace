@@ -92,6 +92,7 @@ below (the number in brackets is how those checks refer to it).
 
 - **Resources, what Phase 2 leaves open.** A repository file tab reads only; editing stays in a project's Files tab. Rows outside the sidebar drag through `resourceDrag` and `DragHandle` on their own markup, not yet through `ResourceRow`.
 - **One sidebar, what it leaves open.** Pinned cards reorder by a drop of the card, with no keyboard way to move one; "Open all" on a group of references opens each in turn, so only the last stays on screen; the e2e stack's stand-in GitHub has no pull requests or issues, so dragging those rows is covered only through branches and pushes. Resources' folders: "Show all" in a long folder lasts until the page reloads, the folders have no arrow-key tree navigation (Tab and Enter only), and a row cannot be dragged from one folder into another (there are no sub-folders yet).
+- **One release pipeline (`bun run release`).** Not yet run where it needs a Mac, Windows, Docker or GitHub: `build desktop` (Tauri, Apple signing in `scripts/release/apple-certificate.ts`), `build images` (the API and web images now copy `dist/runner` and `dist/web`, so a compose host that builds from a bare checkout, such as Coolify, must run `bun run release build runner` first or use prebuilt images), `publish --to github|s3`, and the release workflow end to end. Verified instead: every runner target built and signed with a throwaway key, `publish --to dir`, and the API serving runner downloads and the desktop update check from `RELEASE_STORE=dir:<path>`.
 - **Box driver abstraction, Docker driver and the box image** (29)
 - **Object storage: presigning, org bucket config, uploads and runner sync** (33)
 - **Package the runner for servers and desktops** (34)
@@ -1267,7 +1268,7 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
   `yard-runner` linked to it, the service runs `yard runner start`) and with
   the compose file. Verified instead: the `docker run` arguments in
   `box/docker.test.ts`, the process driver in the runner's tests, and the
-  archive contents from `scripts/build-runner.ts`.
+  archive contents from `scripts/release/runner.ts`.
 
 - **Dragging files from the sidebar, and PDF previews, in real browsers (107).**
   Drag a row of the sidebar's Files onto the canvas in Firefox, Safari and on

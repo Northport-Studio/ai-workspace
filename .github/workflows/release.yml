@@ -1,18 +1,95 @@
-# Compiles the runner for every platform when a version tag is pushed and
-# attaches the archives to a GitHub release. The API image builds the same
-# files itself (apps/api/Dockerfile), so this is for keeping and for
-# installing by hand; the repository can stay private.
+# A Yard release: the runner for every platform and Yard for desktop for macOS, Windows and Linux, one version (the
+# root VERSION file) and one tag, v<version>. Every step is `bun run release …` (scripts/release.ts), which runs the
+# same on a laptop; this workflow adds only what needs a hosted Mac or Windows machine, or GitHub's token.
+#
+#   1. Bump VERSION (`bun run release version set 0.67.0`) and merge. Then push the tag v0.67.0 on that commit, or
+#      run this workflow by hand on it with "publish" ticked. It tests and builds everything, then leaves a draft
+#      release v0.67.0 holding the runner's archives, .sha256 files and signed manifest.json, the installers, the
+#      updater's files and latest.json; none when a test or build fails (fix it and run again: the draft's files are
+#      replaced). A version already published is refused.
+#   2. Publish the draft on GitHub. A draft made by hand creates its tag then, and that tag's run stops in its first
+#      job, since the release already holds its build.
+#
+# Run by hand without "publish", it only builds (files kept with the run). The API serves a published release from
+# GitHub (RELEASE_STORE=github:<owner>/<repo>, or DESKTOP_RELEASES_REPO for the desktop app); `bun run release publish
+# --to s3|dir` puts the same files in a bucket or a folder instead (docs/deploy.md).
+#
+# Secrets a person sets up once (none of them is in the repository):
+#   YARD_RELEASE_SIGNING_KEY      Ed25519 PKCS#8 (base64 DER) that signs runner builds; its public half goes in
+#                                 RELEASE_PUBLIC_KEYS (packages/shared/src/release-signing.ts). Without it the runner
+#                                 is built unsigned.
+#   TAURI_SIGNING_PRIVATE_KEY     the app's own updater key (`bunx @tauri-apps/cli signer generate`), with
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD, and its public key as the variable TAURI_UPDATER_PUBKEY.
+#   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+#                                 Developer ID signing and notarization. APPLE_CERTIFICATE is the base64 of the .p12
+#                                 (`base64 -i DeveloperID.p12`); scripts/release/apple-certificate.ts checks it before
+#                                 the build. Without one it can use, the macOS app is built unsigned and not notarized
+#                                 (a warning says why); the variable APPLE_SIGNING_REQUIRED=1 fails it instead.
+#   WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD   Authenticode.
+# And the variable DESKTOP_DOWNLOAD_URL, where the app looks for `latest.json` (updates): the API's
+# `<PUBLIC_API_URL>/v1/desktop/latest`. Unset: https://api.useyard.app/v1/desktop/latest.
 name: release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Make a draft release v<VERSION> from this build"
+        type: boolean
+        default: false
+
+# One build of a ref at a time, never cancelled half way.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
+  # Decided before any paid minute on macOS or Windows: the version, and whether there is anything to build.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - name: The tag is this commit's version
+        if: github.ref_type == 'tag'
+        run: bun scripts/release.ts version --tag "$GITHUB_REF_NAME"
+      - id: plan
+        shell: bash
+        run: |
+          version="$(bun scripts/release.ts version)"
+          publish="${{ github.ref_type == 'tag' || inputs.publish }}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          draft="$(gh release view "v$version" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [ "$draft" = false ] && [ "$publish" = true ]; then
+            if [ "${{ github.ref_type }}" = tag ]; then
+              echo "::notice::The release v$version is already published; nothing to do."
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::The release v$version is already published. Bump VERSION. Nothing was built."
+            exit 1
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          if [ "$publish" = true ]; then echo "Building $version into the draft release v$version"; else echo "Building $version (build only)"; fi
+
   runner:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -21,15 +98,132 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
-      - run: bun run build:runner
-      - name: Check the tag matches the runner version
-        run: |
-          version="$(ls dist/runner)"
-          [ "v$version" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} but apps/runner/src/version.ts says $version" >&2; exit 1; }
-      - uses: softprops/action-gh-release@v2
+      - name: bun run release build runner
+        env:
+          YARD_RELEASE_SIGNING_KEY: ${{ secrets.YARD_RELEASE_SIGNING_KEY }}
+        run: bun run release build runner ${YARD_RELEASE_SIGNING_KEY:+--sign}
+      - uses: actions/upload-artifact@v4
         with:
-          files: |
-            dist/runner/*/yard-*.tar.gz
-            dist/runner/*/yard-*.zip
-            dist/runner/*/*.sha256
-            dist/runner/*/manifest.json
+          name: runner
+          path: dist/runner/
+          if-no-files-found: error
+
+  # What differs per system (the control socket is a named pipe on Windows, the update guard swaps executables),
+  # tested on each before a desktop build.
+  test:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: bun install --frozen-lockfile
+      - name: Local control, the desktop backend, checks and updates on this system
+        run: bun test apps/runner/src/control apps/runner/src/desktop apps/runner/src/deps apps/runner/src/desktop-update.test.ts apps/runner/src/setup-json.test.ts
+      - name: The window's backend answers with its key only
+        shell: bash
+        run: |
+          bun apps/runner/src/cli.ts desktop --fixture computer --port 47811 --port-file desktop.json &
+          for i in $(seq 1 50); do [ -s desktop.json ] && break; sleep 0.2; done
+          key="$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("desktop.json","utf8")).key)')"
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47811/api/state)" = 403 ]
+          curl -sf -H "x-yard-desktop-key: $key" http://127.0.0.1:47811/api/state | grep -q '"connected":true'
+      # The check runs to the end and says what this machine lacks. GitHub's hosted runners lack things a person's
+      # computer would have (macOS ones have no container engine), so a check that finds something missing (exit 1,
+      # with its `done` line) passes here; one that stops without finishing, or ends otherwise, fails.
+      - name: yard runner check on this system
+        shell: bash
+        run: |
+          set +e
+          bun apps/runner/src/cli.ts runner check --json | tee check.jsonl
+          code="${PIPESTATUS[0]}"
+          set -e
+          done_line="$(grep '"type":"done"' check.jsonl | tail -1)"
+          [ -n "$done_line" ] || { echo "::error::yard runner check stopped before its done line (exit $code)"; exit 1; }
+          reported="$(bun -e 'console.log(JSON.parse(process.argv[1]).exitCode)' "$done_line")"
+          [ "$reported" = "$code" ] || { echo "::error::yard runner check said exit $reported but exited $code"; exit 1; }
+          [ "$code" -le 1 ] || { echo "::error::yard runner check exited $code"; exit 1; }
+          [ "$code" = 0 ] || echo "::notice::yard runner check found something missing on this ${{ runner.os }} runner (see above); expected on GitHub's hosted machines."
+
+  desktop:
+    needs: [plan, runner, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: darwin-arm64, rust: aarch64-apple-darwin }
+          - { os: macos-15, target: darwin-x64, rust: x86_64-apple-darwin }
+          - { os: windows-latest, target: windows-x64, rust: x86_64-pc-windows-msvc }
+          - { os: ubuntu-22.04, target: linux-x64, rust: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
+      - name: WebKit for the Linux build
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: bun install --frozen-lockfile
+      # This release's signed runner, bundled into the app as its `yard`.
+      - uses: actions/download-artifact@v4
+        with:
+          name: runner
+          path: dist/runner
+      - name: bun run release build desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          DESKTOP_DOWNLOAD_URL: ${{ vars.DESKTOP_DOWNLOAD_URL }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_REQUIRED: ${{ vars.APPLE_SIGNING_REQUIRED }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: bun run release build desktop --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: dist/desktop/
+          if-no-files-found: error
+
+  # Only when every test and build above passed, so a failed one leaves no release behind.
+  publish:
+    needs: [plan, runner, desktop]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - uses: actions/download-artifact@v4
+        with:
+          name: runner
+          path: dist/runner
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: dist/desktop
+          merge-multiple: true
+      - run: bun run release manifest
+      - run: bun run release publish --to github
