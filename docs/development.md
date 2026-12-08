@@ -82,6 +82,39 @@ image, and sign in under Account → Agents.
 
 ## Tests
 
+### Test policy
+
+A test earns its place by failing when something a person or a client relies
+on breaks: user-visible behaviour, or a data contract (an API response, a
+link message, a stored document, a migration). Each behaviour is tested in
+**one** layer, the cheapest one that can see it:
+
+| Layer | Tests | Where |
+| --- | --- | --- |
+| Unit | logic: parsers, reducers, state machines, path and permission rules, formatting with real cases | `*.test.ts` next to the code |
+| API / full stack | wiring: a route with its auth, tenancy and database; the API and a runner over the real link | `apps/api/src/**/*.test.ts` (`createTestApp`), `apps/runner/src/*.test.ts` (`bootStack`) |
+| Browser (e2e) | critical journeys only: sign-in, a project from spec to pull request, the canvas, chat turns, the things a regression would make unusable | `e2e/` |
+
+What does not get a test:
+
+- **UI wording and constants.** A test that compares a label, a message or
+  a constant's value (`expect(UNDO_MS).toBe(10_000)`) restates the code; it
+  fails on every edit and never on a bug.
+- **Source or config greps.** A test that reads a source file, a
+  Dockerfile or a workflow to look for a string checks the text, not the
+  behaviour. When a rule must hold across the code, it is a `check:*`
+  script (`check-stateless`, `check-tokens`), not a test.
+- **The same behaviour twice.** When an e2e journey covers a case, drop the
+  unit or API test that only repeats it, and the reverse: keep the one in
+  the cheaper layer unless only the browser can see it.
+- **Removed code.** A one-time migration's tests go with the migration.
+
+Shared fakes live in `@yard/shared/testing` (the fake GitHub and S3), and
+the scripted agent in `docker/box/fake-agent.ts`: use them instead of a
+hand-rolled server in one test file.
+
+### Running tests
+
 - Unit and integration tests sit next to the code (`*.test.ts`) and run with
   `bun test` in each workspace. API tests use an in-memory Postgres
   (PGlite) by default.
