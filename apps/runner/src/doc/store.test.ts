@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, addDoc, docFilePrefix, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, renameDoc, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, updateBlock as updateBlockIn } from "@yard/shared/canvas";
@@ -771,6 +771,24 @@ describe("sheets", () => {
 		const files = (await t.call("git.diffFiles", { root, target: saved.sha! })).files.map((f) => f.path);
 		expect(files).toContain(`sheets/${SHEET}/canvas/${note.id}.md`);
 		expect(files.some((f) => f.startsWith(`sheets/${SHEET}/.yard/docs/`))).toBe(false);
+	});
+
+	test("a note written into a sheet's canvas/ before the sheet is opened is on it soon after, not at the next rescan", async () => {
+		const early = `sht_${"early".padEnd(26, "0")}`;
+		const dir = join(home, "sheets", early, "canvas");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "brief.md"), "# Brief\n\nWritten before anyone opened the sheet.\n");
+		const sheet = new Y.Doc();
+		const seen = events.length;
+		Y.applyUpdate(sheet, Buffer.from((await t.call("doc.load", { ...sheetRef, sheet: early })).state, "base64"));
+		// The rescan of the test runner is a minute away: only the look made on opening can find it this soon.
+		// Updates apply idempotently, so each try replays all of them.
+		const text = () => {
+			for (const e of events.slice(seen)) if (e.name === "doc.update" && e.payload.sheet === early) Y.applyUpdate(sheet, Buffer.from(e.payload.update, "base64"));
+			const note = readBlocks(sheet).find((b) => b.type === "note" && b.file === "canvas/brief.md");
+			return note ? fragmentToMarkdown(sheet.getXmlFragment(noteFragmentName(note.id))) : "";
+		};
+		await until(() => text().includes("Written before anyone opened the sheet."), 4000, "the note from before the sheet was opened");
 	});
 
 	test("an id that is not a sheet id never becomes a path", async () => {

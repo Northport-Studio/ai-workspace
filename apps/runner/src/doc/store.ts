@@ -155,6 +155,8 @@ export class DocStore {
 		});
 		this.syncWatch(entry);
 		this.startRescan(entry);
+		// What changed while the document was closed (a note dropped into canvas/, a doc, a request) fires no watch: look once now.
+		this.nudge(entry);
 	}
 
 	/** The slow look at the files; as often as the old polling when a watch could not be made. */
