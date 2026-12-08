@@ -133,6 +133,14 @@ hand-rolled server in one test file.
   TEST_DATABASE_URL=$(yard pg url | tail -1) bun test src/v1/authz.test.ts
   ```
 
+  Outside a box, with Docker, the `dev` profile of `compose.yml` starts the
+  same server CI uses:
+
+  ```bash
+  docker compose --profile dev up -d
+  cd apps/api && TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres bun run test:postgres
+  ```
+
   CI runs `test:postgres` against a `postgres:17` service after the PGlite
   run. `apps/api/src/lib/monitors/scheduler-postgres.test.ts` needs it too
   and skips without it. A run killed midway leaves its `test_…` databases

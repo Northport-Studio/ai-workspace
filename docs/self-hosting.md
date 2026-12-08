@@ -3,13 +3,17 @@
 Yard is beta software. There are no plans, seats or limits, on the hosted
 Yard at useyard.app or on an instance you run yourself.
 
-There are three ways to run it, from the simplest:
+There is one deploy path, in two sizes, and the hosted Yard as a third
+option:
 
 | Way | What runs where | For |
 | --- | --- | --- |
-| `yard server` | API, web app and database in one process from the `yard` executable; optionally a runner next to it | one person or a small team on one machine |
-| Docker Compose | API, web server and Postgres as containers ([docker-compose.yml](../docker-compose.yml), [deploy.md](deploy.md)) | a team server with a domain and TLS |
+| Small install: `yard server` | API, web app and database (PGlite) in one process from the `yard` executable; optionally a runner next to it | one person or a small team on one machine |
+| Team install: compose | API, web server and Postgres as containers ([compose.yml](../compose.yml) with the `server` profile, [deploy.md](deploy.md)) | a team server with a domain and TLS |
 | Your own runner, hosted Yard | only the runner on your machine; accounts and data on useyard.app | when you do not want to run a server |
+
+Both sizes run the same API and web app from the same release; `yard server`
+also takes a `postgres://` `DATABASE_URL` when you outgrow PGlite.
 
 ## `yard server`
 

@@ -1,8 +1,15 @@
 # Deploying Yard
 
-For one machine, `yard server` runs all of it from the `yard` executable:
-[self-hosting.md](self-hosting.md). This page is the team setup with Docker
-Compose, a domain and TLS.
+There is one deploy path, in two sizes:
+
+- **Small install:** `yard server`, one executable with the API, the web app
+  and an embedded database (PGlite) on one machine:
+  [self-hosting.md](self-hosting.md).
+- **Team install:** `compose.yml` at the repository root with the `server`
+  profile (Postgres, the API and the web app as containers), a domain and
+  TLS. This page.
+
+Both run the same API and web app from the same release.
 
 Three things run in production:
 
@@ -24,22 +31,38 @@ cp deploy/.env.example deploy/.env    # fill in the URLs, a database password an
 docker compose --env-file deploy/.env up -d --build
 ```
 
-The compose file is `docker-compose.yml` at the repository root. On Coolify
-(or another platform that deploys a compose file from the repository), point
-it at `/docker-compose.yml` and set the variables from `deploy/.env.example`
-in its environment settings, `MASTER_KEY` included; nothing has to exist on
-the server beforehand. Values containing `$` must be marked literal there
-(Coolify's "Is Literal?"), or compose reads `$NAME` inside them as a variable.
-Coolify publishes no host ports for this stack (its own proxy uses 8080): in
-the service settings give `web` the domain `https://app.example.com:8080` and
-`api` the domain `https://api.example.com:8787`. The `:port` tells Coolify's
-proxy which container port to route to; WebSockets pass through it as is.
+`compose.yml` has three profiles, and a service runs only when its profile is
+on:
 
-Run by hand, this starts Postgres, the API on `127.0.0.1:8787` and the web app
-on `127.0.0.1:8080`. Those bindings come from `docker-compose.override.yml`,
-which compose loads automatically when no `-f` is given (if you pass
-`-f docker-compose.yml`, add `-f docker-compose.override.yml` too). Put your
-TLS proxy in front:
+| Profile | Services | For |
+| --- | --- | --- |
+| `server` | `db` (Postgres), `api`, `web` (Caddy serving the static build, `deploy/Caddyfile.web`) | the team install |
+| `runner` | `runner` | a runner on a compose host ([runner.md](runner.md)) |
+| `dev` | `postgres` on `127.0.0.1:5432` | tests against Postgres in development ([development.md](development.md)) |
+
+`deploy/.env.example` sets `COMPOSE_PROFILES=server`, so the command above
+starts the server; `--profile server` on the command line does the same.
+Every variable compose reads is in that file with what it means. It is
+generated from the env schemas (`apps/api/src/env.ts`,
+`apps/runner/src/env.ts`) with `bun run release:env`, and `bun run check`
+fails when it is out of date.
+
+This starts Postgres, the API on `127.0.0.1:8787` and the web app on
+`127.0.0.1:8080`. `YARD_API_PORT` and `YARD_WEB_PORT` move them (a host
+address and port, e.g. `127.0.0.1:18080`, or `8080` for every interface).
+
+On Coolify (or another platform that deploys a compose file from the
+repository), point it at `/compose.yml` and set the variables from
+`deploy/.env.example` in its environment settings, `COMPOSE_PROFILES=server`
+and `MASTER_KEY` included; nothing has to exist on the server beforehand.
+Coolify's own proxy uses 8080, so set `YARD_WEB_PORT=127.0.0.1:18080`. Values
+containing `$` must be marked literal there (Coolify's "Is Literal?"), or
+compose reads `$NAME` inside them as a variable. In the service settings
+give `web` the domain `https://app.example.com:8080` and `api` the domain
+`https://api.example.com:8787`. The `:port` tells Coolify's proxy which
+container port to route to; WebSockets pass through it as is.
+
+Run by hand, put your TLS proxy in front:
 
 - `https://app.example.com` → `127.0.0.1:8080`
 - `https://api.example.com` → `127.0.0.1:8787`, with WebSocket upgrades
@@ -131,6 +154,12 @@ a secret environment variable. It wins over the file.
   new key was just made.
 
 ## Environment
+
+Every variable, with its default and meaning, is in `.env.example`
+(development) and `deploy/.env.example` (compose), both generated from the
+schemas in `apps/api/src/env.ts` and `apps/runner/src/env.ts`; the API and
+the runner check their environment against them when they start. The ones
+that matter most:
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
