@@ -56,7 +56,7 @@ beforeAll(async () => {
 	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
 	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.53.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
@@ -72,7 +72,7 @@ beforeAll(async () => {
 	const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git", defaultBranch: "main" }).returning();
 	for (const slug of ["menu", "kitchen"]) await db.insert(containerRepo).values({ containerId: ids[slug]!, repoId: rp!.id, mode: "worktree", branch: `ctr/${slug}`, base: "origin/main" });
 	links.isOnline = () => true;
-	links.version = () => "0.53.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	// The runner: every worktree's branch diff is `DIFF`; a chat turn never ends (the message stays queued or running).
 	links.call = (async (_runner: string, method: string) => (method === "git.diff" ? { diff: DIFF } : { ok: true })) as never;

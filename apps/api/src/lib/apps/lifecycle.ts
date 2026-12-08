@@ -10,7 +10,7 @@
  * customer apps: an org needs a runner of its own with hosting on.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { compareVersions, fullSlug, RequestError } from "@yard/shared";
+import { fullSlug, RequestError } from "@yard/shared";
 import type { AppEnvVar, AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
 import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, type HostingState, maskSealed, parseAppRef, sealedToken, validEdgeLabel } from "@yard/shared/protocol";
 import { newId } from "@yard/shared";
@@ -41,10 +41,6 @@ const SOURCE_TIMEOUT_MS = 10 * 60_000;
 /** A hosting runner answers a start once it has fetched and checked the source (`not_on_branch`), before building. */
 const START_TIMEOUT_MS = 5 * 60_000;
 
-/** The first runner that packs a workspace's own copy of a repository (`slug` null) and serves more than one domain. */
-export const WORKSPACE_APPS_RUNNER_VERSION = "0.24.0";
-/** The first runner that packs a branch of the workspace's own copy other than the one it sits on, for an environment. */
-export const ENVIRONMENTS_RUNNER_VERSION = "0.50.0";
 
 export interface AppTarget {
 	repo: string;
@@ -93,8 +89,6 @@ interface ProjectContext {
 	/** Edge labels of this project's apps, by `labelKey`. */
 	labels: Map<string, string>;
 	orgSlug: string;
-	/** For the workspace's own apps: the version of the workspace's runner, which packs the source. */
-	packerVersion: string | null;
 }
 
 /** A database's credentials as the API knows them: the user and database name, and the secret (sealed, or legacy plain JSON). */
@@ -336,14 +330,13 @@ export class Apps {
 		const { domain, edge: edgeDomain, options } = await this.addressing(ws!, host);
 		const labels = new Map((await db.select().from(publicHost).where(and(this.owned(publicHost, mine), isNull(publicHost.publishedPortId)))).flatMap((l) => (l.repoId && l.appName && l.port ? [[labelKey(l.repoId, l.appName, l.port), l.label] as const] : [])));
 		const [o] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws!.orgId));
-		// An app of the workspace itself is packed from the workspace's own copy, which its runner must know how to do.
-		const [packer] = !row && ws!.runnerId ? await db.select({ version: runner.version }).from(runner).where(eq(runner.id, ws!.runnerId)) : [];
+
 		return {
 			row,
 			environment,
 			branches,
 			key: row?.id ?? environment?.id ?? ws!.id,
-			packerVersion: !row && ws!.runnerId ? (this.deps.links.version(ws!.runnerId) ?? packer?.version ?? null) : null,
+
 			ws: ws!,
 			repos,
 			merged: apps.sort((a, b) => a.name.localeCompare(b.name)),
@@ -510,7 +503,7 @@ export class Apps {
 	private async missingPaths(ctx: ProjectContext): Promise<Map<string, string[]>> {
 		const out = new Map<string, string[]>();
 		const runnerId = ctx.ws.runnerId;
-		if (!runnerId || !this.deps.links.isOnline(runnerId) || ctx.row?.closedAt || this.packerOutdated(ctx)) return out;
+		if (!runnerId || !this.deps.links.isOnline(runnerId) || ctx.row?.closedAt) return out;
 		await Promise.all(
 			ctx.repos.map(async ({ repo: r, link }) => {
 				if (link?.stats?.removed) return;
@@ -526,14 +519,7 @@ export class Apps {
 		return out;
 	}
 
-	private packerOutdated(ctx: ProjectContext): boolean {
-		return !ctx.row && !!ctx.packerVersion && compareVersions(ctx.packerVersion, this.packerNeeds(ctx)) < 0;
-	}
 
-	/** The runner version that packs these apps' source: an environment on another branch than the base needs a newer one. */
-	private packerNeeds(ctx: ProjectContext): string {
-		return ctx.environment && ctx.branches.size > 0 ? ENVIRONMENTS_RUNNER_VERSION : WORKSPACE_APPS_RUNNER_VERSION;
-	}
 
 	private blockedReason(ctx: ProjectContext): string | null {
 		const h = ctx.host;
@@ -544,7 +530,6 @@ export class Apps {
 		if (!hosting.supported(h)) return `The computer ${h.name} is too old to run apps: update it (yard update).`;
 		const problem = hostingProblem(h.name, hosting.state(h.id), h.hostingCapabilities?.docker ?? false);
 		if (problem) return problem;
-		if (this.packerOutdated(ctx)) return ctx.environment && ctx.branches.size > 0 ? `This workspace's computer (${ctx.packerVersion}) is too old to run an environment from another branch than the base branch. Update it to ${ENVIRONMENTS_RUNNER_VERSION} or later (yard update).` : `This workspace's computer (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update). Project previews still start.`;
 		return null;
 	}
 
@@ -736,7 +721,7 @@ export class Apps {
 		const { storage, links } = this.deps;
 		const runnerId = ctx.ws.runnerId;
 		if (!runnerId || !links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so the source cannot be packed.");
-		if (this.packerOutdated(ctx)) throw new RequestError(409, "runner_update_required", `This workspace's computer (${ctx.packerVersion}) is too old to run ${ctx.environment && ctx.branches.size > 0 ? "an environment from another branch than the base branch" : "an app from the workspace's own copy of a repository"}. Update it to ${this.packerNeeds(ctx)} or later (yard update).`);
+
 		const slug = ctx.row?.slug ?? null;
 		const repoId = ctx.repos.find((r) => r.repo.slug === repoSlug)?.repo.id ?? "";
 		const branch = ctx.environment ? ctx.branches.get(repoId) : undefined;

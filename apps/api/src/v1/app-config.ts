@@ -10,7 +10,7 @@ import type { AppDeps } from "../deps.ts";
 import { configsChanged, type ConfigOwner, configToDto, findConfig, ownerWhere, saveConfig } from "../lib/apps/configs.ts";
 import type { AppConfigRow } from "../lib/apps/resolve.ts";
 import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
-import { MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
+
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
@@ -136,10 +136,7 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 				const host = await apps.hostingRunnerFor(ws);
 				const option = (await apps.addressing(ws, host)).options.find((o) => o.domain === domain);
 				if (!option || !host) throw new RequestError(404, "domain_not_found", "This workspace's apps cannot be served under that domain: it is not a verified domain of the computer that hosts them.");
-				// A second domain of its own is something an older runner does not route.
-				if (option.runnerId === host.id && domain !== host.hostingDomain && !deps.hosting.multiDomain(host)) {
-					throw new RequestError(409, "runner_update_required", `The computer ${host.name} (${deps.links.version(host.id) ?? host.version}) serves apps under its default domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to use ${domain}.`);
-				}
+
 			}
 			[ws] = (await db.update(workspace).set({ appsDomain: domain }).where(eq(workspace.id, ws.id)).returning()) as [typeof ws];
 		}

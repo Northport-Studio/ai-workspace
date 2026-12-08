@@ -49,10 +49,10 @@ beforeAll(async () => {
 	outsider = await t.signUp("bea@elsewhere.dev");
 	await outsider.post("/v1/orgs", { name: "Elsewhere" });
 
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "hetzner-fsn1", tokenHash: "h-1", version: "0.39.0", capabilities: caps, hostingEnabled: true, hostingDomain: "apps.northport.dev", hostingPublicSubdomains: true } as never).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "hetzner-fsn1", tokenHash: "h-1", version: "0.66.0", capabilities: caps, hostingEnabled: true, hostingDomain: "apps.northport.dev", hostingPublicSubdomains: true } as never).returning();
 	runnerId = r!.id;
 	await db.insert(hostingDomain).values({ runnerId, domain: "apps.northport.dev", token: "t".repeat(32), status: "verified", method: "admin", verifiedAt: new Date() });
-	const [edge] = await db.insert(runner).values({ scope: "official", name: "edge", tokenHash: "h-edge", version: "0.39.0", capabilities: caps, hostingEnabled: true, hostingEdge: true, hostingDomain: "yrd.test" } as never).returning();
+	const [edge] = await db.insert(runner).values({ scope: "official", name: "edge", tokenHash: "h-edge", version: "0.66.0", capabilities: caps, hostingEnabled: true, hostingEdge: true, hostingDomain: "yrd.test" } as never).returning();
 	edgeId = edge!.id;
 	await db.insert(hostingDomain).values({ runnerId: edgeId, domain: "yrd.test", token: "e".repeat(32), status: "verified", method: "admin", verifiedAt: new Date() });
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "landing", name: "Landing", status: "ready", runnerId, createdBy: alex.id }).returning();
@@ -66,7 +66,7 @@ beforeAll(async () => {
 	await db.insert(publicHost).values({ label: "web-held", orgId, containerId: ctrId, repoId: rp!.id, appName: "web", port: "http" });
 
 	links.isOnline = () => true;
-	links.version = () => "0.39.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps as never;
 	links.call = (async (id: string, method: string, params: any) => {
 		calls.push({ runner: id, method, params });
@@ -180,10 +180,7 @@ describe("sign-in and lifetime", () => {
 	test("without hosting on the box's runner the list says so", async () => {
 		await t.deps.db.update(runner).set({ hostingEnabled: false }).where(eq(runner.id, runnerId));
 		expect((await ports(hannah)).publishing).toMatchObject({ possible: false, reason: "no_hosting_runner" });
-		await t.deps.db.update(runner).set({ hostingEnabled: true, version: "0.38.0" }).where(eq(runner.id, runnerId));
-		t.deps.links.version = () => "0.38.0";
-		expect((await ports(hannah)).publishing).toMatchObject({ possible: false, reason: "runner_update", message: expect.stringContaining("Update the computer") });
-		t.deps.links.version = () => "0.39.0";
+		await t.deps.db.update(runner).set({ hostingEnabled: true }).where(eq(runner.id, runnerId));
 		listening = [];
 	});
 });

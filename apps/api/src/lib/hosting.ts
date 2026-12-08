@@ -5,7 +5,7 @@
  * (`hosting.state`), and the public edge: which free names go where
  * (`edge.labels`), tunnel tickets, and the edge's byte counts.
  */
-import { compareVersions, RequestError } from "@yard/shared";
+import { RequestError } from "@yard/shared";
 import { DEFAULT_EDGE_LIMITS, type EdgeLabel, EdgeLimits, EdgeTicketPayload, type HostingSettings, type HostingState, TUNNEL_PATH } from "@yard/shared/protocol";
 import type { EdgeOrgUsage } from "@yard/shared/contract";
 import { and, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -15,8 +15,6 @@ import { HostingDomains, usable } from "./hosting-domains.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
 
-/** The first runner that serves apps under more than one domain of its own (`HostingSettings.domains`). */
-export const MULTI_DOMAIN_RUNNER_VERSION = "0.24.0";
 
 /** The instance setting (Admin → System) that holds the edge's limits. */
 export const EDGE_LIMITS_KEY = "edge.limits";
@@ -109,11 +107,6 @@ export class Hosting {
 		return [...ok.filter((d) => d === row.hostingDomain), ...ok.filter((d) => d !== row.hostingDomain).reverse()];
 	}
 
-	/** Whether the runner serves a second domain: false only when its version is known and older. */
-	multiDomain(row: Pick<RunnerRow, "id" | "version">): boolean {
-		const version = this.deps.links.version(row.id) ?? row.version;
-		return !version || compareVersions(version, MULTI_DOMAIN_RUNNER_VERSION) >= 0;
-	}
 
 	async limits(): Promise<EdgeLimits> {
 		const [row] = await this.deps.db.select({ value: setting.value }).from(setting).where(eq(setting.key, EDGE_LIMITS_KEY));

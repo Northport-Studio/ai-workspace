@@ -4,7 +4,7 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, connect it to Yard with one code, and keep it up to date.
 section: Install
 order: 1
-updated: 2026-12-07
+updated: 2026-12-08
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
@@ -213,7 +213,7 @@ beside it. The config folder is:
 | --- | --- |
 | `YARD_CREDENTIAL_STORE=file` | Always use the file, even where there is a keychain. |
 | `YARD_CONFIG_DIR` | Use another config folder. |
-| `YARD_SERVER` | The Yard to use when `--server` is not given. Without either: the server you last connected to, then `https://api.useyard.app`. The older `YARD_API_URL` still works. |
+| `YARD_SERVER` | The Yard to use when `--server` is not given. Without either: the server you last connected to, then `https://api.useyard.app`. |
 | `YARD_API_KEY` | A key to use instead of the saved one. |
 
 The CLI keeps one sign-in per server, so you can be connected to several

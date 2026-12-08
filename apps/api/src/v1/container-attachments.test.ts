@@ -43,7 +43,7 @@ beforeAll(async () => {
 	vic = await t.signUp("vic@elsewhere.dev", "Vic");
 	await vic.post("/v1/orgs", { name: "Elsewhere" });
 	const d = t.deps.db;
-	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0" }).returning();
+	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning();
 	const [ws] = await d.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	const [ctr] = await d.insert(container).values({ workspaceId: wsId, slug: "menu", title: "Menu", instructions: "Menu", status: "ready", flow: "direct", createdBy: alex.id }).returning();
@@ -156,7 +156,7 @@ describe("files attached to a project", () => {
 describe("what a project is given at Start", () => {
 	test("a doc and a file it was given are kept Live with their origin, each once; generated files and other kinds are not", async () => {
 		const links = {
-			version: () => "0.50.0",
+			version: () => "0.66.0",
 			isOnline: () => true,
 			call: async (_runner: string, method: string, input: { items?: { id: string }[] }) => (method === "container.syncAttachments" ? { items: input.items!.map((item) => ({ id: item.id, originVersion: `v-${item.id}`, changed: false, localEdits: false, originMissing: false, copied: false })) } : { exists: true, entry: { size: 120, dir: false } }),
 		};
@@ -187,7 +187,7 @@ describe("a file from a message, used in a project", () => {
 		const before = { call: links.call, version: links.version };
 		const origin = "uploads/messages/conv_launch/a1b2c3d4-mock.png";
 		const synced: { slug: string; items: { id: string; path: string; origin: string; version?: null; apply: string }[] }[] = [];
-		links.version = () => "0.50.0";
+		links.version = () => "0.66.0";
 		links.call = (async (_runner: string, method: string, params: { root?: { scope: string }; path?: string; slug: string; items: { id: string; path: string; origin: string; apply: string }[] }) => {
 			if (method === "fs.stat") return params.root?.scope === "workspace" && params.path === origin ? { exists: true, entry: { path: origin, name: "a1b2c3d4-mock.png", dir: false, size: 4_096, mtimeMs: 0 } } : { exists: false, entry: null };
 			if (method === "container.syncAttachments") {

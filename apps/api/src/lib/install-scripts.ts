@@ -34,7 +34,7 @@ export function installSh(apiUrl: string): string {
 # yard that comes first on PATH is named, with how to remove it. Run it again to update yard.
 set -eu
 
-API="\${YARD_SERVER:-\${YARD_API:-${api}}}"
+API="\${YARD_SERVER:-${api}}"
 TOKEN="\${YARD_TOKEN:-}"
 DIR=""
 DATA_DIR="\${YARD_DATA_DIR:-}"
@@ -43,7 +43,7 @@ EXTRA=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--token) TOKEN="$2"; shift 2 ;;
-		--server|--api) API="$2"; shift 2 ;;
+		--server) API="$2"; shift 2 ;;
 		--dir) DIR="$2"; shift 2 ;;
 		--data-dir) DATA_DIR="$2"; shift 2 ;;
 		--no-service) SERVICE=0; shift ;;
@@ -69,7 +69,7 @@ case "$(uname -s)" in
 		PS_CMD="irm $API/install.ps1 | iex"
 		if command -v powershell.exe >/dev/null 2>&1; then
 			echo "This is Windows ($(uname -s)): handing over to PowerShell's installer ($PS_CMD)"
-			YARD_TOKEN="$TOKEN" YARD_API="$API" YARD_DATA_DIR="$DATA_DIR" exec powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$PS_CMD"
+			YARD_TOKEN="$TOKEN" YARD_SERVER="$API" YARD_DATA_DIR="$DATA_DIR" exec powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$PS_CMD"
 		fi
 		echo "This is Windows ($(uname -s)), where yard installs with PowerShell, and powershell.exe was not found here." >&2
 		echo "Open PowerShell and run:" >&2
@@ -177,9 +177,9 @@ if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service
 YARD_INSTALLER=1
 export YARD_INSTALLER
 if [ -n "$DATA_DIR" ]; then
-	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" --data-dir "$DATA_DIR" $EXTRA
+	exec "$DIR/yard" runner up --server "$API" --token "$TOKEN" --data-dir "$DATA_DIR" $EXTRA
 fi
-exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" $EXTRA
+exec "$DIR/yard" runner up --server "$API" --token "$TOKEN" $EXTRA
 `;
 }
 
@@ -200,7 +200,7 @@ export function installPs1(apiUrl: string): string {
 # Run again, it updates yard.exe in place and restarts the runner's scheduled task: the way to update a runner that
 # cannot update itself (Windows builds before 0.50.2 take themselves for a checkout).
 $ErrorActionPreference = "Stop"
-$Api = if ($env:YARD_SERVER) { $env:YARD_SERVER.TrimEnd("/") } elseif ($env:YARD_API) { $env:YARD_API.TrimEnd("/") } else { "${api}" }
+$Api = if ($env:YARD_SERVER) { $env:YARD_SERVER.TrimEnd("/") } else { "${api}" }
 if ($Api -notmatch "^https?://") { $Api = "https://$Api" }
 $Token = $env:YARD_TOKEN
 $DataDir = $env:YARD_DATA_DIR
@@ -267,7 +267,7 @@ if (-not $Token) {
 	Write-Host "Next: yard connect$ServerArgs$DataDirText   (shows a code: confirm it in the browser where you use Yard)"
 	return
 }
-& $Exe runner up --api $Api --token $Token @DataDirArgs
+& $Exe runner up --server $Api --token $Token @DataDirArgs
 `;
 }
 

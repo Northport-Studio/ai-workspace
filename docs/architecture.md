@@ -39,13 +39,6 @@ If a runner is offline its workspaces are read-only, served from the bucket.
 chromium, Xvfb, and the agent CLIs. A box runs as the workspace uid with the
 workspace home mounted at `/home/<workspace user>`.
 
-## Entities, capabilities, systems, components
-
-The web app is built from four layers (decision 25): an **entity** is one ref shape for any resource
-(`packages/shared/src/entity`); a **capability** is data on its kind; a **system** in `*.svelte.ts`
-holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
-takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
-
 ## Filesystem on a runner
 
 ```
@@ -131,8 +124,8 @@ there is no per-sheet list since migration `0109`), and
 was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`); with nothing selected it reads only
 the message, or, when the sender's account chose the whole workspace, every
 document that person may open (`otherTabs` in `lib/sheets.ts`). Canvas
-context pins are gone: a workspace's old ones were moved once into its
-people's sidebar pins (`lib/pins-migration.ts`). Sidebar pins are each person's
+context pins are gone (old documents may still carry an inert `pinned`
+flag). Sidebar pins are each person's
 bookmarks and never context: no composer adds them by itself, and the agent
 reads a pinned item only when someone adds it to a message (`@` offers pins first). A block shown on another sheet is a `mirror` block there: its own place
 and size, its content read live from `source` (the source block in its own
@@ -355,7 +348,7 @@ the tab follow. `POST /v1/investigations/{id}/continue` makes a project (or
 a prototype block on the tab) with every block of the tab as context.
 Deleting the tab closes its chat.
 
-Goals were removed; their tables (`goal`, `goal_change`, `goal_iteration`, `goal_stage`) and `container.goal*` columns are kept unread until a migration a person approves drops them.
+Goals were removed. Migration `0140` dropped `goal_change`, `goal_iteration`, `goal_stage` and `container.goal_stage_id`; the `goal` table and `container.goal_id` stay, since a goal's title, slug, state and chat are still read.
 
 A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
 document, listed under Canvases in the sidebar and opened as a page of its own

@@ -36,25 +36,6 @@ export const CHARTS = normalizeView({
 /** A mod's named component (`ui` in mod.json) that other views use with `component: { name, with }`. */
 export const STAT_ROW = normalizeComponent({ title: "Stat row", params: { opened: { required: true }, closed: { required: true } }, body: [{ grid: { columns: 2, children: [{ stat: { label: "Opened", value: "{{ opened }}", delta: "+4", good: "down" } }, { stat: { label: "Closed", value: "{{ closed }}", delta: "+6" } }] } }] });
 
-export const LAYOUT = normalizeView({
-	title: "Release board",
-	slot: "home.card",
-	data: { days: { value: DAYS } },
-	body: [
-		{
-			grid: {
-				areas: ["head head", "chart side"],
-				children: [
-					{ card: { tone: "accent", area: "head", title: "Release 4.2", subtitle: "Ships Friday", children: [{ component: { name: "statRow", with: { opened: "{{ sum(days, 'opened') }}", closed: "{{ sum(days, 'closed') }}" } } }] } },
-					{ section: { area: "chart", title: "Opened by day", subtitle: "This week", children: [{ chart: { chart: "bar", rows: "days", x: "day", y: "opened" } }] } },
-					{ stack: { area: "side", children: [{ stat: { label: "Busiest day", value: "Thu", format: "text", caption: "8 opened" } }, { card: { tone: "warning", title: "2 blockers", children: [{ text: "Waiting on the payments review." }] } }] } },
-				],
-			},
-		},
-		{ tabs: { tabs: [{ label: "Notes", body: [{ markdown: { text: "Freeze **Thursday** at noon." } }] }, { label: "Owners", body: [{ keyvalue: { items: [{ label: "Release", value: "Mia Holt" }, { label: "QA", value: "Sam Ito" }] } }] }] } },
-	],
-});
-
 export const SVG = `<svg viewBox="0 0 120 60"><rect x="0" y="0" width="120" height="60" rx="6" fill="surface"/><rect data-each="days" x="{{ 10 + $index * 22 }}" y="{{ 56 - $item.opened * 5 }}" width="14" height="{{ $item.opened * 5 }}" rx="2" fill="accent"/><text x="10" y="12" fill="muted" font-size="8">Opened</text></svg>`;
 /** Longer than the sanitizer reads (100 000 characters): the drawing says so instead of showing. */
 export const SVG_TOO_LONG = `<svg viewBox="0 0 10 10">${"<g></g>".repeat(15_000)}</svg>`;

@@ -37,14 +37,14 @@ beforeAll(async () => {
 	const { db, links, agents, rooms } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.24.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: rp!.id, status: "ready", head: "1111111" });
 
 	links.isOnline = () => true;
-	links.version = () => "0.24.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string) => {
 		if (method === "container.create") {

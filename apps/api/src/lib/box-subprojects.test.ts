@@ -41,7 +41,7 @@ beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
+	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
@@ -54,7 +54,7 @@ beforeAll(async () => {
 	}
 	const { links } = t.deps;
 	links.isOnline = () => true;
-	links.version = () => "0.23.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true })) as typeof links.call;
 	t.deps.rooms.edit = async (docId, _runnerId, change) => {

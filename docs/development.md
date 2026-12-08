@@ -49,12 +49,12 @@ Add a computer under Computers in the app (it shows its enroll token), then:
 ```sh
 # With Docker (real isolation):
 docker build -t yard-box docker/box
-RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
+RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts enroll --server http://localhost:8787 --token <token>
 RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts start
 
 # Without Docker (NO isolation — commands run as you; development only):
 RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_DRIVER=process RUNNER_UNSAFE_NO_ISOLATION=1 \
-  bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
+  bun apps/runner/src/cli.ts enroll --server http://localhost:8787 --token <token>
 ```
 
 See [runner.md](runner.md) for servers, GPUs and the trust model.

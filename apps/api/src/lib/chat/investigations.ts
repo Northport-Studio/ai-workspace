@@ -300,7 +300,7 @@ export class Investigations {
 		const body = placeFieldsOf(given, { own: false });
 		// Told now, rather than as a failed turn on a tab that already exists.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
-		const position = await sheetRoom(db, ws.id, runnerId);
+		const position = await sheetRoom(db, ws.id);
 		// Context blocks are read from their own tabs, which the person must be able to open.
 		const tabs: { place: SheetPlace; blockIds: string[] }[] = [];
 		// (No tab is "this" one yet, so every block is grouped under its own.)

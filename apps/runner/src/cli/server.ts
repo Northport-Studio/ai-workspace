@@ -36,7 +36,7 @@ export const SERVER_USAGE = `yard server: run a Yard instance (API, web app and 
                  or --runner-mode direct to run agents as this user without containers)
 
 Environment variables of the API (DATABASE_URL, EMAIL_TRANSPORT, GITHUB_APP_*, S3_*, …) are passed through;
-docs/self-hosting.md lists them. Point the desktop app or the CLI at it with: yard login --api <api-url>`;
+docs/self-hosting.md lists them. Point the desktop app or the CLI at it with: yard connect --server <api-url>`;
 
 /** Web app files and migrations, from the executable or from the checkout. */
 interface ServerAssets {
@@ -185,7 +185,7 @@ export async function serverCommand(selfArgv: () => string[]): Promise<number> {
 		} else {
 			const made = await registerLocalRunner(api.deps, "This machine");
 			writeFileSync(join(dataDir, LOCAL_RUNNER_FILE), `${JSON.stringify({ runnerId: made.runnerId })}\n`, { mode: 0o600 });
-			runner = Bun.spawn([...base, "up", "--api", apiUrl, "--token-stdin", "--no-service", "--no-install-docker", "--mode", runnerMode, ...(runnerMode === "direct" ? ["--yes"] : [])], { stdin: "pipe", stdout: "inherit", stderr: "inherit" });
+			runner = Bun.spawn([...base, "up", "--server", apiUrl, "--token-stdin", "--no-service", "--no-install-docker", "--mode", runnerMode, ...(runnerMode === "direct" ? ["--yes"] : [])], { stdin: "pipe", stdout: "inherit", stderr: "inherit" });
 			const stdin = runner.stdin as import("bun").FileSink;
 			stdin.write(made.setupToken);
 			await stdin.end();

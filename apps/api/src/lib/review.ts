@@ -3,7 +3,7 @@
  * (`review.digest`, in the box) once per `(base, headSha)` and keeps the result. While that runs the row is `pending`
  * and the page polls. Read ticks are per user and hold only while the change's `contentHash` is the one ticked.
  */
-import { compareVersions, RequestError } from "@yard/shared";
+import { RequestError } from "@yard/shared";
 import type { ReviewDigest, ReviewState } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
 import { setupChecklist } from "@yard/shared/review";
@@ -13,8 +13,7 @@ import { containerRepo, repo, reviewDigest, reviewRead } from "../db/schema/inde
 import type { ContainerRow } from "./containers.ts";
 import type { WorkspaceScope } from "./workspace-scope.ts";
 
-/** The first runner that has `review.digest`. */
-export const REVIEW_RUNNER_VERSION = "0.31.0";
+
 const COMPUTE_TIMEOUT_MS = 5 * 60_000;
 /** A pending row older than this whose computation is not running here (the API restarted) is started again. */
 const STALE_PENDING_MS = 10 * 60_000;
@@ -66,12 +65,8 @@ export class ReviewDigests {
 		let error: string | null = null;
 		if (online) {
 			const root: RootRef = { workspaceId: container.workspaceId, scope: "worktree", container: container.slug, repo: r.slug };
-			const version = this.deps.links.version(runnerId);
-			if (version && compareVersions(version, REVIEW_RUNNER_VERSION) < 0) error = `This workspace's computer (${version}) cannot compute a review digest. Update it to ${REVIEW_RUNNER_VERSION} or later (yard update).`;
-			else {
-				const status = await this.deps.links.call(runnerId, "git.status", { root }, { timeoutMs: 30_000 }).catch(() => null);
-				if (status?.head) row = await this.ensure(container, r, status.head, runnerId, root);
-			}
+			const status = await this.deps.links.call(runnerId, "git.status", { root }, { timeoutMs: 30_000 }).catch(() => null);
+			if (status?.head) row = await this.ensure(container, r, status.head, runnerId, root);
 		}
 		row ??= await this.latest(container.id, r.repoId);
 		const reads = row?.digest ? await this.reads(userId, container.id, r.repoId, row.digest) : {};

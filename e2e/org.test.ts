@@ -463,7 +463,7 @@ describe("organization", () => {
 			await page.click('[data-runner-command] >> text="Terminal"');
 			expect(await page.locator("[data-runner-setup] [data-runner-step='install'] code").first().innerText()).not.toContain("yrs_");
 			await page.click('[data-runner-command] >> text="CLI"');
-			expect(await page.locator("[data-runner-setup] [data-runner-step='command'] code").first().innerText()).toMatch(/^yard runner up --api \S+ --token yrs_\S+$/);
+			expect(await page.locator("[data-runner-setup] [data-runner-step='command'] code").first().innerText()).toMatch(/^yard runner up --server \S+ --token yrs_\S+$/);
 			await page.click('[data-runner-command] >> text="Terminal"');
 			await page.click("[role='dialog'] button:has-text('Done')");
 			// Done closes the settings; the panel stays.
@@ -485,7 +485,7 @@ describe("organization", () => {
 			expect(await rotate("yard-server-01", true)).toContain("is offline");
 			await page.waitForSelector("[role='dialog']:has([data-runner-setup]) >> text=Reconnect yard-server-01", T);
 			const command = await page.locator("[data-runner-setup] [data-runner-step='command'] code").first().innerText();
-			expect(command).toMatch(/^yard runner up --api \S+ --token yrs_\S+$/);
+			expect(command).toMatch(/^yard runner up --server \S+ --token yrs_\S+$/);
 			// The same two tabs: on a multi runner machine, add-org with the new setup token replaces the old one.
 			await page.click('[data-runner-setup] >> text="Shared computer"');
 			expect(await page.locator("[data-runner-setup] [data-runner-step='add-org'] code").innerText()).toMatch(/^yard runner add-org org_\S+ yrs_\S+$/);

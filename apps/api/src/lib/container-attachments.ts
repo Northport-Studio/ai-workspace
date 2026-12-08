@@ -1,4 +1,4 @@
-import { compareVersions, RequestError } from "@yard/shared";
+import { RequestError } from "@yard/shared";
 import type { AttachOriginBody, AttachmentsSince, ContainerAttachment } from "@yard/shared/contract";
 import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { container, containerAttachment, user } from "../db/schema/index.ts";
@@ -84,10 +84,6 @@ export async function detachFile(deps: Deps, project: ProjectRow, runnerId: stri
 	if (gone.path.startsWith(".yard/attachments/") && runnerId && links.isOnline(runnerId)) await links.call(runnerId, "fs.remove", { root: { workspaceId: project.workspaceId, scope: "container", container: project.slug }, path: gone.path }).catch(() => {});
 }
 
-/** The runner that can measure and copy attachments with an origin. */
-const MIN_ATTACHMENT_SYNC_VERSION = "0.42.0";
-const canSync = (deps: Deps, runnerId: string) => compareVersions(deps.links.version(runnerId) ?? "0.0.0", MIN_ATTACHMENT_SYNC_VERSION) >= 0;
-const needsRunner = () => new RequestError(409, "runner_outdated", "This needs a newer computer. Update the computer first.");
 
 const fileName = (name: string) => name.replace(/[^\w.-]+/g, "-").slice(0, 200) || "file";
 
@@ -99,7 +95,7 @@ export async function attachOrigin(deps: Deps, project: ProjectRow, runnerId: st
 	const name = input.name ?? input.origin.slice(input.origin.lastIndexOf("/") + 1);
 	const keptAs = input.keptAs;
 	if (keptAs === "commit" && !(input.pinnedRef && input.repo)) throw new RequestError(400, "invalid_request", "Keeping a file at a commit takes the commit and the repository.");
-	if (!canSync(deps, runnerId)) throw needsRunner();
+
 	const path = keptAs === "link" ? input.origin : `.yard/attachments/${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}-${fileName(name)}`;
 	let originVersion: string | null = null;
 	let size = 0;
@@ -136,7 +132,7 @@ const TRACKED_KINDS = new Set(["doc", "file", "upload"]);
  */
 export async function trackGiven(deps: Deps, project: ProjectRow, runnerId: string, by: { id: string }, plan: { files: readonly string[]; manifest: readonly { kind: string; title: string; files: readonly string[] }[] }): Promise<void> {
 	const { db, links } = deps;
-	if (!canSync(deps, runnerId) || !links.isOnline(runnerId)) return;
+	if (!links.isOnline(runnerId)) return;
 	const copied = new Set(plan.files);
 	const given = plan.manifest.filter((entry) => TRACKED_KINDS.has(entry.kind)).flatMap((entry) => entry.files.filter((path) => copied.has(path)).map((path) => ({ path, name: entry.files.length === 1 ? entry.title : path.slice(path.lastIndexOf("/") + 1) })));
 	if (!given.length) return;
@@ -162,7 +158,7 @@ export async function trackGiven(deps: Deps, project: ProjectRow, runnerId: stri
 export async function refreshLive(deps: Deps, project: ProjectRow, runnerId: string): Promise<string[]> {
 	const { db, links } = deps;
 	const rows = await db.select().from(containerAttachment).where(and(eq(containerAttachment.containerId, project.id), eq(containerAttachment.keptAs, "live"), isNotNull(containerAttachment.originPath)));
-	if (!rows.length || !canSync(deps, runnerId) || !links.isOnline(runnerId)) return [];
+	if (!rows.length || !links.isOnline(runnerId)) return [];
 	const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: rows.map((r) => ({ id: r.id, path: r.path, origin: r.originPath!, version: r.originVersion, apply: "clean" as const })) });
 	const copied = items.filter((i) => i.copied);
 	for (const item of copied) await db.update(containerAttachment).set({ originVersion: item.originVersion }).where(eq(containerAttachment.id, item.id));
@@ -173,7 +169,7 @@ export async function refreshLive(deps: Deps, project: ProjectRow, runnerId: str
 export async function attachmentsSince(deps: Deps, project: ProjectRow, runnerId: string | null): Promise<AttachmentsSince> {
 	const { db, links } = deps;
 	const rows = await db.select().from(containerAttachment).where(and(eq(containerAttachment.containerId, project.id), inArray(containerAttachment.keptAs, ["live", "copy"]), isNotNull(containerAttachment.originPath)));
-	if (!runnerId || !links.isOnline(runnerId) || !canSync(deps, runnerId) || project.convertedAt) return { since: [], runnerOnline: false };
+	if (!runnerId || !links.isOnline(runnerId) || project.convertedAt) return { since: [], runnerOnline: false };
 	if (!rows.length) return { since: [], runnerOnline: true };
 	const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: rows.map((r) => ({ id: r.id, path: r.path, origin: r.originPath!, version: r.originVersion, apply: "none" as const })) });
 	return { since: items.map(({ id, changed, localEdits, originMissing }) => ({ id, changed, localEdits, originMissing })), runnerOnline: true };
@@ -185,7 +181,7 @@ export async function updateFromOrigin(deps: Deps, project: ProjectRow, runnerId
 	const [row] = await db.select().from(containerAttachment).where(and(eq(containerAttachment.id, attachmentId), eq(containerAttachment.containerId, project.id)));
 	if (!row) throw new RequestError(404, "attachment_not_found");
 	if (!row.originPath || row.keptAs === "link" || row.keptAs === "commit") throw new RequestError(409, "no_origin", "This attachment has no origin to update from.");
-	if (!canSync(deps, runnerId)) throw needsRunner();
+
 	const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: [{ id: row.id, path: row.path, origin: row.originPath, version: row.originVersion, apply: force ? "force" : "clean" }] });
 	const item = items[0]!;
 	if (item.originMissing) throw new RequestError(404, "origin_missing", "The file it came from is gone.");

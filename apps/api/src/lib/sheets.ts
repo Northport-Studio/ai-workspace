@@ -1,28 +1,19 @@
 import { docIds, docsMap } from "@yard/shared/canvas";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { compareVersions, RequestError } from "@yard/shared";
-import { canvasSheet, container, runner } from "../db/schema/index.ts";
+import { RequestError } from "@yard/shared";
+import { canvasSheet, container } from "../db/schema/index.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
 import { sheetAccess, visibleSheets, workspaceAccess } from "./workspace-scope.ts";
 
 /** What the first sheet (the workspace's own document, its docs and library) is called. */
 export const FIRST_SHEET_NAME = "Canvas";
 
-/** Runners from this version on keep sheets (`DocRef.sheet`, `doc.archive`). An older one would open the workspace canvas instead. */
-export const MIN_SHEETS_VERSION = "0.11.0";
 export const MAX_SHEETS = 50;
-/** Runners from this version on move a canvas into docs (`doc.migrateDocs`) and file things for agents (`yard-canvas file`). */
-export const MIN_DOCS_VERSION = "0.27.0";
 
 /** What the workspace's first canvas is called where people see it, and so the doc it becomes. */
 export const FIRST_TAB_TITLE = "Main";
 
-/** Refuses a runner too old to keep docs, with words people can act on. */
-export async function requireDocsRunner(db: Db, runnerId: string): Promise<void> {
-	const [host] = await db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
-	if (!host?.version || compareVersions(host.version, MIN_DOCS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's computer${host?.version ? ` (${host.version})` : ""} is too old for docs. Update it to ${MIN_DOCS_VERSION} or later.`);
-}
 
 /** Suggested titles for a doc, from a model's reply: one per line, numbering, bullets and quotes taken off, each once, at most three. */
 export function parseDocNames(reply: string): string[] {
@@ -51,12 +42,9 @@ export const docNamesPrompt = (text: string): string =>
 	["<!-- yard:mode=doc-names -->", "Suggest three short titles (2–5 words) for this document, one per line, nothing else. No numbering, no quotes. Do not call any tools.", "", "<document>", text.trim(), "</document>"].join("\n");
 
 /**
- * What adding a sheet needs, once the workspace is known to be live on `runnerId`: a runner that keeps sheets, the
- * `sheets` directory free, and room for one more. Answers the new sheet's position.
+ * What adding a sheet needs: the `sheets` directory free, and room for one more. Answers the new sheet's position.
  */
-export async function sheetRoom(db: Db, workspaceId: string, runnerId: string): Promise<number> {
-	const [host] = await db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
-	if (!host?.version || compareVersions(host.version, MIN_SHEETS_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This workspace's computer${host?.version ? ` (${host.version})` : ""} is too old for sheets. Update it to ${MIN_SHEETS_VERSION} or later.`);
+export async function sheetRoom(db: Db, workspaceId: string): Promise<number> {
 	// `~/sheets` is where sheets live: a project of that name from before sheets would be in the way.
 	const [clash] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, workspaceId), eq(container.slug, "sheets")));
 	if (clash) throw new RequestError(409, "sheets_dir_taken", "A project in this workspace is called “sheets”, which is where sheets are kept. Rename or delete that project first.");

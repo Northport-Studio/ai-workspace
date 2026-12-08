@@ -25,7 +25,7 @@ beforeAll(async () => {
 	eve = await t.signUp("eve@elsewhere.dev", "Eve");
 	await eve.post("/v1/orgs", { name: "Elsewhere" });
 	const d = t.deps.db;
-	const [host] = await d.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.23.0" }).returning();
+	const [host] = await d.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.66.0" }).returning();
 	const [ws] = await d.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 });

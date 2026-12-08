@@ -30,7 +30,7 @@ beforeAll(async () => {
 	const owner = await t.signUp("branches@northport.dev", "Owner");
 	userId = owner.id;
 	const org = (await (await owner.post("/v1/orgs", { name: "Northport" })).json()) as { id: string };
-	const [run] = await db.insert(runner).values({ scope: "org", orgId: org.id, name: "box-01", tokenHash: "h-box-01", version: "0.23.0" }).returning();
+	const [run] = await db.insert(runner).values({ scope: "org", orgId: org.id, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning();
 	ws = (await db.insert(workspace).values({ orgId: org.id, slug: "studio", name: "Studio", status: "ready", runnerId: run!.id, createdBy: owner.id }).returning())[0]!;
 	r = (await db.insert(repo).values({ orgId: org.id, slug: "app", fullName: "northport/app", cloneUrl: "https://github.com/northport/app.git" }).returning())[0]!;
 	await db.insert(workspaceRepo).values({ workspaceId: ws.id, repoId: r.id, status: "ready", head: "1111111" });

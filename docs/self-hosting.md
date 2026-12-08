@@ -82,7 +82,7 @@ start, and gives PGlite its WebAssembly from the executable
   background with `yard server` (web app on <http://127.0.0.1:8080>, its log in
   `~/.yard-server/server.log`). A runner already set up on the computer stays
   with the server it was set up with.
-- **CLI:** `yard login --api https://api.yard.example.com`.
+- **CLI:** `yard login --server https://api.yard.example.com`.
 - **A runner on another machine:** Admin → Runners (shared with every
   organization) or an organization's Settings → Runners, then the
-  `yard runner up --api … --token …` command it shows.
+  `yard runner up --server … --token …` command it shows.

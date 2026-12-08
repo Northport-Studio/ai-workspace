@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* Home's parts on the design system: the start composer (empty, with context, while a doc is dragged over it, in a new workspace), its agent menu, a picker of its bar, and the Home lists. */
 	import { AgentMenu, Composer, ComposerPicker, HomeList, ResourceChip, type ComposerChip, type HomeListRow, type WorkMode } from "@yard/shared/ui";
+	import { AGENTS } from "./fixtures.ts";
 
 	let {
 		kind = "Composer",
@@ -34,11 +35,6 @@
 	$effect(() => {
 		anchor = open ? (document.querySelector("[data-story-agent-anchor]") as HTMLElement | null) : null;
 	});
-	const AGENTS = [
-		{ id: "claude", label: "Claude Code", connected: true, models: [{ id: "opus", label: "Opus 5.5" }, { id: "sonnet", label: "Sonnet 5" }] },
-		{ id: "codex", label: "Codex", connected: true, models: [{ id: "gpt", label: "GPT-6.1" }] },
-		{ id: "cursor", label: "Cursor", connected: false, models: [{ id: "auto", label: "Auto" }] },
-	];
 
 	const NEEDS: HomeListRow[] = [
 		{ key: "a", icon: "layers", label: "Bulk select for assets", href: "#", status: { label: "Asks a question", tone: "warn" }, who: "Claude Code", action: { label: "Answer", onclick: () => (note = "answer") } },

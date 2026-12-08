@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { accessChanged } from "../lib/access-changed.ts";
-import { compareVersions, isOrgAdmin, manualRunnerUpdate, RequestError, sha256Hex } from "@yard/shared";
+import { isOrgAdmin, manualRunnerUpdate, RequestError, sha256Hex } from "@yard/shared";
 import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerHostingDoctor, RunnerHostingDoctorApply, RunnerHostingDoctorApplyBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, RestartRunnerBody, RunnerRestartResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
 import { BehindConfigError, behindConfig, diagnoseRoute, directProofMessage, isPrivateHost, PROXY_FLAVORS, sampleHost } from "@yard/shared/protocol";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
@@ -9,7 +9,7 @@ import type { App } from "../app.ts";
 import { chat, chatMessage, chatQueue, container, hostedInstance, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
-import { LIVE_STATES, MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
+import { LIVE_STATES } from "../lib/hosting.ts";
 import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { forgetSetupToken, issueSetupToken, newRunnerToken, readSetupToken } from "../lib/runner-setup.ts";
@@ -65,7 +65,7 @@ const updateOrg = createRoute({
 	path: "/orgs/{org}/runners/{id}/update",
 	tags,
 	summary:
-		"Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs (runner 0.30.0+; an older one: 409 `runner_update_when_idle_unsupported`).",
+		"Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs.",
 	request: { params: OrgParam.extend({ id: z.string() }), body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
 	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
 });
@@ -272,12 +272,6 @@ const createOfficial = createRoute({
 
 type RunnerRow = typeof runner.$inferSelect;
 
-/** The first runner that takes its turn limit from the API (`runner.setConcurrency`, and a waiting turn started on request). */
-export const MIN_CONCURRENCY_VERSION = "0.9.0";
-/** Runners from this build on can wait for their work to end before they update (`runner.update` with `whenIdle`). */
-export const WHEN_IDLE_VERSION = "0.30.0";
-/** The first runner with a load gate (`runner.setLoadPolicy`). */
-export const MIN_LOAD_VERSION = "0.12.0";
 
 /**
  * A runner's own address: an https origin (plain http only for localhost, for development), never the web app's or
@@ -349,7 +343,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	/** What a person runs on the machine to (re)connect it with `token`. */
 	const instructions = async (row: RunnerRow, token: string, viewerId: string | null = null) => {
 		const install = installCommands(env.PUBLIC_API_URL, token);
-		return { runner: await toRunner(row, true, viewerId), token, command: `yard runner up --api ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
+		return { runner: await toRunner(row, true, viewerId), token, command: `yard runner up --server ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
 	};
 
 	async function register(values: { scope: "official" | "org" | "personal"; orgId: string | null; ownerId?: string; name: string; tier: "standard" | "pro"; createdBy: string }) {
@@ -406,11 +400,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** The build an online runner runs now (its hello), else the last one it reported. */
 	const versionOf = (row: RunnerRow): string | null => links.version(row.id) ?? row.version;
-	/** Whether the runner can wait for its work to end before it updates (`runner.update` with `whenIdle`). */
-	const canWaitForIdle = (row: RunnerRow): boolean => {
-		const version = versionOf(row);
-		return !!version && compareVersions(version, WHEN_IDLE_VERSION) >= 0;
-	};
+
 
 	/**
 	 * What runs on the runner now, as `viewerId` may see it: each hold's workspace, project and chat when they may open
@@ -418,7 +408,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * runs, and its update refuses while busy as before.
 	 */
 	async function busyWork(row: RunnerRow, viewerId: string): Promise<z.infer<typeof RunnerBusy>> {
-		const info = { whenIdle: canWaitForIdle(row), version: versionOf(row) };
+		const info = { whenIdle: true, version: versionOf(row) };
 		if (!links.isOnline(row.id)) return { work: [], hidden: 0, listed: false, ...info };
 		const found = await links.call(row.id, "runner.busyWork", {}, { timeoutMs: 15_000 }).catch(() => null);
 		if (!found) return { work: [], hidden: 0, listed: false, ...info };
@@ -446,18 +436,15 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * Asks an online runner to install the newest build and restart. Runners built before this call existed do not know
 	 * it. While something runs it refuses with what that is, unless `force`: then the turns running there are marked to
 	 * carry on once it is back, whatever their workspace's "carry on interrupted work" says, and it updates anyway. With
-	 * `whenIdle` a busy runner keeps the update until its last work ends and answers `{ pending: true }`; one too old for
-	 * that is refused before it is asked (an older runner ignores the field and would refuse as busy, or update at once).
+	 * `whenIdle` a busy runner keeps the update until its last work ends and answers `{ pending: true }`.
 	 */
 	async function updateRunner(row: RunnerRow, viewerId: string, options: { force?: boolean; whenIdle?: boolean } = {}) {
 		const force = options.force === true;
 		const whenIdle = !force && options.whenIdle === true;
 		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This computer is offline. It can be updated once it reconnects.");
-		// One that cannot update itself (a Windows build before 0.50.2, a checkout) is told how to, instead of failing on the runner.
-		// A Windows build before 0.50.2 is not asked at all: it would refuse as a checkout. A checkout says so itself (below).
+		// A checkout cannot update itself: it says so (below) and is told how to, instead of failing on the runner.
 		const manual = manualRunnerUpdate({ version: versionOf(row), capabilities: links.capabilities(row.id) ?? row.capabilities }, env.PUBLIC_API_URL);
-		if (manual?.kind === "windows-reinstall") throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
-		if (whenIdle && !canWaitForIdle(row)) throw new RequestError(409, "runner_update_when_idle_unsupported", `This computer (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
+
 		if (force) deps.chats.markForResume(row.id);
 		try {
 			// The download happens before the answer.
@@ -469,7 +456,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 			const code = (err as { code?: string }).code;
 			if (force) deps.chats.unmarkForResume(row.id);
 			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This computer (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
-			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This computer (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
+
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
 			if (code === "update_unavailable" && manual) throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
 			if (code && ["up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
@@ -493,9 +480,9 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		}
 	}
 
-	/** Drops an update that waits for the runner to be idle. A runner too old to wait has none to drop. */
+	/** Drops an update that waits for the runner to be idle. */
 	async function cancelUpdate(row: RunnerRow): Promise<void> {
-		if (links.isOnline(row.id) && canWaitForIdle(row)) await links.call(row.id, "runner.cancelUpdate", {}, { timeoutMs: 15_000 });
+		if (links.isOnline(row.id)) await links.call(row.id, "runner.cancelUpdate", {}, { timeoutMs: 15_000 });
 		await db.update(runner).set({ updatePending: false }).where(eq(runner.id, row.id));
 	}
 
@@ -525,7 +512,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * right away. The setting also travels with every turn, which covers a runner that was offline or restarted.
 	 */
 	async function setConcurrency(row: RunnerRow, agentConcurrency: number | null) {
-		if (row.version && compareVersions(row.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This computer (${row.version}) is too old to take this setting. Update it to ${MIN_CONCURRENCY_VERSION} or later first.`);
+
 		await db.update(runner).set({ agentConcurrency }).where(eq(runner.id, row.id));
 		if (links.isOnline(row.id)) await links.call(row.id, "runner.setConcurrency", { agentConcurrency }, { timeoutMs: 15_000 }).catch((err) => console.error(JSON.stringify({ tag: "runner_concurrency_failed", runnerId: row.id, error: String(err) })));
 	}
@@ -535,7 +522,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * turn, which covers a runner that was offline or restarted.
 	 */
 	async function setLoad(row: RunnerRow, patch: Partial<RunnerLoadSettings>) {
-		if (row.version && compareVersions(row.version, MIN_LOAD_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This computer (${row.version}) has no load gate. Update it to ${MIN_LOAD_VERSION} or later first.`);
+
 		const next = { ...loadPolicyOf(row), ...patch };
 		await db
 			.update(runner)
@@ -1168,7 +1155,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** Adds a domain to a runner's hosting: the first becomes its default, a later one is served beside it once verified. */
 	const addHostingDomain = async (row: RunnerRow, raw: string) => {
-		if (row.hostingDomain && !deps.hosting.multiDomain(row)) throw new RequestError(409, "runner_update_required", `This computer (${links.version(row.id) ?? row.version}) serves apps under one domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to add another.`);
+
 		const domain = validateDomain(env, raw, row.hostingEdge ? null : await deps.hosting.edgeDomain({ online: false }));
 		await deps.hosting.domains.claim(row, domain);
 		if (!row.hostingDomain) await db.update(runner).set({ hostingDomain: domain }).where(eq(runner.id, row.id));

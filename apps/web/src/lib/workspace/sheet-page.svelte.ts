@@ -48,20 +48,14 @@ export function sheetPage(props: () => SheetPageProps) {
 	const wanted = $derived(wantedSheet);
 	const sheets = $derived(session.sheets);
 	const settled = $derived(!wanted || !!sheets?.loaded || !!sheets?.error);
-	/**
-	 * A link to a sheet that is gone (a board's tab from before docs, merged into the workspace's own document since) opens
-	 * the workspace's docs and, once they are in, the doc that tab became.
-	 */
-	let legacySheet = $state<string | null>(null);
 	$effect(() => {
 		const id = wanted;
 		const list = session.sheets;
 		if (!settled) return;
 		untrack(() => {
 			const known = id && list?.loaded ? list.byId(id) : undefined;
-			// Gone, or not this person's: the workspace's own document, where the doc an old tab became is opened.
+			// Gone, or not this person's: the workspace's own document.
 			if (id && !known) {
-				if (list?.loaded) legacySheet = id;
 				session.sheetId = null;
 				return;
 			}
@@ -165,7 +159,7 @@ export function sheetPage(props: () => SheetPageProps) {
 			libraryScreen = null;
 		};
 	});
-	// The doc in the address, or none; an old tab's link opens the doc that tab became.
+	// The doc in the address, or none.
 	$effect(() => {
 		const screen = libraryScreen;
 		const wantedDoc = wantedDocId;
@@ -173,17 +167,12 @@ export function sheetPage(props: () => SheetPageProps) {
 		if (!screen || !docs) return;
 		untrack(() => {
 			// The docs have no page of their own here: without a doc in the address, Home is the place.
-			if (!wantedDoc && !legacySheet) {
+			if (!wantedDoc) {
 				screen.library.docId = null;
 				void goto(homeHref(base), { replaceState: true });
 				return;
 			}
 			if (!docs.length) return;
-			if (legacySheet) {
-				const migrated = screen.library.docOfSheet(legacySheet);
-				legacySheet = null;
-				if (migrated) return screen.library.open(migrated.id);
-			}
 			if (wantedDoc && wantedDoc !== screen.library.docId && docs.some((d) => d.id === wantedDoc)) screen.library.docId = wantedDoc;
 		});
 	});

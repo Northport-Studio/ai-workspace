@@ -35,7 +35,7 @@ beforeAll(async () => {
 	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
 	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "de-threadripper-1", tokenHash: "h-tr-1", version: "0.51.0", capabilities: { os: "win32", arch: "x64", hostname: "tr", cpus: 32, memBytes: 1, docker: null, gpu: [], display: true, driver: "process", posixMode: "off" } }).returning();
+	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "de-threadripper-1", tokenHash: "h-tr-1", version: "0.66.0", capabilities: { os: "win32", arch: "x64", hostname: "tr", cpus: 32, memBytes: 1, docker: null, gpu: [], display: true, driver: "process", posixMode: "off" } }).returning();
 	runnerId = r!.id;
 	const links = t.deps.links;
 	links.isOnline = () => online;

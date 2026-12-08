@@ -109,7 +109,7 @@ describe("mods step 3", () => {
 		});
 
 		test("an older computer is told to update", async () => {
-			t.deps.links.version = () => "0.59.0";
+			t.deps.links.version = () => "0.63.0";
 			const run = await json<ModRunResult>(mia.post(`${base}/mod-actions/lab.sum/run`, { with: { a: 1, b: 1 } }));
 			expect(run.error).toContain("0.64.0 or newer");
 			// One that would give the script the box's whole network does not run a script that uses the network.

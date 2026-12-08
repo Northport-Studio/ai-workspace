@@ -671,8 +671,6 @@ export async function customerSecretForRunner(deps: Pick<AppDeps, "sealed" | "se
 	return plain === null ? null : { plain };
 }
 
-/** The runner version that opens sealed secrets (`capabilities.vault`). */
-export const VAULT_RUNNER_VERSION = "0.26.0";
 
 /**
  * Before handing sealed secrets of `orgId` to a runner: it must open them (`capabilities.vault`, else
@@ -681,6 +679,6 @@ export const VAULT_RUNNER_VERSION = "0.26.0";
 export async function requireOpener(deps: Pick<AppDeps, "vaults" | "links" | "db">, orgId: string, runnerId: string): Promise<void> {
 	const [row] = await deps.db.select({ capabilities: runner.capabilities, name: runner.name }).from(runner).where(eq(runner.id, runnerId));
 	const capable = deps.links.capabilities(runnerId)?.vault ?? row?.capabilities?.vault ?? false;
-	if (!capable) throw new RequestError(409, "runner_outdated", `Computer ${row?.name ?? ""} is too old to open sealed secrets: update it (${VAULT_RUNNER_VERSION} or newer).`.replace("Computer  is", "This computer is"));
+	if (!capable) throw new RequestError(409, "runner_outdated", `Computer ${row?.name ?? ""} is too old to open sealed secrets: update it (yard update).`.replace("Computer  is", "This computer is"));
 	await deps.vaults.ensureAccess(orgId, runnerId);
 }

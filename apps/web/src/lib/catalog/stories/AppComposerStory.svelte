@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { AgentMenu, Composer, type ComposerAttachment, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { AGENTS } from "./fixtures.ts";
 
 	let {
 		value = "",
@@ -109,11 +110,6 @@
 	$effect(() => {
 		menuAnchor = agentMenu ? (root?.querySelector<HTMLElement>("[data-composer-model]") ?? null) : null;
 	});
-	const AGENTS = [
-		{ id: "claude", label: "Claude Code", connected: true, models: [{ id: "opus", label: "Opus 5.5" }, { id: "sonnet", label: "Sonnet 5" }] },
-		{ id: "codex", label: "Codex", connected: true, models: [{ id: "gpt", label: "GPT-6.1" }] },
-		{ id: "cursor", label: "Cursor", connected: false, models: [{ id: "auto", label: "Auto" }] },
-	];
 </script>
 
 <div bind:this={root} class="flex max-w-full flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]" style:width="{WIDTH[width]}px" style:padding-top={suggest === "commands" ? "180px" : suggest === "mentions" ? "110px" : undefined}>

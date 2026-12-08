@@ -24,7 +24,7 @@ describe("why a service did not come online", () => {
 			cause: expect.stringContaining("refused this computer's token"),
 			fix: expect.stringContaining("yard runner config set token"),
 		});
-		expect(failureCause({ exitCode: 78, logs: ["this computer is not enrolled. Run: yard runner up --token <token> [--api <url>]"], timedOut: false, waitSeconds: 90, dataDirFlag: " --data-dir /srv/b" })).toEqual({
+		expect(failureCause({ exitCode: 78, logs: ["this computer is not enrolled. Run: yard runner up --token <token> [--server <url>]"], timedOut: false, waitSeconds: 90, dataDirFlag: " --data-dir /srv/b" })).toEqual({
 			cause: "this computer is not enrolled: no token is saved for it",
 			fix: "yard runner up --token <token> --data-dir /srv/b",
 			code: "YRD-TOKEN-001",

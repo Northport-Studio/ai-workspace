@@ -1,7 +1,7 @@
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { noteProjectState } from "./subscriptions.ts";
 import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
-import { compareVersions, containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
 import { attachmentsOf } from "./container-attachments.ts";
 import { SINGLE_FRAME_FILE_BYTES } from "./file-stream.ts";
@@ -38,10 +38,6 @@ import { checkParent, childCountsOf, liftChildren, openChildren } from "./sub-pr
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 
-/** Runners from this version apply a context plan (`container.applyPlan`, `plan` on `container.create`): linking copies a doc and what it depends on, and the manifest. */
-export const MIN_PLAN_VERSION = "0.39.0";
-/** The runner that moves a follow-up branch. */
-const MIN_FOLLOW_UP_VERSION = "0.43.0";
 export type ContainerRow = typeof container.$inferSelect;
 
 /** What a project cut off mid-setup by a restart says. It is set up again by itself once its runner is back. */
@@ -627,11 +623,6 @@ export class Containers {
 		return ws.runnerId;
 	}
 
-	/** A slug no live project of the workspace has, for a project made elsewhere (`convertOldChats`). */
-	freeSlugFor(workspaceId: string, title: string): Promise<string> {
-		return this.freeSlug(workspaceId, title);
-	}
-
 	private async freeSlug(workspaceId: string, title: string): Promise<string> {
 		const base = slugify(title, 24) || "task";
 		for (let i = 0; i < 50; i++) {
@@ -948,9 +939,7 @@ export class Containers {
 			}
 			const linked = input.plan.blocks.reduce((n, g) => n + g.ids.length, 0) + input.plan.files.length + input.attachments.length;
 			await at(`${rows.length ? `Creating the worktree${rows.length === 1 ? "" : "s"} for ${rows.map(({ repo: r }) => r.fullName).join(", ")}` : "Creating the project's directory"}${linked ? ` and copying in what it links (${linked})` : ""}`);
-			// The plan is applied by the runner as it makes the project. An older runner reads the blocks of the sheet it was made
-			// on (`blockIds`) and is sent the blocks of other sheets one sheet at a time; it copies no other files.
-			const planned = compareVersions(links.version(runnerId) ?? "0.0.0", MIN_PLAN_VERSION) >= 0;
+			// The plan is applied by the runner as it makes the project.
 			const own = input.plan.blocks.find((g) => g.sheet === (input.sheet ?? null))?.ids ?? [];
 			// Each repository's credentials go along for its Git LFS files, downloaded after the checkout (runner 0.55.0+).
 			const withAuth = await Promise.all(
@@ -965,14 +954,7 @@ export class Containers {
 				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, kvm: ws.useKvm, repos: withAuth, blockIds: own, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}), plan: input.plan },
 				{ timeoutMs: 15 * 60_000 },
 			);
-			// An older runner: what was picked on other tabs comes along, each from its own tab. One that cannot be copied is left out.
-			if (!planned)
-				for (const group of input.plan.blocks) {
-					if (group.sheet === (input.sheet ?? null)) continue;
-					await links
-						.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds: group.ids, ...(group.sheet ? { sheet: group.sheet } : {}) })
-						.catch((err) => console.error(JSON.stringify({ tag: "elsewhere_link_failed", container: row.id, sheet: group.sheet, error: String(err) })));
-				}
+
 			await this.set(row.id, { error: null });
 			await at(input.naming ? "Naming the project" : "Starting the agent");
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
@@ -2283,9 +2265,7 @@ export class Containers {
 		const host = workspaceHost(this.deps, { runnerId, userId: actor.id, workspaceId: ws.id }, { home: sheetId, docSheets: [...new Set([docsHome?.sheetId ?? null, null])], repos: mounted.map((m) => ({ repoId: m.repo.id, slug: m.repo.slug })) });
 		const given = [...entitiesOfBody({ others: [{ sheetId, blockIds: input.blockIds }], context: input.context, contextPaths: input.contextPaths }, { lookup: await host.lookup() })];
 		const resolved = await projectContextOf(await resolveContext(given, host), host);
-		let copied = 0;
-		if (compareVersions(links.version(runnerId) ?? "0.0.0", MIN_PLAN_VERSION) >= 0) copied = (await links.call(runnerId, "container.applyPlan", { workspaceId: ws.id, slug: row.slug, plan: resolved.plan })).copied;
-		else for (const group of resolved.plan.blocks) copied += (await links.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds: group.ids, ...(group.sheet ? { sheet: group.sheet } : {}) })).copied;
+		const copied = (await links.call(runnerId, "container.applyPlan", { workspaceId: ws.id, slug: row.slug, plan: resolved.plan })).copied;
 		// What the linked context reads of a repository is there to read: a read-only checkout when the project has none.
 		const have = new Set((await this.repoRows(row.id)).filter(({ link }) => !link.stats?.removed).map(({ repo: r }) => r.id));
 		const missing = resolved.repos.flatMap((slug) => mounted.find((m) => m.repo.slug === slug && m.status !== "error" && !have.has(m.repo.id))?.repo.id ?? []);
@@ -2651,7 +2631,7 @@ export class Containers {
 		if (!followers.length || row.closedAt) return;
 		if (chats.busy(row.id)) return;
 		const ws = await this.workspaceOf(row);
-		if (!ws.runnerId || !links.isOnline(ws.runnerId) || compareVersions(links.version(ws.runnerId) ?? "0.0.0", MIN_FOLLOW_UP_VERSION) < 0) return;
+		if (!ws.runnerId || !links.isOnline(ws.runnerId)) return;
 		const actor = by ?? (await this.projectPerson(row));
 		if (!actor) return;
 		const git = await githubUsers.actor(actor).catch(() => null);

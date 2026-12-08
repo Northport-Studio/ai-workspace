@@ -2,7 +2,7 @@
 #
 #   export RUNNER_DATA_DIR=/var/lib/yard
 #   docker build -t yard-box:latest docker/box
-#   docker compose -f docker-compose.runner.yml run --rm runner enroll --api https://api.example.com --token <token>
+#   docker compose -f docker-compose.runner.yml run --rm runner enroll --server https://api.example.com --token <token>
 #   docker compose -f docker-compose.runner.yml up -d
 services:
   runner:

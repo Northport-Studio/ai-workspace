@@ -37,7 +37,7 @@ afterAll(() => t.close());
 describe("access changes are announced", () => {
 	test("turning 'others can edit' off on a personal runner, for each workspace on it", async () => {
 		const orgId = ((await (await sam.post("/v1/orgs", { name: "Sam's" })).json()) as { id: string }).id;
-		const [own] = await t.deps.db.insert(runner).values({ scope: "personal", ownerId: sam.id, name: "laptop", tokenHash: "h-laptop", version: "0.46.0", capabilities: caps, othersCanEdit: true }).returning();
+		const [own] = await t.deps.db.insert(runner).values({ scope: "personal", ownerId: sam.id, name: "laptop", tokenHash: "h-laptop", version: "0.66.0", capabilities: caps, othersCanEdit: true }).returning();
 		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "notes", name: "Notes", status: "ready", runnerId: own!.id, createdBy: sam.id }).returning();
 		seen.length = 0;
 		expect((await sam.patch(`/v1/me/runners/${own!.id}`, { othersCanEdit: false })).status).toBe(200);

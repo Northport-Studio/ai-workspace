@@ -18,6 +18,7 @@
 		TopNav,
 		type ViewTab,
 	} from "@yard/shared/ui";
+	import { CONTEXT_ACTIONS, ORGS, WORKSPACES } from "./fixtures.ts";
 
 	let {
 		kind = "NavMenu",
@@ -68,14 +69,8 @@
 		groups.map((group) => ({ ...group, items: group.items.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase())) }));
 
 	const WORKSPACE_GROUPS: NavMenuGroup[] = [
-		{ heading: "Needs you", items: [{ id: "w1", name: "Asset library", detail: "3 projects, northport/atlas", status: { label: "Needs input", tone: "warn" }, current: true }] },
-		{
-			heading: "Running",
-			items: [
-				{ id: "w2", name: "Billing revamp", detail: "2 projects, northport/billing", status: { label: "Working", tone: "info" } },
-				{ id: "w3", name: "Marketing site", detail: "1 project, northport/site", status: { label: "Computer offline", tone: "danger" }, icon: "lock" },
-			],
-		},
+		{ heading: "Needs you", items: WORKSPACES.slice(0, 1) },
+		{ heading: "Running", items: WORKSPACES.slice(1) },
 	];
 	const WORKSPACE_ACTIONS: NavMenuAction[] = [
 		{ id: "new", label: "New workspace", icon: "plus" },
@@ -98,16 +93,6 @@
 				{ id: "r2", name: "yard-server-01", detail: "Last seen 3h ago", status: { label: "Offline", tone: "danger" } },
 			],
 		},
-	];
-	const CONTEXT_ORGS = [
-		{ id: "o1", name: "Northport Studio", href: "#ContextSwitcher", detail: "Admin · 6 workspaces", current: true },
-		{ id: "o2", name: "Harbor Labs", href: "#ContextSwitcher", detail: "Member" },
-		{ id: "o3", name: "Henrik's sandbox", href: "#ContextSwitcher", detail: "Owner" },
-	];
-	const CONTEXT_ACTIONS: NavMenuAction[] = [
-		{ id: "new", label: "New workspace", icon: "plus" },
-		{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "gear" },
-		{ id: "repositories", label: "Repositories", icon: "repo" },
 	];
 	const PREVIEW_WORKSPACES: Record<string, NavMenuItem[]> = {
 		o2: [
@@ -173,7 +158,7 @@
 		{#if variant === "full"}
 			<TopNav homeHref="#TopNav" onsearch={() => (event = "Search")}>
 				{#snippet switchers()}
-					<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={shown} ontoggle={(v) => ((preview = null), (shown = v))} orgs={CONTEXT_ORGS} workspaces={contextWorkspaces} {preview} onpreview={(o) => (preview = o.current ? null : o.id)} allHref="#TopNav" actions={CONTEXT_ACTIONS} {query} onquery={(q) => (query = q)} onaction={(a) => (event = a.label)} class="max-w-[440px]" />
+					<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="Asset library" open={shown} ontoggle={(v) => ((preview = null), (shown = v))} orgs={ORGS} workspaces={contextWorkspaces} {preview} onpreview={(o) => (preview = o.current ? null : o.id)} allHref="#TopNav" actions={CONTEXT_ACTIONS} {query} onquery={(q) => (query = q)} onaction={(a) => (event = a.label)} class="max-w-[440px]" />
 				{/snippet}
 
 				{#snippet search()}
@@ -192,7 +177,7 @@
 		{:else}
 			<TopNav homeHref="#TopNav" links={TOP_LINKS} menuOpen={shown} onmenu={(v) => (shown = v)} onsearch={() => (event = "Search")}>
 				{#snippet switchers()}
-					<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="All workspaces" current open={false} ontoggle={() => (event = "Switcher")} orgs={CONTEXT_ORGS} workspaces={[]} allHref="#TopNav" query="" onquery={() => {}} class="max-w-[440px]" />
+					<ContextSwitcher org={{ id: "o1", name: "Northport Studio" }} workspace="All workspaces" current open={false} ontoggle={() => (event = "Switcher")} orgs={ORGS} workspaces={[]} allHref="#TopNav" query="" onquery={() => {}} class="max-w-[440px]" />
 				{/snippet}
 				{#snippet menus()}
 					<NavMenu id="story-top-runners" label="Computers" count={2} countLabel="computers" open={false} ontoggle={() => (event = "Computers")} groups={RUNNER_GROUPS} query="" onquery={() => {}} />

@@ -239,12 +239,12 @@ Buckets are a registry. Instance admins add the host's buckets on
 the default for new workspaces. A workspace is pinned to the bucket it was
 made in (the New workspace dialog offers a choice when there are several)
 and stays there: adding or changing buckets never moves existing
-workspaces. At the first boot after this change every existing workspace is
-pinned to the bucket that holds its files.
+workspaces. A workspace not yet pinned is pinned to its org's default bucket
+before any bucket is added, changed or removed.
 
 **Upgrading.** A bucket that an earlier version imported from `S3_*` is removed
-from the registry at boot. Its workspaces are re-pinned to the admin default
-bucket and re-synced from their runner; the old objects stay in the `S3_*`
+from the registry by migration `0140`. Its workspaces are re-pinned to the
+default bucket and re-synced from their runner; the old objects stay in the `S3_*`
 bucket and are not migrated. To keep using that bucket for workspaces, add it
 on `/admin/storage` before upgrading and move the workspaces to it.
 

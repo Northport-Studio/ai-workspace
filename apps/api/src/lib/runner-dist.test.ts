@@ -62,7 +62,7 @@ describe("runner downloads", () => {
 	test("the install scripts come from the API origin and point back at it", async () => {
 		const sh = await t.request("/install.sh");
 		expect(sh.status).toBe(200);
-		expect(await sh.text()).toContain('API="${YARD_SERVER:-${YARD_API:-https://api.example.com}}"');
+		expect(await sh.text()).toContain('API="${YARD_SERVER:-https://api.example.com}"');
 		const ps1 = await (await t.request("/install.ps1")).text();
 		expect(ps1).toContain('"https://api.example.com"');
 		expect(ps1).toContain("yard-windows-$Arch.zip");
@@ -165,7 +165,7 @@ describe("install.ps1", () => {
 	});
 	test("passes YARD_DATA_DIR on to the guided setup", () => {
 		expect(script).toContain("$DataDir = $env:YARD_DATA_DIR");
-		expect(script).toContain("runner up --api $Api --token $Token @DataDirArgs");
+		expect(script).toContain("runner up --server $Api --token $Token @DataDirArgs");
 	});
 	test("asks for no token, reads YARD_SERVER, and ends a new install with Next: yard connect", () => {
 		expect(script).toContain("irm https://api.example.com/install.ps1 | iex");
@@ -216,14 +216,14 @@ describe("install.sh", () => {
 	test("hands over to the guided setup with the data directory and the Docker choice, and exits with its code", async () => {
 		const run = await install(["--token", "yrn_test", "--data-dir", "/srv/yard a", "--install-docker", "--wait", "30"]);
 		expect(run.code).toBe(3);
-		expect(run.args).toEqual(["runner", "up", "--api", expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), "--token", "yrn_test", "--data-dir", "/srv/yard a", "--service", "--install-docker", "--wait", "30"]);
+		expect(run.args).toEqual(["runner", "up", "--server", expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), "--token", "yrn_test", "--data-dir", "/srv/yard a", "--service", "--install-docker", "--wait", "30"]);
 		// Handed over: no "Next:" hint after it.
 		expect(run.stdout).not.toContain("Next:");
 	});
 
 	test("YARD_DATA_DIR, --no-service and --no-install-docker are passed on too; without a token it only installs", async () => {
 		const run = await install(["--token", "yrn_test", "--no-service", "--no-install-docker", "--replace"], { YARD_DATA_DIR: "/srv/yard-b" });
-		expect(run.args).toEqual(["runner", "up", "--api", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
+		expect(run.args).toEqual(["runner", "up", "--server", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
 		expect((await install(["--wait", "soon"])).code).toBe(1);
 	});
 
@@ -270,7 +270,7 @@ describe("install.sh", () => {
 		const fake = join(work, "fakebin");
 		mkdirSync(fake);
 		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });
-		writeFileSync(join(fake, "powershell.exe"), `#!/bin/sh\necho "$YARD_TOKEN|$YARD_API|$YARD_DATA_DIR" > "${work}/ps-env"\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${work}/ps-args"\nexit 4\n`, { mode: 0o755 });
+		writeFileSync(join(fake, "powershell.exe"), `#!/bin/sh\necho "$YARD_TOKEN|$YARD_SERVER|$YARD_DATA_DIR" > "${work}/ps-env"\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${work}/ps-args"\nexit 4\n`, { mode: 0o755 });
 		const run = await install(["--token", "yrn_test", "--data-dir", "C:/yard-data"], { PATH: `${fake}:${process.env.PATH}` }, work);
 		expect(run.code).toBe(4);
 		expect(run.stderr).not.toContain("unsupported operating system");

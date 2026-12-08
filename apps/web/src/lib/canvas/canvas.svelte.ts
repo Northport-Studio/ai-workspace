@@ -55,7 +55,7 @@ import { undoDeletes } from "#lib/state/undo-delete.svelte.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
-import { boundsOf, FRAME_PAD, frameFixes, framesAround, layoutFrames, type Box, type FrameLayout } from "./frames.ts";
+import { boundsOf, FRAME_PAD, framesAround, layoutFrames, type Box, type FrameLayout } from "./frames.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { saveFile } from "#lib/files/download.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
@@ -1106,7 +1106,7 @@ export class CanvasState {
 	/** Blocks on the canvas itself, not in a frame. A frame's members are drawn too, inside it (`visible`). */
 	readonly topLevel = $derived(this.blocks.filter((block) => !block.parent));
 	/** Where frames and their members are drawn, as the document was last read. */
-	#frames: FrameLayout = { abs: new Map(), rel: new Map(), legacy: new Set() };
+	#frames: FrameLayout = { abs: new Map(), rel: new Map() };
 	/** The blocks as the document holds them: a member's place is relative to its frame there. */
 	#stored = new Map<string, Block>();
 	/** How many frames a block sits in. */
@@ -3119,14 +3119,6 @@ export class CanvasState {
 		});
 	}
 
-	/** Writes the older frames' members where they are drawn, before a change that touches a frame (`frameFixes`). */
-	#fixFrames(doc: Y.Doc): void {
-		for (const fix of frameFixes([...this.#stored.values()], this.#frames)) {
-			const current = getBlock(doc, fix.id);
-			if (current) blocksMap(doc).set(fix.id, { ...current, ...fix.patch } as Block);
-		}
-	}
-
 	/** Where a frame is drawn now, from the document as it is in the change being made. */
 	#frameBox(doc: Y.Doc, frameId: string): Box | null {
 		const frame = getBlock(doc, frameId);
@@ -3140,7 +3132,6 @@ export class CanvasState {
 	 * frame they left or joined grow to hold its members. Part of a change (`#edit`).
 	 */
 	#place(doc: Y.Doc, plan: { id: string; x: number; y: number; parent: string | null }[]): void {
-		this.#fixFrames(doc);
 		for (const place of plan) {
 			const current = getBlock(doc, place.id);
 			if (!current) continue;
@@ -3190,7 +3181,6 @@ export class CanvasState {
 
 	/** Gives a frame a new box on the canvas, its members staying where they are on screen. Part of a change. */
 	#setFrameRect(doc: Y.Doc, frameId: string, rect: Box): void {
-		this.#fixFrames(doc);
 		const frame = getBlock(doc, frameId);
 		const before = this.#frameBox(doc, frameId);
 		if (frame?.type !== "context" || !before) return;
@@ -3339,7 +3329,6 @@ export class CanvasState {
 			this.#edit((doc) => {
 				// A frame's blocks stay where they are; a member's place is kept relative to its frame, which grows to hold it.
 				if (block?.type === "context") return this.#setFrameRect(doc, rect.id, rect);
-				this.#fixFrames(doc);
 				const frame = block?.parent ? this.#frameBox(doc, block.parent) : null;
 				updateBlock(doc, rect.id, { x: Math.round(rect.x - (frame?.x ?? 0)), y: Math.round(rect.y - (frame?.y ?? 0)), ...size }, this.#origin);
 			}, "resize");

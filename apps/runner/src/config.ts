@@ -10,11 +10,13 @@ import { type DeclaredCapabilities, declaredCapabilities } from "./declared.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /**
- * The Yard this machine talks to, from the environment: `YARD_SERVER`, then the older names `YARD_API_URL` (the CLI),
- * `RUNNER_API_URL` (the runner, compose files) and `YARD_API` (the install scripts). Null when none is set.
+ * The Yard this machine talks to, from the environment: `YARD_SERVER`. Null when it is not set.
+ *
+ * `RUNNER_API_URL` is still read after it: every runner-compose.yml handed out so far (and its .env) sets that name, and
+ * those containers install the newest runner each time they start, so dropping it would point them at the official Yard.
  */
 export function serverFromEnv(env: Record<string, string | undefined> = process.env): string | null {
-	const set = [env.YARD_SERVER, env.YARD_API_URL, env.RUNNER_API_URL, env.YARD_API].find((v) => v?.trim());
+	const set = [env.YARD_SERVER, env.RUNNER_API_URL].find((v) => v?.trim());
 	return set ? normalizeServer(set) : null;
 }
 

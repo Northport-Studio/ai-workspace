@@ -371,22 +371,7 @@ export default [
 		args: { kind: "TerminalFrame", message: "", notice: "", direct: false },
 		presets: { Body: {}, Starting: { message: "Starting shell…" }, Offline: { message: "Computer offline" }, "Copied notice": { notice: "Copied" }, Direct: { direct: true } },
 	}),
-	defineStory({
-		component: "Composer",
-		title: "Composer: new project",
-		section: container,
-		note: "the new-project dialog's text field is the work composer: paste or drop files, attachment chips, / for commands, @ for files, the mic, the model; Create a spec first decides how the project starts",
-		render: ContainerGForm,
-		argTypes: {
-			rows: { control: "number", min: 1, max: 10 },
-			withAttachments: { control: "boolean", label: "Attachments" },
-			modelLabel: { control: "text" },
-			specFirst: { control: "boolean", label: "Create a spec first" },
-			listening: { control: "boolean", label: "Dictating" },
-		},
-		args: { kind: "Composer", rows: 4, withAttachments: true, modelLabel: "Claude Opus, high", specFirst: true, listening: false },
-		presets: { Default: {}, "No attachments": { withAttachments: false }, "Work only": { specFirst: false }, Dictating: { listening: true } },
-	}),
+
 	defineStory({
 		component: "ProjectBranchChoice",
 		title: "ProjectBranchChoice",

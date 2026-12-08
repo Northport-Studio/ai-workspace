@@ -370,7 +370,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace", "feedback"] },
 	{
 		why: "a workspace's Feedback page, its hosted form, what is made from an entry or from several selected ones in the Make dialog (Prototype, Write spec, New project, one or one per entry, and the links they keep), and Admin, Feedback, where Yard's in-app feedback is sent to a workspace",
-		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/routes/(app)/admin/feedback/**", "apps/web/src/lib/feedback/{inbox.svelte.ts,made.ts,make-dialog.svelte.ts,MakeFeedbackDialog.svelte}", "apps/web/src/lib/library/make-prototype.svelte.ts", "apps/web/src/lib/catalog/feedback-demo.ts", "apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
+		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/routes/(app)/admin/feedback/**", "apps/web/src/lib/feedback/{inbox.svelte.ts,made.ts,make-dialog.svelte.ts,MakeFeedbackDialog.svelte}", "apps/web/src/lib/library/make-prototype.svelte.ts","apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
 		run: ["feedback"],
 	},
 	{
@@ -545,7 +545,6 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/routes/(app)/*/w/*/g/**",
 			"apps/web/src/lib/canvas/goal-placement.svelte.ts",
 			"apps/web/src/lib/canvas/blocks/Goal.svelte",
-			"packages/shared/src/contract/goal.ts",
 			"packages/shared/ui/app/{PlanChangeCard,AppConfigDiff}.svelte",
 			"packages/shared/ui/board/**",
 			"packages/shared/ui/canvas/{GoalBlock,DecisionsBlock}.svelte",

@@ -1,5 +1,4 @@
-import { compareVersions } from "@yard/shared";
-import { FILE_CHUNK_BYTES, FILE_STREAM_RUNNER_VERSION, FILE_STREAM_WINDOW, type FileStreamOut, type RootRef } from "@yard/shared/protocol";
+import { FILE_CHUNK_BYTES, FILE_STREAM_WINDOW, type FileStreamOut, type RootRef } from "@yard/shared/protocol";
 import { type LinkRegistry, RunnerCallError } from "./link-registry.ts";
 
 /**
@@ -7,23 +6,17 @@ import { type LinkRegistry, RunnerCallError } from "./link-registry.ts";
  * one link frame carries. The bytes pass through; neither end holds the whole file.
  */
 
-/** Without the streams (an older runner, or one held by another API process), `fs.read` answers up to this much, which fits a frame as base64. */
+/** Without the streams (a runner held by another API process), `fs.read` answers up to this much, which fits a frame as base64. */
 export const SINGLE_FRAME_FILE_BYTES = 10 * 1024 * 1024;
 
 /** The runner can stream files to and from this process. */
 export function canStreamFiles(links: LinkRegistry, runnerId: string): boolean {
-	const version = links.version(runnerId);
-	return links.isLocal(runnerId) && !!version && compareVersions(version, FILE_STREAM_RUNNER_VERSION) >= 0;
+	return links.isLocal(runnerId);
 }
 
-/** Why a file above `SINGLE_FRAME_FILE_BYTES` cannot be moved: the runner is old, or another API process holds it. */
-export function tooLargeForLink(links: LinkRegistry, runnerId: string, what: "download" | "upload"): RunnerCallError {
-	return new RunnerCallError(
-		"too_large",
-		links.isLocal(runnerId)
-			? `This file is too large to ${what} from this computer's version (at most ${SINGLE_FRAME_FILE_BYTES / 1024 / 1024} MB). Update the computer to ${FILE_STREAM_RUNNER_VERSION} or later.`
-			: `This file is too large to ${what} through this server right now (at most ${SINGLE_FRAME_FILE_BYTES / 1024 / 1024} MB). Try again in a moment.`,
-	);
+/** Why a file above `SINGLE_FRAME_FILE_BYTES` cannot be moved: another API process holds the runner. */
+export function tooLargeForLink(what: "download" | "upload"): RunnerCallError {
+	return new RunnerCallError("too_large", `This file is too large to ${what} through this server right now (at most ${SINGLE_FRAME_FILE_BYTES / 1024 / 1024} MB). Try again in a moment.`);
 }
 
 /**

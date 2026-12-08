@@ -43,7 +43,7 @@ beforeAll(async () => {
 	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
 	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.53.0" }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
@@ -53,7 +53,7 @@ beforeAll(async () => {
 		ids[slug] = row!.id;
 	}
 	links.isOnline = () => true;
-	links.version = () => "0.53.0";
+	links.version = () => "0.66.0";
 	cli = new BoxCli(t.deps);
 	// T-1 started from menu, T-2 links to menu in its notes, T-3 belongs to kitchen, T-4 is nobody's (done).
 	for (const [title, body] of [["Menu page", ""], ["Prices", `For [[project:${ids.menu}]](menu)`], ["Kitchen board", ""], ["Old", ""]] as const) {

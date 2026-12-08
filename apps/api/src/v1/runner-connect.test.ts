@@ -14,7 +14,7 @@ let member: TestUser;
 let orgId: string;
 let otherOrgId: string;
 
-const machine = { hostname: "ALEX-PC", os: "win32", arch: "x64", mode: "docker", cpus: 8, memBytes: 16e9, version: "0.56.0" };
+const machine = { hostname: "ALEX-PC", os: "win32", arch: "x64", mode: "docker", cpus: 8, memBytes: 16e9, version: "0.66.0" };
 
 const startConnect = async (purpose: "setup" | "add" = "setup") => {
 	const res = await t.request("/v1/runners/connect/start", { method: "POST", json: { machine, purpose }, origin: null });

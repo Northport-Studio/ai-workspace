@@ -8,7 +8,7 @@ updated: 2026-12-07
 covers:
   - apps/api/src/app.ts
   - apps/api/src/lib/api-keys.ts
-  - packages/shared/src/generated/openapi.json
+  - packages/shared/src/contract/**
 ---
 
 Everything the web app does goes through the same HTTP API, and you can

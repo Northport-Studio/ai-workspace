@@ -1097,12 +1097,12 @@ personal key.
 A runner connects to `https://api.useyard.app` unless told otherwise. For a
 self-hosted Yard:
 
-- `yard runner up --token <token> --api <url>`: with `--token`, the API to
+- `yard runner up --token <token> --server <url>`: with `--token`, the API to
   connect to.
 - `yard runner config set api <url>`: point an existing runner at another
   API. The token is checked against it first.
 
-The install script's own `--api <url>` option, and downloading the script
+The install script's own `--server <url>` option, and downloading the script
 from the instance's API, do the same at install time.
 
 ## Operations tasks (not code)

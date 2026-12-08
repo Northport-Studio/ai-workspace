@@ -67,9 +67,9 @@ is fine (`--server yard.example.com` means `https://yard.example.com`,
 `useyard.app` the official one). Without it: `YARD_SERVER`, then the
 server this machine last connected to, then the official
 `https://api.useyard.app`. Every command reads it the same way: the flag,
-`YARD_SERVER` (the older `YARD_API_URL`, `RUNNER_API_URL` and `YARD_API`
-still work), what was saved, then the official one. `--api` is an older
-name for `--server`.
+`YARD_SERVER`, what was saved, then the official one. A runner also reads
+`RUNNER_API_URL` after `YARD_SERVER`: every runner-compose.yml handed out
+so far sets it, and those containers install the newest runner each start.
 
 A token is only needed by scripts that enrol a computer without a browser
 (`yard runner up --token …`, from Yard → Computers, in the workspace sidebar); one-time
@@ -349,7 +349,7 @@ The service is restarted after a crash and after an update (exit 75), but
 not when restarting cannot help: when the API refused the token or the
 runner is not enrolled it exits 78 (systemd has `RestartPreventExitStatus=78`)
 or, under launchd, 0 (the job's `KeepAlive` is `SuccessfulExit = false`).
-Its log says why; fix it with `yard runner config set token <token>` (or `yard runner up --api … --token …`).
+Its log says why; fix it with `yard runner config set token <token>` (or `yard runner up --server … --token …`).
 A service installed by an earlier build restarts on every exit until it is
 installed again (`yard runner service install`).
 
@@ -747,12 +747,17 @@ outright: it degrades with a clear message until the runner is updated.
 Pushing a `vX.Y.Z` tag for a minor or patch is optional; a major version
 always gets one.
 
-The API checks a runner's version before it asks for something newer. For
-example "Update when idle" (`runner.update` with `whenIdle`) needs 0.30.0:
-the API answers `409 runner_update_when_idle_unsupported` for an older
-runner without asking it, and `/busy` says `listed: false` when the runner
-could not list its work (`runner.busyWork`, 0.26.0), so the page never shows
-an empty list as if nothing ran. A waiting update lives in the runner's
+**The oldest supported runner is 0.60.0** (`MIN_RUNNER_VERSION` in
+`apps/api/src/ws/runner-link.ts`). An older runner, or one whose version does
+not parse, is refused at its hello: the API closes the link with
+`versionMismatch` (4010) and a `runner_outdated: …` reason that says to run
+`yard update`. Every runner treats 4010 as fatal, so it prints the reason and
+exits 78 instead of reconnecting. Code in the API, the web app and
+`packages/shared` may assume 0.60.0 without checking; when a later change
+raises the floor, move `MIN_RUNNER_VERSION` and delete the checks below it.
+Above it, the API checks a runner's version before it asks for something
+newer (e.g. `REMOTE_SESSION_RUNNER_VERSION`, `MODS_STEP3_RUNNER_VERSION`).
+A waiting update lives in the runner's
 memory only: it reports `runner.updatePending` when that changes and again
 on every connection, and the API clears the flag when the runner drops.
 
@@ -1499,7 +1504,7 @@ their own workspace's part of it under Settings → Resources.
 | `RUNNER_HOSTING_*` | see [Hosting](#hosting) | the machine-local hosting settings |
 
 `yard runner up` flags and the settings they save: `--data-dir` (which
-runner), `--token`/`--api` (`config.json`: `token`, `apiUrl`, and
+runner), `--token`/`--server` (`config.json`: `token`, `apiUrl`, and
 `enrolledAt` once Yard confirmed it), `--mode` (`mode`), `--service` /
 `--no-service`, `--install-docker` / `--no-install-docker`, `--wait`,
 `--replace`, `--yes`. To change a saved one later: `yard runner config set
@@ -1670,7 +1675,7 @@ token and revokes the old one (org admins; `POST
   resolves to the new token after a restart.
 - **Offline, or older than this feature:** the old token is revoked all the
   same (and a connection that did not take the new one is closed). The dialog
-  shows the commands to reconnect the machine: `yard runner up --api …
+  shows the commands to reconnect the machine: `yard runner up --server …
   --token … --service` on a machine that has the CLI, the installer one-liner,
   or the compose variables. The new token is shown only once.
 

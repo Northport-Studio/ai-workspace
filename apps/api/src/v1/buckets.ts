@@ -83,9 +83,13 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 		await secrets.put(where.scope, where.owner, where.name, body.secretAccessKey);
 	};
 
+	/** Before the buckets change: a workspace made while none took new ones stays with the bucket its files went to since. */
+	const pinFirst = (scope: "instance" | "org", orgId: string | null) => deps.storage.pinUnpinned(scope === "org" ? orgId! : undefined);
+
 	const create = async (scope: "instance" | "org", orgId: string | null, body: z.infer<typeof CreateStorageBucketBody>) => {
 		validate(body);
 		if (!body.secretAccessKey && !body.sealedSecretAccessKey) throw new RequestError(400, "invalid_request", "A secret access key is required.");
+		await pinFirst(scope, orgId);
 		if (body.isDefault) await clearDefault(scope, orgId);
 		const [row] = await db
 			.insert(storageBucket)
@@ -96,6 +100,7 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	const update = async (row: BucketRow, body: z.infer<typeof UpdateStorageBucketBody>) => {
+		await pinFirst(row.scope, row.orgId);
 		if (body.isDefault) await clearDefault(row.scope, row.orgId);
 		const [next] = await db
 			.update(storageBucket)
@@ -107,6 +112,7 @@ export function registerBucketRoutes(v1: App, deps: AppDeps): void {
 	};
 
 	const remove = async (row: BucketRow) => {
+		await pinFirst(row.scope, row.orgId);
 		if ((await workspacesOn(deps, row.id)) > 0) throw new RequestError(409, "bucket_in_use", "Workspaces still keep their files here. Move them to another bucket first.");
 		await db.delete(storageBucket).where(eq(storageBucket.id, row.id));
 		const where = bucketSecret(row);

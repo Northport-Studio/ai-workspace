@@ -78,14 +78,14 @@ beforeAll(async () => {
 	const { db, links, agents, rooms } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [host] = await db.insert(runner).values({ orgId, scope: "org", name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
+	const [host] = await db.insert(runner).values({ orgId, scope: "org", name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = host!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 
 	// The runner: documents in memory, the database's tables as introspection reads them, and turns that keep their prompt.
 	links.isOnline = () => true;
-	links.version = () => "0.23.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
 		if (method === "insight.query" && params.mode === "introspect")
