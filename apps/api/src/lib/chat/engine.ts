@@ -138,15 +138,14 @@ export class ChatEngine extends ChatEngineTurns {
 		this.deps.links.on("box.oom", (runnerId, p) => this.onBoxOom(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_oom_failed", error: String(err) }))));
 		this.deps.links.on("box.exited", (runnerId, p) => this.onBoxExited(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_exited_failed", error: String(err) }))));
 		this.deps.links.on("agent.background", (runnerId, p) => this.onRunnerBackground(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_background_failed", error: String(err) }))));
-		this.usageSweep = setInterval(() => void this.resumeDue().catch((err) => console.error(JSON.stringify({ tag: "usage_sweep_failed", error: String(err) }))), USAGE_SWEEP_MS);
-		this.usageSweep.unref?.();
+		this.usageSweep = this.deps.scheduler.every("usage-sweep", USAGE_SWEEP_MS, () => this.resumeDue());
 	}
 
-	private usageSweep: ReturnType<typeof setInterval> | null = null;
+	private usageSweep: (() => void) | null = null;
 
 	/** Drops pending work at shutdown. */
 	shutdown(): void {
-		if (this.usageSweep) clearInterval(this.usageSweep);
+		this.usageSweep?.();
 		this.usageSweep = null;
 		for (const timer of this.resumeTimers.values()) clearTimeout(timer);
 		this.resumeTimers.clear();

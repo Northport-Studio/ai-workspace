@@ -36,8 +36,7 @@ export class DirectTickets {
 			return { ok: true as const };
 		});
 		// Used tickets and expired ones are of no further use.
-		const sweep = setInterval(() => void this.deps.db.delete(directTicket).where(lt(directTicket.expiresAt, new Date(Date.now() - 3600_000))).catch(() => {}), 10 * 60_000);
-		sweep.unref?.();
+		this.deps.scheduler.every("direct-tickets-sweep", 10 * 60_000, () => this.deps.db.delete(directTicket).where(lt(directTicket.expiresAt, new Date(Date.now() - 3600_000))));
 	}
 
 	private loadKey(): Promise<TicketKey> {
@@ -156,16 +155,9 @@ export class DirectTickets {
 
 	/** Every runner with a direct URL, again: hourly, so a domain that stopped answering is noticed. */
 	startChecks(everyMs = 3600_000): void {
-		const timer = setInterval(
-			() =>
-				void this.deps.cluster
-					.leader("direct-checks", async () => {
-						const rows = await this.deps.db.select().from(runner).where(isNotNull(runner.directUrl)).catch(() => []);
-						for (const row of rows) await this.verify(row).catch(() => {});
-					})
-					.catch(() => {}),
-			everyMs,
-		);
-		timer.unref?.();
+		this.deps.scheduler.every("direct-checks", everyMs, async () => {
+			const rows = await this.deps.db.select().from(runner).where(isNotNull(runner.directUrl)).catch(() => []);
+			for (const row of rows) await this.verify(row).catch(() => {});
+		});
 	}
 }

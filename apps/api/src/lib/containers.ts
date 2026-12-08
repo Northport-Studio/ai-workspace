@@ -26,9 +26,10 @@ export class Containers extends ContainersClose {
 		this.refreshing.clear();
 		for (const timer of this.specEdits.values()) clearTimeout(timer);
 		this.specEdits.clear();
-		if (this.prSweep) clearInterval(this.prSweep);
+		this.prRecheck.stop();
+		this.prSweep?.();
 		this.prSweep = null;
-		if (this.retentionSweep) clearInterval(this.retentionSweep);
+		this.retentionSweep?.();
 		this.retentionSweep = null;
 	}
 
@@ -212,12 +213,9 @@ export class Containers extends ContainersClose {
 			for (const { c, repoId, branch } of matches) await this.recordPr(c.workspaceId, c.slug, repoId, { number: pr.number, url: pr.html_url, state }, { name: p.sender?.login ?? null, onGitHub: true }, branch).catch(() => {});
 		});
 		if (this.deps.env.NODE_ENV !== "test") {
-			this.prSweep = setInterval(() => void this.sweepPrs().catch(() => {}), 10 * 60_000);
-			this.prSweep.unref?.();
+			this.prSweep = this.deps.scheduler.every("pr-sweep", 10 * 60_000, () => this.sweepPrs());
 			// Closed projects past their workspace's retention are deleted by one process at a time.
-			const retention = () => void this.deps.cluster.leader("closed-retention", async () => void (await this.sweepRetention())).catch((err) => console.error(JSON.stringify({ tag: "closed_retention_failed", error: String(err) })));
-			this.retentionSweep = setInterval(retention, 60 * 60_000);
-			this.retentionSweep.unref?.();
+			this.retentionSweep = this.deps.scheduler.every("closed-retention", 60 * 60_000, () => this.sweepRetention());
 		}
 
 		workspaces.counters.push(async (workspaceId) => {

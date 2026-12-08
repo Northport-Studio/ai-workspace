@@ -45,6 +45,7 @@ export class Hosting {
 			if (online) void this.configure(runnerId).catch((err) => console.error(JSON.stringify({ tag: "hosting_configure_failed", runnerId, error: String(err) })));
 			else {
 				this.states.delete(runnerId);
+				this.announce(runnerId);
 				// A customer runner that went away stops answering on the edge at once; an edge that went away is synced when it comes back.
 				this.scheduleEdgeSync();
 			}
@@ -53,6 +54,7 @@ export class Hosting {
 			const before = this.states.get(runnerId);
 			this.states.set(runnerId, state);
 			await this.deps.db.update(runner).set({ hostingCapabilities: { docker: state.docker, maxApps: state.maxApps, lastError: state.lastError } }).where(eq(runner.id, runnerId));
+			if (JSON.stringify(before) !== JSON.stringify(state)) this.announce(runnerId);
 			// The edge pins the proxy-mode origin's certificate: a new one goes to the edge.
 			if (before?.fingerprint !== state.fingerprint) this.scheduleEdgeSync();
 		});
@@ -72,6 +74,11 @@ export class Hosting {
 		this.domains.stop();
 		if (this.syncTimer) clearTimeout(this.syncTimer);
 		this.syncTimer = null;
+	}
+
+	/** The runner's hosting settings or state changed: its open Hosting settings read them again (`runner.hosting`). */
+	announce(runnerId: string): void {
+		this.deps.broker.publish(`runner:${runnerId}`, "runner.hosting", { runnerId });
 	}
 
 	/** What the runner reported last, or null. */
@@ -171,10 +178,14 @@ export class Hosting {
 	async configure(runnerId: string): Promise<HostingState | null> {
 		const { db, links } = this.deps;
 		const [row] = await db.select().from(runner).where(eq(runner.id, runnerId));
-		if (!row || !this.canHost(row)) return null;
+		if (!row || !this.canHost(row)) {
+			this.announce(runnerId);
+			return null;
+		}
 		const settings = await this.settingsFor(row);
 		const state = await links.call(runnerId, "hosting.configure", settings, { timeoutMs: 60_000 });
 		this.states.set(runnerId, state);
+		this.announce(runnerId);
 		// The edge learns every label when it (re)starts; a customer runner's key or origin changed.
 		if (settings.edge || settings.public) this.scheduleEdgeSync();
 		// Hosting changed under the workspaces whose apps run here: their Apps tabs look again.

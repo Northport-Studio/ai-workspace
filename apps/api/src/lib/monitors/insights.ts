@@ -271,7 +271,7 @@ function statValue(card: Pick<CardRow, "viz" | "mapping">, result: InsightResult
 }
 
 export class Insights {
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 	/** Workspaces whose boards from before stats are being moved to tabs right now. */
 	private readonly migrating = new Map<string, Promise<number>>();
 
@@ -831,15 +831,13 @@ export class Insights {
 		return done;
 	}
 
-	start(leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+	start(): void {
 		if (this.timer) return;
-		const run = () => void leader("insights", async () => void (await this.tick())).catch((err) => console.error(JSON.stringify({ tag: "insight_worker_failed", error: String(err) })));
-		this.timer = setInterval(run, REFRESH_INTERVAL_MS);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("insights", REFRESH_INTERVAL_MS, () => this.tick());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 

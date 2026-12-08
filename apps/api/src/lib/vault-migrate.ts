@@ -43,7 +43,7 @@ export interface MigrationReport {
 
 export class VaultMigration {
 	private running: Promise<MigrationReport> | null = null;
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -51,19 +51,18 @@ export class VaultMigration {
 	 * Runs soon, every 10 minutes, and whenever a runner comes online (it may hold a vault that was missing). `leader`
 	 * keeps it to one API instance at a time.
 	 */
-	start(leader: (name: string, job: () => Promise<void>) => Promise<void> = (_name, job) => job()): void {
+	start(): void {
 		if (this.timer) return;
-		const go = () => void leader("vault-migrate", async () => void (await this.run())).catch((err) => console.error(JSON.stringify({ tag: "vault_migrate_failed", error: String(err) })));
+		const go = () => void this.deps.cluster.leader("vault-migrate", async () => void (await this.run())).catch((err) => console.error(JSON.stringify({ tag: "vault_migrate_failed", error: String(err) })));
 		this.deps.links.onStatus((_runnerId, online) => {
 			if (online) setTimeout(go, 2_000).unref?.();
 		});
-		this.timer = setInterval(go, 10 * 60_000);
-		this.timer.unref?.();
-		setTimeout(go, 30_000).unref?.();
+		this.timer = this.deps.scheduler.every("vault-migrate", 10 * 60_000, () => this.run(), { firstMs: 30_000 });
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
+		this.timer = null;
 	}
 
 	/** One pass; a pass already under way is joined, not doubled. */

@@ -38,7 +38,7 @@ export abstract class MergeQueueBase {
 	protected readonly shortened = new Map<string, number>();
 	/** Per workspace: no wake before this (GitHub's rate limit holds until then). */
 	protected readonly holds = new Map<string, number>();
-	protected sweep: ReturnType<typeof setInterval> | null = null;
+	protected sweep: (() => void) | null = null;
 	protected stopped = false;
 
 	/** Waits while GitHub computes whether a pull request can merge, or while CI runs. Tests shorten them. */

@@ -12,9 +12,19 @@ import { markMergedFrom } from "../feedback-inbox.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
 import { type ContainerRow, type UserRef, partTitle, onWorkspaceBranch, pushRefused, type PrUpdate, conflictNotice } from "./helpers.ts";
 import { ContainersSetup } from "./setup.ts";
+import { PrRecheck } from "../pr-recheck.ts";
 
 /** Pushing a project's branches, its pull requests and its follow-up worktrees. */
 export abstract class ContainersPulls extends ContainersSetup {
+	/** Pull requests GitHub has not decided on yet are asked about again; the project is announced once it has. */
+	protected readonly prRecheck = new PrRecheck(async (id, actorId) => {
+		const row = await this.byId(id);
+		if (!row || row.closedAt) return false;
+		const { undecided, changed } = await this.syncPrs(row, actorId, { recheck: false });
+		if (changed) this.announce((await this.byId(id)) ?? row);
+		return undecided;
+	});
+
 	// ---- finishing ---------------------------------------------------------------------
 
 	/** Pushes every worktree branch that has commits, with the caller's own GitHub token. */
@@ -490,11 +500,13 @@ export abstract class ContainersPulls extends ContainersSetup {
 	}
 
 	/** Looks pull requests up again on GitHub (someone may have merged or closed one there). */
-	async syncPrs(row: ContainerRow, actorId: string, options: { retryMs?: number } = {}): Promise<void> {
+	async syncPrs(row: ContainerRow, actorId: string, options: { retryMs?: number; recheck?: false } = {}): Promise<{ undecided: boolean; changed: boolean }> {
 		const { env, githubUsers } = this.deps;
 		const token = await githubUsers.token(actorId).catch(() => null);
-		if (!token) return;
+		if (!token) return { undecided: false, changed: false };
 		let mergedNow = false;
+		let undecided = false;
+		let changed = false;
 		for (const { link, repo: r } of await this.reposOf(row.id)) {
 			if (link.mode !== "worktree" || !link.prNumber) continue;
 			const pr = await findPull(env, token, pullsRepo(r), pullHead(r, link.branch)).catch(() => null);
@@ -503,11 +515,15 @@ export abstract class ContainersPulls extends ContainersSetup {
 			// by GitHub still computing it (`unknown` is shown as "Checking…" and asked again), a push waits once.
 			const asked = pr.state === "open" ? await pullMergeability(env, token, pullsRepo(r), pr.number, options.retryMs ?? 0).catch(() => ({ mergeable: link.prMergeable ?? ("unknown" as const), baseSha: undefined })) : null;
 			const mergeable = asked?.mergeable ?? null;
+			undecided ||= mergeable === "unknown";
 			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable && pr.draft === link.prDraft) continue;
 			await this.setPr(row, r, link, { ...pr, mergeable, baseSha: asked?.baseSha }, { name: null, onGitHub: true });
+			changed = true;
 			mergedNow ||= pr.state === "merged";
 		}
 		// Merged on GitHub itself: the same clean-up as merging from here.
 		if (mergedNow) await this.cleanupWorktrees(row, "merged");
+		if (undecided && options.recheck !== false) this.prRecheck.soon(row.id, actorId);
+		return { undecided, changed };
 	}
 }

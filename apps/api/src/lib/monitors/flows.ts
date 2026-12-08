@@ -81,7 +81,7 @@ const sealedEnvParam = (sealed: Record<string, SealedForRunner>) => (Object.keys
 export class Flows {
 	/** Runs in flight here, by run id: `monitor.step` events for them become live events on the workspace channel. */
 	private readonly live = new Map<string, { workspaceId: string; flowId: string }>();
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 	/** Runs started by the scheduler that have not finished (so a stop can wait for them in tests). */
 	readonly pending = new Set<Promise<unknown>>();
 
@@ -532,15 +532,13 @@ export class Flows {
 		});
 	}
 
-	start(leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+	start(): void {
 		if (this.timer) return;
-		const run = () => void leader("monitors", async () => void (await this.tick())).catch((err) => console.error(JSON.stringify({ tag: "flow_scheduler_failed", error: String(err) })));
-		this.timer = setInterval(run, SCHEDULER_INTERVAL_MS);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("monitors", SCHEDULER_INTERVAL_MS, () => this.tick());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 

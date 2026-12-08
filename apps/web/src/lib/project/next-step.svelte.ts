@@ -69,14 +69,6 @@ export class NextStepSystem {
 					.catch(() => (this.conflictFiles = { ...this.conflictFiles, [key]: [] }));
 			}
 		});
-		// GitHub works out in the background whether a pull request merges: while it has not said, the project is read again.
-		$effect(() => {
-			const container = this.container;
-			if (container.status !== "done" || this.done.kind !== "checking") return;
-			const id = container.id;
-			const timer = setInterval(() => void this.containers.refresh(id), 4000);
-			return () => clearInterval(timer);
-		});
 		$effect(() => {
 			const accounts = this.signIn?.accounts;
 			if (!this.signedOut) this.refused = null;

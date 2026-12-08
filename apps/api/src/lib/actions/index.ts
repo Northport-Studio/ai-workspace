@@ -103,7 +103,7 @@ export class Actions {
 	}
 
 	start(): void {
-		this.triggers.start((name, job) => this.deps.cluster.leader(name, job));
+		this.triggers.start();
 	}
 
 	stop(): void {

@@ -22,6 +22,7 @@ import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
 import { Hosting } from "./lib/hosting.ts";
 import { Cluster } from "./lib/cluster/cluster.ts";
+import { Scheduler } from "./lib/cluster/scheduler.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { unsubscribeKey } from "./lib/email-preferences.ts";
 import { takeBackKey } from "./lib/feedback-take-back.ts";
@@ -86,6 +87,8 @@ export interface AppDeps {
 	hosting: Hosting;
 	/** Several API processes: the bus, the process registry, forwarding and job locks. Inert with CLUSTER=off. */
 	cluster: Cluster;
+	/** The periodic jobs, each on the process that holds its cluster lock, with jitter. */
+	scheduler: Scheduler;
 	/** Realtime fan-out to browsers. */
 	broker: Broker;
 	presence: Presence;
@@ -187,6 +190,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		storageMoves: null as never,
 		hosting: null as never,
 		cluster,
+		scheduler: new Scheduler((name, job) => cluster.leader(name, job)),
 		github: new GithubApp(env),
 		githubUsers: new GithubUsers(db, env, secrets),
 		githubWebhook: [],

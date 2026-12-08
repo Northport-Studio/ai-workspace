@@ -1,5 +1,5 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import { hub } from "#lib/realtime/hub.ts";
+import { live } from "#lib/realtime/live.ts";
 import type { components } from "@yard/shared/client";
 import { errorText } from "#lib/format/nav.ts";
 import type { QueueScope, RunnerLoadSettings } from "#lib/runners/load.svelte.ts";
@@ -48,7 +48,6 @@ export class RunnersState {
 	updating = $state<Record<string, { to: string; since: number }>>({});
 	/** Set when a runner did not come back on its new build in time; the page shows it once and clears it. */
 	stuck = $state<string | null>(null);
-	#timer: ReturnType<typeof setInterval> | null = null;
 	#reload: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
@@ -109,25 +108,25 @@ export class RunnersState {
 
 	/**
 	 * Keeps the list fresh while a page is open: a runner that connects or drops flips at once (the org channel's
-	 * `runner.status`), and a reading follows for what came with it (version, last seen, hardware). The poll stays
-	 * as the fallback for a socket that is down. Returns the stop function.
+	 * `runner.status`), and a reading follows for what came with it (version, last seen, hardware). It is read again
+	 * after a reconnect, and once a minute only while the socket is down. Returns the stop function.
 	 */
-	watch(everyMs = 5000): () => void {
+	watch(): () => void {
 		const org = this.orgId();
-		void this.load();
-		this.#timer = setInterval(() => void this.load(), everyMs);
-		let off = () => {};
-		if (org) {
-			hub.start();
-			off = hub.subscribe(`org:${org}`, (event) => {
-				if (event.name !== "runner.status") return;
-				this.apply(event.payload as { runnerId?: string; online?: boolean });
-			});
+		if (!org) {
+			void this.load();
+			return () => {};
 		}
+		const off = live({
+			channels: [`org:${org}`],
+			matches: (event) => {
+				if (event.name === "runner.status") this.apply(event.payload as { runnerId?: string; online?: boolean });
+				return false;
+			},
+			load: () => void this.load(),
+		});
 		return () => {
 			off();
-			if (this.#timer) clearInterval(this.#timer);
-			this.#timer = null;
 			if (this.#reload) clearTimeout(this.#reload);
 			this.#reload = null;
 		};

@@ -4,19 +4,17 @@
 	 * and what runs on it now. Settings open over the page (`?runner=<id>`); Connect a computer opens `?connect`.
 	 * "Runner" stays in code and the CLI (`yard computers` is `yard remote runners`); people read "computer".
 	 */
-	import type { components } from "@yard/shared/client";
 	import { Button, Icon, Status, Tag } from "@yard/shared/ui";
+	import { untrack } from "svelte";
 	import { page } from "$app/state";
-	import { api, unwrap } from "#lib/api.ts";
-	import { computerRows, type ComputerRow } from "#lib/computers/computers.ts";
+	import { ComputersBusy } from "#lib/computers/busy.svelte.ts";
+	import { computerRows } from "#lib/computers/computers.ts";
 	import { busyRows } from "#lib/format/runners.ts";
 	import { connectUrl, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { WorkspaceRunnersState } from "#lib/runners/workspace-runners.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { RunnersState } from "#lib/state/runners.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-
-	type RunnerBusy = components["schemas"]["RunnerBusy"];
 
 	const session = useSession();
 	const org = getOrgState();
@@ -25,30 +23,29 @@
 	const here = new WorkspaceRunnersState(() => session.workspace?.id);
 	const rows = $derived(computerRows(runners.runners, here.data, { admin: org.isAdmin }));
 	/** What runs on each computer the viewer manages, read when the page opens and every half minute. */
-	let busy = $state<Record<string, RunnerBusy>>({});
+	const computers = new ComputersBusy(() => session.workspace?.orgId, () => rows);
 	/** The computer a ⌘K result or a link pointed at (`?computer=<id>`). */
 	const wanted = $derived(page.url.searchParams.get("computer"));
-
-	async function readBusy(row: ComputerRow): Promise<void> {
-		if (!row.manages || !row.online) return;
-		try {
-			const read = row.kind === "personal" ? await unwrap(api.GET("/v1/me/runners/{id}/busy", { params: { path: { id: row.id } } })) : await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/busy", { params: { path: { org: workspace.orgId, id: row.id } } }));
-			busy = { ...busy, [row.id]: read };
-		} catch {
-			// Unknown is shown as "not listed", as for an older computer.
-		}
-	}
+	/** The computers whose work can be read: read again when one connects or the viewer comes to manage it. */
+	const readable = $derived(
+		rows
+			.filter((r) => r.manages && r.online)
+			.map((r) => r.id)
+			.join(),
+	);
 
 	$effect(() => {
 		void workspace.id;
-		void runners.load().then(() => Promise.all(rows.map(readBusy)));
 		void here.load();
-		const stop = runners.watch(15_000);
-		const timer = setInterval(() => void Promise.all(rows.map(readBusy)), 30_000);
+		const stop = runners.watch();
+		const stopBusy = computers.watch();
 		return () => {
 			stop();
-			clearInterval(timer);
+			stopBusy();
 		};
+	});
+	$effect(() => {
+		if (readable) untrack(() => void computers.load());
 	});
 	$effect(() => {
 		if (!wanted) return;
@@ -78,7 +75,7 @@
 		{:else}
 			<ul class="m-0 flex list-none flex-col gap-3 p-0" data-computers-list>
 				{#each rows as row (row.id)}
-					{@const work = busy[row.id]}
+					{@const work = computers.busy[row.id]}
 					<li class={["flex flex-col gap-3 rounded-card border p-4", wanted === row.id ? "border-accent" : "border-line"]} data-computer={row.id}>
 						<div class="flex flex-wrap items-center gap-2">
 							<span class="flex size-8 flex-none items-center justify-center rounded-control bg-surface text-fg-muted"><Icon name="monitor" size={16} /></span>

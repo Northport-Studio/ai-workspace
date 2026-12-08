@@ -108,12 +108,11 @@ export async function deliverOutbox(ctx: ApiSystemContext, opts: { entityIds?: s
 }
 
 /** Delivers what routes left (a crash between commit and delivery, a retry) every few seconds, on one API node. */
-export function startOutboxWorker(ctx: ApiSystemContext, leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+export function startOutboxWorker(ctx: ApiSystemContext & Pick<AppDeps, "scheduler">): void {
 	const pass = async () => {
 		for (let round = 0; round < 20; round++) if (!(await deliverOutbox(ctx)).delivered) break;
 	};
-	const timer = setInterval(() => void leader("entity-outbox", pass).catch(() => {}), 5_000);
-	timer.unref?.();
+	ctx.scheduler.every("entity-outbox", 5_000, pass);
 }
 
 type Current = { kind: string; components: Map<string, { data: unknown; visibleTo: string[] | null; updatedAt: Date }> };

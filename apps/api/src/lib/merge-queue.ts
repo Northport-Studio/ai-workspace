@@ -69,8 +69,8 @@ export class MergeQueue extends MergeQueueSteps {
 	async start(): Promise<void> {
 		await this.resumeAll();
 		if (this.deps.env.NODE_ENV !== "test") {
-			this.sweep = setInterval(() => void this.resumeAll().catch(() => {}), 60_000);
-			this.sweep.unref?.();
+			// On every process: it resumes the queues this process is not running yet.
+			this.sweep = this.deps.scheduler.every("merge-queue-resume", 60_000, () => this.resumeAll(), { leader: false });
 		}
 	}
 
@@ -83,7 +83,7 @@ export class MergeQueue extends MergeQueueSteps {
 		this.stopped = true;
 		for (const { timer } of this.timers.values()) clearTimeout(timer);
 		this.timers.clear();
-		if (this.sweep) clearInterval(this.sweep);
+		this.sweep?.();
 		this.sweep = null;
 	}
 }

@@ -26,8 +26,8 @@ export abstract class ContainersBase {
 	protected readonly adoptRefused = new Set<string>();
 	/** `<runnerId>:<workspaceId>` pairs already reported as missing on their runner. */
 	protected readonly missingOnRunner = new Set<string>();
-	protected prSweep: ReturnType<typeof setInterval> | null = null;
-	protected retentionSweep: ReturnType<typeof setInterval> | null = null;
+	protected prSweep: (() => void) | null = null;
+	protected retentionSweep: (() => void) | null = null;
 	/** A pull request of a project changed state (opened, merged, closed). */
 	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
