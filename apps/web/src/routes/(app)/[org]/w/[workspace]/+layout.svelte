@@ -19,6 +19,7 @@
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { DeleteConfirms } from "#lib/library/delete-confirm.svelte.ts";
 	import MonitorHost from "#lib/monitors/MonitorHost.svelte";
+	import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -46,6 +47,7 @@
 	import { featureOfPath, homeHref, placeOf } from "#lib/workspace/places.ts";
 	import type { FeatureKey } from "@yard/shared/mod";
 	import PageSlot from "#lib/views/PageSlot.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
 	import { RunningApps } from "#lib/apps/running.svelte.ts";
@@ -61,6 +63,8 @@
 	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
+	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
+	import { tray } from "#lib/everything/tray.svelte.ts";
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
@@ -194,6 +198,13 @@
 	$effect(() => {
 		const panel = filesPanel;
 		if (panel && fileDialog.subject && workspace?.status === "ready") return untrack(() => panel.start());
+	});
+	/** The editor of the file open in the file dialog: one per file opened, as the dialog is drawn again for each. */
+	const fileBench = $derived.by(() => {
+		const subject = fileDialog.subject;
+		const current = session;
+		if (!subject || !current) return null;
+		return untrack(() => new WorkbenchState({ workspaceId: current.workspace!.id, root: subject.root, toast: (text, tone) => current.toast(text, tone), onconflict: (id) => current.openConflict(id) }));
 	});
 	// The account's settings (pins, what was opened lately) follow the person to this browser.
 	$effect(() => {
@@ -792,6 +803,7 @@
 					base={viewBase}
 					{place}
 					{featuresOff}
+					registry={viewRegistry}
 					{variant}
 					width={variant === "beside" ? navSidebarWidth(rowWidth, layout!.sidebarWidth) : undefined}
 					resize={variant === "beside" ? sidebarResize : undefined}
@@ -867,7 +879,7 @@
 							{#if setup}
 								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
-								<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase}>
+								<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase} views={viewRegistry.forSlot("pane.tab")}>
 									{#key panes?.reloads[paneId] ?? 0}{@render children()}{/key}
 								</PageSlot>
 							{/if}
@@ -996,7 +1008,7 @@
 				{@const ask = confirmDelete.current}
 				<ConfirmDialog title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} tone="danger" busy={ask.busy} onconfirm={ask.confirm} oncancel={ask.cancel} />
 			{/if}
-			<MonitorHost {session} />
+			<MonitorHost {session} {monitorUi} />
 			{#if connectReposOpen && org.org && session.workspace}
 				<ConnectReposDialog
 					orgId={org.org.id}
@@ -1011,13 +1023,13 @@
 					}}
 				/>
 			{/if}
-			{#if fileDialog.subject && filesPanel}
+			{#if fileDialog.subject && filesPanel && fileBench}
 				{#key fileDialog.subject}
-					<FileDialogHost {session} subject={fileDialog.subject} panel={filesPanel} onclose={() => fileDialog.close()} />
+					<FileDialogHost {session} subject={fileDialog.subject} bench={fileBench} panel={filesPanel} onclose={() => fileDialog.close()} />
 				{/key}
 			{/if}
-			<PaletteHost {palette} />
-			<TrayDock {session} />
+			<PaletteHost {palette} register={(rows) => hotkeys.register(rows)} />
+			<TrayDock {session} {tray} />
 			<!-- A phone has Chats in its bottom bar instead: a conversation opens full screen in Inbox. -->
 			{#if !embedded && !settingUp && conversationList && !viewport.phone}
 				<ChatDock boxes={chatBoxes} list={chats} phone={viewport.phone} onproject={openProjectChat} onopentab={(id) => (chatBoxes.close(id), void go(`${viewBase}/inbox?c=${id}`))} />

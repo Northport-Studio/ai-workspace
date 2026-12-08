@@ -257,7 +257,7 @@
 				<FilesList {list} title="Everything" browseHref={`${base}/everything?editor`} onopenbeside={(row) => window.open(row.href, "_blank", "noopener")} />
 				{#if modViews.length && workspaceId}
 					<section class="flex flex-col gap-4" data-everything-views>
-						<ViewSlot {workspaceId} slot="everything.view" showTitle context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
+						<ViewSlot registry={viewRegistry} {workspaceId} slot="everything.view" showTitle context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
 					</section>
 				{/if}
 			</div>

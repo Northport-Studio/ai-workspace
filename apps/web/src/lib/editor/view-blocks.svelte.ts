@@ -13,6 +13,7 @@ import { api, unwrap } from "#lib/api.ts";
 import DocViewBlock from "./DocViewBlock.svelte";
 import { entityBlock, type EntityBlock } from "./view-block.ts";
 import { viewBlockHost } from "./view-block-host.svelte.ts";
+import { viewRegistry } from "#lib/views/registry.svelte.ts";
 
 ;
 
@@ -46,6 +47,8 @@ class ViewBlockNodeView implements NodeView {
 				get failed() {
 					return self.#failed;
 				},
+				host: viewBlockHost,
+				registry: viewRegistry,
 			},
 		});
 	}

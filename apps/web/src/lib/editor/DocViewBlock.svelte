@@ -7,9 +7,8 @@
 	import type { ViewBlock } from "@yard/shared/doc";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
-	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+	import type { ViewRegistry } from "#lib/views/registry.svelte.ts";
 	import type { EntityBlock } from "./view-block.ts";
-	import { viewBlockHost } from "./view-block-host.svelte.ts";
 
 	interface Props {
 		block: ViewBlock | null;
@@ -17,13 +16,16 @@
 		entity: EntityBlock | null;
 		/** The entity could not be loaded. */
 		failed: boolean;
+		/** The workspace the editor is in, and what opens a ref (`viewBlockHost`). */
+		host: { workspaceId: string | null; open: (ref: unknown) => void };
+		/** The views the app knows (`viewRegistry`). */
+		registry: ViewRegistry;
 	}
 
-	let { block, entity, failed }: Props = $props();
+	let { block, entity, failed, host, registry }: Props = $props();
 
-	const host = viewBlockHost;
 	const ws = $derived(host.workspaceId);
-	const known = $derived(!!block?.view && viewRegistry.forSlot("doc.block").some((v) => v.key === block.view));
+	const known = $derived(!!block?.view && registry.forSlot("doc.block").some((v) => v.key === block.view));
 
 	const openHref = $derived(block?.entity ? `/everything?q=${encodeURIComponent(block.label || block.entity)}` : null);
 	const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -36,7 +38,7 @@
 		{#if !ws}
 			<p class="text-small text-fg-muted">{block.label || block.view}</p>
 		{:else if known}
-			<ViewSlot workspaceId={ws} slot="doc.block" only={block.view} showTitle open={(ref) => host.open(ref)} />
+			<ViewSlot {registry} workspaceId={ws} slot="doc.block" only={block.view} showTitle open={(ref) => host.open(ref)} />
 		{:else}
 			<p class="text-small text-fg-muted">The view <code>{block.view}</code> is not installed here. Its mod may be off for you or this project.</p>
 		{/if}

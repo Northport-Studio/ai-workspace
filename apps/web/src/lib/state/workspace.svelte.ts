@@ -264,6 +264,8 @@ export class WorkspaceSession {
 	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
 	 */
 	draftMonitors: (() => void) | null = () => monitorUi.draftMonitors({ sheetId: null });
+	/** Opens a monitor's draft with "Needs you" beside it, over whatever page is open. */
+	openMonitorDraft = (kind: import("#lib/monitors/store.svelte.ts").DraftKind, id: string): void => monitorUi.openDraft(kind, id);
 	/** What the sidebar's Monitors row says at its right: how many there are, or a few words ("6 to merge"). */
 	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
 	/** How many entries of the Feedback inbox are new, for the sidebar's Feedback row; undefined until read. */

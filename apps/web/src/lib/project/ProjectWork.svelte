@@ -21,17 +21,20 @@
 
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import ProjectModSwitches from "#lib/mods/ProjectModSwitches.svelte";
-	import { ProjectModSwitches as ModSwitchesState } from "#lib/mods/project-mods.svelte.ts";
+
 	import ProjectOverview from "./ProjectOverview.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
 	import ProjectResources from "./ProjectResources.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
+	import type { ViewRegistry } from "#lib/views/registry.svelte.ts";
 
 	interface Props {
 		project: ProjectPage;
+		/** The views the app knows (`viewRegistry`): a mod's own tab is drawn from it. */
+		registry: ViewRegistry;
 	}
 
-	let { project }: Props = $props();
+	let { project, registry }: Props = $props();
 	const container = $derived(project.container!);
 	const tab = $derived(project.tab);
 	const root = $derived(project.root);
@@ -42,7 +45,7 @@
 		if (tab === "crew") approvals.load();
 	});
 	/** The Mods tab's switches: each mod on or off for this project. */
-	const modSwitches = $derived(new ModSwitchesState(container.workspaceId, container.id));
+	const modSwitches = $derived(project.modSwitches!);
 	$effect(() => {
 		if (tab === "mods" && !project.modTab) void modSwitches.load();
 	});
@@ -57,7 +60,7 @@
 		{#if project.modTab}
 			<!-- A mod's own tab: the view it added to the project, under the name it gave it. -->
 			<div class="px-6 py-5 max-sm:px-4" data-project-mod-tab={project.modTab}>
-				<ViewSlot workspaceId={container.workspaceId} slot="project.tab" only={project.modTab} context={{ project: container, me: project.session.user }} open={(ref) => { if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href); }} />
+				<ViewSlot {registry} workspaceId={container.workspaceId} slot="project.tab" only={project.modTab} context={{ project: container, me: project.session.user }} open={(ref) => { if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href); }} />
 			</div>
 		{:else if tab === "overview"}
 			<ProjectOverview {project} />

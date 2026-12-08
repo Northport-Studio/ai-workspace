@@ -10,13 +10,15 @@
 	import DraftMonitorsDialog from "./DraftMonitorsDialog.svelte";
 	import MonitorDraftPanel from "./MonitorDraftPanel.svelte";
 	import { monitorsOf } from "./store.svelte.ts";
-	import { monitorUi } from "./ui.svelte.ts";
+	import type { MonitorUi } from "./ui.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
+		/** What pages asked the monitors for (`monitorUi`): the dialog and the draft open. */
+		monitorUi: MonitorUi;
 	}
 
-	let { session }: Props = $props();
+	let { session, monitorUi }: Props = $props();
 
 	const workspaceId = $derived(session.workspace?.id ?? null);
 	const store = $derived(workspaceId ? monitorsOf(workspaceId) : null);

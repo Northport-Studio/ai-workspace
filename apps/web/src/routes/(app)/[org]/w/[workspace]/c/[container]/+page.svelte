@@ -11,12 +11,14 @@
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
+	import { ScreenshotState } from "#lib/container/screenshot.svelte.ts";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import { CHAT_BOTTOM } from "#lib/project/chat-dock.ts";
 	import { ProjectPage } from "#lib/project/project.svelte.ts";
 	import ProjectMenu from "#lib/project/ProjectMenu.svelte";
 	import ProjectNextStep from "#lib/project/ProjectNextStep.svelte";
 	import ProjectWork from "#lib/project/ProjectWork.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
@@ -31,6 +33,10 @@
 	project.start();
 	const container = $derived(project.container);
 	const closed = $derived(project.closed);
+	// The screenshot form of the project shown, made again when another project opens (its fields are saved per project).
+	const shotWorkspace = $derived(container?.workspaceId ?? null);
+	const shotSlug = $derived(container?.slug ?? null);
+	const shots = $derived(shotWorkspace && shotSlug ? new ScreenshotState(shotWorkspace, shotSlug) : null);
 	let titleInput = $state<HTMLInputElement | null>(null);
 	$effect(() => {
 		if (project.renaming) titleInput?.select();
@@ -126,7 +132,7 @@
 					</section>
 				{:else if !project.narrow}
 					<!-- The work on top, the project's chat docked at the bottom of the pane: it goes when the pane goes. -->
-					<ProjectWork {project} />
+					<ProjectWork {project} registry={viewRegistry} />
 					{@const folded = project.chatDock.folded}
 					<section aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-t border-line bg-bg" style={folded ? undefined : `height:${chatHeight}px`} data-chat-window={folded ? "folded" : "open"} data-chat-docked data-chat-pinned data-chat-side="bottom">
 						{#if !folded}
@@ -143,7 +149,7 @@
 						<div class={["min-h-0 flex-1 flex-col", folded ? "hidden" : "flex"]}>{@render chat()}</div>
 					</section>
 				{:else}
-					<ProjectWork {project} />
+					<ProjectWork {project} registry={viewRegistry} />
 					{#if project.pane === "chat"}
 						<button type="button" class="absolute inset-0 z-20 cursor-default border-none bg-scrim max-sm:hidden" aria-label="Close the chat" tabindex="-1" onclick={() => (project.pane = "work")}></button>
 						<section aria-label="Chat" class="absolute inset-y-0 right-0 z-30 flex w-[min(420px,100%)] min-h-0 flex-col border-l border-line bg-bg shadow-overlay max-sm:w-full max-sm:border-l-0 max-sm:shadow-none" data-chat-window="open" data-chat-pinned data-chat-side="left" data-chat-over>
@@ -219,9 +225,9 @@
 
 {#if project.menuAnchor && container}<ProjectMenu {project} anchor={project.menuAnchor} />{/if}
 
-{#if container && project.canEdit}
+{#if container && shots && project.canEdit}
 	{#key container.slug}
-		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={project.shotAnchor} onclose={() => (project.shotAnchor = null)} ontoast={(text) => toasts.show(text)} />
+		<ScreenshotPopover {shots} anchor={project.shotAnchor} onclose={() => (project.shotAnchor = null)} ontoast={(text) => toasts.show(text)} />
 	{/key}
 {/if}
 
