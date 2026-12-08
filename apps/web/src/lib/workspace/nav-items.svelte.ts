@@ -10,7 +10,7 @@
  *   doc, place a reference) is offered only while it is on screen.
  */
 import { investigationHref, investigationOf } from "./investigations.ts";
-import { tabHref } from "./places.ts";
+import { prototypeHref, tabHref } from "./places.ts";
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
@@ -38,8 +38,8 @@ import { attachTargetOf, routeDrop, targetLabel, type AttachTarget } from "./nav
 import { contextEntityOf } from "@yard/shared/contract";
 import { entityOfFlat } from "@yard/shared/entity";
 
-/** A prototype's own page; `home` is the document it is kept in when it is not the workspace's own. */
-export const prototypeHref = (base: string, home: string | null, block: string): string => `${base}/prototypes/${encodeURIComponent(block)}${home ? `?sheet=${encodeURIComponent(home)}` : ""}`;
+// Kept with the workspace's other addresses, which load without the canvas.
+export { prototypeHref };
 
 /** A project as a row: "needs you" in the warning colour while it waits for an answer, a dot while it runs. */
 export function projectRow(session: WorkspaceSession, container: ContainerDto, current: boolean): NavDoc {

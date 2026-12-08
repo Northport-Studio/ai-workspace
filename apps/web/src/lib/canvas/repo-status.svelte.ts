@@ -5,6 +5,7 @@
  */
 import type { components } from "@yard/shared/client";
 import { relativeTime } from "#lib/code/roots.ts";
+import { currentTime } from "#lib/workspace/clock.svelte.ts";
 
 type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
 export type RepoState = WorkspaceRepo["state"];
@@ -39,24 +40,13 @@ export function repoStatus(mounted: Pick<WorkspaceRepo, "state" | "error" | "err
 	}
 }
 
-/** The time, moving on every 15 seconds while something on screen shows how long ago a thing happened. */
-class Clock {
-	now = $state(Date.now());
-	#users = 0;
-	#timer: ReturnType<typeof setInterval> | null = null;
-
-	use(): () => void {
-		if (this.#users++ === 0) {
-			this.now = Date.now();
-			this.#timer = setInterval(() => (this.now = Date.now()), 15_000);
-		}
-		return () => {
-			if (--this.#users === 0 && this.#timer) {
-				clearInterval(this.#timer);
-				this.#timer = null;
-			}
-		};
-	}
-}
-
-export const clock = new Clock();
+/**
+ * The time for "how long ago" on the canvas: the app's one clock, which moves on once a minute while something on
+ * screen reads it. `use()` is kept for its callers; reading `now` is what keeps the clock going.
+ */
+export const clock = {
+	get now(): number {
+		return currentTime();
+	},
+	use: (): (() => void) => () => {},
+};

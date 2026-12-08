@@ -3,6 +3,7 @@
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatController } from "./chat.svelte.ts";
 	import { linkSteps } from "./feed.ts";
+	import { currentTime, everySecond } from "#lib/workspace/clock.svelte.ts";
 	import type { RenderOptions } from "./markdown.ts";
 
 	interface Props {
@@ -23,13 +24,9 @@
 	const running = $derived(found?.subagent.status === "running");
 	let stepsOpen = $state(true); // ui-state: the steps are open
 
-	let now = $state(Date.now()); // ui-state: a clock tick for the times shown
-	$effect(() => {
-		if (!running) return;
-		now = Date.now();
-		const timer = setInterval(() => (now = Date.now()), 1000);
-		return () => clearInterval(timer);
-	});
+	/** The times shown; they count in seconds while the subagent runs. */
+	const now = $derived(currentTime());
+	$effect(() => (running ? everySecond() : undefined));
 
 	// Gone from the chat (it was cleared, or the message is no longer loaded): back to the feed.
 	$effect(() => {

@@ -1,6 +1,7 @@
 import { hostLoad, type RunnerLoad } from "@yard/shared";
 import type { BoxStats, HostStats } from "@yard/shared/protocol";
 import type { HubPong, HubSocket, HubStatus } from "@yard/shared/realtime";
+import { currentTime } from "#lib/workspace/clock.svelte.ts";
 
 /** How often an open workspace pings. */
 export const PING_EVERY_MS = 5_000;
@@ -45,8 +46,13 @@ export class ConnectionHealth {
 
 	/** When the last reply arrived; until the first one, when waiting for it began. */
 	#lastReplyAt = $state(0);
-	/** A clock that ticks once a second while this is running, so "8 s ago" counts up on screen. */
+	/**
+	 * The time as of the last reply, or of the last time the silence crossed a line (stale, lagging). In between, the
+	 * shared clock moves "8 s ago" on, every second only while the health card shows it.
+	 */
 	#now = $state(0);
+	/** Wakes up when the silence crosses the next line; a reply in time puts it off, so a healthy connection never wakes it. */
+	#deadline: ReturnType<typeof setTimeout> | null = null;
 	#running = $state(false);
 	/** The socket has been open at least once: only then is a closed one "reconnecting". */
 	#wasOpen = false;
@@ -60,7 +66,7 @@ export class ConnectionHealth {
 
 	/** How long ago the last reply was, in ms. 0 while not running. */
 	get sinceReplyMs(): number {
-		return this.#running && this.#lastReplyAt ? Math.max(0, this.#now - this.#lastReplyAt) : 0;
+		return this.#running && this.#lastReplyAt ? Math.max(0, Math.max(this.#now, currentTime()) - this.#lastReplyAt) : 0;
 	}
 
 	/** The last reply is old enough to mention. */
@@ -89,12 +95,13 @@ export class ConnectionHealth {
 		const offPong = this.socket.onPong((pong) => this.#pong(pong));
 		const offStatus = this.socket.onStatus((status) => this.#status(status));
 		const offBeat = this.socket.setPingEvery(PING_EVERY_MS);
-		const clock = setInterval(() => (this.#now = Date.now()), 1000);
+		this.#arm();
 		// A hidden tab's timers sleep: on coming back, ask at once and count the silence from now, not from before the nap.
 		const shown = () => {
 			if (document.visibilityState !== "visible") return;
 			this.#now = Date.now();
 			this.#lastReplyAt = Math.max(this.#lastReplyAt, this.#now - STALE_AFTER_MS);
+			this.#arm();
 			this.socket.ping();
 		};
 		document.addEventListener("visibilitychange", shown);
@@ -103,14 +110,33 @@ export class ConnectionHealth {
 			offPong();
 			offStatus();
 			offBeat();
-			clearInterval(clock);
+			if (this.#deadline) clearTimeout(this.#deadline);
+			this.#deadline = null;
 			document.removeEventListener("visibilitychange", shown);
 		};
+	}
+
+	/**
+	 * Wakes up once the silence since the last reply is worth mentioning (a second past stale, the pings come every
+	 * five), then once it means lag, then with every ping while it lasts.
+	 */
+	#arm(): void {
+		if (this.#deadline) clearTimeout(this.#deadline);
+		const since = Date.now() - this.#lastReplyAt;
+		const next = [STALE_AFTER_MS + 1000, LAG_AFTER_MS + 1].find((line) => line > since);
+		this.#deadline = setTimeout(
+			() => {
+				this.#now = Date.now();
+				this.#arm();
+			},
+			next === undefined ? PING_EVERY_MS : next - since,
+		);
 	}
 
 	#pong(pong: HubPong): void {
 		this.#now = Math.max(this.#now, pong.at);
 		this.#lastReplyAt = pong.at;
+		if (this.#running) this.#arm();
 		this.reconnecting = false;
 		this.apiRttMs = pong.rttMs;
 		this.trips = [...this.trips, pong.rttMs].slice(-TRIPS_KEPT);

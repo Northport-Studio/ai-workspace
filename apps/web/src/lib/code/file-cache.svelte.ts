@@ -7,6 +7,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { highlightLines } from "./highlight.ts";
+import { Lru } from "./lru.ts";
 import { rootKey, rootQuery, type CodeRoot } from "./roots.ts";
 
 export interface CachedFile {
@@ -23,11 +24,21 @@ export interface CachedFile {
 
 const LOADING: CachedFile = { status: "loading", lines: [], text: "", binary: false, truncated: false, error: null };
 
+/**
+ * How much a tab keeps: the files least recently shown go first. A file a block still shows is read again when it
+ * comes back into view; one on its way in is never dropped.
+ */
+const LIMITS = { entries: 300, bytes: 32 * 1024 * 1024 };
+
+/** What a cached file holds, roughly: two bytes a character of its text and of its highlighted lines. */
+const sizeOf = (file: CachedFile): number => 2 * (file.text.length + file.lines.reduce((sum, line) => sum + line.length, 0) + (file.error?.length ?? 0));
+
 class FileCache {
 	readonly #files = new SvelteMap<string, CachedFile>();
 	/** The workspace and root each cached key was read from, for refreshing. */
 	readonly #roots = new Map<string, { workspaceId: string; root: CodeRoot; path: string }>();
 	readonly #inFlight = new Set<string>();
+	readonly #lru = new Lru(LIMITS);
 	/** Workspaces whose `git.changed` events are being followed. Kept for the life of the tab: a handful at most. */
 	readonly #watched = new Set<string>();
 
@@ -42,7 +53,10 @@ class FileCache {
 	get(workspaceId: string, root: CodeRoot, path: string): CachedFile {
 		const key = this.#key(workspaceId, root, path);
 		const hit = this.#files.get(key);
-		if (hit) return hit;
+		if (hit) {
+			this.#lru.touch(key);
+			return hit;
+		}
 		// Not in the map yet: start loading outside the current derivation.
 		queueMicrotask(() => void this.#load(workspaceId, root, path));
 		return LOADING;
@@ -54,16 +68,25 @@ class FileCache {
 		this.#inFlight.add(key);
 		this.#roots.set(key, { workspaceId, root, path });
 		this.#watch(workspaceId);
-		if (!this.#files.has(key)) this.#files.set(key, LOADING);
+		if (!this.#files.has(key)) this.#store(key, LOADING);
 		try {
 			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: workspaceId }, query: { ...rootQuery(root), path } } }));
 			const lines = file.binary ? [] : await highlightLines(file.content, path);
-			this.#files.set(key, { status: "ready", lines, text: file.binary ? "" : file.content, binary: file.binary, truncated: file.truncated, error: null });
+			this.#store(key, { status: "ready", lines, text: file.binary ? "" : file.content, binary: file.binary, truncated: file.truncated, error: null });
 		} catch (err) {
 			// A refresh that fails keeps what was on screen.
-			if (!refresh || this.#files.get(key)?.status !== "ready") this.#files.set(key, { ...LOADING, status: "error", error: (err as Error)?.message || "Could not load the file." });
+			if (!refresh || this.#files.get(key)?.status !== "ready") this.#store(key, { ...LOADING, status: "error", error: (err as Error)?.message || "Could not load the file." });
 		} finally {
 			this.#inFlight.delete(key);
+		}
+	}
+
+	/** Keeps a file, and lets go of the least recently shown ones over the limits. */
+	#store(key: string, file: CachedFile): void {
+		this.#files.set(key, file);
+		for (const old of this.#lru.set(key, sizeOf(file), (k) => this.#inFlight.has(k))) {
+			this.#files.delete(old);
+			this.#roots.delete(old);
 		}
 	}
 
