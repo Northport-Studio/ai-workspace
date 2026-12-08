@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { appComponentRules, codeOnly, propNames, sharedUiRules, specifiers, stateCalls } from "./stateless.ts";
+import { appComponentRules, codeOnly, moduleInstances, propNames, sharedUiRules, specifiers, stateCalls, valueImports } from "./stateless.ts";
 
 const component = (script: string, markup = "<p>x</p>") => `<script lang="ts">\n${script}\n</script>\n\n${markup}\n`;
 
@@ -30,12 +30,28 @@ describe("stateless rules", () => {
 		expect(sharedUiRules("packages/shared/ui/x/C.svelte", component("const go = () => git.fetch(true);"))).toEqual([]);
 	});
 
-	test("an app component does no I/O and copies no prop unmarked, but may keep a state of its own", () => {
+	test("an app component does no I/O, copies no prop and keeps no state unmarked, and makes no system", () => {
 		expect(appComponentRules(component("onMount(async () => (data = await (await fetch(url)).json()));"))).toEqual(["io-in-ui"]);
 		expect(appComponentRules(component("const seen = localStorage.getItem('k');"))).toEqual(["io-in-ui"]);
 		expect(appComponentRules(component("let { rule }: Props = $props();\nlet draft = $state({ ...rule });"))).toEqual(["prop-copy"]);
 		expect(appComponentRules(component("let { rule }: Props = $props();\nlet draft = $state({ ...rule }); // ui-state: the rule being edited"))).toEqual([]);
-		expect(appComponentRules(component("let { rule }: Props = $props();\nlet open = $state(false);\nconst go = () => store.fetch();"))).toEqual([]);
+		expect(appComponentRules(component("let { rule }: Props = $props();\nlet open = $state(false);"))).toEqual(["unmarked-state"]);
+		expect(appComponentRules(component("let open = $state(false); // ui-state: whether the menu is open\nconst go = () => store.fetch();"))).toEqual([]);
+		expect(appComponentRules(component("const view = new CanvasState(ws);"))).toEqual(["own-state-class"]);
+		expect(appComponentRules(component("const s = new Set();\nconst label = 'new FooState(';"))).toEqual([]);
+	});
+
+	test("module instances: what a module makes at load, and what a component imports", () => {
+		const mod = moduleInstances(
+			'export const auth = new AuthState();\nexport let count = $state(0);\nconst hidden = new Map();\nexport { hidden as shown };\nexport const make = () => new X();\nexport { a as b } from "./a.ts";\nexport * from "./c.ts";',
+		);
+		expect([...mod.names].sort()).toEqual(["auth", "count", "shown"]);
+		expect(mod.reexports).toEqual([{ spec: "./a.ts", names: [{ from: "a", as: "b" }] }, { spec: "./c.ts", names: "*" }]);
+		expect(moduleInstances("export default new Toasts();").names.has("default")).toBe(true);
+		expect(valueImports('import type { A } from "a";\nimport B, { c, type D, e as f } from "b";\nimport * as ns from "n";')).toEqual([
+			{ spec: "b", names: ["default", "c", "e"] },
+			{ spec: "n", names: ["*"] },
+		]);
 	});
 
 	test("helpers: props, state calls, strings and imports", () => {

@@ -9,6 +9,9 @@
  *     systems and hand them down),
  *   - a component in apps/web fetches, opens a socket or uses web storage itself, or copies a prop into a `$state`
  *     not marked `// ui-state: <why>`,
+ *   - a component in apps/web keeps any other `$state` not marked `// ui-state: <why>` (unmarked-state), makes its own
+ *     system with `new XxxState(` (own-state-class), or imports a module-level instance from any module: a singleton
+ *     (`export const x = new …`) or an exported `$state` (module-instance),
  *   - a view component (packages/shared/ui/view) keeps a `$state` not marked `// ui-state: <why>`,
  *   - a shared component keeps a `$state` that starts from a prop, not marked `// ui-state:`,
  *   - shared UI fetches, opens a socket, or uses web storage or cookies (scripts/lib/stateless.ts),
@@ -17,10 +20,11 @@
  *
  *   bun run check:stateless           check
  *   bun run check:stateless --shrink  take out the lines nothing needs any more
+ *   bun run check:stateless --adopt   once, when a rule is added: put its hits of today in the baseline
  */
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { appComponentRules, sharedUiRules, specifiers } from "./lib/stateless.ts";
+import { appComponentRules, moduleInstances, sharedUiRules, specifiers, valueImports } from "./lib/stateless.ts";
 
 const root = join(import.meta.dir, "..");
 /** No component or system compares provider names: what an agent can do is read from `AGENT_CATALOG`'s capabilities. */
@@ -53,6 +57,57 @@ function libPath(spec: string, file: string): string | null {
 
 const API = /^#lib\/api(\.ts)?$/;
 const STATE = /^#lib\/state(\/|$)/;
+const SHARED_PKG = join(root, "packages/shared");
+const sharedExports = JSON.parse(readFileSync(join(SHARED_PKG, "package.json"), "utf8")).exports as Record<string, string | { default: string }>;
+
+/** The file an import names, for the app's own modules and @yard/shared; null for packages from node_modules. */
+function resolveModule(spec: string, from: string): string | null {
+	let base: string | null = null;
+	if (spec === "#lib" || spec.startsWith("#lib/")) base = join(WEB_LIB, spec.slice(5));
+	else if (spec.startsWith(".")) base = resolve(dirname(from), spec);
+	else if (spec === "@yard/shared" || spec.startsWith("@yard/shared/")) {
+		const sub = `.${spec.slice("@yard/shared".length)}`;
+		const exact = sharedExports[sub];
+		if (exact) base = join(SHARED_PKG, typeof exact === "string" ? exact : exact.default);
+		else if (sub.startsWith("./ui/")) base = join(SHARED_PKG, sub);
+	}
+	if (!base) return null;
+	for (const candidate of [base, `${base}.ts`, `${base}.svelte.ts`, join(base, "index.ts")]) {
+		if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+	}
+	return null;
+}
+
+const instanceCache = new Map<string, Set<string>>();
+/** The names a module exports that are instances made at load, following its re-exports. */
+function instancesOf(file: string, seen = new Set<string>()): Set<string> {
+	const cached = instanceCache.get(file);
+	if (cached) return cached;
+	if (seen.has(file) || file.endsWith(".svelte") || !/\.(ts|js)$/.test(file)) return new Set();
+	seen.add(file);
+	const { names, reexports } = moduleInstances(readFileSync(file, "utf8"));
+	for (const re of reexports) {
+		const target = resolveModule(re.spec, file);
+		if (!target) continue;
+		const there = instancesOf(target, seen);
+		if (re.names === "*") for (const n of there) if (n !== "default") names.add(n);
+		else for (const { from, as } of re.names) if (there.has(from)) names.add(as);
+	}
+	instanceCache.set(file, names);
+	return names;
+}
+
+/** Whether a component imports a module-level instance (a singleton system, a `$state` exported by a module). */
+function importsInstance(source: string, file: string): boolean {
+	const script = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!).join("\n");
+	for (const { spec, names } of valueImports(script)) {
+		const target = resolveModule(spec, file);
+		if (!target) continue;
+		const instances = instancesOf(target);
+		if (names.some((n) => (n === "*" ? instances.size > 0 : instances.has(n)))) return true;
+	}
+	return false;
+}
 
 /** Each `<rule> <file>` that breaks the rules today. */
 function violations(): Set<string> {
@@ -77,7 +132,10 @@ function violations(): Set<string> {
 			if (STATE.test(lib)) found.add(`imports-state ${rel}`);
 		}
 		// A catalog story stands in for the system: it starts its demo state from the variant it is shown in.
-		if (!rel.includes("/catalog/")) for (const rule of appComponentRules(source)) found.add(`${rule} ${rel}`);
+		if (!rel.includes("/catalog/")) {
+			for (const rule of appComponentRules(source)) found.add(`${rule} ${rel}`);
+			if (importsInstance(source, file)) found.add(`module-instance ${rel}`);
+		}
 	}
 	for (const file of components(SHARED_UI, [], true)) {
 		const rel = relative(root, file);
@@ -95,17 +153,23 @@ try {
 	// No baseline yet: everything is new.
 }
 
-/** The baseline at the point this work started from: the merge base with main, or else the last commit. */
-function committedBaseline(): string[] | null {
-	const git = (...args: string[]) => {
-		const run = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
-		return run.exitCode === 0 ? run.stdout.toString() : null;
-	};
+const git = (...args: string[]) => {
+	const run = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+	return run.exitCode === 0 ? run.stdout.toString() : null;
+};
+
+/**
+ * The baseline at the point this work started from (the merge base with main, or else the last commit), and the
+ * rules the check knew then: a rule added since may bring its hits of that day into the baseline once (`--adopt`).
+ */
+function committedBaseline(): { lines: string[]; knows: (rule: string) => boolean } | null {
 	const base = git("merge-base", "HEAD", "origin/main")?.trim();
 	for (const rev of [base, "HEAD"]) {
 		if (!rev) continue;
 		const text = git("show", `${rev}:${BASELINE}`);
-		if (text !== null) return parse(text);
+		if (text === null) continue;
+		const script = git("show", `${rev}:scripts/check-stateless.ts`) ?? "";
+		return { lines: parse(text), knows: (rule) => script.includes(`"${rule}":`) };
 	}
 	return null;
 }
@@ -113,6 +177,16 @@ function committedBaseline(): string[] | null {
 const HEADER = "# Components that break the stateless rules today (scripts/check-stateless.ts). This list may only shrink.\n";
 const now = violations();
 const known = new Set(baseline);
+
+const committed = committedBaseline();
+
+if (process.argv.includes("--adopt")) {
+	// Today's hits of the rules added since the committed baseline: the starting point of their ratchet.
+	const adopted = [...now].filter((line) => !known.has(line) && committed && !committed.knows(line.split(" ")[0]!));
+	writeFileSync(baselinePath, `${HEADER}${[...baseline, ...adopted].sort().join("\n")}\n`);
+	console.log(`baseline: adopted ${adopted.length} lines of new rules`);
+	process.exit(0);
+}
 
 if (process.argv.includes("--shrink")) {
 	const kept = baseline.filter((line) => now.has(line));
@@ -129,6 +203,9 @@ const WHY: Record<string, string> = {
 	"view-state": "keeps a $state in a view component: a view draws what its host gives it; mark only UI state (`// ui-state: <why>`)",
 	"prop-copy": "copies a prop into a $state, which goes stale when the prop changes: read the prop, or mark a deliberate draft `// ui-state: <why>`",
 	"io-in-ui": "fetches, opens a socket or uses web storage in a component: a component is given its data and a system (`*.svelte.ts`) loads it",
+	"unmarked-state": "keeps a $state not marked `// ui-state: <why>`: data state lives in a system (`#lib/state/…`) the route makes and passes down",
+	"own-state-class": "makes its own system (`new XxxState(`): the route or parent makes it and passes it in",
+	"module-instance": "imports a module-level instance (a singleton or an exported $state): take it as a prop from the route",
 };
 
 const problems: string[] = [];
@@ -138,10 +215,12 @@ for (const line of [...now].sort()) {
 	problems.push(`${file} ${WHY[rule!]}`);
 }
 for (const line of baseline) if (!now.has(line)) problems.push(`${BASELINE}: "${line}" no longer applies, so take it out (bun run check:stateless --shrink)`);
-const committed = committedBaseline();
 if (committed) {
-	const before = new Set(committed);
-	for (const line of baseline) if (!before.has(line)) problems.push(`${BASELINE}: "${line}" was added, and this list may only shrink`);
+	const before = new Set(committed.lines);
+	for (const line of baseline) {
+		if (before.has(line) || !committed.knows(line.split(" ")[0]!)) continue;
+		problems.push(`${BASELINE}: "${line}" was added, and this list may only shrink`);
+	}
 }
 
 if (problems.length) {
