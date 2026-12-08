@@ -954,7 +954,7 @@
 					/>
 				{/if}
 			{/snippet}
-			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} />{#if message.actions.some((action) => action.kind !== "next")}<MessageActions {message} state={actionsState} {canAct} skip={["next"]} />{/if}{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
+			{#snippet actions(message)}{#if doc}<NextStepCards {message} canAct={session.canEdit} investigation={actionsState.investigation} />{#if message.actions.some((action) => action.kind !== "next")}<MessageActions {message} state={actionsState} {canAct} skip={["next"]} />{/if}{:else}<MessageActions {message} state={actionsState} {canAct} />{/if}{/snippet}
 			{#snippet after(message)}
 				{#each editPlaces.under.get(message.id) ?? [] as batch (batch.id)}
 					<div class="mt-2" data-doc-edit-batch={batch.id}>{@render editCard(batch)}</div>

@@ -50,7 +50,9 @@ import {
 import { applyMarkdownToFragment, applyNodeToFragment, docLines, docText, emptyNoteNode, fragmentToMarkdown, fragmentToNode, isEmptyNote, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import { avatarColor, canvasBlockOf, type DragItem, type NotePreviewLine, type BlockAction, type CanvasMode, type ResizeGrip, type WorkRef } from "@yard/shared/ui";
-import { rangeText } from "#lib/code/roots.ts";
+import { rangeText, type CodeRoot } from "#lib/code/roots.ts";
+import { fileCache, type CachedFile } from "#lib/code/file-cache.svelte.ts";
+import { clock } from "./repo-status.svelte.ts";
 import { undoDeletes } from "#lib/state/undo-delete.svelte.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
@@ -907,6 +909,16 @@ export class CanvasState {
 	 */
 	get offline(): boolean {
 		return this.host.runnerOffline === true || this.host.lagging === true;
+	}
+
+	/** The time the blocks' "2m ago" is read against: it moves on while a block on screen uses the clock. */
+	get now(): number {
+		return clock.now;
+	}
+
+	/** A file of the workspace a code block shows, read once and kept (`fileCache`). */
+	file(root: CodeRoot, path: string): CachedFile {
+		return fileCache.get(this.host.workspaceId, root, path);
 	}
 
 	/** Read-only only because the connection lags: the runner itself is there. */

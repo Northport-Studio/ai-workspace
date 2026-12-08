@@ -1,11 +1,6 @@
 # Components that break the stateless rules today (scripts/check-stateless.ts). This list may only shrink.
-module-instance apps/web/src/lib/canvas/CanvasHead.svelte
 module-instance apps/web/src/lib/canvas/WorkspaceCanvas.svelte
-module-instance apps/web/src/lib/canvas/blocks/Code.svelte
-module-instance apps/web/src/lib/canvas/blocks/Note.svelte
 module-instance apps/web/src/lib/canvas/blocks/Repo.svelte
-module-instance apps/web/src/lib/chat/MessageActions.svelte
-module-instance apps/web/src/lib/chat/NextStepCards.svelte
 module-instance apps/web/src/lib/code/FileWorkbench.svelte
 module-instance apps/web/src/lib/editor/RichEditor.svelte
 module-instance apps/web/src/lib/library/DocShell.svelte

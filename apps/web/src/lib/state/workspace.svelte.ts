@@ -44,6 +44,7 @@ import { projectState } from "#lib/container/done-bar.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
+import { shareRequest } from "#lib/workspace/home.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { blockRef } from "#lib/workspace/context-ref.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
@@ -264,6 +265,8 @@ export class WorkspaceSession {
 	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
 	 */
 	draftMonitors: (() => void) | null = () => monitorUi.draftMonitors({ sheetId: null });
+	/** Asks the workspace layout for its share dialog (invite people to the workspace). */
+	openShare = (): void => void (shareRequest.open = true);
 	/** Opens a monitor's draft with "Needs you" beside it, over whatever page is open. */
 	openMonitorDraft = (kind: import("#lib/monitors/store.svelte.ts").DraftKind, id: string): void => monitorUi.openDraft(kind, id);
 	/** What the sidebar's Monitors row says at its right: how many there are, or a few words ("6 to merge"). */

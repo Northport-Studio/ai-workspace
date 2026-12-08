@@ -27,7 +27,7 @@
 	import { conversationDock } from "#lib/messages/dock.svelte.ts";
 	import { DocDiscussions } from "#lib/messages/doc-discussions.svelte.ts";
 	import { DocEdits } from "#lib/chat/doc-edits.svelte.ts";
-	import { shareRequest } from "#lib/workspace/home.svelte.ts";
+
 	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
@@ -230,7 +230,7 @@
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}
 				onshare={session.canEdit && !library.readOnly ? openShare : undefined}
-				oninvite={session.canEdit ? () => (shareRequest.open = true) : undefined}
+				oninvite={session.canEdit ? () => session.openShare() : undefined}
 				shared={shared.has(library.docId)}
 				band={investigation ? investigationBand : undefined}
 				onagentchanges={() => (changesOf = library.docId)}
