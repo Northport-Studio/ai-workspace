@@ -18,12 +18,11 @@
 	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import { fileIcon } from "#lib/files/repo-nodes.ts";
-	import { fileView } from "#lib/files/view-options.svelte.ts";
 	import FileEditor from "./FileEditor.svelte";
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
 	import { rawFileUrl, rootKey, rootLabel, type CodeRoot } from "./roots.ts";
-	import { isMarkdownPath, markdownViews, WorkbenchState } from "./workbench.svelte.ts";
+	import { isMarkdownPath, WorkbenchState } from "./workbench.svelte.ts";
 
 	interface Props {
 		workspaceId: string;
@@ -61,6 +60,8 @@
 	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange, onconflict, heading, roomy = false, aside, pane = null, onpick, compact = false }: Props = $props();
 
 	const bench = untrack(() => new WorkbenchState({ workspaceId, root, toast, initialPath, onconflict, conflicted: (path) => files?.conflicted(root, path) ?? false }));
+	const fileView = $derived(bench.view);
+	const markdownViews = $derived(bench.markdownViews);
 	// Before `start`, so the file that was asked for is the first one opened.
 	$effect(() => {
 		const wanted = target;

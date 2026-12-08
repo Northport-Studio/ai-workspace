@@ -9,6 +9,7 @@
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import { hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/format/nav.ts";
@@ -70,9 +71,9 @@
 			</SettingsLayout>
 		</div>
 	</div>
-	<PaletteHost {palette} placeholder="Search workspaces, settings and actions" />
+	<PaletteHost {palette} placeholder="Search workspaces, settings and actions" register={(rows) => hotkeys.register(rows)} />
 	{#if accountTab}
-		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
+		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
 	{/if}
 {:else}
 	<AuthShell>

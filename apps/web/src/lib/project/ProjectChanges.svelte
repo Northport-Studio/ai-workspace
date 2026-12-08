@@ -21,16 +21,18 @@
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
 	import "#lib/code/highlight.css";
 	import { operationName } from "#lib/container/git-ladder.ts";
-	import { hotkeys } from "#lib/hotkeys.svelte.ts";
+	import type { Hotkey } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import ReviewSection from "#lib/review/ReviewSection.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
 	interface Props {
 		project: ProjectPage;
+		/** Adds the tab's keys to the app's hotkeys; returns what takes them away. */
+		register: (rows: Hotkey[]) => () => void;
 	}
 
-	let { project }: Props = $props();
+	let { project, register }: Props = $props();
 	// svelte-ignore state_referenced_locally
 	project.changes.follow();
 	const changes = $derived(project.changes);
@@ -89,7 +91,7 @@
 		body?.querySelector(`[data-git-diff] [data-file-path="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
 	}
 	$effect(() =>
-		hotkeys.register([
+		register([
 			{ keys: "J", label: "Next file", group: "Changes", when: () => (git?.files.length ?? 0) > 1, run: () => void showNext() },
 			{ keys: "V", label: "Mark the file viewed", group: "Changes", when: () => !!current, run: () => void (current && changes.toggleViewed(current)) },
 		]),

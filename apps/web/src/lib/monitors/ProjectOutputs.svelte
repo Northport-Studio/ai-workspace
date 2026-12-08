@@ -15,7 +15,7 @@
 	import { tabHref } from "#lib/workspace/places.ts";
 	import { sourcesPhrase } from "./draft-text.ts";
 	import { ProjectOutputs as OutputsState } from "./outputs.svelte.ts";
-	import { monitorUi } from "./ui.svelte.ts";
+
 
 	interface Props {
 		session: WorkspaceSession;
@@ -91,7 +91,7 @@
 		onpick={(next) => (outputs.picked = next)}
 		onopen={(id) => {
 			const output = outputs.outputs.find((item) => item.id === id);
-			if (output) monitorUi.openDraft(output.kind, output.id);
+			if (output) session.openMonitorDraft(output.kind, output.id);
 		}}
 		onmerge={() => void merge()}
 		ontab={(value) => (picked = value)}

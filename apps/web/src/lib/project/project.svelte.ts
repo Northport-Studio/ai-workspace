@@ -29,6 +29,7 @@ import { BLOCK_KIND, gitLadder, givenRows, isMade, linkedItemsOf, linkedLine, sp
 import { ContainerView } from "#lib/container/view.svelte.ts";
 import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
+import { ProjectModSwitches } from "#lib/mods/project-mods.svelte.ts";
 import { digestOptIn } from "#lib/review/digest-optin.svelte.ts";
 import { REVIEW_TABS, type ReviewTab } from "#lib/review/ReviewSection.svelte";
 import { ReviewDigestState } from "#lib/review/review-digest.svelte.ts";
@@ -733,6 +734,9 @@ export class ProjectPage {
 		}
 		return this.#diffReview;
 	}
+
+	/** The Mods tab's switches: each mod on or off for the project shown. */
+	readonly modSwitches = $derived(this.container ? new ProjectModSwitches(this.container.workspaceId, this.container.id) : null);
 
 	#crew: CrewState | null = null;
 	get crew(): CrewState {

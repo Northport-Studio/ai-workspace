@@ -10,12 +10,15 @@
 	import { closeBody } from "./close-dialog.ts";
 	import { deleteSummary } from "./delete-dialog.ts";
 	import TakeFilesDialog from "./TakeFilesDialog.svelte";
+	import type { TakeFilesState } from "./take-files.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
+		/** "Take files into the workspace…": the files of the project asked for (`session.takeFilesRequest`). */
+		takeFiles: TakeFilesState | null;
 	}
 
-	let { session }: Props = $props();
+	let { session, takeFiles }: Props = $props();
 
 	const containers = $derived(session.containerState);
 	const doomed = $derived(session.deleteRequest);
@@ -88,9 +91,9 @@
 	}
 </script>
 
-{#if session.takeFilesRequest && containers}
+{#if session.takeFilesRequest && containers && takeFiles}
 	{#key session.takeFilesRequest.id}
-		<TakeFilesDialog {session} project={session.takeFilesRequest} onclose={() => (session.takeFilesRequest = null)} />
+		<TakeFilesDialog {session} project={session.takeFilesRequest} take={takeFiles} onclose={() => (session.takeFilesRequest = null)} />
 	{/key}
 {/if}
 

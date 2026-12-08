@@ -16,7 +16,7 @@ export const CONTINUE: { as: ContinueAs; label: string; hint: string }[] = [
 	{ as: "prototype", label: "Build prototype", hint: "Screens to review, with this tab as context" },
 ];
 
-class InvestigationUi {
+export class InvestigationUi {
 	/** The investigation whose doc (`doc`) or tab is on screen. */
 	open = $state.raw<{ session: WorkspaceSession; sheetId: string; doc?: boolean } | null>(null);
 	/** What is being made right now: `<sheetId>:<as>`. */

@@ -12,7 +12,7 @@
 	import { isImagePath, rawFileUrl } from "#lib/code/roots.ts";
 	import { downloadUrl } from "./download.ts";
 	import { copyToUploads } from "./transfer.ts";
-	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
+	import type { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 	import { errorText } from "#lib/format/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { fileTargets, fileUses, kindLabel, openNow } from "./file-dialog.svelte.ts";
@@ -21,16 +21,17 @@
 	interface Props {
 		session: WorkspaceSession;
 		subject: FileSubject;
+		/** The editor of the file, made by the layout for each file opened. */
+		bench: WorkbenchState;
 		/** What the panel knows about the file (where it is, who made it, what refers to it). */
 		panel: FilesPanelState;
 		onclose: () => void;
 	}
 
-	let { session, subject, panel, onclose }: Props = $props();
+	let { session, subject, bench, panel, onclose }: Props = $props();
 
 	const workspaceId = $derived(session.workspace!.id);
 	const root = $derived(subject.root);
-	const bench = untrack(() => new WorkbenchState({ workspaceId: session.workspace!.id, root: subject.root, toast: (text, tone) => session.toast(text, tone), onconflict: (id) => session.openConflict(id) }));
 	$effect(() => untrack(() => bench.open(subject.path)));
 
 	const name = $derived(subject.path.split("/").pop() ?? subject.path);

@@ -4,7 +4,7 @@
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { relativeTime } from "#lib/code/roots.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
-	import { clock } from "../repo-status.svelte.ts";
+
 	import { NOTE_PLACEHOLDERS, noteDnd, noteFiles } from "../note-dnd.ts";
 
 	interface Props {
@@ -17,7 +17,7 @@
 	// The block object is replaced on every document change; the text it points at is not.
 	const fragment = $derived(canvas.noteFragment(block.id));
 	/** "2d ago": when the note was made, after its author. */
-	const time = $derived(block.createdAt ? relativeTime(block.createdAt, clock.now) || undefined : undefined);
+	const time = $derived(block.createdAt ? relativeTime(block.createdAt, canvas.now) || undefined : undefined);
 </script>
 
 <!--

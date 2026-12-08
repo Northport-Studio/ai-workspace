@@ -266,7 +266,7 @@
 		type BlockChange,
 		type Reference,
 		type TextKind,
-		unlinkedKey,
+		keepUnlinked,
 		viewBlockAttrs,
 		viewBlockOf,
 	} from "@yard/shared/doc";
@@ -275,7 +275,6 @@
 	import { attachmentFor, attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { schemaViews } from "./schema-views.svelte.ts";
 	import { viewBlockViews } from "./view-blocks.svelte.ts";
-	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { BlockDnd, type BlockZone, type ScreenPoint } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
 	import { cardPlace, quoteOf, type SelectionActions } from "./selection-actions.ts";
@@ -476,7 +475,7 @@
 		const all: SlashOption[] = [
 			...(page && canReference ? BLOCK_ITEMS.map((item) => ({ id: `blocks:${item.id}` as const, label: item.label, glyph: item.glyph, description: item.description, section: "Blocks" as const, ...(item.badge ? { badge: item.badge } : {}) })) : []),
 			// Mods' views for docs (the `doc.block` slot): each a block drawn live in the doc.
-			...(page && canReference ? viewRegistry.forSlot("doc.block").map((entry) => ({ id: `view:${entry.key}` as const, label: entry.view.title, glyph: "◧", description: `From the ${entry.mod} mod`, section: "Blocks" as const })) : []),
+			...(page && canReference ? (page.blockViews?.() ?? []).map((entry) => ({ id: `view:${entry.key}` as const, label: entry.view.title, glyph: "◧", description: `From the ${entry.mod} mod`, section: "Blocks" as const })) : []),
 			...TEXT_KINDS.map((kind) => ({ id: kind, label: KIND_LABEL[kind], glyph: KIND_GLYPH[kind] })),
 			{ id: "divider", label: "Divider", glyph: "—" },
 			// A doc offers it under Blocks; a spec or a note, where plans write their tables, offers it here.
@@ -2062,7 +2061,7 @@
 				.focus()
 				.extendMarkRange("link")
 				.command(({ tr }) => {
-					tr.setMeta(unlinkedKey, { from: tr.selection.from, to: tr.selection.to });
+					keepUnlinked(tr);
 					return true;
 				})
 				.unsetLink()

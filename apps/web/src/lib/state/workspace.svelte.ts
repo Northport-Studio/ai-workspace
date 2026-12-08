@@ -44,6 +44,10 @@ import { projectState } from "#lib/container/done-bar.ts";
 import { planStep, projectPlan } from "#lib/container/progress.ts";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
+import { shareRequest } from "#lib/workspace/home.svelte.ts";
+import { hotkeys, type Hotkey } from "#lib/hotkeys.svelte.ts";
+import { conversationDock, type DockQuote } from "#lib/messages/dock.svelte.ts";
+import { type InvestigationUi, investigationUi } from "#lib/workspace/investigation.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { blockRef } from "#lib/workspace/context-ref.ts";
 import { sourcesOf, type WorkspaceSources } from "#lib/code/sources.svelte.ts";
@@ -264,6 +268,18 @@ export class WorkspaceSession {
 	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
 	 */
 	draftMonitors: (() => void) | null = () => monitorUi.draftMonitors({ sheetId: null });
+	/** Asks the workspace layout for its share dialog (invite people to the workspace). */
+	openShare = (): void => void (shareRequest.open = true);
+	/** Opens a monitor's draft with "Needs you" beside it, over whatever page is open. */
+	openMonitorDraft = (kind: import("#lib/monitors/store.svelte.ts").DraftKind, id: string): void => monitorUi.openDraft(kind, id);
+	/** Adds keys to the app's hotkeys while a page shows them; returns what takes them away. */
+	registerHotkeys = (rows: Hotkey[]): (() => void) => hotkeys.register(rows);
+	/** The investigation open beside a tab or doc, and its "Suggested next step" actions. */
+	readonly investigation: InvestigationUi = investigationUi;
+	/** "Quote in chat": puts a doc passage on the docked conversation's composer; absent while none is docked. */
+	get quotePassage(): ((quote: DockQuote) => void) | undefined {
+		return conversationDock.docked ? (quote) => conversationDock.quotePassage(quote) : undefined;
+	}
 	/** What the sidebar's Monitors row says at its right: how many there are, or a few words ("6 to merge"). */
 	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
 	/** How many entries of the Feedback inbox are new, for the sidebar's Feedback row; undefined until read. */
