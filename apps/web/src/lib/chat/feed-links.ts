@@ -4,7 +4,7 @@
  */
 import type { GithubLinks } from "#lib/github/links.svelte.ts";
 import type { FilePeek } from "./file-peek.svelte.ts";
-import { imagesAround, type LightboxState } from "./image-viewer.svelte.ts";
+import { imagesAround, type ViewerImage } from "./image-viewer.svelte.ts";
 import type { MentionPeeks } from "./mention-peek.svelte.ts";
 
 export interface FeedLinkTargets {
@@ -24,8 +24,8 @@ const mentionChip = (event: Event) => closest(event, "[data-mention]:not([data-f
 /** Any mention chip, a file's included. */
 const anyMention = (event: Event) => closest(event, "[data-mention]");
 
-/** The feed's handlers, reading the cards from `targets` as they are at each event. */
-export function feedLinks(targets: () => FeedLinkTargets, viewer: LightboxState) {
+/** The feed's handlers, reading the cards from `targets` as they are at each event; `show` opens a reply's pictures. */
+export function feedLinks(targets: () => FeedLinkTargets, show: (images: ViewerImage[], index: number) => void) {
 	/** How the last press came: a tap on a chip shows its card instead of opening it. */
 	let pressedWith = "mouse";
 
@@ -72,7 +72,7 @@ export function feedLinks(targets: () => FeedLinkTargets, viewer: LightboxState)
 		if (picture && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
 			event.preventDefault();
 			const { images: set, index } = imagesAround(picture);
-			viewer.show(set, index);
+			show(set, index);
 			return;
 		}
 		const link = fileLink(event);

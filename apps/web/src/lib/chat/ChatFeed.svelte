@@ -21,7 +21,7 @@
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 	import type { MentionPeeks } from "./mention-peek.svelte.ts";
 	import { messageMentions, referenceChipOf } from "./message-mentions.ts";
-	import { LightboxState } from "./image-viewer.svelte.ts";
+	import { type OpenPictures, openPictures } from "./image-viewer.svelte.ts";
 	import { OptionPictures } from "./option-pictures.svelte.ts";
 
 	interface Props {
@@ -116,10 +116,16 @@
 	const chat = untrack(() => given);
 
 	/** The pictures of a reply, opened one at a time over the page. */
-	const viewer = new LightboxState();
-	const lightboxImages = $derived(viewer.images.map((image) => ({ ...image, referenced: images?.referenced(image.path) ?? false })));
+	/** The open pictures, the comment being written on one, and what happened to the last reference or comment. */
+	type OpenViewer = OpenPictures & { comment: string; note: string };
+	let viewer = $state.raw<OpenViewer | null>(null); // ui-state: the pictures open in the lightbox
+	const lightboxImages = $derived((viewer?.images ?? []).map((image) => ({ ...image, referenced: images?.referenced(image.path) ?? false })));
+	const showPictures = (set: OpenPictures["images"], index: number) => {
+		const open = openPictures(set, index);
+		viewer = open && { ...open, comment: "", note: "" };
+	};
 	/** The links, chips and pictures in the messages: their cards, and what opens them. */
-	const links = feedLinks(() => ({ peek, github, mentions, onfileopen }), viewer);
+	const links = feedLinks(() => ({ peek, github, mentions, onfileopen }), showPictures);
 
 	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */
 	const writers = $derived(new Set(chat.messages.flatMap((m) => (m.role === "user" && m.author ? [m.author.id] : []))).size);
@@ -640,32 +646,32 @@
 		<FilePeek anchor={peek.anchor} {...peek.view} onenter={() => peek.keep()} onleave={() => peek.leave()} />
 	{/if}
 
-	{#if viewer.open}
+	{#if viewer}
+		{@const open = viewer}
 		<ImageLightbox
 			images={lightboxImages}
-			index={viewer.index}
-			comment={viewer.comment}
-			note={viewer.note}
-			onindex={(i) => viewer.go(i)}
-			onclose={() => viewer.close()}
-			onopen={() => (viewer.close(), onfileopen?.())}
+			index={open.index}
+			comment={open.comment}
+			note={open.note}
+			onindex={(i) => i !== open.index && (viewer = { ...open, index: i, note: "" })}
+			onclose={() => (viewer = null)}
+			onopen={() => ((viewer = null), onfileopen?.())}
 			onreference={images
 				? (i) => {
-						const image = viewer.images[i];
+						const image = open.images[i];
 						if (!image) return;
 						images.reference(image.path);
-						viewer.note = `${image.name} is attached to your message.`;
+						viewer = { ...open, note: `${image.name} is attached to your message.` };
 					}
 				: undefined}
-			oncommentinput={(value) => (viewer.comment = value)}
+			oncommentinput={(value) => (viewer = { ...open, comment: value })}
 			oncomment={images
 				? (i) => {
-						const image = viewer.images[i];
-						const text = viewer.comment.trim();
+						const image = open.images[i];
+						const text = open.comment.trim();
 						if (!image || !text) return;
 						images.comment(image.path, text);
-						viewer.comment = "";
-						viewer.note = `Comment on ${image.name} added to your message.`;
+						viewer = { ...open, comment: "", note: `Comment on ${image.name} added to your message.` };
 					}
 				: undefined}
 		/>
