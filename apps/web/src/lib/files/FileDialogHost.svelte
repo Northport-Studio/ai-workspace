@@ -4,7 +4,6 @@
 	 * (`FileEditor`) in Preview or Edit, Save, and what can be done with it while the chat, the Start work composer or a
 	 * doc is open. A repository's files are read only. Mount it under `{#key}` of the file.
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog, FileDialog } from "@yard/shared/ui";
@@ -101,7 +100,7 @@
 </FileDialog>
 
 {#if leaving}
-	<DiscardChangesDialog file={name} action="close"
+	<ConfirmDialog title="Discard unsaved changes?" body={`${name || "The open file"} has changes that are not saved. Closing it drops them.`} confirmLabel="Discard changes" tone="danger"
 		onconfirm={() => {
 			const then = leaving;
 			leaving = null;

@@ -5,7 +5,6 @@
 	 * the header's Chat, and a question the agent waits on shows as a banner. The logic is `ProjectPage`; a finished
 	 * project shows read-only as `ClosedProject`.
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import { plural } from "@yard/shared";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, IconButton, Icon, ImageLightbox, Menu, MenuItem, Modal, ProjectContextBar, ProjectHeader, ResizeHandle, Select, Spinner } from "@yard/shared/ui";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
@@ -243,7 +242,7 @@
 {/if}
 
 {#if project.pending}
-	<DiscardChangesDialog onconfirm={project.leave} oncancel={() => (project.pending = null)} />
+	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={project.leave} oncancel={() => (project.pending = null)} />
 {/if}
 
 {#if project.lightbox.open}

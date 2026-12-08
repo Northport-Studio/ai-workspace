@@ -10,7 +10,6 @@
 	 * tree a heading, puts the repositories under it (`aside`) and shows a
 	 * repository file in place of the editor (`pane`).
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import { untrack, type Snippet } from "svelte";
 	import { Tabs, Button, ConfirmDialog, cx, ExportMenu, FilePathBar, FilesViewMenu, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, Segmented, fileViewItems, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
@@ -352,5 +351,5 @@
 {/if}
 
 {#if bench.pending}
-	<DiscardChangesDialog file={bench.path?.split("/").pop() ?? "This file"} action={bench.pending.close ? "close" : "open"} onconfirm={() => bench.confirmSwitch()} oncancel={() => bench.cancelSwitch()} />
+	<ConfirmDialog title="Discard unsaved changes?" body={`${(bench.path?.split("/").pop() ?? "This file") || "The open file"} has changes that are not saved. ${bench.pending.close ? "Closing it" : "Opening another file"} drops them.`} confirmLabel="Discard changes" tone="danger" onconfirm={() => bench.confirmSwitch()} oncancel={() => bench.cancelSwitch()} />
 {/if}

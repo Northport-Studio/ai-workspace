@@ -10,7 +10,6 @@
 	 * `?dir=`, `?root=`) and the file dialog's "Open beside" open the tree on the left and the viewer and editor on the
 	 * right, like a project's Files tab. Repository files are read here; an old link to a project's files goes there.
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import FilesList from "#lib/files/FilesList.svelte";
 	import { FilesList as FilesListState } from "#lib/files/files-list.svelte.ts";
 	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
@@ -328,5 +327,5 @@
 {/if}
 
 {#if pending}
-	<DiscardChangesDialog onconfirm={leave} oncancel={() => (pending = null)} />
+	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={leave} oncancel={() => (pending = null)} />
 {/if}

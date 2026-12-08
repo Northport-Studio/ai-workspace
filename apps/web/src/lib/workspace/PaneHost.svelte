@@ -3,7 +3,6 @@
 	 * A part of the window that things open in: its content, and the stack of what was opened over it. A reference clicked
 	 * in it opens here; what is under it stays mounted, with its scroll and what was typed.
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import type { Snippet } from "svelte";
 	import { tick } from "svelte";
 	import { ConfirmDialog, PaneOverlay } from "@yard/shared/ui";
@@ -54,5 +53,5 @@
 </div>
 
 {#if pane.leaving}
-	<DiscardChangesDialog onconfirm={() => pane.confirmLeave()} oncancel={() => (pane.leaving = null)} />
+	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={() => pane.confirmLeave()} oncancel={() => (pane.leaving = null)} />
 {/if}
