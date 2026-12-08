@@ -1,60 +1,5 @@
 <script lang="ts" module>
-	import type { ChatRoomKind } from "./ChatHead.svelte";
-	import type { WorkRef } from "./composer/work.ts";
-	import type { UsageLine, UsageTotalsLine } from "../resource/UsagePopover.svelte";
-
-	import type { AttachmentItem } from "./composer/attachment-kind.ts";
-
-	/** One attachment of the draft: a picture tile when it has a `thumb`, else a chip with its kind and size. */
-	export type ComposerAttachment = AttachmentItem;
-
-	export interface QueuedMessage {
-		id: string;
-		text: string;
-		/** Whether this person may take it back. Defaults to true. */
-		removable?: boolean;
-		/** Whether it can be pushed into the running turn now (steered). Defaults to true when `onsteerqueued` is set. */
-		steerable?: boolean;
-		/** On its way into the running turn. */
-		steering?: boolean;
-		/** Whether this person may change its words. Defaults to `removable` when `oneditqueued` is set. */
-		editable?: boolean;
-		/** Its words are in the box being edited. */
-		editing?: boolean;
-	}
-
-	/** What the composer says of the room a chat writes to: its chip, its placeholder, the line on what the chat reads. */
-	export interface PlaceRoom {
-		kind: ChatRoomKind;
-		/** The tag's word: "Project", "Doc". */
-		tag: string;
-		id: string | null;
-		name: string;
-		placeholder: string;
-		/** "Reads **this project**" and what follows (": 2 repositories."). */
-		reads: { what: string; after: string };
-	}
-
-	/** The attach menu's search: the workspace's things, the place's first. */
-	export interface PlaceAttachables {
-		items: import("./composer/ComposerAttachMenu.svelte").ComposerAttachItem[];
-		refOf: (id: string) => WorkRef | null;
-	}
-
-	/** The rings and the numbers behind them. What has no number is not drawn. */
-	export interface ComposerUsage {
-		/** How full this chat's context is. */
-		context: UsageLine | null;
-		/** The fullest of the person's plan windows. */
-		plan: { value: number | null; name: string; level: "ok" | "high" | "rejected" } | null;
-		subscriptions: UsageLine[];
-		totals: UsageTotalsLine[];
-		account?: string | null;
-		observed?: string | null;
-		oncompact?: () => void;
-		onclear?: () => void;
-	}
-
+	export type { ComposerAttachment, ComposerUsage, PlaceAttachables, PlaceRoom, QueuedMessage } from "./composer/composer-types.ts";
 	export type { ComposerAttachFind, ComposerAttachItem, ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	export type { ComposerChip } from "./composer/ComposerChips.svelte";
 
@@ -75,7 +20,7 @@
 	 * - `question` is what goes with an answer to an agent's question: a small field, its files and what was dragged in.
 	 * - `comment` is a comment on anything, in a `field`, `inline` or `row` layout.
 	 */
-	import { type Snippet, tick } from "svelte";
+	import { tick } from "svelte";
 	import Icon from "../Icon.svelte";
 	import ModelPill from "./ModelPill.svelte";
 	import { cx } from "../cx.ts";
@@ -92,197 +37,22 @@
 	import { CHAT_SCOPE_ICONS } from "./ChatHead.svelte";
 	import { refsOfDrop, WORK_MODES } from "./composer/work.ts";
 	import CommentField from "./composer/CommentField.svelte";
-	import type { ComponentProps } from "svelte";
-	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerRef, type ComposerSuggestion } from "./composer-assist.ts";
+	import type { CommentProps, ComposerAttachment, ComposerProps } from "./composer/composer-types.ts";
+	import { applySuggestion, suggestionsFor, type ComposerSuggestion } from "./composer-assist.ts";
 	import ComposerAttachMenu, { type ComposerAttachFind, type ComposerAttachSource } from "./composer/ComposerAttachMenu.svelte";
 	import ComposerChips, { type ComposerChip } from "./composer/ComposerChips.svelte";
 	import ContextBudgetBar from "./composer/ContextBudgetBar.svelte";
 	import ConversationRange from "./composer/ConversationRange.svelte";
 	import PastedTextNotice from "./composer/PastedTextNotice.svelte";
 	import ComposerAttachmentList from "./composer/ComposerAttachmentList.svelte";
-	import { PastedText, pastedAttachment, type PasteTextRule } from "./composer/pasted-text.svelte.ts";
+	import { PastedText, pastedAttachment } from "./composer/pasted-text.svelte.ts";
 	import SpecifyPrefs from "./composer/SpecifyPrefs.svelte";
 
 	import Menu from "../controls/Menu.svelte";
 	import ComposerPicker from "./composer/ComposerPicker.svelte";
+	import ComposerModeMenu, { menuRow } from "./composer/ComposerModeMenu.svelte";
 	import AgentLogo from "../resource/AgentLogo.svelte";
-	import { workAction, type ComposerPrefs, type WorkMode } from "./composer/work.ts";
-
-	type CommentProps = ComponentProps<typeof CommentField>;
-
-	interface Props extends Partial<Pick<CommentProps, "label" | "ariaLabel" | "layout" | "leading" | "maxRows" | "enterSends" | "canSend" | "oncancel" | "onfiles" | "suggestPlacement" | "data" | "actions">> {
-		/** `chat` replies in a chat; `start` starts something (Home, a board, the new-project dialog); `question` goes with an answer; `comment` is a comment. */
-		variant?: "chat" | "start" | "question" | "comment";
-		value: string;
-		placeholder?: string;
-		/** People `@` offers (`comment`, `question`). */
-		people?: CommentProps["mentions"];
-		/** The room a chat writes to: its chip, its words, what dropping does (`chat`). */
-		room?: PlaceRoom;
-		/** The page shows the room's context itself (a project's context row over its chat): no room chip, no "Reads" line. */
-		roomShown?: boolean;
-		/** The attach menu's search: the workspace's things, the place's first. */
-		attach?: PlaceAttachables | null;
-		/** "A screenshot": left out where the screen cannot be captured. */
-		onscreenshot?: () => void;
-		/** "A repository": hung from the attach button. Left out, there is no such row. */
-		onrepository?: (anchor: HTMLElement) => void;
-		/** Rows only this room has, after the repository: a project's "Blocks into this project". */
-		sources?: ComposerAttachSource[];
-		/** Something was dropped on the box or picked from the attach menu. */
-		onrefs?: (refs: WorkRef[]) => void;
-		/** Drops are taken (the chat can be written in). */
-		droppable?: boolean;
-		/** Blocks dropped from a canvas on the `start` variant. */
-		ondropblocks?: (refs: WorkRef[]) => void;
-		/**
-		 * The agent is running: Send becomes Stop, with Queue beside it while there is something to send. Queue and Enter
-		 * call `onsend` (the parent queues it); Steer and ⌘/Ctrl+Enter call `onsteer`, when it is set.
-		 */
-		working?: boolean;
-		disabled?: boolean;
-		/** The model the picker names, e.g. `Opus`. Left out, there is no model button (the caller picks the agent elsewhere). */
-		modelLabel?: string;
-		/** The agent: its logo on the model button. */
-		modelProvider?: string | null;
-		/** More agents working on it besides `modelProvider` (the start composer's "Claude Code and Codex"): their marks too. */
-		moreProviders?: string[];
-		/** The agent menu hanging from the agent button is open. */
-		modelOpen?: boolean;
-		/** The start composer's repository and branch, a picker in its bar: "atlas" and "main". */
-		repository?: { label: string; detail?: string; open?: boolean; onpick: (anchor: HTMLElement) => void } | null;
-		/** The start composer's line under the box: what starting does ("Project: works on a new branch of atlas…"). */
-		hint?: string | null;
-		attachments?: ComposerAttachment[] | NonNullable<CommentProps["attachments"]>;
-		/** Messages waiting for the agent to finish its current turn. */
-		queued?: QueuedMessage[];
-		oninput: (value: string) => void;
-		onsend: () => void;
-		onstop?: () => void;
-		onattach?: (files: File[]) => void;
-		/**
-		 * Long pasted text becomes a `.txt` file given to `onattach` (or `onfiles`): at `threshold` characters, or when
-		 * the text would pass `limit`. Left out, or with nothing to attach to, text pastes as text.
-		 */
-		pasteText?: PasteTextRule | null;
-		/** More places to attach from, after this device and a workspace file: a board, a repository, a screenshot. */
-		attachFrom?: ComposerAttachSource[];
-		/** The attach menu's search over the workspace (the chat variant): the place's things and the rest, attached as links. */
-		attachFind?: ComposerAttachFind | null;
-		onremoveattachment?: (id: string) => void;
-		/** "Retry" on an attachment whose upload stopped. */
-		onretryattachment?: (id: string) => void;
-		/** Receives the pill element so the parent can anchor the model picker to it. */
-		onpickmodel?: (anchor: HTMLElement) => void;
-		onremovequeued?: (id: string) => void;
-		/** Takes back every removable queued message; offered when there are two or more. */
-		onclearqueued?: () => void;
-		/** Pushes a queued message into the running turn: the agent reads it at its next step. */
-		onsteerqueued?: (id: string) => void;
-		/** "Edit" on a queued message: its words go into the box, and Send saves them in its place (`editing`). */
-		oneditqueued?: (id: string) => void;
-		/** A queued message is being edited in the box: Send saves it, and a line above the box offers Cancel. */
-		editing?: boolean;
-		oncanceledit?: () => void;
-		/** Sends the draft straight into the running turn instead of queueing it. Left out, only Queue is offered. */
-		onsteer?: () => void;
-		/** Offered when the text starts with `/`. */
-		commands?: ComposerCommand[];
-		/** Paths offered after `@`. */
-		files?: string[];
-		/** An `@file` was picked from the list. */
-		onmention?: (path: string) => void;
-		/** Things `@` adds to the context as chips (docs, blocks, repositories), offered before the files. */
-		mentions?: ComposerRef[];
-		onmentionref?: (id: string) => void;
-		/** The context: a chip per thing the message reads. */
-		chips?: ComposerChip[];
-		onremovechip?: (id: string) => void;
-		/** A chip that has a choice (a conversation's range) was clicked: reopen it. */
-		onopenchip?: (id: string) => void;
-		/** A conversation dropped on the box: which of its messages go in, chosen above the box. */
-		range?: import("svelte").ComponentProps<typeof ConversationRange> | null;
-		/** "+" after the chips. */
-		onaddchip?: (anchor: HTMLElement) => void;
-		/** "+"'s words while there are no chips (the work variant): "Drag in docs, files, …". */
-		addChipLabel?: string;
-		/** Said after the chips: "and 2 pinned". */
-		chipsNote?: string;
-		/** How much of the model's context the chips take (`POST …/context/preview`): a slim bar under them. */
-		budget?: { used: number; limit: number; partial?: boolean } | null;
-		onbranch?: (chipId: string, anchor: HTMLElement) => void;
-		/** Takes what is dragged over it besides files (a sidebar row, a block): shows "Drop to add as context". */
-		accepts?: (types: readonly string[]) => boolean;
-		ondropdata?: (data: DataTransfer) => void;
-		/** Context is dragged over it some other way than a browser drag (blocks from the canvas): shows "Drop to add as context". */
-		dropHint?: boolean;
-		/** What the box says while context is dragged over it: "Attach to this message. It stays where it is." */
-		dropLabel?: string;
-		/** The mic button; left out, there is none. */
-		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
-		/** Said above the box while the agent's turn waits for the runner's load: `Runner busy`. */
-		busy?: string | null;
-		/** The sentence beside `busy`: why a message waits now. */
-		busyText?: string;
-		/** The tallest the text box grows (px) before it scrolls; ten lines when left out. The toolbar below it always shows. */
-		maxHeight?: number;
-		/** The word on the send button (the chat variant without an icon): `Create`. */
-		sendLabel?: string;
-		/** Rows the empty box starts with. */
-		rows?: number;
-		/** Focus the text box when it appears (the first field of a dialog). */
-		autofocus?: boolean;
-		/** What the chat used and the person's plan limits, as two rings before the model; what has no data is not drawn. */
-		usage?: ComposerUsage | null;
-		/** Offline: what is written is kept as a draft and sent when the connection is back. */
-		offline?: boolean;
-		/** Back online with a kept draft: it is being sent. */
-		resending?: boolean;
-		/** Under the box while an answer is on its way: "Answering in the chat · Pain points". */
-		statusLine?: string | null;
-		/** Escape with no list open (the dock minimises). */
-		onescape?: () => void;
-		/** Receives the text box, to focus it from outside (⌘J). */
-		onfield?: (field: HTMLTextAreaElement) => void;
-
-		// ── The work variant ──
-		mode?: WorkMode;
-		/** The modes offered: Ask, Work, Prototype, Investigate, and Refine while a prototype round is open. */
-		modes?: WorkMode[];
-		onmode?: (mode: WorkMode) => void;
-		specFirst?: boolean;
-		onspecfirst?: (on: boolean) => void;
-		/** Work mode: the project works in the repository's own checkout (no worktree). */
-		direct?: boolean;
-		ondirect?: (on: boolean) => void;
-		/** Refine on a prototype's page: "Round 24 · 6 comments". */
-		roundChip?: string;
-		/** Prototype mode's "Specify": the run's preferences. */
-		specify?: { open: boolean; prefs: ComposerPrefs; summary: string; ontoggle: (open: boolean) => void; onchange: (prefs: ComposerPrefs) => void } | null;
-
-		/** The primary button's word, instead of what the mode says. */
-		startLabel?: string;
-		/** "Create empty" beside it: the project with no agent turn yet. */
-		onempty?: () => void;
-		/** Start's arrow menu: "Start and stay here" (⌥↵), the project starts and the page on screen stays. */
-		onstay?: () => void;
-		/** Start's arrow menu: "Start later", the project is made as a draft and starts with its first message. */
-		onlater?: () => void;
-		/** Said under the toolbar. */
-		note?: string;
-		/** The request is being sent: the primary button spins. */
-		sending?: boolean;
-		/** It can be started with nothing typed: what it sends is given another way (the Feedback dialog's "One per entry"). */
-		ready?: boolean;
-		/** Nothing can be started, and why (a viewer, the runner offline). */
-		blocked?: string | null;
-		/** The line under the toolbar: where the branches go. */
-		line?: Snippet;
-		/** A row over everything: a title, minimise and close. */
-		head?: Snippet;
-		/** A band under the head: "“Doc” is not in context". */
-		banner?: Snippet;
-	}
+	import { workAction } from "./composer/work.ts";
 
 	let {
 		variant = "chat",
@@ -388,7 +158,7 @@
 		suggestPlacement,
 		data,
 		actions,
-	}: Props = $props();
+	}: ComposerProps = $props();
 
 	const attachments = $derived(attachmentList as ComposerAttachment[]);
 	const onattach = (files: File[]) => onattachProp?.(files);
@@ -475,27 +245,11 @@
 		...(onaddchip || canMention ? [{ id: "context", label: "Add context", icon: "at" as const, hint: "@", run: () => (onaddchip ? onaddchip(attachButton!) : void startMention()) }] : []),
 		...attachFrom,
 	]);
-	const menuRow = "flex min-h-8 w-full items-center gap-2 rounded-control border-none bg-transparent px-2 py-1.5 text-left text-small text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 active:bg-surface-active disabled:opacity-50 max-sm:min-h-10";
 	const specOption = $derived(work && mode === "work" && !!onspecfirst);
 	/** "Write a spec first" in the mode menu, under Project: offered whenever Project is, whatever mode is picked now. */
 	const specItem = $derived(work && !!onspecfirst && modeItems.some((item) => item.value === "work"));
 	const specOn = $derived(mode === "work" && specFirst);
-	/** Ticks or unticks the spec; ticking it picks Project. The click stays in the row, so the menu shows the tick. */
-	function toggleSpec(event: MouseEvent) {
-		event.stopPropagation();
-		const on = !specOn;
-		if (on && mode !== "work") onmode?.("work");
-		onspecfirst?.(on);
-	}
 	const directItem = $derived(work && !!ondirect && modeItems.some((item) => item.value === "work"));
-	const directOn = $derived(mode === "work" && direct);
-	/** Ticks or unticks "Use the repository's own checkout"; ticking it picks Project. */
-	function toggleDirect(event: MouseEvent) {
-		event.stopPropagation();
-		const on = !directOn;
-		if (on && mode !== "work") onmode?.("work");
-		ondirect?.(on);
-	}
 	/** The arrow menu as drawn: other ways to start the same text (open it, stay here, later). */
 	const startWays = $derived(work && (!!onstay || !!onlater));
 	const startOptions = $derived(startWays || !!onempty);
@@ -788,24 +542,6 @@
 	</div>
 {/snippet}
 
-{#snippet specRow()}
-	<!-- Project's option in the mode menu, indented under it: ticking it from another mode picks Project too. The menu stays open. -->
-	<button type="button" role="menuitemcheckbox" aria-checked={specOn} class={menuRow} data-composer-spec-first-item onclick={toggleSpec}>
-		<span class="w-4 flex-none" aria-hidden="true"></span>
-		<span class={cx("box-border grid size-4 flex-none place-items-center rounded-check border-[1.5px]", specOn ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface")} aria-hidden="true">{#if specOn}<Icon name="check" size={12} />{/if}</span>
-		<span class="min-w-0 flex-1 truncate">Write a spec first</span><span class="flex-none whitespace-nowrap text-fg-muted">/spec</span>
-	</button>
-{/snippet}
-
-{#snippet directRow()}
-	<!-- Project's checkout: the repository's own checkout instead of a worktree. Defaults to the workspace's setting. -->
-	<button type="button" role="menuitemcheckbox" aria-checked={directOn} class={menuRow} data-composer-direct-item data-tip="Work in the repository's own checkout, with no worktree. One project at a time holds it." onclick={toggleDirect}>
-		<span class="w-4 flex-none" aria-hidden="true"></span>
-		<span class={cx("box-border grid size-4 flex-none place-items-center rounded-check border-[1.5px]", directOn ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface")} aria-hidden="true">{#if directOn}<Icon name="check" size={12} />{/if}</span>
-		<span class="min-w-0 flex-1 truncate">Use the repository's own checkout</span>
-	</button>
-{/snippet}
-
 {#snippet emptyRow()}
 	<button type="button" role="menuitem" class={menuRow} disabled={disabled || !!blocked || sending} data-tip="The project and its worktrees, with no agent turn until your first message" data-composer-empty onclick={() => onempty?.()}>
 		<Icon name="layers" size={16} class="flex-none" /><span class="min-w-0 flex-1">Create an empty project</span><span class="flex-none text-fg-muted">⌘⇧↵</span>
@@ -1024,17 +760,7 @@
 {/if}
 
 {#if modeAnchor}
-	<Menu anchor={modeAnchor} placement="bottom-start" width={240} label="What it starts" onclose={() => (modeAnchor = null)}>
-		{#each modeItems as item (item.value)}
-			<button type="button" role="menuitemradio" aria-checked={item.value === mode} class={cx(menuRow, item.value === mode && "bg-surface-active")} data-composer-mode={item.value} onclick={() => onmode?.(item.value)}>
-				<Icon name={item.icon} size={16} class="flex-none" /><span class="min-w-0 flex-1">{item.label}</span>
-				{#if item.hint}<span class="flex-none text-small text-fg-muted" data-composer-mode-hint>{item.hint}</span>{/if}
-				<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if item.value === mode}<Icon name="check" size={16} />{/if}</span>
-			</button>
-			{#if item.value === "work" && specItem}{@render specRow()}{/if}
-			{#if item.value === "work" && directItem}{@render directRow()}{/if}
-		{/each}
-	</Menu>
+	<ComposerModeMenu anchor={modeAnchor} items={modeItems} {mode} {onmode} {specItem} {specOn} {onspecfirst} {directItem} {direct} {ondirect} onclose={() => (modeAnchor = null)} />
 {/if}
 
 {#if startAnchor}

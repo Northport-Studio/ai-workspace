@@ -109,6 +109,25 @@ export class PaneLayout {
 		this.#timer = setTimeout(() => this.flush(), 150);
 	}
 
+	/** Follows where the pages in the split frames go, and saves the layout when the page goes away. Returns the stop. */
+	listen(): () => void {
+		const message = (event: MessageEvent) => {
+			const said = splitMessage(event);
+			if (!said) return;
+			const frame = [...document.querySelectorAll<HTMLIFrameElement>(`iframe[name="${SPLIT_FRAME}"]`)].find((at) => at.contentWindow === event.source);
+			const paneId = frame?.closest("[data-pane]")?.getAttribute("data-pane");
+			if (paneId) this.frameAt(paneId, said.href);
+		};
+		window.addEventListener("message", message);
+		const leave = () => this.flush();
+		window.addEventListener("pagehide", leave);
+		return () => {
+			window.removeEventListener("message", message);
+			window.removeEventListener("pagehide", leave);
+			this.flush();
+		};
+	}
+
 	flush(): void {
 		clearTimeout(this.#timer);
 		try {
