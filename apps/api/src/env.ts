@@ -1,127 +1,123 @@
 import { z } from "zod";
 
-const csv = (fallback: string) =>
+/**
+ * What each variable means, kept on the schema (`.meta()`): `bun run release:env` writes `.env.example` and
+ * `deploy/.env.example` from it. `description` is the comment, `example` the value shown when it is not the default,
+ * `set` writes it uncommented in the development `.env.example`, `internal` leaves it out (tests, Yard's own hosting).
+ */
+type EnvMeta = {
+	description: string;
+	example?: string;
+	set?: boolean;
+	internal?: boolean;
+};
+
+const csv = (fallback: string, meta: EnvMeta) =>
 	z
 		.string()
 		.optional()
-		.transform((v) => (v && v.trim() ? v : fallback).split(",").map((s) => s.trim()).filter(Boolean));
+		.transform((v) => (v && v.trim() ? v : fallback).split(",").map((s) => s.trim()).filter(Boolean))
+		.meta(meta);
 
-const bool = (fallback: boolean) =>
+const bool = (fallback: boolean, meta: EnvMeta) =>
 	z
 		.string()
 		.optional()
-		.transform((v) => (v == null || v === "" ? fallback : v === "1" || v.toLowerCase() === "true"));
+		.transform((v) => (v == null || v === "" ? fallback : v === "1" || v.toLowerCase() === "true"))
+		.meta(meta);
 
-const optional = z
-	.string()
-	.optional()
-	.transform((v) => (v && v.trim() ? v.trim() : undefined));
+const optional = (meta: EnvMeta) =>
+	z
+		.string()
+		.optional()
+		.transform((v) => (v && v.trim() ? v.trim() : undefined))
+		.meta(meta);
 
-const EnvSchema = z.object({
-	NODE_ENV: z.string().default("development"),
+const text = (fallback: string, meta: EnvMeta) => z.string().default(fallback).meta(meta);
 
-	PORT: z.coerce.number().int().default(8787),
-	PUBLIC_API_URL: z.string().default("http://localhost:8787"),
-	PUBLIC_WEB_URL: z.string().default("http://localhost:5173"),
-	/**
-	 * Where Yard for desktop's installers are published (the release pipeline's folder, e.g. a bucket or GitHub
-	 * Releases' `latest/download`): `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`, `Yard-windows-x64.exe` and
-	 * `Yard-linux-x64.AppImage` under it. Unset: the Register runner dialog offers no download yet.
-	 */
-	DESKTOP_DOWNLOAD_URL: optional,
-	/**
-	 * `owner/name` of the repository whose GitHub releases (`desktop-v…`, published, made by the desktop workflow)
-	 * hold the installers. The API then serves them itself under `/v1/desktop/latest/`, reading the repository with
-	 * the deployment's GitHub App, so it may be private. Ignored when DESKTOP_DOWNLOAD_URL is set.
-	 */
-	DESKTOP_RELEASES_REPO: optional,
-	WEB_ORIGINS: csv("http://localhost:5173"),
-	DATABASE_URL: optional,
-	MASTER_KEY_PATH: z.string().default("./.data/master.key"),
-	/** The master key itself, base64 (32 bytes). For hosts with no persistent disk; wins over MASTER_KEY_PATH. */
-	MASTER_KEY: optional,
-	COOKIE_DOMAIN: optional,
-	/**
-	 * Where private previews of ports in project boxes are served (docs/previews.md), e.g. `https://preview.example.com`:
-	 * each port gets `<port>-<project>.preview.example.com`, so `*.preview.example.com` must reach this API (DNS and a
-	 * wildcard certificate). Unset: `http://preview.localhost:<port>` on a local instance, no previews elsewhere.
-	 */
-	PREVIEW_URL: optional,
-	/** Set when the API sits behind a reverse proxy that sets X-Forwarded-For. */
-	TRUST_PROXY: bool(false),
-	/** How many trusted proxies append to X-Forwarded-For: the client address is that many entries from the right. */
-	TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
-	/** One log line per request (method, path, status, ms). Off in tests regardless. */
-	LOG_REQUESTS: bool(true),
-	/**
-	 * `1`: on a local instance (PUBLIC_WEB_URL is localhost), the first signed-in person to press "Become admin" at
-	 * /admin is the admin, without the console code. `force`: anywhere. For development and trusted networks only.
-	 */
-	IGNORE_INITIAL_ADMIN: optional,
-	/**
-	 * `0`: new accounts are verified at sign-up, without a code by email. For a self-hosted instance that sends no
-	 * email (`yard server` on one machine sets it unless EMAIL_TRANSPORT is set). On by default.
-	 */
-	EMAIL_VERIFICATION: bool(true),
-	/** `console` (logged, not delivered), `smtp`, `resend` or `postmark`. */
-	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend", "postmark"]).default("console"),
-	/** The sender, e.g. `Yard <yard@example.com>`. Required for every transport but `console`. */
-	EMAIL_FROM: optional,
-	/** `smtp://user:pass@host:587` or `smtps://user:pass@host:465`. */
-	SMTP_URL: optional,
-	RESEND_API_KEY: optional,
-	/** A Postmark server's API token (Servers → API Tokens). */
-	POSTMARK_SERVER_TOKEN: optional,
-	/** The Postmark message stream; must be a transactional one, never a broadcast stream. */
-	POSTMARK_MESSAGE_STREAM: z.string().default("outbound"),
-	/** Where in-app feedback is also sent, as a JSON POST (`text`/`content` fit Slack and Discord webhooks). */
-	FEEDBACK_WEBHOOK_URL: optional,
-	S3_ENDPOINT: optional,
-	S3_REGION: z.string().default("auto"),
-	S3_BUCKET: optional,
-	S3_ACCESS_KEY_ID: optional,
-	S3_SECRET_ACCESS_KEY: optional,
-	GITHUB_APP_ID: optional,
-	GITHUB_APP_SLUG: optional,
-	GITHUB_APP_PRIVATE_KEY: optional,
-	GITHUB_APP_CLIENT_ID: optional,
-	GITHUB_APP_CLIENT_SECRET: optional,
-	GITHUB_APP_WEBHOOK_SECRET: optional,
-	/**
-	 * Where customer runners open their tunnel to the public edge. Default: `wss://edge.<edge domain>/__yard/tunnel`,
-	 * from the edge runner's domain. Tests and edges behind another proxy set it.
-	 */
-	EDGE_TUNNEL_URL: optional,
-	/** Compiled runner archives (scripts/build-runner.ts output) served for download. Default: dist/runner at the repository root. */
-	RUNNER_DIST_DIR: optional,
-	GITHUB_API_URL: z.string().default("https://api.github.com"),
-	GITHUB_WEB_URL: z.string().default("https://github.com"),
-	/** Where Mistral's API is (integrations: speech to text). Tests point it at a stand-in. */
-	MISTRAL_API_URL: z.string().default("https://api.mistral.ai"),
-	/**
-	 * Several API processes: `postgres` coordinates them through the database (LISTEN/NOTIFY, a process registry,
-	 * advisory locks); `memory` does so inside one process (tests); `off` (default) is one process, as before.
-	 */
-	CLUSTER: z.enum(["off", "memory", "postgres"]).default("off"),
-	/** How the other API processes reach this one (`http://10.0.0.5:8787`). Required with CLUSTER. */
-	INTERNAL_URL: optional,
-	/** `CLUSTER=memory`: processes with the same group talk to each other (tests run several stacks). */
-	CLUSTER_GROUP: z.string().default("default"),
+export const EnvSchema = z.object({
+	NODE_ENV: text("development", { description: "`production` makes DATABASE_URL and the master key required and refuses the test switches." }),
 
-	/**
-	 * Customer secrets are sealed to org vaults only (decision 22): the master-key store refuses their names, and a
-	 * request that sends a customer secret's value unsealed is refused. Set once `vault-migrate` has moved the old ones.
-	 */
-	CUSTOMER_SECRETS_SEALED: bool(false),
-	/**
-	 * The agents whose turns in a person's own chat start the chat's terminal session (`agent.terminal`), so "Open in
-	 * terminal" attaches to the session that does the work. None by default: turns run headless, where the reply
-	 * streams in as it is written, and only a session someone opened takes the chat's turns.
-	 */
-	CHAT_TERMINAL_AGENTS: csv(""),
-	/** Test-only switches. Never set in production. */
-	YARD_ENABLE_FAKE_AGENT: bool(false),
-	YARD_TEST_ENDPOINTS: bool(false),
+	PORT: z.coerce.number().int().default(8787).meta({ description: "The port the API listens on.", set: true }),
+	PUBLIC_API_URL: text("http://localhost:8787", { description: "The API's public origin. The browser calls the API directly, so both public origins must be set.", set: true }),
+	PUBLIC_WEB_URL: text("http://localhost:5173", { description: "The web app's public origin.", set: true }),
+	DESKTOP_DOWNLOAD_URL: optional({
+		description:
+			"Where Yard for desktop's installers are published (Yard-macos-arm64.dmg, Yard-macos-x64.dmg, Yard-windows-x64.exe, Yard-linux-x64.AppImage under it). Unset: the Register runner dialog offers no download yet.",
+	}),
+	DESKTOP_RELEASES_REPO: optional({
+		description:
+			"owner/name of the repository whose published desktop-v… releases hold the installers; the API serves them under /v1/desktop/latest/ with the GitHub App (docs/deploy.md → Yard for desktop). Ignored when DESKTOP_DOWNLOAD_URL is set.",
+	}),
+	WEB_ORIGINS: csv("http://localhost:5173", { description: "Comma-separated origins allowed by CORS and the origin guard; normally the web URL.", set: true }),
+	DATABASE_URL: optional({
+		description: "postgres://user@host:5432/db (percent-encode the password, or set PGPASSWORD). Unset in development: embedded PGlite at ./.data/pg, no server needed.",
+		set: true,
+	}),
+	MASTER_KEY_PATH: text("./.data/master.key", {
+		description: "A 32-byte key file that seals secrets at rest. Created on first boot in development; must already exist in production.",
+		set: true,
+	}),
+	MASTER_KEY: optional({
+		description: "Or the key itself, base64 (head -c 32 /dev/urandom | base64), for hosts whose disk does not survive a deploy; wins over MASTER_KEY_PATH. Back it up apart from the database.",
+	}),
+	COOKIE_DOMAIN: optional({ description: "The parent domain web and API share, e.g. .example.com (the session cookie is sent from the app to the API).", set: true }),
+	PREVIEW_URL: optional({
+		description:
+			"Where private previews of ports in project boxes are served (docs/previews.md), e.g. https://preview.example.com; *.preview.example.com must reach this API. Unset: preview.localhost on a local instance, no previews elsewhere.",
+	}),
+	TRUST_PROXY: bool(false, { description: "true behind a reverse proxy that sets X-Forwarded-For (rate limits use the client address).", set: true }),
+	TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1).meta({ description: "How many trusted proxies append to X-Forwarded-For: the client address is that many entries from the right." }),
+	LOG_REQUESTS: bool(true, { description: "One JSON log line per request (method, path, status, ms); false silences it. Off in tests regardless.", set: true }),
+	IGNORE_INITIAL_ADMIN: optional({
+		description: "`1`: on a local instance the first signed-in person to press Become admin at /admin is the admin, without the console code. `force`: anywhere. Trusted networks only.",
+	}),
+	EMAIL_VERIFICATION: bool(true, { description: "`0`: new accounts are verified at sign-up, without a code by email (a self-hosted instance that sends no email)." }),
+	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend", "postmark"]).default("console").meta({ description: "console (logged, not sent), smtp, resend or postmark. See docs/deploy.md.", set: true }),
+	EMAIL_FROM: optional({ description: "The sender, e.g. Yard <yard@example.com>. Required for every transport but console." }),
+	SMTP_URL: optional({ description: "smtp://user:pass@host:587 or smtps://user:pass@host:465." }),
+	RESEND_API_KEY: optional({ description: "Resend's API key, for EMAIL_TRANSPORT=resend." }),
+	POSTMARK_SERVER_TOKEN: optional({ description: "A Postmark server's API token (Servers → API Tokens), for EMAIL_TRANSPORT=postmark." }),
+	POSTMARK_MESSAGE_STREAM: text("outbound", { description: "The Postmark message stream; must be a transactional one, never a broadcast stream." }),
+	FEEDBACK_WEBHOOK_URL: optional({ description: "Where in-app feedback is also sent, as a JSON POST (text/content fit Slack and Discord webhooks)." }),
+	S3_ENDPOINT: optional({ description: "The bucket for account content only (avatars, org images). Workspace buckets are configured in /admin/storage.", set: true }),
+	S3_REGION: text("auto", { description: "The account-content bucket's region.", set: true }),
+	S3_BUCKET: optional({ description: "The account-content bucket's name.", set: true }),
+	S3_ACCESS_KEY_ID: optional({ description: "The account-content bucket's access key.", set: true }),
+	S3_SECRET_ACCESS_KEY: optional({ description: "The account-content bucket's secret key.", set: true }),
+	GITHUB_APP_ID: optional({ description: "The GitHub App (docs/github-app.md); without it people connect with personal tokens.", set: true }),
+	GITHUB_APP_SLUG: optional({ description: "The GitHub App's slug.", set: true }),
+	GITHUB_APP_PRIVATE_KEY: optional({ description: "The GitHub App's private key, on one line with \\n for newlines.", set: true }),
+	GITHUB_APP_CLIENT_ID: optional({ description: "The GitHub App's client id.", set: true }),
+	GITHUB_APP_CLIENT_SECRET: optional({ description: "The GitHub App's client secret.", set: true }),
+	GITHUB_APP_WEBHOOK_SECRET: optional({ description: "The GitHub App's webhook secret.", set: true }),
+	EDGE_TUNNEL_URL: optional({
+		description: "Where customer runners open their tunnel to the public edge. Default: wss://edge.<edge domain>/__yard/tunnel, from the edge runner's domain.",
+	}),
+	RUNNER_DIST_DIR: optional({
+		description: "Compiled runner archives served at /v1/runner/releases and by /install.sh (bun run build:runner output). Default: dist/runner at the repository root.",
+		example: "./dist/runner",
+		set: true,
+	}),
+	GITHUB_API_URL: text("https://api.github.com", { description: "GitHub's API (GitHub Enterprise: its own).", set: true }),
+	GITHUB_WEB_URL: text("https://github.com", { description: "GitHub's web address (GitHub Enterprise: its own).", set: true }),
+	MISTRAL_API_URL: text("https://api.mistral.ai", { description: "Where Mistral's API is (integrations: speech to text). Tests point it at a stand-in.", internal: true }),
+	CLUSTER: z.enum(["off", "memory", "postgres"]).default("off").meta({
+		description: "One API process (off), or several coordinated through Postgres (postgres; set INTERNAL_URL per process). memory: inside one process (tests). See docs/deploy.md.",
+		set: true,
+	}),
+	INTERNAL_URL: optional({ description: "How the other API processes reach this one (http://10.0.0.5:8787). Required with CLUSTER.", example: "http://10.0.0.5:8787" }),
+	CLUSTER_GROUP: text("default", { description: "CLUSTER=memory: processes with the same group talk to each other (tests run several stacks).", internal: true }),
+
+	CUSTOMER_SECRETS_SEALED: bool(false, {
+		description: "1 once every organization's secrets moved into its vault (decision 22): the master-key store then refuses customer secrets.",
+	}),
+	CHAT_TERMINAL_AGENTS: csv("", {
+		description:
+			"Comma-separated agents whose turns in a person's own chat start the chat's terminal session, so Open in terminal attaches to the session that does the work. None by default: turns run headless.",
+	}),
+	YARD_ENABLE_FAKE_AGENT: bool(false, { description: "Test-only switch. Never set in production.", internal: true }),
+	YARD_TEST_ENDPOINTS: bool(false, { description: "Test-only switch. Never set in production.", internal: true }),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

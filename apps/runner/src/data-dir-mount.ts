@@ -102,7 +102,7 @@ export function ownContainerId(mountinfo: string, hostname = process.env.HOSTNAM
 	return hostname?.trim() || null;
 }
 
-/** This process runs in a Docker container (the runner image, `docker-compose.runner.yml`). */
+/** This process runs in a Docker container (runner-compose.yml, or the runner image from compose.yml's `runner` profile). */
 export const inContainer = (): boolean => existsSync("/.dockerenv");
 
 /** This container's id as Docker knows it, or null when `/proc/self/mountinfo` cannot be read and there is no `HOSTNAME`. */

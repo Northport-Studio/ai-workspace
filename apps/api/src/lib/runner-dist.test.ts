@@ -72,7 +72,7 @@ describe("runner downloads", () => {
 		const bare = installCommands("https://api.example.com/");
 		expect(bare.sh).toBe("curl -fsSL https://api.example.com/install.sh | sh");
 		expect(bare.ps1).toBe("irm https://api.example.com/install.ps1 | iex");
-		expect(bare.composeEnv).toBe("RUNNER_API_URL=https://api.example.com");
+		expect(bare.composeEnv).toBe("YARD_SERVER=https://api.example.com");
 		const registered = installCommands("https://api.example.com", "yrn_secret");
 		expect(`${registered.sh}\n${registered.ps1}`).not.toContain("yrn_");
 		expect(registered.composeEnv).toContain("RUNNER_TOKEN=yrn_secret");
@@ -85,7 +85,8 @@ describe("runner downloads", () => {
 		const compose = Bun.YAML.parse(text) as { services: Record<string, { environment: Record<string, string>; volumes: string[]; entrypoint: string[]; command: string[] }> };
 		// `yard-runner`, as in every compose file before: a redeploy replaces the container instead of adding a second one.
 		const service = compose.services["yard-runner"]!;
-		expect(service.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.example.com}");
+		// RUNNER_API_URL is what deployments of the files before version 5 set: it still names the server.
+		expect(service.environment.YARD_SERVER).toBe("${YARD_SERVER:-${RUNNER_API_URL:-https://api.example.com}}");
 		expect(service.environment.RUNNER_TOKEN).toBe("${RUNNER_TOKEN:-}");
 		expect(text).toContain("docker compose -f runner-compose.yml run --rm yard-runner connect");
 		// Workspace containers mount the data directory by host path, so it is the same on both sides.
@@ -104,7 +105,7 @@ describe("runner downloads", () => {
 		const script = service.entrypoint[2]!;
 		expect(service.entrypoint.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
 		expect(service.command).toEqual(["up"]);
-		expect(script).toContain('curl -fsSL "$$RUNNER_API_URL/install.sh"');
+		expect(script).toContain('curl -fsSL "$$YARD_SERVER/install.sh"');
 		expect(script).toContain('CONNECT="yard connect --runner-only --no-start --no-browser"');
 		expect(script).toContain("exec yard runner up");
 		expect(script).toContain('*) exec yard runner "$$@"');
@@ -142,6 +143,7 @@ describe("runner downloads", () => {
 			2: "498033b55ff31384b4273591cbfa20c94897359549e8bbdd6f528876a577b5d3",
 			3: "bc81d4385225e7507062b94c0cf20e7d1e178975a1f77fe0bfa6a5014f12229c",
 			4: "385ef96226cc2dd601dd955d07434ff24e47f4398de27f5694ba761ab3c317d7",
+			5: "e1670fe50813bc0b5060a0d390abf77300234ed4c3e1fd804695528d9d0b37d5",
 		};
 		const hash = new Bun.CryptoHasher("sha256").update(runnerCompose("https://api.example.com")).digest("hex");
 		expect(HASHES[RUNNER_COMPOSE_VERSION]).toBe(hash);
@@ -307,11 +309,11 @@ describe("install.sh", () => {
 // with the service name every older file had, so a redeploy replaces the runner's container instead of adding one.
 test("deploy/runner-compose.yml is runnerCompose()'s output and keeps the service name yard-runner", () => {
 	const file = readFileSync(join(import.meta.dir, "../../../../deploy/runner-compose.yml"), "utf8");
-	// To bring it up to date: bun -e 'import { runnerCompose, REPO_COMPOSE_API } from "./apps/api/src/lib/install-scripts.ts"; await Bun.write("deploy/runner-compose.yml", runnerCompose(REPO_COMPOSE_API))'
+	// To bring it up to date: bun run release:env
 	expect(file).toBe(runnerCompose(REPO_COMPOSE_API));
 	const compose = Bun.YAML.parse(file) as { services: Record<string, { environment: Record<string, string> }> };
 	expect(Object.keys(compose.services)).toEqual(["yard-runner"]);
 	// A deployment made with a token keeps working: the token and the API still come from the environment.
 	expect(compose.services["yard-runner"]!.environment.RUNNER_TOKEN).toBe("${RUNNER_TOKEN:-}");
-	expect(compose.services["yard-runner"]!.environment.RUNNER_API_URL).toBe("${RUNNER_API_URL:-https://api.useyard.app}");
+	expect(compose.services["yard-runner"]!.environment.YARD_SERVER).toBe("${YARD_SERVER:-${RUNNER_API_URL:-https://api.useyard.app}}");
 });

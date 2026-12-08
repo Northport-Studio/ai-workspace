@@ -67,7 +67,7 @@ export const RULES: readonly Rule[] = [
 		paths: [
 			".github/**",
 			"deploy/**",
-			"docker-compose*.yml",
+			"compose.yml",
 			"**/Dockerfile*",
 			// The Docker sidecar's entrypoint: the test stack runs no sidecar (no Sysbox).
 			"docker/box/yard-dockerd.sh",

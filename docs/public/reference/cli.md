@@ -502,7 +502,7 @@ box's own project's comments, and do not work in the workspace's box.
 
 | Variable | Used by | What it does |
 | --- | --- | --- |
-| `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. A computer in a container from runner-compose.yml also reads `RUNNER_API_URL`, which that file sets. |
+| `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. A computer in a container from runner-compose.yml before version 5 reads `RUNNER_API_URL`, its older name, after it. |
 | `YARD_API_KEY` | sign-in, org, workspace | An API key to use instead of the saved one; also read by `yard login --with-key`. |
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
 | `YARD_CREDENTIAL_STORE` | `yard connect`, `yard login` | `file`: keep the key in a file even where there is a keychain. |

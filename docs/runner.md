@@ -68,8 +68,9 @@ is fine (`--server yard.example.com` means `https://yard.example.com`,
 server this machine last connected to, then the official
 `https://api.useyard.app`. Every command reads it the same way: the flag,
 `YARD_SERVER`, what was saved, then the official one. A runner also reads
-`RUNNER_API_URL` after `YARD_SERVER`: every runner-compose.yml handed out
-so far sets it, and those containers install the newest runner each start.
+`RUNNER_API_URL` after `YARD_SERVER`, for one more release: runner-compose.yml
+before version 5 set it, and those containers install the newest runner each
+start.
 
 A token is only needed by scripts that enrol a computer without a browser
 (`yard runner up --token …`, from Yard → Computers, in the workspace sidebar); one-time
@@ -300,7 +301,7 @@ the direct-mode confirmation) first and is refused while workspaces run;
 `set data-dir` points the service at another Yard data directory without
 moving anything. Each then installs the service again (its unit carries
 the mode) and follows it until online. A value the environment sets
-(`RUNNER_TOKEN`, `RUNNER_MODE`, `RUNNER_API_URL`) wins; `set` refuses and
+(`RUNNER_TOKEN`, `RUNNER_MODE`, `YARD_SERVER`) wins; `set` refuses and
 says to change it there.
 
 ### The background service
@@ -434,7 +435,8 @@ Portainer) just deploy the file: a first start with nothing saved runs
 `connect` itself and prints the code in the deployment's log. Other runner
 commands run the same way (`docker compose -f runner-compose.yml run --rm
 runner status`, `… run --rm yard-runner add-org <org-id> <token>`). The settings
-are optional: `RUNNER_API_URL` (default: the server the file came from),
+are optional: `YARD_SERVER` (default: the server the file came from;
+`RUNNER_API_URL`, its older name, still works),
 `RUNNER_DATA_DIR` (unset for the first runner on a server), and
 `RUNNER_TOKEN`, for deployments made with a token from **Runners → Register
 runner**. The service keeps its name, `yard-runner`, so a deployment from an
@@ -448,7 +450,7 @@ services:
     image: buildpack-deps:bookworm-curl
     restart: unless-stopped
     environment:
-      RUNNER_API_URL: ${RUNNER_API_URL:-https://api.useyard.app}
+      YARD_SERVER: ${YARD_SERVER:-${RUNNER_API_URL:-https://api.useyard.app}}
       RUNNER_TOKEN: ${RUNNER_TOKEN:-}
       RUNNER_DATA_DIR: ${RUNNER_DATA_DIR:-/var/lib/yard}
       RUNNER_MODE: docker
@@ -496,8 +498,9 @@ What to know about it:
   token rotation the runner keeps the new token there and uses it even
   though `RUNNER_TOKEN` still holds the old one.
 
-Building the runner image from a checkout instead (`docker-compose.runner.yml`
-and `apps/runner/Dockerfile` in this repository) still works the same way.
+Building the runner image from a checkout instead (the `runner` profile of
+`compose.yml` and `apps/runner/Dockerfile` in this repository) still works the
+same way.
 
 #### When the data directory is wrong
 
@@ -1500,7 +1503,7 @@ their own workspace's part of it under Settings → Resources.
 | `RUNNER_HOUSEKEEPING_PING_URL` | unset | the ping URL of a cron monitor: `POST`ed after each hourly housekeeping run (and the one at connect), `<url>/fail` when the run threw. A ping that fails is one `heartbeat_failed` warning and nothing else |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle-sleeping while the runner runs |
 | `RUNNER_AUTO_UPDATE` | off | install newer builds without being asked, between jobs |
-| `RUNNER_API_URL`, `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
+| `YARD_SERVER` (or `RUNNER_API_URL`, its older name), `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
 | `RUNNER_HOSTING_*` | see [Hosting](#hosting) | the machine-local hosting settings |
 
 `yard runner up` flags and the settings they save: `--data-dir` (which
@@ -1801,8 +1804,8 @@ it). Either way the runner tries again by itself (after 30 s, then up to
 every 5 min) and probes Docker again when an app is started, so a daemon
 that comes up late or a port that frees needs no restart.
 
-**Runner in a container, and behind Coolify.** A runner started from
-`docker-compose.runner.yml` joins the `yard-proxy-<id>` network and each
+**Runner in a container, and behind Coolify.** A runner in a container
+(runner-compose.yml, or `compose.yml --profile runner`) joins the `yard-proxy-<id>` network and each
 project's network itself, because the host's bridge addresses are not its
 own. On a machine where another proxy holds 80 and 443 (Coolify's
 `coolify-proxy`), set **Listen address** in the runner's Hosting settings (or

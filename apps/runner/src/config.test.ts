@@ -39,6 +39,12 @@ describe("runner config", () => {
 		expect(ok.posixMode).toBe("off");
 	});
 
+	test("a value that can never work stops the runner at start-up, naming the variable", () => {
+		const start = () => loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_BOX_IDLE_MINUTES: "soon", RUNNER_POSIX_MODE: "root" });
+		expect(start).toThrow('RUNNER_BOX_IDLE_MINUTES="soon": must be a number');
+		expect(start).toThrow('RUNNER_POSIX_MODE="root"');
+	});
+
 	test("enrolment is persisted with mode 0600 and read back", () => {
 		const dataDir = tmp();
 		savePersistedConfig(dataDir, { apiUrl: "http://localhost:8787", token: "secret-token-value", enrolledAt: "2026-01-01T00:00:00Z" });
