@@ -108,7 +108,7 @@
 	const tabs = $derived(session.chatTabs);
 	const chat = $derived(doc ? (doc.chats.controller?.chat ?? null) : session.chat);
 	/** A page with no chat of its own: what is written waits here until it starts a project. */
-	let unplaced = $state("");
+	let unplaced = $state(""); // ui-state: the composer's draft on a page with no chat
 	/** A doc's new chat: what is written waits here until its first message makes it. */
 	const draft = $derived(chat ? chat.draft : doc ? doc.chats.draft : unplaced);
 	function setDraft(value: string) {
@@ -143,7 +143,7 @@
 		tabs.select(id);
 	}
 	/** Every chat as a list in place of the feed (the list button at the end of the tabs), until one is opened. */
-	let listing = $state(false);
+	let listing = $state(false); // ui-state: the chat list is shown in place of the feed
 	function newChat() {
 		listing = false;
 		void tabs.create();
@@ -153,7 +153,7 @@
 	/** There is something in the chat shown that clearing would take away. */
 	const clearable = $derived(!!chat && chat.mine && chat.loaded && !chat.running && (chat.messages.length > 0 || chat.queue.length > 0));
 	/** Closing or clearing a chat with a conversation in it is asked first. */
-	let confirming = $state<{ kind: "close" | "clear"; id: string } | null>(null);
+	let confirming = $state<{ kind: "close" | "clear"; id: string } | null>(null); // ui-state: the confirmation that is open
 
 	function closeTab(id: string) {
 		const entry = tabs.chats.find((item) => item.id === id);
@@ -179,7 +179,7 @@
 	const me = $derived(session.user.id);
 
 	// What the conversation used, and the owner's plan limits (the API leaves those out for anyone else).
-	let now = $state(Date.now());
+	let now = $state(Date.now()); // ui-state: a clock tick for the times shown
 	$effect(() => {
 		const timer = setInterval(() => (now = Date.now()), 30_000);
 		return () => clearInterval(timer);
@@ -192,7 +192,7 @@
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
 	const agent = untrack(() => workspaceAgent(session));
-	let pickerAnchor = $state<HTMLElement | null>(null);
+	let pickerAnchor = $state<HTMLElement | null>(null); // ui-state: the picker is open, hanging from this element
 
 	onMount(() => void agent.load());
 	// A "needs signing in again" notice turns into "Signed in again" as soon as the account is, also from another tab.
@@ -510,15 +510,15 @@
 
 	// A project's conversation can be put on the workspace canvas as a chat-log block. Nothing does that by itself.
 	// The text box grows to 40% of the window at most, and never so far that the feed gets less than 96px or Send is hidden.
-	let frameHeight = $state(0);
-	let headHeight = $state(0);
-	let tabsHeight = $state(0);
+	let frameHeight = $state(0); // ui-state: measured size
+	let headHeight = $state(0); // ui-state: measured size
+	let tabsHeight = $state(0); // ui-state: measured size
 	/** What the composer area takes besides its text box: padding, the toolbar row and a line of context. */
 	const COMPOSER_CHROME = 24 + 46 + 28;
 	const composerMax = $derived(frameHeight > 0 ? Math.min(Math.round(frameHeight * 0.4), frameHeight - headHeight - tabsHeight - 96 - COMPOSER_CHROME) : undefined);
 
 	/** The head's "…" menu: clearing the conversation, and starting one's own chat from someone else's. */
-	let moreAnchor = $state.raw<HTMLElement | null>(null);
+	let moreAnchor = $state.raw<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
 	const canStartOwn = $derived(canAct && !!chat && !chat.mine && chat.loaded);
 	const canClear = $derived(canAct && !!chat?.mine);
 
@@ -540,13 +540,13 @@
 	}
 
 	/** "A repository" in a doc's attach menu: one of the workspace's, as context of the next reply. */
-	let docRepoAnchor = $state.raw<HTMLElement | null>(null);
+	let docRepoAnchor = $state.raw<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
 	const docRepoSources = $derived(sourcesOf(session.workspace!.id));
 	$effect(() => (doc ? docRepoSources.use() : undefined));
 
 	// ── A project chat adds context: blocks from a board, a repository ──
 	/** "Repository…": the paperclip its menu hangs from. */
-	let repoMenuAnchor = $state.raw<HTMLElement | null>(null);
+	let repoMenuAnchor = $state.raw<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
 	const projectSources = $derived(scopeContainer ? sourcesOf(scopeContainer.workspaceId) : null);
 	$effect(() => projectSources?.use());
 	/** The workspace's repositories the project does not have yet. */
@@ -572,7 +572,7 @@
 	});
 
 	/** "Blocks into this project": the picker is open. */
-	let pickingBlocks = $state(false);
+	let pickingBlocks = $state(false); // ui-state: the block picker is open
 	const linkingBlocks = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "link"));
 
 	function addContext(kind: "blocks" | "repository", anchor: HTMLElement) {
@@ -674,7 +674,7 @@
 		toast: (text) => session.toast(text),
 	});
 	/** The composer's own buttons, for the commands that stand for them. */
-	let composerArea = $state<HTMLElement>();
+	let composerArea = $state<HTMLElement>(); // ui-state: the composer's element
 	const composerButton = (name: string) => composerArea?.querySelector<HTMLElement>(`[data-composer-${name}]`) ?? null;
 	const commands = $derived.by((): ComposerCommand[] => {
 		const current = chat;
@@ -774,8 +774,8 @@
 	}
 
 	// ── A doc's filed card: what the agent filed, by the library's rules ──
-	let rulesOpen = $state(false);
-	let linked = $state.raw<ReadonlySet<string>>(new Set());
+	let rulesOpen = $state(false); // ui-state: the filing rules are open
+	let linked = $state.raw<ReadonlySet<string>>(new Set()); // ui-state: filed cards placed in the doc from here, their button shows it
 	const ruleLines = $derived(
 		(doc?.library.filingRules ?? "")
 			.split("\n")

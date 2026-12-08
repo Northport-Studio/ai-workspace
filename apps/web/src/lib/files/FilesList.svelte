@@ -42,7 +42,7 @@
 	const kindWord = (row: FileRow) => (row.entityKind ? modKindLabel(row.entityKind).replace(/s$/, "") : KIND_WORD[row.kind]);
 
 	// Files as a tree when the Files filter is on: a folder per kind, each file under it.
-	let closedGroups = $state<Set<string>>(new Set());
+	let closedGroups = $state<Set<string>>(new Set()); // ui-state: the groups folded shut
 	const GROUP_WORD: Record<string, string> = { upload: "Uploads", sheet: "Sheets", prototype: "Prototypes", repo: "Repositories", research: "Research" };
 	const treeNodes = $derived.by<FileTreeNode[]>(() => {
 		if (list.filter !== "files") return [];
@@ -64,14 +64,14 @@
 		closedGroups = next;
 	}
 	const anyFilter = $derived(list.status !== "any" || list.person !== "any" || list.date !== "any" || list.project !== "any");
-	let newFolder = $state("");
+	let newFolder = $state(""); // ui-state: the new folder's name, being typed
 
 	// "Edited by" shows only when a listed file knows who: a column with nothing in it says nothing.
 	const withBy = $derived(list.found.some((row) => !!row.by));
 	const COLUMNS = $derived(withBy ? "minmax(0,1fr) 140px 150px 112px" : "minmax(0,1fr) 140px 112px");
 	const SHORTCUTS = "Select with X, a range with Shift, all with ⌘A";
-	let picker = $state<HTMLInputElement>();
-	let newAt = $state<HTMLElement | null>(null);
+	let picker = $state<HTMLInputElement>(); // ui-state: the hidden file input's element
+	let newAt = $state<HTMLElement | null>(null); // ui-state: the new folder field is open, hanging from this element
 	const menuRow = $derived(list.menu ? list.found.find((row) => row.key === list.menu!.key) : undefined);
 	const selected = $derived(list.selection.set);
 	const byKey = $derived(new Map(list.found.map((row) => [row.key, row])));
@@ -93,7 +93,7 @@
 		return messageFiles.files.filter((file) => !needle || messageFileName(file.path).toLowerCase().includes(needle));
 	});
 
-	let linked = $state.raw<Pick<SearchResult, "ref" | "title"> | null>(null);
+	let linked = $state.raw<Pick<SearchResult, "ref" | "title"> | null>(null); // ui-state: the result whose linked panel is open
 	function openLinked(result: SearchResult) {
 		linked = linked?.ref === result.ref ? null : result;
 	}

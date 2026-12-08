@@ -18,11 +18,11 @@
 
 	const list = untrack(() => new WorkspaceRepositories(session.workspace!.id, session.workspace!.orgId));
 	void list.load();
-	let picked = $state("");
+	let picked = $state(""); // ui-state: the repository picked, before it is added
 	const options = $derived(list.others.map((repo) => ({ value: repo.id, label: repo.fullName })));
 
 	/** The repository whose ⋯ menu is open, and the button it hangs from. */
-	let menu = $state.raw<{ id: string; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ id: string; anchor: HTMLElement } | null>(null); // ui-state: the row menu that is open
 	const menuEntry = $derived(menu ? list.repos.find((entry) => entry.repo.id === menu!.id) : undefined);
 	const branchOptions = $derived((list.branching?.branches ?? []).map((branch) => ({ value: branch, label: branch })));
 

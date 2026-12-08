@@ -26,7 +26,7 @@
 
 	/** How many sets show before "Show all". */
 	const FOLDED = 8;
-	let all = $state(false);
+	let all = $state(false); // ui-state: all screenshots are shown
 
 	const sets = $derived(screenshotSets(paths));
 	const pairs = $derived(sets.filter((set) => !set.attached && set.before.length > 0 && set.after.length > 0));
@@ -58,7 +58,7 @@
 		}),
 	);
 	const viewer = new LightboxState();
-	let comparing = $state<ScreenshotSet | null>(null);
+	let comparing = $state<ScreenshotSet | null>(null); // ui-state: the compare dialog is open for this set
 
 	const count = (set: ScreenshotSet) => set.before.length + set.after.length;
 	function open(set: ScreenshotSet) {

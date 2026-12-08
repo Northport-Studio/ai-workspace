@@ -17,7 +17,7 @@
 	}
 
 	let { pane, children, class: klass = "" }: Props = $props();
-	let host = $state<HTMLElement | null>(null);
+	let host = $state<HTMLElement | null>(null); // ui-state: the host element
 	const crumbs = $derived(pane.entries.map((entry) => ({ key: entry.key, label: entry.title })));
 
 	// What was opened has the focus: Esc and Tab are for it.

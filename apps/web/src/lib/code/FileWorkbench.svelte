@@ -82,8 +82,8 @@
 
 	/** Below this width the tree is a drawer over the editor (above Monaco's own layers) instead of a column beside it. */
 	const NARROW = 560;
-	let width = $state(0);
-	let treeOpen = $state(false);
+	let width = $state(0); // ui-state: measured width
+	let treeOpen = $state(false); // ui-state: the file tree is open on a narrow screen
 	const narrow = $derived(compact || (width > 0 && width < NARROW));
 	// The narrow bar has room for the state only.
 	const note = $derived.by(() => {
@@ -99,7 +99,7 @@
 	}
 
 	/** Bumped to put the caret in the search box again. */
-	let searchFocus = $state(0);
+	let searchFocus = $state(0); // ui-state: bumped to focus the search box
 	function openSearch(selected = "") {
 		bench.openSearch(selected);
 		treeOpen = true;
@@ -130,7 +130,7 @@
 		return true;
 	}
 
-	let shell = $state<HTMLElement>();
+	let shell = $state<HTMLElement>(); // ui-state: the shell's element
 	function keydown(event: KeyboardEvent) {
 		shortcut(event);
 	}
@@ -187,7 +187,7 @@
 		const prefix = files?.busyKey(root, "") ?? "";
 		return key?.startsWith(prefix) ? key.slice(prefix.length) : null;
 	});
-	let menu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null); // ui-state: the tree menu that is open
 	/** What a row's "Delete…" asks about, when it is a row of this root. */
 	const removing = $derived.by(() => {
 		const asked = files?.pendingRemove;

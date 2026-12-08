@@ -49,8 +49,8 @@
 
 	/** Below this width the three columns become one, switched with tabs. */
 	const NARROW = 720;
-	let width = $state(0);
-	let pane = $state<"files" | "code" | "highlights">("code");
+	let width = $state(0); // ui-state: measured width
+	let pane = $state<"files" | "code" | "highlights">("code"); // ui-state: the column shown on a narrow screen
 	const narrow = $derived(width > 0 && width < NARROW);
 	const shows = (which: typeof pane) => !narrow || pane === which;
 
@@ -60,7 +60,7 @@
 	}
 
 	/** Bumped to put the caret in the search box again. */
-	let searchFocus = $state(0);
+	let searchFocus = $state(0); // ui-state: bumped to focus the search box
 	function openSearch(selected = "") {
 		explorer.openSearch(selected);
 		pane = "files";
@@ -95,7 +95,7 @@
 	// What a row can do besides being read: onto the canvas as a file, or copied into the workspace or a project.
 	const files = useFiles();
 	const root = $derived<CodeRoot>({ scope: "repo", repo: repo.slug });
-	let menu = $state.raw<{ node: { path: string; dir: boolean }; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ node: { path: string; dir: boolean }; anchor: HTMLElement } | null>(null); // ui-state: the tree menu that is open
 
 	/** A right-click (or the menu key) on a row of the tree. */
 	function treeMenu(event: MouseEvent) {

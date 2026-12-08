@@ -46,7 +46,7 @@ import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { LibraryScreen } from "#lib/library/nav-props.svelte.ts";
 import { blockRef } from "#lib/workspace/context-ref.ts";
-import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import { sourcesOf, type WorkspaceSources } from "#lib/code/sources.svelte.ts";
 
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
@@ -514,6 +514,11 @@ export class WorkspaceSession {
 		() => `/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`,
 	);
 	// ── End of extension points ─────────────────────────────────────────
+
+	/** The workspace's mounted repositories and containers, shared with the canvas's repo blocks. Kept loaded by `.use()`. */
+	get sources(): WorkspaceSources | null {
+		return this.workspace ? sourcesOf(this.workspace.id) : null;
+	}
 
 	/** Containers of this workspace, oldest first. */
 	get containers(): ContainerDto[] {

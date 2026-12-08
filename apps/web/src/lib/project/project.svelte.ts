@@ -42,6 +42,7 @@ import { tabHref } from "#lib/workspace/places.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import type { WorkspaceShell } from "#lib/workspace/shell.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
+import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
 import { criteriaNarrowed, projectCriteriaHref, projectRedirect, projectSectionOf, projectViewHref, projectViewOf, sectionTab, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 import { ChangesSystem } from "./changes.svelte.ts";
 import { DiffReview } from "./diff-review.svelte.ts";
@@ -533,6 +534,28 @@ export class ProjectPage {
 		if (item.kind === "file") return item.label || item.id.split("/").pop() || item.id;
 		return item.label || "Untitled";
 	};
+	/** Context's Linked panel: the doc the project was started from (with the passage), what it mentions, what mentions it. Kept while `followLinked()` runs. */
+	linked = $state.raw<EntityLinked | null>(null);
+	/** Reads and follows `linked` for the project on screen; what an `$effect` returns stops it. */
+	followLinked(): (() => void) | undefined {
+		const wsId = this.session.workspace?.id;
+		const container = this.container;
+		if (!wsId || !container) return;
+		const titleOf = (key: string): string | undefined => {
+			const [kind, ...rest] = key.split(":");
+			const ref = rest.join(":");
+			if (kind === "doc") return this.session.sheets?.library.docs.find((doc) => doc.id === ref)?.title || "Untitled";
+			if (kind === "project") return this.linkedTitle({ kind: "project", id: ref });
+			return undefined;
+		};
+		const state = new EntityLinked(wsId, `project:${container.id}`, { label: () => this.container?.title ?? container.title, titles: titleOf, toast: (text) => this.session.toast(text, "error") });
+		this.linked = state;
+		const stop = state.start();
+		return () => {
+			stop();
+			if (this.linked === state) this.linked = null;
+		};
+	}
 	linkedHref = (item: LinkedItemRef): string | null => {
 		const sheets = this.session.sheets;
 		if (item.kind === "project") {

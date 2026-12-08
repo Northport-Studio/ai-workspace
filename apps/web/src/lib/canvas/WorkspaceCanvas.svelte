@@ -93,7 +93,7 @@
 	}
 
 	let { canvas, phone, narrow, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false, onrequestopen, onrequestmode }: Props = $props();
-	let rowWidth = $state(0);
+	let rowWidth = $state(0); // ui-state: measured width of the toolbar row
 	/** A head at the left of a short row (a canvas beside the chat column): Select and Hand give their words up, so its name keeps the room. */
 	const rowTight = $derived(toolsRight && rowWidth > 0 && rowWidth < 900);
 
@@ -104,18 +104,18 @@
 	});
 
 	/** The delete dialog's "Delete the monitor too": off each time it opens. */
-	let deleteMonitors = $state(false);
+	let deleteMonitors = $state(false); // ui-state: the delete dialog's checkbox
 	$effect(() => {
 		if (canvas.pendingDelete) deleteMonitors = false;
 	});
 
-	let root = $state<HTMLDivElement>();
-	let layer = $state<HTMLDivElement>();
+	let root = $state<HTMLDivElement>(); // ui-state: the root element
+	let layer = $state<HTMLDivElement>(); // ui-state: the block layer's element
 	const repoMenu = $derived(new RepoMenuState(canvas));
-	let fileInput = $state<HTMLInputElement>();
+	let fileInput = $state<HTMLInputElement>(); // ui-state: the hidden file input's element
 	/** The canvas area. */
-	let width = $state(0);
-	let height = $state(0);
+	let width = $state(0); // ui-state: measured size
+	let height = $state(0); // ui-state: measured size
 	/** A narrow window (a phone, a narrow tablet): an opened block takes the whole canvas instead of a panel over it. */
 	/** A canvas narrower than this (a project's, beside its spec) has no room for a panel with margins either. */
 	const OVERLAY_MIN = 480;
@@ -126,7 +126,7 @@
 	
 	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
 	/** Height of the offline pill while it shows: the "Nothing in view" pill goes under it. */
-	let offlineHeight = $state(0);
+	let offlineHeight = $state(0); // ui-state: measured size
 	/** Top centre, as the offline pill: beside the controls where there is room, under them where not. */
 	const pillTop = 14;
 	/** No block is on screen: offer the way back, once the press that took the view away has ended. */
@@ -136,7 +136,7 @@
 
 	// The cursor mode sits in the corner where a block near the top-left opens its action bar, and the canvas's own
 	// layer cannot paint over it: the switch makes way while the two would overlap (V and H still switch).
-	let area = $state<HTMLDivElement>();
+	let area = $state<HTMLDivElement>(); // ui-state: the canvas area's element
 	// How far down the page frame the canvas itself starts (under a sheet's head, its Context row and the toolbar row):
 	// a canvas tab's floating chat box (PageChat) stays below it, so it never covers the zoom or the tools.
 	$effect(() => {
@@ -282,11 +282,11 @@
 	}
 	// The request field comes up once the press that selected a block is over: appearing under the pointer mid-press, it
 	// would take the click meant for a button inside that block.
-	let pressing = $state(false);
+	let pressing = $state(false); // ui-state: a pointer press is under way
 	let pressTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Longer than the pause between the clicks of a double-click. */
 	const REQUEST_DELAY_MS = 350;
-	let requestShown = $state(false);
+	let requestShown = $state(false); // ui-state: the request field is shown, once the press is over
 	const requestWanted = $derived(!!request && (selected.length > 0 || requestOpen));
 	$effect(() => {
 		if (!requestWanted) requestShown = false;
@@ -325,11 +325,11 @@
 	const barBottom = 14;
 
 	/** The canvas menu hangs from an invisible point where the right-click was. */
-	let menuPoint = $state<HTMLElement | null>(null);
+	let menuPoint = $state<HTMLElement | null>(null); // ui-state: the canvas menu is open, hanging here
 	/** Where a block was right-clicked, for its menu. */
-	let blockPoint = $state<HTMLElement | null>(null);
+	let blockPoint = $state<HTMLElement | null>(null); // ui-state: a block's menu is open, hanging here
 	/** Where the repository picker opened from the canvas menu hangs: the menu itself is gone by then. */
-	let addPoint = $state<HTMLElement | null>(null);
+	let addPoint = $state<HTMLElement | null>(null); // ui-state: the repository picker is open, hanging here
 	const moving = $derived(canvas.drag !== null);
 	/** The runner is offline (or the connection lagging): nothing here can be changed, and the pointer says so. Panning and zooming still work. */
 	const offline = $derived(canvas.offline);

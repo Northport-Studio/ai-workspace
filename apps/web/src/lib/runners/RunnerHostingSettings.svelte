@@ -41,8 +41,8 @@
 
 	/** The runner's other domains, beside the default one above. */
 	const more = $derived(hosting.domains.flatMap((d) => (d && d.domain !== hosting.domain?.domain ? [d] : [])));
-	let adding = $state(false);
-	let another = $state("");
+	let adding = $state(false); // ui-state: the add-domain field is open
+	let another = $state(""); // ui-state: the new domain's draft
 	async function addDomain() {
 		const domain = another.trim().toLowerCase();
 		if (!domain || !onadddomain) return;
@@ -84,7 +84,7 @@
 	const fileKey = $derived(proxyConfig?.path ?? "yard");
 	/** The file was copied for another address than the runner listens on now (the port changed). */
 	const stale = $derived(proxyConfigStale(fileKey, proxyConfig?.upstream ?? null));
-	let dismissedStale = $state(false);
+	let dismissedStale = $state(false); // ui-state: the stale notice was dismissed
 	const copyConfig = (text: string) => {
 		if (proxyConfig?.upstream) rememberCopiedUpstream(fileKey, proxyConfig.upstream);
 		dismissedStale = true;

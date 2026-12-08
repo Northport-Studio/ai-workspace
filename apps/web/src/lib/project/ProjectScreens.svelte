@@ -24,10 +24,10 @@
 		const n = blocks.length;
 		untrack(() => (project.prototypeCount = n));
 	});
-	let chosen = $state<string | null>(null);
+	let chosen = $state<string | null>(null); // ui-state: the prototype picked
 	const blockId = $derived(chosen && blocks.some((block) => block.id === chosen) ? chosen : (blocks[0]?.id ?? null));
-	let shown = $state<string | null>(null);
-	let all = $state(false);
+	let shown = $state<string | null>(null); // ui-state: the screen shown large
+	let all = $state(false); // ui-state: all screens are shown
 	const proto = $derived.by(() => {
 		const id = blockId;
 		if (!id) return null;
@@ -54,9 +54,9 @@
 	const count = $derived(proto?.thumbs.length ?? 0);
 	const opened = $derived(canvas.prototypes.opened);
 
-	let implementing = $state(false);
-	let ticks = $state<Record<string, boolean>>({});
-	let busy = $state(false);
+	let implementing = $state(false); // ui-state: the implement dialog is open
+	let ticks = $state<Record<string, boolean>>({}); // ui-state: the implement dialog's ticks
+	let busy = $state(false); // ui-state: the request is under way
 	const repoRows = $derived(project.implementRepos.map((repo) => ({ ...repo, ticked: ticks[repo.id] ?? repo.ticked })));
 	async function start() {
 		busy = true;

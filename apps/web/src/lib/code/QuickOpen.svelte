@@ -17,11 +17,11 @@
 
 	let { files, tone = "paper", onpick, onclose }: Props = $props();
 
-	let query = $state("");
-	let selected = $state(0);
-	let input = $state<HTMLInputElement>();
-	let list = $state<HTMLElement>();
-	let panel = $state<HTMLElement>();
+	let query = $state(""); // ui-state: the search field's text
+	let selected = $state(0); // ui-state: the row highlighted by the keyboard
+	let input = $state<HTMLInputElement>(); // ui-state: the search field's element
+	let list = $state<HTMLElement>(); // ui-state: the list's element
+	let panel = $state<HTMLElement>(); // ui-state: the panel's element
 
 	const matches = $derived(rankFiles(files, query));
 	const paper = $derived(tone === "paper");

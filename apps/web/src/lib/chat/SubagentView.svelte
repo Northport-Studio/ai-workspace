@@ -21,9 +21,9 @@
 
 	const found = $derived(chat.subagent(id));
 	const running = $derived(found?.subagent.status === "running");
-	let stepsOpen = $state(true);
+	let stepsOpen = $state(true); // ui-state: the steps are open
 
-	let now = $state(Date.now());
+	let now = $state(Date.now()); // ui-state: a clock tick for the times shown
 	$effect(() => {
 		if (!running) return;
 		now = Date.now();

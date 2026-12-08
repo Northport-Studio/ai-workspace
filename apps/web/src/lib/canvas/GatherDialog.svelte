@@ -9,8 +9,8 @@
 
 	let { canvas }: Props = $props();
 
-	let query = $state("");
-	let active = $state<string | null>(null);
+	let query = $state(""); // ui-state: the search field's text
+	let active = $state<string | null>(null); // ui-state: the row highlighted by the keyboard
 
 	const linked = $derived(canvas.linkedItemIds);
 	const items = $derived(gatherOptions(canvas.libraryBlocks, (block) => canvas.libraryTitle(block), linked, query));

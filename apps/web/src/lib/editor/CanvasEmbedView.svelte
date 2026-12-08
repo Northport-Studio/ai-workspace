@@ -20,7 +20,7 @@
 
 	let { data, onopen, collapsed, ontoggle, preview, oncount }: Props = $props();
 
-	let full = $state(false);
+	let full = $state(false); // ui-state: the canvas is shown full screen
 	/** Folded but shown full screen: the quick view is still needed for the overlay. */
 	const shown = $derived(!!preview && data.kind === "canvas" && (!collapsed || full));
 	let view = $state.raw<CanvasPreviewState | null>(null);

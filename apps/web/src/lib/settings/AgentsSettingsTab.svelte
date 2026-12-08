@@ -46,7 +46,7 @@
 	const tagList = (value: string) => [...new Set(value.split(",").map((tag) => tag.trim().toLowerCase()).filter(Boolean))].slice(0, 20);
 
 	const providers = $derived(form.accounts.catalog.map((agent) => ({ value: agent.provider, label: agent.name })));
-	let adding = $state("");
+	let adding = $state(""); // ui-state: the agent picked, before Add
 
 	/** Your accounts that can run here, as plain text with a tick (a warning when signed out). */
 	const signedIn = $derived(form.accounts.accounts.filter((account) => account.status !== "pending"));

@@ -61,7 +61,7 @@
 	const investigation = $derived(investigationOfDoc(library.docId, session.sheets ?? null));
 
 	/** A comment being started on the doc: the passage selected when Comment was pressed, "" for the whole doc. */
-	let docQuote = $state<string | null>(null);
+	let docQuote = $state<string | null>(null); // ui-state: a comment being started, before it is posted
 	const quoteIn = (selector: string): string => {
 		const selection = window.getSelection();
 		const root = document.querySelector(selector);
@@ -182,7 +182,7 @@
 	$effect(() => shared.use());
 	let sharing = $state<DocShareState | null>(null);
 	// ── Changes by agents: the doc's edits from every chat, read while the list is open ──
-	let changesOf = $state<string | null>(null);
+	let changesOf = $state<string | null>(null); // ui-state: the doc whose changes list is open
 	const changes = untrack(() => new DocEdits(session.workspace!.id, (text, tone) => session.toast(text, tone)));
 	$effect(() => {
 		const id = changesOf;

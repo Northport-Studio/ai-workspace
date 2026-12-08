@@ -368,19 +368,19 @@
 	/** No hover on this device (a touch screen): the handle follows the caret instead. */
 	const touch = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
 
-	let wrapper = $state<HTMLDivElement>();
-	let grip = $state<HTMLButtonElement>();
-	let picker = $state<HTMLInputElement>();
-	let mount = $state<HTMLDivElement>();
-	let menu = $state<HTMLDivElement>();
-	let editor = $state.raw<Editor | null>(null);
-	let empty = $state(true);
+	let wrapper = $state<HTMLDivElement>(); // ui-state: the wrapper's element
+	let grip = $state<HTMLButtonElement>(); // ui-state: the drag handle's element
+	let picker = $state<HTMLInputElement>(); // ui-state: the hidden file input's element
+	let mount = $state<HTMLDivElement>(); // ui-state: the element the editor is mounted in
+	let menu = $state<HTMLDivElement>(); // ui-state: the block menu's element
+	let editor = $state.raw<Editor | null>(null); // ui-state: the editor widget mounted here
+	let empty = $state(true); // ui-state: the editor shows its placeholder
 	/** Where the bubble menu goes (viewport px), while text is selected. */
-	let bubble = $state.raw<{ left: number; top: number } | null>(null);
-	let marks = $state.raw({ bold: false, italic: false, code: false, link: false });
-	let linkOpen = $state(false);
+	let bubble = $state.raw<{ left: number; top: number } | null>(null); // ui-state: where the selection bubble shows
+	let marks = $state.raw({ bold: false, italic: false, code: false, link: false }); // ui-state: the marks of the selection, for the bubble's buttons
+	let linkOpen = $state(false); // ui-state: the link field is open
 	/** A selection action is making its thing: its buttons wait. */
-	let selectionBusy = $state(false);
+	let selectionBusy = $state(false); // ui-state: a selection action is under way
 
 	/**
 	 * A selection action: Comment is handed the quote; Task and Start a project make their thing, and its card goes on its
@@ -419,7 +419,7 @@
 		instance.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at + card.nodeSize, tr.doc.content.size)))).scrollIntoView());
 		instance.view.focus();
 	}
-	let linkValue = $state("");
+	let linkValue = $state(""); // ui-state: the link field's draft
 
 	/**
 	 * A view must never write. While the editor is not editable only changes
@@ -465,9 +465,9 @@
 	 * The open slash menu: the "/…" typed (`from`..`to`), what follows the "/", and where the caret is on screen. `pos` is
 	 * the paragraph's when the "/…" is all it holds: only then can the line become a block.
 	 */
-	let slash = $state.raw<{ pos: number | null; from: number; to: number; query: string; left: number; top: number } | null>(null);
-	let slashIndex = $state(0);
-	let slashPanel = $state<HTMLDivElement>();
+	let slash = $state.raw<{ pos: number | null; from: number; to: number; query: string; left: number; top: number } | null>(null); // ui-state: the slash menu that is open
+	let slashIndex = $state(0); // ui-state: the slash menu row highlighted
+	let slashPanel = $state<HTMLDivElement>(); // ui-state: the slash menu's element
 	/** A "/…" whose menu was closed with Escape stays closed until it changes. */
 	let slashClosed: string | null = null;
 
@@ -812,10 +812,10 @@
 	// ── "@" where a word could start: mention a block or a repository without leaving the text ──
 
 	/** The open mention list: where the "@…" is in the document, what was typed after the "@", and where it is on screen. */
-	let at = $state.raw<{ from: number; to: number; query: string; left: number; top: number } | null>(null);
-	let atIndex = $state(0);
-	let atBusy = $state<string | null>(null);
-	let atPanel = $state<HTMLDivElement>();
+	let at = $state.raw<{ from: number; to: number; query: string; left: number; top: number } | null>(null); // ui-state: the mention list that is open
+	let atIndex = $state(0); // ui-state: the mention row highlighted
+	let atBusy = $state<string | null>(null); // ui-state: a mention is being inserted
+	let atPanel = $state<HTMLDivElement>(); // ui-state: the mention list's element
 	/** An "@" whose list was closed with Escape stays closed while the caret is still in it. */
 	let atClosed: number | null = null;
 
@@ -1238,16 +1238,16 @@
 	}
 
 	/** Where the handle is (px inside the wrapper) and which block it is beside. */
-	let handle = $state.raw<(Held & { top: number; left: number }) | null>(null);
+	let handle = $state.raw<(Held & { top: number; left: number }) | null>(null); // ui-state: where the drag handle shows
 	/** The block whose menu is open or that is being dragged; the handle stays with it. */
-	let held = $state.raw<Held | null>(null);
-	let menuOpen = $state(false);
+	let held = $state.raw<Held | null>(null); // ui-state: the block whose menu is open or that is dragged
+	let menuOpen = $state(false); // ui-state: the block menu is open
 	/** The dragged block's label, following the pointer (viewport px). */
-	let ghost = $state.raw<{ x: number; y: number; label: string } | null>(null);
+	let ghost = $state.raw<{ x: number; y: number; label: string } | null>(null); // ui-state: the drag ghost's position
 	/** The drop line (px from the wrapper's top). */
-	let line = $state.raw<{ top: number } | null>(null);
+	let line = $state.raw<{ top: number } | null>(null); // ui-state: the drop line's position
 	/** Files on their way into this document. */
-	let uploads = $state.raw<{ id: number; name: string; progress: number }[]>([]);
+	let uploads = $state.raw<{ id: number; name: string; progress: number }[]>([]); // ui-state: upload progress of files dropped here
 	let uploadSeq = 0;
 
 	/** The last place the pointer was over the editor, while it is hovering (typing ends that). */
@@ -1394,7 +1394,7 @@
 
 	// ── A doc: a tick box beside each top-level block, and what is dragged in from the side ──
 
-	let tickRows = $state.raw<{ index: number; pos: number; top: number; info: PageNodeInfo; section: string }[]>([]);
+	let tickRows = $state.raw<{ index: number; pos: number; top: number; info: PageNodeInfo; section: string }[]>([]); // ui-state: measured rows of the ticks column
 	let tickFrame = 0;
 	function measureTicks(instance: Editor): void {
 		if (!page) return;
@@ -1439,7 +1439,7 @@
 	const blockIdsOf = (data: DataTransfer | null): string[] => readDrop(data).flatMap((item) => (placed(docNodeHere(item)) ? [item.id] : []));
 	const carriesBlocks = (event: DragEvent): boolean => dragKinds(event.dataTransfer?.types).items;
 	/** Where a card dragged over a Cards block goes: before which card, and the line drawn there (px in the wrapper). */
-	let cardLine = $state.raw<{ left: number; top: number; height: number } | null>(null);
+	let cardLine = $state.raw<{ left: number; top: number; height: number } | null>(null); // ui-state: where a dragged card would go
 	/** A Cards block held over with no card to draw the line by (it has none yet): drawn as taking it. */
 	let cardsLit: HTMLElement | null = null;
 	function lightCards(cards: HTMLElement | null): void {
@@ -1899,11 +1899,11 @@
 		| { kind: "range"; from: number; to: number; inline: true };
 
 	/** The open picker; `trail` holds the scopes it went through to get to `scope` (a repository, before its files). */
-	let refPicker = $state.raw<{ scope: ReferenceScope; trail: ReferenceScope[]; into: PickerPlace; left: number; top: number } | null>(null);
-	let refQuery = $state("");
-	let refActive = $state<string | null>(null);
-	let refBusy = $state<string | null>(null);
-	let refAnchor = $state<HTMLSpanElement>();
+	let refPicker = $state.raw<{ scope: ReferenceScope; trail: ReferenceScope[]; into: PickerPlace; left: number; top: number } | null>(null); // ui-state: the reference picker that is open
+	let refQuery = $state(""); // ui-state: the reference picker's search text
+	let refActive = $state<string | null>(null); // ui-state: the reference row highlighted
+	let refBusy = $state<string | null>(null); // ui-state: a reference is being inserted
+	let refAnchor = $state<HTMLSpanElement>(); // ui-state: the reference picker's anchor element
 
 	const refOptions = $derived.by((): ReferenceOption[] => {
 		const open = refPicker;

@@ -68,7 +68,7 @@
 			canvas = null;
 		};
 	});
-	let area = $state<HTMLElement>();
+	let area = $state<HTMLElement>(); // ui-state: the area's element
 	$effect(() => {
 		const node = area;
 		if (!node) return;
@@ -90,7 +90,7 @@
 	$effect(() => board.settle(rects));
 
 	// Blocks that size to their content are measured, as on the canvas, so a picked block's outline is its real height.
-	let layer = $state<HTMLElement>();
+	let layer = $state<HTMLElement>(); // ui-state: the block layer's element
 	$effect(() => {
 		const root = layer;
 		const state = canvas;

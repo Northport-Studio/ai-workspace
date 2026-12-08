@@ -35,7 +35,7 @@
 	// "Add source": the dialog that seals a database's address, as "Connect a database" on a board opens it.
 	// svelte-ignore state_referenced_locally
 	const sources = new MonitorsViewState(monitorsOf(workspace.id), (text, tone) => toast(text, tone));
-	let adding = $state(false);
+	let adding = $state(false); // ui-state: the add-source dialog was opened from here
 	function addSource() {
 		adding = true;
 		sources.open("source");

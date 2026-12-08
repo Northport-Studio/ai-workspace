@@ -37,7 +37,7 @@
 	const file = $derived(bench.file);
 	/** A repository's files are never written here; neither is anything while the runner is away or by a viewer. */
 	const editable = $derived(root.scope !== "repo" && session.canEdit && session.runnerOnline && file?.kind === "text");
-	let mode = $state<"preview" | "edit">("preview");
+	let mode = $state<"preview" | "edit">("preview"); // ui-state: the dialog shows preview or edit
 	const locked = $derived(!editable || mode !== "edit");
 
 	const targets = $derived(fileTargets(session));
@@ -67,7 +67,7 @@
 	}
 
 	/** Closing with unsaved edits asks first. */
-	let leaving = $state<(() => void) | null>(null);
+	let leaving = $state<(() => void) | null>(null); // ui-state: leaving with unsaved edits is being confirmed
 	function guard(then: () => void) {
 		if (bench.dirty) leaving = then;
 		else then();

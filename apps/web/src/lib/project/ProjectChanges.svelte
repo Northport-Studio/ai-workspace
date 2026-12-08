@@ -80,7 +80,7 @@
 	});
 
 	/** The file last opened: Next file goes on from it. */
-	let current = $state<string | null>(null);
+	let current = $state<string | null>(null); // ui-state: the file last opened here
 	async function showNext() {
 		const next = changes.nextFile(current);
 		if (!next) return;
@@ -102,12 +102,12 @@
 	// Open threads already with the agent and not answered since: left out of Send N, and said so.
 	const sentBefore = $derived(review && repo && git ? review.sentIn(repo.slug, git.files.map((file) => file.path)).length : 0);
 
-	let body = $state<HTMLDivElement>();
-	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | { kind: "hunk"; path: string; hunk: number; row: number; lines: string } | null>(null);
+	let body = $state<HTMLDivElement>(); // ui-state: the body's element
+	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | { kind: "hunk"; path: string; hunk: number; row: number; lines: string } | null>(null); // ui-state: the confirmation that is open
 	/** The hunk band whose revert runs: its button spins. */
-	let revertRow = $state<{ path: string; row: number } | null>(null);
-	let finishing = $state(false);
-	let sending = $state(false);
+	let revertRow = $state<{ path: string; row: number } | null>(null); // ui-state: a revert is under way
+	let finishing = $state(false); // ui-state: a merge is under way
+	let sending = $state(false); // ui-state: a send is under way
 
 	async function reveal(path: string) {
 		if (!git) return;

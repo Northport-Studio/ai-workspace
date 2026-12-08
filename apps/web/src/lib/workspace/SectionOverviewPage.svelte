@@ -32,9 +32,9 @@
 	const items = $derived(new NavItemActions(session, base, (href) => goto(href)));
 	const rows = $derived<OverviewRow[]>(kind === "docs" ? docRows(session, base) : kind === "prototypes" ? prototypeRows(session, base) : canvasRows(session, base));
 	const byId = $derived(new Map(rows.map((row) => [row.card.id, row])));
-	let query = $state("");
+	let query = $state(""); // ui-state: the search field's text
 	/** The card whose Rename was chosen: a card has no field to type in, so a small dialog asks for the name. */
-	let renaming = $state.raw<{ row: OverviewRow; title: string } | null>(null);
+	let renaming = $state.raw<{ row: OverviewRow; title: string } | null>(null); // ui-state: the rename dialog's draft
 
 	function saveRename() {
 		const title = renaming?.title.trim();

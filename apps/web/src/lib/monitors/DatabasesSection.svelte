@@ -20,10 +20,10 @@
 
 	let { sources, loaded, canEdit, runnerOnline, toast, onchanged }: Props = $props();
 
-	let busy = $state<string | null>(null);
-	let renaming = $state.raw<InsightSource | null>(null);
-	let name = $state("");
-	let doomed = $state.raw<InsightSource | null>(null);
+	let busy = $state<string | null>(null); // ui-state: the source a request is under way for
+	let renaming = $state.raw<InsightSource | null>(null); // ui-state: the rename dialog is open for this source
+	let name = $state(""); // ui-state: the rename dialog's draft
+	let doomed = $state.raw<InsightSource | null>(null); // ui-state: the delete confirmation is open for this source
 
 	const tablesText = (source: InsightSource) => (source.introspectedAt ? plural(source.tables.length, "table") : "Tables not read yet");
 	const detail = (source: InsightSource) => `${source.display}. ${source.stats ? `Used by ${plural(source.stats, "stat")}` : "No stat uses it"}. ${tablesText(source)}.`;

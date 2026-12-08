@@ -18,7 +18,7 @@
 	// svelte-ignore state_referenced_locally
 	let closed = $state(bindPromptClosed(workspaceId)); // ui-state: "Not now" pressed, here or before in this browser
 	const options = $derived(agent.accounts.accounts.filter((account) => account.status === "active").map((account) => ({ value: account.id, label: account.label })));
-	let picked = $state("");
+	let picked = $state(""); // ui-state: the choice picked, before it is bound
 	const shown = $derived(!closed && crew.loaded && agent.accounts.loaded && crew.accounts.length === 0);
 	function close() {
 		closed = true;
