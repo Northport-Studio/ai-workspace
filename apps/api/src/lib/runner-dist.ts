@@ -1,9 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { compareVersions } from "@yard/shared";
 import { z } from "zod";
+import type { ReleaseStore, ServedFile, StoredRelease } from "./release-store.ts";
 
-/** `manifest.json` as written by scripts/build-runner.ts. */
+/** `manifest.json` as written by `bun run release build runner` (scripts/release/runner.ts). */
 const Manifest = z.object({
 	version: z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/),
 	builtAt: z.string(),
@@ -22,76 +20,61 @@ const Manifest = z.object({
 });
 export type RunnerManifest = z.infer<typeof Manifest>;
 
-const VERSION_DIR = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
-
-export interface ReleaseFile {
-	path: string;
-	size: number;
-	contentType: string;
-}
+/** A runner download: an archive (from disk, or a link to it) or its `.sha256` sidecar, answered from the manifest. */
+export type RunnerFile = (ServedFile & { contentType: string }) | { inline: string; contentType: string };
 
 /**
- * The compiled runner archives the API hands out. They live in one
- * directory per version under `dir`; nothing is read outside it. File names
- * are checked against the manifest, never joined from the request alone.
+ * The compiled runner archives the API hands out, from the release store (lib/release-store.ts): every release with
+ * a valid `manifest.json`. File names are checked against the manifest, never joined from the request alone.
  */
 export class RunnerDist {
-	readonly dir: string | null;
-	private cache: { at: number; versions: RunnerManifest[] } | null = null;
+	private parsed = new Map<string, RunnerManifest | null>();
 
-	constructor(dir: string | undefined) {
-		this.dir = dir ? resolve(dir) : resolve(import.meta.dir, "..", "..", "..", "..", "dist", "runner");
-	}
+	constructor(private readonly store: ReleaseStore) {}
 
-	/** Every version with a valid manifest, newest first. Re-read every 30 s so a new build appears without a restart. */
-	versions(): RunnerManifest[] {
-		if (this.cache && Date.now() - this.cache.at < 30_000) return this.cache.versions;
-		const versions: RunnerManifest[] = [];
-		if (this.dir && existsSync(this.dir)) {
-			for (const name of readdirSync(this.dir)) {
-				if (!VERSION_DIR.test(name)) continue;
-				const file = join(this.dir, name, "manifest.json");
-				if (!existsSync(file)) continue;
-				try {
-					const manifest = Manifest.parse(JSON.parse(readFileSync(file, "utf8")));
-					if (manifest.version === name) versions.push(manifest);
-				} catch {
-					// A half-written or foreign manifest is simply not offered.
-				}
+	/** Every release's manifest, newest first; one whose manifest is half written or foreign is not offered. */
+	private async versions(): Promise<{ release: StoredRelease; manifest: RunnerManifest }[]> {
+		const out: { release: StoredRelease; manifest: RunnerManifest }[] = [];
+		for (const release of await this.store.releases()) {
+			if (!release.files.includes("manifest.json")) continue;
+			// Keyed by the file list too: a release whose files changed (a rebuild in place) is read again.
+			const key = `${release.version}:${release.files.join(",")}`;
+			let manifest = this.parsed.get(key);
+			if (manifest === undefined) {
+				const text = await this.store.text(release, "manifest.json");
+				manifest = text === null ? null : parseManifest(text, release.version);
+				// A failed read is tried again next time; a bad manifest is remembered as bad.
+				if (text !== null) this.parsed.set(key, manifest);
 			}
+			if (manifest) out.push({ release, manifest });
 		}
-		versions.sort((a, b) => compareVersions(b.version, a.version));
-		this.cache = { at: Date.now(), versions };
-		return versions;
+		return out;
 	}
 
-	latest(): RunnerManifest | null {
-		return this.versions()[0] ?? null;
+	async latest(): Promise<RunnerManifest | null> {
+		return (await this.versions())[0]?.manifest ?? null;
 	}
 
-	/** Resolves `latest` or an exact version to its manifest. */
-	manifest(version: string): RunnerManifest | null {
-		if (version === "latest") return this.latest();
-		return this.versions().find((v) => v.version === version) ?? null;
-	}
-
-	/**
-	 * A downloadable file: an archive named in the manifest, or its `.sha256`
-	 * sidecar (returned inline, from the manifest, so it always matches).
-	 */
-	file(version: string, name: string): (ReleaseFile & { inline?: string }) | null {
-		const manifest = this.manifest(version);
-		if (!manifest) return null;
+	/** An archive named in the manifest of `latest` or an exact version, or its `.sha256` (from the manifest, so it always matches). */
+	async file(version: string, name: string): Promise<RunnerFile | null> {
+		const all = await this.versions();
+		const found = version === "latest" ? all[0] : all.find((v) => v.manifest.version === version);
+		if (!found) return null;
 		const sidecar = name.endsWith(".sha256");
 		const archiveName = sidecar ? name.slice(0, -".sha256".length) : name;
-		const entry = manifest.files.find((f) => f.name === archiveName);
+		const entry = found.manifest.files.find((f) => f.name === archiveName);
 		if (!entry) return null;
-		if (sidecar) {
-			const inline = `${entry.sha256}  ${entry.name}\n`;
-			return { path: "", size: inline.length, contentType: "text/plain; charset=utf-8", inline };
-		}
-		const path = join(this.dir!, manifest.version, entry.name);
-		if (!existsSync(path)) return null;
-		return { path, size: statSync(path).size, contentType: entry.name.endsWith(".zip") ? "application/zip" : "application/gzip" };
+		if (sidecar) return { inline: `${entry.sha256}  ${entry.name}\n`, contentType: "text/plain; charset=utf-8" };
+		const served = await this.store.serve(found.release, entry.name);
+		return served && { ...served, contentType: entry.name.endsWith(".zip") ? "application/zip" : "application/gzip" };
+	}
+}
+
+function parseManifest(text: string, version: string): RunnerManifest | null {
+	try {
+		const manifest = Manifest.parse(JSON.parse(text));
+		return manifest.version === version ? manifest : null;
+	} catch {
+		return null;
 	}
 }

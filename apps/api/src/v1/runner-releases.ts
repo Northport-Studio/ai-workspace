@@ -7,6 +7,8 @@ import type { AppDeps } from "../deps.ts";
 import { DESKTOP_INSTALLERS, DESKTOP_UPDATER_JSON, DesktopReleases } from "../lib/desktop-releases.ts";
 import { RUNNER_COMPOSE_VERSION } from "../lib/install-scripts.ts";
 import { errorResponses, jsonRes } from "../lib/openapi.ts";
+import { openReleaseStores, type ServedFile } from "../lib/release-store.ts";
+import { RunnerDist } from "../lib/runner-dist.ts";
 
 const tags = ["runners"];
 
@@ -30,19 +32,24 @@ const VERSION = /^(latest|\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$/;
 const FILE = /^yard(-runner)?-[a-z0-9-]+\.(tar\.gz|zip)(\.sha256)?$/;
 
 /**
- * Runner downloads. Public: the archives are the product's own installer,
- * and the install scripts fetch them without a session. The builds come
- * from `scripts/build-runner.ts` (RUNNER_DIST_DIR).
+ * Runner downloads and Yard for desktop. Public: the archives and installers
+ * are the product's own, and the install scripts fetch them without a
+ * session. Both come from the release store (lib/release-store.ts:
+ * RELEASE_STORE, else RUNNER_DIST_DIR and DESKTOP_RELEASES_REPO), which
+ * `bun run release publish` fills.
  */
 export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
-	const { env, runnerDist } = deps;
+	const { env } = deps;
 	const base = `${env.PUBLIC_API_URL.replace(/\/$/, "")}`;
-	const desktop = new DesktopReleases(env, deps.github);
+	// Read here until the env schema (env.ts) lists RELEASE_STORE.
+	const stores = openReleaseStores(env, deps.github, (env as { RELEASE_STORE?: string }).RELEASE_STORE ?? process.env.RELEASE_STORE);
+	const runnerDist = new RunnerDist(stores.runner);
+	const desktop = new DesktopReleases(stores.desktop);
 	// DESKTOP_DOWNLOAD_URL wins; otherwise this API serves the newest published release once it holds every installer.
 	const desktopBase = async () => (env.DESKTOP_DOWNLOAD_URL?.trim() ? env.DESKTOP_DOWNLOAD_URL : (await desktop.available()) ? `${base}/v1/desktop/latest` : undefined);
 
 	v1.openapi(releases, async (c) => {
-		const latest = runnerDist.latest();
+		const latest = await runnerDist.latest();
 		c.header("Cache-Control", "public, max-age=60");
 		return c.json(
 			{
@@ -63,18 +70,22 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 		const version = c.req.param("version");
 		const name = c.req.param("file");
 		if (!VERSION.test(version) || !FILE.test(name)) throw new RequestError(404, "release_not_found");
-		const file = runnerDist.file(version, name);
+		const file = await runnerDist.file(version, name);
 		if (!file) throw new RequestError(404, "release_not_found");
+		if ("redirect" in file) return redirectTo(c, file.redirect);
 		c.header("Content-Type", file.contentType);
-		c.header("Content-Length", String(file.size));
 		c.header("Cache-Control", version === "latest" ? "public, max-age=60" : "public, max-age=31536000, immutable");
-		if (file.inline !== undefined) return c.body(file.inline, 200);
+		if ("inline" in file) {
+			c.header("Content-Length", String(file.inline.length));
+			return c.body(file.inline, 200);
+		}
+		c.header("Content-Length", String(file.size));
 		c.header("Content-Disposition", `attachment; filename="${name}"`);
 		return c.body(Bun.file(file.path).stream(), 200);
 	});
 
-	// Yard for desktop from DESKTOP_RELEASES_REPO's releases (lib/desktop-releases.ts). Public like the runner builds:
-	// a redirect to GitHub's signed link, which expires within minutes, so nothing here is cached for long.
+	// Yard for desktop (lib/desktop-releases.ts): streamed from a directory store, or a redirect to a bucket's or
+	// GitHub's signed link, which expires within minutes, so nothing here is cached for long.
 	v1.get("/desktop/latest/:file", async (c) => {
 		const name = c.req.param("file");
 		if (name === DESKTOP_UPDATER_JSON) {
@@ -84,14 +95,23 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 			return c.json(manifest, 200);
 		}
 		if (!(DESKTOP_INSTALLERS as readonly string[]).includes(name)) throw new RequestError(404, "release_not_found");
-		return redirectTo(c, await desktop.downloadUrl("latest", name));
+		return desktopFile(c, name, await desktop.file("latest", name));
 	});
 	// Versioned files, for the updater: `latest.json` points here.
-	v1.get("/desktop/releases/:tag/:file", async (c) => redirectTo(c, await desktop.downloadUrl(c.req.param("tag"), c.req.param("file"))));
+	v1.get("/desktop/releases/:tag/:file", async (c) => desktopFile(c, c.req.param("file"), await desktop.file(c.req.param("tag"), c.req.param("file"))));
 }
 
-function redirectTo(c: Context, url: string | null): Response {
-	if (!url) throw new RequestError(404, "release_not_found");
+function redirectTo(c: Context, url: string): Response {
 	c.header("Cache-Control", "no-store");
 	return c.redirect(url, 302);
+}
+
+function desktopFile(c: Context, name: string, file: ServedFile | null): Response {
+	if (!file) throw new RequestError(404, "release_not_found");
+	if ("redirect" in file) return redirectTo(c, file.redirect);
+	c.header("Content-Type", "application/octet-stream");
+	c.header("Content-Length", String(file.size));
+	c.header("Content-Disposition", `attachment; filename="${name}"`);
+	c.header("Cache-Control", "public, max-age=60");
+	return c.body(Bun.file(file.path).stream(), 200);
 }
