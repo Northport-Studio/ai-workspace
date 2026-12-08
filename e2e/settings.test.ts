@@ -251,7 +251,7 @@ describe("workspace settings", () => {
 	);
 
 	test(
-		"Resources on a runner with containers: tiles, a row per container with its project's title, the GPU, and it is read again every five seconds",
+		"Resources on a runner with containers: tiles, a row per container with its project's title, the GPU, and it is read again when the window is shown",
 		journey("settings-usage", pages, async () => {
 			let reads = 0;
 			await alex.route(`**/v1/workspaces/${workspaceId}/usage`, async (route) => {
@@ -303,10 +303,11 @@ describe("workspace settings", () => {
 				expect(await theirs.locator("[data-meter='RAM']").innerText()).toContain("Near limit");
 				expect(await rows.nth(0).locator("[data-meter='RAM']").getAttribute("data-level")).toBe("ok");
 
-				// It is read again by itself, and the trend grows a point each time.
+				// It is read again when the window is shown again (and when the runner reports new numbers), and the trend grows a point each time.
 				const seen = reads;
+				await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 				await until("another reading", () => reads, (n) => n > seen, 12_000);
-				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("Live, every 5 s");
+				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("Live");
 				await until("the CPU trend has a line", () => resources.locator("[data-stat='CPU'] [data-sparkline] path").count(), (n) => n === 2);
 			} finally {
 				await alex.unroute(`**/v1/workspaces/${workspaceId}/usage`);

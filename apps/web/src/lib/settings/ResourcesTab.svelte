@@ -78,7 +78,7 @@
 
 <SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its computer.">
 	{#snippet aside()}
-		{#if usage}<span class="text-small text-fg-muted" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live, every 5 s" : "Disk only, every 30 s"}</span>{/if}
+		{#if usage}<span class="text-small text-fg-muted" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live" : "Disk only"}</span>{/if}
 	{/snippet}
 
 	{#if !resources.live}
