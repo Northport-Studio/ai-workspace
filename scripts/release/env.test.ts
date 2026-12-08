@@ -1,20 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { checkCompose, composeVariables, deployEnvExample } from "./env.ts";
 
 const compose = (services: Record<string, unknown>) => ({ services }) as Parameters<typeof composeVariables>[0];
 
+// The real compose.yml is checked by `bun run check:env`; these cover the rules on made-up files.
 describe("compose.yml", () => {
-	test("parses, and has the profiles server, runner and dev with the services each install needs", () => {
-		const file = Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../compose.yml"), "utf8")) as Parameters<typeof checkCompose>[0];
-		expect(checkCompose(file)).toEqual([]);
-		const byProfile = (p: string) => Object.keys(file.services).filter((s) => file.services[s]!.profiles?.includes(p));
-		expect(byProfile("server")).toEqual(["db", "api", "web"]);
-		expect(byProfile("runner")).toEqual(["runner"]);
-		expect(byProfile("dev")).toEqual(["postgres"]);
-	});
-
 	test("a service outside the profiles, or a profile with no service, is reported", () => {
 		const problems = checkCompose(compose({ api: { profiles: ["server"] }, extra: {} }) as Parameters<typeof checkCompose>[0]);
 		expect(problems.some((p) => p.includes("service extra"))).toBe(true);
