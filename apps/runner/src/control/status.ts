@@ -31,7 +31,7 @@ export function machineStatus(input: { runtime: RuntimeStatus; runners: { org: s
 		for (const s of runner.sessions.list()) sessions.push({ ...s, org });
 	}
 	const first = runners[0]?.runner;
-	const stats = first?.machineStats();
+	const stats = first?.hostSampler.sample();
 	const c = first?.lastCapabilities ?? null;
 	return {
 		version: runtime.version,
