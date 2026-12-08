@@ -183,7 +183,13 @@ export function readRuns(text: string): Run[] {
 	return m ? JSON.parse(m[1]!) : [];
 }
 
-export function renderDoc(runs: Run[]): string {
+/** What is written by hand after the runs (notes per change, what a run could not measure): kept as it is. */
+export function readNotes(text: string): string {
+	const end = text.match(/<!-- perf-runs\n[\s\S]*?\n-->\n/);
+	return end ? text.slice(end.index! + end[0].length) : "";
+}
+
+export function renderDoc(runs: Run[], notes = ""): string {
 	const keys = Object.keys(LABELS).filter((k) => runs.some((r) => k in r.metrics));
 	const head = `| Metric | ${runs.map((r) => `${r.label}<br>${r.date} \`${r.commit}\``).join(" | ")} |`;
 	const sep = `| --- | ${runs.map(() => "---:").join(" | ")} |`;
@@ -208,7 +214,7 @@ ${rows.join("\n")}
 <!-- perf-runs
 ${JSON.stringify(runs, null, 1)}
 -->
-`;
+${notes}`;
 }
 
 function arg(name: string): string | undefined {
@@ -231,7 +237,8 @@ if (import.meta.main) {
 	if (only.has("runner")) Object.assign(metrics, probe("runner", seconds));
 	if (only.has("tests")) Object.assign(metrics, measureTests());
 
-	const runs = existsSync(DOC) ? readRuns(readFileSync(DOC, "utf8")) : [];
+	const doc = existsSync(DOC) ? readFileSync(DOC, "utf8") : "";
+	const runs = readRuns(doc);
 	const base = runs[0]?.metrics ?? {};
 	for (const [k, v] of Object.entries(metrics)) {
 		const b = base[k];
@@ -242,7 +249,7 @@ if (import.meta.main) {
 	if (label) {
 		const commit = sh(["git", "rev-parse", "--short", "HEAD"]).out.trim();
 		runs.push({ label, date: new Date().toISOString().slice(0, 10), commit, metrics });
-		writeFileSync(DOC, renderDoc(runs));
+		writeFileSync(DOC, renderDoc(runs, readNotes(doc)));
 		console.log(`recorded "${label}" in docs/perf-baseline.md`);
 	}
 }

@@ -11,19 +11,19 @@ machine only.
   idle for the window: its RSS at the end and the CPU it used over the window.
 - **Tests**: wall time of `bun run test` in each app; `> 600 s` means it was stopped there.
 
-| Metric | Baseline (before cleanup)<br>2026-12-08 `4a25e040e` |
-| --- | ---: |
-| Client JS, total (KB) | 21407 |
-| Workspace route, first JS (KB) | n/a |
-| API boot (ms) | 2553 |
-| API idle RSS (MB) | 503.6 |
-| Runner idle RSS (MB) | 127.8 |
-| Runner idle CPU (% of one core) | 0.7 |
-| `bun test` api (s) | 385.8 |
-| `bun test` web (s) | 11.7 |
-| `bun test` runner (s) | > 600 s |
-| `bun test` shared (s) | 1.2 |
-| `bun test` monitors (s) | 0.1 |
+| Metric | Baseline (before cleanup)<br>2026-12-08 `4a25e040e` | Before Phase 8, quiet box<br>2026-12-08 `860d2ef4b` | After Phase 8<br>2026-12-08 `88395ad96` |
+| --- | ---: | ---: | ---: |
+| Client JS, total (KB) | 21407 | 21318 | 21350 |
+| Workspace route, first JS (KB) | n/a | 3535 | 3112 |
+| API boot (ms) | 2553 | 2878 | 2696 |
+| API idle RSS (MB) | 503.6 | 511.1 | 502.5 |
+| Runner idle RSS (MB) | 127.8 | 126.2 | 125.9 |
+| Runner idle CPU (% of one core) | 0.7 | 0.6 | 0.7 |
+| `bun test` api (s) | 385.8 | 409.4 | 41.5 |
+| `bun test` web (s) | 11.7 | 11.8 | 11.9 |
+| `bun test` runner (s) | > 600 s | > 600 s | > 600 s |
+| `bun test` shared (s) | 1.2 | 1 | 1 |
+| `bun test` monitors (s) | 0.1 | 0.2 | 0.1 |
 
 <!-- perf-runs
 [
@@ -44,6 +44,63 @@ machine only.
    "test_shared_s": 1.2,
    "test_monitors_s": 0.1
   }
+ },
+ {
+  "label": "Before Phase 8, quiet box",
+  "date": "2026-12-08",
+  "commit": "860d2ef4b",
+  "metrics": {
+   "web_js_total_kb": 21318,
+   "web_workspace_first_kb": 3535,
+   "api_boot_ms": 2878,
+   "api_idle_rss_mb": 511.1,
+   "runner_idle_rss_mb": 126.2,
+   "runner_idle_cpu_pct": 0.6,
+   "test_api_s": 409.4,
+   "test_web_s": 11.8,
+   "test_runner_s": null,
+   "test_shared_s": 1,
+   "test_monitors_s": 0.2
+  }
+ },
+ {
+  "label": "After Phase 8",
+  "date": "2026-12-08",
+  "commit": "88395ad96",
+  "metrics": {
+   "web_js_total_kb": 21350,
+   "web_workspace_first_kb": 3112,
+   "api_boot_ms": 2696,
+   "api_idle_rss_mb": 502.5,
+   "runner_idle_rss_mb": 125.9,
+   "runner_idle_cpu_pct": 0.7,
+   "test_api_s": 41.5,
+   "test_web_s": 11.9,
+   "test_runner_s": null,
+   "test_shared_s": 1,
+   "test_monitors_s": 0.1
+  }
  }
 ]
 -->
+
+## Phase 8, item by item
+
+Written by hand; `bun run perf --record` keeps this part. "Before" is `860d2ef4b` (the quiet run above), "after"
+is `88395ad96`.
+
+| Item | Measured by | Before | After |
+| --- | --- | ---: | ---: |
+| Windowed chat feed | Message nodes in the DOM for a chat of 2,000 messages, all pages loaded (`e2e/chat-long.test.ts`; before: the feed drew every loaded message) | 2000 | ≤ 100 |
+| One shared clock, socket events instead of polling | Web timers under 10 s that run on an open, idle workspace (`setInterval`/poll audit of `apps/web/src`) | ≥ 1 (the socket-health clock, every 1 s; the resources meter's 5 s poll while it shows) | 0 |
+| | Timer and poll sites in `apps/web/src` | 45 | 31 |
+| Lazy editor (not done: Yjs is imported by core workspace state) | Workspace route, first JS (KB) | 3535 | 3112 |
+| One leader-elected scheduler, batched queries | API boot (ms) / API idle RSS (MB) | 2878 / 511.1 | 2696 / 502.5 |
+| Docker Engine API in the runner | `docker` processes per box command and per stats read | 1 | 0 (falls back to the CLI without a socket) |
+| | Runner idle RSS (MB) / CPU (% of one core), process driver | 126.2 / 0.6 | 125.9 / 0.7 |
+| Tests (Phase 6, for reference) | `bun run test` in `apps/api` (s) | 409.4 | 41.5 |
+
+The Docker row was not measured: this box has the `docker` CLI but no daemon, so the runner idle numbers are for the
+process driver, which the Engine API does not touch. The boot and memory changes are a few percent, less than
+the gap between the first two runs (2553 and 2878 ms boot), whose API code barely differed; read them as "no worse",
+not as a speed-up.
