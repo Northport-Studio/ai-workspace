@@ -41,7 +41,7 @@
 		return lines.slice(from - 1, block.to ?? (block.from === undefined ? lines.length : from)).join("\n");
 	});
 	/** Bumped when the fenced code of the Markdown has been highlighted: it is rendered again with it. */
-	let fences = $state(0);
+	let fences = $state(0); // ui-state: bumped when highlighted code fences are ready, to draw again
 	$effect(() => {
 		const text = markdown;
 		if (text) void highlightFences(text).then((fresh) => fresh && fences++);

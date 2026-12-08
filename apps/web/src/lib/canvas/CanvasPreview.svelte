@@ -19,7 +19,7 @@
 	const blocks = $derived(preview.blocks);
 	const rects = $derived(blocks.map((block) => preview.canvas.rectOf(block)));
 	/** Moved by hand (a pan, a zoom): it stays where it was put. Until then it is fitted to its frame as that settles (a window that opens grows). */
-	let moved = $state(false);
+	let moved = $state(false); // ui-state: the view was panned or zoomed by hand, so it is no longer fitted
 	$effect(() => {
 		void board.size.w;
 		void board.size.h;

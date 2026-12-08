@@ -53,12 +53,12 @@
 	type Api = typeof import("./monaco.ts");
 
 	const id = ++editors;
-	let host = $state<HTMLDivElement>();
-	let api = $state.raw<Api | null>(null);
-	let editor = $state.raw<Editor | null>(null);
+	let host = $state<HTMLDivElement>(); // ui-state: the element the editor is mounted in
+	let api = $state.raw<Api | null>(null); // ui-state: the editor library, once loaded
+	let editor = $state.raw<Editor | null>(null); // ui-state: the editor widget mounted here
 	/** The document on screen; replaced per path. */
-	let model = $state.raw<ReturnType<Monaco["editor"]["createModel"]> | null>(null);
-	let failed = $state(false);
+	let model = $state.raw<ReturnType<Monaco["editor"]["createModel"]> | null>(null); // ui-state: the widget's model of the text it is given
+	let failed = $state(false); // ui-state: the editor library failed to load
 	/** Set while the editor's text is being replaced from `value`, so that is not reported as an edit. */
 	let applying = false;
 	/** Set while the selection is being set from `selection`, so that is not reported back. */

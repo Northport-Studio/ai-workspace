@@ -26,7 +26,7 @@
 	const share = $derived(info?.share ?? null);
 	const canManage = $derived(!!info?.canManage);
 	const allowed = $derived(info?.allowed ?? true);
-	let confirmReset = $state(false);
+	let confirmReset = $state(false); // ui-state: the reset confirmation is showing
 
 	const views = $derived.by(() => {
 		if (!share) return "";

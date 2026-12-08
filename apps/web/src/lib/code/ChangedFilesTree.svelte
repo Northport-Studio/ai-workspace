@@ -23,7 +23,7 @@
 		deletions: number;
 	}
 
-	let closed = $state(new Set<string>());
+	let closed = $state(new Set<string>()); // ui-state: the folders folded shut
 
 	const rows = $derived.by(() => {
 		interface Node {

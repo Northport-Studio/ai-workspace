@@ -28,7 +28,7 @@
 	const shownId = $derived(canvas.expanded?.id ?? null);
 	
 
-	let editor = $state<RichEditor>();
+	let editor = $state<RichEditor>(); // ui-state: the editor component bound in the markup
 
 	const APPEND: { kind: AppendKind; label: string }[] = [
 		{ kind: "text", label: "Add text" },

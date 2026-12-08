@@ -29,8 +29,8 @@
 	const count = $derived(session.tabBlockCount);
 	const stats = $derived(session.canEdit && !!session.openTab?.runStats && !!session.openTab.blocks().some((block) => block.type === "stat"));
 
-	let menu = $state<HTMLElement | null>(null);
-	let input = $state<HTMLInputElement | null>(null);
+	let menu = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
+	let input = $state<HTMLInputElement | null>(null); // ui-state: the rename field's element
 	const actions = $derived(
 		new SheetActions(session, {
 		// Off the canvas before it goes: to every canvas.
