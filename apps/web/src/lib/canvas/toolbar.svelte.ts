@@ -4,7 +4,7 @@
  * is on the page).
  */
 import type { AddTile, CanvasTool } from "@yard/shared/ui";
-import { formatKeys, hotkeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
+import { formatKeys, hotkeys, KEYS, type Hotkey, type Hotkeys } from "#lib/hotkeys.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 import { canvasHasFocus } from "./gestures.ts";
 import type { RepoMenuState } from "./repo-menu.svelte.ts";
@@ -20,6 +20,8 @@ export interface ToolbarPage {
 }
 
 export class CanvasToolbarState {
+	/** The app's hotkeys: the toolbar's keys, and the sheet that lists them all. */
+	readonly hotkeys: Hotkeys = hotkeys;
 	/** The Add menu is open, hanging from the Add button. */
 	addOpen = $state(false);
 	/** The "Archived" list is open. */

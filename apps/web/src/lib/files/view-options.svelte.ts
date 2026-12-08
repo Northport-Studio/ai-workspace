@@ -17,7 +17,7 @@ function stored(): boolean {
 	}
 }
 
-class FileViewOptions {
+export class FileViewOptions {
 	showHidden = $state(typeof localStorage === "undefined" ? false : stored());
 
 	setShowHidden(value: boolean): void {

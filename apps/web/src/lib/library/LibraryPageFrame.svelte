@@ -34,7 +34,7 @@
 	 */
 	import type { Snippet } from "svelte";
 	import { AvatarStack, Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
-	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { DOC_PANEL, docPanelWidth } from "#lib/format/layout.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
@@ -95,7 +95,7 @@
 	const chatHidden = $derived(collapsible && !phone && roomy && layout.docChatHidden);
 	$effect(() => {
 		if (!collapsible) return;
-		return hotkeys.register([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Docs", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]);
+		return session.registerHotkeys([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Docs", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]);
 	});
 
 	function ask(text: string) {

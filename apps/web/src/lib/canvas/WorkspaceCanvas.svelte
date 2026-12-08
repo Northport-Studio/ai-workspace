@@ -50,7 +50,7 @@
 	import BoardSpecPanel from "./BoardSpecPanel.svelte";
 	import BoardPrototypes from "./BoardPrototypes.svelte";
 	import { SPEC_PANEL_WIDTH } from "./spec-blocks.svelte.ts";
-	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import { CanvasToolbarState, type AddKind } from "./toolbar.svelte.ts";
@@ -718,8 +718,8 @@
 	</Menu>
 {/if}
 
-{#if hotkeys.sheetOpen}
-	<ShortcutSheet groups={hotkeys.listing} onclose={() => (hotkeys.sheetOpen = false)} />
+{#if toolbar.hotkeys.sheetOpen}
+	<ShortcutSheet groups={toolbar.hotkeys.listing} onclose={() => (toolbar.hotkeys.sheetOpen = false)} />
 {/if}
 
 {#if canvas.linkDialogOpen}

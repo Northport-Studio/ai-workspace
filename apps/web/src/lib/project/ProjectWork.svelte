@@ -27,14 +27,17 @@
 	import ProjectResources from "./ProjectResources.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 	import type { ViewRegistry } from "#lib/views/registry.svelte.ts";
+	import type { Hotkey } from "#lib/hotkeys.svelte.ts";
 
 	interface Props {
 		project: ProjectPage;
 		/** The views the app knows (`viewRegistry`): a mod's own tab is drawn from it. */
 		registry: ViewRegistry;
+		/** Adds a tab's keys to the app's hotkeys (`hotkeys.register`); returns what takes them away. */
+		register: (rows: Hotkey[]) => () => void;
 	}
 
-	let { project, registry }: Props = $props();
+	let { project, registry, register }: Props = $props();
 	const container = $derived(project.container!);
 	const tab = $derived(project.tab);
 	const root = $derived(project.root);
@@ -65,7 +68,7 @@
 		{:else if tab === "overview"}
 			<ProjectOverview {project} />
 		{:else if tab === "changes"}
-			<ProjectChanges {project} />
+			<ProjectChanges {project} {register} />
 		{:else if tab === "context"}
 			<ProjectContext {project} />
 		{:else if tab === "plan"}
