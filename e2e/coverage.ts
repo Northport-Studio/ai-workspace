@@ -813,6 +813,11 @@ export const RULES: readonly Rule[] = [
 		run: [...AGENT, "doc-chats", "project-page", "insights", "stats", "canvas-tools"],
 	},
 	{
+		why: "the chat feed: its messages, and the window of a long chat it draws",
+		paths: ["apps/web/src/lib/chat/{ChatFeed,FeedMessage,FeedBackground,LiveTurn}.svelte", "apps/web/src/lib/chat/{feed-window,feed-links}.ts"],
+		run: [...AGENT, "vault-approval", "chat-long"],
+	},
+	{
 		why: "the chat and the agent",
 		paths: [
 			"apps/web/src/lib/chat/**",
