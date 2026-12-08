@@ -29,7 +29,7 @@ Postgres.
 | `bun run dev:api` / `dev:web` / `dev:runner` | one app |
 | `bun run typecheck` | all workspaces |
 | `bun run test` | all unit and integration tests |
-| `bun run codegen` | regenerate `packages/shared/src/generated/openapi.ts` from the API |
+| `bun run codegen` | regenerate `packages/shared/src/generated/` (types and document, not committed) from the API; `bun install` and the web build run it |
 | `bun run db:generate` | create a migration from schema changes |
 | `bun run db:migrate` | apply migrations to `DATABASE_URL` |
 | `bun run check:catalog` | every shared component is shown on `/design-system` |

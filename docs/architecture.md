@@ -105,7 +105,8 @@ last change, or on Save.
   on `GET /ws`. JSON frames for subscriptions, presence and events; binary
   frames for Yjs sync, tagged with the document id.
 - **HTTP**: `/v1/*`, described by `/v1/openapi.json`; types and client are
-  generated into `packages/shared/src/generated/openapi.ts`.
+  generated into `packages/shared/src/generated/openapi.ts` (not committed;
+  `bun install` and the web build regenerate it).
 
 ## Collaboration
 

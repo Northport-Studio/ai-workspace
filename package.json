@@ -18,9 +18,9 @@
     "build:runner": "bun run scripts/build-runner.ts",
     "typecheck": "bun --filter '*' typecheck && tsc --noEmit -p e2e",
     "test": "bun --filter '*' test && bun test ./scripts",
-    "check": "bun run typecheck && bun run test && bun run check:codegen && bun run check:docs && bun run check:catalog && bun run check:overlays && bun run check:overlay-contained && bun run check:tokens && bun run check:stateless",
+    "check": "bun run check:codegen && bun run typecheck && bun run test && bun run check:docs && bun run check:catalog && bun run check:overlays && bun run check:overlay-contained && bun run check:tokens && bun run check:stateless",
     "check:docs": "bun run scripts/check-docs.ts",
-    "check:codegen": "bun run packages/shared/scripts/codegen.ts --check && bun run scripts/build-yard-check.ts --check",
+    "check:codegen": "bun run codegen && bun run scripts/build-yard-check.ts --check",
     "build:yard-check": "bun run scripts/build-yard-check.ts",
     "codegen": "bun run packages/shared/scripts/codegen.ts",
     "db:generate": "bun --filter @yard/api db:generate",
@@ -34,7 +34,10 @@
     "demo": "bun apps/web/scripts/demo.ts",
     "e2e": "bun run scripts/e2e-changed.ts --all --no-build",
     "e2e:changed": "bun run scripts/e2e-changed.ts",
-    "e2e:step": "bun run scripts/e2e-changed.ts --base HEAD --quick"
+    "e2e:step": "bun run scripts/e2e-changed.ts --base HEAD --quick",
+    "loc": "bun run scripts/loc.ts",
+    "perf": "bun run scripts/perf.ts",
+    "postinstall": "bun run codegen"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

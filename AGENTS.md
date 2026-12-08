@@ -113,8 +113,9 @@ the visual contract: `docs/design/`.
   Plain routes only for webhooks, browser redirects and raw bodies.
 - Request/response schemas live in `packages/shared/src/contract/` with a
   `.meta({ id })` so they become named OpenAPI components.
-- After changing a route or schema run `bun run codegen` and commit
-  `packages/shared/src/generated/openapi.ts`.
+- After changing a route or schema run `bun run codegen`. Its output,
+  `packages/shared/src/generated/`, is not committed: `bun install`, the web
+  build and `bun run check` regenerate it.
 - Schema changes: edit `apps/api/src/db/schema/*`, run `bun run db:generate`,
   commit the generated SQL. Never hand-edit or rewrite a committed migration.
 - Errors are `throw new RequestError(status, code)`; the response body is

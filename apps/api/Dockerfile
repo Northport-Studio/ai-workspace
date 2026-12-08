@@ -17,10 +17,12 @@ COPY apps/runner/package.json apps/runner/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
 COPY packages/monitors/package.json packages/monitors/
-RUN bun install --frozen-lockfile
+RUN bun install --frozen-lockfile --ignore-scripts
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
 COPY apps/web apps/web
+# The build generates the OpenAPI types and document (packages/shared/src/generated) from the API's routes.
+COPY apps/api apps/api
 COPY docs/legal docs/legal
 COPY docs/public docs/public
 COPY tsconfig.base.json ./
@@ -38,7 +40,7 @@ COPY apps/runner/package.json apps/runner/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
 COPY packages/monitors/package.json packages/monitors/
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile --ignore-scripts --production
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
@@ -69,7 +71,7 @@ COPY apps/runner/package.json apps/runner/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
 COPY packages/monitors/package.json packages/monitors/
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile --ignore-scripts --production
 
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
