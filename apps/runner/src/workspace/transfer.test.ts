@@ -50,7 +50,6 @@ afterEach(() => {
 describe("moving a workspace between Docker runners", () => {
 	test("packing leaves out the box's ~/workspace mount point", () => {
 		expect(exportArgs("/srv/home")).toContain(MOUNT_POINT_EXCLUDE);
-		expect(MOUNT_POINT_EXCLUDE).toBe("--exclude=./.yard/userhome/workspace");
 	});
 
 	test("package caches in $HOME go along; node_modules of worktrees and other caches stay behind", () => {

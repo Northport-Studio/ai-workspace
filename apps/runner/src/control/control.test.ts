@@ -8,7 +8,7 @@ import { RpcError } from "../rpc.ts";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { ActivityLog, activityPath } from "./activity.ts";
 import { setControlLevel } from "./command.ts";
-import { DEFAULT_LEVEL, LocalControl } from "./local-control.ts";
+import { LocalControl } from "./local-control.ts";
 import { type ControlState, decide } from "./policy.ts";
 import { ControlSocket, controlKeyPath, controlRequest } from "./socket.ts";
 
@@ -81,7 +81,6 @@ describe("the control policy", () => {
 describe("local control", () => {
 	test("a runner set up with the CLI keeps today's behaviour: `org`, nothing paused", () => {
 		const c = new LocalControl(tmp());
-		expect(DEFAULT_LEVEL).toBe("org");
 		expect(c.state()).toEqual({ level: "org", paused: false });
 		c.close();
 	});

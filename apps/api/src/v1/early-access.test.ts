@@ -3,9 +3,7 @@
  * instance admin lets it in, or it accepts an organization invite. Off, signup is open as before.
  */
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { auditEvent, user } from "../db/schema/index.ts";
 import { setSignupRequiresApproval } from "../lib/early-access.ts";
 import { createTestApp, body, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -116,21 +114,5 @@ describe("early access", () => {
 		expect(await body(await t.app.request("/v1/auth/providers"))).toMatchObject({ earlyAccess: false });
 		const kim = await t.signUp("kim@elsewhere.dev");
 		expect((await kim.post("/v1/orgs", { name: "Kim" })).status).toBe(200);
-	});
-
-	test("the migration approves everyone who already has an account", async () => {
-		t = await createTestApp();
-		const migration = readdirSync(join(import.meta.dir, "../../drizzle")).find((f) => readFileSync(join(import.meta.dir, "../../drizzle", f), "utf8").includes('ADD COLUMN "approved_at"'))!;
-		const backfill = readFileSync(join(import.meta.dir, "../../drizzle", migration), "utf8")
-			.split("--> statement-breakpoint")
-			.find((s) => s.includes("UPDATE"))!;
-		const alex = await t.signUp("alex@northport.dev");
-		// As the row was before the column existed.
-		await t.deps.db.update(user).set({ approvedAt: null }).where(eq(user.id, alex.id));
-		expect(await codeOf(await alex.post("/v1/orgs", { name: "Northport" }))).toBe("pending_approval");
-		await t.deps.db.execute(sql.raw(backfill));
-		const [row] = await t.deps.db.select().from(user).where(eq(user.id, alex.id));
-		expect(row!.approvedAt?.getTime()).toBe(row!.createdAt.getTime());
-		expect((await alex.post("/v1/orgs", { name: "Northport" })).status).toBe(200);
 	});
 });

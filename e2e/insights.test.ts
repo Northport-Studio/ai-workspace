@@ -8,8 +8,7 @@ import { journey, WIDE, moreItem } from "./helpers.ts";
  * Insights: the workspace's stats as cards, with the chat about them as part of the page.
  *
  * Without a database the page says so and offers "Add source". With one (a stand-in Postgres the runner can reach:
- * `MONITORS_PG_URL`, which `yard pg start` prints; without it the journeys that need answers are skipped, as in
- * `stats.test.ts`): the stats are cards; a column the tables' reading detected as personal starts as "Only people",
+ * `MONITORS_PG_URL`, which `yard pg start` prints; without it the journeys that need answers are skipped): the stats are cards; a column the tables' reading detected as personal starts as "Only people",
  * with its lock in the table; a stat's "more" menu sets another column to "Only people" and the table shows the lock
  * at once; "Field access" opens that settings tab, and a change there applies to a stat that has no choice of its own.
  * The chat is a fixed column from 1150px ("Ask about Insights", the button "Ask", the chip "Stats: …", no way to put

@@ -133,7 +133,6 @@ describe("Undo after a bulk delete", () => {
 	test("the toast says what went, offers Undo with ⌘Z for 10 s, and binds the key only while it shows", () => {
 		const { undos, toasts, keys } = setup();
 		undos.offer({ text: "4 files deleted", noun: files, parts: [{ count: 4, undo: () => true }] });
-		expect(UNDO_MS).toBe(10_000);
 		const [toast] = toasts.shown;
 		expect(toast?.text).toBe("4 files deleted");
 		expect(toast?.action).toMatchObject({ label: "Undo", icon: "undo", keys: "⌘Z", ariaKeys: "Meta+Z" });

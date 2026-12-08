@@ -35,9 +35,9 @@ Postgres.
 | `bun run check:catalog` | every shared component is shown on `/design-system` |
 | `bun run check:stateless` | components keep no data of their own and compare no provider names (baseline `scripts/stateless-baseline.txt`, which may only shrink) |
 | `bun run check:unused` | knip: no unused files, exports, types or dependencies (config in `knip.json`; a file only a test or script loads by path is an `entry` there) |
-| `bun run check:overlays` / `check:overlay-contained` | `/design-system` opens no dialog by itself; overlay stories stay in their frame and close with Escape |
+| `bun run check:source` | `check:stateless` and `check:tokens` in one process over one file walk (`scripts/lib/walk.ts`) |
 | `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `test-results/screenshots/` |
-| `bun run check` | typecheck, tests, codegen, docs, catalog, overlay, token and stateless checks |
+| `bun run check` | typecheck, tests, codegen, docs, catalog, token and stateless checks (the overlay checks of `/design-system` are the browser test `e2e/overlays.test.ts`) |
 | `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
 | `bun run e2e:changed` | the browser journeys (`e2e/`) the changes on this branch can break; see [Browser tests](#browser-tests-e2e) |
 | `bun run e2e:step` | the journeys the uncommitted work can break, without fanning out to every journey (one work step) |
@@ -145,8 +145,8 @@ hand-rolled server in one test file.
   run. `apps/api/src/lib/monitors/scheduler-postgres.test.ts` needs it too
   and skips without it. A run killed midway leaves its `test_…` databases
   behind; drop them or `yard pg reset`. `MONITORS_PG_URL` is something else:
-  a database the runner's insights stack and the e2e stats journeys query as
-  a user's data source (`e2e/stats.test.ts`, `apps/runner/src/insights-stack.test.ts`).
+  a database the runner's insights stack queries as a user's data source
+  (`apps/runner/src/insights-stack.test.ts`).
 - `apps/runner/src/*.test.ts` include full-stack tests: a real API and a
   real runner (process driver) talking over the real link, with the stand-in
   GitHub and an in-memory S3.
