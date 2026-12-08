@@ -9,7 +9,7 @@
 // API tests, fixtures, test helpers), demo (design-system catalog data) and
 // source (everything else that is code).
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const KINDS = ["source", "test", "e2e", "generated", "demo"] as const;
@@ -80,7 +80,8 @@ function delta(now: number, before: number | undefined): string {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  const counts = count(trackedFiles().filter((p) => Bun.file(join(ROOT, p)).size >= 0));
+  // Tracked files deleted in the working tree are not counted.
+  const counts = count(trackedFiles().filter((p) => existsSync(join(ROOT, p))));
   if (args.includes("--write-baseline")) {
     writeFileSync(BASELINE, `${JSON.stringify(counts, null, 2)}\n`);
     console.log(`wrote ${BASELINE}`);
