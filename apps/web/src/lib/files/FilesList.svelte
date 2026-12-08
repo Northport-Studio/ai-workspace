@@ -15,7 +15,8 @@
 	import { FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
 	import { untrack } from "svelte";
 	import type { SearchResult } from "@yard/shared/contract";
-	import ResultLinked from "#lib/search/ResultLinked.svelte";
+	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
+	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 	import { MessageFilesList, conversationLabel, messageFileName } from "#lib/messages/messages.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { EntitySearch, FILES_KINDS } from "#lib/search/search.svelte.ts";
@@ -100,6 +101,14 @@
 	/** An upload as search keys it, for its Linked panel. */
 	const fileResult = (path: string, title: string) => ({ ref: `file:${path}`, title });
 	const titleOf = (key: string) => content.results.find((other) => other.ref === key)?.title;
+	/** The open Linked panel's links and threads, read while it is open. */
+	const linkedRef = $derived(linked?.ref ?? null);
+	const entity = $derived.by(() => {
+		const ws = list.workspaceId;
+		const ref = linkedRef;
+		return ws && ref ? untrack(() => new EntityLinked(ws, ref, { label: () => linked?.title ?? "", titles: titleOf, toast: list.toast })) : null;
+	});
+	$effect(() => entity?.start());
 	/** A row action of `resultActions`, the same as Search's, on a found row or an upload row. */
 	async function act(id: ResultActionId, result: Pick<SearchResult, "ref" | "title">, href?: string) {
 		const path = filePathOf(result);
@@ -280,9 +289,9 @@
 				<Button variant="ghost" size="sm" onclick={() => (linked = null)}>Close</Button>
 			</div>
 			<div class="rounded-panel border border-line bg-surface">
-				{#key linked.ref}
-					<ResultLinked workspaceId={list.workspaceId} result={linked} titles={titleOf} canEdit={list.canEdit} me={list.me} toast={list.toast} />
-				{/key}
+				{#if entity}
+					<EntityLinkedPanel state={entity} title={linked.title || "Untitled"} canEdit={list.canEdit} me={list.me} />
+				{/if}
 			</div>
 		</section>
 	{/if}

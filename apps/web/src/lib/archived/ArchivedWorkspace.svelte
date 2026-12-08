@@ -5,11 +5,10 @@
 	 */
 	import { untrack } from "svelte";
 	import { Banner, Button, Icon, Spinner, Status, Tag, EmptyState } from "@yard/shared/ui";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { archivedHost } from "./host.ts";
+	import { archivedCanvasOf } from "./archived.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -33,16 +32,13 @@
 	const archivedAt = $derived(relativeTime(workspace.archivedAt ?? workspace.updatedAt));
 	const syncedAt = $derived(relativeTime(workspace.lastSyncedAt));
 
-	let canvas = $state.raw<CanvasState | null>(null);
+	const archived = $derived(archivedCanvasOf(session));
+	const canvas = $derived(archived.canvas);
 	// The canvas opens once the stored copy is here (opened earlier it would ask a runner for the live document).
 	$effect(() => {
 		if (!hasSnapshot) return;
-		const state = untrack(() => new CanvasState(archivedHost(session.canvasHost)));
-		canvas = state;
-		return () => {
-			state.destroy();
-			canvas = null;
-		};
+		const owner = archived;
+		return untrack(() => owner.use());
 	});
 </script>
 

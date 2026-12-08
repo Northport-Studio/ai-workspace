@@ -152,8 +152,7 @@
 		<section class="flex flex-col gap-2" id="made" aria-label="Made by this project" data-project-section="made" data-made={project.madeCount}>
 			<h2 class="m-0 text-body font-bold">Made by this project</h2>
 			<p class="m-0 text-small text-fg-muted">{project.madeWords}</p>
-			<!-- The count comes from the one ProjectWork keeps mounted: this one starts empty, and would hide itself. -->
-			<ProjectOutputs session={project.session} containerId={container.id} />
+			<ProjectOutputs session={project.session} outputs={project.outputs} />
 		</section>
 	{/if}
 

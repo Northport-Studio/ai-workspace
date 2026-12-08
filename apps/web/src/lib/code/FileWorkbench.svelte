@@ -22,27 +22,22 @@
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
 	import { rawFileUrl, rootKey, rootLabel, type CodeRoot } from "./roots.ts";
-	import { isMarkdownPath, WorkbenchState } from "./workbench.svelte.ts";
+	import { isMarkdownPath, type WorkbenchState } from "./workbench.svelte.ts";
 
 	interface Props {
 		workspaceId: string;
-		/** Which directory this is. One workbench per root: mount it under `{#key}` when the root can change. */
-		root: CodeRoot;
+		/** The files of one root, made by whoever shows it (`WorkbenchState`): one per root, so mount it under `{#key}` when the root can change. */
+		bench: WorkbenchState;
 		/** View-only: a viewer, an offline runner, or a reference clone. */
 		readOnly: boolean;
 		/** Why it is read-only, in a sentence. Reference clones explain themselves. */
 		readOnlyReason?: string;
 		/** A line above the files, e.g. the container's name. */
 		title?: string;
-		/** File to open first. */
-		initialPath?: string | null;
 		/** A file the address asks for (a link in the chat was followed), with the line to show; or, with `dir`, a folder to unfold. A new object opens it again. */
 		target?: { path: string; line?: number; dir?: boolean } | null;
-		toast?: (text: string, tone?: "default" | "error") => void;
 		/** The open file gained or lost unsaved changes: whoever can take the workbench away should ask first. */
 		ondirtychange?: (dirty: boolean) => void;
-		/** A save clashed with someone else's change and both versions were kept: open that conflict's review. */
-		onconflict?: (id: string) => void;
 		/** A heading over this root's tree ("Workspace files"), where the column lists more than this root. */
 		heading?: string;
 		/** A wider column whose rows carry icons, and how many files a top folder holds: the Files page. */
@@ -57,9 +52,9 @@
 		compact?: boolean;
 	}
 
-	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange, onconflict, heading, roomy = false, aside, pane = null, onpick, compact = false }: Props = $props();
+	let { workspaceId, bench, readOnly, readOnlyReason, title, target = null, ondirtychange, heading, roomy = false, aside, pane = null, onpick, compact = false }: Props = $props();
 
-	const bench = untrack(() => new WorkbenchState({ workspaceId, root, toast, initialPath, onconflict, conflicted: (path) => files?.conflicted(root, path) ?? false }));
+	const root = $derived(bench.root);
 	const fileView = $derived(bench.view);
 	const markdownViews = $derived(bench.markdownViews);
 	// Before `start`, so the file that was asked for is the first one opened.

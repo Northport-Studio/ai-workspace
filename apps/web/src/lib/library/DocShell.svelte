@@ -27,13 +27,12 @@
 	import { DocDiscussions } from "#lib/messages/doc-discussions.svelte.ts";
 	import { DocEdits } from "#lib/chat/doc-edits.svelte.ts";
 
-	import { DocShareState, sharedDocsOf } from "./doc-share.svelte.ts";
+	import { sharedDocsOf } from "./doc-share.svelte.ts";
 	import { copyText } from "#lib/format/nav.ts";
 	import LibraryPageFrame, { type LibraryFrame } from "./LibraryPageFrame.svelte";
 	import { activityText } from "@yard/shared/chat";
 	import { Button, CommentThread, InvestigationBar, LinkedPanel } from "@yard/shared/ui";
 	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
-	import { LinkedState } from "#lib/links/links.svelte.ts";
 	import LinkedAttach from "#lib/links/LinkedAttach.svelte";
 	import { investigationOfDoc } from "#lib/workspace/investigations.ts";
 	import { CONTINUE, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
@@ -70,7 +69,7 @@
 
 	// ── The doc's selection menu: Comment, Task, Start a project ──
 	/** "Start a project" open on a passage; `done` hands the card (or null) back to the editor. */
-	let starting = $state.raw<{ docId: string; quote: string; done: (card: Reference | null) => void } | null>(null);
+	let starting = $state.raw<{ docId: string; quote: string; done: (card: Reference | null) => void } | null>(null); // ui-state: the passage "Start a project" is open on
 	const selectionActions = $derived.by((): SelectionActions | null => {
 		const docId = library.docId;
 		const ws = session.workspace?.id;
@@ -97,22 +96,12 @@
 	});
 
 	// The doc's Linked panel: what it mentions, what mentions it, what is attached to it.
-	let linkedState = $state<LinkedState | null>(null);
 	$effect(() => {
-		const id = library.docId;
-		const wsId = session.workspace?.id;
-		if (!id || !wsId) return;
-		// Docs and blocks by what the page already holds; anything else by the titles the links come with.
-		const docTitle = (key: string) =>
-			key.startsWith("doc:") ? library.docs.find((d) => d.id === key.slice(4))?.title : key.startsWith("block:") ? session.blockIndex.titleOf(key.slice(6)) : undefined;
-		const state = new LinkedState(wsId, `doc:${id}`, docTitle);
-		linkedState = state;
-		const stop = state.start();
-		return () => {
-			stop();
-			if (linkedState === state) linkedState = null;
-		};
+		void library.docId;
+		void session.workspace?.id;
+		return untrack(() => page.followLinked());
 	});
+	const linkedState = $derived(page.linked);
 	// The passages messages quoted, marked in the doc with a pill to their conversation.
 	const discussions = new DocDiscussions();
 	$effect(() => {
@@ -180,7 +169,7 @@
 	// ── Share…: the doc's view-only link, for people outside the organization ──
 	const shared = $derived(sharedDocsOf(session.workspace!.id));
 	$effect(() => shared.use());
-	let sharing = $state<DocShareState | null>(null);
+	const sharing = $derived(page.sharing);
 	// ── Changes by agents: the doc's edits from every chat, read while the list is open ──
 	let changesOf = $state<string | null>(null); // ui-state: the doc whose changes list is open
 	const changes = untrack(() => new DocEdits(session.workspace!.id, (text, tone) => session.toast(text, tone)));
@@ -192,11 +181,6 @@
 		changesOf = null;
 		frame.showChats();
 		chats.show({ kind: "chat", id: chatId });
-	}
-	function openShare() {
-		if (!library.docId) return;
-		sharing = new DocShareState(session.workspace!.id, library.docId);
-		void sharing.load();
 	}
 	async function copyShareLink(url: string) {
 		if (await copyText(url)) session.toast("Link copied");
@@ -229,7 +213,7 @@
 				chatHidden={frame.chatHidden ? { count: frame.chatCount, onshow: frame.showChats } : null}
 				{linked}
 				onstartwork={startWork ? startDocWork : undefined}
-				onshare={session.canEdit && !library.readOnly ? openShare : undefined}
+				onshare={session.canEdit && !library.readOnly ? () => page.openShare() : undefined}
 				oninvite={session.canEdit ? () => session.openShare() : undefined}
 				shared={shared.has(library.docId)}
 				band={investigation ? investigationBand : undefined}
@@ -342,7 +326,7 @@
 		onshare={(on) => void setShared(on)}
 		onreset={() => void sharing?.reset()}
 		oncopy={(url) => void copyShareLink(url)}
-		onclose={() => (sharing = null)}
+		onclose={() => page.closeShare()}
 	/>
 {/if}
 

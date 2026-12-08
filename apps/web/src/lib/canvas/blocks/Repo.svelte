@@ -5,8 +5,7 @@
 	import { relativeTime } from "#lib/code/roots.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
-	import { RepoBranchState } from "../repo-branch.svelte.ts";
-	import { RepoRefsState } from "../repo-refs.svelte.ts";
+	import { repoBlocksOf } from "../repo-blocks.svelte.ts";
 	import { repoStatus } from "../repo-status.svelte.ts";
 
 	interface Props {
@@ -68,8 +67,8 @@
 	});
 
 	// ── Branch ──────────────────────────────────────────────────────────
-	// svelte-ignore state_referenced_locally
-	const branches = new RepoBranchState(canvas, () => block);
+	const repoBlocks = $derived(repoBlocksOf(canvas));
+	const branches = $derived(untrack(() => repoBlocks.branch(block)));
 
 	// "Main branch" in the block menu: the menu gives way to the panel, hanging where it was.
 	const panelAsked = $derived(canvas.repoBranchPanel?.blockId === block.id ? canvas.repoBranchPanel : null);
@@ -109,16 +108,10 @@
 	// ── Pull requests and branches ──────────────────────────────────────
 	// The block menu's "Pull requests" / "Branches": a window listing them, read each time it opens.
 	const refsKind = $derived(canvas.repoWindow?.blockId === block.id ? canvas.repoWindow.kind : null);
-	let refs = $state<RepoRefsState | null>(null);
+	const refs = $derived(refsKind ? repoBlocks.refs : null);
 	$effect(() => {
-		const kind = refsKind;
-		if (!kind) {
-			refs = null;
-			return;
-		}
-		const next = untrack(() => new RepoRefsState(canvas, () => block, kind));
-		refs = next;
-		void next.load();
+		const open = refs;
+		if (open) untrack(() => void open.load());
 	});
 
 	// A block someone made taller has room for the top of the file tree; one that sizes itself stays the short card.

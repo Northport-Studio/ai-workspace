@@ -7,6 +7,7 @@
 import { kindOf } from "@yard/shared/entity";
 import type { IconName, WorkRef } from "@yard/shared/ui";
 import type { Rect } from "#lib/canvas/geometry.ts";
+import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 
 /** The same key as `refKey` of the UI package, kept here so this module loads without the components. */
 const refKey = (ref: Pick<WorkRef, "kind" | "id" | "ref">): string => `${ref.kind}:${ref.id}${ref.ref ? `@${ref.ref.type}:${ref.ref.number ?? ref.ref.name}` : ""}`;
@@ -126,8 +127,24 @@ export class ContextChoice {
 	dragged = false;
 	#press: { id: number; x: number; y: number } | null = null;
 
+	/** The library or canvas looked at: its live document, read-only (`openCanvas`). */
+	canvas = $state.raw<CanvasState | null>(null);
+
 	constructor(initial: WorkRef[]) {
 		this.chosen = initial;
+	}
+
+	/** Opens the document of the library or canvas looked at (`open`, e.g. `pickerCanvas`), until the returned function is called. */
+	openCanvas(open: (sheetId: string | null) => CanvasState | null): (() => void) | undefined {
+		const view = this.view;
+		if (view.kind === "whole") return;
+		const state = open(view.sheetId);
+		if (!state) return;
+		this.canvas = state;
+		return () => {
+			state.destroy();
+			if (this.canvas === state) this.canvas = null;
+		};
 	}
 
 	/** Chosen: a ref, or a block by its id. */

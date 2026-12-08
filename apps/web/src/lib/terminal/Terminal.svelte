@@ -21,7 +21,7 @@
 
 	let { workspaceId, container, terminalId, active, takeFocus = true, relayOnly = false, agent = false }: Props = $props();
 
-	let session = $state.raw<TerminalSession | null>(null);
+	let session = $state.raw<TerminalSession | null>(null); // ui-state: the shell attached to this element, made and disposed with it
 	let host = $state<HTMLDivElement>(); // ui-state: the element the terminal is mounted in
 
 	// Props are re-read whenever anything behind them changes; these only change when the value does.

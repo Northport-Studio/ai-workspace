@@ -4,13 +4,11 @@
 	import { goto } from "$app/navigation";
 	import PaneHost from "#lib/workspace/PaneHost.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
-	import { rootKey } from "#lib/code/roots.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
 	import ProjectPrototypes from "#lib/canvas/ProjectPrototypes.svelte";
 	import ProjectScreens from "./ProjectScreens.svelte";
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
-	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
 	import ProjectContext from "./ProjectContext.svelte";
 	import ProjectChanges from "./ProjectChanges.svelte";
 	import ProjectCrew from "./ProjectCrew.svelte";
@@ -89,9 +87,9 @@
 				</div>
 			{/if}
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-				{#if root}
-					{#key rootKey(root.root)}
-						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={project.wantedFile} readOnly={!project.canEdit || !!root.readonly} readOnlyReason={project.readOnlyReason} toast={(text, tone) => project.session.toast(text, tone)} compact={project.phone} ondirtychange={(value) => (project.dirty = value)} />
+				{#if root && project.bench}
+					{#key project.bench}
+						<FileWorkbench workspaceId={container.workspaceId} bench={project.bench} target={project.wantedFile} readOnly={!project.canEdit || !!root.readonly} readOnlyReason={project.readOnlyReason} compact={project.phone} ondirtychange={(value) => (project.dirty = value)} />
 					{/key}
 				{/if}
 			</div>
@@ -121,10 +119,9 @@
 		{/if}
 	</div>
 
-	<!-- Mounted whichever tab shows: they say whether there is anything for the Screens tab and Context's count. -->
+	<!-- Mounted whichever tab shows: it says whether there is anything for the Screens tab and Context's count. -->
 	{#if project.openable && tab !== "screens"}
 		<div class="hidden" data-made={project.madeCount}>
-			<ProjectOutputs session={project.session} containerId={container.id} oncount={(n) => (project.outputCount = n)} />
 			{#if project.view}<ProjectPrototypes canvas={project.view.canvas} oncount={(n) => (project.prototypeCount = n)} />{/if}
 		</div>
 	{/if}

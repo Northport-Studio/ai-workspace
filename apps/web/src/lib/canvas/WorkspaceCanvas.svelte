@@ -53,11 +53,10 @@
 	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
-	import { CanvasToolbarState, type AddKind } from "./toolbar.svelte.ts";
+	import { toolbarOf, type AddKind } from "./toolbar.svelte.ts";
 	import { canvasSettings } from "./aids.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import GatherDialog from "./GatherDialog.svelte";
-	import { RepoMenuState } from "./repo-menu.svelte.ts";
 	import { MONITOR_KINDS } from "./monitor-blocks.svelte.ts";
 
 	interface Props {
@@ -111,7 +110,6 @@
 
 	let root = $state<HTMLDivElement>(); // ui-state: the root element
 	let layer = $state<HTMLDivElement>(); // ui-state: the block layer's element
-	const repoMenu = $derived(new RepoMenuState(canvas));
 	let fileInput = $state<HTMLInputElement>(); // ui-state: the hidden file input's element
 	/** The canvas area. */
 	let width = $state(0); // ui-state: measured size
@@ -152,8 +150,12 @@
 	const modeYields = false;
 
 	// ── The toolbar (in the row above the board) and its keys ──────────
-	const toolbar = $derived(new CanvasToolbarState(canvas, repoMenu, { root: () => root, fileInput: () => fileInput }));
-	$effect(() => toolbar.listen());
+	const toolbar = $derived(toolbarOf(canvas));
+	const repoMenu = $derived(toolbar.repoMenu);
+	$effect(() => {
+		const bar = toolbar;
+		return untrack(() => bar.listen({ root: () => root, fileInput: () => fileInput }));
+	});
 	/** The toolbar's Add button, which the repository menu hangs from. */
 	const repoAnchor = $derived(toolbar.anchor);
 	const settings = $derived(canvasSettings());

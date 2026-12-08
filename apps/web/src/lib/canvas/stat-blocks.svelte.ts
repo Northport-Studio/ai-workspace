@@ -13,6 +13,8 @@ import { DEFAULT_WIDTH, updateBlock, type Block, type BlockOf } from "@yard/shar
 import type { InsightCard, InsightSource, InsightViz } from "@yard/shared/contract";
 import type { BlockAction, StatAnswer, StatProposal, StatShowAs, StatusTone } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import { monitorsOf } from "#lib/monitors/store.svelte.ts";
+import { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -122,6 +124,11 @@ export class StatBlocks {
 				return () => untrack(() => this.#unlisten());
 			});
 			$effect(() => {
+				// "Connect a database" closed, with a database or without one: the form reads the list again and takes the new one.
+				if (!this.connecting || this.database.dialog) return;
+				untrack(() => void this.connected(this.database.connected));
+			});
+			$effect(() => {
 				if (!canvas.blocks.some((block) => block.type === "stat" && canvas.blockChats.working(block.id))) return;
 				const timer = setInterval(() => (this.#now = Date.now()), 5_000);
 				return () => clearInterval(timer);
@@ -131,6 +138,12 @@ export class StatBlocks {
 
 	get #ws(): string {
 		return this.canvas.host.workspaceId;
+	}
+
+	readonly #database = $derived(new MonitorsViewState(monitorsOf(this.#ws), (text, tone) => this.canvas.host.toast(text, tone)));
+	/** "Connect a database": the dialogs of the workspace's Monitors view, which seal the address. */
+	get database(): MonitorsViewState {
+		return this.#database;
 	}
 
 	get sheetId(): string | null {
@@ -230,9 +243,10 @@ export class StatBlocks {
 		if (!this.form?.busy) this.form = null;
 	}
 
-	/** "Connect a database" in the form: the page's dialog; the new database is then the form's. */
+	/** "Connect a database" in the form: the dialog of the Monitors view; the new database is then the form's. */
 	connect(): void {
 		this.connecting = true;
+		this.database.open("source");
 	}
 
 	async connected(sourceId: string | null): Promise<void> {
