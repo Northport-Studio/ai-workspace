@@ -248,7 +248,7 @@ export const toMergeable = (pull: { mergeable?: boolean | null; mergeable_state?
  * Whether GitHub can merge the pull request into its base. GitHub computes this in the background after every
  * push, and answers `unknown` until it has: that is asked again once, after `retryMs`.
  */
-export async function pullMergeable(env: Env, token: string, fullName: string, number: number, retryMs = 1500): Promise<Mergeable> {
+async function pullMergeable(env: Env, token: string, fullName: string, number: number, retryMs = 1500): Promise<Mergeable> {
 	return (await pullMergeability(env, token, fullName, number, retryMs)).mergeable;
 }
 

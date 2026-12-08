@@ -14,7 +14,7 @@ import DocViewBlock from "./DocViewBlock.svelte";
 import { entityBlock, type EntityBlock } from "./view-block.ts";
 import { viewBlockHost } from "./view-block-host.svelte.ts";
 
-export { viewBlockHost } from "./view-block-host.svelte.ts";
+;
 
 class ViewBlockNodeView implements NodeView {
 	readonly dom: HTMLElement;

@@ -47,9 +47,6 @@ export interface ChatComposerOptions {
 	toast: (text: string) => void;
 }
 
-/** The model `chatComposerModel` makes. */
-export type ChatComposerModel = ReturnType<typeof chatComposerModel>;
-
 export function chatComposerModel(options: ChatComposerOptions) {
 	const ensure = options.ensure ?? (async () => options.chat());
 	const blocked = () => options.blocked?.() ?? false;

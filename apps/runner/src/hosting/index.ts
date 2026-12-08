@@ -72,7 +72,7 @@ import { type BoxPorts, PublishedPorts } from "./published.ts";
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
-export { BEHIND_PROXY_PORT } from "./listen.ts";
+;
 
 /** What `hosting.json` in the hosting directory holds: the last settings and state, for the CLI. */
 export interface HostingSnapshot {

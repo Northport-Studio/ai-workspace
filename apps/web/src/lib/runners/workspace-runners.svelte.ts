@@ -3,7 +3,6 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 
 export type WorkspaceRunners = components["schemas"]["WorkspaceRunners"];
-export type RemoteRunner = components["schemas"]["RemoteRunner"];
 
 /**
  * The runners a workspace uses (Workspace settings → Runners, the Runners panel's "This workspace"): its home runner,

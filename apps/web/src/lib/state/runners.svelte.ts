@@ -8,7 +8,6 @@ export type Runner = components["schemas"]["Runner"];
 export type CreatedRunner = components["schemas"]["CreatedRunner"];
 export type RotatedRunnerToken = components["schemas"]["RotatedRunnerToken"];
 export type RunnerReleases = components["schemas"]["RunnerReleases"];
-export type RunnerUpdateStarted = components["schemas"]["RunnerUpdateStarted"];
 export type RunnerUpdateResult = components["schemas"]["RunnerUpdateResult"];
 export type RunnerBusy = components["schemas"]["RunnerBusy"];
 

@@ -49,13 +49,6 @@ export function collectStories(): Story[] {
 		.sort((a, b) => a.title.localeCompare(b.title));
 }
 
-/** Query-string encoding of args that differ from the defaults: `?c=Button&variant=secondary&size=sm`. */
-export function argsToParams(story: Story, args: Args): Record<string, string> {
-	const out: Record<string, string> = {};
-	for (const [key, value] of Object.entries(args)) if (value !== story.args[key]) out[key] = String(value);
-	return out;
-}
-
 export function argsFromParams(story: Story, params: Pick<URLSearchParams, "get">): Args {
 	const out: Args = { ...story.args };
 	for (const [key, type] of Object.entries(story.argTypes)) {

@@ -111,4 +111,4 @@ export class ChatBoxes {
 
 /** The boxes of the workspace on screen, for the layout that draws them and the button that opens them. */
 export const chatBoxes = new ChatBoxes();
-export { CHAT_BOX };
+;

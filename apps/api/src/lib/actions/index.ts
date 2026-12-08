@@ -590,4 +590,4 @@ const versionRef = (v: VersionRow) => ({ id: v.id, number: v.number, commitSha: 
 
 export const outdated = () => new RequestError(409, "runner_outdated", `This workspace's computer is too old to run actions: update the computer (yard update).`);
 
-export type { ActionTrigger };
+;

@@ -5,7 +5,7 @@
  */
 import { isHidden } from "./hidden.ts";
 
-export { INTERNAL, isHidden, REPORT_PATH } from "./hidden.ts";
+export { INTERNAL,   } from "./hidden.ts";
 
 const KEY = "yard:files-hidden";
 

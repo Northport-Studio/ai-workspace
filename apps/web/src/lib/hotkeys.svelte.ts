@@ -18,7 +18,7 @@
 import { untrack } from "svelte";
 import { formatKeys, isTyping, matches, sequenceOf } from "./hotkey-match.ts";
 
-export { formatKeys, isTyping, KEYS, matches, withKeys } from "./hotkey-match.ts";
+export { formatKeys, isTyping, KEYS, matches,  } from "./hotkey-match.ts";
 
 export interface Hotkey {
 	/** One combination, or several that do the same (`["Delete", "Backspace"]`). The first is the one shown. */

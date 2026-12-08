@@ -30,9 +30,6 @@ export function logToFile(path: string): void {
 	}
 }
 
-/** The file `logToFile` appends to, or null. */
-export const logFilePath = (): string | null => sink?.path ?? null;
-
 function append(line: string): void {
 	if (!sink) return;
 	try {
