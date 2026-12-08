@@ -26,7 +26,7 @@ const store = new DocStore({
 	emitDirty: () => {},
 	emitHistory: () => {},
 	touched: () => {},
-	timings: { materializeMs: 10, autosaveMs: 60_000, pollMs: 60_000 },
+	timings: { materializeMs: 10, autosaveMs: 60_000, rescanMs: 60_000 },
 });
 afterAll(() => {
 	store.stop();

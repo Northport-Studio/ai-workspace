@@ -142,7 +142,7 @@ export const withPorts = (processes: BackgroundProcess[], ports: BoxPort[]): Bac
 
 /**
  * The checks a turn started through `yard run` (`docker/box/yard.ts`), with everything below them: work meant to outlive
- * the turn when it is cut off rather than stopped by a person (`TurnRunner.runSession`, `Runner.stopLeftovers`).
+ * the turn when it is cut off rather than stopped by a person (`TurnRunner.runSession`, `stopLeftovers` in `runner/agent-sessions.ts`).
  */
 export function yardRunWork(processes: TaggedProcess[], turnId: string | null): TaggedProcess[] {
 	const own = turnId === null ? processes : processes.filter((p) => p.turn === turnId);
