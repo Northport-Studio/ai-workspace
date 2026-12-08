@@ -29,8 +29,8 @@
 	const { shortcut, collapseShortcut } = view;
 
 	// ── The floating box ──────────────────────────────────────────────
-	let box = $state<HTMLElement>();
-	let corner = $state<HTMLElement>();
+	let box = $state<HTMLElement>(); // ui-state: the box's element
+	let corner = $state<HTMLElement>(); // ui-state: the corner's element
 	const boxOpen = $derived(floating && !minimised);
 	// Opened (not when the page loads with it open): its composer takes the focus. Closed from inside it: the button that opens it again does.
 	let wasOpen: boolean | null = null;

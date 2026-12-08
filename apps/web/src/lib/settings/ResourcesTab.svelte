@@ -24,7 +24,7 @@
 
 	let { session, resources, runner, queue = null, focusProject = null }: Props = $props();
 
-	let projectsList = $state<HTMLElement | null>(null);
+	let projectsList = $state<HTMLElement | null>(null); // ui-state: the list's element
 	/** The project scrolled to already: once per request, not again whenever the list changes. */
 	let shown: string | null = null;
 	// Asked for a project's own limits: once its row is there, it opens (owners) and comes into view.
@@ -45,7 +45,7 @@
 
 	const usage = $derived(resources.usage);
 	const kills = $derived(resources.kills);
-	let limits = $state<HTMLElement | null>(null);
+	let limits = $state<HTMLElement | null>(null); // ui-state: the limits section's element
 	/** From the kills tile to the memory limit, further down the tab. */
 	function showLimits() {
 		limits?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
