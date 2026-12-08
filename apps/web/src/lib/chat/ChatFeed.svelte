@@ -17,6 +17,7 @@
 	import { ChatTurnRail, DragHandle, resourceDrag } from "@yard/shared/ui";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { currentTime, everySecond } from "#lib/workspace/clock.svelte.ts";
 	import { activeTurn, activityLines, activitySummary, type TurnTests, chatTurns, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 	import type { MentionPeeks } from "./mention-peek.svelte.ts";
@@ -444,8 +445,8 @@
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
 
-	/** The clock running subagents and background work count their time by: ticks only while one runs. */
-	let now = $state(Date.now()); // ui-state: a clock tick for the times shown
+	/** The clock running subagents and background work count their time by: it ticks every second only while one runs. */
+	const now = $derived(currentTime());
 	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
 	/** Of those, the servers (they listen on a port): the agent does not wait for them to end. */
 	const backgroundServing = $derived(chat.background.filter((p) => p.state === "running" && p.ports?.length).length);
@@ -500,12 +501,7 @@
 	);
 	const testsRunning = $derived(testRows.filter((row) => row.state === "running").length);
 	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0 || testsRunning > 0);
-	$effect(() => {
-		if (!ticking) return;
-		now = Date.now();
-		const timer = setInterval(() => (now = Date.now()), 1000);
-		return () => clearInterval(timer);
-	});
+	$effect(() => (ticking ? everySecond() : undefined));
 
 	/** The main agent's own steps: a subagent's are shown in its thread. Its `Delegated:` step opens that thread. */
 	/** The tests a reply's turn ran (the agent's runs of this chat since the message before it): how the last one came out. */
