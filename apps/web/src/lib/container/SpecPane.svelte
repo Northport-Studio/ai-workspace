@@ -8,7 +8,8 @@
 	import { untrack } from "svelte";
 	import { Banner, Button, CommentThread, Skeleton, SpecSkeleton } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import { activityLine } from "#lib/container/progress.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -117,7 +118,7 @@
 			<!-- Keyed: the document is opened again after the runner comes back, and the editor is bound to one document. -->
 			{#key canvas.doc}
 				<div class="max-w-[72ch] text-reading" data-spec-editor bind:this={specRoot}>
-					<RichEditor
+					{#if LoadedEditor}<LoadedEditor
 						label="Spec"
 						fragment={view.specFragment}
 						provider={canvas.provider}
@@ -128,7 +129,7 @@
 						dnd={noteDnd(canvas)}
 						criteria={container.criteria.open}
 						placeholder={canvas.readOnly ? "spec.md is empty." : container.flow === "direct" ? "No spec: the agent works from the instructions. Write one here if you want to steer it." : "Write the spec…"}
-					/>
+					/>{/if}
 				</div>
 			{/key}
 			{@const comments = canvas.comments}

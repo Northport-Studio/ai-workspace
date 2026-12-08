@@ -10,7 +10,7 @@ import { containerStatusInfo, type DocEmbedData } from "@yard/shared/ui";
 import { containerProgress } from "#lib/container/progress.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { EditorPage, PageNodeInfo } from "#lib/editor/page-views.svelte.ts";
-import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/references.svelte.ts";
+import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/reference-shown.ts";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { CanvasPreviewState, CanvasSummaries } from "#lib/canvas/canvas-preview.svelte.ts";

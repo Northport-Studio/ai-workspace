@@ -15,7 +15,7 @@ import type { BlockDnd, BlockZone, ScreenPoint } from "./block-dnd.svelte.ts";
 import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 import type { BlockMenuTarget } from "./BlockMenu.svelte";
 import { cardsAround, cardsPosOf, pageNodes, type EditorPage, type PageNodeInfo } from "./page-views.svelte.ts";
-import type { EditorReferences } from "./references.svelte.ts";
+import type { EditorReferences } from "./reference-shown.ts";
 import { BLOCK_OP, blockMark, carriesFiles } from "./rich-editor-extensions.ts";
 
 /** What the blocks of an editor read from it: its props, its elements and the editor widget. */

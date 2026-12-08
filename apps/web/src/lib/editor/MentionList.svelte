@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Picker, portal, referenceRows } from "@yard/shared/ui";
 	import type { MentionOpen } from "./editor-menus.svelte.ts";
-	import type { ReferenceOption } from "./references.svelte.ts";
+	import type { ReferenceOption } from "./reference-shown.ts";
 
 	interface Props {
 		/** Where the "@…" is and what was typed after the "@". */

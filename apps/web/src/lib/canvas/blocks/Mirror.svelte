@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { blockTitle, getBlock, noteFragmentName, type Block, type BlockOf } from "@yard/shared/canvas";
 	import { NoteBlock, Tag } from "@yard/shared/ui";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import Code from "./Code.svelte";
 	import File from "./File.svelte";
@@ -38,7 +39,7 @@
 	{#if view.status === "ok" && source}
 		{#if source.type === "note"}
 			<NoteBlock author={source.by ?? "You"}>
-				<RichEditor
+				{#if LoadedEditor}<LoadedEditor
 					label="Note"
 					fragment={view.doc.getXmlFragment(noteFragmentName(source.id))}
 					provider={view.provider}
@@ -48,7 +49,7 @@
 					blocks={false}
 					compact
 					placeholder={writable ? "Empty note. Select it to write." : undefined}
-				/>
+				/>{/if}
 			</NoteBlock>
 		{:else if source.type === "image"}
 			<Image {canvas} block={source} />

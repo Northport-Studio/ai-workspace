@@ -10,7 +10,7 @@ import { Transform } from "@tiptap/pm/transform";
 import { decisionsAttrs, gapAfter, gapBelow, insertBlocks, KIND_GLYPH, KIND_LABEL, referenceNode, relocate, schemaAttrs, TEXT_KINDS, turnInto, viewBlockAttrs, viewBlockOf, type Reference, type TextKind } from "@yard/shared/doc";
 import { dayLabel, readDay } from "#lib/calendar/days.ts";
 import type { BlockHandles, EditorHost } from "./block-handles.svelte.ts";
-import type { ReferenceOption, ReferenceScope } from "./references.svelte.ts";
+import type { ReferenceOption, ReferenceScope } from "./reference-shown.ts";
 
 export interface SlashOption {
 	id: TextKind | "divider" | "schema" | "attach" | "ref-block" | "ref-repo" | `blocks:${BlockItem}` | `view:${string}`;

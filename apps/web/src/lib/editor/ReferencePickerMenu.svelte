@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Picker, Popover, portal, referenceRows } from "@yard/shared/ui";
 	import type { PickerOpen } from "./editor-menus.svelte.ts";
-	import type { EditorReferences, ReferenceOption } from "./references.svelte.ts";
+	import type { EditorReferences, ReferenceOption } from "./reference-shown.ts";
 
 	interface Props {
 		/** The open picker: its scope, the scopes it came through, and where it hangs (viewport px). */

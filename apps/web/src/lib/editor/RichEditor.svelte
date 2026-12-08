@@ -24,7 +24,8 @@
 	import { githubLinkViews } from "./github-links.svelte.ts";
 	import { blockIdChips } from "./block-ids.ts";
 	import { fileDrop } from "./file-drop.ts";
-	import { referenceViews, type EditorReferences } from "./references.svelte.ts";
+	import { referenceViews } from "./references.svelte.ts";
+	import type { EditorReferences } from "./reference-shown.ts";
 	import { pageViews, placedKeys, type EditorPage } from "./page-views.svelte.ts";
 	import { APPEND, BlockMark, blockKeys, caretPlaceholder, collabCarets, EditingBlock, linkHref, notePlaceholders, propsExtension, readOnlyGuard, TableKeys, type AppendKind, type NotePlaceholders } from "./rich-editor-extensions.ts";
 	import { BlockHandles, TICK, type EditorHost } from "./block-handles.svelte.ts";

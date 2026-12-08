@@ -9,7 +9,8 @@
 	import { applyMarkdownToFragment } from "@yard/shared/doc";
 	import { Button, CriteriaProgress, Icon, IconButton, ListSection, Menu, MenuItem, ResourceRow, ProjectSpecSummary, SpecPanel, Spinner, Status, Tag } from "@yard/shared/ui";
 	import * as Y from "yjs";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import { personColor } from "#lib/editor/caret.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -187,7 +188,7 @@
 			<SpecPanel variant={side ? "side" : "full"} project={{ label: "Finished", tone: "neutral" }} where="As it was when the project was finished" class="min-w-0 flex-1" onclose={() => (specOpen = false)}>
 				{#key specFragment}
 					<div class="max-w-[72ch] pl-5 text-reading" data-spec-editor data-spec-source="archive">
-						<RichEditor label="Spec" fragment={specFragment} provider={null} user={{ name: session.user.name, color: personColor(session.user.id) }} editable={false} blocks={false} placeholder="This spec is empty." />
+						{#if LoadedEditor}<LoadedEditor label="Spec" fragment={specFragment} provider={null} user={{ name: session.user.name, color: personColor(session.user.id) }} editable={false} blocks={false} placeholder="This spec is empty." />{/if}
 					</div>
 				{/key}
 			</SpecPanel>
