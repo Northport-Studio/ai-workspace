@@ -1183,7 +1183,8 @@ beforeAll(async () => {
 	ids["provider@oauth"] = "github";
 	ids["action@mod-actions"] = "checklist.open";
 	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
-});
+	// Some sixty rows and calls: a few seconds, more when every core runs a test file.
+}, 30_000);
 afterAll(() => t.close());
 
 /** Fills `{param}` placeholders; `{id}` and `{slug}` mean different things under different parents. */

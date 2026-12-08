@@ -7,7 +7,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --parallel --timeout=20000 --timings=node_modules/.cache/test-timings.json --update-timings",
     "test:postgres": "bun test src/v1/admin.test.ts src/lib/retention.test.ts src/v1/stats.test.ts src/v1/insight-tables.test.ts src/v1/monitors-*.test.ts src/v1/monitor-proposals.test.ts src/lib/monitors/",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/db/migrate-cli.ts"

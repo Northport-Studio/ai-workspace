@@ -13,7 +13,7 @@ export interface DbHandle {
 	close(): Promise<void>;
 }
 
-const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "drizzle");
+export const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "drizzle");
 
 export interface DbOptions {
 	/** Where the migrations are: `apps/api/drizzle` unless given (a compiled `yard server` unpacks its own copy). */
