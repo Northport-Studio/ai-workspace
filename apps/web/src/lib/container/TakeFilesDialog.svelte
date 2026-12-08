@@ -24,7 +24,7 @@
 
 	/** Taken files can go straight onto the workspace canvas (`session.addFileToCanvas`); a viewer cannot change it. */
 	const canPlace = $derived(session.canEdit);
-	let adding = $state(false);
+	let adding = $state(false); // ui-state: the request is under way
 
 	const takenFiles = $derived((take.taken ?? []).reduce((sum, item) => sum + item.files, 0));
 

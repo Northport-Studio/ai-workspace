@@ -21,11 +21,11 @@
 	const doomed = $derived(session.deleteRequest);
 	const closing = $derived(session.closeRequest);
 	/** The API refused to lose work (or cannot reach the files): its message, and the next press forces. */
-	let refusal = $state<string | null>(null);
+	let refusal = $state<string | null>(null); // ui-state: the dialog asks again, with the API's reason
 	/** Closing was refused because worktree changes are not on GitHub: the API's sentence, and the next press closes anyway. */
-	let closeRefusal = $state<string | null>(null);
+	let closeRefusal = $state<string | null>(null); // ui-state: the dialog asks again, with the API's reason
 	/** A project with open sub-projects: whether they close with it, or stay open a level up. */
-	let closeChildren = $state<"keep" | "close">("keep");
+	let closeChildren = $state<"keep" | "close">("keep"); // ui-state: the dialog's choice
 	const openChildren = $derived(closing && containers ? containers.childrenOf(closing.id).length : 0);
 
 	/** What the confirm says: two sentences, and a line about the agent or GitHub only when it applies. */

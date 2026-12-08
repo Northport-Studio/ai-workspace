@@ -72,7 +72,7 @@
 		return { title, ...reportFollowUps(body) };
 	});
 	/** Bumped when highlighted code for the report becomes available. */
-	let highlighted = $state(0);
+	let highlighted = $state(0); // ui-state: bumped to draw again with the highlighted code
 	const html = $derived.by(() => {
 		void highlighted;
 		return parts ? renderMarkdown(parts.body, { fileHref: hrefOf, workspaceUrl: srcOf }) : "";
@@ -100,8 +100,8 @@
 
 	// A long report is folded to its start; whether it is long is measured, not guessed from its length.
 	const FOLDED = 420;
-	let all = $state(false);
-	let height = $state(0);
+	let all = $state(false); // ui-state: the report is unfolded
+	let height = $state(0); // ui-state: measured height
 	const long = $derived(height > FOLDED + 80);
 
 	const viewer = new LightboxState();

@@ -9,6 +9,7 @@
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, IconButton, Icon, ImageLightbox, Menu, MenuItem, Modal, ProjectContextBar, ProjectHeader, ResizeHandle, Select, Spinner } from "@yard/shared/ui";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
+	import { ClosedArchive } from "#lib/container/archive.svelte.ts";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
@@ -31,6 +32,9 @@
 	project.start();
 	const container = $derived(project.container);
 	const closed = $derived(project.closed);
+	// A closed project's archive: one per project, read by ClosedProject.
+	const closedId = $derived(closed?.id);
+	const archived = $derived(closedId ? new ClosedArchive(closedId) : null);
 	let titleInput = $state<HTMLInputElement | null>(null);
 	$effect(() => {
 		if (project.renaming) titleInput?.select();
@@ -157,7 +161,7 @@
 		</PageWithChat>
 	{:else if closed}
 		<!-- Finished is a state, not an error: the same sections, read-only, from the archive, and one button brings it back. -->
-		{#key closed.id}<ClosedProject {session} phone={project.phone} container={closed} base={project.base} />{/key}
+		{#key closed.id}<ClosedProject {session} phone={project.phone} container={closed} base={project.base} archived={archived!} />{/key}
 	{:else if project.missing}
 		<div class="grid h-full place-items-center p-6">
 			<div class="flex max-w-[380px] flex-col items-center gap-3 text-center" data-container-state="missing">

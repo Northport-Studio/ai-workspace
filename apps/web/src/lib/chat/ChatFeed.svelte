@@ -112,9 +112,9 @@
 		onsaveview?: (source: Record<string, unknown>) => void;
 	}
 
-	let askAnchor = $state<HTMLElement | null>(null);
+	let askAnchor = $state<HTMLElement | null>(null); // ui-state: the ask menu is open, hanging from this element
 	/** Ended remote sessions whose details are open again (plan 20); a running one always shows them. */
-	let remoteOpen = $state<Record<string, boolean>>({});
+	let remoteOpen = $state<Record<string, boolean>>({}); // ui-state: which sessions' details are open
 	let { together = null, chat: given, me, intro, docs = false, onanswer, after, fileHref, fileSrc, onfileopen, peek, github, mentions, people = [], githubPlace, actions, filed, actionCards, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [], checkBase = null, previews = null, publishHrefs = null, images, onsignin, signedIn, vaultFix, oncopyvault, updateHref, onsaveview }: Props = $props();
 	// The panel keys a feed on its chat, so a feed has one chat for life. Holding it here means a feed on its way out,
 	// whose chat the panel has already dropped (leaving a page), still reads the one it was drawn for and not null.
@@ -152,13 +152,13 @@
 	/** How far below the top of the feed a message lands after a jump. */
 	const TURN_MARGIN = 12;
 
-	let scroller = $state<HTMLDivElement>();
-	let content = $state<HTMLDivElement>();
-	let root = $state<HTMLDivElement>();
+	let scroller = $state<HTMLDivElement>(); // ui-state: the scroller's element
+	let content = $state<HTMLDivElement>(); // ui-state: the content's element
+	let root = $state<HTMLDivElement>(); // ui-state: the root element
 	/** Something arrived while the person was reading further up. */
-	let unseen = $state(false);
+	let unseen = $state(false); // ui-state: new messages below the scroll position
 	/** Tool steps that are expanded, by message id (`live` for the turn in progress). */
-	let expanded = $state<Record<string, boolean>>({});
+	let expanded = $state<Record<string, boolean>>({}); // ui-state: which tool steps are expanded
 	/** Following the end of the conversation. Plain: nothing renders from it. */
 	let pinned = true;
 
@@ -182,7 +182,7 @@
 		return [`${tokensText(tokens)} tokens`, `${tokensText(used.inputTokens)} in, ${tokensText(used.outputTokens)} out`, used.costUsd !== null ? costText(used.costUsd) : null].filter(Boolean).join(", ");
 	}
 	/** When the pointer last came to rest on a message: its "5m ago" is read then, not when the feed was drawn. */
-	let hoveredAt = $state(Date.now());
+	let hoveredAt = $state(Date.now()); // ui-state: when the pointer last rested on a message
 	const fullTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
 	/** Changes whenever there is something new at the end. */
 	const tail = $derived(`${chat.messages[chat.messages.length - 1]?.id ?? ""}:${live ? `${live.text.length}:${live.activity.length}` : ""}`);
@@ -190,7 +190,7 @@
 	/** Where the feed was at the last look, to tell the person scrolling up from the feed growing under them. */
 	let lastTop = 0;
 	/** The feed is scrolled down from its first message: the bar at its top covers what scrolls under it. */
-	let scrolledDown = $state(false);
+	let scrolledDown = $state(false); // ui-state: the scroll position
 
 	function toBottom() {
 		if (!scroller) return;
@@ -201,7 +201,7 @@
 	/** The gap between the feed's messages (`gap-[11px]`). */
 	const GAP = 11;
 	/** Room under the last message, so the feed opens on a whole message: what the top bar would slice goes under it. */
-	let tailRoom = $state(0);
+	let tailRoom = $state(0); // ui-state: measured room under the last message
 	/** Until when the feed, just opened, still settles on whole messages as what it shows takes its height. */
 	let settleUntil = 0;
 	let opened = false;
@@ -246,7 +246,7 @@
 	 * "Show 12 earlier messages": a chat's messages are numbered from 1 with no gaps, so the first one loaded says how
 	 * many are not loaded yet. With all of them loaded, the bar goes back up over the ones scrolled away (`above`).
 	 */
-	let above = $state(0);
+	let above = $state(0); // ui-state: measured height
 	const earlierLabel = $derived.by(() => {
 		const count = chat.hasMore ? (chat.messages[0]?.seq ?? 1) - 1 : above;
 		return count > 0 ? `Show ${count} earlier message${count === 1 ? "" : "s"}` : "Show earlier messages";
@@ -296,11 +296,11 @@
 
 	const turns = $derived(chatTurns(chat.messages, me));
 	/** The turn being read, marked on the rail. */
-	let activeId = $state<string | null>(null);
+	let activeId = $state<string | null>(null); // ui-state: the turn scrolled to
 	/** The turn just jumped to stays the active one until the feed moves: a short one near the end cannot reach the reading line. */
 	let jumped: { id: string; top: number } | null = null;
 	/** The message tinted for a moment after a jump. */
-	let tinted = $state<string | null>(null);
+	let tinted = $state<string | null>(null); // ui-state: a brief highlight after a jump
 	let tintTimer: ReturnType<typeof setTimeout> | undefined;
 	let measureFrame = 0;
 
@@ -445,7 +445,7 @@
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
 
 	/** The clock running subagents and background work count their time by: ticks only while one runs. */
-	let now = $state(Date.now());
+	let now = $state(Date.now()); // ui-state: a clock tick for the times shown
 	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
 	/** Of those, the servers (they listen on a port): the agent does not wait for them to end. */
 	const backgroundServing = $derived(chat.background.filter((p) => p.state === "running" && p.ports?.length).length);
