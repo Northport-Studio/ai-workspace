@@ -252,6 +252,8 @@ describe("redesign criteria: keyboard", () => {
 
 			// The Monitors list: a row's name (its link), its More menu, Environments, New check and the foot's heading.
 			await e2e.api("alex", `/v1/workspaces/${ws}/monitors/flows`, { json: { name: "Menu endpoint", steps: [{ id: "s1", name: "Health", method: "GET", url: `${e2e.apiUrl}/health`, headers: {} }], schedule: "5m", active: true } });
+			// The editor shows its variable fields once an environment exists.
+			await e2e.api("alex", `/v1/workspaces/${ws}/monitors/environments`, { json: { name: "local" } });
 			await goto(page, "/:org/w/:workspace/monitors");
 			const running = page.locator("[data-monitors-group='running'] [data-flow-name='Menu endpoint']");
 			await running.waitFor({ timeout: 30_000 });
