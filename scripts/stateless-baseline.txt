@@ -15,7 +15,6 @@ own-state-class apps/web/src/lib/container/ScreenshotsCard.svelte
 own-state-class apps/web/src/lib/library/DocShell.svelte
 own-state-class apps/web/src/lib/monitors/ProjectOutputs.svelte
 own-state-class apps/web/src/lib/project/ProjectScreens.svelte
-own-state-class apps/web/src/lib/runners/DesktopDownloadsLive.svelte
 own-state-class apps/web/src/lib/workspace/ContextBlocksPane.svelte
 unmarked-state apps/web/src/lib/account/AgentsTab.svelte
 unmarked-state apps/web/src/lib/actions/ActionsPage.svelte
