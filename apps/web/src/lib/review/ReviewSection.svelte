@@ -17,7 +17,7 @@
 	import "#lib/code/highlight.css";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { copyText } from "#lib/format/nav.ts";
-	import { PlainDiff } from "./plain-diff.svelte.ts";
+	import { untrack } from "svelte";
 	import { type ReviewDigestState, type ReviewFilter } from "./review-digest.svelte.ts";
 
 	interface Props {
@@ -49,17 +49,12 @@
 	let width = $state(1200); // ui-state: measured width
 
 	// The plain diff of the digest's range, read once per range.
-	let plain = $state<PlainDiff | null>(null);
-	let plainKey = "";
 	$effect(() => {
 		if (!digest || !repo) return;
-		const key = `${repo.slug}:${digest.baseSha}..${digest.headSha}`;
-		if (plain && `${plainKey}` === key) return;
-		plainKey = key;
-		const next = new PlainDiff(container.workspaceId, container.slug, repo.slug, digest.baseSha, digest.headSha);
-		plain = next;
-		void next.load();
+		const [ws, slug, name] = [container.workspaceId, container.slug, repo.slug];
+		untrack(() => review.readPlain(ws, slug, name));
 	});
+	const plain = $derived(review.plain);
 
 	const readFirst = $derived(review.inGroup("readFirst"));
 	const selectedChange = $derived(review.changes.find((c) => c.id === selected) ?? null);

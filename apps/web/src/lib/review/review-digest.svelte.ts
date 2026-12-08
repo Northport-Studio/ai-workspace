@@ -7,6 +7,7 @@ import type { ReviewChange, ReviewGroup, ReviewState } from "@yard/shared/contra
 import { setupChecklist } from "@yard/shared/review";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { PlainDiff } from "./plain-diff.svelte.ts";
 
 export type ReviewFilter = "all" | "readFirst" | "newCode" | "setup" | "tests" | "folded";
 
@@ -30,6 +31,9 @@ export class ReviewDigestState {
 	filter = $state<ReviewFilter>("all");
 	/** This user's ticks: change id → when. Updated before the API answers, put back if it fails. */
 	reads = $state.raw<Record<string, string>>({});
+	/** The plain diff of the digest's range, once something asked for it (`readPlain`). */
+	plain = $state.raw<PlainDiff | null>(null);
+	#plainKey = "";
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
@@ -128,6 +132,18 @@ export class ReviewDigestState {
 			this.reads = before;
 			this.error = errorText(err);
 		}
+	}
+
+	/** Reads the plain diff of the digest's range in `repo`, once per range (the Plain diff tab). */
+	readPlain(workspaceId: string, container: string, repo: string): void {
+		const digest = this.digest;
+		if (!digest) return;
+		const key = `${workspaceId}/${container}/${repo}:${digest.baseSha}..${digest.headSha}`;
+		if (this.plain && this.#plainKey === key) return;
+		this.#plainKey = key;
+		const next = new PlainDiff(workspaceId, container, repo, digest.baseSha, digest.headSha);
+		this.plain = next;
+		void next.load();
 	}
 
 	/** The Before you deploy items as Markdown, from the digest on screen. */

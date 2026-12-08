@@ -8,7 +8,6 @@
 	import { containerBranch } from "@yard/shared";
 	import PrototypeReviewDialog from "#lib/prototypes/PrototypeReviewDialog.svelte";
 	import PrototypeReviewBody from "#lib/prototypes/PrototypeReviewBody.svelte";
-	import { PrototypePageState } from "#lib/prototypes/prototype-page.svelte.ts";
 	import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import type { ProjectPage } from "./project.svelte.ts";
 
@@ -24,30 +23,25 @@
 		const n = blocks.length;
 		untrack(() => (project.prototypeCount = n));
 	});
-	let chosen = $state<string | null>(null); // ui-state: the prototype picked
-	const blockId = $derived(chosen && blocks.some((block) => block.id === chosen) ? chosen : (blocks[0]?.id ?? null));
-	let shown = $state<string | null>(null); // ui-state: the screen shown large
-	let all = $state(false); // ui-state: all screens are shown
-	const proto = $derived.by(() => {
-		const id = blockId;
-		if (!id) return null;
-		return untrack(() => new PrototypePageState({ canvas, library: null, chats: null }, project.session, id, { screen: () => shown, show: (screen) => (shown = screen) }));
-	});
+	const screens = $derived(project.screens);
+	const blockId = $derived(screens.blockId);
+	const proto = $derived(screens.proto);
 	// One screen large unless All is asked for; a screen that is gone gives way to the first.
 	const first = $derived(proto?.thumbs[0]?.id ?? null);
 	$effect(() => {
 		const list = proto?.thumbs ?? [];
-		const want = all ? null : list.some((thumb) => thumb.id === shown) ? shown : first;
-		if (want !== shown) untrack(() => (shown = want));
+		const shown = screens.shown;
+		const want = screens.all ? null : list.some((thumb) => thumb.id === shown) ? shown : first;
+		if (want !== shown) untrack(() => (screens.shown = want));
 	});
 	// A screen pressed in the spec: that prototype, that screen large. Taken once, then cleared.
 	$effect(() => {
 		const asked = project.screensAsked;
 		if (!asked || !blocks.some((block) => block.id === asked.blockId)) return;
 		untrack(() => {
-			chosen = asked.blockId;
-			all = false;
-			if (asked.screenId) shown = asked.screenId;
+			screens.chosen = asked.blockId;
+			screens.all = false;
+			if (asked.screenId) screens.shown = asked.screenId;
 			project.screensAsked = null;
 		});
 	});
@@ -77,10 +71,10 @@
 			</div>
 		{/if}
 		<div class="flex flex-wrap items-center gap-2 px-5 pt-4 max-sm:px-4">
-			{#if blocks.length > 1}<Select size="sm" value={blockId ?? ""} options={blocks.map((block) => ({ value: block.id, label: canvas.titleOf(block) }))} label="Which prototype" hideLabel onchange={(value) => ((chosen = value), (all = false), (shown = null))} />{/if}
+			{#if blocks.length > 1}<Select size="sm" value={blockId ?? ""} options={blocks.map((block) => ({ value: block.id, label: canvas.titleOf(block) }))} label="Which prototype" hideLabel onchange={(value) => screens.pick(value)} />{/if}
 			<span class="flex-1"></span>
 			{#if count > 0}
-				<Segmented items={[{ value: "one", label: "One screen" }, { value: "all", label: `All ${count}` }]} value={all ? "all" : "one"} label="How many screens" onchange={(value) => { all = value === "all"; proto.openScreen(all ? null : first); }} />
+				<Segmented items={[{ value: "one", label: "One screen" }, { value: "all", label: `All ${count}` }]} value={screens.all ? "all" : "one"} label="How many screens" onchange={(value) => { screens.all = value === "all"; proto.openScreen(screens.all ? null : first); }} />
 			{/if}
 		</div>
 		<PrototypeReviewBody session={project.session} {proto} phone={project.phone} embedded actions={{}} onchat={() => proto.showChat()} />

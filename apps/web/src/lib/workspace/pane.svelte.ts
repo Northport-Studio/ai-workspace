@@ -5,6 +5,8 @@
  * run in a frame of the app with no chrome of its own (`PANE_FRAME`), which hands the links clicked in it back here.
  */
 import { capabilitiesOf, entityKey, type EntityRef, type InPlaceView } from "@yard/shared/entity";
+import type { CodeRoot } from "#lib/code/roots.ts";
+import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { refOfHref } from "./pane-ref.ts";
@@ -22,6 +24,17 @@ export interface PaneEntry {
 	title: string;
 	/** A commit's changes, loading from when it was opened. */
 	diff: CommitDiff | null;
+	/** A file's root in the editor. */
+	bench: WorkbenchState | null;
+}
+
+/** The project a reference is in (its scope, or the project itself), else null: the workspace. */
+export const paneProject = (ref: EntityRef): string | null => ref.scope?.containerId ?? (ref.kind === "project" ? ref.id : null);
+
+/** Where a file a pane opens lives: its project's worktree of a repository, its project, or the workspace. */
+function paneRoot(ref: EntityRef): CodeRoot {
+	const slug = paneProject(ref);
+	return slug ? (ref.repo?.repoId ? { scope: "worktree", container: slug, repo: ref.repo.repoId } : { scope: "container", container: slug }) : { scope: "workspace" };
 }
 
 export interface PaneDeps {
@@ -95,7 +108,13 @@ export class PaneStack {
 			diff = new CommitDiff(this.session.workspace?.id ?? "", ref.scope?.containerId ?? null, ref.id, ref.repo?.repoId ?? null);
 			void diff.load();
 		}
-		this.entries = [...this.entries, { key, ref, view, href, title: name, diff }];
+		let bench: WorkbenchState | null = null;
+		if (view === "file") {
+			const session = this.session;
+			const root = paneRoot(ref);
+			bench = new WorkbenchState({ workspaceId: session.workspace?.id ?? "", root, initialPath: ref.id, toast: (text, tone) => session.toast(text, tone), conflicted: (path) => session.files.conflicted(root, path) });
+		}
+		this.entries = [...this.entries, { key, ref, view, href, title: name, diff, bench }];
 		opened = [...opened.filter((pane) => pane !== this), this];
 	}
 

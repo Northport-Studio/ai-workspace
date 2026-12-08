@@ -1,27 +1,3 @@
 # Components that break the stateless rules today (scripts/check-stateless.ts). This list may only shrink.
-own-state-class apps/web/src/lib/account/IntegrationsTab.svelte
-own-state-class apps/web/src/lib/archived/ArchivedWorkspace.svelte
-own-state-class apps/web/src/lib/canvas/StatDialogs.svelte
-own-state-class apps/web/src/lib/canvas/WorkspaceCanvas.svelte
-own-state-class apps/web/src/lib/canvas/blocks/Repo.svelte
-own-state-class apps/web/src/lib/canvas/blocks/Setup.svelte
 own-state-class apps/web/src/lib/chat/ChatFeed.svelte
 own-state-class apps/web/src/lib/chat/ChatPanel.svelte
-own-state-class apps/web/src/lib/chat/MarkdownPictures.svelte
-own-state-class apps/web/src/lib/code/FileWorkbench.svelte
-own-state-class apps/web/src/lib/code/RepoExplorer.svelte
-own-state-class apps/web/src/lib/container/ReportCard.svelte
-own-state-class apps/web/src/lib/container/ScreenshotsCard.svelte
-own-state-class apps/web/src/lib/library/DocShell.svelte
-own-state-class apps/web/src/lib/monitors/ProjectOutputs.svelte
-own-state-class apps/web/src/lib/project/ProjectScreens.svelte
-own-state-class apps/web/src/lib/workspace/ContextBlocksPane.svelte
-unmarked-state apps/web/src/lib/archived/ArchivedWorkspace.svelte
-unmarked-state apps/web/src/lib/canvas/blocks/Repo.svelte
-unmarked-state apps/web/src/lib/editor/CanvasEmbedView.svelte
-unmarked-state apps/web/src/lib/library/DocShell.svelte
-unmarked-state apps/web/src/lib/monitors/ProjectOutputs.svelte
-unmarked-state apps/web/src/lib/review/ReviewSection.svelte
-unmarked-state apps/web/src/lib/search/ResultLinked.svelte
-unmarked-state apps/web/src/lib/terminal/Terminal.svelte
-unmarked-state apps/web/src/lib/workspace/ContextBlocksPane.svelte

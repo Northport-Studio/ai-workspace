@@ -19,8 +19,11 @@ import { AppsView } from "#lib/apps/apps.svelte.ts";
 import { askToSetUpApps } from "#lib/apps/setup.ts";
 import { displayUrl } from "#lib/canvas/canvas.svelte.ts";
 import { LightboxState, type ViewerImage } from "#lib/chat/image-viewer.svelte.ts";
+import { ProjectOutputs } from "#lib/monitors/outputs.svelte.ts";
+import { ProjectScreens } from "./screens.svelte.ts";
 import { chatFilesOf, fileHref } from "#lib/chat/file-links.svelte.ts";
-import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
+import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
+import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { projectPreviews } from "#lib/container/previews.svelte.ts";
 import { ProjectAttachments } from "#lib/container/project-attachments.svelte.ts";
@@ -82,8 +85,12 @@ export class ProjectPage {
 	constructor(session: WorkspaceSession, shell: WorkspaceShell) {
 		this.session = session;
 		this.subProjects = new SubProjects(session, () => this.container?.id ?? null);
+		this.screens = new ProjectScreens(session, () => this.view?.canvas ?? null);
 		this.shell = shell;
 	}
+
+	/** The Screens tab: the prototype and screen picked, and the picked prototype's review. */
+	readonly screens: ProjectScreens;
 
 	readonly slug = $derived(page.params.container ?? "");
 	readonly base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -585,7 +592,12 @@ export class ProjectPage {
 	});
 
 	// ── Made by this project ──────────────────────────────────────────
-	outputCount = $state(0);
+	/** The monitors the project's agent made that are not merged yet: one list per workspace and project while it opens. */
+	outputs = $state.raw<ProjectOutputs | null>(null);
+	// By value: the workspace and the project are read again whenever anything about them changes (a sync, the agent's
+	// state), and a list made anew for that would go back to "Loading" and forget what was unticked.
+	readonly #outputsKey = $derived(this.openable && this.session.workspace && this.container ? `${this.session.workspace.id}\n${this.container.id}` : null);
+	readonly outputCount = $derived(this.outputs?.outputs.length ?? 0);
 	prototypeCount = $state(0);
 	readonly madeCount = $derived(this.outputCount + this.prototypeCount);
 	readonly madeWords = $derived([this.outputCount ? plural(this.outputCount, "monitor") : "", this.prototypeCount ? plural(this.prototypeCount, "prototype") : ""].filter(Boolean).join(", "));
@@ -638,6 +650,16 @@ export class ProjectPage {
 		];
 	});
 	readonly root = $derived(this.roots.find((choice) => choice.value === (page.url.searchParams.get("root") ?? "")) ?? this.roots[0] ?? null);
+	/** The Files tab's root in the editor: one per root, made while the tab shows. */
+	readonly #benchKey = $derived(this.tab === "files" && this.root ? `${this.container?.workspaceId ?? ""}\n${rootKey(this.root.root)}` : null);
+	readonly bench = $derived.by(() => {
+		if (!this.#benchKey) return null;
+		return untrack(() => {
+			const root = this.root!.root;
+			const session = this.session;
+			return new WorkbenchState({ workspaceId: this.container?.workspaceId ?? "", root, initialPath: root.scope === "container" ? "spec.md" : null, toast: (text, tone) => session.toast(text, tone), conflicted: (path) => session.files.conflicted(root, path) });
+		});
+	});
 	readonly readOnlyReason = $derived(this.viewer ? "You have view access to this workspace." : this.offline ? "The computer is offline. Files can be edited again when it is back." : this.root?.readonly ? READ_ONLY_CHECKOUT : undefined);
 	#navigations = $state(0);
 	readonly wantedFile = $derived.by(() => {
@@ -833,6 +855,17 @@ export class ProjectPage {
 			if (this.tab !== "apps" && this.apps) return this.apps.start();
 		});
 		$effect(() => this.previews?.follow());
+		$effect(() => {
+			const key = this.#outputsKey;
+			if (!key) return;
+			const [ws, id] = key.split("\n") as [string, string];
+			const created = untrack(() => new ProjectOutputs(ws, id));
+			this.outputs = created;
+			return () => {
+				created.destroy();
+				if (this.outputs === created) this.outputs = null;
+			};
+		});
 		// A navigation that would drop unsaved edits in the open file asks first.
 		afterNavigate(() => void (this.#navigations += 1));
 		beforeNavigate((navigation) => {

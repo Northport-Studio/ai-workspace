@@ -5,48 +5,27 @@
 	 * one primary is in the Spec section's footer). `MonitorOutputs` draws it;
 	 * the state is `ProjectOutputs` (`outputs.svelte.ts`).
 	 *
-	 * Mount it under the section's heading: <ProjectOutputs {session} containerId={container.id} oncount={(n) => …} />.
+	 * Mount it under the section's heading: <ProjectOutputs {session} outputs={project.outputs} />; the project page
+	 * makes the state (one per workspace and project).
 	 */
-	import { onDestroy, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { MonitorOutputs } from "@yard/shared/ui";
 	import { placeName } from "#lib/format/sheets.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { tabHref } from "#lib/workspace/places.ts";
 	import { sourcesPhrase } from "./draft-text.ts";
-	import { ProjectOutputs as OutputsState } from "./outputs.svelte.ts";
-
+	import type { ProjectOutputs as OutputsState } from "./outputs.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The project (`Container.id`). */
-		containerId: string;
-		/** How many monitors wait, whenever that changes: for the section's count. */
-		oncount?: (count: number) => void;
+		/** The project's monitors waiting to be merged. */
+		outputs: OutputsState | null;
 	}
 
-	let { session, containerId, oncount }: Props = $props();
+	let { session, outputs: outputsState }: Props = $props();
 
 	const FIRST = "first";
 	const KIND = { flow: "Flow", cron: "Cron", environment: "Environment" } as const;
-	let outputsState = $state.raw<OutputsState | null>(null);
-	// By value: the workspace and the project are read again whenever anything about them changes (a sync, the agent's
-	// state), and a list made anew for that would go back to "Loading" and forget what was unticked.
-	const workspaceId = $derived(session.workspace?.id);
-	const projectId = $derived(containerId);
-	$effect(() => {
-		const ws = workspaceId;
-		const id = projectId;
-		if (!ws) return;
-		const next = untrack(() => new OutputsState(ws, id));
-		outputsState = next;
-		return () => next.destroy();
-	});
-	onDestroy(() => outputsState?.destroy());
-	$effect(() => {
-		const count = outputsState?.outputs.length ?? 0;
-		untrack(() => oncount?.(count));
-	});
 
 	const canEdit = $derived(session.workspace?.role !== "viewer");
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);

@@ -7,7 +7,7 @@ import type { AddTile, CanvasTool } from "@yard/shared/ui";
 import { formatKeys, hotkeys, KEYS, type Hotkey, type Hotkeys } from "#lib/hotkeys.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 import { canvasHasFocus } from "./gestures.ts";
-import type { RepoMenuState } from "./repo-menu.svelte.ts";
+import { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
 export type AddKind = "note" | "upload" | "link" | "existing" | "repo" | "flow" | "cron" | "insight" | "environment" | "spec" | "prototype" | "stat" | "monitor";
@@ -18,6 +18,8 @@ export interface ToolbarPage {
 	/** The hidden file input Upload clicks. */
 	fileInput(): HTMLInputElement | undefined;
 }
+
+const NO_PAGE: ToolbarPage = { root: () => undefined, fileInput: () => undefined };
 
 export class CanvasToolbarState {
 	/** The app's hotkeys: the toolbar's keys, and the sheet that lists them all. */
@@ -31,11 +33,14 @@ export class CanvasToolbarState {
 	/** A phone's "…" menu: the tools that do not fit in its toolbar row. */
 	overflowOpen = $state(false);
 
-	constructor(
-		private readonly canvas: CanvasState,
-		private readonly repoMenu: RepoMenuState,
-		private readonly page: ToolbarPage,
-	) {}
+	/** The repository picker that hangs from Add. */
+	readonly repoMenu: RepoMenuState;
+	/** The canvas on the page, while it is there (`listen`). */
+	private page: ToolbarPage = NO_PAGE;
+
+	constructor(private readonly canvas: CanvasState) {
+		this.repoMenu = new RepoMenuState(canvas);
+	}
 
 	get tools(): CanvasTool[] {
 		const canvas = this.canvas;
@@ -162,9 +167,13 @@ export class CanvasToolbarState {
 		this.repoMenu.show();
 	}
 
-	/** Registers the toolbar's keys (and `?` and the view keys) while the canvas is on the page. Answers the unregister. */
-	listen(): () => void {
+	/**
+	 * Registers the toolbar's keys (and `?` and the view keys) while the canvas is on the page. Answers the unregister,
+	 * which also closes what the toolbar had open.
+	 */
+	listen(page: ToolbarPage): () => void {
 		const canvas = this.canvas;
+		this.page = page;
 		const ours = () => {
 			const root = this.page.root();
 			return !!root && canvasHasFocus(root);
@@ -186,6 +195,22 @@ export class CanvasToolbarState {
 				}),
 			),
 		];
-		return hotkeys.register(rows);
+		const unregister = hotkeys.register(rows);
+		return () => {
+			unregister();
+			if (this.page === page) this.page = NO_PAGE;
+			this.addOpen = this.archivedOpen = this.overflowOpen = false;
+			this.anchor = null;
+			if (this.repoMenu.open) this.repoMenu.close();
+		};
 	}
+}
+
+const toolbars = new WeakMap<CanvasState, CanvasToolbarState>();
+
+/** The toolbar of this canvas: one per canvas, whichever component draws it. */
+export function toolbarOf(canvas: CanvasState): CanvasToolbarState {
+	let found = toolbars.get(canvas);
+	if (!found) toolbars.set(canvas, (found = new CanvasToolbarState(canvas)));
+	return found;
 }

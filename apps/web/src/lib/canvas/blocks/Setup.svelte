@@ -3,7 +3,7 @@
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { SetupBlock } from "@yard/shared/ui";
 	import type { CanvasState } from "../canvas.svelte.ts";
-	import { SetupState } from "../setup.svelte.ts";
+	import { repoBlocksOf } from "../repo-blocks.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -12,8 +12,7 @@
 
 	let { canvas, block }: Props = $props();
 
-	// svelte-ignore state_referenced_locally
-	const setup = new SetupState(canvas, block.id);
+	const setup = $derived(repoBlocksOf(canvas).setup(block.id));
 	onMount(() => void setup.load());
 </script>
 
