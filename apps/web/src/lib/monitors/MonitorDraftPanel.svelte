@@ -44,10 +44,10 @@
 	// What is typed, and what the person said is a secret (for a variable that does not exist yet).
 	let values = $state<Record<string, string>>({});
 	let secrets = $state<Record<string, boolean>>({});
-	let busy = $state(false);
-	let error = $state<string | null>(null);
-	let run = $state.raw<FlowRunDetail | null>(null);
-	let confirmDelete = $state(false);
+	let busy = $state(false); // ui-state: a request is under way
+	let error = $state<string | null>(null); // ui-state: why the last action failed
+	let run = $state.raw<FlowRunDetail | null>(null); // ui-state: the outcome of the run started from this panel, shown until it closes
+	let confirmDelete = $state(false); // ui-state: the delete confirmation is showing
 
 	const missing = $derived(
 		(monitor?.missing ?? []).map((name): MissingValue => {

@@ -59,7 +59,7 @@
 	};
 	const target = $derived(outputsState?.target ? placeOf(outputsState.target) : undefined);
 	/** The tab picked instead of the target; null: the target. */
-	let picked = $state<string | null>(null);
+	let picked = $state<string | null>(null); // ui-state: the tab picked in the form
 	const tab = $derived(picked ?? (outputsState?.target ? (outputsState.target.sheetId ?? FIRST) : ""));
 
 	async function merge() {

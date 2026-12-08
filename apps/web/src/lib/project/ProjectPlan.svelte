@@ -14,7 +14,7 @@
 	let { project }: Props = $props();
 	const container = $derived(project.container!);
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
-	let width = $state(0);
+	let width = $state(0); // ui-state: measured width
 	const onanswer = () => project.showChat();
 </script>
 
