@@ -61,6 +61,8 @@ describe("stateless rules", () => {
 			{ line: 0, init: "f(b)", marked: false },
 			{ line: 1, init: "[]", marked: true },
 		]);
+		// A mark ending the statement above is that statement's; a mark alone on the line above is this one's.
+		expect(stateCalls("let a = $state(0); // ui-state: open\nlet b = $state(1);\n// ui-state: hover\nlet c = $state(2);").map((s) => s.marked)).toEqual([true, false, true]);
 		expect(codeOnly('a("x\\"y") // z\n/* q\n */b')).toBe('a("") \n\nb');
 		expect(specifiers('import type { A } from "a";\nimport { b } from "b";\nimport "c";\nconst d = await import("d");')).toEqual(["b", "c", "d"]);
 	});

@@ -76,7 +76,9 @@ export function stateCalls(script: string): { line: number; init: string; marked
 				if (ch === ")") depth--;
 				if (depth > 0) init += ch;
 			}
-			out.push({ line, init: init.trim(), marked: UI_STATE.test(raw[line] ?? "") || UI_STATE.test(raw[line - 1] ?? "") });
+			// The line above counts only when the mark is all it holds: a trailing mark belongs to the statement it ends.
+			const above = (raw[line - 1] ?? "").trim();
+			out.push({ line, init: init.trim(), marked: UI_STATE.test(raw[line] ?? "") || (above.startsWith("//") && UI_STATE.test(above)) });
 		}
 	});
 	return out;
