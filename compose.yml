@@ -1,0 +1,151 @@
+# Yard's compose file, one per repository. Pick what to run with a profile:
+#
+#   server  the API, Postgres and the web app on one host (the team install, docs/deploy.md).
+#             cp deploy/.env.example deploy/.env    # then edit it, including MASTER_KEY
+#             docker compose --env-file deploy/.env up -d --build
+#           deploy/.env sets COMPOSE_PROFILES=server, so no --profile is needed.
+#   runner  a runner built from this checkout, next to the host's Docker (docs/runner.md).
+#             export RUNNER_DATA_DIR=/var/lib/yard
+#             docker build -t yard-box:latest docker/box
+#             docker compose --profile runner run --rm runner enroll --server https://api.example.com --token <token>
+#             docker compose --profile runner up -d
+#           Runners for other machines come from the API's GET /runner-compose.yml instead (deploy/runner-compose.yml).
+#   dev     Postgres for development and tests on 127.0.0.1:5432 (docs/development.md):
+#             docker compose --profile dev up -d
+#             TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
+#
+# It lives at the repository root so build contexts resolve the same whether compose is run by hand or by a platform
+# that sets the project directory to the checkout (Coolify: Docker Compose Location /compose.yml, and
+# COMPOSE_PROFILES=server in its environment).
+#
+# The server profile publishes the API on 127.0.0.1:8787 and the web app on 127.0.0.1:8080 for a TLS proxy on the
+# same host (YARD_API_PORT and YARD_WEB_PORT change that). Put the proxy in front and route:
+#   https://app.example.com  → web:8080
+#   https://api.example.com  → api:8787   (WebSockets on /ws and /ws/*)
+# On Coolify set the domains on the services instead (web → https://app.example.com:8080, api →
+# https://api.example.com:8787), and move the host ports off Coolify's 8080 (YARD_WEB_PORT=127.0.0.1:18080).
+services:
+  db:
+    profiles: [server]
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: yard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: yard
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yard"]
+      interval: 5s
+      retries: 10
+
+  api:
+    profiles: [server]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 8787
+      # The password stays out of the URL: generated passwords often contain
+      # `/`, `@`, `#` or `?`, which break URL parsing. postgres.js falls back
+      # to PGPASSWORD when the URL carries none.
+      DATABASE_URL: postgres://yard@db:5432/yard
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:?set PUBLIC_WEB_URL}
+      WEB_ORIGINS: ${PUBLIC_WEB_URL}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      TRUST_PROXY: "true"
+      # The key that seals stored secrets, base64 (head -c 32 /dev/urandom | base64).
+      # Back it up: losing or changing it makes every stored sign-in and token unreadable.
+      MASTER_KEY: ${MASTER_KEY:?set MASTER_KEY}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-console}
+      # Several API processes (docs/deploy.md → One API process, or several): postgres, with INTERNAL_URL per process.
+      CLUSTER: ${CLUSTER:-off}
+      INTERNAL_URL: ${INTERNAL_URL:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      SMTP_URL: ${SMTP_URL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      POSTMARK_SERVER_TOKEN: ${POSTMARK_SERVER_TOKEN:-}
+      POSTMARK_MESSAGE_STREAM: ${POSTMARK_MESSAGE_STREAM:-outbound}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+      GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:-}
+      GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
+      GITHUB_APP_WEBHOOK_SECRET: ${GITHUB_APP_WEBHOOK_SECRET:-}
+      DESKTOP_RELEASES_REPO: ${DESKTOP_RELEASES_REPO:-}
+    expose:
+      - "8787"
+    ports:
+      - "${YARD_API_PORT:-127.0.0.1:8787}:8787"
+
+  web:
+    profiles: [server]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      PUBLIC_API_URL: ${PUBLIC_API_URL}
+      PUBLIC_API_WS_URL: ${PUBLIC_API_WS_URL:?set PUBLIC_API_WS_URL (wss://…)}
+    expose:
+      - "8080"
+    ports:
+      - "${YARD_WEB_PORT:-127.0.0.1:8080}:8080"
+
+  runner:
+    profiles: [runner]
+    build:
+      context: .
+      dockerfile: apps/runner/Dockerfile
+    image: yard-runner:latest
+    restart: unless-stopped
+    # Out of memory, the kernel ends a build or a test in a box (+500) before the runner, whose death cuts off every turn.
+    oom_score_adj: -500
+    environment:
+      RUNNER_DATA_DIR: ${RUNNER_DATA_DIR:-/var/lib/yard}
+      RUNNER_DRIVER: docker
+      # Ids only: the runner container has no business editing the host's /etc/passwd.
+      RUNNER_POSIX_MODE: numeric
+      RUNNER_BOX_IMAGE: ${RUNNER_BOX_IMAGE:-yard-box:latest}
+      # Hosting: where the runner's proxy (yard-proxy-<id>) listens on the host. The default is 0.0.0.0:443. On a host
+      # whose 80/443 another proxy already holds (Coolify's coolify-proxy, Caddy, nginx), give it a free address and
+      # put that proxy, or Yard's edge (Free subdomain), in front. Set it in the runner's Hosting settings in Yard
+      # (Listen address), or here, which wins. See docs/public/install/coolify.md.
+      # Passed through so a value set only in Coolify's (or the shell's) env reaches the runner. Behind another
+      # proxy use the Docker bridge address (172.17.0.1:8443), not loopback: a front proxy in a container cannot reach it.
+      RUNNER_HOSTING_LISTEN: '${RUNNER_HOSTING_LISTEN:-127.0.0.1:8443}'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path inside and outside: box mounts are resolved by the host daemon.
+      - ${RUNNER_DATA_DIR:-/var/lib/yard}:${RUNNER_DATA_DIR:-/var/lib/yard}
+      # The host's machine id, so the runner stays pinned to this machine when its container is recreated.
+      - /etc/machine-id:/etc/machine-id:ro
+
+  postgres:
+    profiles: [dev]
+    image: postgres:17
+    # The same server CI's check job uses: TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres.
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:

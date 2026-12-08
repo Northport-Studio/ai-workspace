@@ -276,8 +276,9 @@ if (-not $Token) {
  * should pick up: the file sets it as RUNNER_COMPOSE_VERSION, the runner reports it, and the Runners page tells the
  * person to redeploy the file when theirs is older than this. Files from before it was versioned count as 1.
  * 4: the service (still `yard-runner`) takes `connect` and other runner commands, and needs no token.
+ * 5: the server is YARD_SERVER, as everywhere else; RUNNER_API_URL, set by the older files' deployments, is its fallback.
  */
-export const RUNNER_COMPOSE_VERSION = 4;
+export const RUNNER_COMPOSE_VERSION = 5;
 
 /**
  * `GET /runner-compose.yml`: the runner as one container, for hosts that deploy a compose file (Coolify, Portainer,
@@ -301,7 +302,7 @@ export function runnerCompose(apiUrl: string): string {
 # On a host without a terminal (Coolify, Portainer), just deploy it: the first start prints the code in the log.
 #
 # Optional settings, where you deploy it:
-#   RUNNER_API_URL   the Yard to connect to (default: ${api})
+#   YARD_SERVER      the Yard to connect to (default: ${api}; RUNNER_API_URL, its older name, still works)
 #   RUNNER_DATA_DIR  leave it unset for the first runner on a server
 #                    (it then uses /var/lib/yard). If set, it must be /var/lib/yard
 #                    or a folder inside it, e.g. /var/lib/yard/runner-2: only
@@ -334,7 +335,8 @@ services:
     # runner: the runner going down cuts off every agent at work on it. Workspace containers get +500.
     oom_score_adj: -500
     environment:
-      RUNNER_API_URL: \${RUNNER_API_URL:-${api}}
+      # A deployment of an older file set RUNNER_API_URL: it still counts when YARD_SERVER is not set.
+      YARD_SERVER: \${YARD_SERVER:-\${RUNNER_API_URL:-${api}}}
       # Only for deployments made with a token: a runner connected with a code keeps its token in /var/lib/yard.
       RUNNER_TOKEN: \${RUNNER_TOKEN:-}
       # Optional: unset means /var/lib/yard. Must be /var/lib/yard or a folder inside it
@@ -368,7 +370,7 @@ services:
           curl -fsSL "https://github.com/docker/buildx/releases/download/v0.19.3/buildx-v0.19.3.linux-$$ARCH" -o /usr/local/lib/docker/cli-plugins/docker-buildx
           chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
         fi
-        curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
+        curl -fsSL "$$YARD_SERVER/install.sh" | sh -s -- --dir /usr/local/bin
         # Runners only, no CLI key: nothing in this container would use one. Kept in /var/lib/yard, started by "up".
         CONNECT="yard connect --runner-only --no-start --no-browser"
         case "$\${1:-up}" in
@@ -393,6 +395,6 @@ export function installCommands(apiUrl: string, token?: string): { sh: string; p
 		sh: `curl -fsSL ${api}/install.sh | sh`,
 		ps1: `irm ${api}/install.ps1 | iex`,
 		composeUrl: `${api}/runner-compose.yml`,
-		composeEnv: token ? `RUNNER_API_URL=${api}\nRUNNER_TOKEN=${token}` : `RUNNER_API_URL=${api}`,
+		composeEnv: token ? `YARD_SERVER=${api}\nRUNNER_TOKEN=${token}` : `YARD_SERVER=${api}`,
 	};
 }

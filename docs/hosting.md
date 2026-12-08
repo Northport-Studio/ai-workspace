@@ -90,7 +90,7 @@ configure is still running waits for it (up to 30 s). The hello's probe
 ### Runner in a container
 
 The runner may itself be a container next to the host's Docker
-([docker-compose.runner.yml](../docker-compose.runner.yml), `/.dockerenv`
+([compose.yml](../compose.yml)'s `runner` profile, or runner-compose.yml; `/.dockerenv`
 present). The gateway address of `yard-proxy-<id>` is then the host's, not the
 runner's, and the host's bridges are not reachable from it, so hosting does
 three things differently:
