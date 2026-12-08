@@ -80,13 +80,12 @@ check" below (by the number in brackets), are in [changelog.md](changelog.md).
 - **One release pipeline (`bun run release`).** Not yet run where it needs a Mac, Windows, Docker or GitHub: `build desktop` (Tauri, Apple signing in `scripts/release/apple-certificate.ts`), `build images` (the API and web images now copy `dist/runner` and `dist/web`, so a compose host that builds from a bare checkout, such as Coolify, must run `bun run release build runner` first or use prebuilt images), `publish --to github|s3`, and the release workflow end to end. Verified instead: every runner target built and signed with a throwaway key, `publish --to dir`, and the API serving runner downloads and the desktop update check from `RELEASE_STORE=dir:<path>`.
 ### Smaller, cleaner, faster: the rest
 
-Phases 0–4 are done ([changelog.md](changelog.md)). Each phase below has a spec draft ready as a sub-project:
+Phases 0–8 are built ([changelog.md](changelog.md)); what they leave open:
 
-- **Phase 5, files over ~1,000 lines.** Split the largest files along their systems; hand-written source is not yet 15% below the 310k-line baseline (the catalog shrank 31%, not 40%).
-- **Phase 6, tests.** Drop tests that compare wording, constants or grep source; tests and e2e 25% smaller; `apps/api` tests under 60 s; one overlay spec, one file walk for the stateless and tokens checks.
-- **Phase 7, one release pipeline.** `bun run release` builds runner, web, desktop and images once, publishes to GitHub, S3 or a directory; one version file, one compose file with profiles, generated `.env.example`, thin workflows.
-- **Phase 8, performance.** Virtualised chat feed, one shared clock, socket events instead of polling, lazy editor, a leader-elected scheduler, the Docker Engine API in the runner, and a decision record on Rust or Go citing `bun run perf`. Take a fresh "before" run first: `docs/perf-baseline.md` was measured on a busy box.
-- **Phase 9, ready to publish, the rest.** Review the gitleaks scan of the whole history with the person (no finding looked like a real credential); choose the licence (the README says "All rights reserved" until then); commit `apps/desktop/src-tauri/Cargo.lock` so the Rust crates in `THIRD_PARTY_LICENSES.md` are checked too.
+- **Smaller.** Hand-written source is 325.6k lines (`bun run loc`), above the 310k baseline, not 15% below it: splitting the god-files added imports, and the release pipeline and chat feed window added code. Getting there means removing features, not tidying. Three files are still over 1,000 lines on purpose: `packages/shared/src/contract/agent.ts` and `protocol/methods.ts` (schema tables) and `apps/api/src/lib/chat/prompt.ts` (prompt text).
+- **Tests.** Unit tests and e2e are 102k lines, not 25% under 101k. About 150 e2e assertions still compare visible text (`innerText` `toBe`/`toContain`); move them to `data-*` state or to screenshots. A plain `cd apps/api && bun test` runs serially in about 177 s (Bun ignores `parallel` in `bunfig.toml`); `bun run test` runs the same tests in about 45 s.
+- **Performance.** The editor is not loaded lazily: Yjs is imported by core workspace state (canvas doc, files, nav items, library, block index) and brings Tiptap and ProseMirror with the editor modules, so the doc model has to be split from the editor first. The per-row queries in `v1/admin.ts` are not batched.
+- **Ready to publish.** Review the gitleaks scan of the whole history with the person (no finding looked like a real credential); choose the licence (the README says "All rights reserved" until then); commit `apps/desktop/src-tauri/Cargo.lock` so the Rust crates in `THIRD_PARTY_LICENSES.md` are checked too.
 
 ### Mods, the rest
 
