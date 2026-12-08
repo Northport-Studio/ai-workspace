@@ -1,15 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { ensureOwner, readOwner, verifyOwner } from "./data-dir-owner.ts";
 import { addOrg, applyAddOrg, listOrgs, migrateToOrgLayout, orgNamespace, ownedBy, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
 import { QuotaError, QuotaLedger } from "./quota.ts";
 import { loadPersistedConfig, tokenHash, updatePersistedConfig } from "./persist.ts";
 
 let dir = "";
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "orgs-")); updatePersistedConfig(dir, { token: "tok-a" }); });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+beforeEach(() => { dir = tempDir("orgs-"); updatePersistedConfig(dir, { token: "tok-a" }); });
 
 describe("org namespaces", () => {
 	it("keeps two orgs apart", () => {

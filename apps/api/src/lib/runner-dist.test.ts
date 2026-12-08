@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 import { installCommands, installPs1, installSh, REPO_COMPOSE_API, RUNNER_COMPOSE_VERSION, runnerCompose } from "./install-scripts.ts";
 
@@ -10,7 +10,7 @@ let t: TestApp;
 let dist: string;
 
 beforeAll(async () => {
-	dist = mkdtempSync(join(tmpdir(), "yard-dist-"));
+	dist = tempDir("yard-dist-");
 	for (const version of ["0.1.0", "0.2.0"]) {
 		mkdirSync(join(dist, version));
 		writeFileSync(join(dist, version, "yard-runner-darwin-arm64.tar.gz"), `archive ${version}`);
@@ -119,7 +119,7 @@ describe("runner downloads", () => {
 		const compose = Bun.YAML.parse(runnerCompose("https://api.example.com")) as { services: { "yard-runner": { entrypoint: string[] } } };
 		const body = compose.services["yard-runner"]!.entrypoint[2]!.replaceAll("$$", "$");
 		const from = body.indexOf('CONNECT="');
-		const work = mkdtempSync(join(tmpdir(), "yard-compose-"));
+		const work = tempDir("yard-compose-");
 		// A yard that records its calls; `runner status` says whether a runner is enrolled.
 		writeFileSync(join(work, "yard"), `#!/bin/sh\necho "$*" >> "${work}/calls"\nif [ "$1 $2" = "runner status" ]; then echo "{ \\"enrolled\\": $ENROLLED }"; fi\n`, { mode: 0o755 });
 		const run = async (args: string[], env: Record<string, string>) => {
@@ -181,7 +181,7 @@ describe("install.sh", () => {
 	 * script hands over to `yard runner up`, and that its exit code is the script's.
 	 */
 	async function install(args: string[], env: Record<string, string> = {}, home?: string) {
-		const work = home ?? mkdtempSync(join(tmpdir(), "yard-install-"));
+		const work = home ?? tempDir("yard-install-");
 		const pkg = join(work, "pkg");
 		mkdirSync(pkg, { recursive: true });
 		// Like a real build: `version` prints a PATH notice on stderr, and `version --json` names a yard that comes first on PATH.
@@ -266,7 +266,7 @@ describe("install.sh", () => {
 	});
 
 	test("in Git Bash (MINGW64) it hands over to PowerShell's installer with the token, and never says unsupported", async () => {
-		const work = mkdtempSync(join(tmpdir(), "yard-mingw-"));
+		const work = tempDir("yard-mingw-");
 		const fake = join(work, "fakebin");
 		mkdirSync(fake);
 		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });
@@ -281,7 +281,7 @@ describe("install.sh", () => {
 	});
 
 	test("in Git Bash without powershell.exe it prints the PowerShell command and exits 1", async () => {
-		const work = mkdtempSync(join(tmpdir(), "yard-mingw-"));
+		const work = tempDir("yard-mingw-");
 		const fake = join(work, "fakebin");
 		mkdirSync(fake);
 		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });

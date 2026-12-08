@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import type { HostExec } from "./exec.ts";
 import {
 	controlCommands,
@@ -32,15 +32,7 @@ import {
  */
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", "service", name), "utf8");
 
-const dirs: string[] = [];
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-const home = () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-service-"));
-	dirs.push(dir);
-	return dir;
-};
+const home = () => tempDir("yard-service-");
 
 const macUser = (h = "/Users/alex"): ServiceTarget => ({ platform: "darwin", root: false, uid: 501, home: h, user: "alex" });
 const macRoot: ServiceTarget = { platform: "darwin", root: true, uid: 0, home: "/var/root" };

@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { assertChildOfRoot, assertUnderRoot } from "./jail.ts";
 import { listDir, readFile, removePath, writeFile } from "./ops.ts";
 
@@ -10,7 +10,7 @@ let outside: string;
 const owner = { uid: 0, gid: 0, chown: false };
 
 beforeAll(() => {
-	const base = mkdtempSync(join(tmpdir(), "yard-jail-"));
+	const base = tempDir("yard-jail-");
 	root = join(base, "home");
 	outside = join(base, "outside");
 	mkdirSync(join(root, "canvas"), { recursive: true });

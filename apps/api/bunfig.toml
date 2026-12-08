@@ -1,0 +1,4 @@
+[test]
+coverage = false
+# Removes the tests' temp directories when they are done.
+preload = ["@yard/shared/testing/cleanup"]

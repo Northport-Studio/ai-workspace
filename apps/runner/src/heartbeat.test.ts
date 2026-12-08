@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { pingHeartbeat } from "./heartbeat.ts";
 import { serviceExtraEnv } from "./service.ts";
 import { runHousekeeping } from "./trash.ts";
@@ -72,7 +72,7 @@ describe("heartbeat ping", () => {
 
 describe("housekeeping run", () => {
 	const dirs = () => {
-		const root = mkdtempSync(join(tmpdir(), "yard-housekeeping-"));
+		const root = tempDir("yard-housekeeping-");
 		mkdirSync(join(root, "trash"));
 		mkdirSync(join(root, "archive"));
 		return { root, trash: join(root, "trash"), archive: join(root, "archive") };
@@ -90,7 +90,7 @@ describe("housekeeping run", () => {
 
 	test("a run that throws is logged as housekeeping_failed, pings <url>/fail once and does not throw", async () => {
 		// `trash` is a file: listing it throws.
-		const root = mkdtempSync(join(tmpdir(), "yard-housekeeping-"));
+		const root = tempDir("yard-housekeeping-");
 		writeFileSync(join(root, "trash"), "x");
 		const broken = { trash: join(root, "trash"), archive: join(root, "archive") };
 		const r = recorder();

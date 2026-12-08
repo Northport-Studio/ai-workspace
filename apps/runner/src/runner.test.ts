@@ -1,10 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
+import { git, gitRepo, startFakeS3, tempDir, type FakeS3 } from "@yard/shared/testing";
 import { containerDir, repoDir, worktreeDir } from "./fs/layout.ts";
-import { createTestRunner, git, type TestRunner } from "./testing/harness.ts";
+import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 
 const WS = "ws_aaaaaaaaaaaaaaaaaaaaaaaaaa";
 const ORG = "org_bbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -154,17 +153,7 @@ describe("files over RPC", () => {
 
 describe("repositories and worktrees", () => {
 	test("clone a primary, add a worktree on ctr/<slug>, commit there, push to the remote", async () => {
-		const base = mkdtempSync(join(tmpdir(), "yard-remote-"));
-		const remote = join(base, "atlas.git");
-		const seed = join(base, "seed");
-		mkdirSync(remote);
-		mkdirSync(seed);
-		await git(remote, "init", "--bare", "-q", "-b", "main");
-		await git(seed, "init", "-q", "-b", "main");
-		writeFileSync(join(seed, "README.md"), "# atlas\n");
-		await git(seed, "add", "-A");
-		await git(seed, "commit", "-q", "-m", "init");
-		await git(seed, "push", "-q", remote, "main");
+		const remote = await gitRepo({ bare: true, files: { "README.md": "# atlas\n" }, dir: join(tempDir("yard-remote-"), "atlas.git") });
 
 		const account = t.runner.account(WS);
 		const spec = await t.runner.boxes.ensure(t.runner.boxes.spec(account, null));

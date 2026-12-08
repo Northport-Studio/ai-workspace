@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import type { AgentEvent } from "@yard/shared/contract";
+import { git, gitRepo, tempDir } from "@yard/shared/testing";
 import { RpcError, type StreamContext } from "../rpc.ts";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
 
 /*
@@ -53,17 +53,10 @@ async function commitHere(file: string, content: string, message: string): Promi
 beforeAll(async () => {
 	t = createTestRunner();
 	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
-	const base = mkdtempSync(join(tmpdir(), "yard-git-actions-"));
-	remote = join(base, "atlas.git");
+	const base = tempDir("yard-git-actions-");
+	remote = await gitRepo({ bare: true, dir: join(base, "atlas.git"), files: { "README.md": "# atlas\n", "config.txt": "colour = blue\n" } });
 	other = join(base, "other");
-	mkdirSync(remote);
-	await git(remote, "init", "--bare", "-q", "-b", "main");
 	await git(base, "clone", "-q", remote, other);
-	writeFileSync(join(other, "README.md"), "# atlas\n");
-	writeFileSync(join(other, "config.txt"), "colour = blue\n");
-	await git(other, "add", "-A");
-	await git(other, "commit", "-q", "-m", "init");
-	await git(other, "push", "-q", "origin", "HEAD:main");
 	await t.call("repo.ensure", { workspaceId: WS, slug: "atlas", url: `file://${remote}` });
 	await t.call("container.create", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", mode: "worktree", branch: `ctr/${SLUG}`, base: BASE }], blockIds: [], attachments: [] });
 	tree = join(home, SLUG, "atlas");

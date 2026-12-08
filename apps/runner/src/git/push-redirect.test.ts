@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { git, gitRepo, tempDir } from "@yard/shared/testing";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { RpcError } from "../rpc.ts";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 
 /*
  * A push or fetch carries a GitHub token, and the box owns the repository's config, its hooks and the box user's
@@ -51,17 +51,10 @@ async function commitHere(file: string): Promise<void> {
 beforeAll(async () => {
 	t = createTestRunner();
 	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
-	const base = mkdtempSync(join(tmpdir(), "yard-push-redirect-"));
-	remote = join(base, "atlas.git");
+	const base = tempDir("yard-push-redirect-");
+	remote = await gitRepo({ bare: true, dir: join(base, "atlas.git"), files: { "README.md": "# atlas\n" } });
 	leak = join(base, "leaked-token");
-	const seed = join(base, "seed");
-	mkdirSync(remote);
-	await git(remote, "init", "--bare", "-q", "-b", "main");
-	await git(base, "clone", "-q", remote, seed);
-	writeFileSync(join(seed, "README.md"), "# atlas\n");
-	await git(seed, "add", "-A");
-	await git(seed, "commit", "-q", "-m", "init");
-	await git(seed, "push", "-q", "origin", "HEAD:main");
+	await git(base, "clone", "-q", remote, join(base, "seed"));
 	await t.call("repo.ensure", { workspaceId: WS, slug: "atlas", url: `file://${remote}` });
 	await t.call("container.create", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", mode: "worktree", branch: `ctr/${SLUG}`, base: "origin/main" }], blockIds: [], attachments: [] });
 	tree = join(home, SLUG, "atlas");

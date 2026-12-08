@@ -3,9 +3,9 @@
  * where the key ends up, and the workspace commands it unlocks.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -39,7 +39,7 @@ function yard(args: string[], options: { stdin?: string; env?: Record<string, st
 }
 
 beforeAll(async () => {
-	home = mkdtempSync(join(tmpdir(), "yard-cli-"));
+	home = tempDir("yard-cli-");
 	stack = await bootStack();
 	alex = await stack.signUp("alex@northport.dev", "Alex Kim");
 	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
@@ -75,11 +75,11 @@ describe("the yard CLI", () => {
 		expect((await yard(["workspace", "status", "asset-library"]).done()).out).toContain("Asset library (asset-library) · ready");
 
 		await stack.api.deps.links.call(runnerId, "fs.write", { root: { workspaceId: wsId, scope: "workspace" }, path: "notes/plan.md", content: "# Plan\n", encoding: "utf8" });
-		const into = mkdtempSync(join(tmpdir(), "yard-pull-"));
+		const into = tempDir("yard-pull-");
 		expect((await yard(["workspace", "pull", "asset-library", "notes", "--to", into]).done()).code).toBe(0);
 		expect(readFileSync(join(into, "plan.md"), "utf8")).toBe("# Plan\n");
 
-		const local = mkdtempSync(join(tmpdir(), "yard-push-"));
+		const local = tempDir("yard-push-");
 		mkdirSync(join(local, "docs"));
 		writeFileSync(join(local, "docs", "brief.md"), "the brief\n");
 		writeFileSync(join(local, "image.bin"), Buffer.from([0, 1, 2]));
@@ -111,7 +111,7 @@ describe("the yard CLI", () => {
 
 	test("a read-only key cannot push, and says why; logout revokes the key", async () => {
 		const readKey = (await alex.json<{ secret: string }>("/v1/me/api-keys", { json: { name: "read only", scopes: ["read"] } })).secret;
-		const local = join(mkdtempSync(join(tmpdir(), "yard-ro-")), "x.md");
+		const local = join(tempDir("yard-ro-"), "x.md");
 		writeFileSync(local, "x");
 		const refused = await yard(["workspace", "push", "asset-library", local], { env: { YARD_API_KEY: readKey } }).done();
 		expect(refused.code).toBe(1);

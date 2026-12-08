@@ -7,12 +7,11 @@
  * and the `yard app` commands from a box.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Container, ProjectApps, WorkspaceApps, WorkspaceAppsSettings } from "@yard/shared/contract";
 import { type HostedAppRequest, LINK_PROTOCOL_VERSION, LinkMessage } from "@yard/shared/protocol";
-import { type FakeGithub, type FakeS3, startFakeGithub, startFakeS3 } from "@yard/shared/testing";
+import { type FakeGithub, type FakeS3, startFakeGithub, startFakeS3, tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
 import { loadDevice } from "./device.ts";
 import { hostExec } from "./exec.ts";
@@ -31,7 +30,7 @@ class FakeHostingRunner {
 	built = new Map<string, string>();
 
 	async connect(apiUrl: string, token: string) {
-		const dir = mkdtempSync(join(tmpdir(), "yard-fake-hosting-"));
+		const dir = tempDir("yard-fake-hosting-");
 		const device = await loadDevice(dir, hostExec, { machineId: "hosting-box", hostname: "hosting-box" });
 		this.ws = new WebSocket(`${apiUrl.replace(/^http/, "ws")}/ws/runner`, { headers: { authorization: `Bearer ${token}` } } as never);
 		const send = (m: unknown) => this.ws.send(JSON.stringify(m));
