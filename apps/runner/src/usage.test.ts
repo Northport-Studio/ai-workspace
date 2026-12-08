@@ -48,7 +48,7 @@ describe("BoxLoadSampler", () => {
 		};
 		const limits: Record<string, { cpus: number | null; memoryMb: number | null }> = { ws_a: { cpus: 2, memoryMb: 2048 } };
 		const running = options.running ?? [spec("ws-ws_a", "ws_a", null), spec("ctr-ws_a-billing", "ws_a", "billing"), spec("ws-ws_b", "ws_b", null)];
-		return { calls, s: new BoxLoadSampler({ driver: { name: options.driver ?? "docker" }, exec, running: () => running, limitsOf: (id) => limits[id] ?? null }) };
+		return { calls, s: new BoxLoadSampler({ driver: { name: options.driver ?? "docker" }, exec, running: () => running, limitsOf: (id) => limits[id] ?? null, engine: null }) };
 	}
 
 	test("one docker stats for every box, mapped back to its workspace", async () => {
