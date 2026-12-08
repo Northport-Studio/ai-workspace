@@ -296,7 +296,7 @@
 		apps: scopeContainer ? projectViewHref(`/${session.orgSlug}/w/${workspace.slug}`, scopeContainer.slug, "apps") : undefined,
 	});
 	$effect(() => {
-		if (previews && backgroundRunning) return previews.watch();
+		if (previews && backgroundRunning) return previews.watch(true);
 	});
 	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
 	// Nor has one the runner is still setting up: its directory and worktrees are asked for once its agent is at work.
