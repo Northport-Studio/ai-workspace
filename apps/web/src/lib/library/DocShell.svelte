@@ -24,7 +24,6 @@
 	import type { Reference } from "@yard/shared/doc";
 	import type { SelectionActions } from "#lib/editor/selection-actions.ts";
 	import { taskFromSelection } from "./start-from-selection.svelte.ts";
-	import { conversationDock } from "#lib/messages/dock.svelte.ts";
 	import { DocDiscussions } from "#lib/messages/doc-discussions.svelte.ts";
 	import { DocEdits } from "#lib/chat/doc-edits.svelte.ts";
 
@@ -37,7 +36,7 @@
 	import { LinkedState } from "#lib/links/links.svelte.ts";
 	import LinkedAttach from "#lib/links/LinkedAttach.svelte";
 	import { investigationOfDoc } from "#lib/workspace/investigations.ts";
-	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
+	import { CONTINUE, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -48,6 +47,7 @@
 	}
 
 	let { session, library, page, chats, phone }: Props = $props();
+	const investigationUi = $derived(session.investigation);
 
 	// Another doc (one opened, or a new one) closes the file shown over the doc.
 	let lastDoc: string | null | undefined;
@@ -92,7 +92,7 @@
 			},
 			project: (quote) => new Promise<Reference | null>((done) => (starting = { docId, quote, done })),
 			// "Quote in chat": offered while a conversation is docked beside the doc.
-			quote: conversationDock.docked ? (quote) => conversationDock.quotePassage({ text: quote, docId, docTitle: library.current?.title ?? "" }) : undefined,
+			quote: session.quotePassage ? (quote) => session.quotePassage?.({ text: quote, docId, docTitle: library.current?.title ?? "" }) : undefined,
 		};
 	});
 

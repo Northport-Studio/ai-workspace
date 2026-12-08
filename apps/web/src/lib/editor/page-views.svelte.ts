@@ -15,6 +15,7 @@ import { DecisionsBlock, dragKinds, DocAnswered, DocQuestion as DocQuestionCard,
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { EditorFiles } from "./attachments.svelte.ts";
 import type { CanvasPreviewState } from "#lib/canvas/canvas-preview.svelte.ts";
+import type { RegisteredView } from "#lib/views/registry.svelte.ts";
 import CanvasEmbedView from "./CanvasEmbedView.svelte";
 import CardsView from "./CardsView.svelte";
 import RefGroupView from "./RefGroupView.svelte";
@@ -73,6 +74,8 @@ export interface EditorPage {
 	notice?(message: string): void;
 	/** A question the agent asked in the doc was answered: the pick is written in its place already. */
 	answered?(question: DocQuestion, answer: string): void;
+	/** Mods' views for docs (the `doc.block` slot), offered under Blocks. Read reactively. */
+	blockViews?(): RegisteredView[];
 }
 
 /** A reference inside a group of them is a compact row. */

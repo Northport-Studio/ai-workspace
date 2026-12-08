@@ -18,6 +18,7 @@ import { tabHref } from "#lib/workspace/places.ts";
 import { canvasEmbed } from "./canvas-embed.ts";
 import { embedEntity } from "#lib/everything/embed.ts";
 import { RepoCodePicker } from "./code-picker.svelte.ts";
+import { viewRegistry } from "#lib/views/registry.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { blockIcon, formatBytes, type LibraryState } from "./library.svelte.ts";
 import { INTRO } from "./picked.svelte.ts";
@@ -297,6 +298,7 @@ export class DocPageState {
 		notice: (message) => this.canvas.host.toast?.(message),
 		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
 		answered: (question, answer) => this.answered(question, answer),
+		blockViews: () => viewRegistry.forSlot("doc.block"),
 		canvasPreview: (sheetId) => new CanvasPreviewState(this.session, sheetId),
 		canvasSeen: (sheetId, blocks) => this.#canvases.seen(sheetId, blocks),
 	};

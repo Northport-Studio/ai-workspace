@@ -1,7 +1,5 @@
 # Components that break the stateless rules today (scripts/check-stateless.ts). This list may only shrink.
 module-instance apps/web/src/lib/canvas/blocks/Repo.svelte
-module-instance apps/web/src/lib/editor/RichEditor.svelte
-module-instance apps/web/src/lib/library/DocShell.svelte
 own-state-class apps/web/src/lib/account/IntegrationsTab.svelte
 own-state-class apps/web/src/lib/archived/ArchivedWorkspace.svelte
 own-state-class apps/web/src/lib/canvas/StatDialogs.svelte
