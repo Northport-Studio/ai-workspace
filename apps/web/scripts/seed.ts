@@ -144,8 +144,9 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 				{ id: "hl_2", kind: "dir", path: "apps/web/src/assets", note: "" },
 			],
 		});
-		// Below the repository block (about 230px tall with its project worktree), clear of its Explore button.
-		addBlock(doc, { type: "code", x: 660, y: 310, repoBlockId: repo.id, repoId: atlas.id, path: "apps/web/src/users/BulkActionBar.tsx", from: 1, to: 14, by: "Alex" });
+		// Below the repository block, clear of its Explore button: about 230px tall with its project worktree, and a line
+		// taller once its main branch is not GitHub's default (e2e/groups.test.ts switches it).
+		addBlock(doc, { type: "code", x: 660, y: 350, repoBlockId: repo.id, repoId: atlas.id, path: "apps/web/src/users/BulkActionBar.tsx", from: 1, to: 14, by: "Alex" });
 	}
 
 	// Give the runner a moment to write files, then commit so history has an entry.
