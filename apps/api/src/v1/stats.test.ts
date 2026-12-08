@@ -37,14 +37,14 @@ beforeAll(async () => {
 	eve = await t.signUp("eve@elsewhere.dev", "Eve");
 	await eve.post("/v1/orgs", { name: "Elsewhere" });
 	const d = t.deps.db;
-	const [host] = await d.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.23.0" }).returning();
+	const [host] = await d.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.66.0" }).returning();
 	const [ws] = await d.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	const [src] = await d.insert(insightSource).values({ orgId, workspaceId: wsId, name: "Shop", display: "db.northport.dev:5432/shop", sslMode: "require", tableStructure: [{ schema: "public", name: "orders", visible: true, columns: [{ name: "total", type: "integer", nullable: false, visible: true }] }] }).returning();
 	sourceId = src!.id;
 	// The runner is "there": documents are kept here, queries are counted, and turns stay queued (no agent runs).
 	t.deps.links.isOnline = () => true;
-	t.deps.links.version = () => "0.23.0";
+	t.deps.links.version = () => "0.66.0";
 	t.deps.rooms.edit = (async (docId: string, _runner: string, change: (doc: Y.Doc) => unknown) => change(docOf(docId))) as never;
 	t.deps.rooms.read = (async (docId: string, _runner: string, read: (doc: Y.Doc) => unknown) => read(docOf(docId))) as never;
 	t.deps.monitors.insights.query = async (_source, text) => {

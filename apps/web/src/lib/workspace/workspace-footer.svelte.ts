@@ -18,6 +18,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
 import type { WorkspacePlace } from "./places.ts";
 import { relativeTime } from "./time.ts";
+import { everySecond } from "./clock.svelte.ts";
 
 
 export interface WorkspaceFooterProps {
@@ -98,6 +99,8 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 		if (moreButton) requestAnimationFrame(() => toggle(what, moreButton!));
 	};
 
+	// The health card counts the last reply in seconds while it is open.
+	$effect(() => (open?.what === "health" ? everySecond() : undefined));
 	// The chip goes away once everything is saved, and its popover with it.
 	$effect(() => {
 		if (dirty.length === 0 && open?.what === "save") open = null;

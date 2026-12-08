@@ -20,7 +20,7 @@ async function device() {
 const hello = (devicePublicKey: string, encryptionKey: { publicKey: string; signature: string }) => ({
 	type: "hello" as const,
 	protocol: 3,
-	version: "0.26.0",
+	version: "0.66.0",
 	capabilities: { os: "linux", arch: "x64", hostname: "h", cpus: 4, memBytes: 1, docker: null, gpu: [], display: false, driver: "process" as const, posixMode: "off" as const, vault: true },
 	device: { publicKey: devicePublicKey, machineIdHash: "0".repeat(64), hostname: "h", os: "linux", arch: "x64" },
 	encryptionKey,

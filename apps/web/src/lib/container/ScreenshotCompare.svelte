@@ -20,11 +20,11 @@
 	const shots = $derived(setShots(set));
 	// The pair it opens on; the set does not change while it is open.
 	const first = untrack(() => comparePair(set));
-	let left = $state(first?.[0].path ?? "");
-	let right = $state(first?.[1].path ?? "");
-	let mode = $state<"side" | "slider">("side");
+	let left = $state(first?.[0].path ?? ""); // ui-state: the picture picked for the left
+	let right = $state(first?.[1].path ?? ""); // ui-state: the picture picked for the right
+	let mode = $state<"side" | "slider">("side"); // ui-state: the comparison mode picked
 	/** Where the divider is in the slider, 0–100 from the left: the left picture shows up to it. */
-	let split = $state(50);
+	let split = $state(50); // ui-state: the slider's drag position
 
 	const leftShot = $derived(shots.find((shot) => shot.path === left) ?? shots[0]!);
 	const rightShot = $derived(shots.find((shot) => shot.path === right) ?? shots[0]!);
@@ -39,7 +39,7 @@
 	function swap() {
 		[left, right] = [right, left];
 	}
-	let frame = $state<HTMLDivElement>();
+	let frame = $state<HTMLDivElement>(); // ui-state: the frame's element
 	function drag(event: PointerEvent) {
 		if (!frame || (event.type === "pointermove" && event.buttons !== 1)) return;
 		const box = frame.getBoundingClientRect();

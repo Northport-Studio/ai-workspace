@@ -4,9 +4,9 @@ slug: install/coolify
 description: Deploy a Yard computer as a Docker Compose resource on a Coolify server, and host apps on it next to Coolify's own proxy.
 section: Install
 order: 3
-updated: 2026-12-07
+updated: 2026-12-08
 covers:
-  - docker-compose.runner.yml
+  - compose.yml
   - apps/api/src/lib/install-scripts.ts
   - apps/runner/src/config.ts
   - apps/runner/src/hosting/index.ts
@@ -40,7 +40,7 @@ self-hosted Yard at its own address). It needs no token.
 1. In Coolify, add a resource to a project and choose **Docker Compose
    Empty**.
 2. Paste the compose file. Leave `RUNNER_DATA_DIR` unset, as explained in
-   [Docker Compose](runner.md#docker-compose); set `RUNNER_API_URL` only
+   [Docker Compose](runner.md#docker-compose); set `YARD_SERVER` only
    for a self-hosted Yard.
 3. Do not add a domain to the resource. The computer opens no web port, and it
    connects out to Yard.
@@ -52,7 +52,7 @@ self-hosted Yard at its own address). It needs no token.
    Yard within a minute.
 
 A computer registered with a token instead (**Register computer → Docker
-Compose**) works the same: set `RUNNER_API_URL` and `RUNNER_TOKEN` under
+Compose**) works the same: set `YARD_SERVER` and `RUNNER_TOKEN` under
 **Environment Variables** to the values Yard showed.
 
 If Yard shows a red notice about the data directory, see

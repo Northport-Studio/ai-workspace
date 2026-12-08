@@ -136,7 +136,7 @@ then one line saying who sent it, its kind and the page it was sent from. Tags
 in what was sent (`</untrusted>`, lookalikes such as `＜/untrusted＞`, or
 `&lt;/untrusted>` written out) are neutralised, so nothing can end the block
 early; a page that is not an address goes inside the block too. The
-sender is named by their first name and initials ("Henrik S."), never
+sender is named by their first name and initials ("Alex K."), never
 their last name, with the domain of their email address, so the agent
 knows which organisation or product it came from. Their email address
 itself is never put in: without a name, only its domain is. Yard's own

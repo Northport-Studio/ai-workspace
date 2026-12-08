@@ -1,12 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "../box/driver.ts";
 import { ProcessDriver } from "../box/process.ts";
 import { ActionsHost, maskSecrets } from "./index.ts";
 
-const base = mkdtempSync(join(tmpdir(), "yard-actions-"));
+const base = tempDir("yard-actions-");
 const home = join(base, "home");
 const runDir = join(base, "run");
 mkdirSync(home);

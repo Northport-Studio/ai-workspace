@@ -44,7 +44,7 @@ beforeAll(async () => {
 	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email: "sam@northport.dev", role: "member" }));
 	sam = await t.signUp("sam@northport.dev", "Sam Lee");
 	await sam.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "product", name: "Product", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	// Sam only views this workspace.
@@ -53,7 +53,7 @@ beforeAll(async () => {
 	// The runner: closing and reopening succeed.
 	const { links } = t.deps;
 	links.isOnline = () => true;
-	links.version = () => "0.23.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string) => {
 		if (method === "container.close" || method === "container.reopen") return { ok: true };

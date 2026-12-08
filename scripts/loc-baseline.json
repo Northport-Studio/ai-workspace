@@ -1,0 +1,79 @@
+{
+  "apps/api": {
+    "source": 69824,
+    "test": 23625,
+    "e2e": 0,
+    "generated": 1629521,
+    "demo": 0
+  },
+  "apps/desktop": {
+    "source": 1920,
+    "test": 0,
+    "e2e": 0,
+    "generated": 0,
+    "demo": 0
+  },
+  "apps/runner": {
+    "source": 42355,
+    "test": 29682,
+    "e2e": 0,
+    "generated": 0,
+    "demo": 0
+  },
+  "apps/web": {
+    "source": 123235,
+    "test": 8823,
+    "e2e": 0,
+    "generated": 0,
+    "demo": 22801
+  },
+  "docker": {
+    "source": 8514,
+    "test": 0,
+    "e2e": 0,
+    "generated": 0,
+    "demo": 0
+  },
+  "docs": {
+    "source": 9,
+    "test": 0,
+    "e2e": 0,
+    "generated": 0,
+    "demo": 0
+  },
+  "e2e": {
+    "source": 0,
+    "test": 0,
+    "e2e": 34391,
+    "generated": 0,
+    "demo": 0
+  },
+  "mods": {
+    "source": 194,
+    "test": 0,
+    "e2e": 0,
+    "generated": 0,
+    "demo": 0
+  },
+  "packages/monitors": {
+    "source": 2588,
+    "test": 825,
+    "e2e": 0,
+    "generated": 0,
+    "demo": 0
+  },
+  "packages/shared": {
+    "source": 70091,
+    "test": 7490,
+    "e2e": 0,
+    "generated": 201328,
+    "demo": 0
+  },
+  "scripts": {
+    "source": 2321,
+    "test": 190,
+    "e2e": 0,
+    "generated": 0,
+    "demo": 0
+  }
+}

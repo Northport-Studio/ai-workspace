@@ -1161,7 +1161,9 @@ describe("a chat", () => {
 			await button.waitFor(T);
 			const feed = alex.locator("[data-chat-feed]");
 			const messages = alex.locator("[data-chat-message]");
-			const before = await messages.count();
+			// A long chat draws only the messages around what is in view: the rail's ticks count every turn loaded.
+			const ticks = alex.locator("[data-chat-turn-tick]");
+			const before = await ticks.count();
 			// The bar says how many are not loaded yet.
 			expect(await button.innerText()).toMatch(/^Show \d+ earlier messages?$/);
 			// A freshly opened chat starts at the end.
@@ -1181,13 +1183,14 @@ describe("a chat", () => {
 			await messages.first().evaluate((el) => el.setAttribute("data-read-from", ""));
 			const y = (await messages.first().boundingBox())!.y;
 			await button.click();
-			await until("the older messages", () => messages.count(), (n) => n > before);
+			await until("the older messages", () => ticks.count(), (n) => n > before);
 			const moved = async () => Math.abs((await alex.locator("[data-read-from]").boundingBox())!.y - y);
 			await until("what was being read is where it was", moved, (px) => px < 3);
 			await button.waitFor({ state: "detached", ...T });
 			expect(await moved()).toBeLessThan(3);
 			// Everything is here now, back to the first message of the conversation.
-			expect(await alex.locator("[data-chat-message='user']").first().innerText()).toContain("Add bulk select to the asset library");
+			await feed.evaluate((el) => el.scrollTo({ top: 0 }));
+			await until("the first message", () => alex.locator("[data-chat-message='user']").first().innerText(), (text) => text.includes("Add bulk select to the asset library"));
 		}),
 		180_000,
 	);

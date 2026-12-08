@@ -24,7 +24,7 @@
 	// The organization settings dialog, on Repositories, over this one.
 	const reposHref = $derived(orgSettingsUrl(page.url.href, "repositories"));
 	/** The "Choose repository" button, which the list hangs from. */
-	let remoteAnchor = $state<HTMLElement | null>(null);
+	let remoteAnchor = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
 
 	// The logo: anyone who may edit the workspace may change it.
 	const canLogo = $derived(session.canEdit);
@@ -32,9 +32,9 @@
 	// workspace, and was created while the dialog rendered. A move to another workspace closes the dialog anyway.
 	// svelte-ignore state_referenced_locally
 	const logo = new WorkspaceLogo(workspace.id, () => void session.refresh());
-	let githubAnchor = $state<HTMLElement | null>(null);
-	let githubOpen = $state(false);
-	let picker = $state<HTMLInputElement>();
+	let githubAnchor = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
+	let githubOpen = $state(false); // ui-state: the GitHub picker is open
+	let picker = $state<HTMLInputElement>(); // ui-state: the hidden file input's element
 	const logoNote = $derived(
 		workspace.logoSource === "github" ? `From ${workspace.logoRef ?? "GitHub"} on GitHub` : workspace.logoSource === "file" ? `From ${workspace.logoRef ?? "a file"}` : workspace.logoSource === "upload" ? "Uploaded" : "Its initials, until a logo is set",
 	);

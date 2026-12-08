@@ -58,7 +58,7 @@ describe("a conversation given as context", () => {
 		};
 		mia = await join("mia@northport.dev", "Mia Chen");
 		sam = await join("sam@northport.dev", "Sam Ruiz");
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
+		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
 		const [ws, other] = await t.deps.db
 			.insert(workspace)
 			.values([

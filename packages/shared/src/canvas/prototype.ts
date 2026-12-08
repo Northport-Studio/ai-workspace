@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { plural } from "../format.ts";
+import { foldAccents, slugify } from "../slug.ts";
 import { BlockId, BlockPath, NO_CHANGES, PrototypeChanges, ROUND_COMMENTS, type CommentAttachment, type PrototypeComment, type PrototypeScreen } from "./model.ts";
 
 /** The manifest's name inside a prototype's folder. */
@@ -138,15 +139,7 @@ export function manifestView(manifest: PrototypeManifest, dir: string): Manifest
 
 /** A folder name for a new prototype: `Bulk select in the asset library` → `bulk-select-in-the-asset-library`. */
 export function prototypeSlug(title: string): string {
-	const slug = title
-		.toLowerCase()
-		.normalize("NFKD")
-		.replace(/[̀-ͯ]/g, "")
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.slice(0, 40)
-		.replace(/-+$/, "");
-	return slug || "prototype";
+	return slugify(foldAccents(title), 40) || "prototype";
 }
 
 /** The folder of one round: `prototypes/<slug>/round-2`. */

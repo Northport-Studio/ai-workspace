@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestRun } from "@yard/shared/contract";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "../box/driver.ts";
 import { recordKill } from "../box/kills.ts";
 import { endState, TestRunTracker } from "./progress.ts";
@@ -21,8 +21,7 @@ afterEach(() => {
 });
 
 function box(options: ConstructorParameters<typeof TestRunTracker>[2] = {}) {
-	const runDir = mkdtempSync(join(tmpdir(), "yard-runs-"));
-	dirs.push(runDir);
+	const runDir = tempDir("yard-runs-");
 	const spec = { id: "ctr-test", workspaceId: "ws_1", container: "slow-suite", runDir } as BoxSpec;
 	const reports: TestRun[] = [];
 	const tracker = new TestRunTracker((r) => reports.push(r.run), 25, options);
@@ -40,8 +39,7 @@ async function yardRun(runDir: string, script: string, flags: string[] = [], cwd
 
 /** A stand-in cgroup for `yard run` to read (`memory.events`, `pids.events`), as `yard-oom.sh` reads the box's. */
 function cgroup(): { dir: string; set(memoryKills: number, taskLimitHits: number): void } {
-	const dir = mkdtempSync(join(tmpdir(), "yard-cgroup-"));
-	dirs.push(dir);
+	const dir = tempDir("yard-cgroup-");
 	const set = (memoryKills: number, taskLimitHits: number) => {
 		writeFileSync(join(dir, "memory.events"), `oom 0\noom_kill ${memoryKills}\n`);
 		writeFileSync(join(dir, "pids.events"), `max ${taskLimitHits}\n`);
@@ -77,8 +75,7 @@ describe("a run through yard run", () => {
 
 	test("in a subdirectory of a checkout it names the repository and the directory, for a run on the base", async () => {
 		const { runDir, reports } = box();
-		const checkout = join(mkdtempSync(join(tmpdir(), "yard-checkout-")), "atlas");
-		dirs.push(checkout);
+		const checkout = join(tempDir("yard-checkout-"), "atlas");
 		mkdirSync(join(checkout, "apps", "runner"), { recursive: true });
 		Bun.spawnSync(["git", "init", "-q", checkout]);
 		await yardRun(runDir, 'printf "not ok 1 - copies the tools\n1..1\n"; exit 1', [], join(checkout, "apps", "runner"));
@@ -198,8 +195,7 @@ function plantRun(runDir: string, name: string, alive: string | null, startedAt 
 
 describe("a run whose yard run stopped reporting", () => {
 	test("yard run outlives its run directory: the heartbeat after it is gone is not fatal", async () => {
-		const runDir = mkdtempSync(join(tmpdir(), "yard-runs-"));
-		dirs.push(runDir);
+		const runDir = tempDir("yard-runs-");
 		const exit = yardRun(runDir, "sleep 5.5; exit 0");
 		await until(() => (existsSync(join(runDir, "runs")) && readdirSync(join(runDir, "runs")).length ? true : undefined), "the run directory");
 		rmSync(join(runDir, "runs"), { recursive: true, force: true });

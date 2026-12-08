@@ -10,9 +10,9 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { edgeSignature, HOSTED_AUTH_PATH, HOSTED_COOKIE, type HostedAppRequest, HostedAppRequest as HostedAppRequestSchema, type HostingSettings } from "@yard/shared/protocol";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import type { HostingLocal } from "../config.ts";
 import { type ApiChannel, RpcError, RpcRegistry } from "../rpc.ts";
 import { appAlias } from "./apps.ts";
@@ -75,7 +75,7 @@ const rpc = (registry: RpcRegistry) => async (method: string, params: unknown): 
 const local = (over: Partial<HostingLocal> = {}): HostingLocal => ({ listen: "127.0.0.1:0", cert: null, key: null, acmeEmail: null, dnsTokenFile: null, webUrl: null, tunnelPort: 7481, ...over });
 const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ enabled: true, domain: "preview.test", domains: [], tls: "off", maxApps: null, listen: null, webUrl: "https://yard.test", public: null, edge: null, ...over });
 
-function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir(), "yard-hosting-")), over: Partial<HostingOptions> = {}) {
+function hostingWith(docker: Docker, api: FakeApi, dir = tempDir("yard-hosting-"), over: Partial<HostingOptions> = {}) {
 	const registry = new RpcRegistry();
 	const hosting = new Hosting({ dataDir: dir, local: local(), api: () => api, runnerId: () => "rnr_test", device: () => null, keys: () => [], docker, internalPort: 0, probe: { http: async () => true, tcp: async () => true }, pollMs: 10, hostProcess: async () => null, ...over });
 	hosting.register(registry);
@@ -85,7 +85,7 @@ function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir
 // ---------------------------------------------------------------- fixtures
 
 function tarball(files: Record<string, string>, links: Record<string, string> = {}): Uint8Array {
-	const dir = mkdtempSync(join(tmpdir(), "yard-src-"));
+	const dir = tempDir("yard-src-");
 	for (const [p, content] of Object.entries(files)) {
 		mkdirSync(join(dir, p, ".."), { recursive: true });
 		writeFileSync(join(dir, p), content);
@@ -648,7 +648,7 @@ describe("a start that finds no apps", () => {
 		const ps = "coolify-proxy\t0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp\nother-runner-proxy\t127.0.0.1:8444->8000/tcp";
 		const docker = new FakeDocker();
 		docker.handler = (args) => (args[0] === "ps" ? { code: 0, stdout: ps, stderr: "" } : null);
-		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		const dir = tempDir("yard-hosting-");
 		writeFileSync(join(dir, "behind-listen.json"), JSON.stringify({ listen: "127.0.0.1:8444" }));
 		const { hosting, call } = hostingWith(docker, fakeApi(), dir, { local: local({ listen: "0.0.0.0:443", listenFrom: "default" }) });
 		try {
@@ -808,7 +808,7 @@ describe("a runner that is itself a container", () => {
 
 describe("a hoster's settings from before", () => {
 	test("move into the runner config, with the token when the machine had no runner, and the file is renamed", () => {
-		const data = mkdtempSync(join(tmpdir(), "yard-data-"));
+		const data = tempDir("yard-data-");
 		mkdirSync(join(data, "hoster"), { recursive: true });
 		writeFileSync(join(data, "hoster", "hoster.json"), JSON.stringify({ apiUrl: "https://api.example.dev/", token: "yhs_old", domain: "preview.example.dev", listen: "0.0.0.0:8443", tls: "manual", cert: "/etc/c.pem", key: "/etc/k.pem", webUrl: "https://example.dev" }));
 		writeFileSync(join(data, "hoster", "state.json"), "{}");
@@ -826,7 +826,7 @@ describe("a hoster's settings from before", () => {
 		expect(migrateOldHostingConfig(data)).toBeNull();
 
 		// A machine with a runner of its own keeps that runner's token.
-		const both = mkdtempSync(join(tmpdir(), "yard-data-"));
+		const both = tempDir("yard-data-");
 		savePersistedConfig(both, { apiUrl: "https://api.example.dev", token: "yrn_runner" });
 		mkdirSync(join(both, "hoster"), { recursive: true });
 		writeFileSync(join(both, "device.key"), "the runner's own key");
@@ -966,7 +966,7 @@ describe("routes", () => {
 
 describe("logs", () => {
 	test("secret values are hidden, the ring keeps 2000 lines, the file answers after a restart", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-logs-"));
+		const dir = tempDir("yard-logs-");
 		const sent: number[] = [];
 		const logs = new AppLogs(dir, (_, lines) => sent.push(...lines.map((l) => l.seq)), 5);
 		logs.begin("i1", ["hunter2-secret", "abc"]);
@@ -1119,7 +1119,7 @@ describe("a proxy of its own per runner", () => {
 
 	test("a stopped or wrongly published container of the proxy's name is replaced, not a blocker", async () => {
 		const docker = new FakeDocker();
-		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		const dir = tempDir("yard-hosting-");
 		const { readRunnerId } = await import("./identity.ts");
 		const id = readRunnerId(dir);
 		docker.plant(`yard-proxy-${id}`, { running: false, labels: { "yard.hosting": "1", "yard.runner": id }, ports: ["0.0.0.0:443:8000"], mounts: [{ source: dynamicOf(dir), destination: "/etc/traefik/dynamic" }] });
@@ -1135,7 +1135,7 @@ describe("a proxy of its own per runner", () => {
 
 	test("a container of that name that another runner owns is never removed: this one takes another name", async () => {
 		const docker = new FakeDocker();
-		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		const dir = tempDir("yard-hosting-");
 		const { readRunnerId } = await import("./identity.ts");
 		const id = readRunnerId(dir);
 		docker.plant(`yard-proxy-${id}`, { labels: { "yard.hosting": "1", "yard.runner": "someoneelse" }, mounts: [{ source: "/elsewhere/proxy/dynamic", destination: "/etc/traefik/dynamic" }] });
@@ -1153,7 +1153,7 @@ describe("a proxy of its own per runner", () => {
 	});
 
 	test("a legacy yard-proxy from this data dir is adopted; one from another data dir is left alone; a stale one does not block", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-hosting-"));
+		const dir = tempDir("yard-hosting-");
 		const mine = new FakeDocker();
 		mine.plant("yard-proxy", { labels: { "yard.hosting": "1", "yard.proxy.config": "old" }, mounts: [{ source: dynamicOf(dir), destination: "/etc/traefik/dynamic" }] });
 		const a = hostingWith(mine, fakeApi(), dir);

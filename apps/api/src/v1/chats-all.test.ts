@@ -32,7 +32,7 @@ beforeAll(async () => {
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
 	outsider = await t.signUp("outsider@elsewhere.dev", "Otto");
 	await outsider.post("/v1/orgs", { name: "Elsewhere" });
-	const [box] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.24.0" } as never).returning();
+	const [box] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" } as never).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId: box!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	t.deps.links.isOnline = () => online;

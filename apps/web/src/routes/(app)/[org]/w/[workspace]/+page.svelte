@@ -33,6 +33,7 @@
 	import type { WorkMode } from "@yard/shared/ui";
 	import StartBox from "#lib/workspace/StartBox.svelte";
 	import BindPrompt from "#lib/crew/BindPrompt.svelte";
+	import { CrewState } from "#lib/crew/crew.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -66,6 +67,8 @@
 	const sidebar = useSidebar();
 	const overview = untrack(() => new OverviewState(session, sidebar, () => base));
 	$effect(() => untrack(() => void overview.load()));
+	/** The crew the bind prompt reads: whether an account of mine is bound to this workspace. */
+	const bindCrew = new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) });
 	const people = new PeopleCount();
 	$effect(() => untrack(() => void people.load(workspace.id)));
 	const reauth = new ModReauthListState();
@@ -199,7 +202,7 @@
 			<FirstRun rows={firstRunRows} later onaction={firstRunAction} onlater={() => void session.setQuickStartHidden(true)} />
 		{:else}
 			{#if draft}
-				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
+				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} crew={bindCrew} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
 				<section class="flex flex-col gap-3" aria-labelledby="home-build" data-home-section="build">
 					<div class="flex flex-col gap-1">
 						<h2 id="home-build" class="m-0 text-h2 font-bold max-sm:text-h3">What should we build?</h2>

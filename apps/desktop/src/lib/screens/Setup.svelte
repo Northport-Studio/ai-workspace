@@ -7,7 +7,7 @@
 	import { Banner, Button, Segmented, Status } from "@yard/shared/ui";
 	import CheckList from "./CheckList.svelte";
 	import DirectWarning from "./DirectWarning.svelte";
-	import type { CheckResult, RunMode, Task } from "../types.ts";
+	import type { CheckResult, RunMode, Task } from "@yard/shared/desktop";
 
 	interface Props {
 		checks: CheckResult[] | null;

@@ -366,7 +366,7 @@ export default [
 		render: MonSetSettingsStory,
 		frame: { width: 600 },
 		argTypes: { title: text(), description: text(), aside: text("Aside") },
-		args: { kind: "SettingsSection", title: "Usage", description: "What this workspace's containers use right now.", aside: "Live, every 5 s" },
+		args: { kind: "SettingsSection", title: "Usage", description: "What this workspace's containers use right now.", aside: "Live" },
 		presets: { "With aside": {}, "No aside": { aside: "" } },
 	}),
 	defineStory({

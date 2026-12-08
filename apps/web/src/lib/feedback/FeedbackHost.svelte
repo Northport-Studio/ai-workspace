@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { FeedbackDialog } from "@yard/shared/ui";
-	import { feedback } from "./feedback.svelte.ts";
+	import type { FeedbackState } from "./feedback.svelte.ts";
+
+	let { feedback }: { feedback: FeedbackState } = $props();
 </script>
 
 <!-- The one Send feedback dialog of the app: every Feedback button and menu row opens it through `feedback.show`. -->

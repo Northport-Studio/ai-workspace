@@ -7,12 +7,11 @@
  * and the `yard app` commands from a box.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Container, ProjectApps, WorkspaceApps, WorkspaceAppsSettings } from "@yard/shared/contract";
 import { type HostedAppRequest, LINK_PROTOCOL_VERSION, LinkMessage } from "@yard/shared/protocol";
-import { type FakeGithub, type FakeS3, startFakeGithub, startFakeS3 } from "@yard/shared/testing";
+import { type FakeGithub, type FakeS3, startFakeGithub, startFakeS3, tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
 import { loadDevice } from "./device.ts";
 import { hostExec } from "./exec.ts";
@@ -31,12 +30,12 @@ class FakeHostingRunner {
 	built = new Map<string, string>();
 
 	async connect(apiUrl: string, token: string) {
-		const dir = mkdtempSync(join(tmpdir(), "yard-fake-hosting-"));
+		const dir = tempDir("yard-fake-hosting-");
 		const device = await loadDevice(dir, hostExec, { machineId: "hosting-box", hostname: "hosting-box" });
 		this.ws = new WebSocket(`${apiUrl.replace(/^http/, "ws")}/ws/runner`, { headers: { authorization: `Bearer ${token}` } } as never);
 		const send = (m: unknown) => this.ws.send(JSON.stringify(m));
 		const capabilities = { os: "linux", arch: "x64", hostname: "hosting-box", cpus: 2, memBytes: 2 ** 31, docker: "27.0", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } };
-		this.ws.addEventListener("open", () => send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: "0.30.0", capabilities, instance: "fake-hosting", device: device.info }));
+		this.ws.addEventListener("open", () => send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: "0.66.0", capabilities, instance: "fake-hosting", device: device.info }));
 		this.ws.addEventListener("message", async (event) => {
 			const m = LinkMessage.parse(JSON.parse(String(event.data)));
 			if (m.type === "challenge") send({ type: "proof", signature: await device.sign(m.nonce) });
@@ -613,14 +612,6 @@ describe("apps of the workspace itself", () => {
 		// A domain that is not this runner's is refused; a viewer of another organization sees nothing.
 		expect((await alex.request(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { domain: "elsewhere.example.org" } })).status).toBe(404);
 		expect((await mallory.request(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { domain: SECOND } })).status).toBe(404);
-		// An older runner routes its default domain only, and the API says so.
-		const version = stack.api.deps.links.version;
-		stack.api.deps.links.version = () => "0.23.0";
-		const old = await alex.request(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { domain: SECOND } });
-		expect(old.status).toBe(409);
-		expect((await old.json()) as { code: string; error: string }).toMatchObject({ code: "runner_update_required", error: expect.stringContaining("0.24.0") });
-		expect((await view()).blocked).toContain("too old to run an app from the workspace's own copy");
-		stack.api.deps.links.version = version;
 
 		const chosen = await alex.json<WorkspaceAppsSettings>(`/v1/workspaces/${wsId}/apps/settings`, { method: "PUT", json: { domain: SECOND } });
 		expect(chosen).toMatchObject({ domain: SECOND, runnerId: null });

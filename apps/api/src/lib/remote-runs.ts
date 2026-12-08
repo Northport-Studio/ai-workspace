@@ -549,4 +549,4 @@ export function linesFrom(row: Pick<RunRow, "log" | "logLines">, since: number):
 	return { lines: kept.slice(Math.max(0, since - first)), total: row.logLines };
 }
 
-export type { RunnerRow };
+;

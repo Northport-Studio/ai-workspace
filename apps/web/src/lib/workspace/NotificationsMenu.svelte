@@ -3,7 +3,7 @@
 	import { notificationsMenu } from "./notifications-menu.svelte.ts";
 
 	const menu = notificationsMenu();
-	let anchor = $state<HTMLElement | null>(null);
+	let anchor = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
 </script>
 
 <span bind:this={anchor} class="relative flex flex-none" data-notifications data-unread={menu.unread}>

@@ -1,17 +1,16 @@
-import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestRun } from "@yard/shared/contract";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "../box/driver.ts";
 import { Link } from "../link.ts";
 import { RpcRegistry } from "../rpc.ts";
 import { TestRunTracker } from "./progress.ts";
 
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box", cpus: 8, memBytes: 16e9, docker: null, gpu: [], display: false, driver: "process", posixMode: "off" };
-const runDir = mkdtempSync(join(tmpdir(), "yard-pong-"));
-afterAll(() => rmSync(runDir, { recursive: true, force: true }));
+const runDir = tempDir("yard-pong-");
 
 /**
  * The link's pongs while the test-run tracker reads the 64 MB log `yard run` may leave (`RUN_LOG_MAX`): an API that

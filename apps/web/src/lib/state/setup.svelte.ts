@@ -215,7 +215,7 @@ export class SetupWizard {
 		this.step = index;
 		if (index === STEP.computer || index === STEP.ai || index === STEP.custom) {
 			void this.runners.loadReleases();
-			if (!this.#stopRunners) this.#stopRunners = this.runners.watch(3000);
+			if (!this.#stopRunners) this.#stopRunners = this.runners.watch();
 		} else this.#unwatchRunners();
 		if (index === STEP.ai || index === STEP.custom) void this.agents.load();
 		if (index === STEP.mods) {

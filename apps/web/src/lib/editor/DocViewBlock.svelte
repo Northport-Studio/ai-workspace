@@ -11,10 +11,9 @@
 	import type { ViewBlock } from "@yard/shared/doc";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
-	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+	import type { ViewRegistry } from "#lib/views/registry.svelte.ts";
 	import type { EntityBlock } from "./view-block.ts";
-	import { viewBlockHost } from "./view-block-host.svelte.ts";
-	import { blockFacts, fallbackText, keyOwner, modKeys } from "./doc-block-panel.svelte.ts";
+	import { blockFacts, fallbackText, keyOwner, type ModKeys } from "./doc-block-panel.svelte.ts";
 
 	interface Props {
 		block: ViewBlock | null;
@@ -22,13 +21,18 @@
 		entity: EntityBlock | null;
 		/** The entity could not be loaded. */
 		failed: boolean;
+		/** The workspace the editor is in, and what opens a ref (`viewBlockHost`). */
+		host: { workspaceId: string | null; open: (ref: unknown) => void };
+		/** The views the app knows (`viewRegistry`). */
+		registry: ViewRegistry;
+		/** Whose keys each mod's runs use, for the side panel (`modKeys`). */
+		modKeys: ModKeys;
 	}
 
-	let { block, entity, failed }: Props = $props();
+	let { block, entity, failed, host, registry, modKeys }: Props = $props();
 
-	const host = viewBlockHost;
 	const ws = $derived(host.workspaceId);
-	const registered = $derived(block?.view ? (viewRegistry.forSlot("doc.block").find((v) => v.key === block.view) ?? null) : null);
+	const registered = $derived(block?.view ? (registry.forSlot("doc.block").find((v) => v.key === block.view) ?? null) : null);
 	const known = $derived(!!registered);
 	const facts = $derived(block?.view ? blockFacts(block.view, block.label, registered?.view ?? null) : null);
 
@@ -63,7 +67,7 @@
 		{#if !ws}
 			<p class="text-small text-fg-muted">{facts.title}</p>
 		{:else if known}
-			{#key refreshes}<ViewSlot workspaceId={ws} slot="doc.block" only={block.view} showTitle={false} open={(ref) => host.open(ref)} />{/key}
+			{#key refreshes}<ViewSlot {registry} workspaceId={ws} slot="doc.block" only={block.view} showTitle={false} open={(ref) => host.open(ref)} />{/key}
 		{:else}
 			<!-- A reader without access to the mod: its name, never its data. -->
 			<div class="flex items-start gap-2 text-small text-fg-muted" data-doc-view-block-fallback>

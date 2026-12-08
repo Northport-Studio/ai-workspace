@@ -5,7 +5,7 @@ import { errorText } from "#lib/format/nav.ts";
 export type ApiKey = components["schemas"]["ApiKey"];
 export type ApiKeyScope = ApiKey["scopes"][number];
 
-export { EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/format/api-keys.ts";
+export {   SCOPE_INFO } from "#lib/format/api-keys.ts";
 
 /** Whose keys: the signed-in person's, or an organization's (org admins). */
 export type ApiKeyOwner = { kind: "user"; canAdmin: boolean } | { kind: "org"; orgId: string };

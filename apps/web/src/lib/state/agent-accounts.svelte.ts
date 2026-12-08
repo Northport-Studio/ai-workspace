@@ -6,7 +6,7 @@ import type { components } from "@yard/shared/client";
 import { auth } from "./auth.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
-export { API_KEY_HINT } from "#lib/format/agent-accounts.ts";
+;
 
 export type AgentAccount = components["schemas"]["AgentAccount"];
 export type AgentLoginState = components["schemas"]["AgentLoginState"];

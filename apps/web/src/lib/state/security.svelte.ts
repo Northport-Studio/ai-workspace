@@ -4,7 +4,7 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { auth, type PrimaryFactor } from "./auth.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { createPasskey, passkeyErrorText, passkeysSupported } from "./webauthn.ts";
-export { groupSecret } from "#lib/format/security.ts";
+;
 
 export type Passkey = components["schemas"]["Passkey"];
 

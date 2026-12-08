@@ -1,0 +1,222 @@
+/* The editor's own nodes and decorations (`RichEditor.svelte`). The editor makes these nodes, so the rules are global. */
+
+/* An empty title or line says what goes there (see `placeholderFor`), faint, in the type it stands for. */
+.paper-doc .node-placeholder::before {
+	content: attr(data-placeholder);
+	float: left;
+	height: 0;
+	color: var(--color-fg-muted);
+	pointer-events: none;
+}
+
+.paper-doc .node-placeholder-line {
+	color: var(--color-fg-muted);
+	pointer-events: none;
+	user-select: none;
+}
+
+/* Other people's carets and selections, in their colour. */
+.collab-caret {
+	position: relative;
+	margin-inline: -1px;
+	border-left: 2px solid var(--caret, var(--accent-text));
+	pointer-events: none;
+	word-break: normal;
+}
+
+.collab-caret-label {
+	position: absolute;
+	left: -2px;
+	bottom: 100%;
+	padding: 0 4px;
+	border-radius: var(--radius-control) 4px 4px 0;
+	background: var(--caret, var(--accent-text));
+	color: var(--bg);
+	font: 600 0.875rem/1.25rem var(--font-sans);
+	white-space: nowrap;
+	user-select: none;
+}
+
+/* On the first line there is no room above (a note clips there), so the name hangs below. */
+.paper-doc > :first-child .collab-caret-label {
+	bottom: auto;
+	top: 100%;
+	border-radius: 0 4px 4px 4px;
+}
+
+/* A link that leaves Yard says so. Drawn in the link's own colour. */
+.paper-doc a[href^="http://"]::after,
+.paper-doc a[href^="https://"]::after {
+	content: "";
+	display: inline-block;
+	width: 0.75em;
+	height: 0.75em;
+	margin-left: 0.2em;
+	vertical-align: -0.05em;
+	background-color: currentColor;
+	opacity: 0.7;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* The empty paragraph editing leaves after a list or code block is room to type, not content. */
+.rich-static > .paper-doc > p:last-child:not(:first-child):has(> br:only-child) {
+	display: none;
+}
+
+/* The block whose options are open is picked out; one being dragged fades where it still stands. */
+.paper-doc .block-active {
+	border-radius: var(--radius-control);
+	background: var(--accent-subtle);
+	box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+/* A passage a conversation discusses: its block has an accent bar on the left, and its pill after the text. */
+.paper-doc .discussed-block {
+	border-left: 3px solid var(--accent);
+	padding-left: 12px;
+}
+.paper-doc .discussed-pill {
+	margin-left: 6px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--surface);
+	padding: 0 8px;
+	font-size: var(--text-xs, 0.75rem);
+	line-height: 1.5rem;
+	color: var(--fg);
+	vertical-align: baseline;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.paper-doc .discussed-pill:hover {
+	background: var(--surface-hover);
+}
+
+/* The block being written in has the focus ring, with room between it and the text. */
+.paper-doc .block-editing {
+	border-radius: var(--radius-control);
+	outline: 2px solid var(--focus);
+	outline-offset: 4px;
+}
+
+.paper-doc .block-dragging {
+	opacity: 0.35;
+}
+
+/* An attachment or a divider that is selected as a whole. */
+.paper-doc .ProseMirror-selectednode {
+	border-radius: var(--radius-panel);
+	outline: 2px solid var(--accent-text);
+	outline-offset: 2px;
+}
+
+/* A doc's placed blocks: an embed full width, Cards as a dashed frame of cards that wraps three to a row. */
+.paper-doc > .doc-embed {
+	margin: 8px 0;
+}
+/* A schema stands among the blocks of any editor, not only a doc's. */
+.ProseMirror > .schema-embed {
+	margin: 8px 0;
+}
+.paper-doc > .doc-cards {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 8px 0;
+	padding: 8px;
+	border: 1px dashed var(--color-line-strong);
+	border-radius: var(--radius-panel);
+}
+.paper-doc .doc-card {
+	position: relative;
+	cursor: grab;
+}
+/* A group of references (the context box dropped as one): a framed list, its head over a row per reference. */
+.ProseMirror > .doc-refgroup {
+	margin: 8px 0;
+	border: 1px solid var(--color-line-strong);
+	border-radius: var(--radius-panel);
+	overflow: hidden;
+}
+.doc-refgroup-rows {
+	display: flex;
+	flex-direction: column;
+}
+.doc-refgroup-rows > * {
+	margin: 0;
+	border-radius: 0;
+}
+.doc-refgroup-rows > * + * {
+	border-top: 1px solid var(--color-line);
+}
+.paper-doc .doc-card.doc-card-dragging,
+.paper-doc .doc-embed.doc-card-dragging {
+	opacity: 0.5;
+	cursor: grabbing;
+}
+/* A Cards block something is held over that has no card to aim at (it is empty, or the pointer is between cards): it takes it at the end. */
+.paper-doc > .doc-cards.doc-cards-drop {
+	border-color: var(--color-accent-text);
+	background: var(--color-accent-subtle);
+}
+/* Where a dragged card goes: a line before or after the card under the pointer. */
+.paper-doc .doc-card-drop-before::before,
+.paper-doc .doc-card-drop-after::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	border-radius: 9999px;
+	background: var(--color-accent-text);
+}
+.paper-doc .doc-card-drop-before::before {
+	left: -6px;
+}
+.paper-doc .doc-card-drop-after::after {
+	right: -6px;
+}
+.paper-doc .doc-cards-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+	min-height: 32px;
+}
+@media (max-width: 640px) {
+	.paper-doc .doc-cards-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+/* A placed block is only drawn as chosen while the doc is being written in. */
+.paper-doc:not(.ProseMirror-focused) .doc-card.ProseMirror-selectednode,
+.paper-doc:not(.ProseMirror-focused) .doc-embed.ProseMirror-selectednode,
+.paper-doc:not(.ProseMirror-focused) .doc-cards.ProseMirror-selectednode {
+	outline: none;
+}
+.ProseMirror-focused.paper-doc .doc-cards.ProseMirror-selectednode,
+.ProseMirror-focused.paper-doc .doc-embed.ProseMirror-selectednode > *,
+.ProseMirror-focused.paper-doc .doc-card.ProseMirror-selectednode > * {
+	outline: 2px solid var(--color-focus);
+	outline-offset: 2px;
+}
+/* A pick written in place of the agent's question: a bar at its left, and where it came from under it. */
+.paper-doc > p.doc-answered {
+	border-left: 3px solid var(--color-accent-text);
+	padding-left: 14px;
+}
+.paper-doc .doc-answered-note {
+	display: block;
+}
+/* A mention is one piece, and its own text is not selected with the line. */
+.paper-doc .note-mention {
+	user-select: none;
+}
+
+.paper-doc .note-mention.ProseMirror-selectednode {
+	border-radius: var(--radius-control);
+	outline-offset: 1px;
+}
+
+.collab-selection {
+	background: color-mix(in srgb, var(--caret, var(--accent)) 28%, transparent);
+}

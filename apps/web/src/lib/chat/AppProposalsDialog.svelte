@@ -37,7 +37,7 @@
 	const summary = $derived([counts.saved ? `${counts.saved} saved` : "", counts.skipped ? `${counts.skipped} skipped` : "", counts.waiting ? `${counts.waiting} waiting` : ""].filter(Boolean).join(", "));
 
 	// Another app is shown: from its top, not from where the last one was scrolled to.
-	let detail = $state<HTMLDivElement>();
+	let detail = $state<HTMLDivElement>(); // ui-state: the detail pane's element
 	$effect(() => {
 		void row?.at;
 		if (detail) detail.scrollTop = 0;

@@ -1,28 +1,10 @@
 <script lang="ts">
-	import {
-		Composer,
-		ProjectBranchChoice,
-		ShareAccessRow,
-		WorktreeChecklist,
-		type ComposerAttachment,
-		type ProjectBranchKind,
-		type WorktreeMode,
-		type WorktreeRepo,
-	} from "@yard/shared/ui";
+	import { ProjectBranchChoice, ShareAccessRow, WorktreeChecklist, type ProjectBranchKind, type WorktreeMode, type WorktreeRepo } from "@yard/shared/ui";
 
 	type A = Record<string, any>;
 	let p: A = $props();
-	const kind = $derived<string>(p.kind ?? "Composer");
+	const kind = $derived<string>(p.kind ?? "ProjectBranchChoice");
 
-	let instr = $state("Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo.");
-	let specFirst = $state(true);
-	let attachments = $state<ComposerAttachment[]>([
-		{ id: "a1", name: "notes-1.pdf" },
-		{ id: "a2", name: "bulk-select-sketch.png", progress: 0.42 },
-	]);
-	$effect(() => {
-		specFirst = p.specFirst ?? true;
-	});
 	let repos = $state<WorktreeRepo[]>([]);
 	$effect(() => {
 		repos =
@@ -61,30 +43,7 @@
 	});
 </script>
 
-{#if kind === "Composer"}
-	<div class="w-[560px] max-w-full">
-		<Composer
-			variant="start"
-			rows={Number(p.rows)}
-			value={instr}
-			placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
-			attachments={p.withAttachments ? attachments : []}
-			oninput={(v) => (instr = v)}
-			onsend={() => {}}
-			onattach={(files) => (attachments = [...attachments, ...files.map((f, i) => ({ id: `f${Date.now()}-${i}`, name: f.name }))])}
-			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
-			commands={[{ name: "attach", summary: "Attach files from this device" }, { name: "model", summary: "Choose the agent and model" }]}
-			files={["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "docs/bulk-select.md"]}
-			onmention={(path) => (attachments = [...attachments, { id: `m${Date.now()}`, name: path.split("/").pop()! }])}
-			modelLabel={p.modelLabel}
-			onpickmodel={() => {}}
-			dictation={{ listening: !!p.listening, supported: true, ontoggle: () => {} }}
-			mode="work"
-			{specFirst}
-			onspecfirst={(v) => (specFirst = v)}
-		/>
-	</div>
-{:else if kind === "ProjectBranchChoice"}
+{#if kind === "ProjectBranchChoice"}
 	<div class="self-start rounded-panel border border-line bg-surface shadow-overlay" style="width: {p.cards && p.cards !== "none" ? 380 : 360}px">
 		{#if p.cards && p.cards !== "none"}
 			<ProjectBranchChoice kinds={p.cards === "ask" ? ["readonly"] : ["new", "from", "existing", "readonly"]} defaultBranch={p.defaultBranch} kind={branchKind} branch={pickedBranch} branches={BRANCHES} details={BRANCH_DETAILS} tags={{ "feat/bulk-select": ["PR #412"] }} onkind={(k) => (branchKind = k)} onpick={(b) => (pickedBranch = b)} />

@@ -2,6 +2,7 @@ import type { BoxStats } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
 import { containerName } from "./box/docker.ts";
+import { type DockerEngine, type DockerStatsRow, dockerEngine } from "./box/engine.ts";
 import type { HostExec } from "./exec.ts";
 import { ARCHIVED_DIR } from "./fs/layout.ts";
 import { log } from "./log.ts";
@@ -35,7 +36,7 @@ export function parseSize(text: string): number | null {
 }
 
 /** One line of `docker stats --no-stream --format '{{json .}}'`. */
-export function parseDockerStats(line: string): (Omit<BoxUsage, "container" | "running" | "memPeakBytes"> & { name: string }) | null {
+export function parseDockerStats(line: string): DockerStatsRow | null {
 	let row: Record<string, string>;
 	try {
 		row = JSON.parse(line) as Record<string, string>;
@@ -51,21 +52,32 @@ export function parseDockerStats(line: string): (Omit<BoxUsage, "container" | "r
 	return { name: row.Name, cpuPercent: Number.isFinite(cpu) ? cpu : null, memBytes: mem ?? null, memLimitBytes: limit ?? null, netRxBytes: rx ?? null, netTxBytes: tx ?? null, pids: Number.isFinite(pids) ? pids : null };
 }
 
-export async function boxUsage(driver: BoxDriver, exec: HostExec, specs: BoxSpec[]): Promise<{ supported: boolean; boxes: BoxUsage[] }> {
+/**
+ * Docker's numbers for the running containers among `names`: over the Engine API's socket when it answers, else one
+ * `docker stats` (a remote Docker host, Podman without its socket). Throws when Docker cannot be asked.
+ */
+async function readStats(exec: HostExec, engine: DockerEngine | null, names: string[]): Promise<DockerStatsRow[]> {
+	if (engine && (await engine.reachable())) return engine.stats(names);
+	const res = await exec(["docker", "stats", "--no-stream", "--format", "{{json .}}"], { timeoutMs: 20_000 });
+	if (res.code !== 0) throw new Error(res.stderr.trim() || `exit ${res.code}`);
+	const wanted = new Set(names);
+	return res.stdout.split("\n").flatMap((line) => {
+		const row = parseDockerStats(line);
+		return row && wanted.has(row.name) ? [row] : [];
+	});
+}
+
+export async function boxUsage(driver: BoxDriver, exec: HostExec, specs: BoxSpec[], engine: DockerEngine | null = dockerEngine()): Promise<{ supported: boolean; boxes: BoxUsage[] }> {
 	const idle = (spec: BoxSpec, running: boolean): BoxUsage => ({ container: spec.container, running, cpuPercent: null, memBytes: null, memLimitBytes: null, netRxBytes: null, netTxBytes: null, pids: null, memPeakBytes: null });
 	if (driver.name !== "docker") return { supported: false, boxes: await Promise.all(specs.map(async (spec) => idle(spec, await driver.running(spec.id)))) };
 	const names = new Map(specs.map((spec) => [containerName(spec.id), spec]));
 	// Only running containers are listed; a name that is not running is simply absent.
-	const res = await exec(["docker", "stats", "--no-stream", "--format", "{{json .}}"], { timeoutMs: 20_000 });
-	const measured = new Map<string, ReturnType<typeof parseDockerStats>>();
-	for (const line of res.stdout.split("\n")) {
-		const row = parseDockerStats(line);
-		if (row && names.has(row.name)) measured.set(row.name, row);
-	}
+	const rows = await readStats(exec, engine, [...names.keys()]).catch(() => null);
+	const measured = new Map((rows ?? []).map((row) => [row.name, row]));
 	// The peak is the cgroup's own; read in the running boxes only, all at once.
 	const peaks = new Map(await Promise.all(specs.filter((spec) => measured.has(containerName(spec.id))).map(async (spec) => [spec.id, (await driver.memory(spec).catch(() => null))?.peakBytes ?? null] as const)));
 	return {
-		supported: res.code === 0,
+		supported: rows !== null,
 		boxes: specs.map((spec) => {
 			const row = measured.get(containerName(spec.id));
 			if (!row) return idle(spec, false);
@@ -80,7 +92,7 @@ export const BOX_LOAD_EVERY_MS = 30_000;
 
 /**
  * Measures every running box against its workspace's limits, in the
- * background: one `docker stats` for all of them every 30 s, and none while
+ * background: one reading of Docker's stats for all of them every 30 s (`readStats`), and none while
  * no box runs or without Docker. The pong only reads `latest`, so it never
  * waits for Docker.
  */
@@ -98,6 +110,8 @@ export class BoxLoadSampler {
 			running: () => BoxSpec[];
 			limitsOf: (workspaceId: string) => { cpus: number | null; memoryMb: number | null } | null;
 			everyMs?: number;
+			/** Unset: the Engine API at the CLI's socket. Null: always `docker stats`. */
+			engine?: DockerEngine | null;
 		},
 	) {}
 
@@ -123,15 +137,11 @@ export class BoxLoadSampler {
 		this.sampling = true;
 		try {
 			const known = new Map(running.map((spec) => [containerName(spec.id), spec]));
-			const res = await this.options.exec(["docker", "stats", "--no-stream", "--format", "{{json .}}"], { timeoutMs: 20_000 });
-			if (res.code !== 0) throw new Error(res.stderr.trim() || `exit ${res.code}`);
+			// Only this runner's own boxes: another runner on the same machine has `yard-ws-…` containers too.
+			const rows = await readStats(this.options.exec, this.options.engine === undefined ? dockerEngine() : this.options.engine, [...known.keys()]);
 			const next: Record<string, BoxStats[]> = {};
-			for (const line of res.stdout.split("\n")) {
-				const row = parseDockerStats(line);
-				if (!row) continue;
-				// Only this runner's own boxes: another runner on the same machine lists its `yard-ws-…` containers too.
-				const box = known.get(row.name);
-				if (!box) continue;
+			for (const row of rows) {
+				const box = known.get(row.name)!;
 				const limits = this.options.limitsOf(box.workspaceId);
 				// Without a memory limit Docker reports the machine's RAM, which the machine's own check already covers.
 				(next[box.workspaceId] ??= []).push({

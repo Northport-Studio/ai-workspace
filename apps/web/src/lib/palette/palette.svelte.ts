@@ -6,7 +6,6 @@
  */
 import { openAccount } from "#lib/account/tabs.ts";
 import { goto } from "$app/navigation";
-import { selectionRefs } from "#lib/workspace/context-ref.ts";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
@@ -14,9 +13,7 @@ import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte
 import { openOrgSettings } from "#lib/org-settings/tabs.ts";
 import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
-import { libraryHref } from "#lib/library/screen.svelte.ts";
-import { mainCanvasHref, tabHref } from "#lib/workspace/places.ts";
-import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+import { libraryHref, mainCanvasHref, prototypeHref, tabHref } from "#lib/workspace/places.ts";
 import { projectNeed } from "#lib/workspace/home-lists.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import { filesOnScreen } from "#lib/files/files-list.svelte.ts";
@@ -424,7 +421,7 @@ export class CommandPalette {
 		}
 		if (session.canEdit) {
 			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
-			action("create-spec", "Write spec", () => this.#createSpec(session), { keywords: "create new project" });
+			action("create-spec", "Write spec", () => void this.#createSpec(session), { keywords: "create new project" });
 		}
 		action("connect-repo", "Connect repository", () => void openConnectRepos(), { keywords: "github git repo" });
 		action("new-workspace", "Create workspace", () => this.context.newWorkspace());
@@ -474,7 +471,9 @@ export class CommandPalette {
 	}
 
 	/** "Write spec": the work composer, with a spec first; what is selected on a board goes along as context. */
-	#createSpec(session: WorkspaceSession): void {
+	async #createSpec(session: WorkspaceSession): Promise<void> {
+		// Loaded here, not with the palette: the canvas's helpers bring the editor's schema.
+		const { selectionRefs } = await import("#lib/workspace/context-ref.ts");
 		session.work?.start({ mode: "work", specFirst: true, refs: selectionRefs(session) });
 	}
 }

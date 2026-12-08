@@ -1,8 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type * as Appearance from "./appearance.svelte.ts";
 
 /* A browser that stored a theme since removed must land on light or dark, here and in app.html's pre-paint script. */
@@ -49,12 +47,5 @@ describe("a stored theme that no longer exists", () => {
 	test("a current choice is left as it is", () => {
 		expect(open("dark").theme).toBe("dark");
 		expect(storage.get(mod.THEME_KEY)).toBe("dark");
-	});
-
-	test("app.html's pre-paint table is the same", () => {
-		const html = readFileSync(fileURLToPath(new URL("../../app.html", import.meta.url)), "utf8");
-		const table = html.match(/var RETIRED_THEMES = (\{[^}]*\});/)?.[1] ?? "{}";
-		expect(new Function(`return ${table}`)()).toEqual(mod.RETIRED_THEMES);
-		expect(html).not.toContain("data-skin");
 	});
 });

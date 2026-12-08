@@ -2,7 +2,7 @@ import { goto } from "$app/navigation";
 import type { ViewTab } from "@yard/shared/ui";
 import { hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 
-export { criteriaNarrowed, placeTabs, projectCriteriaHref, projectPageHref, projectRedirect, projectSectionOf, projectTabs, projectViewHref, projectViewOf, sectionTab, PROJECT_SECTIONS, PROJECT_VIEWS, PROJECT_VIEW_LABEL, type ProjectSectionId, type ProjectViewId } from "./view-tabs.ts";
+export { criteriaNarrowed, placeTabs, projectCriteriaHref,  projectRedirect, projectSectionOf, projectTabs, projectViewHref, projectViewOf, sectionTab,     type ProjectViewId } from "./view-tabs.ts";
 
 /**
  * The tabs of the page on screen, for the keys 1–4. The workspace frame sets

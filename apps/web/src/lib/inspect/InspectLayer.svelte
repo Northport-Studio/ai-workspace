@@ -7,7 +7,7 @@
 	 */
 	import { Kbd, Popover } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
-	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
 	import type { Inspect } from "./inspect.svelte.ts";
 	import { slotLabel } from "./slots.ts";
 	import SlotPopover from "./SlotPopover.svelte";
@@ -17,14 +17,16 @@
 		inspect: Inspect;
 		/** The views registered now: a part's own title for its popover. */
 		views: readonly { mod: string; view: { title: string; slots: readonly string[] } }[];
+		/** Adds Inspect's keys to the app's hotkeys (`hotkeys.register`); returns what takes them away. */
+		register: (rows: Hotkey[]) => () => void;
 	}
-	let { inspect, views }: Props = $props();
+	let { inspect, views, register }: Props = $props();
 
 	/** The label buttons, by region: where a popover opens. */
 	const anchors: Record<string, HTMLButtonElement | null> = $state({}); // ui-state: the label elements the popovers anchor to
 
 	$effect(() =>
-		hotkeys.register([
+		register([
 			{ keys: KEYS.inspect, label: "Inspect: which mod fills each part", group: "General", whileTyping: true, run: () => inspect.toggle() },
 			{ keys: "Escape", label: "Leave Inspect", group: "General", hidden: true, whileTyping: true, when: () => inspect.on, run: () => inspect.back() },
 		]),

@@ -10,6 +10,7 @@
  */
 import * as Y from "yjs";
 import { newId } from "../ids.ts";
+import { foldAccents, slugify } from "../slug.ts";
 import { blockTitle, DocMeta, FolderPath, pageFragmentName, type Block } from "./model.ts";
 import { blocksMap, getBlock, readBlocks, readSettings } from "./ops.ts";
 
@@ -294,15 +295,7 @@ export function uploadsOf(doc: Y.Doc): Block[] {
 
 /** Lowercase words joined by dashes: a doc's file name (`docs/<id prefix>-<slug>.md`) and a folder name the agent makes. */
 export function docFileSlug(title: string, fallback = "untitled"): string {
-	const slug = title
-		.normalize("NFKD")
-		.replace(/[̀-ͯ]/g, "")
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.slice(0, 60)
-		.replace(/-+$/, "");
-	return slug || fallback;
+	return slugify(foldAccents(title), 60) || fallback;
 }
 
 /** The start of a doc's file name: the first 8 characters of its id, which no rename changes. */

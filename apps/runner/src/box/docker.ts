@@ -13,6 +13,7 @@ import { RpcError } from "../rpc.ts";
 import { BOX_TOOLS_MARKER, boxContextHash, materializeBoxTools } from "./context.ts";
 import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type EgressNetwork, type ExecHandle, type ExecOptions, memberGitEnv, runInBox, withSharedUmask } from "./driver.ts";
 import { DOCKER_HOST, DOCKER_SOCKET_DIR } from "./docker-sidecar.ts";
+import { type DockerEngine, dockerEngine, planFromExecArgs } from "./engine.ts";
 import { cgroupMemoryScript, parseCgroupMemory } from "./oom.ts";
 
 export const containerName = (id: string) => `yard-${id}`;
@@ -367,6 +368,8 @@ export class DockerDriver implements BoxDriver {
 		private readonly dataDir = "",
 		/** The org of a session sharing this process: boxes carry `yard.org=<id>`. */
 		private readonly org?: string,
+		/** The Docker Engine API, for commands that need no terminal (`engine.ts`). Null: always the CLI. */
+		private readonly engine: DockerEngine | null = dockerEngine(),
 	) {}
 
 	/** Whether a box's `yard.runner` label names another runner. A box without one (made before the label) counts as ours. */
@@ -557,8 +560,18 @@ export class DockerDriver implements BoxDriver {
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
 		// Windows paths are translated for `docker exec` only; a job there runs in the box as before.
 		if ((options.isolated || options.sandbox) && !isWindowsPath(spec.home)) return this.job(spec, argv, options);
+		const args = buildExecArgs(spec, argv, options);
+		// A command that only runs and ends (file reads and writes, git, `ps`, the cgroup's numbers) is a request to the
+		// daemon's socket; a terminal or agent keeps its `docker exec` process, which lives as long as it does anyway.
+		const plan = options.interactive || !this.engine ? null : planFromExecArgs(args);
+		if (plan && this.engine) return this.engine.exec(plan, options.stdin, () => this.cliExec(args, options));
+		return this.cliExec(args, options);
+	}
+
+	/** `docker exec` as a process: interactive commands, and every command when the Engine API's socket does not answer. */
+	private cliExec(args: string[], options: ExecOptions): ExecHandle {
 		const interactive = !!options.interactive;
-		const proc = Bun.spawn(["docker", ...buildExecArgs(spec, argv, options)], {
+		const proc = Bun.spawn(["docker", ...args], {
 			stdout: "pipe",
 			stderr: "pipe",
 			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",

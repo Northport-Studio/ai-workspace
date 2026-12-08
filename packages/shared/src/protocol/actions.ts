@@ -7,8 +7,6 @@ import { ActionFileWrite, ActionOutputFile, ActionStepEvent, ActionWait } from "
 import { defineMethod } from "./link.ts";
 import { SealedValue } from "./vault.ts";
 
-/** The first runner version with the `actions.*` methods. */
-export const ACTIONS_RUNNER_VERSION = "0.52.0";
 
 const Author = z.object({ name: z.string().max(100), email: z.string().max(200) });
 

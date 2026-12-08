@@ -67,7 +67,7 @@ beforeAll(async () => {
 	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
@@ -85,7 +85,7 @@ beforeAll(async () => {
 	// The runner: canvas documents in memory, flow runs that end as `nextRun` says, and blobs from `files`.
 	const { links } = t.deps;
 	links.isOnline = () => true;
-	links.version = () => "0.23.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
 		if (method === "monitor.run") {
@@ -453,17 +453,6 @@ describe("linked files", () => {
 		expect(updated.flow.sources.map((s) => s.path)).toEqual(["openapi.yaml", "src/checkout.ts", "src/api.ts"]);
 	});
 
-	test("a runner older than 0.23.0 links the file and says it cannot check it", async () => {
-		t.deps.links.version = () => "0.22.0";
-		try {
-			const added = await json<MonitorSourceList>(await alex.post(`/v1/monitors/cron/${ids.handCron}/sources`, { repoId: apiRepo, path: "src/menu.ts" }));
-			expect(added.note).toContain("0.23.0");
-			expect(added.sources).toHaveLength(1);
-			expect(added.sources[0]).toMatchObject({ linkedBlob: null, checkedAt: null, changed: false });
-		} finally {
-			t.deps.links.version = () => "0.23.0";
-		}
-	});
 
 	test("deleting a monitor removes its linked files", async () => {
 		expect((await alex.delete(`/v1/monitors/cron/${ids.handCron}`)).status).toBe(200);

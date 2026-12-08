@@ -407,7 +407,7 @@ export class Repos {
 		return tried;
 	}
 
-	#retryTimer: ReturnType<typeof setInterval> | null = null;
+	#retryTimer: (() => void) | null = null;
 
 	/** The last progress each running clone reported (`repo.progress`), by workspace and repository slug. Memory only. */
 	readonly #progress = new Map<string, { phase: "receiving" | "resolving" | "checkout" | "lfs"; percent: number }>();
@@ -449,14 +449,13 @@ export class Repos {
 		});
 		if (this.deps.env.NODE_ENV !== "test") {
 			// Not one that was just tried (someone pressed fetch a moment ago).
-			this.#retryTimer = setInterval(() => void this.retryFailed(undefined, new Date(Date.now() - 60_000)).catch(() => {}), RETRY_FAILED_MS);
-			this.#retryTimer.unref?.();
+			this.#retryTimer = this.deps.scheduler.every("repo-retry", RETRY_FAILED_MS, () => this.retryFailed(undefined, new Date(Date.now() - 60_000)));
 		}
 	}
 
 	/** Stops trying failed repositories again, at shutdown. */
 	shutdown(): void {
-		if (this.#retryTimer) clearInterval(this.#retryTimer);
+		this.#retryTimer?.();
 		this.#retryTimer = null;
 	}
 }

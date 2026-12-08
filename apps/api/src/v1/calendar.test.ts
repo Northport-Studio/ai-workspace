@@ -24,7 +24,7 @@ describe("calendar", () => {
 		mia = await t.signUp("mia@northport.dev", "Mia Chen");
 		await mia.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
 		stranger = await t.signUp("sam@elsewhere.dev", "Sam Ruiz");
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
+		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
 		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
 		wsId = ws!.id;
 	});

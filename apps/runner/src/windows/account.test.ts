@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { ACCOUNT_FILE, accountNames, assignAccount, encodePowerShell, grantArgv, loadSavedAccounts, loadWindowsAccounts, programRoot, readableByAll, removeScript, revokeArgv, safeDirectoryEnv, setupScript, sharedFor, updateSharedFolders, windowsCommandLine } from "./account.ts";
 import { environmentBlock, runAsEnv } from "./runas.ts";
 
@@ -78,25 +78,21 @@ describe("the hidden workspace account (direct mode on Windows)", () => {
 	});
 
 	test("saved accounts that cannot be read back stop the runner rather than run everything as the owner", () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-acct-"));
-		try {
-			expect(loadWindowsAccounts(dir, () => ({ code: 0, stdout: "[]" }))).toBeNull();
-			writeFileSync(join(dir, ACCOUNT_FILE), "not json");
-			expect(() => loadWindowsAccounts(dir, () => ({ code: 0, stdout: "[]" }))).toThrow(/not readable/);
-			writeFileSync(join(dir, ACCOUNT_FILE), JSON.stringify({ accounts: [{ name: "y-01", password: "0100aa" }, { name: "y-02", password: "0100bb" }], createdAt: "2026-12-03T00:00:00Z" }));
-			expect(() => loadWindowsAccounts(dir, () => ({ code: 1, stdout: "" }))).toThrow(/could not be read back/);
-			// One of two read back is not enough.
-			expect(() => loadWindowsAccounts(dir, () => ({ code: 0, stdout: '[{"name":"y-01","password":"a"}]' }))).toThrow(/could not be read back/);
-			let script = "";
-			const got = loadWindowsAccounts(dir, (_argv, stdin) => ((script = stdin), { code: 0, stdout: '[{"name":"y-01","password":"a"},{"name":"y-02","password":"b"}]' }));
-			expect(got).toEqual([{ name: "y-01", password: "a" }, { name: "y-02", password: "b" }]);
-			expect(script).toContain("ConvertTo-SecureString '0100aa'");
-			// The first version's file (one account) still reads.
-			writeFileSync(join(dir, ACCOUNT_FILE), JSON.stringify({ name: "yard-ws-1", password: "0100cc", createdAt: "x" }));
-			expect(loadSavedAccounts(dir)?.accounts).toEqual([{ name: "yard-ws-1", password: "0100cc" }]);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const dir = tempDir("yard-acct-");
+		expect(loadWindowsAccounts(dir, () => ({ code: 0, stdout: "[]" }))).toBeNull();
+		writeFileSync(join(dir, ACCOUNT_FILE), "not json");
+		expect(() => loadWindowsAccounts(dir, () => ({ code: 0, stdout: "[]" }))).toThrow(/not readable/);
+		writeFileSync(join(dir, ACCOUNT_FILE), JSON.stringify({ accounts: [{ name: "y-01", password: "0100aa" }, { name: "y-02", password: "0100bb" }], createdAt: "2026-12-03T00:00:00Z" }));
+		expect(() => loadWindowsAccounts(dir, () => ({ code: 1, stdout: "" }))).toThrow(/could not be read back/);
+		// One of two read back is not enough.
+		expect(() => loadWindowsAccounts(dir, () => ({ code: 0, stdout: '[{"name":"y-01","password":"a"}]' }))).toThrow(/could not be read back/);
+		let script = "";
+		const got = loadWindowsAccounts(dir, (_argv, stdin) => ((script = stdin), { code: 0, stdout: '[{"name":"y-01","password":"a"},{"name":"y-02","password":"b"}]' }));
+		expect(got).toEqual([{ name: "y-01", password: "a" }, { name: "y-02", password: "b" }]);
+		expect(script).toContain("ConvertTo-SecureString '0100aa'");
+		// The first version's file (one account) still reads.
+		writeFileSync(join(dir, ACCOUNT_FILE), JSON.stringify({ name: "yard-ws-1", password: "0100cc", createdAt: "x" }));
+		expect(loadSavedAccounts(dir)?.accounts).toEqual([{ name: "yard-ws-1", password: "0100cc" }]);
 	});
 
 	test("git works in the owner's checkouts as the account, after any safe.directory already set", () => {

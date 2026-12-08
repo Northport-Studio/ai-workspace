@@ -16,7 +16,7 @@
 	// The lists say which of the tab's monitor blocks are drafts.
 	const any = $derived(canvas.blocks.some((block) => block.type === "flow" || block.type === "cron" || block.type === "environment"));
 	$effect(() => (any ? monitors.store.use(["flows", "cron", "environments"]) : undefined));
-	let busy = $state(false);
+	let busy = $state(false); // ui-state: the request is under way
 
 	async function turnOn() {
 		busy = true;

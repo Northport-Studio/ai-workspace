@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, addDoc, docFilePrefix, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, renameDoc, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, updateBlock as updateBlockIn } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import { tempDir } from "@yard/shared/testing";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
@@ -210,8 +211,7 @@ describe("canvas document on the runner", () => {
 
 describe("yard-canvas requests", () => {
 	test("an extract request becomes a code block beside its repo block; bad requests are refused", async () => {
-		const { mkdirSync: mkdir, mkdtempSync, symlinkSync, writeFileSync: write, readFileSync: read, existsSync: exists } = await import("node:fs");
-		const { tmpdir } = await import("node:os");
+		const { mkdirSync: mkdir, symlinkSync, writeFileSync: write, readFileSync: read, existsSync: exists } = await import("node:fs");
 		const WS = "ws_canvasreq00000000000000000";
 		const ref = { workspaceId: WS, container: null };
 		const t = createTestRunner();
@@ -221,7 +221,7 @@ describe("yard-canvas requests", () => {
 			const repo = addBlock(entry.doc, { type: "repo", x: 0, y: 0, title: "acme/app", repoId: "rpo_1", slug: "app" }, "api");
 			mkdir(join(home, "repos", "app", "docs"), { recursive: true });
 			write(join(home, "repos", "app", "docs", "roadmap.md"), "# Roadmap\n");
-			const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
+			const outside = tempDir("yard-outside-");
 			write(join(outside, "secret.md"), "TOP SECRET");
 			symlinkSync(join(outside, "secret.md"), join(home, "repos", "app", "link.md"));
 
@@ -691,9 +691,8 @@ describe("yard-canvas on a document that keeps docs", () => {
 
 describe("hostile paths", () => {
 	test("a note cannot be pointed outside its canvas, and planted symlinks are never read or written through", async () => {
-		const { mkdtempSync, symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");
-		const { tmpdir } = await import("node:os");
-		const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
+		const { symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");
+		const outside = tempDir("yard-outside-");
 		write(join(outside, "secret.txt"), "TOP SECRET");
 
 		const WS = "ws_hostile0000000000000000000";
@@ -772,6 +771,24 @@ describe("sheets", () => {
 		const files = (await t.call("git.diffFiles", { root, target: saved.sha! })).files.map((f) => f.path);
 		expect(files).toContain(`sheets/${SHEET}/canvas/${note.id}.md`);
 		expect(files.some((f) => f.startsWith(`sheets/${SHEET}/.yard/docs/`))).toBe(false);
+	});
+
+	test("a note written into a sheet's canvas/ before the sheet is opened is on it soon after, not at the next rescan", async () => {
+		const early = `sht_${"early".padEnd(26, "0")}`;
+		const dir = join(home, "sheets", early, "canvas");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "brief.md"), "# Brief\n\nWritten before anyone opened the sheet.\n");
+		const sheet = new Y.Doc();
+		const seen = events.length;
+		Y.applyUpdate(sheet, Buffer.from((await t.call("doc.load", { ...sheetRef, sheet: early })).state, "base64"));
+		// The rescan of the test runner is a minute away: only the look made on opening can find it this soon.
+		// Updates apply idempotently, so each try replays all of them.
+		const text = () => {
+			for (const e of events.slice(seen)) if (e.name === "doc.update" && e.payload.sheet === early) Y.applyUpdate(sheet, Buffer.from(e.payload.update, "base64"));
+			const note = readBlocks(sheet).find((b) => b.type === "note" && b.file === "canvas/brief.md");
+			return note ? fragmentToMarkdown(sheet.getXmlFragment(noteFragmentName(note.id))) : "";
+		};
+		await until(() => text().includes("Written before anyone opened the sheet."), 4000, "the note from before the sheet was opened");
 	});
 
 	test("an id that is not a sheet id never becomes a path", async () => {

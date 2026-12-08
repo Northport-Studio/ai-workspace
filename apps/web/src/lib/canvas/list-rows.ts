@@ -54,8 +54,6 @@ const ICON: Record<BlockType, IconName> = {
 	goal: "target",
 };
 
-export const blockIcon = (type: BlockType): IconName => ICON[type];
-
 export interface ListRowContext {
 	titleOf: (block: Block) => string;
 	/** A quiet second text for a block: the start of a note, the state of a monitor. */

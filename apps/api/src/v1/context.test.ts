@@ -24,7 +24,7 @@ describe("context preview", () => {
 		sam = await t.signUp("sam@elsewhere.dev", "Sam Ruiz");
 		const make = async (who: TestUser, name: string) => {
 			const orgId = ((await (await who.post("/v1/orgs", { name })).json()) as { id: string }).id;
-			const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: `${name}-01`, tokenHash: `hash-${name}`, version: "0.23.0" }).returning();
+			const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: `${name}-01`, tokenHash: `hash-${name}`, version: "0.66.0" }).returning();
 			const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: name.toLowerCase(), name, status: "ready", runnerId: host!.id, createdBy: who.id }).returning();
 			return ws!.id;
 		};

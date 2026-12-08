@@ -1,4 +1,5 @@
 /** Which files a view is about, and helpers shared by the explorer, the workbench and the git view. */
+import { timeAgo } from "@yard/shared";
 import { API_URL } from "#lib/env.ts";
 
 /**
@@ -147,16 +148,4 @@ export function ancestors(path: string): string[] {
 export const rangeText = (from: number, to: number = from): string => (from === to ? `${from}` : `${Math.min(from, to)}–${Math.max(from, to)}`);
 
 /** "2h ago" for a commit date. */
-export function relativeTime(date: string, now = Date.now()): string {
-	const at = Date.parse(date);
-	if (Number.isNaN(at)) return "";
-	const seconds = Math.max(0, Math.round((now - at) / 1000));
-	if (seconds < 60) return "just now";
-	const minutes = Math.round(seconds / 60);
-	if (minutes < 60) return `${minutes}m ago`;
-	const hours = Math.round(minutes / 60);
-	if (hours < 24) return `${hours}h ago`;
-	const days = Math.round(hours / 24);
-	if (days < 30) return `${days}d ago`;
-	return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
+export const relativeTime = (date: string, now = Date.now()): string => timeAgo(date, { now, round: Math.round, dateFrom: 30 });

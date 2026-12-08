@@ -3,6 +3,7 @@
  * machine's owner, or is refused. Pure, so every rule is tested without a link; `local-control.ts` applies it.
  */
 import { CONTROL_ERRORS, type ControlLevel, PLACES_WORKSPACE, type RequestedBy, STARTS_WORK } from "@yard/shared/protocol";
+import type { AskKind } from "@yard/shared/desktop";
 
 export interface ControlState {
 	level: ControlLevel;
@@ -16,8 +17,6 @@ export interface ControlState {
 	/** Approvals the owner gave for this process's lifetime: `<kind>:<workspace>:<user>`. */
 	remembered: ReadonlySet<string>;
 }
-
-export type AskKind = "workspace" | "terminal" | "agent-login" | "turn" | "tests";
 
 export type Decision = { allow: true } | { allow: false; code: string; message: string } | { ask: AskKind; workspaceId: string | null; key: string };
 

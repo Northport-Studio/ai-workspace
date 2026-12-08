@@ -50,17 +50,17 @@
 	const byId = $derived(new Map([...list.containers, ...list.closed].map((c) => [c.id, c])));
 
 	/** The project whose row menu is open, and where. */
-	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement; point?: MenuPoint } | null>(null);
-	let filterAt = $state<HTMLElement | null>(null);
-	let groupAt = $state<HTMLElement | null>(null);
+	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement; point?: MenuPoint } | null>(null); // ui-state: the row menu that is open
+	let filterAt = $state<HTMLElement | null>(null); // ui-state: the filter menu is open, hanging from this element
+	let groupAt = $state<HTMLElement | null>(null); // ui-state: the group menu is open, hanging from this element
 	/** Unfolded unless this viewer folded it. */
-	let queueOpen = $state(!queueFolded());
+	let queueOpen = $state(!queueFolded()); // ui-state: the merge queue is unfolded
 	/** The project whose title is being typed anew in its row. */
-	let renaming = $state<string | null>(null);
+	let renaming = $state<string | null>(null); // ui-state: the row being renamed
 
 	// ── The hover card: a project's state under its name, as the sidebar shows it beside its row ──
 	/** The project whose card shows, and the name it hangs under. */
-	let peek = $state.raw<{ id: string; anchor: HTMLElement } | null>(null);
+	let peek = $state.raw<{ id: string; anchor: HTMLElement } | null>(null); // ui-state: the hover card that shows
 	let peekTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Touch screens have no hover: a tap opens the project. */
 	const canHover = () => window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false;
@@ -158,7 +158,7 @@
 		rememberQueueFold(!queueOpen);
 	}
 
-	let queueStrip = $state<HTMLElement | null>(null);
+	let queueStrip = $state<HTMLElement | null>(null); // ui-state: the queue strip's element
 	$effect(() => {
 		if (!showQueue || !queueStrip) return;
 		untrack(() => {

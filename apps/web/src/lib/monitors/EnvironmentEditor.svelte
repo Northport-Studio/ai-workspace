@@ -31,10 +31,10 @@
 	const used = $derived(env ? checks.usedBy(env) : { checks: 0, drafts: 0 });
 	const others = $derived(environments.filter((other) => other.id !== env?.id));
 
-	let menuAnchor = $state<HTMLElement | null>(null);
-	let renaming = $state<string | null>(null);
-	let renameBusy = $state(false);
-	let doomed = $state.raw<MonitorEnvironment | null>(null);
+	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
+	let renaming = $state<string | null>(null); // ui-state: the rename field's draft
+	let renameBusy = $state(false); // ui-state: the rename request is under way
+	let doomed = $state.raw<MonitorEnvironment | null>(null); // ui-state: the delete confirmation is open for this environment
 
 	const attempt = async (work: Promise<unknown>) => {
 		try {

@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own machine into a computer that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-12-07
+updated: 2026-12-08
 covers:
   - apps/runner/src/tool-path.ts
   - apps/runner/src/log.ts
@@ -36,7 +36,7 @@ covers:
   - apps/runner/src/windows/task.ts
   - apps/web/src/lib/runners/RunnerSetupSteps.svelte
   - apps/web/src/lib/runners/register-steps.ts
-  - docker-compose.runner.yml
+  - compose.yml
   - apps/runner/src/cli/connect.ts
 ---
 
@@ -725,7 +725,7 @@ After a change the service is restarted and followed until the computer is
 online. `--no-restart` only saves; without a service, the change applies at
 the next `yard runner start`. A mode change is refused while workspaces run
 on the computer. A setting that the service's environment sets (`RUNNER_TOKEN`,
-`RUNNER_MODE`, `RUNNER_API_URL`, for example in a compose file) wins over
+`RUNNER_MODE`, `YARD_SERVER`, for example in a compose file) wins over
 the saved one: `set` says so and tells you to change it there.
 
 ## Checking a computer {#checking-a-runner}
@@ -885,7 +885,7 @@ use a terminal key), keeps its token in `/var/lib/yard` and exits. On Coolify
 or Portainer, where there is no terminal, just deploy the file: the first
 start prints the code and the link in the log, and the computer starts once
 you confirm. **Register computer → Docker Compose** still works too: it shows
-the file with `RUNNER_API_URL` and `RUNNER_TOKEN` to set. Leave
+the file with `YARD_SERVER` and `RUNNER_TOKEN` to set. Leave
 `RUNNER_DATA_DIR` unset.
 
 A server that already runs a compose computer takes another organization the
@@ -935,8 +935,9 @@ computer was deployed from version 2`, with a link to the new file. Files from b
 the variable existed count as version 1.
 
 To move to the new file, copy it again from **Register computer** (or from
-`/runner-compose.yml`), keep your `RUNNER_API_URL` and `RUNNER_TOKEN` (and
-`RUNNER_DATA_DIR` if you set one), and redeploy. The notice goes away once
+`/runner-compose.yml`), keep your `RUNNER_TOKEN` (and `RUNNER_DATA_DIR` if
+you set one), and redeploy. A `RUNNER_API_URL` you set for an older file
+still works with the new one; `YARD_SERVER` is its new name. The notice goes away once
 the computer is back online. Do not edit `RUNNER_COMPOSE_VERSION` yourself.
 
 
@@ -1212,7 +1213,7 @@ needs no open port. A computer's own address and hosting cannot both use port
 `yard runner hosting set --listen …`).
 
 **A computer in a container, or behind Coolify.** A computer started from
-`docker-compose.runner.yml` hosts apps too: it joins the proxy's network and
+`runner-compose.yml` hosts apps too: it joins the proxy's network and
 each project's network by itself. On a server where another proxy already
 holds ports 80 and 443 (Coolify's `coolify-proxy`, Caddy, nginx), the computer
 notices it and goes **behind** that proxy by itself: it listens on
@@ -1227,7 +1228,7 @@ address; [Run a computer on Coolify](coolify.md) walks through the install.
 from the machine, and wins over the field:
 
 ```yaml
-# docker-compose.runner.yml, or the service's environment in Coolify
+# runner-compose.yml, or the service's environment in Coolify
 environment:
   RUNNER_HOSTING_LISTEN: 127.0.0.1:8443
 ```

@@ -14,11 +14,11 @@
 	import { withMessages } from "./messages-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
-	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+
 
 	let props: SidebarHostProps = $props();
 	const host = sidebarHost(() => props);
-	const { session, sidebar, nav, orgSlug, org, variant, width, resize, onnew, onfeedback, onquickstart, onclose, onnavigate } = $derived(props);
+	const { session, sidebar, nav, orgSlug, org, variant, width, resize, onnew, onfeedback, onquickstart, onclose, onnavigate, registry } = $derived(props);
 	const phone = $derived(host.phone);
 	const canEdit = $derived(host.canEdit);
 	const store = $derived(host.store);
@@ -33,7 +33,7 @@
 	});
 	const FOOT_ROW = "mx-2 flex items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover";
 	/** Each view a mod adds to `sidebar.section` is a section of its own, folded, moved and hidden like Yard's. */
-	const modSections = $derived<NavKindSection[]>(viewRegistry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
+	const modSections = $derived<NavKindSection[]>(registry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
 	/** Every section before the person's order and hiding. */
 	const allSections = $derived([...host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list), ...modSections]);
 	/** The foot's rows above Workspace settings (plan 6): Mods and Computers; Agents (plan 10) follows them and opens its settings tab. */
@@ -133,7 +133,7 @@
 {/snippet}
 
 {#snippet modSection(id: string)}
-	<ViewSlot workspaceId={workspace.id} slot="sidebar.section" only={id.slice("view:".length)} context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && onnavigate(ref.href)} />
+	<ViewSlot {registry} workspaceId={workspace.id} slot="sidebar.section" only={id.slice("view:".length)} context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && onnavigate(ref.href)} />
 {/snippet}
 
 {#snippet selectionBar()}

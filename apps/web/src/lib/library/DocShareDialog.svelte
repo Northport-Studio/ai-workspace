@@ -4,7 +4,8 @@
 	 * Share a doc outside the organization). A switch turns it on and off; while it is on, the link with Copy link and
 	 * Reset link (which asks first), and how often it was opened. People who may not manage it only read whether it is on.
 	 */
-	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, Icon, Modal, Spinner, Toggle } from "@yard/shared/ui";
+	import { Banner, Button, Icon, Spinner, Toggle } from "@yard/shared/ui";
+	import ShareFrame from "#lib/workspace/ShareFrame.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { DocShareInfo } from "./doc-share.svelte.ts";
 
@@ -26,7 +27,7 @@
 	const share = $derived(info?.share ?? null);
 	const canManage = $derived(!!info?.canManage);
 	const allowed = $derived(info?.allowed ?? true);
-	let confirmReset = $state(false);
+	let confirmReset = $state(false); // ui-state: the reset confirmation is showing
 
 	const views = $derived.by(() => {
 		if (!share) return "";
@@ -35,10 +36,7 @@
 	});
 </script>
 
-<Modal width={520} label={`Share "${title}"`} {onclose}>
-	<div class="contents" data-dialog="doc-share">
-		<DialogHeader title={`Share "${title}"`} gap={8} />
-		<DialogBody class="gap-3 py-2">
+<ShareFrame {title} dialog="doc-share" bodyClass="gap-3 py-2" footerJustify={share?.url && canManage ? "between" : "end"} {onclose}>
 			{#if loading}
 				<div class="flex justify-center py-[18px]"><Spinner size={16} /></div>
 			{:else}
@@ -77,12 +75,10 @@
 				{/if}
 				{#if error}<Banner tone="red">{error}</Banner>{/if}
 			{/if}
-		</DialogBody>
-		<DialogFooter justify={share?.url && canManage ? "between" : "end"}>
-			{#if share?.url && canManage}
-				<Button variant="secondary" size="sm" disabled={busy !== null || confirmReset} onclick={() => (confirmReset = true)}>Reset link</Button>
-			{/if}
-			<Button variant="primary" size="lg" onclick={() => onclose()}>Done</Button>
-		</DialogFooter>
-	</div>
-</Modal>
+	{#snippet footer()}
+		{#if share?.url && canManage}
+			<Button variant="secondary" size="sm" disabled={busy !== null || confirmReset} onclick={() => (confirmReset = true)}>Reset link</Button>
+		{/if}
+		<Button variant="primary" size="lg" onclick={() => onclose()}>Done</Button>
+	{/snippet}
+</ShareFrame>

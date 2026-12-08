@@ -5,16 +5,18 @@
 	 * not drawn here.
 	 */
 	import ActionCard from "./ActionCard.svelte";
-	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
+	import { CONTINUE, type ContinueAs, type InvestigationUi } from "#lib/workspace/investigation.svelte.ts";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 
 	interface Props {
 		message: ChatMessageDto;
 		/** False for viewers: the cards say what is offered, without buttons. */
 		canAct: boolean;
+		/** The open investigation, which the cards continue. */
+		investigation: InvestigationUi;
 	}
 
-	let { message, canAct }: Props = $props();
+	let { message, canAct, investigation: investigationUi }: Props = $props();
 
 	const steps = $derived(message.actions.flatMap((action) => (action.kind === "next" ? [action] : [])));
 </script>

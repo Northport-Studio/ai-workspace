@@ -1,13 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { composeFileVersion, hostingListen, loadConfig, validateDataDir } from "./config.ts";
 import { scrub, redact } from "./log.ts";
 import { dropPrivileges } from "./box/process.ts";
 import { configPath, currentToken, loadPersistedConfig, savePersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 
-const tmp = () => mkdtempSync(join(tmpdir(), "yard-runner-"));
+const tmp = () => tempDir("yard-runner-");
 
 describe("runner config", () => {
 	test("the hosting listen address: the environment, then config.json, then Yard's, then 0.0.0.0:443", () => {
@@ -37,6 +37,12 @@ describe("runner config", () => {
 		const ok = loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" });
 		expect(ok.driver).toBe("process");
 		expect(ok.posixMode).toBe("off");
+	});
+
+	test("a value that can never work stops the runner at start-up, naming the variable", () => {
+		const start = () => loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_BOX_IDLE_MINUTES: "soon", RUNNER_POSIX_MODE: "root" });
+		expect(start).toThrow('RUNNER_BOX_IDLE_MINUTES="soon": must be a number');
+		expect(start).toThrow('RUNNER_POSIX_MODE="root"');
 	});
 
 	test("enrolment is persisted with mode 0600 and read back", () => {
@@ -145,7 +151,7 @@ describe("--data-dir", () => {
 });
 
 describe("the network pool", () => {
-	const dataDir = mkdtempSync(join(tmpdir(), "yard-netpool-"));
+	const dataDir = tempDir("yard-netpool-");
 	test("default, docker, and a custom range from the environment", () => {
 		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).networkPool).toEqual({ cidr: "10.213.0.0/16", prefix: 24 });
 		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "docker" }).networkPool).toBe("docker");

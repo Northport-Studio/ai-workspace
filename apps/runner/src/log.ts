@@ -1,6 +1,7 @@
 /** Single-line JSON logs. Anything registered with `redact` is scrubbed from every line. */
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname } from "node:path";
+import { redact as mask } from "@yard/shared/redact";
 
 const secrets = new Set<string>();
 
@@ -12,12 +13,8 @@ export function unredact(value: string): void {
 	secrets.delete(value);
 }
 
-export function scrub(text: string): string {
-	let out = text;
-	for (const s of secrets) out = out.split(s).join("[redacted]");
-	// Credentials written into a URL (`https://x-access-token:…@github.com/…`) are never shown, registered or not.
-	return out.replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@"']+@/gi, "$1[redacted]@");
-}
+/** Registered values, token shapes and credentials written into a URL are never shown. */
+export const scrub = (text: string): string => mask(text, secrets);
 
 /** A log file next to the console: a runner started in a terminal (no service writing its output to a file) keeps one too. */
 const MAX_LOG_BYTES = 10 * 1024 * 1024;
@@ -32,9 +29,6 @@ export function logToFile(path: string): void {
 		sink = null;
 	}
 }
-
-/** The file `logToFile` appends to, or null. */
-export const logFilePath = (): string | null => sink?.path ?? null;
 
 function append(line: string): void {
 	if (!sink) return;

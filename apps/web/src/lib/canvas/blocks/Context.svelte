@@ -17,7 +17,7 @@
 	const dropping = $derived(canvas.dropTargetId === block.id);
 	const hint = $derived(canvas.dropHint?.frameId === block.id ? canvas.dropHint.text : null);
 	const renaming = $derived(canvas.renamingId === block.id);
-	let input = $state<HTMLInputElement | null>(null);
+	let input = $state<HTMLInputElement | null>(null); // ui-state: the rename field's element
 
 	$effect(() => {
 		if (!renaming) return;

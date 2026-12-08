@@ -26,7 +26,7 @@ beforeAll(async () => {
 	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
 	caps = { os: "linux", arch: "x64", hostname: "box-01", cpus: 16, memBytes: 64 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric", sandboxedDocker: true, kvm: null };
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.40.0", capabilities: caps }).returning();
+	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "menu", title: "Menu", instructions: "Menu", status: "ready", createdBy: alex.id });
@@ -82,9 +82,9 @@ describe("Android emulator (KVM)", () => {
 });
 
 describe("the feedback runner line", () => {
-	const base = { kind: "org" as const, version: "0.39.0", driver: "docker" as const, os: "linux", arch: "x64", gpu: false, useGpu: false };
+	const base = { kind: "org" as const, version: "0.66.0", driver: "docker" as const, os: "linux", arch: "x64", gpu: false, useGpu: false };
 	test("says no KVM when the runner reported none, and nothing for a runner from before it", () => {
-		expect(feedbackRunnerLine({ ...base, kvm: false, useKvm: false })).toBe("org runner 0.39.0 · docker · linux/x64 · no GPU · no KVM");
-		expect(feedbackRunnerLine(base)).toBe("org runner 0.39.0 · docker · linux/x64 · no GPU");
+		expect(feedbackRunnerLine({ ...base, kvm: false, useKvm: false })).toBe("org runner 0.66.0 · docker · linux/x64 · no GPU · no KVM");
+		expect(feedbackRunnerLine(base)).toBe("org runner 0.66.0 · docker · linux/x64 · no GPU");
 	});
 });

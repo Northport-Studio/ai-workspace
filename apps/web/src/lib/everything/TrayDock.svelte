@@ -6,9 +6,9 @@
 	 */
 	import { Button, Icon, IconButton } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { tray } from "./tray.svelte.ts";
+	import type { Tray } from "./tray.svelte.ts";
 
-	let { session }: { session: WorkspaceSession } = $props();
+	let { session, tray }: { session: WorkspaceSession; tray: Tray } = $props();
 
 	const count = $derived(tray.items.length);
 	const chatCount = $derived(tray.refs.length);

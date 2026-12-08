@@ -36,7 +36,7 @@ function fakeRunner(runnerId: string, answer: (token: string) => { code: string 
 			t.deps.links.detach(runnerId, socket);
 		},
 	};
-	t.deps.links.attach(runnerId, socket, { capabilities: { os: options.os ?? "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: null, gpu: [], driver: "process", posixMode: "off", ...(options.install ? { install: options.install, checkoutRoot: options.checkoutRoot ?? null } : {}) } as never, version: options.version ?? "0.9.0", instance: "fake" });
+	t.deps.links.attach(runnerId, socket, { capabilities: { os: options.os ?? "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: null, gpu: [], driver: "process", posixMode: "off", ...(options.install ? { install: options.install, checkoutRoot: options.checkoutRoot ?? null } : {}) } as never, version: options.version ?? "0.66.0", instance: "fake" });
 	return { closed };
 }
 
@@ -75,7 +75,7 @@ describe("runner tokens", () => {
 		expect((await rowOf(created.runner.id)).setupTokenHash).toBe(await sha256Hex(rotated.token));
 		expect(rotated.runner.setupPending).toBe(true);
 		expect(fake.closed.map((c) => c.code)).toEqual([4003]);
-		expect(rotated.command).toBe(`yard runner up --api ${t.deps.env.PUBLIC_API_URL} --token ${rotated.token}`);
+		expect(rotated.command).toBe(`yard runner up --server ${t.deps.env.PUBLIC_API_URL} --token ${rotated.token}`);
 	});
 
 	test("a new runner gets a setup token, shown again until its first connection swaps it for the runner token", async () => {
@@ -173,10 +173,10 @@ describe("runner restart", () => {
 describe("runner update", () => {
 	test("an online runner installs the newest build when an admin asks, and says how it restarts", async () => {
 		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-01" }));
-		fakeRunner(created.runner.id, () => ({ from: "0.6.0", to: "0.7.1", restart: "service" }), "runner.update");
+		fakeRunner(created.runner.id, () => ({ from: "0.66.0", to: "0.66.1", restart: "service" }), "runner.update");
 		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, {});
 		expect(res.status).toBe(200);
-		expect(await body<unknown>(res)).toEqual({ from: "0.6.0", to: "0.7.1", restart: "service" });
+		expect(await body<unknown>(res)).toEqual({ from: "0.66.0", to: "0.66.1", restart: "service" });
 	});
 
 	test("a runner from before the call is told to run yard update once, not handed a 502", async () => {
@@ -189,22 +189,9 @@ describe("runner update", () => {
 		expect(error.error).toContain("yard update");
 	});
 
-	test("a Windows build before 0.50.2 cannot update itself: it is handed the PowerShell installer, and never asked", async () => {
-		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-win-old" }));
-		let asked = 0;
-		fakeRunner(created.runner.id, () => (asked++, { from: "0.50.1", to: "0.51.0", restart: "service" }), "runner.update", { os: "win32", version: "0.50.1" });
-		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, {});
-		expect(res.status).toBe(409);
-		const error = await body(res);
-		expect(error.code).toBe("runner_update_manual");
-		expect(error.command).toMatch(/^irm .+\/install\.ps1 \| iex$/);
-		expect(error.error).toContain("install.ps1");
-		expect(asked).toBe(0);
-	});
-
-	test("a Windows build from 0.50.2 on updates as any other", async () => {
+	test("a Windows build updates as any other", async () => {
 		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-win-new" }));
-		fakeRunner(created.runner.id, () => ({ from: "0.50.2", to: "0.51.0", restart: "service" }), "runner.update", { os: "win32", version: "0.50.2", install: "build" });
+		fakeRunner(created.runner.id, () => ({ from: "0.66.0", to: "0.66.1", restart: "service" }), "runner.update", { os: "win32", version: "0.66.0", install: "build" });
 		expect((await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, {})).status).toBe(200);
 	});
 
@@ -218,32 +205,21 @@ describe("runner update", () => {
 		expect(error.command).toBe('cd "/home/me/ai-workspace" && git pull --ff-only && bun install');
 	});
 
-	test("a runner older than 0.30.0 is not asked to wait until idle: it is told it cannot, before anything is sent", async () => {
-		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-03" }));
-		let asked = 0;
-		fakeRunner(created.runner.id, () => (asked++, { from: "0.9.0", to: "0.30.0", restart: "service" }), "runner.update");
-		const res = await owner.post(`/v1/orgs/${orgId}/runners/${created.runner.id}/update`, { whenIdle: true });
-		expect(res.status).toBe(409);
-		const error = await body(res);
-		expect(error.code).toBe("runner_update_when_idle_unsupported");
-		expect(error.error).toContain("0.9.0");
-		expect(asked).toBe(0);
-	});
 
 	test("what an older runner is busy with is unknown, not an empty list", async () => {
 		const created = await body(await owner.post(`/v1/orgs/${orgId}/runners`, { name: "update-04" }));
 		fakeRunner(created.runner.id, () => ({ code: "unknown_method" }), "runner.busyWork");
 		const busy = await body(await owner.get(`/v1/orgs/${orgId}/runners/${created.runner.id}/busy`));
-		expect(busy).toEqual({ work: [], hidden: 0, listed: false, whenIdle: false, version: "0.9.0" });
+		expect(busy).toEqual({ work: [], hidden: 0, listed: false, whenIdle: true, version: "0.66.0" });
 	});
 
 	test("the owner of a personal runner updates it and reads what runs on it; anyone else gets 404", async () => {
 		const mine = (await body(await owner.post("/v1/me/runners", { name: "alex-laptop" }))).runner;
 		let asked = 0;
-		fakeRunner(mine.id, () => (asked++, { from: "0.9.0", to: "0.30.0", restart: "service" }), "runner.update");
+		fakeRunner(mine.id, () => (asked++, { from: "0.66.0", to: "0.66.1", restart: "service" }), "runner.update");
 		const res = await owner.post(`/v1/me/runners/${mine.id}/update`, {});
 		expect(res.status).toBe(200);
-		expect(await body<Record<string, unknown>>(res)).toEqual({ from: "0.9.0", to: "0.30.0", restart: "service" });
+		expect(await body<Record<string, unknown>>(res)).toEqual({ from: "0.66.0", to: "0.66.1", restart: "service" });
 		expect(asked).toBe(1);
 		const stranger = await t.signUp("stranger@elsewhere.dev");
 		expect((await stranger.post(`/v1/me/runners/${mine.id}/update`, {})).status).toBe(404);

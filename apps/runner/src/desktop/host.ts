@@ -6,11 +6,12 @@ import { dirname, join, resolve } from "node:path";
 import { compareVersions, VERSION_RE } from "@yard/shared";
 import { loadAssignments, loadSavedAccounts, loadSharedFolders } from "../windows/account.ts";
 import { createApiClient } from "@yard/shared/client";
+import type { CheckResult, ServerKind } from "@yard/shared/desktop";
 import type { RequestedBy } from "@yard/shared/protocol";
 import { apiUrl, unwrap } from "../cli/api.ts";
 import { readKey, useApi } from "../cli/credentials.ts";
 import { controlRequest } from "../control/socket.ts";
-import { type CheckResult, type Probe, runChecks } from "../deps/check.ts";
+import { type Probe, runChecks } from "../deps/check.ts";
 import { autoUpdateOn, loadHistory, setAutoUpdate } from "../desktop-update.ts";
 import { startDockerDesktop } from "../docker-install.ts";
 import { hostExec } from "../exec.ts";
@@ -20,7 +21,7 @@ import type { SetupEvent } from "../setup-steps.ts";
 import { defaultServerDataDir } from "../cli/server.ts";
 import { loadConnections } from "../cli/connect.ts";
 import { DEFAULT_API_URL } from "../cli/util.ts";
-import type { Account, DesktopDeps, ExistingRunner, ServerKind } from "./backend.ts";
+import type { Account, DesktopDeps, ExistingRunner } from "./backend.ts";
 
 /** The web app's address for an API address when the API does not say (`/v1/health`): `api.useyard.app` → `useyard.app`. */
 export const webOrigin = (api: string) => api.replace(/\/\/api\./, "//").replace(/\/$/, "");

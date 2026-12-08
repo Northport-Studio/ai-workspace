@@ -53,3 +53,16 @@ export const mainCanvasHref = (base: string): string => `${base}/canvases/${MAIN
 
 /** Home's address. */
 export const homeHref = (base: string): string => base;
+
+/** A prototype's own page; `home` is the document it is kept in when it is not the workspace's own. */
+export const prototypeHref = (base: string, home: string | null, block: string): string => `${base}/prototypes/${encodeURIComponent(block)}${home ? `?sheet=${encodeURIComponent(home)}` : ""}`;
+
+/** The address of the doc page (`/docs/<doc>`), with `?sheet=` of the document that keeps the doc when it is not the workspace's own. On another page of the library (`path`), the doc stays a query. */
+export function libraryHref(base: string, sheetId: string | null, params: Record<string, string | null> = {}, path = ""): string {
+	const { doc, ...rest } = params;
+	const url = new URL(`${base}${path || (doc ? `/docs/${encodeURIComponent(doc)}` : "")}`, "http://x");
+	if (sheetId) url.searchParams.set("sheet", sheetId);
+	if (path && doc) url.searchParams.set("doc", doc);
+	for (const [key, value] of Object.entries(rest)) if (value !== null) url.searchParams.set(key, value);
+	return `${url.pathname}${url.search}`;
+}

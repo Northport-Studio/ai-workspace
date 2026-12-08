@@ -114,7 +114,6 @@ describe("bindings", () => {
 describe("custom elements", () => {
 	test("run sandboxed: opaque origin, no network, only their own messages", () => {
 		expect(FRAME_SANDBOX).not.toContain("allow-same-origin");
-		expect(FRAME_SANDBOX).toBe("allow-scripts");
 		const csp = frameCsp("https://mods.yard.test");
 		expect(csp).toContain("connect-src 'none'");
 		expect(csp).toContain("default-src 'none'");

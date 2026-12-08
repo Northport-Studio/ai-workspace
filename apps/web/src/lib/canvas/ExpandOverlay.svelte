@@ -4,6 +4,7 @@
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
+	import { repoBlocksOf } from "./repo-blocks.svelte.ts";
 	import FilePreviewPane from "#lib/library/FilePreviewPane.svelte";
 	
 	import { NOTE_PLACEHOLDERS, noteDnd, noteFiles } from "./note-dnd.ts";
@@ -26,9 +27,11 @@
 	const fragment = $derived(noteId && item ? (item.linked ? item.doc.getXmlFragment(noteFragmentName(noteId)) : canvas.noteFragment(noteId)) : null);
 	/** The expanded block on the canvas: the link, for a linked item. */
 	const shownId = $derived(canvas.expanded?.id ?? null);
+	/** The expanded repository's explorer, kept with the canvas's repo blocks. */
+	const explorer = $derived(repoBlocksOf(canvas).explorer);
 	
 
-	let editor = $state<RichEditor>();
+	let editor = $state<RichEditor>(); // ui-state: the editor component bound in the markup
 
 	const APPEND: { kind: AppendKind; label: string }[] = [
 		{ kind: "text", label: "Add text" },
@@ -117,18 +120,17 @@
 			{#key block.id}
 				<!-- Keyed by the branch: when another one is checked out, the explorer starts over on its files. -->
 				{#key block.branch}
+					{#if explorer}
 					<RepoExplorer
-						workspaceId={canvas.host.workspaceId}
+						{explorer}
 						repo={{ slug: block.slug, title: block.title, branch: block.branch }}
-						highlights={block.highlights}
 						readOnly={canvas.readOnly}
-						initial={canvas.expandedFocus}
-						onhighlightschange={(next) => canvas.setHighlights(block.id, next)}
 						onextract={(excerpt) => {
 							if (canvas.extractCode(block.id, excerpt)) canvas.collapse();
 						}}
 						onclose={() => canvas.collapse()}
 					/>
+					{/if}
 				{/key}
 			{/key}
 		{/if}

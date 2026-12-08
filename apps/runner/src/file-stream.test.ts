@@ -122,29 +122,6 @@ describe("downloads stream from the runner", () => {
 	});
 });
 
-describe("a runner without the file streams", () => {
-	test("serves files up to 10 MB in one read and refuses larger ones with an update message", async () => {
-		// What an older runner said in its hello.
-		const conn = (stack.api.deps.links as unknown as { connections: Map<string, { version: string }> }).connections.get(runner.runnerId)!;
-		const version = conn.version;
-		conn.version = "0.56.0";
-		try {
-			const small = randomBytes(3 * 1024 * 1024);
-			writeFileSync(join(home, "uploads", "small.bin"), small);
-			const ok = await alex.request(fileUrl("uploads/small.bin"));
-			expect(ok.status).toBe(200);
-			expect(Buffer.from(await ok.arrayBuffer()).equals(small)).toBe(true);
-			writeFileSync(join(home, "uploads", "eleven.bin"), randomBytes(11 * 1024 * 1024));
-			const refused = await alex.request(fileUrl("uploads/eleven.bin"));
-			expect(refused.status).toBe(413);
-			expect(await refused.text()).toContain("Update the computer");
-			expect(online()).toBe(true);
-		} finally {
-			conn.version = version;
-		}
-	});
-});
-
 describe("relayed uploads go to the runner in chunks", () => {
 	test("a 40 MB upload is written whole and atomically", async () => {
 		const data = randomBytes(40 * 1024 * 1024);

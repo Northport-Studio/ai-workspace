@@ -13,7 +13,7 @@
 	/** The words beside a row or tab: at its right, or its left when the window ends first. */
 	const flip = $derived(!!verdict && verdict.rect.left + verdict.rect.width + 340 > window.innerWidth);
 	// The menu hangs from a point on the page, not a button.
-	let anchor = $state<HTMLElement | null>(null);
+	let anchor = $state<HTMLElement | null>(null); // ui-state: the point the menu hangs from
 	const rich = $derived(drag.attaching ? drag.richMenu() : null);
 </script>
 

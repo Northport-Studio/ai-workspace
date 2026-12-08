@@ -36,10 +36,9 @@ export class Monitors {
 
 	/** The periodic workers, each under its own cluster lock. */
 	start(): void {
-		const leader = (name: string, job: () => Promise<void>) => this.deps.cluster.leader(name, job);
-		this.flows.start(leader);
-		this.cron.start(leader);
-		this.insights.start(leader);
+		this.flows.start();
+		this.cron.start();
+		this.insights.start();
 	}
 
 	stop(): void {

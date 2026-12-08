@@ -12,7 +12,7 @@ export interface DraftMonitorsRequest {
 	sheetId?: string | null;
 }
 
-class MonitorUi {
+export class MonitorUi {
 	/** "Draft monitors" is open. */
 	dialog = $state.raw<DraftMonitorsRequest | null>(null);
 	/** The draft that is open, with "Needs you" beside it. */

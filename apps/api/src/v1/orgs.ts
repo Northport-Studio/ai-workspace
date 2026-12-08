@@ -62,7 +62,10 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const auth = requireAuth(c);
 		const rows = await db.select({ org, role: orgMember.role }).from(orgMember).innerJoin(org, eq(org.id, orgMember.orgId)).where(eq(orgMember.userId, auth.user.id)).orderBy(org.createdAt);
-		const orgs = await Promise.all(rows.map(async (r) => toOrg(r.org, r.role, await memberCount(db, r.org.id))));
+		// Every org's member count in one query, not one per org.
+		const ids = rows.map((r) => r.org.id);
+		const counts = new Map(ids.length ? (await db.select({ orgId: orgMember.orgId, n: count() }).from(orgMember).where(inArray(orgMember.orgId, ids)).groupBy(orgMember.orgId)).map((r) => [r.orgId, r.n]) : []);
+		const orgs = rows.map((r) => toOrg(r.org, r.role, counts.get(r.org.id) ?? 0));
 		return c.json({ orgs }, 200);
 	});
 

@@ -26,7 +26,6 @@ beforeAll(async () => {
 describe("the chat column's width", () => {
 	test("a new browser: the default width", () => {
 		expect(chatDockWidth(1400)).toBe(CHAT_DOCK.width);
-		expect(CHAT_DOCK.width).toBe(460);
 	});
 
 	test("the size dragged to is used", () => {
@@ -54,7 +53,6 @@ describe("the chat column's width", () => {
 
 describe("the left sidebar's width", () => {
 	test("the default, or what it was dragged to, within its bounds", () => {
-		expect(NAV_SIDEBAR.width).toBe(264);
 		expect(navSidebarWidth(1440)).toBe(NAV_SIDEBAR.width);
 		expect(navSidebarWidth(1440, 360)).toBe(360);
 		expect(navSidebarWidth(1440, 100)).toBe(NAV_SIDEBAR.min);

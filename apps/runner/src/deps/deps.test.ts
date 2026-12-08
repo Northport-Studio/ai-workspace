@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { type CheckResult, checksReady, engineName, type Probe, runChecks } from "./check.ts";
+import type { CheckResult } from "@yard/shared/desktop";
+import { checksReady, engineName, type Probe, runChecks } from "./check.ts";
 import { dockerDmgUrl, installPlan, WINGET_ALREADY } from "./install.ts";
 
 const GB = 1e9;

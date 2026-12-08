@@ -106,7 +106,7 @@ export class AppEnvironments {
 			}
 		}
 		this.deps.apps.environmentsChanged(ws.id);
-		for (const repoId of moved) await apps.restartRepo({ workspace: ws, environment: next }, repoId);
+		for (const repoId of moved) await apps.restartLive({ workspace: ws, environment: next }, repoId);
 		return next;
 	}
 

@@ -32,14 +32,14 @@
 	let { boxes, list, onproject, onopentab, phone = false }: Props = $props();
 
 	/** The window's width: how many boxes fit. */
-	let width = $state(1280);
+	let width = $state(1280); // ui-state: measured window width
 	const placed = $derived(placeBoxes(boxes.boxes, width));
 	const labelOf = (id: string) => {
 		const found = boxes.messages?.byId(id);
 		return found ? conversationLabel(found) : "Conversation";
 	};
 	const unreadOf = (id: string) => boxes.messages?.byId(id)?.unread ?? 0;
-	let button = $state<HTMLElement | null>(null);
+	let button = $state<HTMLElement | null>(null); // ui-state: the button's element
 
 	// Drag a chat into a pane to keep it open there: a conversation as its tab, a project as its own.
 	const base = $derived(workspaceBase(page.params.org ?? "", page.params.workspace ?? ""));

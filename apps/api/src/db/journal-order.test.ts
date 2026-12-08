@@ -3,13 +3,14 @@
  * a parallel branch with an older timestamp is silently skipped on every existing database. 0074 and 0101 were; 0075 and 0102 repair them.
  */
 import { expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { tempDir } from "@yard/shared/testing";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { pgliteTemplate } from "../testing/database.ts";
 
 const MIGRATIONS = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "drizzle");
 // Already shipped out of order; 0075 re-applies 0074 and 0102 re-applies 0101, idempotently.
@@ -31,7 +32,7 @@ const runnerColumns = async (client: PGlite) =>
 	(await client.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'runner' and column_name like 'token_rotated_%' order by column_name`)).rows.map((r) => r.column_name);
 
 test("a database that skipped 0074 gets its columns from 0075", async () => {
-	const before = mkdtempSync(join(tmpdir(), "yard-mig-"));
+	const before = tempDir("yard-mig-");
 	cpSync(MIGRATIONS, before, { recursive: true });
 	const journal = readJournal(before);
 	journal.entries = journal.entries.slice(0, journal.entries.findIndex((e) => e.tag.startsWith("0074_")));
@@ -45,12 +46,12 @@ test("a database that skipped 0074 gets its columns from 0075", async () => {
 		expect(await runnerColumns(client)).toEqual(["token_rotated_at", "token_rotated_by"]);
 	} finally {
 		await client.close();
-		rmSync(before, { recursive: true, force: true });
 	}
 });
 
 test("0075 is a no-op where 0074 already ran", async () => {
-	const client = new PGlite();
+	// The tests' template database has run every migration already; running them again changes nothing.
+	const client = new PGlite({ loadDataDir: await pgliteTemplate() });
 	try {
 		await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
 		expect(await runnerColumns(client)).toEqual(["token_rotated_at", "token_rotated_by"]);
@@ -63,7 +64,7 @@ test("0075 is a no-op where 0074 already ran", async () => {
 });
 
 test("a database that skipped 0101 gets use_kvm from 0102", async () => {
-	const before = mkdtempSync(join(tmpdir(), "yard-mig-"));
+	const before = tempDir("yard-mig-");
 	cpSync(MIGRATIONS, before, { recursive: true });
 	const journal = readJournal(before);
 	journal.entries = journal.entries.slice(0, journal.entries.findIndex((e) => e.tag.startsWith("0101_")));
@@ -77,6 +78,5 @@ test("a database that skipped 0101 gets use_kvm from 0102", async () => {
 		expect(await kvmColumn(client)).toEqual(["use_kvm"]);
 	} finally {
 		await client.close();
-		rmSync(before, { recursive: true, force: true });
 	}
 });

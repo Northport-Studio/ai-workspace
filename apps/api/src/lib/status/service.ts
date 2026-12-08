@@ -94,7 +94,7 @@ async function insertIncident(
 
 export class Status {
 	readonly drafts: IncidentDrafts;
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 
 	constructor(private readonly deps: AppDeps) {
 		this.drafts = new IncidentDrafts(deps, this);
@@ -107,13 +107,11 @@ export class Status {
 
 	start(): void {
 		if (this.timer) return;
-		const run = () => void this.deps.cluster.leader("status", async () => void (await this.tick())).catch((err) => console.error(JSON.stringify({ tag: "status_worker_failed", error: String(err) })));
-		this.timer = setInterval(run, STATUS_TICK_MS);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("status", STATUS_TICK_MS, () => this.tick());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 

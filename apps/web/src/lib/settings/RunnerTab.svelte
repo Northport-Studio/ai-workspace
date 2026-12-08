@@ -23,7 +23,7 @@
 	const canManage = $derived(session.isOwner);
 	const current = $derived(workspace.runner);
 	const allowed = $derived(runner.allowed.data);
-	let moveOpen = $state(false);
+	let moveOpen = $state(false); // ui-state: the move dialog is open
 </script>
 
 <SettingsSection title="Home computer" description="The workspace's files, containers and terminals live here.{canManage ? '' : ' Workspace owners can move it.'}">

@@ -1,13 +1,13 @@
-import { existsSync, lstatSync, mkdtempSync, rmSync, statSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, lstatSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import type { HostExec } from "../exec.ts";
 import { stateFile } from "../state.ts";
 import { PosixAccounts } from "./accounts.ts";
 import { GID_BASE, initialPosixState, PosixAllocator, shortId, UID_BASE } from "./alloc.ts";
 
-const tmp = () => mkdtempSync(join(tmpdir(), "yard-posix-"));
+const tmp = () => tempDir("yard-posix-");
 
 describe("allocation", () => {
 	test("ids are stable per org/workspace, survive a restart, and are never reused", () => {

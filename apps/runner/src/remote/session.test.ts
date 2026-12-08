@@ -3,15 +3,14 @@
  * path jail, its sources unpacked into git repositories of its own; the folder stays after the turn, is reused by the
  * next turn, and goes once nothing used it for the runner's retention.
  */
-import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "../box/driver.ts";
 import { RemoteSessions, remoteSessionNote, sessionRel } from "./session.ts";
 
-const scratch = mkdtempSync(join(tmpdir(), "yard-session-"));
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tempDir("yard-session-");
 
 /** Runs commands on this machine, as the process driver does. */
 function localDriver(): BoxDriver {

@@ -354,29 +354,6 @@ const stories: Story[] = [
 		args: { kind: "NavItemMenu", open: false, itemKind: "doc", composerOpen: true },
 		presets: { Doc: {}, Project: { itemKind: "project", composerOpen: false }, Prototype: { itemKind: "prototype" }, Research: { itemKind: "research" } },
 	}),
-	defineStory({
-		component: "Composer",
-		title: "Composer: Home",
-		section: navigation,
-		note: "the work variant as Home has it: the context as chips with +, the text, the modes, Create a spec first and the button that follows it, where the project is made, the model and the mic",
-		render: CtlNavOverlay,
-		surface: "deep",
-		argTypes: {
-			text: { control: "text" },
-			mode: { control: "select", options: ["ask", "work", "prototype", "investigate", "refine"] },
-			specFirst: { control: "boolean", label: "Create a spec first" },
-			model: { control: "text", label: "Model label" },
-			listening: { control: "boolean", label: "Dictating" },
-		},
-		args: { kind: "Composer", text: "", mode: "work", specFirst: false, model: "Opus 5.5 · High", listening: false },
-		presets: {
-			Empty: {},
-			Written: { text: "Add bulk select to the asset library" },
-			"Spec first": { text: "Add bulk select to the asset library", specFirst: true },
-			Prototype: { mode: "prototype" },
-			Dictating: { listening: true },
-		},
-	}),
 ];
 
 export default stories;

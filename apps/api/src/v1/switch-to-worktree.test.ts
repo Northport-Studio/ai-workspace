@@ -25,7 +25,7 @@ beforeAll(async () => {
 	const { db, links } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.57.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	const [site] = await db.insert(repo).values({ orgId, slug: "site", fullName: "northport/site", cloneUrl: "https://github.com/northport/site.git", defaultBranch: "main" }).returning();
@@ -42,7 +42,7 @@ beforeAll(async () => {
 		{ containerId: ctrId, repoId: game!.id, mode: "worktree", branch: "ctr/checkout", base: "origin/main" },
 	]);
 	links.isOnline = () => true;
-	links.version = () => "0.57.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
 		if (method === "container.switchToWorktree") {

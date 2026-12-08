@@ -1,11 +1,11 @@
 /** A runner in a terminal keeps its log in a file too, started again past 10 MB; `setDebug` turns on what `--debug` names. */
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { debugging, log, logToFile, redact, setDebug } from "./log.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "yard-log-"));
+const dir = tempDir("yard-log-");
 afterAll(() => logToFile(join(dir, "off", "unused.log")));
 
 test("every line also goes to the file, redacted", () => {

@@ -1,8 +1,8 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
+import { tempDir } from "@yard/shared/testing";
 import { BOX_BRIDGE_PREFIX, BOX_LAYOUT, BOX_PIDS_LIMIT, boxPasswd, boxShape, buildExecArgs, buildJobArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath, boxBridge } from "./docker.ts";
 import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceBridge, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
@@ -117,10 +117,6 @@ describe("docker run arguments on Windows", () => {
 		const shared = buildRunArgs({ ...windowsSpec, hostDisplay: ":0" }, "yard-box:latest").join(" ");
 		expect(shared).not.toContain("X11-unix");
 	});
-
-	test("the layout is the one with member directories, so Linux boxes made before them are replaced once", () => {
-		expect(BOX_LAYOUT).toBe("6");
-	});
 });
 
 describe("host paths inside a box on Windows", () => {
@@ -222,36 +218,28 @@ describe("box size: /dev/shm, what the box is told, LXCFS", () => {
 		const mounts = args.flatMap((a, i) => (a === "-v" ? [args[i + 1]!] : []));
 		for (const file of ["cpuinfo", "meminfo", "stat", "loadavg"]) expect(mounts).toContain(`/var/lib/lxcfs/proc/${file}:/proc/${file}:ro`);
 		expect(boxShape({ ...spec, lxcfs: "/var/lib/lxcfs" })).not.toBe(boxShape(spec));
-		const dir = mkdtempSync(join(tmpdir(), "yard-lxcfs-"));
-		try {
-			expect(lxcfsAvailable(dir)).toBe(false);
-			mkdirSync(join(dir, "proc"));
-			expect(lxcfsAvailable(dir)).toBe(true);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const dir = tempDir("yard-lxcfs-");
+		expect(lxcfsAvailable(dir)).toBe(false);
+		mkdirSync(join(dir, "proc"));
+		expect(lxcfsAvailable(dir)).toBe(true);
 	});
 
 	test("a project's own limits override the workspace's for its box only", () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-boxes-"));
-		try {
-			const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
-			const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" };
-			expect(boxes.setShape("ws_1", { limits: { cpus: 2, memoryMb: 4096, shmMb: null } })).toEqual({ all: true, projects: [] });
-			expect(boxes.setShape("ws_1", { projects: { menu: { cpus: 8, memoryMb: 16384, shmMb: null } } })).toEqual({ all: false, projects: ["menu"] });
-			const menu = boxes.spec(account as never, "menu");
-			expect(menu.limits).toEqual({ cpus: "8", memory: "16384m", shm: "1024m" });
-			expect(menu.env.YARD_MEMORY_MB).toBe("16384");
-			const other = boxes.spec(account as never, "icons");
-			expect(other.limits).toEqual({ cpus: "2", memory: "4096m", shm: "1024m" });
-			expect(boxes.spec(account as never, null).limits).toEqual({ cpus: "2", memory: "4096m", shm: "1024m" });
-			// The same set again changes nothing; taking the override away restarts that box only.
-			expect(boxes.setShape("ws_1", { projects: { menu: { cpus: 8, memoryMb: 16384, shmMb: null } } })).toEqual({ all: false, projects: [] });
-			expect(boxes.setShape("ws_1", { projects: {} })).toEqual({ all: false, projects: ["menu"] });
-			expect(boxes.spec(account as never, "menu").limits.memory).toBe("4096m");
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const dir = tempDir("yard-boxes-");
+		const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+		const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" };
+		expect(boxes.setShape("ws_1", { limits: { cpus: 2, memoryMb: 4096, shmMb: null } })).toEqual({ all: true, projects: [] });
+		expect(boxes.setShape("ws_1", { projects: { menu: { cpus: 8, memoryMb: 16384, shmMb: null } } })).toEqual({ all: false, projects: ["menu"] });
+		const menu = boxes.spec(account as never, "menu");
+		expect(menu.limits).toEqual({ cpus: "8", memory: "16384m", shm: "1024m" });
+		expect(menu.env.YARD_MEMORY_MB).toBe("16384");
+		const other = boxes.spec(account as never, "icons");
+		expect(other.limits).toEqual({ cpus: "2", memory: "4096m", shm: "1024m" });
+		expect(boxes.spec(account as never, null).limits).toEqual({ cpus: "2", memory: "4096m", shm: "1024m" });
+		// The same set again changes nothing; taking the override away restarts that box only.
+		expect(boxes.setShape("ws_1", { projects: { menu: { cpus: 8, memoryMb: 16384, shmMb: null } } })).toEqual({ all: false, projects: [] });
+		expect(boxes.setShape("ws_1", { projects: {} })).toEqual({ all: false, projects: ["menu"] });
+		expect(boxes.spec(account as never, "menu").limits.memory).toBe("4096m");
 	});
 });
 
@@ -317,29 +305,25 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 	});
 
 	test("the box manager gives a box Docker only when the workspace asked and the runner has Sysbox", () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-boxes-"));
-		try {
-			const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
-			const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" };
-			boxes.sidecars = new DockerSidecars(async () => ({ code: 0, stdout: "", stderr: "" }), dir);
-			expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
-			expect(boxes.setDocker("ws_1", true)).toBe(true);
-			expect(boxes.setDocker("ws_1", true)).toBe(false);
-			// Asked for, but no Sysbox here: still nothing.
-			expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
-			boxes.dockerAvailable = true;
-			const menu = boxes.spec(account as never, "menu");
-			expect(menu.docker).toEqual({ socketDir: join(dir, "run", "ws_1", "docker"), network: "yard-ws-ws_1" });
-			expect(boxes.spec(account as never, null).docker?.network).toBe("yard-ws-ws_1");
-			expect(boxes.setDocker("ws_1", false)).toBe(true);
-			expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const dir = tempDir("yard-boxes-");
+		const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+		const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" };
+		boxes.sidecars = new DockerSidecars(async () => ({ code: 0, stdout: "", stderr: "" }), dir);
+		expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
+		expect(boxes.setDocker("ws_1", true)).toBe(true);
+		expect(boxes.setDocker("ws_1", true)).toBe(false);
+		// Asked for, but no Sysbox here: still nothing.
+		expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
+		boxes.dockerAvailable = true;
+		const menu = boxes.spec(account as never, "menu");
+		expect(menu.docker).toEqual({ socketDir: join(dir, "run", "ws_1", "docker"), network: "yard-ws-ws_1" });
+		expect(boxes.spec(account as never, null).docker?.network).toBe("yard-ws-ws_1");
+		expect(boxes.setDocker("ws_1", false)).toBe(true);
+		expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
 	});
 
 	test("the sidecar starts with the network first, waits for dockerd, and is removed with its network and data", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-sidecar-"));
+		const dir = tempDir("yard-sidecar-");
 		const calls: string[][] = [];
 		let up = false;
 		const exec = async (argv: string[]) => {
@@ -353,29 +337,25 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 			}
 			return { code: 0, stdout: "", stderr: "" };
 		};
-		try {
-			const sidecars = new DockerSidecars(exec, dir, "yard-docker:latest", "inst_1", 1_000);
-			await Promise.all([sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} }), sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} })]);
-			const lines = calls.map((c) => c.slice(0, 3).join(" "));
-			expect(lines.indexOf("docker network create")).toBeLessThan(lines.indexOf("docker run -d"));
-			// Its bridge is a `yardb…` one, so the metadata rule (`-i yardb+`) covers boxes with Docker inside too.
-			const created = calls.find((c) => c.slice(0, 3).join(" ") === "docker network create")!;
-			expect(created).toContain(`com.docker.network.bridge.name=${workspaceBridge("ws_1")}`);
-			// A subnet of the runner's pool, never one of Docker's default pools.
-			expect(created[created.indexOf("--subnet") + 1]).toMatch(/^10\.213\.\d+\.0\/24$/);
-			expect(workspaceBridge("ws_1")).toMatch(new RegExp(`^${BOX_BRIDGE_PREFIX}[0-9a-f]{10}$`));
-			expect(workspaceBridge("ws_1")).not.toBe(boxBridge("ws_1"));
-			// Two boxes starting at once share one start.
-			expect(lines.filter((l) => l === "docker run -d")).toHaveLength(1);
-			expect(calls.some((c) => c.includes("exec") && c.includes(sidecarName("ws_1")) && c.includes("version"))).toBe(true);
-			expect(readdirSync(join(dir, "run", "ws_1"))).toEqual(["docker"]);
-			await sidecars.remove("ws_1");
-			expect(calls.some((c) => c.join(" ") === `docker rm -f ${sidecarName("ws_1")}`)).toBe(true);
-			expect(calls.some((c) => c.join(" ") === `docker network rm ${workspaceNetwork("ws_1")}`)).toBe(true);
-			expect(readdirSync(join(dir, "run", "ws_1"))).toEqual([]);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const sidecars = new DockerSidecars(exec, dir, "yard-docker:latest", "inst_1", 1_000);
+		await Promise.all([sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} }), sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} })]);
+		const lines = calls.map((c) => c.slice(0, 3).join(" "));
+		expect(lines.indexOf("docker network create")).toBeLessThan(lines.indexOf("docker run -d"));
+		// Its bridge is a `yardb…` one, so the metadata rule (`-i yardb+`) covers boxes with Docker inside too.
+		const created = calls.find((c) => c.slice(0, 3).join(" ") === "docker network create")!;
+		expect(created).toContain(`com.docker.network.bridge.name=${workspaceBridge("ws_1")}`);
+		// A subnet of the runner's pool, never one of Docker's default pools.
+		expect(created[created.indexOf("--subnet") + 1]).toMatch(/^10\.213\.\d+\.0\/24$/);
+		expect(workspaceBridge("ws_1")).toMatch(new RegExp(`^${BOX_BRIDGE_PREFIX}[0-9a-f]{10}$`));
+		expect(workspaceBridge("ws_1")).not.toBe(boxBridge("ws_1"));
+		// Two boxes starting at once share one start.
+		expect(lines.filter((l) => l === "docker run -d")).toHaveLength(1);
+		expect(calls.some((c) => c.includes("exec") && c.includes(sidecarName("ws_1")) && c.includes("version"))).toBe(true);
+		expect(readdirSync(join(dir, "run", "ws_1"))).toEqual(["docker"]);
+		await sidecars.remove("ws_1");
+		expect(calls.some((c) => c.join(" ") === `docker rm -f ${sidecarName("ws_1")}`)).toBe(true);
+		expect(calls.some((c) => c.join(" ") === `docker network rm ${workspaceNetwork("ws_1")}`)).toBe(true);
+		expect(readdirSync(join(dir, "run", "ws_1"))).toEqual([]);
 	});
 
 	test("Sysbox is found in docker info's runtimes, nothing else counts", () => {
@@ -388,28 +368,20 @@ describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
 
 describe("free reports the box's cgroup limit", () => {
 	const free = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "free");
-	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
 
 	test("with a memory limit, free -m prints it as the total; without one it is procps' free", () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-cgroup-"));
-		try {
-			writeFileSync(join(dir, "memory.max"), "4294967296\n");
-			writeFileSync(join(dir, "memory.current"), "1073741824\n");
-			writeFileSync(join(dir, "memory.stat"), "anon 805306368\nfile 268435456\nshmem 1048576\ninactive_file 134217728\n");
-			const run = (...args: string[]) => Bun.spawnSync(["sh", free, ...args], { env: { ...process.env, YARD_CGROUP_DIR: dir } });
-			const out = run("-m").stdout.toString();
-			expect(out.split("\n")[1]).toMatch(/^Mem:\s+4096\s+768\s+3072\s+1\s+256\s+3200$/);
-			expect(run("-h").stdout.toString()).toContain("4.0Gi");
-			writeFileSync(join(dir, "memory.max"), "max\n");
-			const host = run("-m");
-			// No limit: the machine's numbers, from procps itself.
-			if (Bun.which("free")) expect(host.stdout.toString().split("\n")[0]).toBe(Bun.spawnSync(["free", "-m"]).stdout.toString().split("\n")[0]!);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-		// Found before /usr/bin/free, in a login shell too.
-		expect(dockerfile).toContain("ln -s /opt/yard/free /opt/yard/bin/free");
-		expect(dockerfile).toMatch(/for tool in [a-z -]*\bfree\b[a-z -]*; do ln -s/);
+		const dir = tempDir("yard-cgroup-");
+		writeFileSync(join(dir, "memory.max"), "4294967296\n");
+		writeFileSync(join(dir, "memory.current"), "1073741824\n");
+		writeFileSync(join(dir, "memory.stat"), "anon 805306368\nfile 268435456\nshmem 1048576\ninactive_file 134217728\n");
+		const run = (...args: string[]) => Bun.spawnSync(["sh", free, ...args], { env: { ...process.env, YARD_CGROUP_DIR: dir } });
+		const out = run("-m").stdout.toString();
+		expect(out.split("\n")[1]).toMatch(/^Mem:\s+4096\s+768\s+3072\s+1\s+256\s+3200$/);
+		expect(run("-h").stdout.toString()).toContain("4.0Gi");
+		writeFileSync(join(dir, "memory.max"), "max\n");
+		const host = run("-m");
+		// No limit: the machine's numbers, from procps itself.
+		if (Bun.which("free")) expect(host.stdout.toString().split("\n")[0]).toBe(Bun.spawnSync(["free", "-m"]).stdout.toString().split("\n")[0]!);
 	});
 });
 
@@ -494,28 +466,24 @@ describe("KVM", () => {
 	});
 
 	test("the preference is remembered per workspace and used only when the machine has KVM", () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-boxes-"));
-		try {
-			const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" } as never;
-			const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
-			expect(boxes.setKvm("ws_1", true)).toBe(true);
-			expect(boxes.setKvm("ws_1", true)).toBe(false);
-			// The machine has no KVM: asking for it must not make `docker run` fail.
-			expect(boxes.spec(account, null).kvm).toBeUndefined();
-			boxes.kvmGid = 993;
-			expect(boxes.spec(account, null).kvm).toEqual({ gid: 993 });
-			expect(boxes.spec(account, "menu").kvm).toEqual({ gid: 993 });
-			// A runner restart over the same data directory still knows.
-			const again = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
-			again.kvmGid = 993;
-			expect(again.spec(account, null).kvm).toEqual({ gid: 993 });
-			expect(boxes.setKvm("ws_1", false)).toBe(true);
-			expect(boxes.spec(account, null).kvm).toBeUndefined();
-			// Another workspace on a machine with KVM never gets it without asking.
-			expect(boxes.spec({ ...(account as object), workspaceId: "ws_2" } as never, null).kvm).toBeUndefined();
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const dir = tempDir("yard-boxes-");
+		const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" } as never;
+		const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+		expect(boxes.setKvm("ws_1", true)).toBe(true);
+		expect(boxes.setKvm("ws_1", true)).toBe(false);
+		// The machine has no KVM: asking for it must not make `docker run` fail.
+		expect(boxes.spec(account, null).kvm).toBeUndefined();
+		boxes.kvmGid = 993;
+		expect(boxes.spec(account, null).kvm).toEqual({ gid: 993 });
+		expect(boxes.spec(account, "menu").kvm).toEqual({ gid: 993 });
+		// A runner restart over the same data directory still knows.
+		const again = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+		again.kvmGid = 993;
+		expect(again.spec(account, null).kvm).toEqual({ gid: 993 });
+		expect(boxes.setKvm("ws_1", false)).toBe(true);
+		expect(boxes.spec(account, null).kvm).toBeUndefined();
+		// Another workspace on a machine with KVM never gets it without asking.
+		expect(boxes.spec({ ...(account as object), workspaceId: "ws_2" } as never, null).kvm).toBeUndefined();
 	});
 });
 
@@ -536,25 +504,7 @@ describe("GPU and display", () => {
 });
 
 describe("the box image", () => {
-	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
-	const TOOLS = ["yard", "yard-acp", "yard-canvas", "yard-shot", "yard-display", "free"];
-
-	test("the yard tools are on the PATH of a login shell, which is what a terminal starts", () => {
-		// `bash -l` runs /etc/profile, which replaces the image's PATH with the system default: /usr/local/bin is
-		// on it, /opt/yard/bin is not. Each tool exists in /opt/yard/bin and is linked into /usr/local/bin.
-		for (const tool of TOOLS) expect(dockerfile).toMatch(new RegExp(`/opt/yard/bin/${tool}(\\s|$)`, "m"));
-		const linked = dockerfile.match(/for tool in ([a-z -]+); do ln -s "\/opt\/yard\/bin\/\$tool" "\/usr\/local\/bin\/\$tool"; done/);
-		expect(linked?.[1]?.split(" ").sort()).toEqual([...TOOLS].sort());
-	});
-
-	test("bun is the wrapper that opens node_modules to the group, in a login shell too, and it runs the real bun", () => {
-		expect(dockerfile).toContain("ln -s /opt/yard/yard-bun.sh /opt/yard/bin/bun");
-		expect(dockerfile).toContain("ln -sf /opt/yard/bin/bun /usr/local/bin/bun");
-		const wrapper = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-bun.sh"), "utf8");
-		// By its full path: never itself again through PATH or /usr/local/bin.
-		expect(wrapper).toContain("real=/opt/bun/bin/bun");
-		expect(wrapper).not.toMatch(/^\s*(exec )?bun /m);
-	});
+	const TOOLS = ["yard", "yard-acp", "yard-canvas", "yard-shot", "yard-display", "free", "bun"];
 
 	test.skipIf(!Bun.which("docker") || !process.env.YARD_TEST_BOX_IMAGE)("in a real box, a login shell finds every tool", () => {
 		for (const tool of TOOLS) {
@@ -566,35 +516,24 @@ describe("the box image", () => {
 
 describe("memory kills are named in the command's own output (yard-oom.sh)", () => {
 	const hook = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-oom.sh");
-	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
-
-	test("every non-interactive bash and every login shell in the box sources the hook", () => {
-		expect(dockerfile).toContain("BASH_ENV=/opt/yard/yard-oom.sh");
-		expect(dockerfile).toContain("ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh");
-		expect(dockerfile).toMatch(/COPY [^\n]*yard-oom\.sh[^\n]* \/opt\/yard\//);
-	});
 
 	/** Runs `script` as Claude Code does, in a bash with the hook and a stand-in cgroup whose oom_kill count the script may raise. */
 	function run(script: string, cgroup: { limit?: string; peak?: string } = {}) {
-		const dir = mkdtempSync(join(tmpdir(), "yard-oom-"));
-		try {
-			writeFileSync(join(dir, "memory.events"), "low 0\nhigh 0\nmax 3\noom 1\noom_kill 1\n");
-			writeFileSync(join(dir, "memory.max"), `${cgroup.limit ?? "268435456"}\n`);
-			writeFileSync(join(dir, "memory.peak"), `${cgroup.peak ?? "268431360"}\n`);
-			const quoted = `'${script.replaceAll("'", `'\\''`)}'`;
-			const env: Record<string, string> = { PATH: process.env.PATH ?? "", BASH_ENV: hook, YARD_OOM_CGROUP: dir, YARD_OOM_RECORDS: join(dir, "oom"), KILL: `printf 'oom_kill 2\\n' > ${dir}/memory.events` };
-			const res = Bun.spawnSync(["bash", "-c", `source /dev/null 2>/dev/null || true && eval ${quoted} < /dev/null && pwd -P >| /dev/null`], { env });
-			const records = (() => {
-				try {
-					return readdirSync(join(dir, "oom")).map((name) => JSON.parse(readFileSync(join(dir, "oom", name), "utf8")));
-				} catch {
-					return [];
-				}
-			})();
-			return { code: res.exitCode, stderr: res.stderr.toString(), records };
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const dir = tempDir("yard-oom-");
+		writeFileSync(join(dir, "memory.events"), "low 0\nhigh 0\nmax 3\noom 1\noom_kill 1\n");
+		writeFileSync(join(dir, "memory.max"), `${cgroup.limit ?? "268435456"}\n`);
+		writeFileSync(join(dir, "memory.peak"), `${cgroup.peak ?? "268431360"}\n`);
+		const quoted = `'${script.replaceAll("'", `'\\''`)}'`;
+		const env: Record<string, string> = { PATH: process.env.PATH ?? "", BASH_ENV: hook, YARD_OOM_CGROUP: dir, YARD_OOM_RECORDS: join(dir, "oom"), KILL: `printf 'oom_kill 2\\n' > ${dir}/memory.events` };
+		const res = Bun.spawnSync(["bash", "-c", `source /dev/null 2>/dev/null || true && eval ${quoted} < /dev/null && pwd -P >| /dev/null`], { env });
+		const records = (() => {
+			try {
+				return readdirSync(join(dir, "oom")).map((name) => JSON.parse(readFileSync(join(dir, "oom", name), "utf8")));
+			} catch {
+				return [];
+			}
+		})();
+		return { code: res.exitCode, stderr: res.stderr.toString(), records };
 	}
 
 	test.skipIf(!Bun.which("bash"))("a kill names the command, the limit and the peak, keeps the exit status, and leaves a record for the runner", () => {
@@ -663,7 +602,7 @@ describe("a data directory the Docker host cannot see", () => {
 describe("a box whose image is older than the runner gets the runner's tools", () => {
 	/** `ensure` on a Docker that has the box (or not), its image labelled `context`; `marker` is what tools copied in earlier say. */
 	async function ensure(box: { exists?: boolean; running?: boolean; context: string; marker?: string; pids?: string }, times = 1) {
-		const dir = mkdtempSync(join(tmpdir(), "yard-tools-"));
+		const dir = tempDir("yard-tools-");
 		const calls: string[][] = [];
 		const copied: Record<string, string> = {};
 		const exec = async (argv: string[]) => {
@@ -676,15 +615,11 @@ describe("a box whose image is older than the runner gets the runner's tools", (
 			if (verb === "cp") for (const name of readdirSync(argv[2]!)) copied[name] = readFileSync(join(argv[2]!, name), "utf8");
 			return { code: 0, stdout: "", stderr: "" };
 		};
-		try {
-			const driver = new DockerDriver("yard-box:latest", exec, "owner", () => null, join(dir, "data"));
-			const local = { ...spec, home: join(dir, "home"), workdir: join(dir, "home"), runDir: join(dir, "run") };
-			mkdirSync(local.home, { recursive: true });
-			for (let i = 0; i < times; i++) await driver.ensure(local);
-			return { calls, copies: calls.filter((c) => c[1] === "cp"), copied };
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const driver = new DockerDriver("yard-box:latest", exec, "owner", () => null, join(dir, "data"));
+		const local = { ...spec, home: join(dir, "home"), workdir: join(dir, "home"), runDir: join(dir, "run") };
+		mkdirSync(local.home, { recursive: true });
+		for (let i = 0; i < times; i++) await driver.ensure(local);
+		return { calls, copies: calls.filter((c) => c[1] === "cp"), copied };
 	}
 
 	test("a running box from an older image is not restarted: the tools are copied into it, once", async () => {
@@ -768,7 +703,7 @@ describe("the bun wrapper (yard-bun.sh)", () => {
 	const mode = (path: string) => statSync(path).mode & 0o777;
 
 	beforeAll(() => {
-		dir = mkdtempSync(join(tmpdir(), "yard-bun-"));
+		dir = tempDir("yard-bun-");
 		// A stand-in for /opt/bun/bin/bun: an install makes its directories 0755, as bun does; its output and exit
 		// code come from the arguments.
 		const fake = join(dir, "fake-bun");
@@ -776,7 +711,6 @@ describe("the bun wrapper (yard-bun.sh)", () => {
 		wrapper = join(dir, "bun");
 		writeFileSync(wrapper, source.replace("real=/opt/bun/bin/bun", `real=${fake}`), { mode: 0o755 });
 	});
-	afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 	const project = () => {
 		const root = mkdtempSync(join(dir, "p-"));

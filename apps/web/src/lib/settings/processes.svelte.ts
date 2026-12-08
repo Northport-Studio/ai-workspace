@@ -1,13 +1,16 @@
 import type { components } from "@yard/shared/client";
 import type { ProcessRow, SelectOption } from "@yard/shared/ui";
+import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { live } from "#lib/realtime/live.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { bytes } from "./format.ts";
 
 export type ProcessList = components["schemas"]["ProcessList"];
 
-const POLL_MS = 5000;
+/** No two readings closer than this, however many events come. */
+const GAP_MS = 5000;
 
 /** The Processes tab: what runs in the workspace's container or in one project's, and stopping one of them. */
 export class ProcessesState {
@@ -77,17 +80,29 @@ export class ProcessesState {
 		}
 	}
 
-	/** Keeps the list fresh while the tab is open. Returns the stop function. */
+	/**
+	 * Keeps the list fresh while the tab is open: read again when the runner reports new numbers for the workspace
+	 * (`workspace.usage`), a project, chat or app changes state, or the window is shown again. Returns the stop function.
+	 */
 	watch(): () => void {
 		const tick = () => {
 			// Not under a confirm: the row being asked about should not move.
 			if (document.visibilityState === "visible" && !this.doomed && this.killing === null && this.list?.supported !== false) void this.load();
 		};
-		void this.load();
-		const timer = setInterval(tick, POLL_MS);
+		const id = this.session.workspace?.id;
+		let first = true;
+		const stopLive = id
+			? live({
+					channels: [channels.workspace(id)],
+					matches: (e) => e.name === "workspace.usage" || e.name === "chat.status" || e.name === "app.status" || e.name === "runner.status" || (e.name === "container.status" && !(e.payload as { tick?: boolean } | null)?.tick),
+					// The first reading goes whatever the window shows; later ones only while it is visible.
+					load: () => (first ? ((first = false), void this.load()) : tick()),
+					gapMs: GAP_MS,
+				})
+			: () => {};
 		document.addEventListener("visibilitychange", tick);
 		return () => {
-			clearInterval(timer);
+			stopLive();
 			document.removeEventListener("visibilitychange", tick);
 		};
 	}

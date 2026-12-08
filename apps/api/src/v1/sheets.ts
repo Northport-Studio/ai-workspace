@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { canEditWorkspace, compareVersions, ErrorBody, notFound, RequestError } from "@yard/shared";
+import { canEditWorkspace, ErrorBody, notFound, RequestError } from "@yard/shared";
 import { docIds, isKept, pageFragment, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, Library, MigrateDocsResult, Ok, Sheet, SheetList, UpdateSheetBody } from "@yard/shared/contract";
@@ -9,9 +9,8 @@ import { accessChanged } from "../lib/access-changed.ts";
 import { canvasSheet, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { docNamesPrompt, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames, requireDocsRunner, sheetRoom as roomFor } from "../lib/sheets.ts";
+import { docNamesPrompt, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames, sheetRoom as roomFor } from "../lib/sheets.ts";
 import { mergeDocTabs, repairPins } from "../lib/docs-merge.ts";
-import { moveCanvasPins } from "../lib/pins-migration.ts";
 import { askOnce, OneShotError } from "../lib/one-shot.ts";
 import { sheetInvestigation } from "../lib/chat/investigations.ts";
 import { requireLive, requireSheet, requireWorkspace, type SheetRow, sheetAccess, visibleSheets, workspaceAccess } from "../lib/workspace-scope.ts";
@@ -32,7 +31,6 @@ function excerpt(markdown: string): string {
 		.trim();
 }
 
-export { MIN_SHEETS_VERSION } from "../lib/sheets.ts";
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/sheets", tags, summary: "The sheets of the workspace the caller may open (canvases, investigations, documents of docs), its own document first", request: { params: WsParam }, responses: { 200: jsonRes(SheetList), ...errorResponses } });
 const library = createRoute({ method: "get", path: "/workspaces/{ws}/library", tags, summary: "The docs and prototypes of the workspace the caller may open, each with the document it is kept in", request: { params: WsParam }, responses: { 200: jsonRes(Library), ...errorResponses } });
@@ -82,10 +80,10 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		investigation: sheetInvestigation(row),
 	});
 
-	/** What adding a sheet needs: a runner that keeps sheets, the `sheets` directory free, and room for one more. */
+	/** What adding a sheet needs: a live runner, the `sheets` directory free, and room for one more. */
 	const sheetRoom = async (scope: Awaited<ReturnType<typeof requireWorkspace>>) => {
-		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		return roomFor(db, scope.workspace.id, runnerId);
+		requireLive(scope, (id) => links.isOnline(id));
+		return roomFor(db, scope.workspace.id);
 	};
 
 	/** Takes a sheet off every canvas and has the runner keep its files in the history. Its row is gone already. */
@@ -101,7 +99,6 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 
 	/** The workspace's own canvas becomes a doc on the runner (once: the runner does nothing when it has docs). */
 	const migrateWorkspaceDocs = async (workspaceId: string, runnerId: string): Promise<{ made: number }> => {
-		await requireDocsRunner(db, runnerId);
 		const result = await links.call(runnerId, "doc.migrateDocs", { workspaceId, container: null, sheet: null, tabs: [{ sheet: null, title: FIRST_TAB_TITLE }] }, { timeoutMs: 120_000 });
 		await rooms.settle(docIds.workspace(workspaceId));
 		return { made: result.made };
@@ -113,8 +110,6 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		await deps.monitors.insights.migrateBoards(scope.workspace).catch((err) => console.error(JSON.stringify({ tag: "insight_board_move_failed", workspaceId: scope.workspace.id, error: String(err) })));
 		// Docs kept apart from before boards went join the workspace's own document, once, the same way (`lib/docs-merge.ts`).
 		await mergeDocTabs(deps, scope.workspace);
-		// Canvas context pins from before they went become each person's sidebar pins, once (`lib/pins-migration.ts`).
-		await moveCanvasPins(deps, scope.workspace);
 		// Pins that still name a board tab merged before pins followed it (`lib/docs-merge.ts`), once.
 		await repairPins(deps, scope.workspace);
 		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });

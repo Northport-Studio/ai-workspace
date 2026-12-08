@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
 	import { atlasProjects, blockActions, contextItems, contextKinds, linkActions, linked, projectActions } from "./CanvasData.ts";
+	import { PEOPLE } from "./fixtures.ts";
 
 	let { kind = "RepoBlock", ...a }: { kind?: string; [key: string]: any } = $props();
 	const none = () => {};
@@ -45,10 +46,6 @@
 	$effect(() => {
 		composerText = a.text ?? "";
 	});
-	const PEOPLE = [
-		{ id: "u1", label: "Hannah Lee", handle: "Hannah" },
-		{ id: "u2", label: "Sam Ortiz", handle: "Sam" },
-	];
 	function chipsFor(state: string): CommentAttachmentChip[] {
 		if (state === "uploading") return [{ id: "a1", label: "header-sketch.png", icon: "paperclip", progress: 0.42 }];
 		if (state === "failed") return [{ id: "a2", label: "export.csv", icon: "paperclip", error: "Upload stopped" }];

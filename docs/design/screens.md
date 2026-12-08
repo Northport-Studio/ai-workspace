@@ -371,7 +371,7 @@ which stays open beside it; on a narrow window and a phone a bottom sheet.
 - Foot: "Projects keep their own files, under each project", with a layers
   icon.
 - Hovering a file (`FilePeek`, beside the row): the name and where it is,
-  "TypeScript, 182 lines, 5.4 KB" and "edited 2 h ago by Henrik", the first
+  "TypeScript, 182 lines, 5.4 KB" and "edited 2 h ago by Alex", the first
   lines highlighted with their numbers (or the picture), "Referenced in" with
   chips for docs and projects, and "Click to open".
 - The file dialog (`FileDialog`, over `Modal`, 860 by 760; full screen on a

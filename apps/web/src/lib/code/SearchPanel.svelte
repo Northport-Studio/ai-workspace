@@ -28,7 +28,7 @@
 
 	let { query, searchedFor, results, searching, error, truncated, tone = "paper", focus = 0, oninput, onsubmit, onopen }: Props = $props();
 
-	let input = $state<HTMLInputElement>();
+	let input = $state<HTMLInputElement>(); // ui-state: the search field's element
 	const folded = new SvelteSet<string>();
 	const paper = $derived(tone === "paper");
 	const count = $derived(results.reduce((sum, group) => sum + group.hits.length, 0));

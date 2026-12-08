@@ -38,14 +38,14 @@ beforeAll(async () => {
 	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
 	hannah = await t.signUp("hannah@northport.dev", "Hannah Berg");
 	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.40.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: hannah.id, role: "editor" }).onConflictDoNothing();
 	const [ctr] = await db.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "x", status: "draft" }).returning();
 	ctrId = ctr!.id;
 	links.isOnline = () => true;
-	links.version = () => "0.40.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true })) as never;
 	links.openStream = (async (_r: string, _m: string, params: { prompt: string }) => {
@@ -206,6 +206,19 @@ describe("the prompt, the routes and new workspaces", () => {
 		expect((await hannah.get(`/v1/workspaces/${wsId}/crew`)).status).toBe(200);
 		const elsewhere = await alex.patch(`/v1/crew-rules/${ruleId}`, { agentIds: ["wag_elsewhere"] });
 		expect(elsewhere.status).toBe(404);
+	});
+
+	test("agents and rules are put in the order sent; a rule of another workspace in the list is left as it was", async () => {
+		const { db } = t.deps;
+		const [second] = await db.insert(crewRule).values({ workspaceId: wsId, name: "Reviews", agentIds: [codexAgent], position: 1 }).returning();
+		const [ws2] = await db.insert(workspace).values({ orgId, slug: `other-${crypto.randomUUID().slice(0, 6)}`, name: "Other", status: "ready", createdBy: alex.id }).returning();
+		const [foreign] = await db.insert(crewRule).values({ workspaceId: ws2!.id, name: "Theirs", agentIds: [], position: 7 }).returning();
+		expect((await alex.put(`/v1/workspaces/${wsId}/agents/order`, { ids: [codexAgent, claudeAgent] })).status).toBe(200);
+		const agents = await db.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, wsId));
+		expect(Object.fromEntries(agents.map((a) => [a.id, a.position]))).toEqual({ [codexAgent]: 0, [claudeAgent]: 1 });
+		expect((await alex.put(`/v1/workspaces/${wsId}/crew/rules/order`, { ids: [second!.id, foreign!.id, ruleId] })).status).toBe(200);
+		const rules = await db.select().from(crewRule);
+		expect(Object.fromEntries(rules.filter((r) => [second!.id, foreign!.id, ruleId].includes(r.id)).map((r) => [r.id, r.position]))).toEqual({ [second!.id]: 0, [foreign!.id]: 7, [ruleId]: 2 });
 	});
 
 	test("a project changes a rule, sees that it did, and resets it", async () => {

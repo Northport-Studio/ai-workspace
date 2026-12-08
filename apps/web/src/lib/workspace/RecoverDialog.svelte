@@ -20,7 +20,7 @@
 
 	let { workspaceName, previousRunnerId, runners, loaded, runnersHref, busy, error, onrecover, onclose }: Props = $props();
 
-	let picked = $state<string | null>(null);
+	let picked = $state<string | null>(null); // ui-state: the dialog's choice
 	const online = $derived(runners.filter((runner) => runner.online));
 	const runnerId = $derived(online.find((r) => r.id === picked)?.id ?? online.find((r) => r.id === previousRunnerId)?.id ?? online[0]?.id ?? null);
 

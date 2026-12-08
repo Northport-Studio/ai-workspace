@@ -1,0 +1,80 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.ts",
+        "e2e/**/*.ts",
+        "docker/box/*.ts",
+        "mods/**/*.ts"
+      ],
+      "project": [
+        "scripts/**/*.ts",
+        "e2e/**/*.ts",
+        "docker/box/**/*.ts",
+        "mods/**/*.ts"
+      ]
+    },
+    "apps/api": {
+      "entry": [
+        "src/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    },
+    "apps/runner": {
+      "entry": [
+        "src/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    },
+    "apps/web": {
+      "entry": [
+        "src/routes/**/*.{ts,svelte}",
+        "src/**/*.test.ts",
+        "scripts/*.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,svelte}"
+      ]
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/main.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,svelte}"
+      ]
+    },
+    "packages/shared": {
+      "entry": [
+        "scripts/*.ts",
+        "src/**/*.test.ts",
+        "ui/**/*.test.ts",
+        "src/vault/browser-vector.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "ui/**/*.{ts,svelte}"
+      ]
+    },
+    "packages/monitors": {
+      "entry": [
+        "src/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    }
+  },
+  "ignoreExportsUsedInFile": true,
+  "ignoreDependencies": [
+    "tailwindcss",
+    "drizzle-orm",
+    "@agentclientprotocol/sdk",
+    "playwright-core"
+  ]
+}

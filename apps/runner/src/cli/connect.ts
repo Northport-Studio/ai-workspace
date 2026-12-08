@@ -10,23 +10,11 @@ import { cpus, hostname, totalmem } from "node:os";
 import { join } from "node:path";
 import { createApiClient, unwrap } from "@yard/shared/client";
 import type { RunnerConnectRegistration } from "@yard/shared/contract";
+import type { Connection } from "@yard/shared/desktop";
 import { writeFileAtomic } from "../persist.ts";
 import { RUNNER_VERSION } from "../version.ts";
 
 export type Registration = RunnerConnectRegistration;
-
-/** What a connected machine shows about each runner it is (Yard for desktop's Organizations): never the tokens. */
-export interface Connection {
-	runnerId: string;
-	name: string;
-	scope: "personal" | "org";
-	orgId: string | null;
-	orgSlug: string | null;
-	orgName: string | null;
-	/** Where the runner keeps it: `default` for the main runner, else the namespace `add-org` gave it. */
-	local: string;
-	at: string;
-}
 
 const CONNECTIONS_FILE = "connections.json";
 

@@ -119,7 +119,7 @@ describe("runner device changes", () => {
 	let n = 0;
 	const device = () => ({ publicKey: `key-${++n}`, machineIdHash: `machine-${n}`, hostname: `laptop-${n}`, os: "linux", arch: "x64" });
 	const orgRunner = async () => {
-		const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: `box-${crypto.randomUUID().slice(0, 6)}`, tokenHash: crypto.randomUUID(), version: "0.30.0" }).returning();
+		const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: `box-${crypto.randomUUID().slice(0, 6)}`, tokenHash: crypto.randomUUID(), version: "0.66.0" }).returning();
 		await t.deps.devices.decide(r!, device() as never, null);
 		const [pinned] = await t.deps.db.select().from(runner).where(eq(runner.id, r!.id));
 		return pinned!;
@@ -175,7 +175,7 @@ describe("monitors", () => {
 
 describe("hosting domains", () => {
 	const lapsedDomain = async (name: string) => {
-		const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: `host-${name}`, tokenHash: crypto.randomUUID(), version: "0.30.0" }).returning();
+		const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: `host-${name}`, tokenHash: crypto.randomUUID(), version: "0.66.0" }).returning();
 		const [row] = await t.deps.db.insert(hostingDomain).values({ runnerId: r!.id, domain: `${name}.northport.dev`, token: `token-${name}`, status: "pending", graceUntil: new Date(Date.now() + 86_400_000) }).returning();
 		await (t.deps.hosting.domains as unknown as { lapsed(r: unknown, row: unknown): Promise<void> }).lapsed(r, row);
 		expect(await about(alex, subjects.domain(row!.id))).toHaveLength(1);

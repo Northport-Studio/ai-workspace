@@ -8,6 +8,7 @@
  *     <rect data-each="bars" x="{{ $index * 20 }}" y="{{ 40 - $item.v }}" width="16" height="{{ $item.v }}" fill="accent" />
  *   </svg>
  */
+import { escapeHtml as esc } from "../html.ts";
 import { interpolate, run, type Scope } from "./expr.ts";
 
 export interface SvgElement {
@@ -182,8 +183,6 @@ export function parseSvg(markup: string, strict = false): ParsedSvg {
 export function checkSvg(markup: string): void {
 	parseSvg(markup, true);
 }
-
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**
  * The drawing as markup, with its data: `{{ }}` in attributes and text read from the scope, `data-each` repeating an

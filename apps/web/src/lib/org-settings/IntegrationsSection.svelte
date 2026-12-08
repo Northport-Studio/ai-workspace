@@ -1,17 +1,18 @@
 <script lang="ts">
 	/* Organization settings, Integrations: services connected for everyone in the organization. */
-	import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
+	import type { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
 	import IntegrationsPanel from "#lib/settings/IntegrationsPanel.svelte";
 	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 
 	interface Props {
 		orgState: OrgState;
+		/** The organization's integrations, made by the org layout while this section is open. */
+		integrations: IntegrationsState;
 	}
 
-	let { orgState }: Props = $props();
+	let { orgState, integrations }: Props = $props();
 
 	const org = $derived(orgState.org);
-	const integrations = new IntegrationsState(() => ({ kind: "org", orgId: orgState.org?.id ?? "", canEdit: orgState.isAdmin }));
 	$effect(() => {
 		if (orgState.org?.id) void integrations.load();
 	});

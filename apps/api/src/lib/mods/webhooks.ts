@@ -324,11 +324,10 @@ export async function runDueSchedules(deps: RunDeps, now = Date.now()): Promise<
 }
 
 /** Webhook events and schedules, on one API node, every 15 s. */
-export function startModWorker(deps: RunDeps, leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+export function startModWorker(deps: RunDeps & Pick<AppDeps, "scheduler">): void {
 	const pass = async () => {
 		await processPendingWebhooks(deps);
 		await runDueSchedules(deps);
 	};
-	const timer = setInterval(() => void leader("mod-worker", pass).catch(() => {}), 15_000);
-	timer.unref?.();
+	deps.scheduler.every("mod-worker", 15_000, pass);
 }

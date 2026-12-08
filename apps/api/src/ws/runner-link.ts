@@ -1,4 +1,4 @@
-import { randomToken, sha256Hex } from "@yard/shared";
+import { compareVersions, randomToken, sha256Hex, VERSION_RE } from "@yard/shared";
 import { LINK_MAX_FRAME_BYTES, LINK_PROTOCOL_MIN, LINK_PROTOCOL_VERSION, LinkCloseCode, type LinkHello, LinkMessage } from "@yard/shared/protocol";
 import type { z } from "zod";
 import type { ServerWebSocket } from "bun";
@@ -10,6 +10,19 @@ import { verifyDeviceProof } from "../lib/runner-devices.ts";
 import { completeSetup } from "../lib/runner-setup.ts";
 import { pathMatcher, type WsData, type WsRoute } from "./router.ts";
 import { forwardedClient } from "../lib/client-ip.ts";
+
+/**
+ * The oldest runner this API accepts on the link. An older one is closed with `versionMismatch` (fatal on every
+ * runner: it stops reconnecting) and a reason that says how to update. Code behind it may assume this version.
+ */
+export const MIN_RUNNER_VERSION = "0.60.0";
+
+/** Why a runner of `version` is refused (`runner_outdated`), or null when it may connect. */
+export function runnerOutdated(version: string): string | null {
+	if (VERSION_RE.test(version) && compareVersions(version, MIN_RUNNER_VERSION) >= 0) return null;
+	// A WebSocket close reason holds at most 123 bytes: this is at most 112 (the version is cut to 20 ASCII characters).
+	return `runner_outdated: Runner v${version.replace(/[^\x20-\x7e]/g, "?").slice(0, 20)} is older than ${MIN_RUNNER_VERSION}, the oldest supported. Update it: yard update`;
+}
 
 const HELLO_TIMEOUT_MS = 5_000;
 const PING_EVERY_MS = 10_000;
@@ -158,6 +171,11 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 				}
 				if (message.type !== "hello") return ws.close(LinkCloseCode.helloInvalid, "expected hello");
 				if (message.protocol < LINK_PROTOCOL_MIN || message.protocol > LINK_PROTOCOL_VERSION) return ws.close(LinkCloseCode.versionMismatch, `protocol ${LINK_PROTOCOL_MIN}–${LINK_PROTOCOL_VERSION} required`);
+				const outdated = runnerOutdated(message.version);
+				if (outdated) {
+					console.warn(JSON.stringify({ tag: "runner_outdated", runnerId: data.runnerId, version: message.version, min: MIN_RUNNER_VERSION }));
+					return ws.close(LinkCloseCode.versionMismatch, outdated);
+				}
 				if (message.device && message.protocol >= 2) {
 					// Prove the device before anything else: the nonce is signed with the device key.
 					data.hello = message;

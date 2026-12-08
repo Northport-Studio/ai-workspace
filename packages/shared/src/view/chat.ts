@@ -3,6 +3,7 @@
  * the same renderer as a mod's view, and "Save to mod" turns it into a mod draft. A chat view is data only: its data
  * is written in it (`value:` sources), it reads nothing from the workspace, and its buttons do not run there.
  */
+import { fullSlug } from "../slug.ts";
 import { checkView, type ViewDef } from "./schema.ts";
 
 export type ChatSegment = { kind: "text"; text: string } | { kind: "view"; view: ViewDef; source: Record<string, unknown> } | { kind: "bad-view"; message: string; text: string };
@@ -50,13 +51,7 @@ export function chatViewScope(view: ViewDef): Record<string, unknown> {
 }
 
 /** `Weekly opened` → `weekly-opened`: a file name and a mod id from a title. */
-export const slugOf = (title: string): string =>
-	title
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.replace(/^(\d)/, "v-$1")
-		.slice(0, 40) || "view";
+export const slugOf = (title: string): string => fullSlug(title).replace(/^(\d)/, "v-$1").slice(0, 40) || "view";
 
 /**
  * The files a "Save to mod" draft writes: the view as `views/<slug>.json` (a name not taken) and `mod.json` with it

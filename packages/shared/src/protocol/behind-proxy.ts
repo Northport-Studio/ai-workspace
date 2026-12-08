@@ -4,6 +4,7 @@
  * page) and the runner (its doctor). Every input is validated first and never reaches the output unchecked: a domain
  * and an upstream cannot carry a backtick, a quote or a newline into the file. Nothing here holds a token.
  */
+import { slugify } from "../slug.ts";
 import { isPrivateHost } from "./hosting.ts";
 
 export type ProxyFlavor = "traefik" | "nginx" | "caddy";
@@ -56,8 +57,7 @@ export const COOLIFY_DYNAMIC_PATH = `${COOLIFY_DYNAMIC_DIR}/yard.yaml`;
 
 /** A runner's name as a file-name part (`Build box 2` becomes `build-box-2`), or null when nothing usable is left. */
 export function runnerFileSlug(name: string | null | undefined): string | null {
-	const slug = (name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
-	return slug || null;
+	return slugify(name ?? "", 40) || null;
 }
 
 /** One runner, one file: `yard-<runner>.yaml`, so a second runner on the same server never overwrites the first one's routes. */

@@ -206,12 +206,12 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(outputs, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
-		return c.json(await containers.outputs(row, scope.auth.user.id), 200);
+		return c.json(await deps.monitors.drafts.outputsOf(row, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(mergeOutputs, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
-		return c.json(await containers.mergeOutputs(row, scope.auth.user.id, c.req.valid("json")), 200);
+		return c.json(await deps.monitors.drafts.merge(row, scope.auth.user.id, c.req.valid("json")), 200);
 	});
 
 	v1.openapi(reopen, async (c) => {

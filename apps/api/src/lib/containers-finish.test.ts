@@ -118,7 +118,7 @@ describe("an implement turn that stops early", () => {
 
 	test("nothing is committed or pushed while background work runs or after a stop", async () => {
 		const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
-		const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId: ws!.orgId, name: `box-${crypto.randomUUID().slice(0, 8)}`, tokenHash: crypto.randomUUID(), version: "0.21.0" }).returning();
+		const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId: ws!.orgId, name: `box-${crypto.randomUUID().slice(0, 8)}`, tokenHash: crypto.randomUUID(), version: "0.66.0" }).returning();
 		await t.deps.db.update(workspace).set({ runnerId: r!.id, autoPush: true }).where(eq(workspace.id, wsId));
 		const links = t.deps.links as unknown as { isOnline: (id: string) => boolean; call: (...args: unknown[]) => Promise<unknown> };
 		const { isOnline, call } = links;

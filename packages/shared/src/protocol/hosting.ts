@@ -335,7 +335,7 @@ export const HostingSettings = z.object({
 	enabled: z.boolean(),
 	/** The verified domain apps are served under (or one inside its grace period); null: none. */
 	domain: z.string().max(253).nullable(),
-	/** Every verified domain of this runner, the default (`domain`) first: an app's host may be under any of them. Since runner 0.24.0; an older one serves `domain` only. */
+	/** Every verified domain of this runner, the default (`domain`) first: an app's host may be under any of them. */
 	domains: z.array(z.string().max(253)).max(50).default([]),
 	tls: HostingTls,
 	maxApps: z.number().int().min(1).max(1000).nullable(),

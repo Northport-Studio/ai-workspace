@@ -13,7 +13,7 @@
 	}
 
 	let { name, workspaceRefusal = null, busy = false, onconfirm, oncancel }: Props = $props();
-	let scope = $state<RuleScope>("project");
+	let scope = $state<RuleScope>("project"); // ui-state: the dialog's choice
 </script>
 
 <ConfirmDialog title={`Delete the rule “${name}”?`} body="Work that the rule sends goes to the Default rule instead. Agents already running keep going." confirmLabel="Delete rule" tone="danger" {busy} onconfirm={() => onconfirm(scope)} {oncancel}>

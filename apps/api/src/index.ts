@@ -2,7 +2,6 @@ import "./polyfills.ts";
 import { LONG_REQUEST } from "@yard/shared/client";
 import { LINK_MAX_FRAME_BYTES } from "@yard/shared/protocol";
 import { createApp } from "./app.ts";
-import { convertOldChats } from "./lib/chat/chat-conversion.ts";
 import { createDb, resolveDatabaseUrl, type DbHandle } from "./db/client.ts";
 import { createDeps, type AppDeps } from "./deps.ts";
 import { loadEnv, type Env } from "./env.ts";
@@ -32,7 +31,10 @@ export interface RunningApi {
 	stop(): Promise<void>;
 }
 
-/** Boots the API: migrate, then listen. WebSocket upgrades are matched before Hono. */
+/**
+ * Boots the API: migrate and recover what cannot wait, listen, then start the rest (the merge queues, storage moves and
+ * the periodic jobs) in the background. WebSocket upgrades are matched before Hono.
+ */
 export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	const env = options.env ?? loadEnv();
 	const dbHandle = options.dbHandle ?? (await createDb(resolveDatabaseUrl(env)));
@@ -42,29 +44,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await deps.cluster.start(env.DATABASE_URL);
 	// No turn survives a restart as such: cut-off turns are queued to carry on once their runner is connected, and work
 	// left running in the box is still followed. The projects then read as their chats do, in this order.
-	// First, every chat with no place of its own becomes a project, so nothing below carries one on as it was.
-	await convertOldChats(deps);
 	await deps.chats.recover();
 	await deps.containers.recover();
-	// After the recovery above: an item left resolving by the restart is looked at again.
-	await deps.mergeQueue.start();
-	// Goals were removed: their rows stay in the database unread, and nothing drives them any more.
-	// Buckets from before the registry become registry entries; every workspace is pinned to the one holding its files.
-	await deps.storage.importLegacy();
-	await deps.storageMoves.resume();
-	if (env.NODE_ENV !== "test") deps.retention.start((name, job) => deps.cluster.leader(name, job));
-	if (env.NODE_ENV !== "test") deps.vaultMigration.start((name, job) => deps.cluster.leader(name, job));
-	if (env.NODE_ENV !== "test") deps.workspaces.startSetupSweep((name, job) => deps.cluster.leader(name, job));
-	if (env.NODE_ENV !== "test") deps.direct.startChecks();
-	if (env.NODE_ENV !== "test") deps.hosting.start();
-	if (env.NODE_ENV !== "test") deps.monitors.start();
-	if (env.NODE_ENV !== "test") deps.actions.start();
-	if (env.NODE_ENV !== "test") deps.status.start();
-	// What was there before search: docs, uploads, projects and comments are indexed once.
-	if (env.NODE_ENV !== "test") startSearchBackfill(deps, (name, job) => deps.cluster.leader(name, job));
-	if (env.NODE_ENV !== "test") startOutboxWorker(deps, (name, job) => deps.cluster.leader(name, job));
-	// Mod webhooks that came in, and mod systems on a schedule.
-	if (env.NODE_ENV !== "test") startModWorker(deps, (name, job) => deps.cluster.leader(name, job));
 
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
 	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
@@ -102,12 +83,35 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		websocket: { ...websocketHandlers, idleTimeout: 120, maxPayloadLength: LINK_MAX_FRAME_BYTES },
 	});
 
+	// What can wait until the server listens. Goals were removed: their rows stay in the database unread.
+	const started = (async () => {
+		// After the recovery above: an item left resolving by the restart is looked at again.
+		await deps.mergeQueue.start();
+		await deps.storageMoves.resume();
+		if (env.NODE_ENV === "test") return;
+		deps.retention.start();
+		deps.vaultMigration.start();
+		deps.workspaces.startSetupSweep();
+		deps.direct.startChecks();
+		deps.hosting.start();
+		deps.monitors.start();
+		deps.actions.start();
+		deps.status.start();
+		// What was there before search: docs, uploads, projects and comments are indexed once.
+		startSearchBackfill(deps);
+		startOutboxWorker(deps);
+		// Mod webhooks that came in, and mod systems on a schedule.
+		startModWorker(deps);
+	})().catch((err) => console.error(JSON.stringify({ tag: "api_start_failed", error: String(err) })));
+
 	const port = server.port ?? env.PORT;
 	return {
 		url: `http://localhost:${port}`,
 		port,
 		deps,
 		async stop() {
+			await started;
+			deps.scheduler.stop();
 			deps.containers.shutdown();
 			deps.mergeQueue.shutdown();
 

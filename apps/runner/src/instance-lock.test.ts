@@ -1,18 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { acquireInstanceLock, heartbeatInstanceLock, heldByOtherRunner, lockPath, otherInstance, proc, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, tokenFingerprint, writeRuntimeStatus } from "./instance-lock.ts";
 
-const dirs: string[] = [];
-const fresh = () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-lock-"));
-	dirs.push(dir);
-	return dir;
-};
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+const fresh = () => tempDir("yard-lock-");
 
 describe("one runner per data directory", () => {
 	test("the first start takes the lock, and gives it up when it stops", () => {

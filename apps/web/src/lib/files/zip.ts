@@ -24,9 +24,6 @@ export interface ZipEntry {
 	data: Uint8Array;
 }
 
-/** Files larger than this, or more of them in all, need zip64: a folder that big is not zipped here. */
-export const ZIP_MAX_BYTES = 0xffff_fffe;
-
 export function zipStore(entries: ZipEntry[], when = new Date()): Uint8Array<ArrayBuffer> {
 	const enc = new TextEncoder();
 	const time = ((when.getHours() << 11) | (when.getMinutes() << 5) | (when.getSeconds() >> 1)) & 0xffff;

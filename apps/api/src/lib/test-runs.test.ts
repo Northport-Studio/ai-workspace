@@ -49,7 +49,7 @@ beforeAll(async () => {
 	t = await createTestApp();
 	const { db } = t.deps;
 	const [o] = await db.insert(org).values({ slug: "northport", name: "Northport" }).returning();
-	const mk = async (name: string) => (await db.insert(runner).values({ scope: "org", orgId: o!.id, name, tokenHash: `h-${name}`, version: "0.25.0", capabilities: {} as RunnerCapabilities }).returning())[0]!.id;
+	const mk = async (name: string) => (await db.insert(runner).values({ scope: "org", orgId: o!.id, name, tokenHash: `h-${name}`, version: "0.66.0", capabilities: {} as RunnerCapabilities }).returning())[0]!.id;
 	ours = await mk("box-01");
 	other = await mk("box-02");
 	const [w] = await db.insert(workspace).values({ orgId: o!.id, slug: "assets", name: "Assets", runnerId: ours }).returning();

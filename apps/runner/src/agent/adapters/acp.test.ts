@@ -3,11 +3,11 @@
  * adapter runs as it does in production; only the `grok` on PATH is the scripted agent. No real key is involved: the
  * Grok CLI itself has not been run (`experimental` in the catalog).
  */
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { AGENT_CATALOG, type AgentEvent, capabilitiesOf } from "@yard/shared/contract";
+import { tempDir } from "@yard/shared/testing";
 import { createTestRunner, type TestRunner } from "../../testing/harness.ts";
 import { until } from "../../testing/stack.ts";
 import { newParseState } from "../adapter.ts";
@@ -16,7 +16,7 @@ import { ADAPTERS } from "./index.ts";
 
 const WS = "ws_acp00000000000000000000000";
 const BOX = join(import.meta.dir, "..", "..", "..", "..", "..", "docker", "box");
-const scratch = mkdtempSync(join(tmpdir(), "yard-acp-"));
+const scratch = tempDir("yard-acp-");
 const FAKE = join(BOX, "fake-acp-agent.ts");
 const previous = { PATH: process.env.PATH, NODE_PATH: process.env.NODE_PATH };
 let t: TestRunner;

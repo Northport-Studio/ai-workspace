@@ -34,7 +34,7 @@ export function installSh(apiUrl: string): string {
 # yard that comes first on PATH is named, with how to remove it. Run it again to update yard.
 set -eu
 
-API="\${YARD_SERVER:-\${YARD_API:-${api}}}"
+API="\${YARD_SERVER:-${api}}"
 TOKEN="\${YARD_TOKEN:-}"
 DIR=""
 DATA_DIR="\${YARD_DATA_DIR:-}"
@@ -43,7 +43,7 @@ EXTRA=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--token) TOKEN="$2"; shift 2 ;;
-		--server|--api) API="$2"; shift 2 ;;
+		--server) API="$2"; shift 2 ;;
 		--dir) DIR="$2"; shift 2 ;;
 		--data-dir) DATA_DIR="$2"; shift 2 ;;
 		--no-service) SERVICE=0; shift ;;
@@ -69,7 +69,7 @@ case "$(uname -s)" in
 		PS_CMD="irm $API/install.ps1 | iex"
 		if command -v powershell.exe >/dev/null 2>&1; then
 			echo "This is Windows ($(uname -s)): handing over to PowerShell's installer ($PS_CMD)"
-			YARD_TOKEN="$TOKEN" YARD_API="$API" YARD_DATA_DIR="$DATA_DIR" exec powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$PS_CMD"
+			YARD_TOKEN="$TOKEN" YARD_SERVER="$API" YARD_DATA_DIR="$DATA_DIR" exec powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$PS_CMD"
 		fi
 		echo "This is Windows ($(uname -s)), where yard installs with PowerShell, and powershell.exe was not found here." >&2
 		echo "Open PowerShell and run:" >&2
@@ -177,9 +177,9 @@ if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service
 YARD_INSTALLER=1
 export YARD_INSTALLER
 if [ -n "$DATA_DIR" ]; then
-	exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" --data-dir "$DATA_DIR" $EXTRA
+	exec "$DIR/yard" runner up --server "$API" --token "$TOKEN" --data-dir "$DATA_DIR" $EXTRA
 fi
-exec "$DIR/yard" runner up --api "$API" --token "$TOKEN" $EXTRA
+exec "$DIR/yard" runner up --server "$API" --token "$TOKEN" $EXTRA
 `;
 }
 
@@ -200,7 +200,7 @@ export function installPs1(apiUrl: string): string {
 # Run again, it updates yard.exe in place and restarts the runner's scheduled task: the way to update a runner that
 # cannot update itself (Windows builds before 0.50.2 take themselves for a checkout).
 $ErrorActionPreference = "Stop"
-$Api = if ($env:YARD_SERVER) { $env:YARD_SERVER.TrimEnd("/") } elseif ($env:YARD_API) { $env:YARD_API.TrimEnd("/") } else { "${api}" }
+$Api = if ($env:YARD_SERVER) { $env:YARD_SERVER.TrimEnd("/") } else { "${api}" }
 if ($Api -notmatch "^https?://") { $Api = "https://$Api" }
 $Token = $env:YARD_TOKEN
 $DataDir = $env:YARD_DATA_DIR
@@ -267,7 +267,7 @@ if (-not $Token) {
 	Write-Host "Next: yard connect$ServerArgs$DataDirText   (shows a code: confirm it in the browser where you use Yard)"
 	return
 }
-& $Exe runner up --api $Api --token $Token @DataDirArgs
+& $Exe runner up --server $Api --token $Token @DataDirArgs
 `;
 }
 
@@ -276,14 +276,15 @@ if (-not $Token) {
  * should pick up: the file sets it as RUNNER_COMPOSE_VERSION, the runner reports it, and the Runners page tells the
  * person to redeploy the file when theirs is older than this. Files from before it was versioned count as 1.
  * 4: the service (still `yard-runner`) takes `connect` and other runner commands, and needs no token.
+ * 5: the server is YARD_SERVER, as everywhere else; RUNNER_API_URL, set by the older files' deployments, is its fallback.
  */
-export const RUNNER_COMPOSE_VERSION = 4;
+export const RUNNER_COMPOSE_VERSION = 5;
 
 /**
  * `GET /runner-compose.yml`: the runner as one container, for hosts that deploy a compose file (Coolify, Portainer,
  * plain `docker compose`). This function is the file's only source: deploy/runner-compose.yml in the repository is its
- * output for the official API (`REPO_COMPOSE_API`), kept for deployments that point at that path, and a test fails
- * when the two differ. It needs no token: `docker compose run --rm yard-runner connect` prints a code to confirm in the
+ * output for the official API (`REPO_COMPOSE_API`), kept for deployments that point at that path, and `bun run check:env`
+ * fails when the two differ (scripts/release/env.ts). It needs no token: `docker compose run --rm yard-runner connect` prints a code to confirm in the
  * browser (so does the first start without one, in the log), and the runner keeps what it gets in /var/lib/yard.
  * RUNNER_TOKEN still works for deployments made with one. RUNNER_DATA_DIR is only for a further runner on the same
  * server, and must stay inside the one folder mounted, /var/lib/yard.
@@ -301,7 +302,7 @@ export function runnerCompose(apiUrl: string): string {
 # On a host without a terminal (Coolify, Portainer), just deploy it: the first start prints the code in the log.
 #
 # Optional settings, where you deploy it:
-#   RUNNER_API_URL   the Yard to connect to (default: ${api})
+#   YARD_SERVER      the Yard to connect to (default: ${api}; RUNNER_API_URL, its older name, still works)
 #   RUNNER_DATA_DIR  leave it unset for the first runner on a server
 #                    (it then uses /var/lib/yard). If set, it must be /var/lib/yard
 #                    or a folder inside it, e.g. /var/lib/yard/runner-2: only
@@ -334,7 +335,8 @@ services:
     # runner: the runner going down cuts off every agent at work on it. Workspace containers get +500.
     oom_score_adj: -500
     environment:
-      RUNNER_API_URL: \${RUNNER_API_URL:-${api}}
+      # A deployment of an older file set RUNNER_API_URL: it still counts when YARD_SERVER is not set.
+      YARD_SERVER: \${YARD_SERVER:-\${RUNNER_API_URL:-${api}}}
       # Only for deployments made with a token: a runner connected with a code keeps its token in /var/lib/yard.
       RUNNER_TOKEN: \${RUNNER_TOKEN:-}
       # Optional: unset means /var/lib/yard. Must be /var/lib/yard or a folder inside it
@@ -368,7 +370,7 @@ services:
           curl -fsSL "https://github.com/docker/buildx/releases/download/v0.19.3/buildx-v0.19.3.linux-$$ARCH" -o /usr/local/lib/docker/cli-plugins/docker-buildx
           chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
         fi
-        curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
+        curl -fsSL "$$YARD_SERVER/install.sh" | sh -s -- --dir /usr/local/bin
         # Runners only, no CLI key: nothing in this container would use one. Kept in /var/lib/yard, started by "up".
         CONNECT="yard connect --runner-only --no-start --no-browser"
         case "$\${1:-up}" in
@@ -393,6 +395,6 @@ export function installCommands(apiUrl: string, token?: string): { sh: string; p
 		sh: `curl -fsSL ${api}/install.sh | sh`,
 		ps1: `irm ${api}/install.ps1 | iex`,
 		composeUrl: `${api}/runner-compose.yml`,
-		composeEnv: token ? `RUNNER_API_URL=${api}\nRUNNER_TOKEN=${token}` : `RUNNER_API_URL=${api}`,
+		composeEnv: token ? `YARD_SERVER=${api}\nRUNNER_TOKEN=${token}` : `YARD_SERVER=${api}`,
 	};
 }

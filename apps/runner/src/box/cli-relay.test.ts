@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { type BoxCliCall, BoxCliRelay } from "./cli-relay.ts";
 import { type BoxSpec, memberCliDir } from "./driver.ts";
 
@@ -25,10 +25,10 @@ function proofFor(container: string | null) {
 }
 
 test("a folder shared by two boxes (a runner before 0.56.0): each answers only its own box's requests", async () => {
-	const memberDir = mkdtempSync(join(tmpdir(), "yard-member-"));
+	const memberDir = tempDir("yard-member-");
 	const member = { id: "usr_a", user: "ym-1-a", uid: 62005, dir: memberDir };
 	// Both boxes look in the same folder, as every box did when it was `run/cli` for all of them.
-	const box = (container: string) => ({ id: "shared", workspaceId: "ws_1", container, runDir: mkdtempSync(join(tmpdir(), "yard-run-")), member }) as unknown as BoxSpec;
+	const box = (container: string) => ({ id: "shared", workspaceId: "ws_1", container, runDir: tempDir("yard-run-"), member }) as unknown as BoxSpec;
 	const menu = box("menu");
 	const calls: BoxCliCall[] = [];
 	const relay = new BoxCliRelay(async (params) => {
@@ -52,9 +52,9 @@ test("a folder shared by two boxes (a runner before 0.56.0): each answers only i
 
 test("a member working in two boxes gets each request answered as from the box it was made in", async () => {
 	// One member directory for the whole workspace, as every box mounts it at `/home/members/<member>`.
-	const memberDir = mkdtempSync(join(tmpdir(), "yard-member-"));
+	const memberDir = tempDir("yard-member-");
 	const member = { id: "usr_a", user: "ym-1-a", uid: 62005, dir: memberDir };
-	const box = (container: string | null) => ({ id: container ? `ctr-ws_1-${container}` : "ws-ws_1", workspaceId: "ws_1", container, runDir: mkdtempSync(join(tmpdir(), "yard-run-")), member }) as unknown as BoxSpec;
+	const box = (container: string | null) => ({ id: container ? `ctr-ws_1-${container}` : "ws-ws_1", workspaceId: "ws_1", container, runDir: tempDir("yard-run-"), member }) as unknown as BoxSpec;
 	const calls: BoxCliCall[] = [];
 	const relay = new BoxCliRelay(async (params) => {
 		calls.push(params);

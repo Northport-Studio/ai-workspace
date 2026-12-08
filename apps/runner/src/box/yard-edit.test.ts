@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { applyEdits, parseEdits } from "../../../../docker/box/yard-edit.ts";
 
 /**
@@ -11,7 +11,7 @@ import { applyEdits, parseEdits } from "../../../../docker/box/yard-edit.ts";
 const YARD = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard.ts");
 
 function tree(files: Record<string, string>): string {
-	const dir = mkdtempSync(join(tmpdir(), "yard-edit-"));
+	const dir = tempDir("yard-edit-");
 	for (const [path, text] of Object.entries(files)) {
 		mkdirSync(dirname(join(dir, path)), { recursive: true });
 		writeFileSync(join(dir, path), text);

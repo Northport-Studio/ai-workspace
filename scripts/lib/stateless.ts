@@ -6,7 +6,7 @@
  */
 
 /** What breaks a rule, as the baseline names it. */
-export type StatelessRule = "view-state" | "prop-copy" | "io-in-ui";
+export type StatelessRule = "view-state" | "prop-copy" | "io-in-ui" | "unmarked-state" | "own-state-class" | "module-instance";
 
 /** The marker that says a `$state` is the component's own UI state: which tab is open, not the data. */
 export const UI_STATE = /\/\/\s*ui-state:\s*\S/;
@@ -76,7 +76,9 @@ export function stateCalls(script: string): { line: number; init: string; marked
 				if (ch === ")") depth--;
 				if (depth > 0) init += ch;
 			}
-			out.push({ line, init: init.trim(), marked: UI_STATE.test(raw[line] ?? "") || UI_STATE.test(raw[line - 1] ?? "") });
+			// The line above counts only when the mark is all it holds: a trailing mark belongs to the statement it ends.
+			const above = (raw[line - 1] ?? "").trim();
+			out.push({ line, init: init.trim(), marked: UI_STATE.test(raw[line] ?? "") || (above.startsWith("//") && UI_STATE.test(above)) });
 		}
 	});
 	return out;
@@ -103,17 +105,78 @@ export function sharedUiRules(path: string, source: string): StatelessRule[] {
 	return [...found];
 }
 
+/** `new XxxState(` in code: a component that makes its own system instead of being given one. */
+const OWN_STATE_CLASS = /(?<![\w$])new\s+[A-Z][\w$]*State\s*[(<]/;
+
 /**
  * The rules an app component (`apps/web/src/lib/**.svelte`, and a route's own components) breaks besides its imports:
- * it fetches, opens a socket or uses web storage itself (io-in-ui), or copies a prop into a `$state` not marked as a
- * draft (prop-copy). An unmarked `$state` of its own is not checked here yet: about a hundred app components keep one.
+ *   io-in-ui         it fetches, opens a socket or uses web storage itself
+ *   prop-copy        it copies a prop into a `$state` not marked as a draft
+ *   unmarked-state   it keeps any other `$state` not marked `// ui-state: <why>`: data state belongs in a system
+ *   own-state-class  it makes a system of its own (`new XxxState(`) instead of being given one by its parent
+ * Importing a module-level instance (module-instance) needs the imported module, so the check script finds it.
  */
 export function appComponentRules(source: string): StatelessRule[] {
 	const script = scriptOf(source, true);
+	const code = codeOnly(script);
 	const found = new Set<StatelessRule>();
-	if (IO.test(codeOnly(script))) found.add("io-in-ui");
-	for (const rule of propCopies(script, false)) found.add(rule);
+	if (IO.test(code)) found.add("io-in-ui");
+	if (OWN_STATE_CLASS.test(code)) found.add("own-state-class");
+	const copies = propCopies(script, false);
+	for (const rule of copies) found.add(rule);
+	if (!copies.length && stateCalls(script).some((call) => !call.marked)) found.add("unmarked-state");
 	return [...found];
+}
+
+/** Each value import of a file: the module and the names it takes (`*` for a namespace, `default` for a default import). */
+export function valueImports(source: string): { spec: string; names: string[] }[] {
+	const out: { spec: string; names: string[] }[] = [];
+	for (const m of source.matchAll(/\bimport\s+(?!type\s)([\w$]+\s*,?\s*)?(\*\s*as\s+[\w$]+|\{[^}]*\})?\s*from\s*["']([^"']+)["']/g)) {
+		const names: string[] = [];
+		if (m[1]?.trim()) names.push("default");
+		if (m[2]?.startsWith("*")) names.push("*");
+		else if (m[2]) {
+			for (const part of m[2].slice(1, -1).split(",")) {
+				const name = part.trim();
+				if (!name || name.startsWith("type ")) continue;
+				names.push(name.split(/\s+as\s+/)[0]!.trim());
+			}
+		}
+		if (names.length) out.push({ spec: m[3]!, names });
+	}
+	return out;
+}
+
+/**
+ * What a module exports that is a live instance made when the module loads: `export const x = new …`,
+ * `export const x = $state(…)` (or `let`), `export default new …`, and such a top-level binding exported by name
+ * (`export { x }`). Re-exports (`export { x } from`, `export * from`) are listed for the caller to follow.
+ */
+export function moduleInstances(source: string): { names: Set<string>; reexports: { spec: string; names: { from: string; as: string }[] | "*" }[] } {
+	const code = codeOnly(source);
+	const names = new Set<string>();
+	const local = new Set<string>();
+	for (const m of code.matchAll(/^(export\s+)?(?:const|let)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:new\s+[\w$]|\$state\b)/gm)) {
+		if (m[1]) names.add(m[2]!);
+		else local.add(m[2]!);
+	}
+	if (/^export\s+default\s+new\s+[\w$]/m.test(code)) names.add("default");
+	const reexports: { spec: string; names: { from: string; as: string }[] | "*" }[] = [];
+	// Strings were emptied in `code`; read the export lists from the source, whose lines are the same.
+	for (const m of source.matchAll(/^export\s*\{([^}]*)\}\s*(?:from\s*["']([^"']+)["'])?/gm)) {
+		const pairs = m[1]!
+			.split(",")
+			.map((p) => p.trim())
+			.filter((p) => p && !p.startsWith("type "))
+			.map((p) => {
+				const [from, as] = p.split(/\s+as\s+/).map((s) => s.trim());
+				return { from: from!, as: as ?? from! };
+			});
+		if (m[2]) reexports.push({ spec: m[2], names: pairs });
+		else for (const p of pairs) if (local.has(p.from)) names.add(p.as);
+	}
+	for (const m of source.matchAll(/^export\s*\*\s*from\s*["']([^"']+)["']/gm)) reexports.push({ spec: m[1]!, names: "*" });
+	return { names, reexports };
 }
 
 function propCopies(script: string, view: boolean): StatelessRule[] {

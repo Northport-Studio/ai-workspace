@@ -11,6 +11,17 @@ export interface ViewerImage extends LightboxImage {
 	path: string;
 }
 
+/** Pictures open in a lightbox with no comment box: the set and the one in front. */
+export interface OpenPictures {
+	images: ViewerImage[];
+	index: number;
+}
+
+/** The set opened at `index` (kept inside it), or null when there is nothing to show. */
+export function openPictures(images: ViewerImage[], index: number): OpenPictures | null {
+	return images.length ? { images, index: Math.min(Math.max(index, 0), images.length - 1) } : null;
+}
+
 /** The picture links of the reply around `link`, in the order they show, each path once. */
 export function imagesAround(link: HTMLElement): { images: ViewerImage[]; index: number } {
 	const reply = link.closest("[data-chat-message], [data-chat-streaming], [data-report-body], [data-picture-set]") ?? link.parentElement ?? link;

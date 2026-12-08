@@ -4,13 +4,11 @@
 	import { goto } from "$app/navigation";
 	import PaneHost from "#lib/workspace/PaneHost.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
-	import { rootKey } from "#lib/code/roots.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
 	import ProjectPrototypes from "#lib/canvas/ProjectPrototypes.svelte";
 	import ProjectScreens from "./ProjectScreens.svelte";
 	import PortsPanel from "#lib/container/PortsPanel.svelte";
 	import { projectPreviews } from "#lib/container/previews.svelte.ts";
-	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
 	import ProjectContext from "./ProjectContext.svelte";
 	import ProjectChanges from "./ProjectChanges.svelte";
 	import ProjectCrew from "./ProjectCrew.svelte";
@@ -22,20 +20,27 @@
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import ProjectModSwitches from "#lib/mods/ProjectModSwitches.svelte";
 	import ModSwitchAskDialog from "#lib/mods/ModSwitchAskDialog.svelte";
-	import { ProjectModSwitches as ModSwitchesState } from "#lib/mods/project-mods.svelte.ts";
 	import ProjectOverview from "./ProjectOverview.svelte";
 	import ProjectPlan from "./ProjectPlan.svelte";
 	import ProjectResources from "./ProjectResources.svelte";
-	import { inspect } from "#lib/inspect/inspect.svelte.ts";
+	import type { Inspect } from "#lib/inspect/inspect.svelte.ts";
 	import { tabRows, visibleTabs } from "#lib/inspect/slots.ts";
 	import ProjectTabsPopover from "#lib/inspect/ProjectTabsPopover.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
+	import type { ViewRegistry } from "#lib/views/registry.svelte.ts";
+	import type { Hotkey } from "#lib/hotkeys.svelte.ts";
 
 	interface Props {
 		project: ProjectPage;
+		/** The views the app knows (`viewRegistry`): a mod's own tab is drawn from it. */
+		registry: ViewRegistry;
+		/** Adds a tab's keys to the app's hotkeys (`hotkeys.register`); returns what takes them away. */
+		register: (rows: Hotkey[]) => () => void;
+		/** Inspect mode (`inspect`): its popover on the project's tabs. */
+		inspect: Inspect;
 	}
 
-	let { project }: Props = $props();
+	let { project, registry, register, inspect }: Props = $props();
 	const container = $derived(project.container!);
 	const tab = $derived(project.tab);
 	const root = $derived(project.root);
@@ -46,7 +51,7 @@
 		if (tab === "crew") approvals.load();
 	});
 	/** The Mods tab's switches: each mod on or off for this project. */
-	const modSwitches = $derived(new ModSwitchesState(container.workspaceId, container.id));
+	const modSwitches = $derived(project.modSwitches!);
 	$effect(() => {
 		if (tab === "mods" && !project.modTab) void modSwitches.load();
 	});
@@ -89,12 +94,12 @@
 		{#if project.modTab}
 			<!-- A mod's own tab: the view it added to the project, under the name it gave it. -->
 			<div class="px-6 py-5 max-sm:px-4" data-project-mod-tab={project.modTab}>
-				<ViewSlot workspaceId={container.workspaceId} slot="project.tab" only={project.modTab} context={{ project: container, me: project.session.user }} open={(ref) => { if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href); }} />
+				<ViewSlot {registry} workspaceId={container.workspaceId} slot="project.tab" only={project.modTab} context={{ project: container, me: project.session.user }} open={(ref) => { if (typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string") void goto(ref.href); }} />
 			</div>
 		{:else if tab === "overview"}
 			<ProjectOverview {project} />
 		{:else if tab === "changes"}
-			<ProjectChanges {project} />
+			<ProjectChanges {project} {register} />
 		{:else if tab === "context"}
 			<ProjectContext {project} />
 		{:else if tab === "plan"}
@@ -115,9 +120,9 @@
 				</div>
 			{/if}
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-				{#if root}
-					{#key rootKey(root.root)}
-						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={project.wantedFile} readOnly={!project.canEdit || !!root.readonly} readOnlyReason={project.readOnlyReason} toast={(text, tone) => project.session.toast(text, tone)} compact={project.phone} ondirtychange={(value) => (project.dirty = value)} />
+				{#if root && project.bench}
+					{#key project.bench}
+						<FileWorkbench workspaceId={container.workspaceId} bench={project.bench} target={project.wantedFile} readOnly={!project.canEdit || !!root.readonly} readOnlyReason={project.readOnlyReason} compact={project.phone} ondirtychange={(value) => (project.dirty = value)} />
 					{/key}
 				{/if}
 			</div>
@@ -147,10 +152,9 @@
 		{/if}
 	</div>
 
-	<!-- Mounted whichever tab shows: they say whether there is anything for the Screens tab and Context's count. -->
+	<!-- Mounted whichever tab shows: it says whether there is anything for the Screens tab and Context's count. -->
 	{#if project.openable && tab !== "screens"}
 		<div class="hidden" data-made={project.madeCount}>
-			<ProjectOutputs session={project.session} containerId={container.id} oncount={(n) => (project.outputCount = n)} />
 			{#if project.view}<ProjectPrototypes canvas={project.view.canvas} oncount={(n) => (project.prototypeCount = n)} />{/if}
 		</div>
 	{/if}

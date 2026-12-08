@@ -68,7 +68,7 @@ beforeAll(async () => {
 	outsider = await t.signUp("outsider@elsewhere.dev", "Otto");
 	await outsider.post("/v1/orgs", { name: "Elsewhere" });
 
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.24.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
@@ -91,7 +91,7 @@ beforeAll(async () => {
 
 	// The runner: documents in memory, turns that keep their prompt and end when the test says so.
 	links.isOnline = () => true;
-	links.version = () => "0.24.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
 		calls.push({ method, params });

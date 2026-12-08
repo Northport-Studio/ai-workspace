@@ -36,7 +36,7 @@ beforeAll(async () => {
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	bea = await t.signUp("bea@elsewhere.dev", "Bea Ruiz");
 	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 	// Another organisation's workspace, which Alex cannot see.
@@ -46,7 +46,7 @@ beforeAll(async () => {
 
 	const { links } = t.deps;
 	links.isOnline = () => true;
-	links.version = () => "0.23.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async (_runner: string, method: string) => {
 		calls.push(method);

@@ -66,7 +66,7 @@ beforeAll(async () => {
 	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email: "vic@northport.dev", role: "member" }));
 	await vic.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
 	const d = t.deps.db;
-	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.31.0", capabilities: {} as RunnerCapabilities }).returning();
+	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: {} as RunnerCapabilities }).returning();
 	const [ws] = await d.insert(workspace).values({ orgId, slug: "status", name: "Status", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
 	await d.insert(workspaceMember).values({ workspaceId: ws!.id, userId: vic.id, role: "editor" }).onConflictDoNothing();
 	const [rp] = await d.insert(repo).values({ orgId, slug: "openstatus", fullName: "openstatusHQ/openstatus", cloneUrl: "https://github.com/openstatusHQ/openstatus.git" }).returning();
@@ -81,7 +81,7 @@ beforeAll(async () => {
 	}) as never;
 	const { links } = t.deps;
 	links.isOnline = () => true;
-	links.version = () => "0.31.0";
+	links.version = () => "0.66.0";
 	links.call = (async (_runner: string, method: string, params: { base?: string }) => {
 		if (method === "git.status") return { head };
 		if (method === "review.digest") {
@@ -163,13 +163,5 @@ describe("the review digest", () => {
 		expect(notes[0]!.text).toContain("Paths: packages/api/src/auth/resolve-active-workspace.ts");
 		expect(notes[0]!.text).toContain("Reach: 2 callers outside tests");
 		expect(notes[0]!.text).toContain("By text at 1111111");
-	});
-
-	test("a runner too old for the digest says so", async () => {
-		t.deps.links.version = () => "0.30.0";
-		head = "3".repeat(40);
-		const state = await review(alex);
-		expect(state.error).toContain("0.31.0");
-		t.deps.links.version = () => "0.31.0";
 	});
 });

@@ -1,4 +1,4 @@
 [test]
 coverage = false
 # The tests never use the `yard` session of the box they run in (an agent turn's, a terminal's).
-preload = ["./src/testing/outside-box.ts"]
+preload = ["./src/testing/outside-box.ts", "@yard/shared/testing/cleanup"]

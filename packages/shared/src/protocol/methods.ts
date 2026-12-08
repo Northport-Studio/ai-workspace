@@ -137,7 +137,7 @@ export type ProjectPlan = z.infer<typeof ProjectPlan>;
 
 /**
  * A canvas document: the workspace's (its first sheet), another sheet of the workspace canvas (`sheet`), or one
- * container's. A runner older than 0.11.0 does not know `sheet`; the API opens sheets only on newer ones.
+ * container's.
  */
 export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null), sheet: SheetRef.nullable().default(null) });
 /** `sheet` may be left out: the workspace canvas or a project. */
@@ -946,8 +946,7 @@ export const FILE_CHUNK_BYTES = 1024 * 1024;
 export const FILE_STREAM_WINDOW = 8;
 /** The largest file either stream moves: what the direct file route has always allowed. */
 export const FILE_STREAM_MAX_BYTES = 512 * 1024 * 1024;
-/** The first runner version with `fs.readStream` and `fs.writeStream`. */
-export const FILE_STREAM_RUNNER_VERSION = "0.57.0";
+
 
 /** Chunks a file stream's sender writes. `head` comes first from `fs.readStream`; `end` follows the last `data`. */
 export const FileStreamOut = z.discriminatedUnion("type", [

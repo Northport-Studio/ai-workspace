@@ -32,7 +32,7 @@
 
 	const COLUMNS = "minmax(0,1fr) 140px 96px 112px";
 	const byRef = $derived(new Map(results.map((result) => [result.ref, result])));
-	let menu = $state<{ ref: string; anchor: HTMLElement; point?: MenuPoint } | null>(null);
+	let menu = $state<{ ref: string; anchor: HTMLElement; point?: MenuPoint } | null>(null); // ui-state: the row menu that is open
 	const menuResult = $derived(menu ? byRef.get(menu.ref) : undefined);
 
 	function act(id: ResultActionId, result: SearchResult) {

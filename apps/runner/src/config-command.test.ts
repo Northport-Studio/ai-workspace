@@ -60,6 +60,8 @@ describe("yard runner config show", () => {
 		expect(view.api).toEqual({ value: "https://yard.example.com", source: "environment" });
 		expect(envOverride("token", env)).toBe("RUNNER_TOKEN");
 		expect(envOverride("mode", {})).toBeNull();
+		// YARD_SERVER (runner-compose.yml from version 5) wins over RUNNER_API_URL, its older name.
+		expect(configView(input({ env: { ...env, YARD_SERVER: "https://new.example.com" } })).api).toEqual({ value: "https://new.example.com", source: "environment" });
 		expect(envWinsNotice("token", env, "the compose file")).toContain("RUNNER_TOKEN is set in this computer's environment (the compose file), and the environment wins");
 		expect(envWinsNotice("api", {}, null)).toBeNull();
 	});

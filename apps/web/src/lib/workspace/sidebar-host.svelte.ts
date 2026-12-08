@@ -25,6 +25,7 @@ import { viewport } from "#lib/state/viewport.svelte.ts";
 import type { WorkspaceNav } from "./nav.svelte.ts";
 
 import type { FeatureKey } from "@yard/shared/mod";
+import type { ViewRegistry } from "#lib/views/registry.svelte.ts";
 import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
@@ -64,6 +65,8 @@ export interface SidebarHostProps {
 	dragging?: boolean;
 	/** Yard's features whose mod is off here (plan 05): their rows go. */
 	featuresOff?: ReadonlySet<FeatureKey>;
+	/** The views the app knows (`viewRegistry`): a mod's `sidebar.section` views are sections. */
+	registry: ViewRegistry;
 }
 
 /** The feature (plan 05) each row of More, and each way of making something, belongs to. */

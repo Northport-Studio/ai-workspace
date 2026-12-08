@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { escapeHtml, highlightLines, languageFor, MAX_HIGHLIGHT_BYTES, splitHighlighted, splitLines } from "./highlight.ts";
+import { highlightLines, languageFor, MAX_HIGHLIGHT_BYTES, splitHighlighted, splitLines } from "./highlight.ts";
 
 describe("languageFor", () => {
 	test("maps extensions to grammars", () => {
@@ -55,9 +55,6 @@ describe("languageFor", () => {
 });
 
 describe("escaping", () => {
-	test("escapes markup characters", () => {
-		expect(escapeHtml(`<a href="x">'&'</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&#x27;&amp;&#x27;&lt;/a&gt;");
-	});
 
 	test("unknown languages come back as escaped lines", async () => {
 		expect(await highlightLines("<script>alert(1)</script>\nsecond & last\n", "notes.txt")).toEqual(["&lt;script&gt;alert(1)&lt;/script&gt;", "second &amp; last"]);

@@ -1,13 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addDoc, docIds, pageFragment, readBlocks } from "@yard/shared/canvas";
 import type { Container } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
-import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { git, startFakeGithub, tempDir, type FakeGithub } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
-import { git, type TestRunner } from "./testing/harness.ts";
+import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
 /**
@@ -103,7 +103,7 @@ describe("the yard command in a box", () => {
 
 		// `yard worktree fetch`: Yard fetches (with the installation's token, never the person's), so the box needs none.
 		const before = await git(join(home, project.slug, "atlas"), "rev-parse", "origin/main");
-		const seed = mkdtempSync(join(tmpdir(), "yard-box-fetch-"));
+		const seed = tempDir("yard-box-fetch-");
 		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
 		writeFileSync(join(seed, "atlas", "NEWS.md"), "new on main\n");
 		await git(join(seed, "atlas"), "add", "-A");
@@ -159,7 +159,7 @@ describe("the yard command in a box", () => {
 	});
 
 	test("the real command writes a proof of its session, never the session, and a proof is good once", async () => {
-		const runDir = mkdtempSync(join(tmpdir(), "yard-proof-"));
+		const runDir = tempDir("yard-proof-");
 		const mine = session(alex.id, wsA, project.slug);
 		const [claims, signature] = mine.split(".");
 		// A run directory no relay answers: the request file stays there to be read.
@@ -318,7 +318,7 @@ describe("the yard command in a box", () => {
 		await git(join(home, done.slug, "atlas"), "add", "-A");
 		await git(join(home, done.slug, "atlas"), "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "WIP");
 		// Its pull request was merged: main moved on GitHub, and Yard knows it as merged.
-		const seed = mkdtempSync(join(tmpdir(), "yard-box-follow-up-"));
+		const seed = tempDir("yard-box-follow-up-");
 		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
 		writeFileSync(join(seed, "atlas", "EXPORT.md"), "merged\n");
 		await git(join(seed, "atlas"), "add", "-A");
@@ -394,7 +394,7 @@ describe("the yard command in a box", () => {
 	test("a project on an existing branch someone pushed: its worktree tracks that branch with its commits, and a push updates it; yard project create makes one empty with --repo atlas@<branch>", async () => {
 		const home = runner.test.runner.account(wsA).home;
 		// Sam pushed a branch from outside Yard.
-		const seed = mkdtempSync(join(tmpdir(), "yard-box-branch-"));
+		const seed = tempDir("yard-box-branch-");
 		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
 		await git(join(seed, "atlas"), "checkout", "-q", "-b", "feat/pushed-elsewhere");
 		writeFileSync(join(seed, "atlas", "PUSHED.md"), "made outside Yard\n");
@@ -461,7 +461,7 @@ describe("the yard command in a box", () => {
 
 	test("a new branch from another one: the worktree starts at that branch on its own branch, its pull request going into it; yard worktree add --base does the same later", async () => {
 		const home = runner.test.runner.account(wsA).home;
-		const seed = mkdtempSync(join(tmpdir(), "yard-box-base-"));
+		const seed = tempDir("yard-box-base-");
 		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
 		await git(join(seed, "atlas"), "checkout", "-q", "-b", "hotfix-2.4");
 		writeFileSync(join(seed, "atlas", "RELEASE.md"), "2.4\n");
@@ -774,8 +774,7 @@ describe("the yard command in a box", () => {
 
 	test("a symlinked request directory is not followed out of the run directory", async () => {
 		const spec = runner.test.runner.boxes.spec(runner.test.runner.account(wsB), null);
-		const outside = join(tmpdir(), `yard-outside-${Date.now()}`);
-		mkdirSync(outside, { recursive: true });
+		const outside = tempDir("yard-outside-");
 		mkdirSync(spec.runDir, { recursive: true });
 		const cli = join(spec.runDir, "cli");
 		if (existsSync(cli)) Bun.spawnSync(["rm", "-rf", cli]);

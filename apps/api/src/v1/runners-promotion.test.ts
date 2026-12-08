@@ -35,7 +35,7 @@ function connect(runnerId: string) {
 			t.deps.links.detach(runnerId, socket, code);
 		},
 	};
-	t.deps.links.attach(runnerId, socket, { capabilities: { os: "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: "27", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } }, version: "0.30.0", instance: "fake", protocol: 3 });
+	t.deps.links.attach(runnerId, socket, { capabilities: { os: "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: "27", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } }, version: "0.66.0", instance: "fake", protocol: 3 });
 }
 
 async function claim(who: TestUser) {

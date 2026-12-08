@@ -1,12 +1,12 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { listDir, listFiles, movePath, readFile, removePath, statPath, transferPath } from "./ops.ts";
 import { safeRead, safeWrite } from "./safe.ts";
 
 const owner = { uid: 0, gid: 0, chown: false };
-const base = mkdtempSync(join(tmpdir(), "yard-ops-"));
+const base = tempDir("yard-ops-");
 let root: string;
 let outside: string;
 
@@ -21,7 +21,6 @@ beforeEach(() => {
 	writeFileSync(join(outside, "nested", "deep.txt"), "OUTSIDE");
 });
 
-afterAll(() => rmSync(base, { recursive: true, force: true }));
 
 describe("a symlink planted at the target", () => {
 	test("is never read, statted as its target, listed into or moved through", () => {

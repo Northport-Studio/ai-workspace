@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, release, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { escapeHtml as xml } from "@yard/shared";
 import type { HostExec } from "./exec.ts";
 import { launcherDataDir, parseSchtasksQuery, stopLauncherArgv, supportsHeadless, taskDir, taskLauncher, taskName, taskXml, utf16 } from "./windows/task.ts";
 
@@ -160,7 +161,7 @@ export function serviceDataDir(text: string): string | null {
 	const unit = text.match(/^Environment=RUNNER_DATA_DIR=(.+)$/m);
 	if (unit) return unit[1]!.trim();
 	const plist = text.match(/<key>RUNNER_DATA_DIR<\/key>\s*<string>([^<]+)<\/string>/);
-	return plist ? plist[1]!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : null;
+	return plist ? plist[1]!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&") : null;
 }
 
 /** Every Yard runner service installed for this target (system or user), by its file. */
@@ -220,8 +221,6 @@ export const serviceName = (inst: ServiceInstance, t: ServiceTarget = currentTar
 export function logFile(dataDir: string): string {
 	return join(dataDir, "logs", "runner.log");
 }
-
-const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function envPairs(env: ServiceEnv, t: ServiceTarget, manager: ServiceManager, inst: ServiceInstance): Record<string, string> {
 	return {

@@ -90,7 +90,7 @@ configure is still running waits for it (up to 30 s). The hello's probe
 ### Runner in a container
 
 The runner may itself be a container next to the host's Docker
-([docker-compose.runner.yml](../docker-compose.runner.yml), `/.dockerenv`
+([compose.yml](../compose.yml)'s `runner` profile, or runner-compose.yml; `/.dockerenv`
 present). The gateway address of `yard-proxy-<id>` is then the host's, not the
 runner's, and the host's bridges are not reachable from it, so hosting does
 three things differently:
@@ -1097,12 +1097,12 @@ personal key.
 A runner connects to `https://api.useyard.app` unless told otherwise. For a
 self-hosted Yard:
 
-- `yard runner up --token <token> --api <url>`: with `--token`, the API to
+- `yard runner up --token <token> --server <url>`: with `--token`, the API to
   connect to.
 - `yard runner config set api <url>`: point an existing runner at another
   API. The token is checked against it first.
 
-The install script's own `--api <url>` option, and downloading the script
+The install script's own `--server <url>` option, and downloading the script
 from the instance's API, do the same at install time.
 
 ## Operations tasks (not code)

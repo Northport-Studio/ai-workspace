@@ -7,10 +7,10 @@
  * pinned to without waiting for an admin, and its apps still point at it.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { sha256Hex } from "@yard/shared";
+import { tempDir } from "@yard/shared/testing";
 import { loadDevice } from "./device.ts";
 import { hostExec } from "./exec.ts";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
@@ -38,7 +38,7 @@ test("a former hoster's machine reconnects as its runner with the old token, on 
 	const db = stack.api.deps.db;
 
 	// The machine as the hoster left it: hoster.json with its token, and its device key in the hoster's directory.
-	const data = mkdtempSync(join(tmpdir(), "yard-former-hoster-"));
+	const data = tempDir("yard-former-hoster-");
 	const token = `yhs_${"a".repeat(43)}`;
 	mkdirSync(join(data, "hoster"), { recursive: true });
 	writeFileSync(join(data, "hoster", "hoster.json"), JSON.stringify({ apiUrl: stack.url, token, domain: "preview.northport.dev", listen: "127.0.0.1:0", tls: "off" }), { mode: 0o600 });

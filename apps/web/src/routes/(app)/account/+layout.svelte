@@ -9,6 +9,7 @@
 	import { page } from "$app/state";
 	import { Spinner } from "@yard/shared/ui";
 	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
+	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import { accountTabFromPath, ACCOUNT_PARAM, parseAccountTab } from "#lib/account/tabs.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -40,7 +41,7 @@
 
 {#if standalone}
 	<div class="min-h-dvh bg-bg"></div>
-	<AccountSettingsDialog user={auth.user} {appearance} {tab} ontab={(next) => goto(`${page.url.pathname}?${ACCOUNT_PARAM}=${next}`, { replaceState: true })} onclose={() => goto("/app")} />
+	<AccountSettingsDialog user={auth.user} {appearance} {tab} ontab={(next) => goto(`${page.url.pathname}?${ACCOUNT_PARAM}=${next}`, { replaceState: true })} onclose={() => goto("/app")} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
 {:else}
 	<div class="grid min-h-dvh place-items-center bg-bg"><Spinner size={20} /></div>
 {/if}

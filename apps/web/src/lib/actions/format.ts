@@ -5,6 +5,7 @@
  */
 import type { ActionInput, ActionManifest, ActionRunSummary, ActionStep, ActionStepKind, ActionStepStatus, ActionSummary, ActionTrigger } from "@yard/shared/contract";
 import type { ActionBadgeKind, IconName, StatusTone } from "@yard/shared/ui";
+import { timeAgo } from "@yard/shared";
 import { bytes } from "#lib/settings/format.ts";
 
 export { bytes };
@@ -70,15 +71,7 @@ export function commitLine(action: Pick<ActionSummary, "version" | "draft" | "dr
 }
 
 /** "2 d", "4 m", "just now": the short age the run chips use. */
-export function shortAgo(iso: string | null | undefined, now = Date.now()): string {
-	if (!iso) return "";
-	const ms = Math.max(0, now - Date.parse(iso));
-	if (Number.isNaN(ms)) return "";
-	if (ms < 60_000) return "just now";
-	if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} m`;
-	if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} h`;
-	return `${Math.floor(ms / 86_400_000)} d`;
-}
+export const shortAgo = (iso: string | null | undefined, now = Date.now()): string => timeAgo(iso, { now, units: "chip", suffix: "" });
 
 /** The last-run chip of a row: what it says and its tone. */
 export function lastRunChip(action: Pick<ActionSummary, "draft" | "draftBy" | "lastRun" | "version">, now = Date.now()): { label: string; tone: StatusTone } {

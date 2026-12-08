@@ -59,7 +59,6 @@ export function usd(v: number): string {
 }
 export const pct = (v: number, digits = 0) => `${(v * 100).toFixed(digits)}%`;
 export const ratio = (a: number, b: number) => (b > 0 ? a / b : 0);
-export const sum = (values: number[]) => values.reduce((s, v) => s + v, 0);
 
 /** Totals' cache hit rate: what came from the provider's cache of all that was read in. */
 export const cacheHit = (t: { inputTokens: number; cacheReadTokens: number }) => ratio(t.cacheReadTokens, t.inputTokens + t.cacheReadTokens);

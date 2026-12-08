@@ -13,44 +13,33 @@
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import CodeEditor from "./CodeEditor.svelte";
-	import { ExplorerState } from "./explorer.svelte.ts";
+	import type { ExplorerState } from "./explorer.svelte.ts";
 	import QuickOpen from "./QuickOpen.svelte";
 	import { isImagePath, type CodeRoot } from "./roots.ts";
 	import SearchPanel from "./SearchPanel.svelte";
 
 	interface Props {
-		workspaceId: string;
+		/** The explorer of this repository (its highlights, and the file to open first): one per repo block and branch. */
+		explorer: ExplorerState;
 		repo: { slug: string; title: string; branch: string };
-		highlights: Highlight[];
 		/** View-only: highlights are shown but cannot be changed, and nothing can be extracted. */
 		readOnly: boolean;
-		onhighlightschange: (next: Highlight[]) => void;
 		/** "Extract to canvas": a file, or the picked lines of it. */
 		onextract: (excerpt: { path: string; from?: number; to?: number }) => void;
 		onclose?: () => void;
-		/** File (and lines) to open first, when started from a code block. */
-		initial?: { path: string; from?: number; to?: number } | null;
 	}
 
-	let { workspaceId, repo, highlights, readOnly, onhighlightschange, onextract, onclose, initial = null }: Props = $props();
+	let { explorer, repo, readOnly, onextract, onclose }: Props = $props();
 
-	// One explorer per repo: whoever mounts it keys it by the repo block.
-	const explorer = untrack(
-		() =>
-			new ExplorerState({
-				workspaceId,
-				repo: repo.slug,
-				highlights: () => highlights,
-				onchange: (next) => onhighlightschange(next),
-				initial,
-			}),
-	);
-	$effect(() => untrack(() => explorer.start()));
+	$effect(() => {
+		const state = explorer;
+		return untrack(() => state.start());
+	});
 
 	/** Below this width the three columns become one, switched with tabs. */
 	const NARROW = 720;
-	let width = $state(0);
-	let pane = $state<"files" | "code" | "highlights">("code");
+	let width = $state(0); // ui-state: measured width
+	let pane = $state<"files" | "code" | "highlights">("code"); // ui-state: the column shown on a narrow screen
 	const narrow = $derived(width > 0 && width < NARROW);
 	const shows = (which: typeof pane) => !narrow || pane === which;
 
@@ -60,7 +49,7 @@
 	}
 
 	/** Bumped to put the caret in the search box again. */
-	let searchFocus = $state(0);
+	let searchFocus = $state(0); // ui-state: bumped to focus the search box
 	function openSearch(selected = "") {
 		explorer.openSearch(selected);
 		pane = "files";
@@ -95,7 +84,7 @@
 	// What a row can do besides being read: onto the canvas as a file, or copied into the workspace or a project.
 	const files = useFiles();
 	const root = $derived<CodeRoot>({ scope: "repo", repo: repo.slug });
-	let menu = $state.raw<{ node: { path: string; dir: boolean }; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ node: { path: string; dir: boolean }; anchor: HTMLElement } | null>(null); // ui-state: the tree menu that is open
 
 	/** A right-click (or the menu key) on a row of the tree. */
 	function treeMenu(event: MouseEvent) {

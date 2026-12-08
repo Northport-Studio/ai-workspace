@@ -12,7 +12,10 @@ import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { preferences } from "#lib/state/preferences.svelte.ts";
 
+/** How often the ports are read while the chat's background list shows them: a run is starting servers. */
 const POLL_MS = 4_000;
+/** How often while only the Ports view shows them: a project left open reads them no more than every 10 s. */
+const IDLE_POLL_MS = 10_000;
 
 export class ProjectPreviews {
 	ports = $state.raw<PreviewPort[]>([]);
@@ -43,15 +46,21 @@ export class ProjectPreviews {
 	dialog = $state<{ port: number; from: "chat" | "ports" } | null>(null);
 
 	private watchers = 0;
+	/** The watchers that want the quick reads (a background run in the chat). */
+	private quick = 0;
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private seen: Set<number> | null = null;
 	private off: (() => void) | null = null;
 
 	constructor(readonly containerId: string) {}
 
-	/** Reads the ports now and every few seconds until the returned function is called (by every watcher). */
-	watch(): () => void {
+	/**
+	 * Reads the ports now and again until the returned function is called (by every watcher): every few seconds while
+	 * a `quick` watcher is on, otherwise every 10 s.
+	 */
+	watch(quick = false): () => void {
 		this.watchers += 1;
+		if (quick) this.quick += 1;
 		if (this.watchers === 1) {
 			void this.poll();
 			// A publish or unpublish (by anyone, or by the runner) is read at once, not on the next tick.
@@ -64,6 +73,7 @@ export class ProjectPreviews {
 			if (done) return;
 			done = true;
 			this.watchers -= 1;
+			if (quick) this.quick -= 1;
 			if (this.watchers === 0) {
 				if (this.timer) clearTimeout(this.timer);
 				this.timer = null;
@@ -88,7 +98,7 @@ export class ProjectPreviews {
 		if (this.watchers === 0) return;
 		// A hidden tab reads nothing; it catches up on the next tick after it is shown again.
 		if (typeof document === "undefined" || !document.hidden) await this.refresh();
-		if (this.watchers > 0) this.timer = setTimeout(() => void this.poll(), POLL_MS);
+		if (this.watchers > 0) this.timer = setTimeout(() => void this.poll(), this.quick > 0 ? POLL_MS : IDLE_POLL_MS);
 	}
 
 	async refresh(): Promise<void> {

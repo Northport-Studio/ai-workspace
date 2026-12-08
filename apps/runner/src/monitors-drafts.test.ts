@@ -4,15 +4,14 @@
  * `repo.blobs`; a commit on the default branch that a fetch brings in shows as a changed file with its author and
  * leaves the flow as it was; and what a project's agent makes is a draft of the project until a person merges it.
  */
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docIds, isMonitorBlock, monitorIdOf, readBlocks, readEdges } from "@yard/shared/canvas";
 import type { Container, ContainerOutputs, Flow, MergeOutputsResult } from "@yard/shared/contract";
-import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { git, startFakeGithub, tempDir, type FakeGithub } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
-import { git, type TestRunner } from "./testing/harness.ts";
+import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
 let gh: FakeGithub;
@@ -93,7 +92,7 @@ describe("drafts and linked files, end to end", () => {
 
 	test("a commit on the default branch that a fetch brings in shows as a changed file with its author; the flow stays as it was", async () => {
 		const before = await alex.json<Flow>(`/v1/monitors/flows/${flowId}`);
-		const seed = mkdtempSync(join(tmpdir(), "yard-linked-"));
+		const seed = tempDir("yard-linked-");
 		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
 		writeFileSync(join(seed, "atlas", "src", "health.ts"), "export const ok = false;\n");
 		await git(join(seed, "atlas"), "add", "-A");

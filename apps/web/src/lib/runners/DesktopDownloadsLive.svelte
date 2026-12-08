@@ -1,17 +1,17 @@
 <script lang="ts">
 	/*
 	 * Yard for desktop's downloads on a public page (the docs), read in the browser once it runs. Until then (and without
-	 * scripts) it says where they appear. Logic: `desktop-downloads-live.svelte.ts`. A docs demo is mounted with no
-	 * props, so without `live` it makes its own.
+	 * scripts) it says where they appear. Logic: `desktop-downloads-live.svelte.ts`. As a docs demo, `live` comes from
+	 * the demo's props (`#lib/docs/demos`).
 	 */
 	import { onMount } from "svelte";
 	import DesktopDownloadButtons from "./DesktopDownloadButtons.svelte";
-	import { DesktopDownloadsLiveState } from "./desktop-downloads-live.svelte.ts";
+	import type { DesktopDownloadsLiveState } from "./desktop-downloads-live.svelte.ts";
 
 	interface Props {
-		live?: DesktopDownloadsLiveState;
+		live: DesktopDownloadsLiveState;
 	}
-	let { live = new DesktopDownloadsLiveState() }: Props = $props();
+	let { live }: Props = $props();
 
 	onMount(() => live.load(navigator.userAgent));
 </script>

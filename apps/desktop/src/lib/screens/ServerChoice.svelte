@@ -5,7 +5,7 @@
 	 * differs from the one in use. Opened from the server row (ServerRow).
 	 */
 	import { Button, Tag, TextField } from "@yard/shared/ui";
-	import type { ServerChoice, ServerKind } from "../types.ts";
+	import type { ServerChoice, ServerKind } from "@yard/shared/desktop";
 
 	interface Props {
 		server: ServerChoice | null;

@@ -26,7 +26,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("unit tests and tooling run nothing", () => {
-		expect(pick("apps/api/src/v1/authz.test.ts", "apps/runner/src/agent/adapters/__fixtures__/claude.jsonl", "scripts/build-runner.ts", "apps/runner/src/cli.ts").files).toEqual([]);
+		expect(pick("apps/api/src/v1/authz.test.ts", "apps/runner/src/agent/adapters/__fixtures__/claude.jsonl", "scripts/release/runner.ts", "apps/runner/src/cli.ts").files).toEqual([]);
 	});
 
 	test("a changed e2e file runs itself", () => {

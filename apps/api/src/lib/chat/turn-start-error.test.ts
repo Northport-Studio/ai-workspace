@@ -50,13 +50,13 @@ beforeAll(async () => {
 	const { db, links, agents, rooms } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "de-threadripper-1", tokenHash: "h-tr-1", version: "0.26.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "de-threadripper-1", tokenHash: "h-tr-1", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "skullgame", name: "Skull game", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 
 	links.isOnline = () => true;
-	links.version = () => "0.26.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true })) as never;
 	links.openStream = (async () => ({ sid: "s1", runnerId, write() {}, close() {}, onData: (listener: (event: unknown) => void) => queueMicrotask(() => listener({ type: "done", code: 0 })), onEnd() {} })) as never;
