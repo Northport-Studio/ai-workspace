@@ -24,6 +24,8 @@
 	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
 	import { ACCOUNT_PARAM, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
 	import OrgSettingsDialog from "#lib/org-settings/OrgSettingsDialog.svelte";
+	import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
+	import { OrgUsageState } from "#lib/settings/org-usage.svelte.ts";
 	import { closeOrgSettings, openOrgSettings, ORG_SETTINGS_PARAM, orgSettingsUrl, parseOrgSection } from "#lib/org-settings/tabs.ts";
 	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
@@ -127,6 +129,11 @@
 	});
 	// Organization settings: a dialog over any page of the organization, workspaces included (`?org-settings=members`).
 	const orgSection = $derived(parseOrgSection(page.url.searchParams.get(ORG_SETTINGS_PARAM)));
+	/** The Integrations and Usage sections' models: one each time the section is opened, as the section is drawn again. */
+	const orgIntegrationsShown = $derived(orgSection === "integrations" && !!org.org);
+	const orgIntegrations = $derived(orgIntegrationsShown ? untrack(() => new IntegrationsState(() => ({ kind: "org", orgId: org.org?.id ?? "", canEdit: org.isAdmin }))) : null);
+	const orgUsageShown = $derived(orgSection === "usage" && !!org.org);
+	const orgUsage = $derived(orgUsageShown ? untrack(() => new OrgUsageState(() => org.org?.id)) : null);
 	const onSettings = $derived(!!orgSection);
 	// Account settings: a dialog over any page of the organization, workspaces included (`?account=security`).
 	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
@@ -217,7 +224,7 @@
 		<ConnectMachineDialog state={connectMachine} onclose={() => goto(connectUrl(page.url.href, false), { replace: true, reset: false })} />
 	{/if}
 	{#if orgSection && org.org}
-		<OrgSettingsDialog orgState={org} section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} />
+		<OrgSettingsDialog orgState={org} section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} integrations={orgIntegrations} usage={orgUsage} />
 	{/if}
 	{#if accountTab}
 		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />

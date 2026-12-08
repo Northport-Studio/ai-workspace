@@ -2,18 +2,19 @@
 	/* Organization settings, Usage: what every workspace's containers use right now (admins). */
 	import { untrack } from "svelte";
 	import { Banner, Button, ContainerUsageTable, EmptyState, SettingsHeading, StatTile } from "@yard/shared/ui";
-	import { OrgUsageState, usageRows, usageTotals } from "#lib/settings/org-usage.svelte.ts";
+	import { type OrgUsageState, usageRows, usageTotals } from "#lib/settings/org-usage.svelte.ts";
 	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
 		orgState: OrgState;
+		/** What the workspaces use, made by the org layout while this section is open. */
+		usage: OrgUsageState;
 	}
 
-	let { orgState }: Props = $props();
+	let { orgState, usage }: Props = $props();
 
 	const org = $derived(orgState.org);
-	const usage = new OrgUsageState(() => orgState.org?.id);
 
 	$effect(() => {
 		if (!orgState.org?.id || !orgState.isAdmin) return;

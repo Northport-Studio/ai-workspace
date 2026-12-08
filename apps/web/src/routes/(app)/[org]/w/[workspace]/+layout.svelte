@@ -55,6 +55,8 @@
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import PageChat from "#lib/workspace/PageChat.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
+	import { CrewState } from "#lib/crew/crew.svelte.ts";
+	import { FieldAccessState } from "#lib/insights/field-access.svelte.ts";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
@@ -97,6 +99,20 @@
 	let shareOpen = $state(false);
 	// The settings dialog is open when the address says so (`?settings=resources`), on the tab it names.
 	const settingsTab = $derived(parseSettingsTab(page.url.searchParams.get(SETTINGS_PARAM)));
+	/** The Agents and Field access tabs' models: one each time the tab is opened, as the tab is drawn again. */
+	const settingsWorkspaceId = $derived(session?.workspace?.id ?? null);
+	const settingsCrew = $derived.by(() => {
+		const current = session;
+		const id = settingsWorkspaceId;
+		if (settingsTab !== "agents" || !current || !id) return null;
+		return untrack(() => new CrewState({ workspaceId: id, toast: (text, tone) => current.toast(text, tone) }));
+	});
+	const settingsFieldAccess = $derived.by(() => {
+		const current = session;
+		const id = settingsWorkspaceId;
+		if (settingsTab !== "field-access" || !current || !id) return null;
+		return untrack(() => new FieldAccessState(id, (text, tone) => current.toast(text, tone)));
+	});
 	// So is "Connect a repository" (`?connect-repos=1`): GitHub sends the browser back into it after installing or connecting.
 	const connectReposOpen = $derived(page.url.searchParams.has(CONNECT_REPOS_PARAM));
 
@@ -986,6 +1002,8 @@
 							shareOpen = true;
 						}}
 						onclose={() => closeSettings()}
+						crew={settingsCrew}
+						fieldAccess={settingsFieldAccess}
 					/>
 					{#snippet failed()}{/snippet}
 				</svelte:boundary>
