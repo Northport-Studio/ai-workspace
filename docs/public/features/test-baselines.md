@@ -101,7 +101,7 @@ again without running anything; `--json` prints the whole comparison.
 
 A baseline covers the commands of the test config. An agent often runs
 others: one journey, one package's unit tests, a script such as
-`bun run check:overlays`, or tests in a repository that has no config.
+`bun run check:catalog`, or tests in a repository that has no config.
 `yard tests base <repo>` checks those against the base branch:
 
 ```

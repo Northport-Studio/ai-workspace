@@ -282,8 +282,8 @@ export const RUNNER_COMPOSE_VERSION = 4;
 /**
  * `GET /runner-compose.yml`: the runner as one container, for hosts that deploy a compose file (Coolify, Portainer,
  * plain `docker compose`). This function is the file's only source: deploy/runner-compose.yml in the repository is its
- * output for the official API (`REPO_COMPOSE_API`), kept for deployments that point at that path, and a test fails
- * when the two differ. It needs no token: `docker compose run --rm yard-runner connect` prints a code to confirm in the
+ * output for the official API (`REPO_COMPOSE_API`), kept for deployments that point at that path, and `bun run check:codegen`
+ * fails when the two differ (scripts/check-runner-compose.ts). It needs no token: `docker compose run --rm yard-runner connect` prints a code to confirm in the
  * browser (so does the first start without one, in the log), and the runner keeps what it gets in /var/lib/yard.
  * RUNNER_TOKEN still works for deployments made with one. RUNNER_DATA_DIR is only for a further runner on the same
  * server, and must stay inside the one folder mounted, /var/lib/yard.
