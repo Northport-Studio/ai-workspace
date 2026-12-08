@@ -9,7 +9,7 @@
  *   yard server --host 0.0.0.0 --public-url https://yard.example.com --api-url https://api.yard.example.com
  *
  * A compiled `yard` carries the web app and the database migrations inside itself (`yard-server-assets`, packed by
- * scripts/build-runner.ts); a checkout serves apps/web/build and apps/api/drizzle.
+ * scripts/release/runner.ts); a checkout serves apps/web/build and apps/api/drizzle.
  */
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";

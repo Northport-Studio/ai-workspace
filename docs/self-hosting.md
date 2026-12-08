@@ -70,8 +70,8 @@ does the same with the files of the checkout.
 
 ### How it is built
 
-`scripts/build-runner.ts` builds the web app (when `apps/web/build` is
-missing, or with `--rebuild-web`) and packs it with `apps/api/drizzle` into
+`bun run release build runner` (scripts/release/runner.ts) builds the web app
+into `dist/web` (when it is missing, or with `--rebuild-web`) and packs it with `apps/api/drizzle` into
 one gzipped bundle embedded in the executable. `yard server`
 ([apps/runner/src/cli/server.ts](../apps/runner/src/cli/server.ts)) serves the
 web files from memory, unpacks the migrations into the data folder at every

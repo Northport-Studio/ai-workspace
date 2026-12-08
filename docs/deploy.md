@@ -28,6 +28,7 @@ requests from the app.
 
 ```sh
 cp deploy/.env.example deploy/.env    # fill in the URLs, a database password and MASTER_KEY
+bun install && bun run release build runner   # dist/web and dist/runner, which the images copy
 docker compose --env-file deploy/.env up -d --build
 ```
 
@@ -317,40 +318,44 @@ runners, shared by every organization, are registered by an instance admin.
 
 The API hands out the runner builds itself, so the repository can stay
 private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and
-`/v1/runner/releases` are public and serve what `RUNNER_DIST_DIR` holds (`bun run build:runner`
-output). The API image builds them for every platform, which adds about
-150 MB and a few minutes to `docker build`; pass
-`--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.
+`/v1/runner/releases` are public and serve what `RUNNER_DIST_DIR` holds
+(`bun run release build runner --sign` output), or the release store
+`RELEASE_STORE` names (see Yard for desktop below). The API image copies
+`dist/runner` and the web image `dist/web`, so build them before
+`docker build` (or `docker compose build`): `bun run release build runner`
+(which builds the web app too) or `bun run release build images`.
+`bun run release build runner --targets linux-x64,darwin-arm64` builds
+fewer platforms (the archives add about 150 MB to the API image).
 
 ### Yard for desktop
 
 Connect a machine offers the desktop app's installers once there are
-some to offer. The API serves them itself when `DESKTOP_RELEASES_REPO` is set
-to the repository the desktop workflow (`.github/workflows/desktop.yml`)
-publishes to, for example `Northport-Studio/ai-workspace`; it may be private,
-since the API reads it with its GitHub App (installed on that repository,
-`contents: read`). A release:
+some to offer. The API serves them itself from its release store:
+`RELEASE_STORE` (`dir:<path>`, `s3://<bucket>/<prefix>` or
+`github:<owner>/<repo>`, for the runner's archives too), or else
+`DESKTOP_RELEASES_REPO`, the repository the release workflow
+(`.github/workflows/release.yml`) publishes to, for example
+`Northport-Studio/ai-workspace`. A GitHub repository may be private, since
+the API reads it with its GitHub App (installed on that repository,
+`contents: read`). Without GitHub, `bun run release publish --to dir <path>`
+or `--to s3 s3://<bucket>/<prefix>` puts a release where `RELEASE_STORE`
+points. A release:
 
-1. Merge into `main`. A push to `main` builds nothing: the app is tested and
-   built once per release, when one is asked for.
-2. In GitHub's Actions tab, run the `desktop` workflow on `main` (or the
-   branch to release) with a version, for example `0.1.5`. Pushing a
-   `desktop-v0.1.5` tag on a commit does the same. The run tests and builds
-   that commit with that version, so `version` in
-   `apps/desktop/src-tauri/tauri.conf.json` does not need a bump. The version
-   must be `<MAJOR>.<MINOR>.<PATCH>`, since the Windows MSI takes nothing
-   else. The run leaves a draft release `desktop-v0.1.5` holding
-   `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`, `Yard-windows-x64.exe`,
-   `Yard-linux-x64.AppImage`, the updater's files and its `latest.json`.
-   When a test or build fails, no release is made: fix it and run it again.
-   Running it again for a version whose draft exists rebuilds the draft's
-   files; a version already published is refused. Run without a version, it
-   only builds (installers kept with the run, nothing published).
-3. Publish the draft on GitHub. Publishing creates the tag, whose push starts
-   the workflow again; it stops in its first job, since the release already
-   holds its build, so nothing is built twice. Within five minutes the dialog links to
+1. Bump the root `VERSION` (`bun run release version set 0.67.0`; one
+   `<MAJOR>.<MINOR>.<PATCH>` version for the runner and the desktop app) and
+   merge into `main`. A push to `main` builds nothing.
+2. Push the tag `v0.67.0` on that commit, or run the `release` workflow by
+   hand on it with "publish" ticked. The run tests and builds that commit and
+   leaves a draft release `v0.67.0` holding the runner's archives and
+   `manifest.json`, `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`,
+   `Yard-windows-x64.exe`, `Yard-linux-x64.AppImage`, the updater's files and
+   its `latest.json`. When a test or build fails, no release is made: fix it
+   and run it again (a draft's files are replaced; a version already
+   published is refused). Run by hand without "publish", it only builds.
+3. Publish the draft on GitHub. Within five minutes the dialog links to
    `/v1/desktop/latest/<installer>`, a redirect to GitHub's signed download
    link, and the app's updater reads `/v1/desktop/latest/latest.json`.
+   Releases tagged `desktop-v…` before the one tag scheme are still read.
 
 The workflow needs the secrets listed at its top, and the repository variable
 `DESKTOP_DOWNLOAD_URL` when the API is not `https://api.useyard.app`

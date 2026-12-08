@@ -717,18 +717,24 @@ enrolment.
 
 ### Building the executables
 
-`bun run build:runner` compiles `apps/runner` with `bun build --compile` for
-Linux (x64, arm64), macOS (Intel, Apple silicon) and Windows (x64) and
-writes `dist/runner/<version>/yard-runner-<os>-<arch>.{tar.gz,zip}` with a
-`manifest.json`. The API serves that directory (`RUNNER_DIST_DIR`) at
+`bun run release build runner [--sign]` (or `bun run build:runner`) compiles
+`apps/runner` with `bun build --compile` for Linux (x64, arm64), macOS (Intel,
+Apple silicon) and Windows (x64) and writes
+`dist/runner/<version>/yard-<os>-<arch>.{tar.gz,zip}`, a `.sha256` for each
+and a `manifest.json` (signed with `YARD_RELEASE_SIGNING_KEY` when `--sign`).
+The API serves that directory (`RUNNER_DIST_DIR`), or the release store
+`RELEASE_STORE` names (`dir:<path>`, `s3://<bucket>/<prefix>` or
+`github:<owner>/<repo>`, filled by `bun run release publish`), at
 `/v1/runner/releases` and generates `/install.sh` and `/install.ps1` for its
-own URL. `apps/api/Dockerfile` runs the build, so a deployed API always
-offers runners of its own version; `.github/workflows/release.yml` attaches
-the same files to a GitHub release on a `v*` tag.
+own URL. `apps/api/Dockerfile` copies `dist/runner` into the image, so a
+deployed API offers runners of its own version; `.github/workflows/release.yml`
+publishes the same files to a GitHub release on a `v*` tag.
 
 ### Versions
 
-The version in `apps/runner/src/version.ts` is how a runner learns there is
+The version in the root `VERSION` file (one for the runner and the desktop app;
+`bun run release version set <v>` writes it into `apps/runner/src/version.ts`
+and `tauri.conf.json`) is how a runner learns there is
 something new: builds are filed by version, and a runner is offered an
 update only when the API has a higher one. A build that keeps the old number
 looks like the build runners already have, so nobody gets it. **Every change
