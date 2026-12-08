@@ -780,7 +780,7 @@
 							{#if setup}
 								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
-								<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase} views={viewRegistry.forSlot("pane.tab")}>
+								<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase} views={viewRegistry.forSlot("pane.tab")} active={mods?.mods ?? []}>
 									{#key panes?.reloads[paneId] ?? 0}{@render children()}{/key}
 								</PageSlot>
 							{/if}

@@ -71,10 +71,10 @@ export function byYardMods(): Map<string, ModEntry> {
 	try {
 		ids = readdirSync(MODS_DIR).filter((name) => statSync(join(MODS_DIR, name)).isDirectory());
 	} catch {
-		// Without them every By Yard feature page fails with `No mod "<id>"`: say so once, loudly.
-		console.warn(`[mods] no Yard mods at ${MODS_DIR}: copy the repo's mods/ folder there, or set YARD_MODS_DIR`);
 		ids = [];
 	}
+	// Without them the Mods list is empty and no mod's views load: say so once, loudly (the core's pages still show).
+	if (ids.length === 0) console.error(`[mods] no Yard mods at ${MODS_DIR}: copy the repo's mods/ folder there, or set YARD_MODS_DIR`);
 	for (const id of ids.sort()) {
 		const files = readFolder(join(MODS_DIR, id));
 		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkModFiles(files, parseModFile, id), copiedFrom: null, baseFiles: null });
