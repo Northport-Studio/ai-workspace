@@ -1,15 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, expect, test } from "bun:test";
 import { addBlock, noteFragmentName } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
+import { tempDir } from "@yard/shared/testing";
 import * as Y from "yjs";
 import { DocStore } from "./store.ts";
 
 const WS = "ws_own0000000000000000000000";
 const SHEET = "sht_own000000000000000000000";
-const home = mkdtempSync(join(tmpdir(), "yard-own-"));
+const home = tempDir("yard-own-");
 const sheetDir = join(home, "sheets", SHEET);
 mkdirSync(sheetDir, { recursive: true });
 const account = { workspaceId: WS, home, uid: 1000, gid: 1000 } as never;
@@ -28,10 +28,7 @@ const store = new DocStore({
 	touched: () => {},
 	timings: { materializeMs: 10, autosaveMs: 60_000, rescanMs: 60_000 },
 });
-afterAll(() => {
-	store.stop();
-	rmSync(home, { recursive: true, force: true });
-});
+afterAll(() => store.stop());
 
 test("a sheet's canvas/ belongs to the workspace user, so the agent can add notes beside the runner's", async () => {
 	const ref = { workspaceId: WS, container: null, sheet: SHEET };

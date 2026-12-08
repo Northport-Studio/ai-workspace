@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
@@ -7,10 +6,10 @@ import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, Cha
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
-import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { git, startFakeGithub, tempDir, type FakeGithub } from "@yard/shared/testing";
 import { newId } from "@yard/shared";
 import { seal, sealedAad } from "@yard/shared/vault";
-import { git, type TestRunner } from "./testing/harness.ts";
+import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until, plainChat, newPlainChat, plainChats } from "./testing/stack.ts";
 
 const { bundleDigest } = (await import(join(import.meta.dir, "..", "..", "api", "src", "lib", "agents.ts"))) as typeof import("../../api/src/lib/agents.ts");
@@ -1124,7 +1123,7 @@ describe("containers", () => {
 
 		// Someone else adds the same file on main, with other content, after the project branched off.
 		const remote = await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir");
-		const other = mkdtempSync(join(tmpdir(), "yard-conflict-"));
+		const other = tempDir("yard-conflict-");
 		await git(other, "clone", "-q", remote, "atlas");
 		writeFileSync(join(other, "atlas", "yard-changes.md"), "- written on main by someone else\n");
 		await git(join(other, "atlas"), "add", "-A");

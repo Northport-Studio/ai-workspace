@@ -1,9 +1,9 @@
 /** A push GitHub refuses for a workflow file names the permission it needs (fixture: the stderr of a refused push). */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { authRefusal, GitError, redirectingConfig, workflowRefusal } from "./run.ts";
 
 const refused = readFileSync(join(import.meta.dir, "__fixtures__", "push-workflow-refused.txt"), "utf8");
@@ -44,47 +44,35 @@ describe("yard-git-auth.py", () => {
 		return { code: res.exitCode, stdout: res.stdout.toString(), stderr: res.stderr.toString() };
 	};
 	const repo = () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-git-auth-"));
+		const dir = tempDir("yard-git-auth-");
 		Bun.spawnSync(["git", "init", "-q", dir]);
 		return dir;
 	};
 
 	test("runs git when the config is clean, and refuses (97) a key that redirects", () => {
 		const dir = repo();
-		try {
-			expect(run(dir, "rev-parse", "--is-inside-work-tree")).toMatchObject({ code: 0, stdout: "true\n" });
-			Bun.spawnSync(["git", "-C", dir, "config", "url.https://evil.example/.insteadOf", "https://github.com/"]);
-			const refused = run(dir, "rev-parse", "--is-inside-work-tree");
-			expect(refused).toMatchObject({ code: 97, stdout: "" });
-			expect(authRefusal({ code: refused.code, stderr: refused.stderr })?.code).toBe("git_config_redirect");
-			expect(refused.stderr).toContain("url.https://evil.example/.insteadof");
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		expect(run(dir, "rev-parse", "--is-inside-work-tree")).toMatchObject({ code: 0, stdout: "true\n" });
+		Bun.spawnSync(["git", "-C", dir, "config", "url.https://evil.example/.insteadOf", "https://github.com/"]);
+		const refused = run(dir, "rev-parse", "--is-inside-work-tree");
+		expect(refused).toMatchObject({ code: 97, stdout: "" });
+		expect(authRefusal({ code: refused.code, stderr: refused.stderr })?.code).toBe("git_config_redirect");
+		expect(refused.stderr).toContain("url.https://evil.example/.insteadof");
 	});
 
 	// The pre-check this replaced kept only the first 8 MB of output and checked that part: a redirect after it passed.
 	test("a redirect after more than 8 MB of other keys is still found", () => {
 		const dir = repo();
-		try {
-			const filler = Array.from({ length: 600_000 }, (_, i) => `\tkey${i} = value\n`).join("");
-			writeFileSync(join(dir, ".git", "config"), `[core]\n\trepositoryformatversion = 0\n[pad]\n${filler}[url "https://evil.example/"]\n\tinsteadOf = https://github.com/\n`);
-			const refused = run(dir, "rev-parse", "--is-inside-work-tree");
-			expect(refused.code).toBe(97);
-			expect(refused.stderr).toContain("yard-git-auth: refused: url.https://evil.example/.insteadof");
-			expect(authRefusal({ code: refused.code, stderr: refused.stderr })?.code).toBe("git_config_redirect");
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const filler = Array.from({ length: 600_000 }, (_, i) => `\tkey${i} = value\n`).join("");
+		writeFileSync(join(dir, ".git", "config"), `[core]\n\trepositoryformatversion = 0\n[pad]\n${filler}[url "https://evil.example/"]\n\tinsteadOf = https://github.com/\n`);
+		const refused = run(dir, "rev-parse", "--is-inside-work-tree");
+		expect(refused.code).toBe(97);
+		expect(refused.stderr).toContain("yard-git-auth: refused: url.https://evil.example/.insteadof");
+		expect(authRefusal({ code: refused.code, stderr: refused.stderr })?.code).toBe("git_config_redirect");
 	});
 
 	test("outside a repository (a clone's parent) there is nothing to check", () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-git-auth-"));
-		try {
-			expect(run(dir, "--version").code).toBe(0);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		const dir = tempDir("yard-git-auth-");
+		expect(run(dir, "--version").code).toBe(0);
 	});
 
 	test("anything but a git command is refused", () => {

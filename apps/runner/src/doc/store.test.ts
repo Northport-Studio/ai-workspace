@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, addDoc, docFilePrefix, fileBlocks, pageBlockIds, pageFragment, placeInDoc, readDocs, renameDoc, type Block, blocksMap, boxOf, deleteBlocks, getBlock, moveBlocks, noteFragmentName, noteHeightFor, readBlocks, readEdges, readSettings, updateBlock as updateBlockIn } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import { tempDir } from "@yard/shared/testing";
 import * as Y from "yjs";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
@@ -210,8 +211,7 @@ describe("canvas document on the runner", () => {
 
 describe("yard-canvas requests", () => {
 	test("an extract request becomes a code block beside its repo block; bad requests are refused", async () => {
-		const { mkdirSync: mkdir, mkdtempSync, symlinkSync, writeFileSync: write, readFileSync: read, existsSync: exists } = await import("node:fs");
-		const { tmpdir } = await import("node:os");
+		const { mkdirSync: mkdir, symlinkSync, writeFileSync: write, readFileSync: read, existsSync: exists } = await import("node:fs");
 		const WS = "ws_canvasreq00000000000000000";
 		const ref = { workspaceId: WS, container: null };
 		const t = createTestRunner();
@@ -221,7 +221,7 @@ describe("yard-canvas requests", () => {
 			const repo = addBlock(entry.doc, { type: "repo", x: 0, y: 0, title: "acme/app", repoId: "rpo_1", slug: "app" }, "api");
 			mkdir(join(home, "repos", "app", "docs"), { recursive: true });
 			write(join(home, "repos", "app", "docs", "roadmap.md"), "# Roadmap\n");
-			const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
+			const outside = tempDir("yard-outside-");
 			write(join(outside, "secret.md"), "TOP SECRET");
 			symlinkSync(join(outside, "secret.md"), join(home, "repos", "app", "link.md"));
 
@@ -691,9 +691,8 @@ describe("yard-canvas on a document that keeps docs", () => {
 
 describe("hostile paths", () => {
 	test("a note cannot be pointed outside its canvas, and planted symlinks are never read or written through", async () => {
-		const { mkdtempSync, symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");
-		const { tmpdir } = await import("node:os");
-		const outside = mkdtempSync(join(tmpdir(), "yard-outside-"));
+		const { symlinkSync, readFileSync: read, existsSync: exists, writeFileSync: write, lstatSync, mkdirSync: mkdir } = await import("node:fs");
+		const outside = tempDir("yard-outside-");
 		write(join(outside, "secret.txt"), "TOP SECRET");
 
 		const WS = "ws_hostile0000000000000000000";

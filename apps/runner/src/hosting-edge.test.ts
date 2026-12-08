@@ -11,12 +11,11 @@
  * answer 429; `team` apps ask for a sign-in; names are stable and capped.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Container, ProjectApps } from "@yard/shared/contract";
 import { TUNNEL_PROTOCOL } from "@yard/shared/protocol";
-import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
+import { type FakeGithub, startFakeGithub, tempDir } from "@yard/shared/testing";
 import { FakeDocker } from "./testing/fake-docker.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { LocalProxy } from "./testing/local-proxy.ts";
@@ -169,7 +168,7 @@ describe("the public edge", () => {
 	}, 30_000);
 
 	test("proxy mode: the edge forwards to the runner's public address, and the origin refuses anything that did not come through it", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-origin-"));
+		const dir = tempDir("yard-origin-");
 		const made = Bun.spawnSync(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem"), "-days", "2", "-subj", "/CN=origin"]);
 		expect(made.exitCode).toBe(0);
 		const port = free();

@@ -1,19 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { killedMessage } from "../agent/turn.ts";
 import type { BoxDriver, BoxMemory, BoxSpec } from "./driver.ts";
 import { type BoxOom, OomWatcher, parseCgroupMemory, parseOomEvent, takeRecords } from "./oom.ts";
 
-const dirs: string[] = [];
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
 function box(): BoxSpec {
-	const runDir = mkdtempSync(join(tmpdir(), "yard-oom-run-"));
-	dirs.push(runDir);
+	const runDir = tempDir("yard-oom-run-");
 	return { id: "ctr-ws_1-app", kind: "container", workspaceId: "ws_1", container: "app", user: "u", group: "g", uid: 1, gid: 1, home: runDir, workdir: runDir, runDir, gpu: false, env: {}, limits: {} };
 }
 

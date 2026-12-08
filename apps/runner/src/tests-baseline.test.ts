@@ -5,13 +5,12 @@
  * blocked by the base branch that is re-checked and ticked once `main` is fixed.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import type { Container, TestBaselineView, TestRun } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
-import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
+import { type FakeGithub, git, startFakeGithub, tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
@@ -73,22 +72,16 @@ async function yardIn(cwd: string | undefined, ...args: string[]): Promise<{ cod
 
 /** A commit on GitHub's `main`, then the workspace fetches it as a push webhook would make it. */
 async function pushMain(files: Record<string, string | null>, options: { sync?: boolean } = {}): Promise<string> {
-	const dir = mkdtempSync(join(tmpdir(), "yard-push-"));
-	const git = async (...args: string[]) => {
-		const p = Bun.spawn(["git", "-c", "user.name=Seed", "-c", "user.email=seed@example.com", ...args], { cwd: dir, stdout: "pipe", stderr: "pipe" });
-		const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-		if (code !== 0) throw new Error(`git ${args.join(" ")}: ${err}`);
-		return out.trim();
-	};
-	await git("clone", "-q", bareDir, ".");
+	const dir = tempDir("yard-push-");
+	await git(dir, "clone", "-q", bareDir, ".");
 	for (const [path, content] of Object.entries(files)) {
 		if (content === null) rmSync(join(dir, path));
 		else writeFileSync(join(dir, path), content);
 	}
-	await git("add", "-A");
-	await git("commit", "-qm", "change main");
-	await git("push", "-q", "origin", "main");
-	const sha = await git("rev-parse", "HEAD");
+	await git(dir, "add", "-A");
+	await git(dir, "commit", "-qm", "change main");
+	await git(dir, "push", "-q", "origin", "main");
+	const sha = await git(dir, "rev-parse", "HEAD");
 	if (options.sync !== false) await stack.api.deps.repos.syncPushed("northport/atlas", "main");
 	return sha;
 }
@@ -143,7 +136,7 @@ describe("test baselines", () => {
 		const res = await yard("tests", "compare", "atlas");
 		expect(res.code).not.toBe(0);
 		expect(res.err).toContain("Yard has no test config for atlas");
-		const file = join(mkdtempSync(join(tmpdir(), "yard-tests-")), "tests.json");
+		const file = join(tempDir("yard-tests-"), "tests.json");
 		writeFileSync(file, JSON.stringify(CONFIG));
 		const set = await yard("tests", "config", "set", "atlas", file);
 		expect(set.out).toContain("Saved the test config of atlas: unit (bun-test), types (tsc).");

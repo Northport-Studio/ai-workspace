@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { CONTROL_ERRORS, type ControlLevel, runnerMethods, runnerStreams } from "@yard/shared/protocol";
+import { tempDir } from "@yard/shared/testing";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { RpcError } from "../rpc.ts";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
@@ -14,7 +13,7 @@ import { ControlSocket, controlKeyPath, controlRequest } from "./socket.ts";
 
 const OWNER = { userId: "usr_owner", name: "Alex" };
 const OTHER = { userId: "usr_other", name: "Sam" };
-const tmp = () => mkdtempSync(join(tmpdir(), "yard-control-"));
+const tmp = () => tempDir("yard-control-");
 
 const state = (over: Partial<ControlState> = {}): ControlState => ({ level: "approved", paused: false, approved: new Set(["ws_known"]), blocked: new Set(["ws_gone"]), owner: OWNER, remembered: new Set(), ...over });
 

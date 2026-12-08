@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { secretToken } from "@yard/shared/mod";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { buildJobArgs } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec, RunResult } from "./box/driver.ts";
 import { modsOauth } from "./mods-oauth.ts";
@@ -13,14 +11,10 @@ const base = { workspaceId: "ws_1", modId: "demo", sealedSecrets: {}, plainSecre
 
 /** Runs the bootstrap with this Bun, as the box would (no container): the real file layout and stdin/stdout. */
 async function runHere(_spec: BoxSpec, argv: string[], options: { stdin: string }): Promise<RunResult> {
-	const cwd = mkdtempSync(join(tmpdir(), "mods-script-"));
-	try {
-		const proc = Bun.spawn([process.execPath, ...argv.slice(1)], { cwd, stdin: new Blob([options.stdin]), stdout: "pipe", stderr: "pipe" });
-		const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-		return { code, stdout, stderr, truncated: false, timedOut: false };
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
+	const cwd = tempDir("mods-script-");
+	const proc = Bun.spawn([process.execPath, ...argv.slice(1)], { cwd, stdin: new Blob([options.stdin]), stdout: "pipe", stderr: "pipe" });
+	const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+	return { code, stdout, stderr, truncated: false, timedOut: false };
 }
 
 describe("mods.script", () => {
@@ -104,14 +98,10 @@ describe("mods.script", () => {
 					run: async (s, argv, o) => {
 						seen.push({ env: o.env, egressNetwork: o.egressNetwork });
 						// The bootstrap gets the proxy variables in its environment, as the job would.
-						const cwd = mkdtempSync(join(tmpdir(), "mods-script-"));
-						try {
-							const proc = Bun.spawn([process.execPath, ...argv.slice(1)], { cwd, env: { ...o.env, PATH: process.env.PATH ?? "" }, stdin: new Blob([o.stdin]), stdout: "pipe", stderr: "pipe" });
-							const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-							return { code, stdout, stderr, truncated: false, timedOut: false };
-						} finally {
-							rmSync(cwd, { recursive: true, force: true });
-						}
+						const cwd = tempDir("mods-script-");
+						const proc = Bun.spawn([process.execPath, ...argv.slice(1)], { cwd, env: { ...o.env, PATH: process.env.PATH ?? "" }, stdin: new Blob([o.stdin]), stdout: "pipe", stderr: "pipe" });
+						const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+						return { code, stdout, stderr, truncated: false, timedOut: false };
 					},
 				},
 				{

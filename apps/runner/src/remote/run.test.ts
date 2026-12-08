@@ -3,19 +3,18 @@
  * through the path jail (regular files, no `..`, nothing through a symlink), a run's box sees no workspace and no
  * Docker socket, and a run streams its log, returns `$YARD_OUT`, stops at its time limit and leaves nothing behind.
  */
-import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RemoteRunParams, RemoteRunStatus } from "@yard/shared/protocol";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "../box/driver.ts";
 import { buildRunArgs } from "../box/docker.ts";
 import { safeWrite } from "../fs/safe.ts";
 import { readTar } from "../hosting/preflight.ts";
 import { artifactFiles, isInternalWorkspace, REMOTE_RUNS_WORKSPACE, RemoteRunner, screenshotName, unpackArtifacts } from "./run.ts";
 
-const scratch = mkdtempSync(join(tmpdir(), "yard-remote-"));
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tempDir("yard-remote-");
 
 /** A ustar archive by hand, so it can hold what `tar` would refuse to write (`../`, a file under a symlink). */
 function tar(entries: { name: string; data?: string; type?: "0" | "2" | "5"; link?: string }[]): Uint8Array {

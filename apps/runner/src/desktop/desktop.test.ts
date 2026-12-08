@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { DesktopBackend } from "./backend.ts";
 import { fixtureDeps } from "./fixtures.ts";
 import { serveDesktop } from "./server.ts";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hostDesktopDeps, LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
 
@@ -337,7 +337,7 @@ describe("the Automatic updates switch", () => {
 describe("the service's copy of yard after an app update", () => {
 	// The copy answers `version --json` like a real yard; this test's own executable stands in for the app's yard.
 	const setUp = (version: string) => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-copy-"));
+		const dir = tempDir("yard-copy-");
 		mkdirSync(join(dir, "bin"));
 		const bin = join(dir, "bin", "yard");
 		writeFileSync(bin, `#!/bin/sh\necho '{"version":"${version}","path":null}'\n`);
@@ -348,24 +348,16 @@ describe("the service's copy of yard after an app update", () => {
 
 	test.skipIf(process.platform === "win32")("an older copy is replaced with this build, the old one kept beside it", async () => {
 		const { dir, bin, deps } = setUp("0.40.0");
-		try {
-			expect(await deps.refreshYard!(dir)).toBe(true);
-			expect(statSync(bin).size).toBe(statSync(process.execPath).size);
-			expect(readFileSync(`${bin}.old`, "utf8")).toContain("0.40.0");
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		expect(await deps.refreshYard!(dir)).toBe(true);
+		expect(statSync(bin).size).toBe(statSync(process.execPath).size);
+		expect(readFileSync(`${bin}.old`, "utf8")).toContain("0.40.0");
 	});
 
 	test.skipIf(process.platform === "win32")("a copy as new or newer (the runner updated itself) is left alone", async () => {
 		const { dir, bin, deps } = setUp("0.56.0");
-		try {
-			expect(await deps.refreshYard!(dir)).toBe(false);
-			expect(readFileSync(bin, "utf8")).toContain("0.56.0");
-			expect(existsSync(`${bin}.old`)).toBe(false);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		expect(await deps.refreshYard!(dir)).toBe(false);
+		expect(readFileSync(bin, "utf8")).toContain("0.56.0");
+		expect(existsSync(`${bin}.old`)).toBe(false);
 	});
 });
 

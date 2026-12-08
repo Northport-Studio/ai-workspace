@@ -1,14 +1,14 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 import type { StepResult } from "@yard/shared/contract";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { scrub } from "./log.ts";
 import { runMonitor } from "./monitors.ts";
 
-const base = mkdtempSync(join(tmpdir(), "yard-monitors-"));
+const base = tempDir("yard-monitors-");
 const home = join(base, "home");
 const runDir = join(base, "run");
 mkdirSync(home);

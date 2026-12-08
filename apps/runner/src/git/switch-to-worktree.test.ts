@@ -1,8 +1,8 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, lstatSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { git, gitRepo } from "@yard/shared/testing";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { DIRECT_MARK } from "./ops.ts";
 
 /*
@@ -14,7 +14,6 @@ const BASE = "origin/main";
 let t: TestRunner;
 let home: string;
 let remote: string;
-let seed: string;
 
 const out = async (cwd: string, ...args: string[]) => (await git(cwd, ...args)).trim();
 const commit = async (cwd: string, file: string, text: string, message: string) => {
@@ -26,13 +25,7 @@ const commit = async (cwd: string, file: string, text: string, message: string) 
 beforeAll(async () => {
 	t = createTestRunner();
 	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
-	const base = mkdtempSync(join(tmpdir(), "yard-switch-"));
-	seed = join(base, "seed");
-	remote = join(base, "atlas.git");
-	mkdirSync(seed);
-	await git(seed, "init", "-q", "-b", "main");
-	await commit(seed, "a.txt", "a\n", "first");
-	await git(base, "clone", "-q", "--bare", seed, remote);
+	remote = await gitRepo({ bare: true, files: { "a.txt": "a\n" } });
 	await t.call("repo.ensure", { workspaceId: WS, slug: "atlas", url: `file://${remote}` });
 });
 afterAll(() => t.stop());

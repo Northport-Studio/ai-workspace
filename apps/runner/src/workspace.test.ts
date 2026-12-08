@@ -1,14 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, getBlock, moveBlocks, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { DocProvider, HubSocket, type HubEvent } from "@yard/shared/realtime";
-import { startFakeS3, type FakeS3 } from "@yard/shared/testing";
+import { git, startFakeS3, tempDir, type FakeS3 } from "@yard/shared/testing";
 import * as Y from "yjs";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
-import { git, type TestRunner } from "./testing/harness.ts";
+import type { TestRunner } from "./testing/harness.ts";
 
 let stack: TestStack;
 let s3: FakeS3;
@@ -438,7 +437,7 @@ describe("history, files and terminals over HTTP", () => {
 
 describe("history remote", () => {
 	test("with a remote set on the workspace, each canvas commit is pushed to the workspace's branch there", async () => {
-		const remote = join(mkdtempSync(join(tmpdir(), "yard-history-")), "history.git");
+		const remote = join(tempDir("yard-history-"), "history.git");
 		mkdirSync(remote);
 		await git(remote, "init", "--bare", "-q");
 		expect((await alex.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { historyRemote: "https://token:secret@example.com/x.git" } })).status).toBe(400);

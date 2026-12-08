@@ -1,16 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signRelease, verifyRelease } from "@yard/shared/release-signing";
+import { tempDir } from "@yard/shared/testing";
 import { autoUpdateOn, decideUpdate, type GuardPlan, loadHistory, record, runGuard, saveHistory, setAutoUpdate, UPDATE_POLICY, type UpdateHistory } from "./desktop-update.ts";
 import { loadPersistedConfig, updatePersistedConfig } from "./persist.ts";
 import { installUpdate } from "./update.ts";
 
 const empty: UpdateHistory = { entries: [], failures: {} };
 const now = new Date("2026-11-11T12:00:00.000Z");
-const tmp = () => mkdtempSync(join(tmpdir(), "yard-desktop-update-"));
+const tmp = () => tempDir("yard-desktop-update-");
 
 function keys() {
 	const { publicKey, privateKey } = generateKeyPairSync("ed25519");

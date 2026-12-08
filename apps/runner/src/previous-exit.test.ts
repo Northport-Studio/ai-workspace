@@ -1,21 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { describe, expect, spyOn, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import type { HostExec } from "./exec.ts";
 import { runtimeStatusPath } from "./instance-lock.ts";
 import { LoopLag } from "./loop-lag.ts";
 import { readPreviousExit } from "./previous-exit.ts";
 
-const dirs: string[] = [];
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-const dataDir = () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-previous-exit-"));
-	dirs.push(dir);
-	return dir;
-};
+const dataDir = () => tempDir("yard-previous-exit-");
 const logged = (spy: { mock: { calls: unknown[][] } }, tag: string): Record<string, unknown>[] => spy.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>).filter((l) => l.tag === tag);
 
 describe("how the previous runner process ended", () => {
