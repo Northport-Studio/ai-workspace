@@ -3,15 +3,11 @@
 	import { untrack } from "svelte";
 	import { branchRows, Icon, IconButton, Modal, Picker, Popover, RepoBlock, RepoRefList, WindowHeader, type RepoBlockProject, type RepoBlockRow } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/code/roots.ts";
-	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
-	import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
-	import { testBaselines } from "#lib/code/test-baselines.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { RepoBranchState } from "../repo-branch.svelte.ts";
-	import { openPullCounts } from "../repo-pulls.svelte.ts";
 	import { RepoRefsState } from "../repo-refs.svelte.ts";
-	import { clock, repoStatus } from "../repo-status.svelte.ts";
+	import { repoStatus } from "../repo-status.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -30,11 +26,11 @@
 
 	const mounted = $derived(sources.repo(block.repoId));
 	// From what is true now: the runner going away shows at once, and an error goes as soon as a retry starts or works.
-	const status = $derived(repoStatus(mounted, { offline: canvas.host.runnerOffline === true, since: canvas.host.runnerOfflineSince }, clock.now));
+	const status = $derived(repoStatus(mounted, { offline: canvas.host.runnerOffline === true, since: canvas.host.runnerOfflineSince }, canvas.now));
 	const cloning = $derived(status.state === "cloning");
 	const failed = $derived(status.state === "error");
 	// "2m ago" moves on while it is on screen.
-	$effect(() => (status.detail ? clock.use() : undefined));
+	$effect(() => (status.detail ? canvas.useClock() : undefined));
 	const ready = $derived(mounted?.status === "ready");
 
 	/** Asked once for a repository the loaded list does not have: every answer replaces the list, so asking again each time would never end. */
@@ -55,10 +51,10 @@
 	});
 
 	// A ready copy is fetched now and then while the block is on screen, so pushes made elsewhere show up.
-	$effect(() => (canvas.host.snapshot || canvas.readOnly || !ready ? undefined : repoUpdates.use(canvas.host.workspaceId, block.repoId)));
+	$effect(() => (canvas.host.snapshot || canvas.readOnly || !ready ? undefined : canvas.watchRepoUpdates(block.repoId)));
 
 	// What fails on the workspace's branch, when the repository has a test config: the block menu's "Refresh test baseline" says how old it is.
-	$effect(() => (canvas.host.snapshot || !ready ? undefined : testBaselines.use(canvas.host.workspaceId, block.repoId, block.slug)));
+	$effect(() => (canvas.host.snapshot || !ready ? undefined : canvas.watchTestBaseline(block.repoId, block.slug)));
 
 	/** On a project's canvas: how that project has the repository checked out, if at all. */
 	const projectNote = $derived.by(() => {
@@ -127,7 +123,7 @@
 
 	// A block someone made taller has room for the top of the file tree; one that sizes itself stays the short card.
 	const tall = $derived(canvas.fixedHeight(block) !== undefined);
-	const top = $derived(tall && !canvas.host.snapshot && mounted?.status === "ready" ? repoTrees.get(canvas.host.workspaceId, block.slug) : null);
+	const top = $derived(tall && !canvas.host.snapshot && mounted?.status === "ready" ? canvas.repoTop(block.slug) : null);
 	const starred = $derived(new Set(block.highlights.map((highlight) => highlight.path.split("/")[0]!)));
 	const rows = $derived<RepoBlockRow[] | undefined>(tall ? (top?.rows ?? []).map((row) => ({ ...row, highlighted: starred.has(row.path) })) : undefined);
 	const rowsNote = $derived(cloning ? "The files show once the clone is done." : failed ? "No files: the clone failed." : top?.status === "error" ? (top.error ?? "Could not list the files.") : top?.status === "ready" ? "This repository is empty." : "Loading files…");
@@ -136,8 +132,8 @@
 	/** The commit the workspace has checked out, short. */
 	const head = $derived(mounted?.head ? mounted.head.slice(0, 7) : null);
 	/** How fresh the copy is, while nothing is wrong and nothing is running. */
-	const synced = $derived(mounted?.checkedAt && status.state === "ready" ? `fetched ${relativeTime(mounted.checkedAt, clock.now)}` : null);
-	$effect(() => (synced ? clock.use() : undefined));
+	const synced = $derived(mounted?.checkedAt && status.state === "ready" ? `fetched ${relativeTime(mounted.checkedAt, canvas.now)}` : null);
+	$effect(() => (synced ? canvas.useClock() : undefined));
 
 	/** The projects working in a worktree of it, each linked to its project. */
 	const projects = $derived<RepoBlockProject[]>(
@@ -163,9 +159,9 @@
 	$effect(() => {
 		const load = canvas.host.loadPulls?.bind(canvas.host);
 		if (!selected || canvas.host.snapshot || !ready || !load) return;
-		void openPullCounts.read(canvas.host.workspaceId, block.repoId, load);
+		void canvas.readOpenPulls(block.repoId, load);
 	});
-	const pulls = $derived(openPullCounts.get(canvas.host.workspaceId, block.repoId));
+	const pulls = $derived(canvas.openPulls(block.repoId));
 
 	/** The branches, read once the copy is ready, so the Branches button can say how many there are. */
 	$effect(() => {

@@ -53,6 +53,9 @@ import { avatarColor, canvasBlockOf, type DragItem, type NotePreviewLine, type B
 import { rangeText, type CodeRoot } from "#lib/code/roots.ts";
 import { fileCache, type CachedFile } from "#lib/code/file-cache.svelte.ts";
 import { clock } from "./repo-status.svelte.ts";
+import { repoTrees, type RepoTop } from "#lib/code/repo-tree.svelte.ts";
+import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
+import { openPullCounts } from "./repo-pulls.svelte.ts";
 import { undoDeletes } from "#lib/state/undo-delete.svelte.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
@@ -914,6 +917,36 @@ export class CanvasState {
 	/** The time the blocks' "2m ago" is read against: it moves on while a block on screen uses the clock. */
 	get now(): number {
 		return clock.now;
+	}
+
+	/** Keeps `now` moving while a block on screen shows a time; returns what lets it stop. */
+	useClock(): () => void {
+		return clock.use();
+	}
+
+	/** A repository's top level, for a tall Repository block (`repoTrees`). Read in a `$derived`. */
+	repoTop(slug: string): RepoTop {
+		return repoTrees.get(this.host.workspaceId, slug);
+	}
+
+	/** Watches a repository for new commits on its remote (`repoUpdates`); returns what stops it. */
+	watchRepoUpdates(repoId: string): () => void {
+		return repoUpdates.use(this.host.workspaceId, repoId);
+	}
+
+	/** Watches a repository's test baseline (`testBaselines`); returns what stops it. */
+	watchTestBaseline(repoId: string, slug: string): () => void {
+		return testBaselines.use(this.host.workspaceId, repoId, slug);
+	}
+
+	/** Counts a repository's open pull requests once (`openPullCounts`). */
+	readOpenPulls(repoId: string, load: (repoId: string) => Promise<unknown[]>): Promise<void> {
+		return openPullCounts.read(this.host.workspaceId, repoId, load);
+	}
+
+	/** How many open pull requests a repository has, once counted. */
+	openPulls(repoId: string): number | null {
+		return openPullCounts.get(this.host.workspaceId, repoId);
 	}
 
 	/** A file of the workspace a code block shows, read once and kept (`fileCache`). */
