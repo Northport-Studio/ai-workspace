@@ -1,8 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { BindAccountsBody, BoundAccountList, CreateWorkspaceAgentBody, Ok, OrderBody, UpdateWorkspaceAgentBody, WorkspaceAgent, WorkspaceAgentList } from "@yard/shared/contract";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { positionsOf } from "../db/positions.ts";
 import { crewRule, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { agentDto } from "../lib/crew.ts";
@@ -58,7 +59,7 @@ export function registerWorkspaceAgentRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		const { ids } = c.req.valid("json");
 		await crew.requireAgents(scope.workspace.id, ids);
-		for (const [position, id] of ids.entries()) await db.update(workspaceAgent).set({ position }).where(and(eq(workspaceAgent.id, id), eq(workspaceAgent.workspaceId, scope.workspace.id)));
+		if (ids.length) await db.update(workspaceAgent).set({ position: positionsOf(workspaceAgent.id, ids) }).where(and(inArray(workspaceAgent.id, ids), eq(workspaceAgent.workspaceId, scope.workspace.id)));
 		return c.json({ agents: (await crew.agents(scope.workspace.id)).map(agentDto) }, 200);
 	});
 

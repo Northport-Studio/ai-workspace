@@ -208,6 +208,19 @@ describe("the prompt, the routes and new workspaces", () => {
 		expect(elsewhere.status).toBe(404);
 	});
 
+	test("agents and rules are put in the order sent; a rule of another workspace in the list is left as it was", async () => {
+		const { db } = t.deps;
+		const [second] = await db.insert(crewRule).values({ workspaceId: wsId, name: "Reviews", agentIds: [codexAgent], position: 1 }).returning();
+		const [ws2] = await db.insert(workspace).values({ orgId, slug: `other-${crypto.randomUUID().slice(0, 6)}`, name: "Other", status: "ready", createdBy: alex.id }).returning();
+		const [foreign] = await db.insert(crewRule).values({ workspaceId: ws2!.id, name: "Theirs", agentIds: [], position: 7 }).returning();
+		expect((await alex.put(`/v1/workspaces/${wsId}/agents/order`, { ids: [codexAgent, claudeAgent] })).status).toBe(200);
+		const agents = await db.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, wsId));
+		expect(Object.fromEntries(agents.map((a) => [a.id, a.position]))).toEqual({ [codexAgent]: 0, [claudeAgent]: 1 });
+		expect((await alex.put(`/v1/workspaces/${wsId}/crew/rules/order`, { ids: [second!.id, foreign!.id, ruleId] })).status).toBe(200);
+		const rules = await db.select().from(crewRule);
+		expect(Object.fromEntries(rules.filter((r) => [second!.id, foreign!.id, ruleId].includes(r.id)).map((r) => [r.id, r.position]))).toEqual({ [second!.id]: 0, [foreign!.id]: 7, [ruleId]: 2 });
+	});
+
 	test("a project changes a rule, sees that it did, and resets it", async () => {
 		const set = await hannah.put(`/v1/containers/${ctrId}/crew/${ruleId}`, { agentIds: [codexAgent], mode: "agent_picks" });
 		expect(await set.json()).toMatchObject({ agentIds: [codexAgent], mode: "agent_picks", changed: true });

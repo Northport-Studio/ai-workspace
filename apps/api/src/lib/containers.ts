@@ -1,5 +1,6 @@
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { noteProjectState } from "./subscriptions.ts";
+import { PrRecheck } from "./pr-recheck.ts";
 import type { ContextEntity, SetupFailureDetail } from "@yard/shared/contract";
 import { containerBranch, followUpDir, mainWorktreeSlug, criteriaAreas, criterionKey, isValidContainerSlug, progressFinished, projectHref, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import type { ProjectPlan } from "@yard/shared/protocol";
@@ -313,8 +314,8 @@ export class Containers {
 	private readonly adoptRefused = new Set<string>();
 	/** `<runnerId>:<workspaceId>` pairs already reported as missing on their runner. */
 	private readonly missingOnRunner = new Set<string>();
-	private prSweep: ReturnType<typeof setInterval> | null = null;
-	private retentionSweep: ReturnType<typeof setInterval> | null = null;
+	private prSweep: (() => void) | null = null;
+	private retentionSweep: (() => void) | null = null;
 	/** A pull request of a project changed state (opened, merged, closed). */
 	readonly prChanged: ((row: ContainerRow) => void)[] = [];
 	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
@@ -339,6 +340,14 @@ export class Containers {
 	private readonly criteriaReads = new Map<string, Promise<unknown>>();
 	/** Each project's pull request descriptions are rewritten one run at a time (`syncCriteriaPulls`, `syncTestPulls`). */
 	private readonly criteriaPulls = new Map<string, Promise<void>>();
+	/** Pull requests GitHub has not decided on yet are asked about again; the project is announced once it has. */
+	private readonly prRecheck = new PrRecheck(async (id, actorId) => {
+		const row = await this.byId(id);
+		if (!row || row.closedAt) return false;
+		const { undecided, changed } = await this.syncPrs(row, actorId, { recheck: false });
+		if (changed) this.announce((await this.byId(id)) ?? row);
+		return undecided;
+	});
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -2209,9 +2218,10 @@ export class Containers {
 		this.refreshing.clear();
 		for (const timer of this.specEdits.values()) clearTimeout(timer);
 		this.specEdits.clear();
-		if (this.prSweep) clearInterval(this.prSweep);
+		this.prRecheck.stop();
+		this.prSweep?.();
 		this.prSweep = null;
-		if (this.retentionSweep) clearInterval(this.retentionSweep);
+		this.retentionSweep?.();
 		this.retentionSweep = null;
 	}
 
@@ -2808,11 +2818,13 @@ export class Containers {
 	}
 
 	/** Looks pull requests up again on GitHub (someone may have merged or closed one there). */
-	async syncPrs(row: ContainerRow, actorId: string, options: { retryMs?: number } = {}): Promise<void> {
+	async syncPrs(row: ContainerRow, actorId: string, options: { retryMs?: number; recheck?: false } = {}): Promise<{ undecided: boolean; changed: boolean }> {
 		const { db, env, githubUsers } = this.deps;
 		const token = await githubUsers.token(actorId).catch(() => null);
-		if (!token) return;
+		if (!token) return { undecided: false, changed: false };
 		let mergedNow = false;
+		let undecided = false;
+		let changed = false;
 		for (const { link, repo: r } of await this.repoRows(row.id)) {
 			if (link.mode !== "worktree" || !link.prNumber) continue;
 			const pr = await findPull(env, token, pullsRepo(r), pullHead(r, link.branch)).catch(() => null);
@@ -2821,12 +2833,16 @@ export class Containers {
 			// by GitHub still computing it (`unknown` is shown as "Checking…" and asked again), a push waits once.
 			const asked = pr.state === "open" ? await pullMergeability(env, token, pullsRepo(r), pr.number, options.retryMs ?? 0).catch(() => ({ mergeable: link.prMergeable ?? ("unknown" as const), baseSha: undefined })) : null;
 			const mergeable = asked?.mergeable ?? null;
+			undecided ||= mergeable === "unknown";
 			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable && pr.draft === link.prDraft) continue;
 			await this.setPr(row, r, link, { ...pr, mergeable, baseSha: asked?.baseSha }, { name: null, onGitHub: true });
+			changed = true;
 			mergedNow ||= pr.state === "merged";
 		}
 		// Merged on GitHub itself: the same clean-up as merging from here.
 		if (mergedNow) await this.cleanupWorktrees(row, "merged");
+		if (undecided && options.recheck !== false) this.prRecheck.soon(row.id, actorId);
+		return { undecided, changed };
 	}
 
 	/** Puts the conversation on the workspace canvas as a chat-log block, beside the container's frame. Once: asking again returns the block that is there. */
@@ -3468,12 +3484,9 @@ export class Containers {
 			for (const { c, repoId, branch } of matches) await this.recordPr(c.workspaceId, c.slug, repoId, { number: pr.number, url: pr.html_url, state }, { name: p.sender?.login ?? null, onGitHub: true }, branch).catch(() => {});
 		});
 		if (this.deps.env.NODE_ENV !== "test") {
-			this.prSweep = setInterval(() => void this.sweepPrs().catch(() => {}), 10 * 60_000);
-			this.prSweep.unref?.();
+			this.prSweep = this.deps.scheduler.every("pr-sweep", 10 * 60_000, () => this.sweepPrs());
 			// Closed projects past their workspace's retention are deleted by one process at a time.
-			const retention = () => void this.deps.cluster.leader("closed-retention", async () => void (await this.sweepRetention())).catch((err) => console.error(JSON.stringify({ tag: "closed_retention_failed", error: String(err) })));
-			this.retentionSweep = setInterval(retention, 60 * 60_000);
-			this.retentionSweep.unref?.();
+			this.retentionSweep = this.deps.scheduler.every("closed-retention", 60 * 60_000, () => this.sweepRetention());
 		}
 
 		workspaces.counters.push(async (workspaceId) => {

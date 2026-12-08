@@ -5,7 +5,7 @@ import { ClientMessage, decodeBinaryFrame, type ServerMessage } from "@yard/shar
 import type { ServerWebSocket } from "bun";
 import { and, eq } from "drizzle-orm";
 import { resolveSessionToken, sessionTokenFromCookieHeader, type UserRow } from "../auth/session.ts";
-import { orgMember, session } from "../db/schema/index.ts";
+import { orgMember, runner, session } from "../db/schema/index.ts";
 import { ACCESS_CHANNEL, type AccessChange } from "../lib/access-changed.ts";
 import type { AppDeps } from "../deps.ts";
 import { chatAccess, sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
@@ -86,6 +86,15 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 			return member ? { kind: "plain" } : null;
 		}
 		if (prefix === "ws") return (await workspaceAccess(deps.db, user.id, id)) ? { kind: "plain" } : null;
+		// One runner's hosting: for those who may open its settings (its owner, its org's admins, instance admins).
+		if (prefix === "runner") {
+			const [r] = await deps.db.select({ scope: runner.scope, orgId: runner.orgId, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, id));
+			if (!r) return null;
+			if (user.isAdmin || (r.scope === "personal" && r.ownerId === user.id)) return { kind: "plain" };
+			if (r.scope !== "org" || !r.orgId) return null;
+			const [member] = await deps.db.select({ role: orgMember.role }).from(orgMember).where(and(eq(orgMember.orgId, r.orgId), eq(orgMember.userId, user.id)));
+			return member?.role === "owner" || member?.role === "admin" ? { kind: "plain" } : null;
+		}
 		// One chat's events, its text included: for people who may open that chat (`chatAccess`).
 		if (prefix === "chat") {
 			const row = await deps.chats.byId(id);
@@ -143,7 +152,11 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 					continue;
 				}
 			}
-			for (const channel of [...data.channels]) if (!(await authorise(data.user, channel))) drop(ws, data, channel);
+			for (const channel of [...data.channels]) {
+				if (!(await authorise(data.user, channel))) drop(ws, data, channel);
+				// Still allowed, maybe with another role: the open workspace reads itself again (it polled for this before).
+				else if (channel.startsWith("ws:") && (!change.workspaceId || channel === `ws:${change.workspaceId}`)) reply(ws, { type: "event", channel, name: "workspace.status", payload: { workspaceId: channel.slice(3), access: true } });
+			}
 		}
 		for (const fn of deps.terminalAccessChanged) await fn(change).catch(() => {});
 	};

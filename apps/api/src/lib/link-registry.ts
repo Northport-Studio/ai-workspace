@@ -194,6 +194,7 @@ export class LinkRegistry {
 	private readonly eventHandlers = new Map<string, ((runnerId: string, payload: any) => unknown)[]>();
 	private readonly statusListeners: ((runnerId: string, online: boolean) => void | Promise<void>)[] = [];
 	private readonly loadListeners: ((change: LoadChange) => void | Promise<void>)[] = [];
+	private readonly boxesListeners: ((runnerId: string, workspaceIds: string[]) => void | Promise<void>)[] = [];
 	/** Why each runner's link last went away, and the process (`hello.instance`) that held it last. */
 	private readonly losses = new Map<string, { cause: LinkLoss; at: number }>();
 	private readonly instances = new Map<string, string>();
@@ -253,6 +254,11 @@ export class LinkRegistry {
 		this.loadListeners.push(listener);
 	}
 
+	/** Called when a runner's snapshot of its boxes changed, with the workspaces whose numbers moved. */
+	onBoxes(listener: (runnerId: string, workspaceIds: string[]) => void | Promise<void>): void {
+		this.boxesListeners.push(listener);
+	}
+
 	/**
 	 * Registers a runner's socket. A newer connection for the same runner replaces the old one: the same process
 	 * reconnecting (the old socket may not have noticed it is dead yet), or one whose old connection went quiet.
@@ -293,7 +299,12 @@ export class LinkRegistry {
 			conn.hostReadings = [...conn.hostReadings, host].slice(-HOST_READINGS);
 		}
 		// Every pong carries the runner's latest snapshot, which changes every 30 s: only a new one is a new reading.
-		if (boxes && JSON.stringify(boxes) !== JSON.stringify(conn.boxReadings.at(-1))) conn.boxReadings = [...conn.boxReadings, boxes].slice(-BOX_READINGS);
+		const previous = conn.boxReadings.at(-1);
+		if (boxes && JSON.stringify(boxes) !== JSON.stringify(previous)) {
+			conn.boxReadings = [...conn.boxReadings, boxes].slice(-BOX_READINGS);
+			const moved = [...new Set([...Object.keys(boxes), ...Object.keys(previous ?? {})])].filter((id) => JSON.stringify(boxes[id]) !== JSON.stringify(previous?.[id]));
+			if (moved.length) for (const l of this.boxesListeners) void l(runnerId, moved);
+		}
 		if (host || boxes) this.settle(conn);
 	}
 

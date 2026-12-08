@@ -23,7 +23,7 @@ export const versionOfTag = (tag: string) => tag.replace(/^v(?=\d)/, "");
  * `files/` folder. Trigger rows follow the current version's manifest; a paused or archived action's never fire.
  */
 export class ActionTriggers {
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 	private lastFiles = 0;
 
 	constructor(
@@ -155,15 +155,13 @@ export class ActionTriggers {
 		}
 	}
 
-	start(leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+	start(): void {
 		if (this.timer) return;
-		const run = () => void leader("actions", () => this.tick()).catch((err) => console.error(JSON.stringify({ tag: "action_scheduler_failed", error: String(err) })));
-		this.timer = setInterval(run, TICK_MS);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("actions", TICK_MS, () => this.tick());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 }

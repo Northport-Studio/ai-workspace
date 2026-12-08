@@ -318,9 +318,8 @@ export class Workspaces {
 	}
 
 	/** Checks for workspaces stuck in setup every minute (on one API instance). */
-	startSetupSweep(leader: (name: string, job: () => Promise<void>) => Promise<void> = (_name, job) => job()): void {
-		const run = () => void leader("workspace-setup-sweep", async () => void (await this.sweepStuckSetup())).catch((err) => console.error(JSON.stringify({ tag: "workspace_setup_sweep_failed", error: String(err) })));
-		setInterval(run, 60_000).unref?.();
+	startSetupSweep(): void {
+		this.deps.scheduler.every("workspace-setup-sweep", 60_000, () => this.sweepStuckSetup());
 	}
 
 	/**
@@ -794,6 +793,15 @@ export class Workspaces {
 				else publishedLoad.set(w.id, level);
 				broker.publish(`org:${w.orgId}`, "workspace.load", { workspaceId: w.id, level });
 				broker.publish(`ws:${w.id}`, "workspace.load", { workspaceId: w.id, level });
+			}
+		});
+
+		// New numbers for a workspace's boxes: its usage, process and computer views read again instead of polling.
+		links.onBoxes(async (runnerId, workspaceIds) => {
+			const rows = await db.select({ id: workspace.id, orgId: workspace.orgId }).from(workspace).where(and(eq(workspace.runnerId, runnerId), inArray(workspace.id, workspaceIds))).catch(() => []);
+			for (const w of rows) {
+				broker.publish(`ws:${w.id}`, "workspace.usage", { workspaceId: w.id });
+				broker.publish(`org:${w.orgId}`, "workspace.usage", { workspaceId: w.id });
 			}
 		});
 
