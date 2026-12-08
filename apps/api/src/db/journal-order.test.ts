@@ -10,7 +10,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { tempDir } from "@yard/shared/testing";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { pgliteTemplate } from "../testing/database.ts";
+import { pgliteImage } from "./pglite-image.ts";
 
 const MIGRATIONS = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "drizzle");
 // Already shipped out of order; 0075 re-applies 0074 and 0102 re-applies 0101, idempotently.
@@ -51,7 +51,7 @@ test("a database that skipped 0074 gets its columns from 0075", async () => {
 
 test("0075 is a no-op where 0074 already ran", async () => {
 	// The tests' template database has run every migration already; running them again changes nothing.
-	const client = new PGlite({ loadDataDir: await pgliteTemplate() });
+	const client = new PGlite({ loadDataDir: await pgliteImage(MIGRATIONS) });
 	try {
 		await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
 		expect(await runnerColumns(client)).toEqual(["token_rotated_at", "token_rotated_by"]);

@@ -35,7 +35,12 @@ export async function createDb(url: string, options: DbOptions = {}): Promise<Db
 		const target = url.slice("pglite://".length);
 		let client: InstanceType<typeof PGlite>;
 		if (target === "memory" || target === "") {
-			client = new PGlite(options.pglite);
+			// Starts from a migrated image instead of replaying every migration (`pglite-image.ts`). A compiled
+			// executable brings its own PGlite bundle and migrates as before. The data files are in memory already, so
+			// Postgres' own page cache is kept small: 16 MB instead of 128 MB, about 150 MB less per database.
+			const { pgliteImage } = await import("./pglite-image.ts");
+			const startParams = [...PGlite.defaultStartParams, "-c", "shared_buffers=16MB", "-c", "wal_buffers=1MB"];
+			client = new PGlite({ startParams, ...(options.pglite ?? { loadDataDir: await pgliteImage(migrationsFolder) }) });
 		} else {
 			const dir = resolve(target);
 			mkdirSync(dirname(dir), { recursive: true });
