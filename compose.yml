@@ -5,7 +5,6 @@
 #             docker compose --env-file deploy/.env up -d --build
 #           deploy/.env sets COMPOSE_PROFILES=server, so no --profile is needed.
 #   runner  a runner built from this checkout, next to the host's Docker (docs/runner.md).
-#             export RUNNER_DATA_DIR=/var/lib/yard
 #             docker build -t yard-box:latest docker/box
 #             docker compose --profile runner run --rm runner enroll --server https://api.example.com --token <token>
 #             docker compose --profile runner up -d
@@ -126,8 +125,9 @@ services:
       RUNNER_HOSTING_LISTEN: '${RUNNER_HOSTING_LISTEN:-127.0.0.1:8443}'
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      # Same path inside and outside: box mounts are resolved by the host daemon.
-      - ${RUNNER_DATA_DIR:-/var/lib/yard}:${RUNNER_DATA_DIR:-/var/lib/yard}
+      # Same path inside and outside: box mounts are resolved by the host daemon. Fixed, as in
+      # deploy/runner-compose.yml: Coolify refuses a variable here. RUNNER_DATA_DIR stays inside it (docs/runner.md).
+      - /var/lib/yard:/var/lib/yard
       # The host's machine id, so the runner stays pinned to this machine when its container is recreated.
       - /etc/machine-id:/etc/machine-id:ro
 
