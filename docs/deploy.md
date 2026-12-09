@@ -47,9 +47,13 @@ generated from the env schemas (`apps/api/src/env.ts`,
 `apps/runner/src/env.ts`) with `bun run release:env`, and `bun run check`
 fails when it is out of date.
 
-This starts Postgres, the API on `127.0.0.1:8787` and the web app on
-`127.0.0.1:8080`. `YARD_API_PORT` and `YARD_WEB_PORT` move them (a host
-address and port, e.g. `127.0.0.1:18080`, or `8080` for every interface).
+This starts Postgres, the API and the web app. `compose.yml` itself binds no
+host port: it exposes the API on 8787 and the web app on 8080 to a proxy on
+compose's network. `deploy/.env.example` also sets
+`COMPOSE_FILE=compose.yml:deploy/compose.ports.yml`, and that override
+publishes them on `127.0.0.1:8787` and `127.0.0.1:8080` for a TLS proxy on the
+same host. `YARD_API_PORT` and `YARD_WEB_PORT` move them (a host address and
+port, e.g. `127.0.0.1:18080`, or `8080` for every interface).
 
 On Coolify (or another platform that deploys a compose file from the
 repository), set Docker Compose Location to `/compose.yml` (not the old
@@ -57,7 +61,9 @@ repository), set Docker Compose Location to `/compose.yml` (not the old
 `deploy/.env.example` in its environment settings, `COMPOSE_PROFILES=server`
 and `MASTER_KEY` included; nothing has to exist on the server beforehand.
 Without `COMPOSE_PROFILES=server` compose starts no service at all.
-Coolify's own proxy uses 8080, so set `YARD_WEB_PORT=127.0.0.1:18080`. Values
+Leave out `COMPOSE_FILE`, `YARD_API_PORT` and `YARD_WEB_PORT`: Coolify's proxy
+reaches the containers on its own network, so nothing is bound on the host
+and nothing clashes with Coolify's own 8080. Values
 containing `$` must be marked literal there (Coolify's "Is Literal?"), or
 compose reads `$NAME` inside them as a variable. In the service settings
 give `web` the domain `https://app.example.com:8080` and `api` the domain

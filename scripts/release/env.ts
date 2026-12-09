@@ -27,15 +27,17 @@ interface Meta {
 const EXTRA: Record<string, Meta> = {
 	VITE_PUBLIC_API_URL: { description: "The API the web app calls, baked into the static build (the web image sets it at run time from PUBLIC_API_URL).", example: "http://localhost:8787", set: true },
 	COMPOSE_PROFILES: { description: "What compose.yml runs: the server profile is the API, Postgres and the web app." },
+	COMPOSE_FILE: { description: "deploy/compose.ports.yml publishes the API and the web app on the host, for a TLS proxy of your own on the same machine. Leave it out on Coolify: its proxy reaches the containers without host ports." },
 	POSTGRES_PASSWORD: { description: "The database password. Generated passwords may hold any character: it never goes into a URL." },
 	PUBLIC_API_WS_URL: { description: "The API's WebSocket origin (wss://…), for the web app's content security policy." },
-	YARD_API_PORT: { description: "Where the API is published on the host, for a TLS proxy on the same host." },
-	YARD_WEB_PORT: { description: "Where the web app is published on the host. On Coolify move it off Coolify's own 8080 (127.0.0.1:18080)." },
+	YARD_API_PORT: { description: "Where deploy/compose.ports.yml publishes the API on the host, for a TLS proxy on the same host." },
+	YARD_WEB_PORT: { description: "Where deploy/compose.ports.yml publishes the web app on the host, for a TLS proxy on the same host." },
 };
 
 /** deploy/.env.example: written uncommented, with these values to replace. */
 const DEPLOY_VALUES: Record<string, string> = {
 	COMPOSE_PROFILES: "server",
+	COMPOSE_FILE: "compose.yml:deploy/compose.ports.yml",
 	POSTGRES_PASSWORD: "",
 	MASTER_KEY: "",
 	PUBLIC_WEB_URL: "https://app.example.com",
@@ -156,7 +158,7 @@ export function deployEnvExample(compose: Compose): string {
 		return meta;
 	};
 	const deployed: Compose = { services: Object.fromEntries(Object.entries(compose.services).filter(([, s]) => !s.profiles?.includes("dev"))) };
-	const bySection = new Map<string, string[]>([["compose", [entry("COMPOSE_PROFILES", describe("COMPOSE_PROFILES"), DEPLOY_VALUES.COMPOSE_PROFILES!, true)]]]);
+	const bySection = new Map<string, string[]>([["compose", ["COMPOSE_PROFILES", "COMPOSE_FILE"].map((name) => entry(name, describe(name), DEPLOY_VALUES[name]!, true))]]);
 	for (const v of composeVariables(deployed)) {
 		const profile = compose.services[v.service]?.profiles?.[0] ?? "";
 		const title = `${v.service} (${profile} profile)`;
@@ -170,13 +172,25 @@ export function deployEnvExample(compose: Compose): string {
 	return `${[head, ...sections].join("\n\n")}\n`;
 }
 
+/** compose.yml with an override file's keys added to its services, as `docker compose -f compose.yml -f <override>` reads them. */
+export function withOverride(compose: Compose, override: Partial<Compose>): Compose {
+	const services = { ...compose.services };
+	for (const [name, def] of Object.entries(override.services ?? {})) {
+		if (!services[name]) throw new Error(`the override names ${name}, which compose.yml has no service for`);
+		services[name] = { ...services[name], ...def };
+	}
+	return { services };
+}
+
 /** Each generated file with what it should hold, and what is wrong with compose.yml. */
 export function generatedFiles(root = ROOT): { files: Record<string, string>; problems: string[] } {
 	const compose = Bun.YAML.parse(readFileSync(join(root, "compose.yml"), "utf8")) as Compose;
+	// The host ports the env example's COMPOSE_FILE turns on are read too, so their variables are listed.
+	const ports = Bun.YAML.parse(readFileSync(join(root, "deploy/compose.ports.yml"), "utf8")) as Partial<Compose>;
 	return {
 		files: {
 			".env.example": devEnvExample(),
-			"deploy/.env.example": deployEnvExample(compose),
+			"deploy/.env.example": deployEnvExample(withOverride(compose, ports)),
 			"deploy/runner-compose.yml": runnerCompose(REPO_COMPOSE_API),
 		},
 		problems: checkCompose(compose),
