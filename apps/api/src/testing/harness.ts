@@ -143,7 +143,9 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 /** Response body for assertions. Tests assert on shape, so this is deliberately loose. */
 // biome-ignore lint/suspicious/noExplicitAny: test helper
 export const body = async <T = any>(res: Response | Promise<Response>): Promise<T> => (await (await res).json()) as T;
-export const json = body;
+/** The same as `body`, under the name most tests use. */
+// biome-ignore lint/suspicious/noExplicitAny: test helper
+export const json = <T = any>(res: Response | Promise<Response>): Promise<T> => body<T>(res);
 /** Like `json`, but throws unless the response is a 200. */
 // biome-ignore lint/suspicious/noExplicitAny: test helper
 export const okJson = async <T = any>(res: Response | Promise<Response>): Promise<T> => {

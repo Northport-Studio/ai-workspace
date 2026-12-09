@@ -269,7 +269,7 @@ describe("Undo in the removed row (inline)", () => {
 	});
 });
 
-describe.each(["toast", "inline"] as const)("a held-back delete offered as %s", (mode) => {
+describe.each(["toast", "inline"] as const)("a held-back delete offered as %s", (mode: "toast" | "inline") => {
 	/** One entry, hidden from the lists until `commit` runs. */
 	const offer = (undos: Module.UndoDeletes, commit: Module.DeletePart["commit"], scope?: string) =>
 		undos.offer({ text: `"Plan" deleted`, noun: entries, scope, ...(mode === "inline" && { inline: inline("e1") }), parts: [{ count: 1, hides: ["feedback:e1"], commit }] })!;

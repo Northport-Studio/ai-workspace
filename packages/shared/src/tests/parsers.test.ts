@@ -15,7 +15,7 @@ describe("bun test", () => {
 		["an OOM-killed run has no result", "bun-oom.txt", 137, { ok: false, why: "killed: out of memory" }],
 		["a run stopped at its timeout has no result", "bun-fail.txt", null, { ok: false, why: "timed out" }],
 	] as const)("%s", (_, name, exit, result) => {
-		expect(parse("bun-test", name, exit)).toEqual(result);
+		expect(parse("bun-test", name, exit) as unknown).toEqual(result);
 	});
 
 	test("failing tests carry their file and title path", () => {

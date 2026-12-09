@@ -136,7 +136,7 @@ describe("exec over the Engine API", () => {
 		{ what: "stdin is written and its end reaches the command", container: "yard-ws-ws_1", cmd: ["cat"], stdin: text, out: { stdout: text, stderr: "", code: 0 } },
 		{ what: "a container that is not running fails as `docker exec` does", container: "yard-stopped", cmd: ["true"], stdin: undefined, out: { stdout: "", stderr: "Error response from daemon: container yard-stopped is not running\n", code: 1 } },
 	])("$what", async ({ container, cmd, stdin, out }) => {
-		expect(await collect(new DockerEngine(socketPath).exec({ container, cmd, env: [] }, stdin, noCli))).toEqual(out);
+		expect(await collect(new DockerEngine(socketPath).exec({ container, cmd: [...cmd], env: [] }, stdin, noCli))).toEqual(out);
 	});
 
 	test("kill drops the connection and reports the signal", async () => {
