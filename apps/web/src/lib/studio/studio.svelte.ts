@@ -1,0 +1,230 @@
+/**
+ * The Studio page's state: the `studio.*` entities, the org's Showcase setting and design brief (mod kv, scope org),
+ * the tab, the open video, and the writes (Showcase, Start a video, Dismiss, Save as template, Make one like this,
+ * the outdated check when the Library opens). Agents write the same entities through the mod's actions.
+ */
+import type { StoredEntity } from "@yard/shared/contract";
+import { api, unwrap } from "#lib/api.ts";
+import { errorText } from "#lib/format/nav.ts";
+import { runModWithApproval } from "#lib/mods/run-action.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import {
+	clipRows,
+	DEFAULT_SHOWCASE,
+	newestBuild,
+	outdatedPlan,
+	phraseRow,
+	planFromTemplate,
+	showcaseRow,
+	showcaseSetting,
+	sourceOf,
+	suggestions,
+	templateFromPlan,
+	textOf,
+	titleOf,
+	videoRows,
+	type ShowcaseSetting,
+	type StudioTab,
+	type Suggestion,
+} from "./studio.ts";
+
+const KINDS = ["studio.showcase", "studio.video", "studio.output", "studio.template", "studio.clip", "studio.phrase"] as const;
+type Kind = (typeof KINDS)[number];
+
+export class StudioState {
+	tab = $state<StudioTab>("pipeline");
+	loaded = $state(false);
+	error = $state<string | null>(null);
+	entities = $state.raw<Record<Kind, StoredEntity[]>>({ "studio.showcase": [], "studio.video": [], "studio.output": [], "studio.template": [], "studio.clip": [], "studio.phrase": [] });
+	showcase = $state.raw<ShowcaseSetting>(DEFAULT_SHOWCASE);
+	brief = $state("");
+	briefSaved = $state("");
+	/** The video whose outputs show; null: the list. */
+	videoId = $state<string | null>(null);
+	/** ✦ Suggestions is open: closed until asked for. */
+	suggestionsOpen = $state(false);
+	busy = $state<string | null>(null);
+	/** The outdated check already ran for this load of the Library. */
+	#checked = false;
+
+	readonly #session: WorkspaceSession;
+
+	constructor(session: WorkspaceSession) {
+		this.#session = session;
+	}
+
+	get session(): WorkspaceSession {
+		return this.#session;
+	}
+
+	get #ws(): string {
+		return this.session.workspace!.id;
+	}
+
+	get canEdit(): boolean {
+		return this.session.canEdit;
+	}
+
+	readonly today = new Date().toISOString().slice(0, 10);
+	readonly worthShowing = $derived(this.entities["studio.showcase"].map(showcaseRow).filter((s) => s.state === "new"));
+	readonly inTheWorks = $derived(videoRows(this.entities["studio.video"], this.entities["studio.output"]).filter((v) => v.state !== "done"));
+	readonly videos = $derived(videoRows(this.entities["studio.video"], this.entities["studio.output"]));
+	readonly video = $derived(this.videos.find((v) => v.id === this.videoId) ?? null);
+	readonly templates = $derived(this.entities["studio.template"].map((t) => ({ id: t.id, title: titleOf(t), sections: textOf(t) })));
+	/** The newest build any clip or flagged item was captured on: footage older than it is outdated. */
+	readonly newest = $derived(newestBuild([...this.entities["studio.clip"], ...this.entities["studio.showcase"]].map((e) => sourceOf(e).build)));
+	readonly clips = $derived(clipRows(this.entities["studio.clip"], this.newest));
+	readonly phrases = $derived(this.entities["studio.phrase"].map((p) => phraseRow(p, this.today)));
+	readonly suggestions = $derived<Suggestion[]>(suggestions({ showcase: this.worthShowing, videos: this.videos, clips: this.clips, phrases: this.phrases }));
+
+	/** A project by id, for "From Boss phase 2"; a closed project is not among them, and only its id is kept. */
+	project(id: string | null | undefined): { title: string; slug: string } | null {
+		const found = id ? this.session.containers.find((c) => c.id === id) : undefined;
+		return found ? { title: found.title, slug: found.slug } : null;
+	}
+
+	async load(): Promise<void> {
+		try {
+			const lists = await Promise.all(KINDS.map((kind) => unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: this.#ws }, query: { kind, limit: 200 } } }))));
+			this.entities = Object.fromEntries(KINDS.map((kind, i) => [kind, lists[i]!.entities])) as Record<Kind, StoredEntity[]>;
+			const [setting, brief] = await Promise.all(["showcase", "brief"].map((key) => unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: "studio", key }, query: { scope: "org" } } }))));
+			this.showcase = showcaseSetting(setting!.value);
+			this.brief = this.briefSaved = typeof brief!.value === "string" ? brief!.value : "";
+			this.session.studioNew = this.worthShowing.length;
+			this.error = null;
+		} catch (err) {
+			this.error = errorText(err);
+		} finally {
+			this.loaded = true;
+		}
+		if (this.tab === "library") await this.checkOutdated();
+	}
+
+	setTab(tab: StudioTab): void {
+		this.tab = tab;
+		this.videoId = null;
+		if (tab === "library" && this.loaded) void this.checkOutdated();
+	}
+
+	openVideo(id: string | null): void {
+		this.videoId = id;
+	}
+
+	toggleSuggestions(open = !this.suggestionsOpen): void {
+		this.suggestionsOpen = open;
+	}
+
+	/** Puts the suggestion on the chat's composer, to edit and send to the Studio agent. */
+	useSuggestion(s: Suggestion): void {
+		this.suggestionsOpen = false;
+		this.session.draftInChat(s.prompt);
+	}
+
+	async #do(key: string, work: () => Promise<unknown>, done?: string): Promise<void> {
+		this.busy = key;
+		try {
+			await work();
+			if (done) toasts.show(done);
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	#set(entity: string, type: string, data: unknown) {
+		return unwrap(api.PATCH("/v1/workspaces/{ws}/entities/{entity}/components/{type}", { params: { path: { ws: this.#ws, entity, type } }, body: { data } }));
+	}
+
+	#create(kind: string, components: Record<string, unknown>) {
+		return unwrap(api.POST("/v1/workspaces/{ws}/entities", { params: { path: { ws: this.#ws } }, body: { kind, components } }));
+	}
+
+	async setShowcase(next: Partial<ShowcaseSetting>): Promise<void> {
+		const value = { ...this.showcase, ...next };
+		const before = this.showcase;
+		this.showcase = value;
+		await this.#do("showcase", async () => {
+			try {
+				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: "studio", key: "showcase" }, query: { scope: "org" } }, body: { value } }));
+			} catch (err) {
+				this.showcase = before;
+				throw err;
+			}
+		});
+	}
+
+	async saveBrief(): Promise<void> {
+		const value = this.brief;
+		await this.#do("brief", async () => {
+			await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: "studio", key: "brief" }, query: { scope: "org" } }, body: { value } }));
+			this.briefSaved = value;
+		}, "Design brief saved");
+	}
+
+	/** Starts a video from a Worth showing item: a draft video with its pitch, and the item marked as drafting. */
+	async startVideo(id: string): Promise<void> {
+		const item = this.worthShowing.find((s) => s.id === id);
+		if (!item) return;
+		await this.#do(id, async () => {
+			const plan = `## ${item.title}\n\n${item.pitch}${item.clip ? `\n\nShot: ${item.clip}` : ""}`;
+			await this.#create("studio.video", { Title: { text: item.title }, Status: { state: "drafting", label: "Drafting", tone: "info" }, Text: { markdown: plan }, Tags: { tags: [`showcase:${id}`, ...(item.projectId ? [`project:${item.projectId}`] : [])] } });
+			await this.#set(id, "Status", { state: "drafting", label: "Drafting", tone: "info" });
+			await this.load();
+		}, `Started a video: ${item.title}`);
+	}
+
+	async dismiss(id: string): Promise<void> {
+		await this.#do(id, async () => {
+			await this.#set(id, "Status", { state: "dismissed", label: "Dismissed", tone: "neutral" });
+			await this.load();
+		});
+	}
+
+	/** Keeps the video's shape as a template (through `studio.save-template`, as the Studio agent does). */
+	async saveTemplate(videoId: string): Promise<void> {
+		const video = this.videos.find((v) => v.id === videoId);
+		if (!video) return;
+		await this.#do(`template:${videoId}`, async () => {
+			await runModWithApproval(this.#ws, "studio.save-template", { video: videoId, title: video.title, sections: templateFromPlan(video.plan) });
+			await this.load();
+		}, `Saved “${video.title}” as a template`);
+	}
+
+	/** Make one like this: a draft video with the template's sections. */
+	async makeFromTemplate(templateId: string): Promise<void> {
+		const template = this.templates.find((t) => t.id === templateId);
+		if (!template) return;
+		await this.#do(templateId, async () => {
+			const made = await this.#create("studio.video", { Title: { text: `New ${template.title}` }, Status: { state: "drafting", label: "Drafting", tone: "info" }, Text: { markdown: planFromTemplate(template.title, template.sections) }, Tags: { tags: [`template:${templateId}`] } });
+			await this.load();
+			this.tab = "videos";
+			this.videoId = made.id;
+		}, `Made a draft from “${template.title}”`);
+	}
+
+	/**
+	 * The outdated check, when the Library opens: clips older than the newest build get a tag, and the outputs of
+	 * unpublished videos that use them need a look, with the reason.
+	 */
+	async checkOutdated(): Promise<void> {
+		if (this.#checked || !this.canEdit) return;
+		this.#checked = true;
+		const plan = outdatedPlan(this.entities["studio.clip"], this.entities["studio.video"], this.entities["studio.output"], this.newest);
+		if (!plan.clips.length && !plan.outputs.length) return;
+		try {
+			for (const clip of plan.clips) await this.#set(clip.id, "Tags", { tags: clip.tags });
+			for (const output of plan.outputs) {
+				await this.#set(output.id, "Status", { state: "needs a look", label: "Needs a look", tone: "warning" });
+				await this.#set(output.id, "Text", { markdown: output.reason });
+			}
+			for (const videoId of new Set(plan.outputs.map((o) => this.entities["studio.output"].find((e) => e.id === o.id)?.components.Link?.data).map((l) => (l as { externalId?: string } | undefined)?.externalId).filter((id): id is string => !!id)))
+				await this.#set(videoId, "Status", { state: "needs review", label: "Needs review", tone: "warning" });
+			await this.load();
+			if (plan.outputs.length) toasts.show(`${plan.outputs.length} ${plan.outputs.length === 1 ? "output needs" : "outputs need"} a look: footage from an older build`);
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+		}
+	}
+}

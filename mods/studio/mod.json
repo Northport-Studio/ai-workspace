@@ -3,7 +3,7 @@
   "name": "Studio",
   "version": "1.0.0",
   "by": "yard",
-  "icon": "clapperboard",
+  "icon": "film",
   "feature": "studio",
   "description": "Videos for the studio's games in one workspace page: work projects flag as worth showing, videos with their outputs, templates, and a library of clips and voice lines that knows which build each came from.",
   "entities": {
@@ -14,7 +14,7 @@
     "studio.phrase": ["Title", "Text", "Files", "Tags", "Due", "UsedIn"],
     "studio.showcase": ["Title", "Status", "Text", "Files", "Source", "Tags"]
   },
-  "kv": { "showcase": { "scope": "org" } },
+  "kv": { "showcase": { "scope": "org" }, "brief": { "scope": "org" } },
   "actions": {
     "studio.flag": {
       "label": "Flag as worth showing",

@@ -1,0 +1,87 @@
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
+import { describe, expect, test } from "bun:test";
+import type { StoredEntity } from "@yard/shared/contract";
+import { clipRows, compareBuilds, newestBuild, outdatedPlan, phraseRow, planFromTemplate, showcaseSetting, suggestions, templateFromPlan, videoRows } from "./studio.ts";
+
+const entity = (id: string, components: Record<string, unknown>): StoredEntity => ({
+	id,
+	kind: id.slice(0, id.indexOf(":")),
+	workspaceId: "ws",
+	ownerMod: "studio",
+	source: "store",
+	createdBy: null,
+	createdAt: "2026-12-01T10:00:00Z",
+	components: Object.fromEntries(Object.entries(components).map(([type, data]) => [type, { type, data, version: 1, visibleTo: null, updatedBy: null, updatedAt: "2026-12-01T10:00:00Z" }])),
+});
+
+const clip = (id: string, build: string, usedIn: string[] = []) => entity(`studio.clip:${id}`, { Title: { text: id }, Files: { paths: [`studio/clips/${id}.mp4`] }, Source: { build, commit: "abc1234" }, UsedIn: { places: usedIn.map((key) => ({ key, as: "live", at: "2026-12-01T10:00:00Z" })) } });
+const video = (id: string, state: string) => entity(`studio.video:${id}`, { Title: { text: id }, Status: { state } });
+const output = (id: string, videoId: string, state = "follows") => entity(`studio.output:${id}`, { Title: { text: id }, Status: { state }, Tags: { tags: ["format:9:16"] }, Link: { service: "studio", externalId: videoId } });
+
+describe("builds", () => {
+	test("versions compare by number, not text; the newest wins", () => {
+		expect(compareBuilds("v0.8.2", "v0.10.0")).toBeLessThan(0);
+		expect(compareBuilds("v1.0", "v1.0.0")).toBe(0);
+		expect(compareBuilds("nightly", "v1.0.0")).toBe(0);
+		expect(newestBuild(["v0.8.2", null, "v0.10.0", "v0.9.1"])).toBe("v0.10.0");
+		expect(newestBuild([undefined, "nightly"])).toBeNull();
+	});
+
+	test("a clip older than the newest build is outdated", () => {
+		const rows = clipRows([clip("caverns", "v0.8.2"), clip("boss", "v0.9.0")], "v0.9.0");
+		expect(rows.map((r) => [r.id, r.outdated])).toEqual([["studio.clip:caverns", true], ["studio.clip:boss", false]]);
+		expect(rows[0]!.source).toMatchObject({ build: "v0.8.2", commit: "abc1234" });
+	});
+});
+
+describe("outdated footage", () => {
+	test("outputs of unpublished videos that use an outdated clip need a look; published ones are left alone", () => {
+		const videos = [video("trailer", "drafting"), video("launch", "done")];
+		const outputs = [output("reel", "studio.video:trailer"), output("square", "studio.video:trailer"), output("old", "studio.video:launch")];
+		const clips = [clip("caverns", "v0.8.2", ["studio.output:reel", "studio.output:old"]), clip("boss", "v0.9.0", ["studio.output:square"])];
+		const plan = outdatedPlan(clips, videos, outputs, "v0.9.0");
+		expect(plan.clips).toEqual([{ id: "studio.clip:caverns", tags: ["older than v0.9.0"] }]);
+		expect(plan.outputs).toEqual([{ id: "studio.output:reel", reason: "“caverns” is v0.8.2; the newest build is v0.9.0" }]);
+	});
+
+	test("a clip used by the whole video marks each of its outputs; run again, nothing more changes", () => {
+		const videos = [video("trailer", "drafting")];
+		const outputs = [output("reel", "studio.video:trailer"), output("square", "studio.video:trailer", "needs a look")];
+		const tagged = entity("studio.clip:caverns", { Title: { text: "caverns" }, Source: { build: "v0.8.2" }, Tags: { tags: ["older than v0.9.0"] }, UsedIn: { places: [{ key: "studio.video:trailer", as: "live", at: "2026-12-01T10:00:00Z" }] } });
+		const plan = outdatedPlan([tagged], videos, outputs, "v0.9.0");
+		expect(plan.clips).toEqual([]);
+		expect(plan.outputs.map((o) => o.id)).toEqual(["studio.output:reel"]);
+		expect(outdatedPlan([tagged], videos, outputs, null)).toEqual({ clips: [], outputs: [] });
+	});
+});
+
+describe("videos, phrases and templates", () => {
+	test("a video lists its outputs and how many need a look", () => {
+		const [row] = videoRows([video("trailer", "drafting")], [output("reel", "studio.video:trailer", "needs a look"), output("square", "studio.video:trailer"), output("other", "studio.video:x")]);
+		expect(row!.outputs.map((o) => [o.id, o.format])).toEqual([["studio.output:reel", "9:16"], ["studio.output:square", "9:16"]]);
+		expect(row!.needsLook).toBe(1);
+	});
+
+	test("a phrase shows its takes, used count and end date", () => {
+		const phrase = entity("studio.phrase:p", { Title: { text: "Wishlist it now on Steam." }, Files: { paths: ["a.wav", "b.wav"] }, Tags: { tags: ["call to action", "project:p1"] }, Due: { on: "2027-02-28" }, UsedIn: { places: [{ key: "a", as: "live", at: "x" }, { key: "b", as: "live", at: "x" }] } });
+		expect(phraseRow(phrase, "2026-12-09")).toMatchObject({ takes: ["a.wav", "b.wav"], tags: ["call to action"], used: 2, until: "2027-02-28", expired: false });
+		expect(phraseRow(phrase, "2027-03-01").expired).toBe(true);
+	});
+
+	test("a template keeps the sections and drops the footage", () => {
+		const plan = "## Cold open (0:05)\nShot: studio/clips/caverns.mp4\nMusic: low drums\n\n## Call to action (0:05)\nVoice: wishlist.wav";
+		expect(templateFromPlan(plan)).toBe("## Cold open (0:05)\nMusic: low drums\n\n## Call to action (0:05)\nVoice: wishlist.wav");
+		expect(planFromTemplate("Devlog", "## A\n")).toStartWith("## A\n\n_Made from the template “Devlog”.");
+	});
+
+	test("the Showcase setting reads what is kept and falls back on the default", () => {
+		expect(showcaseSetting(null)).toEqual({ level: "notable", devlog: false, clip: true, digest: false });
+		expect(showcaseSetting({ level: "off", devlog: true })).toEqual({ level: "off", devlog: true, clip: true, digest: false });
+		expect(showcaseSetting({ level: "loud" }).level).toBe("notable");
+	});
+
+	test("suggestions follow what the Studio holds", () => {
+		const ids = suggestions({ showcase: [{ id: "s", title: "Boss intro", pitch: "", kind: "visual", state: "new", clip: null, projectId: null, build: null, at: "" }], videos: [], clips: clipRows([clip("caverns", "v0.8.2")], "v0.9.0"), phrases: [] }).map((s) => s.id);
+		expect(ids).toEqual(["reel", "recapture", "devlog", "trailer"]);
+	});
+});

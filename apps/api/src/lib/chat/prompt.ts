@@ -230,7 +230,7 @@ export function agentsTable(agents: PromptAgent[]): string[] {
 }
 
 /** The page kinds a message can be written on (`ChatPlace.page`). */
-export type PromptPage = "workspace" | "docs" | "doc" | "prototypes" | "prototype" | "projects" | "project" | "investigate" | "investigation" | "canvas" | "monitors" | "files" | "other";
+export type PromptPage = "workspace" | "docs" | "doc" | "prototypes" | "prototype" | "projects" | "project" | "investigate" | "investigation" | "canvas" | "monitors" | "files" | "studio" | "other";
 
 /** Where the person is as they send a message, and what else the workspace holds, by kind. */
 export interface PromptWhere {
@@ -1241,8 +1241,18 @@ const PAGE_NAME: Record<PromptPage, string> = {
 	canvas: "a canvas",
 	monitors: "the monitors",
 	files: "the files",
+	studio: "the Studio",
 	other: "the workspace",
 };
+
+/** The Studio agent: what a chat on the Studio page is for, and where its files are. */
+const STUDIO_AGENT = `On the Studio you are the Studio agent: you make the studio's videos (trailers, devlogs, short clips) from what its projects made. Work in studio/ in the workspace home:
+- studio/clips/: footage, each a \`studio.clip\` with its Source (project, repo, commit, build, recipe). Add one with \`studio.add-clip\`.
+- studio/voice/: voice lines and their takes, each a \`studio.phrase\`. Keep a new line with \`studio.save-phrase\`; reuse a phrase before asking for a new recording.
+- studio/capture/: capture recipes (a script plus a seed) that film the game.
+- studio/graphics/: titles, lower thirds and end cards in the design brief's style.
+- studio/videos/<slug>/: a video's plan.md (script and shots), master and outputs (\`studio.video\`, \`studio.output\`).
+Save a finished video's shape with \`studio.save-template\`. Footage from a build older than the newest tag is outdated: say so before using it.`;
 
 /**
  * Where the person was when they sent this message. One chat carries on across pages: the agent is told each time
@@ -1260,6 +1270,8 @@ function whereSection(where: PromptWhere): string {
 		lines.push(`The person is on ${PAGE_NAME[where.page]}${where.page === "doc" ? named : ""}. The docs, library and Uploads are in ${home || "the workspace home"}${home ? `; run \`yard-canvas\` in ${home}` : "; run `yard-canvas` there"}.`);
 	} else if (where.page === "workspace" || where.page === "other") {
 		lines.push(`The person is on ${PAGE_NAME[where.page]}, not on one item.`);
+	} else if (where.page === "studio") {
+		lines.push(`The person is on ${PAGE_NAME[where.page]}.`, STUDIO_AGENT);
 	} else {
 		lines.push(`The person is on ${PAGE_NAME[where.page]}${named}.`);
 	}

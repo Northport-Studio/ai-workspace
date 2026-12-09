@@ -47,6 +47,7 @@ const PLACE: Record<WorkspacePlace, string> = {
 	mods: "this mod, and what you select",
 	computers: "the computer you select",
 	running: "the log you look at",
+	studio: "the Studio, and what you select",
 	accounts: "what you select",
 
 	history: "what you select",
@@ -99,5 +100,6 @@ export function chatLocationOf(input: {
 		: place === "monitors" ? { page: "monitors" }
 		: place === "files" ? { page: "files" }
 		: place === "home" ? { page: "workspace" }
+		: place === "studio" ? { page: "studio" }
 		: { page: "other" };
 }

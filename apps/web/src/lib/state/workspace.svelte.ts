@@ -331,6 +331,17 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 		});
 	}
 
+	/** Puts `text` on this person's own chat's composer, opened at the right, to edit and send (Studio's ✦ Suggestions). */
+	draftInChat(text: string): void {
+		this.layout.setRightOpen(true);
+		const tabs = this.chatTabs;
+		void (tabs.loaded ? Promise.resolve(true) : tabs.load()).then(() => {
+			if (!tabs.mineId) return;
+			tabs.select(tabs.mineId);
+			this.chats.controller(tabs.mineId, tabs.containerId).draft = text;
+		});
+	}
+
 	/**
 	 * "Ask in chat" from the request bar: there is no workspace chat, so typed text starts a project with the blocks as
 	 * its context (and the files); without any, the blocks go in the context of the work to be said. Resolves to whether

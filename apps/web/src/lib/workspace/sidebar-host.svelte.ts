@@ -83,6 +83,7 @@ const ROW_FEATURE: Partial<Record<string, FeatureKey>> = {
 	"new-prototype": "prototypes",
 	// The places at the top of the sidebar that are a feature of their own.
 	running: "running",
+	studio: "studio",
 	everything: "everything",
 };
 
@@ -235,6 +236,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
 		{ id: "running", label: "Running", icon: "play", href: `${base}/running`, count: runningCount(session.containers, appsRunning) || undefined, current: place === "running", data: { "data-sidebar-running": "" } },
+		{ id: "studio", label: "Studio", icon: "film", href: `${base}/studio`, count: session.studioNew || undefined, current: place === "studio", data: { "data-sidebar-studio": "" } },
 		{ id: "everything", label: "Everything", icon: "folder", href: `${base}/everything`, current: place === "files" || place === "search", data: { "data-sidebar-everything": "" } },
 		{ id: "accounts", label: "AI accounts", icon: "key", href: `${base}/accounts`, count: usageBadge.text(workspace?.id), current: place === "accounts", data: { "data-sidebar-accounts": "" } },
 	] satisfies NavPlace[]).filter((row) => !isOff(ROW_FEATURE[row.id])));

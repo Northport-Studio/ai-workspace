@@ -1,0 +1,279 @@
+/**
+ * Studio, pure: reading the `studio.*` entities as rows, the Showcase setting, which footage shows an old build
+ * (and which outputs that sends to Needs a look), templates from videos, and the ✦ Suggestions. The page state
+ * (`studio.svelte.ts`) fetches and writes; this shapes.
+ */
+import type { StoredEntity } from "@yard/shared/contract";
+
+export type StudioTab = "pipeline" | "videos" | "templates" | "library" | "brief";
+export const STUDIO_TABS: { value: StudioTab; label: string }[] = [
+	{ value: "pipeline", label: "Pipeline" },
+	{ value: "videos", label: "Videos" },
+	{ value: "templates", label: "Templates" },
+	{ value: "library", label: "Library" },
+	{ value: "brief", label: "Design brief" },
+];
+export const isStudioTab = (value: string | null): value is StudioTab => STUDIO_TABS.some((tab) => tab.value === value);
+
+/** What `@Studio` offers in chat, to link to a project: the Library's clips and phrases, templates and videos. */
+export const STUDIO_ASSET_KINDS = ["studio.clip", "studio.phrase", "studio.template", "studio.video"] as const;
+
+export type ShowcaseLevel = "off" | "notable" | "everything";
+/** The org's Showcase setting (mod kv `showcase`, scope org). */
+export interface ShowcaseSetting {
+	level: ShowcaseLevel;
+	/** Draft a devlog on each tag. */
+	devlog: boolean;
+	/** Capture a clip when flagging. */
+	clip: boolean;
+	/** A weekly digest of what was flagged. */
+	digest: boolean;
+}
+export const DEFAULT_SHOWCASE: ShowcaseSetting = { level: "notable", devlog: false, clip: true, digest: false };
+export const SHOWCASE_LEVELS: { value: ShowcaseLevel; label: string; about: string }[] = [
+	{ value: "off", label: "Off", about: "Projects never flag work" },
+	{ value: "notable", label: "Notable only", about: "New features, striking visuals and releases" },
+	{ value: "everything", label: "Everything", about: "Anything a player might like to see" },
+];
+
+/** The setting as kept, with anything missing or wrong read as the default. */
+export function showcaseSetting(value: unknown): ShowcaseSetting {
+	const v = value && typeof value === "object" ? (value as Partial<ShowcaseSetting>) : {};
+	const level = SHOWCASE_LEVELS.some((l) => l.value === v.level) ? (v.level as ShowcaseLevel) : DEFAULT_SHOWCASE.level;
+	return { level, devlog: typeof v.devlog === "boolean" ? v.devlog : DEFAULT_SHOWCASE.devlog, clip: typeof v.clip === "boolean" ? v.clip : DEFAULT_SHOWCASE.clip, digest: typeof v.digest === "boolean" ? v.digest : DEFAULT_SHOWCASE.digest };
+}
+
+// ── Reading entities ─────────────────────────────────────────────────
+
+const data = <T>(entity: StoredEntity, type: string): T | undefined => entity.components[type]?.data as T | undefined;
+export const titleOf = (e: StoredEntity): string => data<{ text: string }>(e, "Title")?.text ?? e.id;
+export const textOf = (e: StoredEntity): string => data<{ markdown: string }>(e, "Text")?.markdown ?? "";
+export const stateOf = (e: StoredEntity): string => data<{ state: string }>(e, "Status")?.state ?? "";
+export const tagsOf = (e: StoredEntity): string[] => data<{ tags: string[] }>(e, "Tags")?.tags ?? [];
+export const filesOf = (e: StoredEntity): string[] => data<{ paths: string[] }>(e, "Files")?.paths ?? [];
+/** The value after `prefix:` among the tags (`project:p1` → `p1`). */
+export const tagValue = (e: StoredEntity, prefix: string): string | null => tagsOf(e).find((t) => t.startsWith(`${prefix}:`))?.slice(prefix.length + 1) ?? null;
+
+export interface SourceValue {
+	project_id?: string;
+	repo?: string;
+	commit?: string;
+	build?: string;
+	captured_by?: string;
+	recipe?: string;
+	captured_at?: string;
+}
+export const sourceOf = (e: StoredEntity): SourceValue => data<SourceValue>(e, "Source") ?? {};
+
+export interface ShowcaseRow {
+	id: string;
+	title: string;
+	pitch: string;
+	kind: string;
+	state: string;
+	clip: string | null;
+	projectId: string | null;
+	build: string | null;
+	at: string;
+}
+export const showcaseRow = (e: StoredEntity): ShowcaseRow => ({
+	id: e.id,
+	title: titleOf(e),
+	pitch: textOf(e),
+	kind: tagValue(e, "kind") ?? "feature",
+	state: stateOf(e) || "new",
+	clip: filesOf(e)[0] ?? null,
+	projectId: tagValue(e, "project") ?? sourceOf(e).project_id ?? null,
+	build: sourceOf(e).build || null,
+	at: e.createdAt,
+});
+
+export const VIDEO_STATES: Record<string, { label: string; tone: "neutral" | "info" | "warn" | "ok" }> = {
+	idea: { label: "Idea", tone: "neutral" },
+	drafting: { label: "Drafting", tone: "info" },
+	"needs review": { label: "Needs review", tone: "warn" },
+	done: { label: "Published", tone: "ok" },
+};
+export const OUTPUT_STATES: Record<string, { label: string; tone: "neutral" | "info" | "warn" | "ok" }> = {
+	follows: { label: "Follows master", tone: "ok" },
+	adjusted: { label: "Adjusted", tone: "info" },
+	"needs a look": { label: "Needs a look", tone: "warn" },
+};
+
+export interface OutputRow {
+	id: string;
+	title: string;
+	format: string;
+	state: string;
+	reason: string;
+	videoId: string | null;
+}
+export const outputRow = (e: StoredEntity): OutputRow => ({
+	id: e.id,
+	title: titleOf(e),
+	format: tagValue(e, "format") ?? "",
+	state: stateOf(e) || "follows",
+	reason: textOf(e),
+	videoId: data<{ externalId: string }>(e, "Link")?.externalId ?? null,
+});
+
+export interface VideoRow {
+	id: string;
+	title: string;
+	state: string;
+	plan: string;
+	templateId: string | null;
+	outputs: OutputRow[];
+	/** How many of its outputs need a look. */
+	needsLook: number;
+}
+export function videoRows(videos: StoredEntity[], outputs: StoredEntity[]): VideoRow[] {
+	const rows = outputs.map(outputRow);
+	return videos.map((v) => {
+		const mine = rows.filter((o) => o.videoId === v.id);
+		return { id: v.id, title: titleOf(v), state: stateOf(v) || "idea", plan: textOf(v), templateId: tagValue(v, "template"), outputs: mine, needsLook: mine.filter((o) => o.state === "needs a look").length };
+	});
+}
+
+/** "2 need a look" / "1 needs a look". */
+export const needsLookLabel = (n: number): string => `${n} ${n === 1 ? "needs" : "need"} a look`;
+
+export interface PhraseRow {
+	id: string;
+	text: string;
+	takes: string[];
+	tags: string[];
+	used: number;
+	until: string | null;
+	/** Past its end date (`today`, YYYY-MM-DD). */
+	expired: boolean;
+}
+export const phraseRow = (e: StoredEntity, today: string): PhraseRow => {
+	const until = data<{ on: string }>(e, "Due")?.on ?? null;
+	return { id: e.id, text: titleOf(e), takes: filesOf(e), tags: tagsOf(e).filter((t) => !t.startsWith("project:")), used: data<{ places: unknown[] }>(e, "UsedIn")?.places.length ?? 0, until, expired: !!until && until < today };
+};
+
+// ── Builds and outdated footage ──────────────────────────────────────
+
+/** A build's version as numbers: `v0.8.2` → [0, 8, 2]; null when it has none. */
+export function versionOf(build: string | null | undefined): number[] | null {
+	const match = /(\d+(?:\.\d+)*)/.exec(build ?? "");
+	return match ? match[1]!.split(".").map(Number) : null;
+}
+
+/** Below zero when `a` is older than `b`; builds without a version compare equal. */
+export function compareBuilds(a: string, b: string): number {
+	const x = versionOf(a);
+	const y = versionOf(b);
+	if (!x || !y) return 0;
+	for (let i = 0; i < Math.max(x.length, y.length); i++) {
+		const d = (x[i] ?? 0) - (y[i] ?? 0);
+		if (d) return d;
+	}
+	return 0;
+}
+
+/** The newest of these builds, or null. */
+export function newestBuild(builds: (string | null | undefined)[]): string | null {
+	let best: string | null = null;
+	for (const b of builds) if (b && versionOf(b) && (!best || compareBuilds(b, best) > 0)) best = b;
+	return best;
+}
+
+export interface ClipRow {
+	id: string;
+	title: string;
+	file: string | null;
+	source: SourceValue;
+	tags: string[];
+	/** Shows a build older than the newest. */
+	outdated: boolean;
+	/** The outputs and videos it is used in (`UsedIn` keys). */
+	usedIn: string[];
+}
+export function clipRows(clips: StoredEntity[], newest: string | null): ClipRow[] {
+	return clips.map((c) => {
+		const source = sourceOf(c);
+		return {
+			id: c.id,
+			title: titleOf(c),
+			file: filesOf(c)[0] ?? null,
+			source,
+			tags: tagsOf(c).filter((t) => !t.startsWith("project:")),
+			outdated: !!newest && !!source.build && compareBuilds(source.build, newest) < 0,
+			usedIn: data<{ places: { key: string }[] }>(c, "UsedIn")?.places.map((p) => p.key) ?? [],
+		};
+	});
+}
+
+/** The tag a clip gets when it is outdated: what changed since (`older than v0.9.0`). */
+export const outdatedTag = (newest: string): string => `older than ${newest}`.slice(0, 60);
+
+export interface OutdatedPlan {
+	/** Clips to tag, with their tags after. */
+	clips: { id: string; tags: string[] }[];
+	/** Outputs of unpublished videos to set to Needs a look, with why. */
+	outputs: { id: string; reason: string }[];
+}
+
+/**
+ * What the outdated check changes: each outdated clip not yet tagged gets the tag; every output of an unpublished
+ * video that uses one (the clip's `UsedIn` names the output, or its video) and does not need a look yet does, with a
+ * reason. Published videos are left alone.
+ */
+export function outdatedPlan(clips: StoredEntity[], videos: StoredEntity[], outputs: StoredEntity[], newest: string | null): OutdatedPlan {
+	if (!newest) return { clips: [], outputs: [] };
+	const rows = clipRows(clips, newest).filter((c) => c.outdated);
+	const tag = outdatedTag(newest);
+	const published = new Set(videos.filter((v) => stateOf(v) === "done").map((v) => v.id));
+	const plan: OutdatedPlan = { clips: [], outputs: [] };
+	for (const clip of rows) {
+		const entity = clips.find((c) => c.id === clip.id)!;
+		if (!tagsOf(entity).includes(tag)) plan.clips.push({ id: clip.id, tags: [...tagsOf(entity), tag] });
+	}
+	for (const o of outputs.map(outputRow)) {
+		if (!o.videoId || published.has(o.videoId) || o.state === "needs a look") continue;
+		const clip = rows.find((c) => c.usedIn.includes(o.id) || c.usedIn.includes(o.videoId!));
+		if (clip && !plan.outputs.some((p) => p.id === o.id)) plan.outputs.push({ id: o.id, reason: `“${clip.title}” is ${clip.source.build}; the newest build is ${newest}` });
+	}
+	return plan;
+}
+
+// ── Templates ────────────────────────────────────────────────────────
+
+/**
+ * A template's sections from a video's plan: its headings (with their lengths, music, graphics and voice lines),
+ * without the footage: lines naming a clip or a file are left out.
+ */
+export function templateFromPlan(plan: string): string {
+	const kept = plan.split("\n").filter((line) => !/studio\/clips\/|\.(mp4|mov|webm)\b/i.test(line));
+	const text = kept.join("\n").trim();
+	return text || "## Opening (0:05)\n\n## Body\n\n## Call to action (0:05)";
+}
+
+/** A new video's plan from a template: its sections, with a note to fill the footage. */
+export const planFromTemplate = (title: string, sections: string): string => `${sections.trim()}\n\n_Made from the template “${title}”. Pick footage for each section from the Library._`;
+
+// ── ✦ Suggestions ────────────────────────────────────────────────────
+
+export interface Suggestion {
+	id: string;
+	label: string;
+	/** What goes on the chat's composer. */
+	prompt: string;
+}
+
+/** What the Studio agent could do next, from what the Studio holds; a few that always fit. */
+export function suggestions(input: { showcase: ShowcaseRow[]; videos: VideoRow[]; clips: ClipRow[]; phrases: PhraseRow[] }): Suggestion[] {
+	const out: Suggestion[] = [];
+	const fresh = input.showcase.filter((s) => s.state === "new");
+	if (fresh.length) out.push({ id: "reel", label: `Cut a short from ${fresh.length === 1 ? `“${fresh[0]!.title}”` : `the ${fresh.length} new Worth showing items`}`, prompt: `Make a 20-second vertical short from ${fresh.map((s) => `“${s.title}”`).join(", ")}. Use their clips, the design brief's graphics, and an outro from the voice library.` });
+	const looking = input.videos.filter((v) => v.needsLook);
+	if (looking.length) out.push({ id: "look", label: `Fix what needs a look in “${looking[0]!.title}”`, prompt: `In “${looking[0]!.title}”, ${needsLookLabel(looking[0]!.needsLook)}. Re-capture the outdated shots on the newest build and update those outputs.` });
+	const old = input.clips.filter((c) => c.outdated);
+	if (old.length) out.push({ id: "recapture", label: `Re-capture ${old.length} outdated ${old.length === 1 ? "clip" : "clips"}`, prompt: `Re-capture ${old.map((c) => `“${c.title}”`).join(", ")} on the newest build with their recipes, and add the new clips with studio.add-clip.` });
+	const outro = input.phrases.find((p) => !p.expired && p.tags.includes("call to action"));
+	out.push({ id: "devlog", label: "Draft this month's devlog", prompt: `Draft this month's devlog from the projects done since the last one: a script in studio/videos/<slug>/plan.md, with sections and lengths${outro ? `, ending on the phrase “${outro.text}”` : ""}.` });
+	out.push({ id: "trailer", label: "Plan a 30-second trailer", prompt: "Plan a 30-second trailer: the hook in the first 3 seconds, three beats from the Library, and the end card from the design brief." });
+	return out;
+}

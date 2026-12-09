@@ -48,7 +48,7 @@
 	import { Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { withImageComment } from "#lib/chat/image-viewer.svelte.ts";
 	import { attachables } from "#lib/chat/attachables.ts";
-	import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
+	import { resourceMentions, studioMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
 	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
@@ -464,7 +464,7 @@
 			return ref ? [{ id: item.id, label: item.label, group: item.badge, icon: item.icon, ref }] : [];
 		});
 		const side = sidebar();
-		return resourceMentions(side ? { kinds: side.kinds, folders: side.folders } : null, { first, skip: shownRoom.id ? [`${shownRoom.kind}:${shownRoom.id}`] : [] });
+		return [...resourceMentions(side ? { kinds: side.kinds, folders: side.folders } : null, { first, skip: shownRoom.id ? [`${shownRoom.kind}:${shownRoom.id}`] : [] }), ...studioMentions(session.studioAssets)];
 	});
 
 	function removeChip(id: string) {
