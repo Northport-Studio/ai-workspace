@@ -268,3 +268,37 @@ export async function seedAgents(seeded: Seeded, origin: string): Promise<void> 
 	await call(apiUrl, origin, `/v1/containers/${created.id}/chat-log-block`, { json: {}, cookie: cookies.alex });
 	seeded.container = created;
 }
+
+/**
+ * The Studio of the demo workspace: two Worth showing items, a video with outputs (one needs a look, because its clip
+ * shows an older build), a template, clips with where they came from, and the voice library.
+ */
+export async function seedStudio(seeded: Seeded, origin: string): Promise<void> {
+	const { apiUrl, cookies, workspace, container } = seeded;
+	if (!workspace) return;
+	const ws = `/v1/workspaces/${workspace.id}`;
+	const make = async (kind: string, components: Record<string, unknown>) => ((await (await call(apiUrl, origin, `${ws}/entities`, { json: { kind, components }, cookie: cookies.alex })).json()) as { id: string }).id;
+	const project = container ? [`project:${container.id}`] : [];
+	const status = (state: string, label: string, tone: string) => ({ state, label, tone });
+
+	await call(apiUrl, origin, `${ws}/mods/studio/kv/showcase?scope=org`, { method: "PUT", json: { value: { level: "notable", devlog: true, clip: true, digest: false } }, cookie: cookies.alex });
+	await call(apiUrl, origin, `${ws}/mods/studio/kv/brief?scope=org`, { method: "PUT", json: { value: "## Look\n\nInter for titles, the logo's teal for accents, dark backgrounds.\n\n## End card\n\nLogo, \"Wishlist on Steam\", 3 seconds.\n\n## Voice\n\nWarm and short. No hype words." }, cookie: cookies.alex });
+
+	await make("studio.showcase", { Title: { text: "Bulk select with Undo" }, Status: status("new", "New", "info"), Text: { markdown: "Select forty assets, delete them, and get them all back with one Undo. A 10-second clip that sells it." }, Files: { paths: ["studio/clips/bulk-select-undo.mp4"] }, Source: { build: "v0.9.0", commit: "4f2a9c1e", captured_by: "Agent", project_id: container?.id }, Tags: { tags: ["kind:feature", ...project] } });
+	await make("studio.showcase", { Title: { text: "Folders load twice as fast" }, Status: status("new", "New", "info"), Text: { markdown: "Opening a folder of 2,000 assets went from 1.8 s to 0.8 s. Side by side, before and after." }, Source: { build: "v0.9.0", commit: "b81d03aa" }, Tags: { tags: ["kind:improvement"] } });
+
+	const video = await make("studio.video", { Title: { text: "Devlog #12: bulk select" }, Status: status("drafting", "Drafting", "info"), Text: { markdown: "## Hook (0:03)\nForty assets gone in one click.\n\n## The feature (0:20)\nstudio/clips/grid-old.mp4\nSelect, delete, Undo.\n\n## Call to action (0:05)\n\"Wishlist it now on Steam\"" }, Tags: { tags: ["devlog", ...project] } });
+	const link = { service: "studio", externalId: video };
+	const master = await make("studio.output", { Title: { text: "Master 16:9" }, Status: status("follows", "Follows master", "success"), Tags: { tags: ["format:16:9"] }, Link: link });
+	const short = await make("studio.output", { Title: { text: "Short 9:16" }, Status: status("needs a look", "Needs a look", "warning"), Text: { markdown: "“Asset grid” is v0.8.2; the newest build is v0.9.0" }, Tags: { tags: ["format:9:16"] }, Link: link });
+	await make("studio.output", { Title: { text: "Square 1:1" }, Status: status("adjusted", "Adjusted", "info"), Tags: { tags: ["format:1:1"] }, Link: link });
+
+	await make("studio.template", { Title: { text: "Devlog" }, Text: { markdown: "## Hook (0:03)\n\n## The feature (0:20)\n\n## Call to action (0:05)\n\"Wishlist it now on Steam\"" }, Tags: { tags: [`from:${video}`] } });
+
+	await make("studio.clip", { Title: { text: "Bulk select and Undo" }, Files: { paths: ["studio/clips/bulk-select-undo.mp4"] }, Source: { build: "v0.9.0", commit: "4f2a9c1e", captured_by: "Agent", recipe: "Select 40 assets, Delete, Undo", project_id: container?.id }, Tags: { tags: ["ui", ...project] }, UsedIn: { places: [{ key: master, as: "live", at: "2026-12-01T10:00:00.000Z" }] } });
+	await make("studio.clip", { Title: { text: "Asset grid" }, Files: { paths: ["studio/clips/grid-old.mp4"] }, Source: { build: "v0.8.2", commit: "e03b7712", captured_by: "Hannah", recipe: "Scroll the grid from the top" }, Tags: { tags: ["ui", "older than v0.9.0"] }, UsedIn: { places: [{ key: short, as: "live", at: "2026-12-01T10:00:00.000Z" }, { key: video, as: "live", at: "2026-12-01T10:00:00.000Z" }] } });
+
+	const phrase = { Title: { text: "Wishlist it now on Steam" }, Files: { paths: ["studio/voice/wishlist-1.wav", "studio/voice/wishlist-2.wav", "studio/voice/wishlist-3.wav"] }, Tags: { tags: ["call to action"] }, UsedIn: { places: [{ key: video, as: "live", at: "2026-12-01T10:00:00.000Z" }, { key: "studio:devlog-11", as: "live", at: "2026-12-01T10:00:00.000Z" }] } };
+	await make("studio.phrase", { ...phrase, Due: { on: "2027-03-31" } });
+	await make("studio.phrase", { Title: { text: "Out now in early access" }, Files: { paths: ["studio/voice/out-now-1.wav"] }, Tags: { tags: ["launch"] } });
+}

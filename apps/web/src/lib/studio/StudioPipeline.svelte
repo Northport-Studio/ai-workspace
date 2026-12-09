@@ -4,7 +4,7 @@
 	 * Dismiss), In the works (videos not published yet), and the Showcase setting (how much agents flag, and the
 	 * switches for devlog drafts, clips and the weekly digest).
 	 */
-	import { Button, Popover, Segmented, Status, Toggle } from "@yard/shared/ui";
+	import { Button, Popover, Segmented, Status, Tag, Toggle } from "@yard/shared/ui";
 	import { SHOWCASE_LEVELS, VIDEO_STATES, needsLookLabel } from "./studio.ts";
 	import type { StudioState } from "./studio.svelte.ts";
 
@@ -40,12 +40,12 @@
 				<li class={[CARD, "flex flex-col gap-2 p-4"]} data-studio-showcase={item.id}>
 					<div class="flex items-center gap-2">
 						<span class="min-w-0 flex-1 truncate text-body font-semibold">{item.title}</span>
-						<Status variant="chip" tone="info" label={item.kind} />
+						<Tag>{item.kind}</Tag>
 					</div>
 					<p class="m-0 text-body text-fg">{item.pitch}</p>
 					{#if item.clip}<p class="m-0 truncate font-mono text-small text-fg-muted" data-studio-showcase-clip>{item.clip}</p>{/if}
 					<p class="m-0 text-small text-fg-muted">
-						{#if project}From <a class="text-accent-text" href="{base}/c/{project.slug}">{project.title}</a>{:else if item.projectId}From a closed project{/if}{item.build ? ` · ${item.build}` : ""}
+						{[project ? null : item.projectId ? "From a closed project" : null, item.build ? `Build ${item.build}` : null].filter(Boolean).join(" · ")}{#if project}{item.build ? " · " : ""}From <a class="text-accent-text" href="{base}/c/{project.slug}">{project.title}</a>{/if}
 					</p>
 					{#if studio.canEdit}
 						<div class="flex gap-2">
@@ -66,8 +66,8 @@
 	{:else}
 		<ul class="m-0 list-none overflow-hidden rounded-card border border-line p-0">
 			{#each studio.inTheWorks as video (video.id)}
-				<li class="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
-					<button type="button" class="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg" onclick={() => { studio.setTab("videos"); studio.openVideo(video.id); }}>{video.title}</button>
+				<li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-3 last:border-b-0">
+					<button type="button" class="min-w-[12rem] flex-1 truncate border-none bg-transparent p-0 text-left text-body font-medium text-fg" onclick={() => { studio.setTab("videos"); studio.openVideo(video.id); }}>{video.title}</button>
 					{#if video.needsLook}<Status variant="chip" tone="warn" label={needsLookLabel(video.needsLook)} />{/if}
 					<Status variant="chip" tone={VIDEO_STATES[video.state]?.tone ?? "neutral"} label={VIDEO_STATES[video.state]?.label ?? video.state} />
 				</li>

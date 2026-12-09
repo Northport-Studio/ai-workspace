@@ -52,8 +52,8 @@
 	<ul class="m-0 list-none overflow-hidden rounded-card border border-line p-0" data-studio-videos>
 		{#each studio.videos as v (v.id)}
 			<li class="border-b border-line last:border-b-0">
-				<button type="button" class="flex w-full items-center gap-3 border-none bg-transparent px-4 py-3 text-left hover:bg-surface-hover" data-studio-video-row={v.id} onclick={() => studio.openVideo(v.id)}>
-					<span class="min-w-0 flex-1 truncate text-body font-medium text-fg">{v.title}</span>
+				<button type="button" class="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 border-none bg-transparent px-4 py-3 text-left hover:bg-surface-hover" data-studio-video-row={v.id} onclick={() => studio.openVideo(v.id)}>
+					<span class="min-w-[12rem] flex-1 truncate text-body font-medium text-fg">{v.title}</span>
 					<span class="text-small text-fg-muted">{v.outputs.length} {v.outputs.length === 1 ? "output" : "outputs"}</span>
 					{#if v.needsLook}<Status variant="chip" tone="warn" label={needsLookLabel(v.needsLook)} />{/if}
 					<Status variant="chip" tone={VIDEO_STATES[v.state]?.tone ?? "neutral"} label={VIDEO_STATES[v.state]?.label ?? v.state} />
