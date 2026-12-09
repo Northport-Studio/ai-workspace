@@ -179,7 +179,7 @@ export const RULES: readonly Rule[] = [
 			"apps/runner/src/{actions,remote,windows,tests}/**",
 			"apps/runner/src/{monitors,prototypes,mods-*,previews,preview}.ts",
 		],
-		run: [...PAGES, "settings"],
+		run: [...PAGES, "settings", "prototype-page", "prototype-project"],
 	},
 	{ why: "comments on blocks and in the spec", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "two people changing the same file: merging and the conflict review", paths: ["apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/{v1,lib}/conflicts.ts", "apps/runner/src/conflicts/**"], run: ["files", "notes", "docs"] },

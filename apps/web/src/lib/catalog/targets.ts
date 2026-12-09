@@ -195,5 +195,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	...PAGES.map(([id, path, waitFor]): CaptureTarget => ({ id, path, waitFor, needsStack: true, as: "alex", ...(id === "workspace-home" ? { home: true } : {}), ...(id === "container-git" ? { only: "desktop" as const } : {}) })),
 	{ id: "studio-video", path: "/:org/w/:workspace/studio?tab=videos", waitFor: "[data-studio-outputs] [data-needs-look]", steps: [{ click: "[data-studio-video-row]" }], needsStack: true, as: "alex" },
 	{ id: "studio-uses", path: "/:org/w/:workspace/c/:container?tab=mod:studio/uses", waitFor: "table >> text=Bulk select and Undo", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "studio-make", path: "/:org/w/:workspace/studio?tab=templates", waitFor: "[data-view='studio'] [data-studio-plan]", steps: [{ click: "[data-studio-make]" }], needsStack: true, as: "alex", only: "desktop" },
 	{ id: "studio-suggestions", path: "/:org/w/:workspace/studio", waitFor: "[data-view='studio'] [data-studio-showcase]", steps: [{ click: "[data-studio-suggest]" }, { waitFor: "[data-studio-suggestions] [data-studio-suggestion]" }], needsStack: true, as: "alex" },
 ];
