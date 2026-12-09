@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { orgMember, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { activeDto, activeMods, findMod, parseModFile } from "./catalog.ts";
-import { createDraft, draftDto, type ModActor } from "./drafts.ts";
+import { createDraft, draftDto, pendingDraft, type ModActor } from "./drafts.ts";
 import { forgetProjectMods, forgetWorkspaceProjectMods, loadProjectMods } from "./project-mods.ts";
 import { installFromRepo, publishMod, publishPlan, removeMod, updateFromRepo } from "./github.ts";
 import { runModAction } from "./runner.ts";
@@ -48,7 +48,16 @@ export async function modBoxOp(deps: AppDeps, caller: Caller, request: ModOp): P
 			return { mods: on.map(activeDto).map((m) => ({ id: m.id, name: m.name, version: m.version, kinds: m.kinds.map((k) => k.kind), actions: m.actions.filter((a) => a.tool).map((a) => ({ name: a.name, description: a.description, write: a.write, params: a.params })) })) };
 		}
 		case "mods.show": {
-			const entry = await findMod(deps.db, place, request.mod);
+			const entry = await findMod(deps.db, place, request.mod).catch(async (error: unknown) => {
+				// A mod being made: the files of its open draft, so the agent can build on them.
+				const row = await pendingDraft(deps.db, place, request.mod);
+				if (!row) throw error;
+				return row;
+			});
+			if ("modId" in entry) {
+				const files = Object.fromEntries(Object.entries(entry.changes).filter((pair): pair is [string, string] => pair[1] !== null));
+				return { id: entry.modId, source: "local", home: entry.home ?? "workspace", rev: 0, files, problems: checkModFiles(files, parseModFile, entry.modId).problems, pending: true };
+			}
 			return { id: entry.id, source: entry.source, home: entry.home, rev: entry.rev, files: entry.files, problems: entry.checked.problems };
 		}
 		case "mods.run": {
@@ -58,7 +67,8 @@ export async function modBoxOp(deps: AppDeps, caller: Caller, request: ModOp): P
 		case "mods.draft": {
 			if (!canEditWorkspace(caller.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot propose changes to mods.");
 			const entry = await findMod(deps.db, place, request.mod).catch(() => null);
-			const row = await createDraft(deps.db, place, { modId: request.mod, summary: request.summary, changes: request.files, by: caller.userId, ...(request.home ? { home: request.home } : entry ? {} : { home: "workspace" as const }) });
+			// A new mod with no home named goes to the workspace, or stays where its open draft put it.
+			const row = await createDraft(deps.db, place, { modId: request.mod, summary: request.summary, changes: request.files, by: caller.userId, ai: true, ...(request.home ? { home: request.home } : {}) });
 			announce(request.mod);
 			return { draft: await draftDto(deps.db, place, row, entry) };
 		}

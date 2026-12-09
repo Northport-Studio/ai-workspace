@@ -84,6 +84,33 @@ A project's **Mods** tab lists every mod with a switch for that project. It wins
 
 A mod with problems cannot be turned on.
 
+### Mods that need other mods
+
+A mod can need another mod: its manifest lists it under `needs` as `mod: <id>`. A mod's page and its panel on the Mods page show **Needs** (the mods it needs) and **Needed by** (the mods that need it).
+
+Every switch asks first when the change would leave a mod without what it needs:
+
+- Turning on a mod that needs one that is off asks **Turn on both** or **Only this one**. Only this one leaves the mod on, but whatever it takes from the other mod is missing.
+- Turning off a mod that another mod needs names that mod and asks you to confirm. The other mod stays on.
+
+This holds on the Mods page, a mod's page, Inspect (⌥I), a project's **Mods** tab and first-time setup. Through the API, the same refusal is `409 mod_needs_off` or `409 mod_needed_by`. Send `"withNeeded": true` to turn on the needed mods too, or `"confirm": true` to go ahead anyway.
+
+### The app's own parts
+
+Five parts of the app are mods too, so you can turn them off like any other:
+
+| Mod | When it is off |
+| --- | --- |
+| Sidebar | The left column goes. A compact row in the tab strip keeps the workspace switcher and the places. |
+| Composer | Chats are read-only, with a **Turn on Composer** link. Agents still post. |
+| Preview | The cards that preview an app's ports in a project chat go. |
+| Running | The Running page, its sidebar row and its phone tab go. |
+| Everything | The Everything page, its sidebar row and its phone tab go. |
+
+### Changes an agent makes
+
+An agent's change to a mod is a draft. The workspace setting **AI changes to mods** says what happens to it: **Wait for review** (the default) leaves it for a person to approve. **Apply at once** approves it straight away, unless the mod is the org's or the change asks for a new key, address, sign-in or CLI. A person's draft always waits. The setting is set through the API for now: `PATCH /v1/workspaces/{ws}/mod-settings` with `{ "aiChanges": "apply" }`, by a workspace owner.
+
 ### What turning off does
 
 Turning a mod off removes its views, actions, agent tools and rules. The things it made stay, with all their data. Turn the mod on again and they are back.

@@ -909,3 +909,19 @@ describe("connecting an app to the workspace's feedback", () => {
 		expect(buildPrompt({ ...base, mode: "chat" })).not.toContain("# Connecting an app to this workspace's feedback");
 	});
 });
+
+describe("mod cards the person turned down", () => {
+	const base = { mode: "chat" as const, workspaceName: "Asset library", repos: [], attachments: [], history: [], sender: "Alex", message: "x", context: { refs: [], lines: [], repos: [], empty: true } };
+
+	test("the agent is told which topics not to suggest a mod for", () => {
+		const prompt = buildPrompt({ ...base, modSuggest: { never: ["payouts"], later: ["invoices"] } });
+		expect(prompt).toContain("- Never: payouts.");
+		expect(prompt).toContain("- Not now (this week): invoices.");
+		expect(prompt).toContain('"topic": "payouts"');
+	});
+
+	test("nothing is said when none was turned down", () => {
+		expect(buildPrompt({ ...base, modSuggest: { never: [], later: [] } })).not.toContain("turned some \"mod\" cards down");
+		expect(buildPrompt(base)).not.toContain("turned some \"mod\" cards down");
+	});
+});

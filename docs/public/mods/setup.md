@@ -61,6 +61,7 @@ A webhook step lets the service tell Yard when something changes.
 1. Press **Make the webhook**. You need edit access to the workspace.
 2. Copy the address and the secret. The secret is shown this once.
 3. Paste both into the service's webhook settings. The step's help text says where.
+4. The step says **Waiting for a test event…** until the service sends one. Change anything in the service to send one; the step then says when it came, or that it was refused and why.
 
 The webhook then shows in the mod's **Webhooks** list, with:
 
@@ -84,17 +85,22 @@ A draft that adds a host or a key says **Asks for new access** on its own line. 
 
 If the service answers "too many requests", the mod waits for as long as the service asks: at least a minute, at most a day. Setup shows **Waiting: rate limited until** a time.
 
+## Values and mappings
+
+Some mods need a few values before they work, such as which site to read. A **field** step asks for them in boxes; a **mapping** step asks what each of the service's values means in Yard, such as which Jira status is **Working**. Only org admins fill them in, once for everyone, and **Change** edits them later. A mapping starts with the values the mod lists; **Add** puts in one your service names its own way.
+
 ## Example: Jira
 
 The Jira mod's setup has these steps:
 
-1. Text: an admin first runs **Set the Jira site** from ⌘K, with the site (`acme.atlassian.net`), the project keys to sync (`SHOP, OPS`; empty means every project the key can see) and the id of the transition to use.
+1. **Your Jira site**: an admin types the site (`acme.atlassian.net`), the project keys to sync (`SHOP, OPS`; empty means every project the key can see) and the id of the transition to use. **Set the Jira site** (⌘K) sets the same values.
 2. **Make an API token**: a link to Atlassian.
 3. **Your Atlassian email**: a key, yours.
 4. **The API token**: a key, yours.
 5. **Test the key**.
 6. Text: how the sync works (below).
-7. **Jira's webhook**, optional but quicker: make it, then in Jira go to Settings → System → WebHooks → Create. Paste the address and the secret, and tick Issue created and Issue updated.
+7. **A webhook, so changes arrive at once**, optional but quicker: make it, then in Jira go to Settings → System → WebHooks → Create. Paste the address and the secret, and tick Issue created, updated, deleted and Comment created. The step waits for Jira's first event.
+8. **Which statuses mean what**: each Jira status and the Yard status it stands for (To Do → Ready to start, In Progress → Working, In Review → Ready to push, Done).
 
 Issues then arrive as things you can open, search and start a project from. When the project is ready, the mod moves the issue on in Jira.
 
@@ -110,5 +116,5 @@ Every 5 minutes the mod asks Jira for the issues changed since it last looked, w
 
 ## Write your own setup
 
-A mod's setup page comes from its `setup.yaml`. The steps are `text`, `link`, `secret`, `test` and `webhook`. See [Mod reference](reference.md#setup).
+A mod's setup page comes from its `setup.yaml`. The steps are `text`, `link`, `secret`, `test`, `webhook`, `field` and `mapping`. See [Mod reference](reference.md#setup).
 A service people sign in to is not a setup step: list it under `oauth` in `mod.json`, and Setup shows it. See [Mod reference](reference.md#oauth).

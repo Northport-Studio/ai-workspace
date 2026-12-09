@@ -10,7 +10,7 @@ import { container, containerRepo, modSource, repo, runner, workspace } from "..
 import { activeMods, findMod } from "../lib/mods/catalog.ts";
 import { modOAuthStates, storeTokens } from "../lib/mods/oauth.ts";
 import { forgetProjectMods } from "../lib/mods/project-mods.ts";
-import { modAi } from "../lib/mods/steps.ts";
+import { missingCli, modAi } from "../lib/mods/steps.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 type ModList = { mods: ModSummary[] };
@@ -119,6 +119,37 @@ describe("mods step 3", () => {
 			expect(open.error).toContain("0.66.0 or newer");
 			expect(calls.length).toBe(before);
 			t.deps.links.version = () => "0.66.0";
+		});
+
+		test("only the CLIs the mod lists go to the computer; running another fails saying to list it", async () => {
+			const manifest = JSON.parse(LAB["mod.json"]) as { needs: string[] };
+			const withCli = { ...LAB, "mod.json": JSON.stringify({ ...manifest, needs: [...manifest.needs, "cli: stripe"] }) };
+			await t.deps.db.update(modSource).set({ files: withCli, rev: 2 }).where(eq(modSource.modId, "lab"));
+			try {
+				// A computer that would give the script its whole PATH does not run it.
+				const before = calls.length;
+				const old = await json<ModRunResult>(mia.post(`${base}/mod-actions/lab.sum/run`, { with: { a: 1, b: 1 } }));
+				expect(old.error).toContain("0.67.0 or newer");
+				expect(calls.length).toBe(before);
+				t.deps.links.version = () => "0.67.0";
+				answer = () => ({ code: 0, stdout: "{}", stderr: "", truncated: false, timedOut: false, ms: 5 });
+				await json<ModRunResult>(mia.post(`${base}/mod-actions/lab.sum/run`, { with: { a: 1, b: 1 } }));
+				expect(calls.findLast((c) => c.method === "mods.script")!.params.clis).toEqual(["stripe"]);
+				answer = () => ({ code: 1, stdout: "", stderr: 'error: Executable not found in $PATH: "git"', truncated: false, timedOut: false, ms: 5 });
+				const refused = await json<ModRunResult>(mia.post(`${base}/mod-actions/lab.sum/run`, { with: { a: 1, b: 1 } }));
+				expect(refused.status).toBe("failed");
+				expect(refused.error).toBe("scripts/sum.ts ran git, a CLI the mod does not list: add `cli: git` under needs in mod.json");
+			} finally {
+				await t.deps.db.update(modSource).set({ files: LAB, rev: 1 }).where(eq(modSource.modId, "lab"));
+				t.deps.links.version = () => "0.66.0";
+			}
+		});
+
+		test("reads which command was not found from Bun's and the shell's words", () => {
+			expect(missingCli('error: Executable not found in $PATH: "git"')).toBe("git");
+			expect(missingCli("bun: command not found: aws")).toBe("aws");
+			expect(missingCli("/bin/sh: 1: gcloud: not found")).toBe("gcloud");
+			expect(missingCli("TypeError: x is not a function")).toBeNull();
 		});
 	});
 

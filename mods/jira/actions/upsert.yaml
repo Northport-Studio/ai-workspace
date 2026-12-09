@@ -2,6 +2,8 @@
 # (systems/inbound.yaml) and the sync (actions/sync.yaml) both call this. `match: Link` keeps one per key, and
 # `updated` skips an issue whose kept copy is already as new (an older update never overwrites a newer one).
 steps:
+  # The setup's status mapping (Jira status → Yard status), kept by the org's admin; a status not in it keeps Jira's name.
+  - { type: kv, id: statuses, op: get, scope: org, key: statuses }
   - type: create
     id: saved
     each: $issues
@@ -11,6 +13,6 @@ steps:
     components:
       Title: { text: "{{ $item.key }} {{ $item.fields.summary }}" }
       Link: { service: jira, externalId: "{{ $item.key }}", url: "{{ $item.self }}" }
-      Status: { state: "{{ $item.fields.status.statusCategory.key }}", label: "{{ $item.fields.status.name }}" }
+      Status: { state: "{{ $item.fields.status.statusCategory.key }}", label: "{{ default(get($statuses, $item.fields.status.name), $item.fields.status.name) }}" }
   - type: return
     value: { made: $saved.made, set: $saved.set, skipped: $saved.skipped }

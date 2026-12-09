@@ -1,6 +1,6 @@
 /**
  * Report broken (plan 04), the system behind `ReportBroken.svelte`: the note typed, Yard's read of what went wrong
- * with a mod, a run or a webhook, and the copy for an agent chat. Made each time the dialog opens.
+ * with a mod, a run or a webhook, and the copy for an agent chat. Made by the mod page for each run or webhook picked.
  */
 import type { ModReportDto } from "@yard/shared/contract";
 import { copyText } from "#lib/format/nav.ts";

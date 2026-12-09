@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, featureOfOp, featureOffMessage, featureOfPlace, featureOfRoute, featureOfSheet } from "./index.ts";
+import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, featureOfOp, featureOffMessage, featureOfPlace, featureOfRoute, featureOfSheet, shellParts } from "./index.ts";
 
 const parse = (_path: string, text: string) => Bun.YAML.parse(text);
 
@@ -73,6 +73,21 @@ describe("Yard's features as mods (plan 05)", () => {
 			expect(checked.problems).toEqual([]);
 			expect(checked.views.map((v) => ({ path: v.path, id: v.view.id, slots: v.view.slots }))).toEqual([{ path: "views/page.json", id: "page", slots: ["pane.tab"] }]);
 		}
+	});
+
+	test("the workspace shell's parts are features: each part goes with its mod, the rest stays (the whole app as mods)", () => {
+		expect(shellParts([])).toEqual({ sidebar: true, composer: true, preview: true, running: true, everything: true });
+		expect(shellParts(new Set(["sidebar", "health"] as const))).toEqual({ sidebar: false, composer: true, preview: true, running: true, everything: true });
+		expect(shellParts(["sidebar", "composer", "preview", "running", "everything"])).toEqual({ sidebar: false, composer: false, preview: false, running: false, everything: false });
+		// Running and Everything are pages (their page view gates them); the others are parts of the frame with no routes.
+		expect(featureOfPlace("running")).toBe("running");
+		expect(featureOfPlace("files")).toBe("everything");
+		for (const key of ["sidebar", "composer", "preview", "running", "everything"] as const) {
+			expect(FEATURE_DEFS[key]).toMatchObject({ mod: key, routes: [], ops: [] });
+			expect(featureOfMod(key, key)).toBe(key);
+		}
+		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/apps/running")).toBe("hosting");
+		expect(featureOfOp("previews.list")).toBe("hosting");
 	});
 
 	test("the message says what is off and that nothing was removed", () => {

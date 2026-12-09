@@ -1,0 +1,64 @@
+<script lang="ts">
+	/*
+	 * The drafts of a mod waiting for review, in the mod editor's right column: each with who sent it, its files, the
+	 * access it asks for and its problems; Approve, Refine with a note, Reject. Nothing is live before it is approved.
+	 */
+	import { Button, Status, Tag, TextArea } from "@yard/shared/ui";
+	import type { ModEditorState } from "../mod-editor.svelte.ts";
+
+	interface Props {
+		editor: ModEditorState;
+		canEdit: boolean;
+	}
+
+	let { editor, canEdit }: Props = $props();
+	const mod = $derived(editor.mod);
+	let refining = $state<string | null>(null); // ui-state: the draft whose note is being written
+	let note = $state(""); // ui-state: the note's draft
+
+	const by = (name: string | null) => name ?? "someone";
+
+	async function refine(id: string): Promise<void> {
+		const draft = editor.waiting.find((d) => d.id === id);
+		if (draft && (await editor.decide(draft, "refine", note.trim() || undefined))) {
+			refining = null;
+			note = "";
+		}
+	}
+</script>
+
+{#if mod && editor.waiting.length}
+	<section class="flex flex-col gap-2" aria-label="To review" data-mod-editor-review>
+		<h2 class="m-0 text-body font-semibold">To review <span class="font-normal text-fg-muted">{editor.waiting.length}</span></h2>
+		{#each editor.waiting as draft, i (draft.id)}
+			<article class="flex flex-col gap-2 rounded-card border border-line p-3 text-small" data-mod-editor-draft={draft.id}>
+				<div class="flex flex-wrap items-center gap-1.5">
+					<span class="min-w-0 flex-1 font-semibold">{draft.summary}</span>
+					{#if draft.status === "refining"}<Status tone="info" label="Sent back" />{/if}
+					{#if i === 0}<Tag>Shown</Tag>{/if}
+				</div>
+				<span class="text-fg-muted">{by(draft.byName)} · {draft.changes.length} file{draft.changes.length === 1 ? "" : "s"}: {draft.changes.map((c) => c.path).join(", ")}</span>
+				{#if draft.newNeeds.length}<Status tone="warn" label={`Asks for: ${draft.newNeeds.join(", ")}`} />{/if}
+				{#if draft.problems.length}
+					<ul class="m-0 flex flex-col gap-1 pl-4 text-danger" data-mod-editor-problems>{#each draft.problems as p (p.path + p.message)}<li><code>{p.path}</code>: {p.message}</li>{/each}</ul>
+				{/if}
+				{#if draft.feedback}<p class="m-0 text-fg-muted">Your note: {draft.feedback}</p>{/if}
+				{#if refining === draft.id}
+					<TextArea ariaLabel="What to change" placeholder="What should change? The agent sees this." rows={3} value={note} autofocus oninput={(v) => (note = v)} />
+					<div class="flex flex-wrap gap-2">
+						<Button variant="primary" size="sm" loading={editor.busy === `${draft.id}:refine`} onclick={() => void refine(draft.id)}>Send back</Button>
+						<Button variant="ghost" size="sm" onclick={() => (refining = null)}>Cancel</Button>
+					</div>
+				{:else if canEdit && mod.canAdmin}
+					<div class="flex flex-wrap gap-2">
+						<Button variant="primary" size="sm" disabled={draft.problems.length > 0 || editor.dirty} title={draft.problems.length ? "Fix its problems first" : editor.dirty ? "Save or discard your edits first" : undefined} loading={editor.busy === `${draft.id}:approve`} onclick={() => void editor.decide(draft, "approve")}>Approve</Button>
+						<Button variant="secondary" size="sm" onclick={() => ((refining = draft.id), (note = ""))}>Refine</Button>
+						<Button variant="ghost" size="sm" loading={editor.busy === `${draft.id}:reject`} onclick={() => void editor.decide(draft, "reject")}>Reject</Button>
+					</div>
+				{:else}
+					<p class="m-0 text-fg-muted">{mod.home === "org" ? "An org admin approves changes to org mods." : "Someone who can edit the workspace approves it."}</p>
+				{/if}
+			</article>
+		{/each}
+	</section>
+{/if}

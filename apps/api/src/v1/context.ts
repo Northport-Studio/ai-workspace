@@ -65,7 +65,7 @@ export function registerContextRoutes(v1: App, deps: AppDeps): void {
 				if (!found) return { hidden: "missing", hiddenFields: 0 };
 				if ((found.components.Context?.data as { contextual?: boolean } | undefined)?.contextual === false) return { hidden: "not context", hiddenFields: 0 };
 				const title = (found.components.Title?.data as { text?: string } | undefined)?.text;
-				return { hidden: null, hiddenFields: hiddenPersonal(found.components.PersonalData?.data as Parameters<typeof hiddenPersonal>[0], chatId), ...(title ? { title } : {}) };
+				return { hidden: null, hiddenFields: hiddenPersonal(found.components.PersonalData?.data as Parameters<typeof hiddenPersonal>[0], chatId, userId), ...(title ? { title } : {}) };
 			},
 		});
 		return c.json(result, 200);

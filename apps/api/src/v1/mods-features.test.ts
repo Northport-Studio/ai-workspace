@@ -57,7 +57,7 @@ describe("Yard's features as mods", () => {
 
 	test("every feature is a By Yard mod, on by default", async () => {
 		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`));
-		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs"]) {
+		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs", "sidebar", "composer", "preview", "running", "everything"]) {
 			expect(mods.find((m) => m.id === id)).toMatchObject({ source: "byyard", on: true });
 		}
 		expect(await off()).toEqual([]);
@@ -92,6 +92,16 @@ describe("Yard's features as mods", () => {
 		await turn("health-checks", true);
 		expect(await off()).toEqual([]);
 		expect(await box({ op: "monitors.flows.list" })).toBe(before);
+	});
+
+	test("the shell's parts are mods too: off, each is listed off for the page to hide, and back on when turned on", async () => {
+		for (const mod of ["sidebar", "composer", "preview", "running", "everything"]) await turn(mod, false);
+		expect([...(await off())].sort()).toEqual(["composer", "everything", "preview", "running", "sidebar"]);
+		// They own no routes: the core and the other features carry on.
+		expect(await box({ op: "mods.list" })).toBe("ok");
+		expect(await box({ op: "insights.list" })).not.toBe("feature_off");
+		for (const mod of ["sidebar", "composer", "preview", "running", "everything"]) await turn(mod, true);
+		expect(await off()).toEqual([]);
 	});
 
 	test("each feature's rules leave the prompt with it", () => {

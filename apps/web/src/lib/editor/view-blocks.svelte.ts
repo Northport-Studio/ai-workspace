@@ -14,6 +14,7 @@ import DocViewBlock from "./DocViewBlock.svelte";
 import { entityBlock, type EntityBlock } from "./view-block.ts";
 import { viewBlockHost } from "./view-block-host.svelte.ts";
 import { viewRegistry } from "#lib/views/registry.svelte.ts";
+import { modKeys } from "./doc-block-panel.svelte.ts";
 
 ;
 
@@ -49,6 +50,7 @@ class ViewBlockNodeView implements NodeView {
 				},
 				host: viewBlockHost,
 				registry: viewRegistry,
+				modKeys,
 			},
 		});
 	}

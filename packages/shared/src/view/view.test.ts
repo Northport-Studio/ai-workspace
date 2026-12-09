@@ -94,6 +94,10 @@ describe("bindings", () => {
 		const scope = { $selection: [issues[0]], $project: { id: "ctr_1" }, title: "X" };
 		expect(bindArgs({ from: "$selection", project: "$project.id", name: "Fix {{ title }}", fixed: 3 }, scope)).toEqual({ from: [issues[0]], project: "ctr_1", name: "Fix X", fixed: 3 });
 		expect(bindValue("Open", scope)).toBe("Open");
+		const mapped = { $statuses: { "In Review": "Ready to push" }, s: "In Review", t: "Blocked" };
+		expect(bindValue("{{ default(get($statuses, s), s) }}", mapped)).toBe("Ready to push");
+		expect(bindValue("{{ default(get($statuses, t), t) }}", mapped)).toBe("Blocked");
+		expect(bindValue("{{ default(get($none, t), t) }}", mapped)).toBe("Blocked");
 		expect(actionReady({ needs: "selection" }, scope)).toBe(true);
 		expect(actionReady({ needs: "selection" }, { $selection: [] })).toBe(false);
 		expect(mayCall("feedback", ["plan.task.create"], "plan.task.create")).toBe(true);

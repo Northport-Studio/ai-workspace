@@ -75,6 +75,16 @@ describe("entity store", () => {
 		expect((await json<StoredEntity>(alex.get(`${base}/${made.id}`))).components.Status).toBeUndefined();
 	});
 
+	test("a tag marks things of any kind by ref, even ones that keep their own routes", async () => {
+		const refs = [{ kind: "doc", id: "doc:abc", label: "Spec" }, { kind: "file", id: "repo:atlas:README.md", label: "README.md" }];
+		const tag = await json<StoredEntity>(alex.post(base, { kind: "tag", components: { Title: { text: "launch" }, Members: { refs } } }));
+		expect(tag.id).toStartWith("tag:");
+		expect((await json<StoredEntityList>(mia.get(`${base}?kind=tag`))).entities.map((e) => e.id)).toContain(tag.id);
+		const at = `${base}/${tag.id}/components/Members`;
+		expect((await json<StoredComponent>(mia.patch(at, { data: { refs: refs.slice(1) }, version: 1 }))).version).toBe(2);
+		expect((await viewer.post(base, { kind: "tag", components: { Title: { text: "nope" } } })).status).toBe(403);
+	});
+
 	test("a folder links things of any kind by ref, without moving them", async () => {
 		const doc = await json<StoredEntity>(alex.post(base, { kind: "stat", components: { Title: { text: "Launch notes" } } }));
 		const refs = [{ kind: "stat", id: doc.id, label: "Launch notes" }, { kind: "file", id: "repo:atlas:README.md", label: "README.md" }];

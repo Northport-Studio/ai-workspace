@@ -12,8 +12,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
-import type { ActiveMod, ModFiles, ModInstallDto, ModSummary } from "@yard/shared/contract";
-import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, modSurfaces, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
+import type { ActiveMod, ModFiles, ModInstallDto, ModLink, ModSummary } from "@yard/shared/contract";
+import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
 import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
@@ -73,6 +73,8 @@ export function byYardMods(): Map<string, ModEntry> {
 	} catch {
 		ids = [];
 	}
+	// Without them the Mods list is empty and no mod's views load: say so once, loudly (the core's pages still show).
+	if (ids.length === 0) console.error(`[mods] no Yard mods at ${MODS_DIR}: copy the repo's mods/ folder there, or set YARD_MODS_DIR`);
 	for (const id of ids.sort()) {
 		const files = readFolder(join(MODS_DIR, id));
 		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkModFiles(files, parseModFile, id), copiedFrom: null, baseFiles: null });
@@ -184,8 +186,27 @@ export function isOn(entry: ModEntry, installs: InstallRow[], place: ModPlace): 
 
 const installDto = (row: InstallRow): ModInstallDto => ({ scope: row.scope, scopeId: row.scopeId, enabled: row.enabled, version: row.version, settings: row.settings ?? null });
 
-export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], installs?: InstallRow[]): Promise<ModSummary[]> {
+/** The ids a mod lists under `needs` as `mod: <id>`. */
+export const neededIds = (entry: ModEntry): string[] => [...new Set(parseNeeds(entry.checked.manifest?.needs ?? []).flatMap((n) => (n.type === "mod" ? [n.id] : [])))];
+
+const linkOf = (entry: ModEntry, installs: InstallRow[], place: ModPlace): ModLink => ({ id: entry.id, name: entry.checked.manifest?.name ?? entry.id, on: isOn(entry, installs, place) });
+
+/** Mods it needs, as links: one nobody installed here is `missing`. */
+export function needsLinks(entry: ModEntry, visible: ModEntry[], installs: InstallRow[], place: ModPlace): ModLink[] {
+	return neededIds(entry).map((id) => {
+		const other = visible.find((e) => e.id === id);
+		return other ? linkOf(other, installs, place) : { id, name: id, on: false, missing: true };
+	});
+}
+
+/** Mods here that list it under `needs`. */
+export function neededByLinks(entry: ModEntry, visible: ModEntry[], installs: InstallRow[], place: ModPlace): ModLink[] {
+	return visible.filter((other) => other.id !== entry.id && neededIds(other).includes(entry.id)).map((other) => linkOf(other, installs, place));
+}
+
+export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], installs?: InstallRow[], visible?: ModEntry[]): Promise<ModSummary[]> {
 	const all = installs ?? (await installsOf(db, place.orgId));
+	const seen = visible ?? (await visibleMods(db, place));
 	const drafts = await db
 		.select({ modId: modDraft.modId, status: modDraft.status })
 		.from(modDraft)
@@ -211,6 +232,8 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 			copiedFrom: entry.copiedFrom,
 			openDrafts: drafts.filter((d) => d.modId === entry.id).length,
 			problems: entry.checked.problems,
+			needsMods: needsLinks(entry, seen, all, place),
+			neededBy: neededByLinks(entry, seen, all, place),
 		};
 	});
 }
@@ -277,6 +300,8 @@ export function ensureKinds(entry: ModEntry): void {
 registerStoreKind("mod.run", "core", { label: "Mod run", icon: "play", contextual: false });
 // A folder of Everything: a name and the things it links (`Members`), which stay where they are.
 registerStoreKind("folder", "core", { label: "Folder", icon: "folder", contextual: false });
+// A tag of Everything: a name and the things it marks (`Members`), of any kind, docs and files too.
+registerStoreKind("tag", "core", { label: "Tag", icon: "tag", contextual: false });
 // A chart of its own (`Chart`, its rows inline or from a `Query`): embedded live or as a dated snapshot (`UsedIn`).
 registerStoreKind("chart", "core", { label: "Chart", icon: "activity" });
 
@@ -334,4 +359,28 @@ export async function setKv(db: Db, place: KvPlace, key: string, value: unknown,
 		.insert(modKv)
 		.values({ orgId: place.orgId, modId: place.modId, scope: place.scope, scopeId: kvScopeId(place), key, value, expiresAt })
 		.onConflictDoUpdate({ target: [modKv.orgId, modKv.modId, modKv.scope, modKv.scopeId, modKv.key], set: { value, expiresAt, updatedAt: new Date() } });
+}
+
+/**
+ * What a mod keeps that the caller can see (the mod page's Data and cache tab): their own values, the org's, and the
+ * project's when one is given. Expired values are left out. Keys and sizes only; values are read one by one.
+ */
+export async function listKv(db: Db, place: Omit<KvPlace, "scope">): Promise<{ scope: KvPlace["scope"]; key: string; bytes: number; updatedAt: Date; expiresAt: Date | null }[]> {
+	const scopes = [and(eq(modKv.scope, "member"), eq(modKv.scopeId, place.userId)), and(eq(modKv.scope, "org"), eq(modKv.scopeId, place.orgId))];
+	if (place.projectId) scopes.push(and(eq(modKv.scope, "project"), eq(modKv.scopeId, place.projectId)));
+	const rows = await db
+		.select()
+		.from(modKv)
+		.where(and(eq(modKv.orgId, place.orgId), eq(modKv.modId, place.modId), or(...scopes)))
+		.limit(500);
+	const now = Date.now();
+	return rows
+		.filter((r) => !r.expiresAt || r.expiresAt.getTime() > now)
+		.map((r) => ({ scope: r.scope, key: r.key, bytes: new TextEncoder().encode(JSON.stringify(r.value)).length, updatedAt: r.updatedAt, expiresAt: r.expiresAt }))
+		.sort((a, b) => a.scope.localeCompare(b.scope) || a.key.localeCompare(b.key));
+}
+
+/** Clear cache: every value a mod keeps in one scope (the caller's own, the project's or the org's). */
+export async function clearKv(db: Db, place: KvPlace): Promise<void> {
+	await db.delete(modKv).where(and(eq(modKv.orgId, place.orgId), eq(modKv.modId, place.modId), eq(modKv.scope, place.scope), eq(modKv.scopeId, kvScopeId(place))));
 }

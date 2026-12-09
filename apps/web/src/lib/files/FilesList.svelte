@@ -12,6 +12,7 @@
 	import { openConnectRepos } from "#lib/repos/connect.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { actsOnSelection } from "#lib/workspace/selection-menu.ts";
+	import TagMenu from "#lib/everything/TagMenu.svelte";
 	import { FIRST_ROWS, KIND_WORD, type FileRow, type FilesList } from "./files-list.svelte.ts";
 	import { untrack } from "svelte";
 	import type { SearchResult } from "@yard/shared/contract";
@@ -346,6 +347,8 @@
 		{/each}
 	</Menu>
 {/if}
+
+<TagMenu {list} />
 
 {#if list.preview}
 	{@const preview = list.preview}

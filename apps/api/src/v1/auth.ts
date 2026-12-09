@@ -218,7 +218,7 @@ export async function readPreferences(db: Db, userId: string): Promise<Preferenc
 /** Each section of `change` merged into the stored one; a section left out stays as it is. */
 export function mergePreferences(stored: Preferences, change: Preferences): Preferences {
 	const next: Preferences = { ...stored };
-	for (const key of ["layout", "files", "canvas", "context", "composer", "previews", "sidebar"] as const) {
+	for (const key of ["layout", "files", "canvas", "context", "composer", "previews", "sidebar", "modSuggest"] as const) {
 		if (change[key]) next[key] = { ...stored[key], ...change[key] } as never;
 	}
 	// Pins are kept per workspace: a workspace's list given replaces the stored one.

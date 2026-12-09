@@ -4,7 +4,7 @@
  * and the per-member key–value cache.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ActiveMod, ModDetail, ModDraftDto, ModRunResult, ModSummary, SearchResults, StoredEntityList } from "@yard/shared/contract";
+import type { ActiveMod, ModDetail, ModDraftDto, ModKvList, ModRunList, ModRunResult, ModSummary, SearchResults, StoredEntityList } from "@yard/shared/contract";
 import { refOfEntityKey, resolveContext } from "@yard/shared/entity";
 import { container, runner, workspace } from "../db/schema/index.ts";
 import { DocsHost } from "../lib/chat/context-host.ts";
@@ -261,6 +261,26 @@ describe("mods", () => {
 		expect((await vic.put(at, { value: "x".repeat(70_000) })).status).toBe(413);
 	});
 
+	test("the mod page lists what a mod keeps and clears it, and lists its runs with who ran them", async () => {
+		const kv = `${base}/mods/checklist/kv`;
+		await json(vic.put(`${kv}/ui.sort`, { value: "newest" }));
+		const mine = await json<ModKvList>(vic.get(kv));
+		expect(mine.entries.map((e) => `${e.scope}:${e.key}`)).toEqual(["member:ui.filters", "member:ui.sort"]);
+		expect(mine.bytes).toBeGreaterThan(0);
+		expect((await json<ModKvList>(mia.get(kv))).entries).toEqual([]);
+		expect((await json<ModKvList>(mia.get(`${kv}?project=${projectId}`))).entries.map((e) => e.scope)).toEqual(["project"]);
+		expect((await vic.delete(`${kv}?scope=org`)).status).toBe(403);
+		expect((await json<ModKvList>(vic.delete(kv))).entries).toEqual([]);
+
+		const { runs, failedToday } = await json<ModRunList>(vic.get(`${base}/mods/checklist/runs`));
+		expect(runs.length).toBeGreaterThanOrEqual(4);
+		expect(runs.every((r) => r.id.startsWith("mod.run:"))).toBe(true);
+		expect(runs.find((r) => r.name === "checklist.add" && r.status === "done")).toMatchObject({ byName: "Mia Chen", tokens: 0 });
+		expect(runs.find((r) => r.status === "failed")?.error).toContain("title is required");
+		expect(failedToday).toBeGreaterThanOrEqual(1);
+		expect(Date.parse(runs[0]!.createdAt)).toBeGreaterThanOrEqual(Date.parse(runs.at(-1)!.createdAt));
+	});
+
 	test("changing a By Yard mod makes a copy here that keeps its data", async () => {
 		const original = await json<ModDetail>(mia.get(`${base}/mods/checklist`));
 		const draft = await json<ModDraftDto>(mia.post(`${base}/mods/checklist/drafts`, { summary: "Our own rules", files: { "rules.md": "Tick items as you go." } }));
@@ -272,6 +292,44 @@ describe("mods", () => {
 		expect(copy.files["rules.md"]).toBe("Tick items as you go.");
 		expect((await json<ModRunResult>(run(mia, "checklist.open", {}))).status).toBe("done");
 		expect((await json<{ draft: unknown }>(mia.post(`${base}/mods/checklist/update`, {}))).draft).toBeNull();
+	});
+
+	test("a mod being made opens before it is approved, and each new draft replaces the one before", async () => {
+		const first = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "payout-card", name: "Payout card", summary: "First go" }));
+		expect((await mia.post(`${base}/mods`, { id: "payout-card", name: "Again" })).status).toBe(409);
+
+		const list = await json<{ mods: ModSummary[]; pending: { id: string; name: string; draftId: string }[] }>(mia.get(`${base}/mods`));
+		expect(list.mods.some((m) => m.id === "payout-card")).toBe(false);
+		expect(list.pending.find((p) => p.id === "payout-card")).toMatchObject({ name: "Payout card", draftId: first.id });
+		// A workspace mod being made shows to everyone in the workspace.
+		expect((await json<{ pending: { id: string }[] }>(alex.get(`${base}/mods`))).pending.some((p) => p.id === "payout-card")).toBe(true);
+
+		const pending = await json<ModDetail>(mia.get(`${base}/mods/payout-card`));
+		expect(pending).toMatchObject({ pending: true, rev: 0, files: {}, name: "Payout card", openDrafts: 1 });
+
+		// The second draft keeps the first one's files and sets it aside.
+		const second = await json<ModDraftDto>(mia.post(`${base}/mods/payout-card/drafts`, { summary: "Rules in plain words", files: { "rules.md": "Show the payout." }, replaces: first.id }));
+		expect(second.changes.map((c) => c.path)).toEqual(["mod.json", "rules.md"]);
+		const after = await json<ModDetail>(mia.get(`${base}/mods/payout-card`));
+		expect(after.drafts.map((d) => [d.id, d.status])).toEqual([
+			[second.id, "open"],
+			[first.id, "rejected"],
+		]);
+		expect(after.drafts[1]!.feedback).toBe("Replaced by a newer draft");
+
+		await json(mia.post(`${base}/mods/payout-card/drafts/${second.id}/decision`, { decision: "approve" }));
+		const made = await json<ModDetail>(mia.get(`${base}/mods/payout-card`));
+		expect(made.pending).toBeUndefined();
+		expect(made.files["rules.md"]).toBe("Show the payout.");
+		expect((await json<{ pending: { id: string }[] }>(mia.get(`${base}/mods`))).pending.some((p) => p.id === "payout-card")).toBe(false);
+
+		// Editing an existing mod by hand sets aside the draft it started from.
+		const agent = await json<ModDraftDto>(mia.post(`${base}/mods/payout-card/drafts`, { summary: "Agent's go", files: { "rules.md": "Agent rules" } }));
+		const mine = await json<ModDraftDto>(mia.post(`${base}/mods/payout-card/drafts`, { summary: "Tidied by hand", files: { "rules.md": "My rules" }, replaces: agent.id }));
+		const drafts = (await json<ModDetail>(mia.get(`${base}/mods/payout-card`))).drafts;
+		expect(drafts.find((d) => d.id === agent.id)!.status).toBe("rejected");
+		expect(drafts.find((d) => d.id === mine.id)!.status).toBe("open");
+		expect((await mia.get(`${base}/mods/no-such-mod`)).status).toBe(404);
 	});
 
 	test("an agent's box lists mods, runs read actions, cannot write without a person and proposes drafts", async () => {
@@ -286,5 +344,44 @@ describe("mods", () => {
 		expect(draft.status).toBe("open");
 		expect((await active(mia)).some((m) => m.id === "agent-notes")).toBe(false);
 		await expect(modBoxOp(t.deps, { ...caller, role: "viewer" }, { op: "mods.draft", mod: "agent-notes", summary: "x", files: { "rules.md": "x" } })).rejects.toMatchObject({ status: 403 });
+	});
+
+	test("a mod lists what it needs and what needs it, and its switch asks before leaving one without the other", async () => {
+		const manifest = { id: "list-digest", name: "List digest", version: "0.1.0", by: "you", description: "", rules: "rules.md", needs: ["mod: checklist", "mod: not-here"] };
+		const made = await json<ModDraftDto>(mia.post(`${base}/mods`, { id: "list-digest", name: "List digest", files: { "mod.json": JSON.stringify(manifest), "rules.md": "x" } }));
+		await json(mia.post(`${base}/mods/list-digest/drafts/${made.id}/decision`, { decision: "approve" }));
+		const find = async (id: string) => (await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`))).mods.find((m) => m.id === id)!;
+		const digest = await find("list-digest");
+		expect(digest.on).toBe(true);
+		expect(digest.needsMods).toEqual([
+			{ id: "checklist", name: (await find("checklist")).name, on: true },
+			{ id: "not-here", name: "not-here", on: false, missing: true },
+		]);
+		expect((await find("checklist")).neededBy).toEqual([{ id: "list-digest", name: "List digest", on: true }]);
+		expect((await json<ModDetail>(mia.get(`${base}/mods/checklist`))).neededBy?.map((m) => m.id)).toEqual(["list-digest"]);
+
+		// Turning off a mod another one needs asks first, naming it; confirm turns it off.
+		const refused = await mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false });
+		expect(refused.status).toBe(409);
+		expect(await refused.json()).toMatchObject({ code: "mod_needed_by", mods: [{ id: "list-digest", on: true }] });
+		expect((await find("checklist")).on).toBe(true);
+		expect((await json<ModSummary>(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false, confirm: true }))).on).toBe(false);
+
+		// Turning on a mod whose need is off offers to turn that on too.
+		await json(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: false }));
+		const asks = await mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true });
+		expect(asks.status).toBe(409);
+		expect(await asks.json()).toMatchObject({ code: "mod_needs_off", mods: [{ id: "checklist", on: false }] });
+		const both = await json<ModSummary>(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true, withNeeded: true }));
+		expect(both.on).toBe(true);
+		expect(both.needsMods?.[0]).toMatchObject({ id: "checklist", on: true });
+
+		// Or only this one.
+		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false, confirm: true }));
+		await json(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: false }));
+		const alone = await json<ModSummary>(mia.put(`${base}/mods/list-digest/enabled`, { scope: "workspace", enabled: true, withNeeded: false }));
+		expect(alone.on).toBe(true);
+		expect((await find("checklist")).on).toBe(false);
+		await json(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: true }));
 	});
 });

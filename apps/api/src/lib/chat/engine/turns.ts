@@ -25,7 +25,7 @@ import { attachmentPaths, refreshLive } from "../../container-attachments.ts";
 import { readQuickStart } from "../../quick-start.ts";
 import { activeMods, featuresOff, type ModPlace } from "../../mods/catalog.ts";
 import { loadProjectMods } from "../../mods/project-mods.ts";
-import { buildPrompt, type PromptActionTools, type PromptMods, type PromptCrew, type PromptLibrary, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo } from "../prompt.ts";
+import { buildPrompt, type PromptActionTools, type PromptMods, type PromptModSuggest, type PromptCrew, type PromptLibrary, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo } from "../prompt.ts";
 import { requestedBy } from "../../requested-by.ts";
 import { agentSlug } from "../../crew.ts";
 import { relationOf } from "../../sub-projects.ts";
@@ -350,6 +350,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				crew: await this.crewPrompt(ws.id, ctr?.id ?? null, turn.agent),
 				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
 				mods: await this.modsPrompt({ orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }),
+				modSuggest: await this.modSuggestPrompt(sender.id),
 				featuresOff: await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }).catch(() => []),
 				// What the project's agent stops and asks about: the workspace's "Ask before".
 				...(ctr ? { askBefore: joinAsks(ws.askBefore) } : {}),
@@ -451,6 +452,20 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 	}
 
 	/** What the prompt says of who is running and of the workspace's rules. */
+	/** The "This could be a mod" topics the sender said Never or Not now (still running) to, for its prompt. */
+	protected async modSuggestPrompt(userId: string): Promise<PromptModSuggest | undefined> {
+		try {
+			const [stored] = await this.deps.db.select({ prefs: userPreference.prefs }).from(userPreference).where(eq(userPreference.userId, userId));
+			const prefs = stored?.prefs.modSuggest;
+			if (!prefs) return undefined;
+			const now = Date.now();
+			const later = Object.entries(prefs.later ?? {}).flatMap(([topic, until]) => (Date.parse(until) > now ? [topic] : []));
+			return { never: prefs.never ?? [], later };
+		} catch {
+			return undefined;
+		}
+	}
+
 	/** The mods on where this turn runs (for the person who sent it), for its prompt: their rules and tools. */
 	protected async modsPrompt(place: ModPlace): Promise<PromptMods | undefined> {
 		try {

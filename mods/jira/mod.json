@@ -7,7 +7,7 @@
   "description": "Jira issues in the workspace, kept fresh by Jira's webhook and a sync every 5 minutes. Start a project from an issue; the issue moves on when the project is ready.",
   "needs": ["network: *.atlassian.net", "secret: JIRA_EMAIL person", "secret: JIRA_TOKEN person"],
   "entities": { "jira.issue": ["Title", "Link", "Status"] },
-  "kv": { "site": { "scope": "org" }, "sync": { "scope": "org" } },
+  "kv": { "site": { "scope": "org" }, "sync": { "scope": "org" }, "statuses": { "scope": "org" } },
   "setup": "setup.yaml",
   "systems": {
     "jira.inbound": { "on": ["webhook"], "steps": "systems/inbound.yaml", "webhook": { "verify": "hmac-sha256", "header": "x-hub-signature" } },

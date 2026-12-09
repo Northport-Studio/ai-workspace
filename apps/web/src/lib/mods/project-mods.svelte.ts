@@ -6,6 +6,7 @@
 import type { ModSummary } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
+import { ModSwitchAsk } from "./switch-ask.svelte.ts";
 
 export interface ModSwitch {
 	id: string;
@@ -45,6 +46,8 @@ export class ProjectModSwitches {
 	loading = $state(true);
 	error = $state<string | null>(null);
 	busy = $state<string | null>(null);
+	/** The question a switch asks before leaving a mod without one it needs. */
+	readonly ask = new ModSwitchAsk();
 	readonly workspaceId: string;
 	readonly projectId: string;
 	get switches(): ModSwitch[] {
@@ -70,8 +73,12 @@ export class ProjectModSwitches {
 	async turn(id: string, enabled: boolean): Promise<void> {
 		this.busy = id;
 		try {
-			const next = await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: this.workspaceId, mod: id } }, body: { scope: "project", scopeId: this.projectId, enabled } }));
+			const name = this.mods.find((m) => m.id === id)?.name ?? id;
+			const sent = await this.ask.run(name, (extra) => unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: this.workspaceId, mod: id } }, body: { scope: "project", scopeId: this.projectId, enabled, ...extra } })));
+			if (!sent) return;
+			const next = sent.value;
 			this.mods = this.mods.map((m) => (m.id === id ? next : m));
+			if (sent.asked) await this.load();
 			toasts.show(`${next.name} is ${enabled ? "on" : "off"} in this project${enabled ? "" : ". Its data stays"}.`);
 		} catch (err) {
 			toasts.show((err as Error).message || "That did not work.", "error");

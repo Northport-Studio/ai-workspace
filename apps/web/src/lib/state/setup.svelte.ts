@@ -338,7 +338,7 @@ export class SetupWizard {
 		const failed: string[] = [];
 		for (const [mod, enabled] of turns) {
 			try {
-				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: ws.id, mod } }, body: { scope: "workspace", enabled } }));
+				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: ws.id, mod } }, body: enabled ? { scope: "workspace", enabled, withNeeded: true } : { scope: "workspace", enabled, confirm: true } }));
 			} catch (err) {
 				failed.push(`${mod}: ${errorText(err)}`);
 			}

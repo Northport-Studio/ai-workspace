@@ -52,7 +52,7 @@
 	];
 	const START: HomeListRow[] = [
 		{ key: "repo", label: "Connect a repository", detail: "Agents work on its code, each in its own container. Ask, Project and Prototype need one.", action: { label: "Connect GitHub", primary: true, onclick: () => (note = "connect") } },
-		{ key: "ask", label: "Ask about your code", detail: "Claude Code reads it and answers. Nothing is changed.", action: { label: "Ask a question", onclick: () => (note = "ask") } },
+		{ key: "prototype", label: "Mock up a screen", detail: "It draws screens on your product's own pages for people to comment on.", action: { label: "Make a prototype", onclick: () => (note = "prototype") } },
 	];
 	const rows = $derived(list === "files" ? FILES : list === "start" ? START : list === "empty" ? [] : NEEDS);
 </script>
