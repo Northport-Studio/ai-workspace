@@ -180,10 +180,6 @@ export function registerFileHandlers(this: Runner): void {
 		const { root, spec } = await this.rooted(p.root);
 		return this.gitOps.diff(spec, root, p.target, p.path, p.maxLines);
 	});
-	r.method("review.digest", async (p) => {
-		const { root, spec } = await this.rooted(p.root);
-		return this.reviewDigester.compute(spec, root, p.base);
-	});
 	r.method("git.commit", async (p) => {
 		const { account, root, spec } = await this.rooted(p.root);
 		// A half-done merge is not committed from the Git tab by accident: it is finished or aborted on purpose.

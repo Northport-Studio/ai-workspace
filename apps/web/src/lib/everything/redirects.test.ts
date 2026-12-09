@@ -3,11 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { everythingFromFiles, everythingFromSearch } from "./redirects.ts";
 
 describe("old Files and Search addresses", () => {
-	test("Files is Everything with the Files filter", () => {
+	test("Files is Everything with the Files filter; a file, a folder or the editor open the same in Everything's browser", () => {
 		expect(everythingFromFiles(new URLSearchParams(""))).toBe("?kind=files");
-	});
-
-	test("a file, a folder or the editor open the same in Everything's browser", () => {
 		expect(everythingFromFiles(new URLSearchParams("path=uploads/a.csv&line=4"))).toBe("?path=uploads%2Fa.csv&line=4");
 		expect(everythingFromFiles(new URLSearchParams("editor"))).toBe("?editor");
 		expect(everythingFromFiles(new URLSearchParams("dir=uploads"))).toBe("?dir=uploads");

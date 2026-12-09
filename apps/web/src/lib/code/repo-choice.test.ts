@@ -11,10 +11,8 @@ describe("repoChoice", () => {
 	test("a failed clone cannot be chosen, and gives its reason", () => {
 		expect(repoChoice({ status: "error", state: "error", error: "GitHub would not let Yard read northport/game.", progress: null })).toEqual({ disabled: true, note: "Could not be cloned", reason: "GitHub would not let Yard read northport/game.", tone: "danger" });
 	});
-	test("a clone without its LFS files can be chosen, with the warning", () => {
+	test("a ready repository is just chosen; one without its LFS files can be, with the warning", () => {
 		expect(repoChoice({ status: "ready", state: "ready", error: "Git LFS files were not downloaded: install git-lfs", progress: null })).toMatchObject({ disabled: false, note: "Incomplete", tone: "warn" });
-	});
-	test("a ready repository is just chosen", () => {
 		expect(repoChoice({ status: "ready", state: "ready", error: null, progress: null })).toEqual({ disabled: false, note: null, reason: null, tone: null });
 	});
 });

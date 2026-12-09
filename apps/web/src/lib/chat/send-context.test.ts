@@ -12,12 +12,9 @@ describe("what a request gives as context", () => {
 		expect(sent.contextPaths).toEqual(["uploads/b.png", "uploads/a.png"]);
 	});
 
-	test("a prototype is its block, and screens of it are one block narrowed to them", () => {
+	test("a prototype is its block, screens of it are one block narrowed to them, and a whole block wins over a screen of it", () => {
 		expect(sendContext([{ kind: "prototype", id: BLOCK }]).context).toEqual([{ kind: "block", id: BLOCK, blockType: "prototype" }]);
 		expect(sendContext([{ kind: "block", id: `${BLOCK}#form` }, { kind: "block", id: `${BLOCK}#list` }]).context).toEqual([{ kind: "block", id: BLOCK, parts: ["form", "list"] }]);
-	});
-
-	test("a whole block wins over a screen of it", () => {
 		expect(sendContext([{ kind: "block", id: `${BLOCK}#form` }, { kind: "block", id: BLOCK }]).context).toEqual([{ kind: "block", id: BLOCK }]);
 	});
 });

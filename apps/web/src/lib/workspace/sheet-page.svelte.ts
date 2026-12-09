@@ -124,7 +124,7 @@ export function sheetPage(props: () => SheetPageProps) {
 			return asked === "1";
 		}
 	});
-	const canvasTab = $derived(session.sheet?.kind === "investigation" || session.sheet?.kind === "canvas" || canvasFallback);
+	const canvasTab = $derived(session.sheet?.kind === "investigation" || canvasFallback);
 	/**
 	 * A canvas is an item of the workspace, opened as a page of its own with its head (`CanvasHead`): no tabs beside the
 	 * docs. The strip of tabs is kept only for the docs' old canvas (`?canvas=1`), which goes with it.

@@ -5,7 +5,7 @@ import type { AgentAccountUsage, AgentUsageWaiting } from "./accounts.ts";
 
 // The `@yard/shared/ui` barrel loads `.svelte` components, which `bun test` cannot; the usage text is plain TS.
 mock.module("@yard/shared/ui", () => import("@yard/shared/ui/app/usage-text.ts"));
-const { accountRows, barLabel, barsOf, highestPercent, tipOf, waitingRows } = await import("./accounts.ts");
+const { accountRows, barsOf, highestPercent, tipOf, waitingRows } = await import("./accounts.ts");
 
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 const name = (p: string) => ({ claude: "Claude Code", codex: "Codex" })[p] ?? p;
@@ -55,11 +55,6 @@ describe("barsOf", () => {
 	test("a window with no percent is left out, unless the provider refused", () => {
 		expect(barsOf(usage({ windows: [{ kind: "five_hour", usedPercent: null, resetsAt: null }] }))).toEqual([]);
 		expect(barsOf(usage({ windows: [{ kind: "five_hour", usedPercent: null, resetsAt: null, status: "rejected" }] }))[0]?.percent).toBe(100);
-	});
-
-	test("labels", () => {
-		expect(barLabel("five_hour")).toBe("5 hours");
-		expect(barLabel("weekly")).toBe("This week");
 	});
 });
 

@@ -8,7 +8,7 @@
  * A leaf module: the contract, the API and the web app all read it.
  */
 
-export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs", "sidebar", "composer", "preview", "running", "everything"] as const;
+export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything"] as const;
 export type FeatureKey = (typeof FEATURES)[number];
 
 export interface FeatureDef {
@@ -72,7 +72,6 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 	},
 	plan: { mod: "plan", name: "Plan", ops: ["task."], places: ["plan", "calendar"], routes: ["/workspaces/{ws}/tasks", "/tasks", "/workspaces/{ws}/cycles", "/cycles", "/cycle-goals", "/workspaces/{ws}/calendar", "/calendar-entries"] },
 	messages: { mod: "messages", name: "Messages", ops: ["conversation."], places: [], routes: ["/workspaces/{ws}/conversations", "/conversations", "/conversation-messages", "/workspaces/{ws}/message-files", "/containers/{id}/conversation"] },
-	canvas: { mod: "canvas", name: "Canvas", ops: ["canvases."], places: ["canvases"], routes: ["POST /workspaces/{ws}/sheets"] },
 	docs: {
 		mod: "docs",
 		name: "Docs",
@@ -143,9 +142,9 @@ export function featureOfRoute(method: string, path: string): FeatureKey | null 
 	return null;
 }
 
-/** The feature a sheet belongs to by its kind: a canvas is Canvas's, a document kept apart is Docs'. */
+/** The feature a sheet belongs to by its kind: a document kept apart is Docs'. */
 export function featureOfSheet(kind: string): FeatureKey | null {
-	return kind === "canvas" ? "canvas" : kind === "tab" ? "docs" : null;
+	return kind === "tab" ? "docs" : null;
 }
 
 /** The feature a mod is, when it is one: only the feature's own mod id may claim it. */

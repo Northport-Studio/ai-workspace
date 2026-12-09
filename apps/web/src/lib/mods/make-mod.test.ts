@@ -13,12 +13,7 @@ import type * as EditorModule from "./mod-editor.svelte.ts";
  * draft that arrives while editing). The API is faked: each call is kept, and answered from `answers` by its path.
  */
 
-interface Call {
-	method: string;
-	path: string;
-	body?: unknown;
-}
-const calls: Call[] = [];
+const calls: { method: string; path: string; body?: unknown }[] = [];
 let answers: Record<string, unknown> = {};
 const answer = (method: string) => (path: string, init?: { body?: unknown }) => {
 	calls.push({ method, path, body: init?.body });
@@ -72,29 +67,25 @@ describe("a mod's id and what the agent is asked", () => {
 });
 
 describe("Make a mod", () => {
-	test("opens a first draft, starts the mod's chat with the agent and goes to the editor", async () => {
-		answers["POST /v1/workspaces/{ws}/mods"] = draft("mdd_1", { "mod.json": "{}" });
+	test("a taken id says so and starts no chat; a free one opens a first draft, starts the mod's chat with the agent and goes to the editor", async () => {
 		const chats: [string, string][] = [];
 		const opened: string[] = [];
 		const model = new MakeModState({ workspaceId: "ws_1", startChat: async (text, title) => chats.push([text, title]), open: (id) => void opened.push(id) }, "Show payouts");
 		expect(model.ready).toBe(false);
-		model.name = "Stripe payouts";
-		model.forWhom = "user";
-		expect(model.id).toBe("stripe-payouts");
-		expect(await model.make()).toBe(true);
-		expect(calls[0]).toMatchObject({ method: "POST", body: { id: "stripe-payouts", name: "Stripe payouts", home: "user" } });
-		expect(chats[0]![1]).toBe("Mod: stripe-payouts");
-		expect(chats[0]![0]).toContain("Show payouts");
-		expect(opened).toEqual(["stripe-payouts"]);
-	});
-
-	test("a taken id says so and starts no chat", async () => {
-		const chats: string[] = [];
-		const model = new MakeModState({ workspaceId: "ws_1", startChat: async (text) => chats.push(text), open: () => {} }, "Anything");
 		model.name = "Checklist";
 		expect(await model.make()).toBe(false);
 		expect(model.error).toBeTruthy();
 		expect(chats).toEqual([]);
+
+		answers["POST /v1/workspaces/{ws}/mods"] = draft("mdd_1", { "mod.json": "{}" });
+		model.name = "Stripe payouts";
+		model.forWhom = "user";
+		expect(model.id).toBe("stripe-payouts");
+		expect(await model.make()).toBe(true);
+		expect(calls.at(-1)).toMatchObject({ method: "POST", body: { id: "stripe-payouts", name: "Stripe payouts", home: "user" } });
+		expect(chats[0]![1]).toBe("Mod: stripe-payouts");
+		expect(chats[0]![0]).toContain("Show payouts");
+		expect(opened).toEqual(["stripe-payouts"]);
 	});
 });
 

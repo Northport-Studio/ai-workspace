@@ -82,9 +82,7 @@ describe("spec blocks", () => {
 		// The agent completed the draft (it did not replace it) and waits for review.
 		await until(async () => (await container(made.id)).status === "draft", 60_000, "the spec to be ready for review");
 		const spec = await rooms().read(docIds.container(wsId, made.slug), runner.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
-		expect(spec).toContain("People select a batch of assets, then delete them.");
-		expect(spec).toContain("Shift-click selects a range");
-		expect(spec).toContain("## Plan");
+		for (const line of ["People select a batch of assets, then delete them.", "Shift-click selects a range", "## Plan"]) expect(spec).toContain(line);
 		// The picture the spec shows went into the project with it.
 		expect(existsSync(join(home(), made.slug, "uploads/sketch.png"))).toBe(true);
 
@@ -96,9 +94,8 @@ describe("spec blocks", () => {
 		await rooms().edit(docIds.container(wsId, made.slug), runner.runnerId, (doc) => applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), `${spec.trimEnd()}\n\n- [ ] Undo after a delete\n`, "test"));
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 		const back = await rooms().read(wsDoc(), runner.runnerId, (doc) => ({ block: getBlock(doc, ids.spec), text: fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(ids.spec))), edges: readEdges(doc) }));
-		expect(back.block?.type).toBe("spec");
-		expect((back.block as { containerId?: string }).containerId).toBeUndefined();
-		expect((back.block as { slug?: string }).slug).toBeUndefined();
+		const { containerId, slug } = back.block as { containerId?: string; slug?: string };
+		expect([back.block?.type, containerId, slug]).toEqual(["spec", undefined, undefined]);
 		expect(back.text).toContain("Undo after a delete");
 		expect(back.edges.some((e) => e.from === ids.spec && e.to === ids.linked)).toBe(true);
 
@@ -107,8 +104,7 @@ describe("spec blocks", () => {
 		expect(second).toMatchObject({ specBlockId: ids.spec, flow: "direct" });
 		await until(async () => ["ready", "done"].includes((await container(second.id)).status), 60_000, "the second project to be at work");
 		const worked = await rooms().read(docIds.container(wsId, second.slug), runner.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
-		expect(worked).toContain("Shift-click selects a range");
-		expect(worked).toContain("Undo after a delete");
+		for (const line of ["Shift-click selects a range", "Undo after a delete"]) expect(worked).toContain(line);
 		await until(async () => (await container(second.id)).agentState !== "running", 60_000, "the agent to finish");
 		await alex.json(`/v1/containers/${second.id}?force=true`, { method: "DELETE" });
 	}, 180_000);

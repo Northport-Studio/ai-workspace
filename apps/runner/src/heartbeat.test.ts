@@ -33,21 +33,15 @@ async function logged(run: () => Promise<void>): Promise<string[]> {
 }
 
 describe("heartbeat ping", () => {
-	test("a run that returned posts to the URL, one that threw to <url>/fail", async () => {
+	// A trailing slash on the URL is dropped.
+	test.each([URL, `${URL}/`])("a run that returned posts to %s, one that threw to <url>/fail", async (url) => {
 		const r = recorder();
-		await pingHeartbeat(URL, "success", r);
-		await pingHeartbeat(URL, "fail", r);
+		await pingHeartbeat(url, "success", r);
+		await pingHeartbeat(url, "fail", r);
 		expect(r.calls).toEqual([
 			{ url: URL, method: "POST" },
 			{ url: `${URL}/fail`, method: "POST" },
 		]);
-	});
-
-	test("a trailing slash on the URL is dropped", async () => {
-		const r = recorder();
-		await pingHeartbeat(`${URL}/`, "success", r);
-		await pingHeartbeat(`${URL}/`, "fail", r);
-		expect(r.calls.map((c) => c.url)).toEqual([URL, `${URL}/fail`]);
 	});
 
 	test("no URL means no request", async () => {

@@ -45,9 +45,14 @@ const card = { title: "Payout", slot: "chat.card", body: [{ text: "Paid out" }] 
 const files = { "mod.json": JSON.stringify(manifest, null, "\t"), "views/card.json": JSON.stringify(card), "views/list.yaml": "title: List\n" };
 
 describe("what the right column reads from the files", () => {
-	test("the manifest, and null while it does not parse", () => {
+	test("the manifest (null while it does not parse), and the events its actions and systems run on", () => {
 		expect(manifestOf(files)?.id).toBe("payouts");
 		expect(manifestOf({ "mod.json": "{ nope" })).toBeNull();
+		expect(declaredEvents(files)).toEqual([
+			{ event: "project.ready", runs: "action payouts.lookup" },
+			{ event: "webhook", runs: "system sync" },
+			{ event: "every 10 min", runs: "system sync" },
+		]);
 	});
 
 	test("JSON views are drawn from the edits; YAML ones are named; a missing file is a problem", () => {
@@ -55,14 +60,6 @@ describe("what the right column reads from the files", () => {
 		expect(out[0]).toMatchObject({ path: "views/card.json", view: { title: "Payout", slots: ["chat.card"] } });
 		expect(out[1]).toEqual({ path: "views/list.yaml", yaml: true });
 		expect(out[2]).toMatchObject({ path: "views/gone.json", problem: expect.stringContaining("no such file") });
-	});
-
-	test("the events its actions and systems run on", () => {
-		expect(declaredEvents(files)).toEqual([
-			{ event: "project.ready", runs: "action payouts.lookup" },
-			{ event: "webhook", runs: "system sync" },
-			{ event: "every 10 min", runs: "system sync" },
-		]);
 	});
 
 	test("its keys and whose each is; a change rewrites only that need", () => {
@@ -100,20 +97,16 @@ describe("the workbench", () => {
 		]);
 	});
 
-	test("a key's status, and changing whose it is edits mod.json (a draft to save)", async () => {
+	test("a key's status, its value set for the org or for me, and changing whose it is edits mod.json (a draft to save)", async () => {
 		const { bench, editor } = await made();
 		expect(bench.keyStatus(bench.keys[0]!)).toBe("set for the org · nobody can read it");
-		bench.setScope("STRIPE_USER", "org");
-		expect(editor.changed).toEqual(["mod.json"]);
-		expect(bench.keys[1]).toEqual({ name: "STRIPE_USER", scope: "org" });
-	});
-
-	test("a key's value is set for the org or for me", async () => {
-		const { bench } = await made();
 		answers["PUT /v1/workspaces/{ws}/mods/{mod}/secrets/{name}"] = setup;
 		bench.type("STRIPE_USER", " tok ");
 		await bench.saveKey(bench.keys[1]!);
 		expect(calls.at(-1)).toMatchObject({ method: "PUT", body: { scope: "person", value: "tok" } });
+		bench.setScope("STRIPE_USER", "org");
+		expect(editor.changed).toEqual(["mod.json"]);
+		expect(bench.keys[1]).toEqual({ name: "STRIPE_USER", scope: "org" });
 	});
 
 	test("the bus log keeps this mod's events", async () => {

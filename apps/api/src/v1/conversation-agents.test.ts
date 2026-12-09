@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AgentProposalDto, ApprovalRuleDto, ChatSummaryDto, ConversationDto, ConversationMessageDto, ConversationMessages } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { agentAccount, agentProposal, approvalRule, chat, chatMessage, container, runner, workspace } from "../db/schema/index.ts";
+import { agentAccount, agentProposal, approvalRule, chat, chatMessage, container } from "../db/schema/index.ts";
 import { insertMessage } from "../lib/conversations.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("agents in conversations", () => {
 	let t: TestApp;
@@ -17,18 +17,10 @@ describe("agents in conversations", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const join = async (email: string, name: string) => {
-			const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email, role: "member" })).json()) as { url: string };
-			const person = await t.signUp(email, name);
-			await person.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-			return person;
-		};
-		mia = await join("mia@northport.dev", "Mia Chen");
-		sam = await join("sam@northport.dev", "Sam Ruiz");
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		sam = await t.addMember(alex, orgId, "sam@northport.dev", "Sam Ruiz");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		// Mia's project: Alex's agent may only suggest changes to it.
 		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "history", title: "History page", instructions: "x", status: "ready", createdBy: mia.id }).returning();
 		ctrId = ctr!.id;
@@ -40,7 +32,6 @@ describe("agents in conversations", () => {
 	});
 	afterAll(() => t.close());
 
-	const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
 	const settle = () => new Promise((r) => setTimeout(r, 50));
 
 	/** A proposal card in a conversation, as an agent's `yard proposal` posts it. */

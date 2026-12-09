@@ -86,8 +86,6 @@ export interface WorkSend {
 	blocks: { sheetId: string | null; blockId: string }[];
 	/** Docs, whole. */
 	docIds: string[];
-	/** Canvases (sheets of kind `canvas`), whole. */
-	canvasIds?: string[];
 	/** Uploaded files, by workspace path. */
 	attachments: string[];
 	choice: AgentChoice;
@@ -449,10 +447,6 @@ export class WorkDraft {
 		this.refs = [...refs];
 	}
 
-	/** What the context picker answered for canvases: the canvas chips anew. */
-	setCanvases(canvases: WorkRef[]): void {
-		this.refs = [...this.refs.filter((ref) => ref.kind !== "canvas"), ...canvases];
-	}
 
 	/** Work makes a project: a repository chip carries its branch. */
 	get #makesProject(): boolean {
@@ -745,7 +739,6 @@ export class WorkDraft {
 			given: sendContext(this.#readContext(context), this.attachments.flatMap((item) => item.path ?? [])),
 			blocks: context.filter((ref) => ref.kind === "block" || ref.kind === "prototype").map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.id })),
 			docIds: context.filter((ref) => ref.kind === "doc").map((ref) => ref.id),
-			canvasIds: context.filter((ref) => ref.kind === "canvas").map((ref) => ref.id),
 			attachments: this.attachments.flatMap((item) => item.path ?? []),
 			choice: this.agent.choice,
 			prefs: this.prefs,

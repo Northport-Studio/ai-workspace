@@ -72,8 +72,7 @@ describe("drafts and linked files, end to end", () => {
 		const file = join(box.home, "flow.json");
 		writeFileSync(file, JSON.stringify({ name: "Health", schedule: "5m", active: true, steps: [{ id: "s1", name: "Health", method: "GET", url: "https://atlas.example/health" }] }));
 		const created = await yard(box, null, ["flow", "create", file, "--draft", "--source", "atlas:src/health.ts", "--json"]);
-		expect(created.err).toBe("");
-		expect(created.code).toBe(0);
+		expect([created.err, created.code]).toEqual(["", 0]);
 		const made = JSON.parse(created.out).data as { flow: Flow; draft: boolean };
 		flowId = made.flow.id;
 		expect(made).toMatchObject({ draft: true, flow: { liveAt: null, active: false, webhookToken: null, ready: true, docId: docIds.workspace(wsId) } });
@@ -118,8 +117,7 @@ describe("drafts and linked files, end to end", () => {
 		writeFileSync(file, JSON.stringify({ name: "Menu", steps: [{ id: "s1", name: "Menu", method: "GET", url: "https://atlas.example/menu" }] }));
 		const created = await yard(box, project.slug, ["flow", "create", file, "--source", "atlas:README.md"]);
 		expect(created.err).toBe("");
-		expect(created.out).toContain("Drafted Menu");
-		expect(created.out).toContain("a draft of this project");
+		for (const words of ["Drafted Menu", "a draft of this project"]) expect(created.out).toContain(words);
 		const insight = await yard(box, project.slug, ["insight", "list"]);
 		expect(insight.code).toBe(1);
 		expect(insight.err).toContain("not available in a project");
@@ -129,8 +127,7 @@ describe("drafts and linked files, end to end", () => {
 		expect(merged.merged).toHaveLength(1);
 		expect(merged.target.docId).toBe(docIds.workspace(wsId));
 		const live = await alex.json<Flow>(`/v1/monitors/flows/${merged.merged[0]!.id}`);
-		expect(live.liveAt).not.toBeNull();
-		expect(live).toMatchObject({ containerId: null, active: true });
+		expect(live).toMatchObject({ liveAt: expect.anything(), containerId: null, active: true });
 		const { blocks } = await blocksOf(docIds.workspace(wsId));
 		expect(blocks.some((b) => isMonitorBlock(b) && monitorIdOf(b) === live.id)).toBe(true);
 	}, 90_000);

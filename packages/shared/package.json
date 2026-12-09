@@ -30,7 +30,6 @@
     "./chat": "./src/chat/index.ts",
     "./merge": "./src/merge/index.ts",
     "./tests": "./src/tests/index.ts",
-    "./review": "./src/review/index.ts",
     "./status": "./src/status/index.ts",
     "./redact": "./src/redact.ts",
     "./markdown": "./src/markdown.ts",

@@ -56,6 +56,13 @@ afterAll(async () => {
 	s3?.stop();
 });
 
+/** A run's log once `done` (by default: no longer queued or running). */
+async function ended(id: string, what: string, done = (r: RemoteRunLog) => !["queued", "running"].includes(r.run.state), ms = 60_000): Promise<RemoteRunLog> {
+	let last!: RemoteRunLog;
+	await until(async () => done((last = await alex.json<RemoteRunLog>(`/v1/containers/${project.id}/remote-runs/${id}`))), ms, what);
+	return last;
+}
+
 test("declare → pick → run → the output and screenshot are in the project, and the runner is confirmed", async () => {
 	const { db, remoteRuns } = stack.api.deps;
 	const { workspace } = (await import("../../api/src/db/schema/index.ts")) as typeof import("../../api/src/db/schema/index.ts");
@@ -76,11 +83,7 @@ test("declare → pick → run → the output and screenshot are in the project,
 		json: { command: 'cat atlas/app/window.txt && printf "png" > "$YARD_OUT/settings.png" && mkdir -p "$YARD_OUT/logs" && echo ok > "$YARD_OUT/logs/run.txt"' },
 	});
 	expect(started.runnerName).toBe("desktop");
-	let run!: RemoteRunLog;
-	await until(async () => {
-		run = await alex.json<RemoteRunLog>(`/v1/containers/${project.id}/remote-runs/${started.id}`);
-		return run.run.state !== "queued" && run.run.state !== "running";
-	}, 60_000, "the run to end");
+	const run = await ended(started.id, "the run to end");
 	expect(run.run).toMatchObject({ state: "passed", exitCode: 0, error: null });
 	expect(run.lines).toContain("settings window, not committed yet");
 	expect(run.run.artifacts.map((a) => a.path).sort()).toEqual(["logs/run.txt", "settings.png"]);
@@ -103,17 +106,13 @@ test("declare → pick → run → the output and screenshot are in the project,
 
 test("a failing command fails with its exit code; cancel stops a long one", async () => {
 	const failing = await alex.json<RemoteRunDto>(`/v1/containers/${project.id}/remote-runs`, { json: { command: "echo nope >&2; exit 7" } });
-	let run!: RemoteRunLog;
-	await until(async () => {
-		run = await alex.json<RemoteRunLog>(`/v1/containers/${project.id}/remote-runs/${failing.id}`);
-		return run.run.state === "failed";
-	}, 60_000, "the failing run");
-	expect(run.run.exitCode).toBe(7);
+	const run = await ended(failing.id, "the failing run");
+	expect(run.run).toMatchObject({ state: "failed", exitCode: 7 });
 	expect(run.lines).toContain("nope");
 
 	const long = await alex.json<RemoteRunDto>(`/v1/containers/${project.id}/remote-runs`, { json: { command: "sleep 60" } });
 	await alex.json(`/v1/containers/${project.id}/remote-runs/${long.id}/cancel`, { method: "POST", json: {} });
-	await until(async () => (await alex.json<RemoteRunLog>(`/v1/containers/${project.id}/remote-runs/${long.id}`)).run.state === "cancelled", 20_000, "the cancelled run");
+	await ended(long.id, "the cancelled run", (r) => r.run.state === "cancelled", 20_000);
 }, 90_000);
 
 test("from the project's box: what yard needs and yard remote send, through the runner's CLI relay", async () => {

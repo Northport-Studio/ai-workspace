@@ -4,8 +4,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModDraftDto, ModReauthDto, ModReauthList } from "@yard/shared/contract";
-import { modSource, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { modSource } from "../db/schema/index.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const MANIFEST = { id: "payouts", name: "Stripe payouts", version: "1.0.0", needs: ["secret: STRIPE_ORG"], setup: "setup.yaml" };
 const FILES = { "mod.json": JSON.stringify(MANIFEST), "setup.yaml": "steps:\n  - { type: secret, name: STRIPE_ORG }\n" };
@@ -15,22 +15,16 @@ describe("mods: re-authorise after a change", () => {
 	let alex: TestUser;
 	let mia: TestUser;
 	let base: string;
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "mia@northport.dev", role: "member" })).json()) as { url: string };
-		mia = await t.signUp("mia@northport.dev", "Mia Chen");
-		await mia.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", createdBy: alex.id }).returning();
-		base = `/v1/workspaces/${ws!.id}`;
-		await t.deps.db.insert(modSource).values({ orgId, modId: "payouts", home: "workspace", homeId: ws!.id, files: FILES, rev: 1 });
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		const wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop" });
+		base = `/v1/workspaces/${wsId}`;
+		await t.deps.db.insert(modSource).values({ orgId, modId: "payouts", home: "workspace", homeId: wsId, files: FILES, rev: 1 });
 		await json(alex.put(`${base}/mods/payouts/enabled`, { scope: "workspace", enabled: true }));
 	});
 	afterAll(() => t.close());

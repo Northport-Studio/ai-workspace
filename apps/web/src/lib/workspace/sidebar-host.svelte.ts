@@ -80,7 +80,6 @@ const ROW_FEATURE: Partial<Record<string, FeatureKey>> = {
 	apps: "hosting",
 	feedback: "feedback",
 	"new-doc": "docs",
-	"new-canvas": "canvas",
 	"new-prototype": "prototypes",
 	// The places at the top of the sidebar that are a feature of their own.
 	running: "running",

@@ -1,10 +1,8 @@
-import { describeReviewChanges } from "../../review-context.ts";
-import { REVIEW_EXPLAIN_MARK } from "../../review-explain.ts";
 import { DIFF_REVIEW_MARK } from "../../diff-reviewer.ts";
 import { compareVersions, effectiveLimits, needLabel, RequestError, runnerMeets } from "@yard/shared";
 import { blockTitle, keepsDocs, docIds, getBlock, hasNoteText, isMonitorBlock, monitorIdOf, noteFragmentName, prototypePrefsText, readSettings, SPEC_FRAGMENT, titleOfBlock } from "@yard/shared/canvas";
 import { GENERATED_DIR, type Given } from "@yard/shared/entity";
-import { AGENT_CATALOG, type ChatContextCanvas, joinAsks } from "@yard/shared/contract";
+import { AGENT_CATALOG, joinAsks } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, RemoteSessionParams, RootRef, RunnerCapabilities } from "@yard/shared/protocol";
 import { REMOTE_SESSION_RUNNER_VERSION } from "@yard/shared/protocol";
@@ -12,7 +10,7 @@ import { and, asc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, org, repo, runner, user, userPreference, workspace, workspaceRepo } from "../../../db/schema/index.ts";
 import type { ResolvedAgent } from "../../agents.ts";
 import { BOX_SESSION_TTL } from "../../box-session.ts";
-import { canvasPlace, docsPlace, otherTabs, sheetPlace } from "../../sheets.ts";
+import { docsPlace, otherTabs, sheetPlace } from "../../sheets.ts";
 import { runnerKind, visibleSheets, workspaceAccess } from "../../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../../workspaces.ts";
 import { describeMonitors, describeStats, existingMonitorLines, monitorRefs } from "../../monitors/context.ts";
@@ -58,12 +56,10 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 			if (item.resumesTurnId && item.text.startsWith(CARRY_ON_MARK)) await this.post(row, { role: "system", text: "The agent carries on with what is still open.", meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
-			// Yard's own request for the review brief's words: one line in the chat, not the digest it carries.
-			else if (item.text.startsWith(REVIEW_EXPLAIN_MARK)) await this.post(row, { role: "system", text: "Yard asked the agent to explain the review digest.", meta: { mode: item.mode } });
 			// The workspace's reviewer asked to read the diff: one line, not the request it carries.
 			else if (item.text.startsWith(DIFF_REVIEW_MARK)) await this.post(row, { role: "system", text: "Yard asked the reviewer to read the diff and comment on its lines.", meta: { mode: item.mode } });
 
-			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, fromAgentId: item.fromChat?.agentId, toAgentId: item.fromChat?.agentId ? item.workspaceAgentId : null, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}), ...(item.fromChat ? { fromChat: item.fromChat } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}), ...(item.statIds.length ? { statIds: item.statIds } : {}), ...(item.allStats ? { allStats: true } : {}), ...(item.reviewChanges.length ? { reviewChanges: item.reviewChanges } : {}), ...(item.contextDocs?.length ? { contextDocs: item.contextDocs } : {}), ...(item.contextCanvases?.length ? { contextCanvases: item.contextCanvases } : {}), ...(item.contextLinks?.length ? { contextLinks: item.contextLinks } : {}), ...(item.context?.length ? { given: item.context } : {}), ...(item.contextPaths?.length ? { givenPaths: item.contextPaths } : {}), ...(item.prototypePrefs ? { prototypePrefs: item.prototypePrefs } : {}) } });
+			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, fromAgentId: item.fromChat?.agentId, toAgentId: item.fromChat?.agentId ? item.workspaceAgentId : null, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}), ...(item.fromChat ? { fromChat: item.fromChat } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}), ...(item.statIds.length ? { statIds: item.statIds } : {}), ...(item.allStats ? { allStats: true } : {}), ...(item.contextDocs?.length ? { contextDocs: item.contextDocs } : {}), ...(item.contextLinks?.length ? { contextLinks: item.contextLinks } : {}), ...(item.context?.length ? { given: item.context } : {}), ...(item.contextPaths?.length ? { givenPaths: item.contextPaths } : {}), ...(item.prototypePrefs ? { prototypePrefs: item.prototypePrefs } : {}) } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
 		};
 
@@ -111,26 +107,24 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 			// An investigation's chat works on its own tab, like a block's chat.
 			const investigates = isSheetChat(row);
 
-			// A chat scoped to an item reads that item only: a canvas chat works on its canvas, whoever writes in it.
+			// A chat scoped to an item reads that item only.
 			const scoped = !ctr;
-			const ownCanvas = !ctr && row.scope === "canvas";
-			const fromSheet = row.blockId || investigates || ownCanvas ? row.sheetId : item.sheetId;
+			const fromSheet = row.blockId || investigates ? row.sheetId : item.sheetId;
 			const place = ctr ? null : ((fromSheet ? await sheetPlace(db, sender.id, ws.id, fromSheet) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
 			if (row.blockId && (place?.sheetId ?? null) !== (row.sheetId ?? null)) throw new RequestError(404, "sheet_not_found", "The tab this block is on is gone, or you may not open it.");
 			if (investigates && place?.sheetId !== row.sheetId) throw new RequestError(404, "sheet_not_found", "The investigation's tab is gone, or you may not open it.");
-			if (ownCanvas && (place?.sheetId ?? null) !== row.sheetId) throw new RequestError(404, "sheet_not_found", "The canvas of this chat is gone, or you may not open it.");
 			const docId = ctr ? docIds.container(ws.id, ctr.slug) : (place?.docId ?? docIds.workspace(ws.id));
 			const runnerId = ws.runnerId;
 			// Context blocks named with their tab: those of this tab are picked like the others, the rest are read from their own tabs.
 			const byPlace = ctr ? { own: item.contextBlockIds, others: [] } : byTab(place?.sheetId ?? null, item.contextBlockIds, item.contextBlocks);
-			// A doc's or canvas's chat takes no block of another tab or canvas as context. A block's own chat (a prototype's,
+			// A doc's chat takes no block of another tab as context. A block's own chat (a prototype's,
 			// a goal's) and an investigation read everything they are sent: what they were made from is their input.
 			const picked = scoped && !investigates && !row.blockId ? { own: byPlace.own, others: [] } : byPlace;
 			const repoPath = (slug: string) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`);
 			// Nothing picked for a message a person wrote in a workspace or project chat: the context is what their account says it
 			// is then (`Preferences.context`). A selection wins over it; a block's own chat, an investigation, a turn that
 			// writes or carries out a spec, one Yard starts itself and a message from another project's agent read what they always did.
-			const unpicked = picked.own.length === 0 && picked.others.length === 0 && !item.contextCanvases?.length && !item.context?.length && !item.contextPaths?.length && item.monitorIds.length === 0 && item.statIds.length === 0 && !item.allStats;
+			const unpicked = picked.own.length === 0 && picked.others.length === 0 && !item.context?.length && !item.contextPaths?.length && item.monitorIds.length === 0 && item.statIds.length === 0 && !item.allStats;
 			const chosen = unpicked && item.mode === "chat" && !row.blockId && !investigates && !scoped && !item.fromContainerId && !item.fromChat && !item.resumesTurnId && !item.draftMonitors;
 			const [stored] = chosen ? await db.select({ prefs: userPreference.prefs }).from(userPreference).where(eq(userPreference.userId, sender.id)) : [];
 			const unselected = defaultContext(stored?.prefs.context, !!ctr);
@@ -181,27 +175,24 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 			const homeSnap = await host.sheet(homeSheet);
 			const ownBlocks = homeSnap ? [...homeSnap.blocks.values()] : [];
 			const given: Given[] = [];
-			// Canvases given whole. A canvas chat reads its own canvas whole, whatever else was asked; a doc's chat, none.
-			const asked: ChatContextCanvas[] = ownCanvas ? [{ sheetId: row.sheetId! }] : scoped && !row.blockId ? [] : (item.contextCanvases ?? []);
-			// The whole workspace: the top-level blocks of every other document the sender may open (its canvases too).
+			// The whole workspace: the top-level blocks of every other document the sender may open.
 			if (!ctr && chosen && all) {
-				for (const other of await otherTabs(db, sender.id, ws.id, docId, { canvases: true })) {
+				for (const other of await otherTabs(db, sender.id, ws.id, docId)) {
 					const snap = await host.sheet(other.sheetId);
 					if (snap) given.push(...givenOfSheet([...snap.blocks.values()], other.sheetId, [], { everything: true }).map((g) => ({ ...g, implicit: "default" as const })));
 				}
 			}
 			// Files given by their paths are the things they are (a note, a doc, a prototype): found in the documents read here.
 			const lookup = await host.lookup();
-			// Everything else the message gives, from whichever field it came in: blocks of other tabs, docs, canvases,
+			// Everything else the message gives, from whichever field it came in: blocks of other tabs, docs,
 			// monitors ("Ask the agent to check"), and the things and files given as such.
 			const monitorNames = new Map((await monitorRefs(this.deps, ws.id, item.monitorIds)).map((m) => [m.id, m.title]));
 			// A project's own context is what it was given: the docs and files copied into it are named with its blocks.
 			if (ctr) for (const entry of ctr.context) if (!entry.via && /^(doc|file):/.test(entry.key)) given.push({ ref: entry.key.startsWith("doc:") ? { kind: "doc", id: entry.key.slice(4).split("@")[0]!, label: entry.title } : { kind: "file", id: entry.files[0] ?? entry.key.slice(5), label: entry.title }, implicit: "default" });
-			for (const ref of entitiesOfBody({ others: picked.others, contextDocs: item.contextDocs, contextCanvases: asked, monitorIds: [...monitorNames.keys()], context: item.context, contextPaths: item.contextPaths }, { lookup })) {
-				if (ref.kind === "canvas") {
-					const canvas = await canvasPlace(db, sender.id, ws.id, ref.id);
-					if (canvas?.sheetId) given.push({ ref: { ...ref, label: ref.label ?? canvas.name } });
-				} else if (ref.kind === "monitor") given.push({ ref: { ...ref, label: ref.label ?? monitorNames.get(ref.id) } });
+			for (const ref of entitiesOfBody({ others: picked.others, contextDocs: item.contextDocs, monitorIds: [...monitorNames.keys()], context: item.context, contextPaths: item.contextPaths }, { lookup })) {
+				// A whole extra canvas, given as context before a workspace had only its main canvas: there is none now.
+				if (ref.kind === "canvas") continue;
+				if (ref.kind === "monitor") given.push({ ref: { ...ref, label: ref.label ?? monitorNames.get(ref.id) } });
 				else given.push({ ref });
 			}
 			// Stats given with the message (Insights): each one's query and last result, only as `forAgent` gives it.
@@ -214,16 +205,6 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				}
 				if (stats) turn.statsRead = stats.read;
 			}
-			// Changes of the review digest asked about: their paths, structure hunks and reach, as files of their own.
-			const reviewFiles: { path: string; text: string }[] = [];
-			if (ctr && item.reviewChanges.length) {
-				const asked = await describeReviewChanges(this.deps, ctr.id, item.reviewChanges);
-				for (const [i, note] of asked.notes.entries()) {
-					const path = `${GENERATED_DIR}/review/${i + 1}-${note.title.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.md`;
-					reviewFiles.push({ path, text: note.text });
-					given.push({ ref: { kind: "file", id: path, label: note.title } });
-				}
-			}
 			const { plan, context } = await turnContext(host, { home: { sheetId: homeSheet, blocks: ownBlocks }, picked: picked.own, everything: all, extra: given }, repoPath);
 			// What has no file of its own is written where the agent reads it: the project's directory, or the home.
 			const root: RootRef = ctr ? { workspaceId: ws.id, scope: "container", container: ctr.slug } : { workspaceId: ws.id, scope: "workspace" };
@@ -235,7 +216,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				});
 				if (renewed.length) await this.post(row, { role: "system", text: `Updated from where ${renewed.length === 1 ? "it" : "they"} came from: ${renewed.join(", ")}.` });
 			}
-			for (const file of [...plan.generated, ...reviewFiles]) await links.call(runnerId, "fs.write", { root, path: file.path, content: file.text }).catch((err: unknown) => console.warn(JSON.stringify({ tag: "context_file_failed", path: file.path, error: String(err instanceof Error ? err.message : err) })));
+			for (const file of plan.generated) await links.call(runnerId, "fs.write", { root, path: file.path, content: file.text }).catch((err: unknown) => console.warn(JSON.stringify({ tag: "context_file_failed", path: file.path, error: String(err instanceof Error ? err.message : err) })));
 			const { spec, ownBlock, addedBlocks } = await rooms.read(docId, runnerId, (doc) => ({
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 				ownBlock: row.blockId ? getBlock(doc, row.blockId) : null,
@@ -321,11 +302,11 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				repos,
 				// An investigation that answers in a doc has no tab to send from: its record is no canvas.
 				sheet: place?.sheetId && !investigation?.doc ? { name: place.name, dir: place.prefix } : undefined,
-				...(scoped && !row.blockId && !investigates ? { scope: { kind: ownCanvas ? ("canvas" as const) : ("doc" as const), ...((ownCanvas ? place?.name : library?.docs.find((d) => d.id === row.docId)?.title) ? { title: ownCanvas ? place?.name : library?.docs.find((d) => d.id === row.docId)?.title } : {}) } } : {}),
+				...(scoped && !row.blockId && !investigates ? { scope: { kind: "doc" as const, ...((t) => (t ? { title: t } : {}))(library?.docs.find((d) => d.id === row.docId)?.title) } } : {}),
 				...(!ctr && !row.blockId && !investigates ? { where: await this.whereOf(sender.id, ws.id, item.location ?? null, place, home, library, scoped) } : {}),
 				block,
 				quickStart,
-				...(item.draftMonitors && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: ctr ? (item.sheetId ?? null) : (place?.sheetId ?? null), inProject: !!ctr, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
+				...(item.draftMonitors && !row.blockId ? { draftMonitors: { ...item.draftMonitors, inProject: !!ctr, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
 				context,
 				...(chosen ? { unselected } : {}),
 				// A project's attached files are told with every turn, like its linked blocks: one attached while the agent worked reaches it at its next step.

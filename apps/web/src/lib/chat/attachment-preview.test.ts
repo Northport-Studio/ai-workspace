@@ -5,7 +5,7 @@ import { workspaceFileUrl } from "./composer-attachments.svelte.ts";
 import { EXCERPT_BYTES, EXCERPT_LINES, excerptOf, previewOf, releaseThumb } from "./attachment-preview.ts";
 
 describe("what an attachment is", () => {
-	test("from its MIME type, then its name", () => {
+	test("from its MIME type, then its name; pictures a browser may not draw are not thumbnails", () => {
 		expect(attachmentKind("a.png", "image/png")).toBe("image");
 		expect(attachmentKind("photo", "image/jpeg")).toBe("image");
 		expect(attachmentKind("anim.gif")).toBe("image");
@@ -16,9 +16,6 @@ describe("what an attachment is", () => {
 		expect(attachmentKind("README.md")).toBe("text");
 		expect(attachmentKind("doc.pdf", "application/pdf")).toBe("pdf");
 		expect(attachmentKind("song.mp3", "audio/mpeg")).toBe("other");
-	});
-
-	test("pictures a browser may not draw are not thumbnails", () => {
 		expect(attachmentKind("IMG_1.heic", "image/heic")).toBe("other");
 		expect(attachmentKind("logo.svg", "image/svg+xml")).toBe("other");
 		expect(attachmentKind("scan.tiff")).toBe("other");
@@ -41,11 +38,6 @@ describe("a preview of a local file", () => {
 		releaseThumb(now.thumb);
 	});
 
-	test("a HEIC picture or a PDF has no thumbnail", () => {
-		expect(previewOf(new File(["x"], "a.heic", { type: "image/heic" })).now.thumb).toBeUndefined();
-		expect(previewOf(new File(["x"], "a.pdf", { type: "application/pdf" })).now).toEqual({ kind: "pdf", size: 1 });
-	});
-
 	test(`a text's excerpt stops at ${EXCERPT_LINES} lines`, async () => {
 		const lines = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
 		const { now, later } = previewOf(new File([lines], "log.txt", { type: "text/plain" }));
@@ -55,16 +47,15 @@ describe("a preview of a local file", () => {
 		expect(excerpt!.split("\n").at(-1)).toBe("line 20");
 	});
 
-	test(`a text's excerpt reads at most ${EXCERPT_BYTES} bytes`, async () => {
+	test(`a text's excerpt reads at most ${EXCERPT_BYTES} bytes, and Windows line ends are read as lines`, async () => {
 		const { later } = previewOf(new File(["x".repeat(10_000)], "one-line.json", { type: "application/json" }));
 		expect((await later!).excerpt).toHaveLength(EXCERPT_BYTES);
-	});
-
-	test("Windows line ends are read as lines", () => {
 		expect(excerptOf("a\r\nb\r\n")).toBe("a\nb\n");
 	});
 
-	test("a video's frame is given up where there is no document to draw it in", async () => {
+	test("a HEIC picture or a PDF has no thumbnail; a video's frame is given up where there is no document to draw it in", async () => {
+		expect(previewOf(new File(["x"], "a.heic", { type: "image/heic" })).now.thumb).toBeUndefined();
+		expect(previewOf(new File(["x"], "a.pdf", { type: "application/pdf" })).now).toEqual({ kind: "pdf", size: 1 });
 		const { now, later } = previewOf(new File(["x"], "clip.mp4", { type: "video/mp4" }));
 		expect(now).toEqual({ kind: "video", size: 1 });
 		expect(await later!).toEqual({});

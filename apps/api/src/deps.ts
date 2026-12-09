@@ -46,8 +46,6 @@ import { ConversationAgents } from "./lib/conversation-agents.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
 import { RemoteRuns } from "./lib/remote-runs.ts";
-import { ReviewDigests } from "./lib/review.ts";
-import { ReviewExplainer } from "./lib/review-explain.ts";
 import { DiffReviewer } from "./lib/diff-reviewer.ts";
 import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
@@ -119,8 +117,6 @@ export interface AppDeps {
 	testBaselines: TestBaselines;
 	/** Projects' commands run on other runners of their org (docs/runner.md → Remote runs). */
 	remoteRuns: RemoteRuns;
-	/** Review digests of projects' repositories, cached per head, and read ticks. */
-	review: ReviewDigests;
 	/** Test runs in progress (and the last ones that ended), per project, as runners report them. */
 	testRuns: TestRuns;
 	/** Flows, environments, cron monitors, insights and their alerts (docs/monitors.md). */
@@ -210,7 +206,6 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		publishedPorts: null as never,
 		testBaselines: null as never,
 		remoteRuns: null as never,
-		review: null as never,
 		testRuns: null as never,
 		monitors: null as never,
 		actions: null as never,
@@ -286,8 +281,6 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.previews = new Previews(deps, masterKey);
 	deps.publishedPorts = new PublishedPorts(deps, masterKey);
 	deps.apps.install();
-	deps.review = new ReviewDigests(deps);
-	new ReviewExplainer(deps).install();
 	new DiffReviewer(deps).install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();

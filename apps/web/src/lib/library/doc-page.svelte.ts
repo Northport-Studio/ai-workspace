@@ -41,8 +41,6 @@ const SCOPE_TYPES: Record<string, Block["type"][]> = {
 /** Filed under `Research/`: shown as research, whatever kind of block it is. */
 const isResearch = (block: Block): boolean => block.folder === "Research" || !!block.folder?.startsWith("Research/");
 
-/** The "/" menu's "New canvas": not a canvas yet, made when it is picked. */
-const NEW_CANVAS = "new-canvas";
 /** A repository of the workspace that has no block on the library yet: picking it adds one. */
 const MOUNTED = "mounted:";
 
@@ -105,7 +103,7 @@ export class DocPageState {
 				return repoCode.loading;
 			},
 			picking: (open) => repoCode.picking(open),
-			pick: async (option: ReferenceOption) => (option.id === NEW_CANVAS ? this.newCanvas() : option.id.startsWith(MOUNTED) ? this.#addRepo(option) : (this.#pickCode(option) ?? option.ref)),
+			pick: async (option: ReferenceOption) => (option.id.startsWith(MOUNTED) ? this.#addRepo(option) : (this.#pickCode(option) ?? option.ref)),
 			failed: (err) => this.session.toast((err as Error)?.message || "That could not be put in.", "error"),
 		};
 	}
@@ -519,29 +517,8 @@ export class DocPageState {
 		return { kind: "block", target: block.id, title: this.library.titleOf(block) };
 	}
 
-	/** "New canvas" in the "/" menu: a canvas of the workspace, named for the doc, placed where "/" was typed. */
-	async newCanvas(): Promise<Reference> {
-		const sheets = this.session.sheets;
-		if (!sheets) throw new Error("The workspace's sheets are not loaded yet.");
-		const doc = this.library.docs.find((meta) => meta.id === this.library.docId);
-		const taken = new Set(sheets.items.map((sheet) => sheet.name));
-		const stem = doc?.title ? `${doc.title} canvas` : "Canvas";
-		let name = stem;
-		for (let n = 2; taken.has(name); n++) name = `${stem} ${n}`;
-		const sheet = await sheets.create(name);
-		return { kind: "canvas", target: sheet.id!, title: sheet.name };
-	}
-
 	options(scope: ReferenceScope): ReferenceOption[] {
 		const kind = scope.startsWith("kind:") ? scope.slice(5) : scope === "block" ? "any" : null;
-		if (kind === "canvas") {
-			// The workspace's canvases, and making a new one.
-			const canvases = (this.session.sheets?.items ?? []).filter((sheet) => sheet.kind === "canvas" && sheet.id);
-			return [
-				...canvases.map((sheet) => ({ id: sheet.id!, title: sheet.name, meta: "Canvas", kind: "canvas" as const, ref: { kind: "canvas", target: sheet.id!, title: sheet.name } satisfies Reference })),
-				{ id: NEW_CANVAS, title: "New canvas", meta: "Make one in the workspace", kind: "canvas" as const, ref: { kind: "canvas", target: NEW_CANVAS, title: "New canvas" } satisfies Reference },
-			];
-		}
 		if (kind === "code") {
 			// The library's code blocks, then every repository of the workspace to pick a file from.
 			const blocks = this.canvas.blocks

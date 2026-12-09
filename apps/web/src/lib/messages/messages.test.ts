@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Container, ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
-import { MessageFileUse, conversationLabel, countReply, messageReference, placeMessage, sortConversations, taskFromMessage, useInProjects } from "./messages.svelte.ts";
+import { MessageFileUse, countReply, messageReference, placeMessage, sortConversations, taskFromMessage, useInProjects } from "./messages.svelte.ts";
 
 // The class fields are runes, which only the Svelte compiler turns into signals; here plain values do.
 const plain = <T>(value: T) => value;
@@ -40,11 +40,6 @@ describe("messages", () => {
 		expect(referencesOfMarkdown(task.body).map(entityKey)).toEqual(["file:uploads/messages/cnv/abcd1234-prices.png", "conversation-message:cvm_2"]);
 		expect(taskFromMessage({ ...message, body: "x".repeat(200), attachments: [] }, "#launch").title).toHaveLength(120);
 		expect(taskFromMessage({ ...message, body: "", attachments: [] }, "#launch").title).toBe("Message from Mia");
-	});
-
-	test("a channel is named with #, a DM by its people", () => {
-		expect(conversationLabel({ kind: "channel", name: "launch" })).toBe("#launch");
-		expect(conversationLabel({ kind: "dm", name: "Mia Chen" })).toBe("Mia Chen");
 	});
 
 	test("a message arriving goes in seq order, and an edit replaces it in place", () => {

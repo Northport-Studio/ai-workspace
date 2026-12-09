@@ -8,10 +8,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docIds, noteFilePath, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
-import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
+import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import * as Y from "yjs";
-import { chat, chatMessage, chatQueue, container, runner, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, chatQueue, container } from "../db/schema/index.ts";
+import { type FakeRunner, fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli, MESSAGES_PER_TURN, NOTES_PER_TURN } from "./box-cli.ts";
 import { BOX_SESSION_TURN_MAX } from "./box-session.ts";
@@ -24,15 +24,14 @@ let wsId: string;
 let runnerId: string;
 let cli: BoxCli;
 const ids: Record<string, string> = {};
-const docs = new Map<string, Y.Doc>();
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
+let docOf: FakeRunner["docOf"];
 
 type Answer = { ok: true; data: Record<string, unknown> } | { ok: false; code: string; error: string };
 /** A field of an answer that worked, as text. */
 const field = (answer: Answer, key: string) => String(answer.ok ? answer.data[key] : "");
 /** What the runner relays from a box of project `menu`, for a turn of `who`. */
-function call(turn: string, request: Record<string, unknown>, who: TestUser = alex): Promise<Answer> {
-	const session = t.deps.boxSessions.issue({ userId: who.id, workspaceId: wsId, container: "menu", kind: "turn", ref: turn, ttlMs: 60_000 });
+function call(turn: string, request: Record<string, unknown>, who: TestUser = alex, ttlMs = 60_000): Promise<Answer> {
+	const session = t.deps.boxSessions.issue({ userId: who.id, workspaceId: wsId, container: "menu", kind: "turn", ref: turn, ttlMs });
 	// biome-ignore lint/suspicious/noExplicitAny: the private dispatcher, as `box.call` runs it
 	const run = (cli as any).run.bind(cli);
 	return run(runnerId, { workspaceId: wsId, container: "menu", session, request: BoxCliOp.parse(request) }).then(
@@ -54,14 +53,10 @@ const queueOf = async (slug: string) => {
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Lee");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	expect((await alex.put(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { role: "viewer" })).status).toBe(200);
 	const projects = [
 		{ slug: "menu", title: "Menu", status: "ready" as const },
@@ -73,17 +68,9 @@ beforeAll(async () => {
 		const [row] = await t.deps.db.insert(container).values({ workspaceId: wsId, instructions: p.title, createdBy: alex.id, ...p }).returning();
 		ids[p.slug] = row!.id;
 	}
-	t.deps.links.capabilities = () => caps;
-	// The canvas documents live on the runner: here, in memory.
-	t.deps.rooms.edit = async (docId, _runnerId, change) => {
-		const doc = docs.get(docId) ?? new Y.Doc();
-		docs.set(docId, doc);
-		let result!: ReturnType<typeof change>;
-		doc.transact(() => {
-			result = change(doc);
-		});
-		return result;
-	};
+	// The canvas documents live on the runner: here, in memory. Its link reads as down, so queued turns stay queued.
+	({ docOf } = fakeRunner(t, runnerId));
+	t.deps.links.isOnline = () => false;
 	cli = new BoxCli(t.deps);
 });
 afterAll(() => t.close());
@@ -114,7 +101,7 @@ describe("yard project message", () => {
 		const file = field(answer, "file");
 		expect(file).toMatch(/^canvas\/blk_[a-z0-9]+\.md$/);
 		expect(answer).toMatchObject({ ok: true, data: { delivered: "posted", waiting: true } });
-		const doc = docs.get(docIds.container(wsId, "pantry"))!;
+		const doc = docOf(docIds.container(wsId, "pantry"));
 		const note = readBlocks(doc).find((b) => b.type === "note" && noteFilePath(b) === file)!;
 		expect(note).toMatchObject({ type: "note", title: "Message from Menu", by: "Alex Kim" });
 		const text = fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(note.id)));
@@ -124,15 +111,8 @@ describe("yard project message", () => {
 		// A spec.md written by hand before the note came: the edit that added the note does not start the project.
 		doc.transact(() => applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), "# Pantry\n\nImport the stock list.", "api"));
 		await call("turn-3", { op: "projects.message", to: "pantry", text: "One more thing." });
-		const rooms = t.deps.rooms;
-		const read = rooms.read;
-		rooms.read = (async (docId: string, _runnerId: string, fn: (doc: Y.Doc) => unknown) => fn(docs.get(docId)!)) as typeof rooms.read;
-		try {
-			// biome-ignore lint/suspicious/noExplicitAny: the private listener, as an edit of the document runs it
-			await (t.deps.containers as any).startOnSpecEdit(wsId, "pantry", runnerId);
-		} finally {
-			rooms.read = read;
-		}
+		// biome-ignore lint/suspicious/noExplicitAny: the private listener, as an edit of the document runs it
+		await (t.deps.containers as any).startOnSpecEdit(wsId, "pantry", runnerId);
 		expect(await queueOf("pantry")).toHaveLength(0);
 		const [after] = await t.deps.db.select().from(container).where(eq(container.id, ids.pantry!));
 		expect(after).toMatchObject({ unstarted: true, status: "draft" });
@@ -187,7 +167,7 @@ describe("yard project note", () => {
 		expect(first).toMatchObject({ ok: true, data: { project: "kitchen", file: expect.stringMatching(/^canvas\/blk_[a-z0-9]+\.md$/) } });
 		const second = await call("turn-n", { op: "projects.note", to: "kitchen", title: "More", markdown: "## Hand-over\n\nThe rest." });
 		expect(second.ok).toBe(true);
-		const doc = docs.get(docIds.container(wsId, "kitchen"))!;
+		const doc = docOf(docIds.container(wsId, "kitchen"));
 		const blocks = readBlocks(doc);
 		expect(blocks).toHaveLength(2);
 		const note = blocks.find((b) => b.id === field(first, "blockId"))!;
@@ -211,13 +191,9 @@ describe("yard project note", () => {
 });
 
 describe("a turn's session past its expiry", () => {
-	const lapsedCall = (turn: string) => {
-		const session = t.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: "menu", kind: "turn", ref: turn, ttlMs: -60_000 });
-		// biome-ignore lint/suspicious/noExplicitAny: the private dispatcher, as `box.call` runs it
-		return (cli as any).run(runnerId, { workspaceId: wsId, container: "menu", session, request: BoxCliOp.parse({ op: "projects.list" }) }).then(
-			() => "ok",
-			(err: { code: string }) => err.code,
-		);
+	const lapsedCall = async (turn: string) => {
+		const answer = await call(turn, { op: "projects.list" }, alex, -60_000);
+		return answer.ok ? "ok" : answer.code;
 	};
 
 	test("works while the turn runs, and is refused once it has ended", async () => {

@@ -5,6 +5,19 @@ import { applyMarkdownToFragment, applyNodeToFragment, emptyNoteNode, fragmentTo
 import { askedInEdit, questionAttrs, questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { docSchema, isReferenceTarget, isWorkspacePath, referenceOf } from "./schema.ts";
 
+const types = (markdown: string) => markdownToNode(markdown).toJSON().content.map((node: { type: string }) => node.type);
+
+/** Applies `markdown` to a fragment of one replica and checks a second, live-synced replica materialises the same text and document. */
+const syncsToReplica = (name: string, markdown: string) => {
+	const a = new Y.Doc();
+	const b = new Y.Doc();
+	a.on("update", (u) => Y.applyUpdate(b, u));
+	applyMarkdownToFragment(a.getXmlFragment(name), markdown);
+	expect(fragmentToMarkdown(b.getXmlFragment(name))).toBe(markdown);
+	expect(fragmentToNode(b.getXmlFragment(name)).eq(markdownToNode(markdown))).toBe(true);
+	return { a, b };
+};
+
 const SPEC = `# Bulk select in the asset grid
 
 ## Goal
@@ -78,6 +91,11 @@ describe("markdown ⇄ document", () => {
 		// A new note's empty title is no title.
 		expect(titleFromMarkdown("#\n")).toBe("Note");
 		expect(titleFromMarkdown("# \n\nBody\n")).toBe("Body");
+		// An attachment or a reference is called by its title.
+		expect(titleFromMarkdown("![sketch.png](uploads/sketch.png)\n\nBelow.\n")).toBe("sketch.png");
+		expect(titleFromMarkdown("[report.pdf](uploads/report.pdf)\n")).toBe("report.pdf");
+		expect(titleFromMarkdown("[[block:blk_1]](Open (really) questions)\n\nBelow.\n")).toBe("Open (really) questions");
+		expect(titleFromMarkdown("# Spec for [[repo:atlas]](northport/atlas)\n")).toBe("Spec for northport/atlas");
 		expect(isEmptyNote("#\n")).toBe(true);
 		expect(isEmptyNote("# \n\n\n")).toBe(true);
 		expect(isEmptyNote("# Title\n")).toBe(false);
@@ -179,15 +197,10 @@ After.
 	});
 
 	test("a table syncs to another replica and materialises to the same markdown there", () => {
-		const a = new Y.Doc();
-		const b = new Y.Doc();
-		applyMarkdownToFragment(a.getXmlFragment("note"), TABLE);
-		Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
-		expect(fragmentToMarkdown(b.getXmlFragment("note"))).toBe(TABLE);
+		const { a, b } = syncsToReplica("note", TABLE);
 		// A row added to the file changes the table in place.
 		const more = TABLE.replace("| Sam |  | 2024 |\n", "| Sam |  | 2024 |\n| Kim | Ops | 2025 |\n");
 		applyMarkdownToFragment(a.getXmlFragment("note"), more);
-		Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
 		expect(fragmentToMarkdown(b.getXmlFragment("note"))).toBe(more);
 	});
 });
@@ -244,7 +257,6 @@ describe("bare links and underline", () => {
 });
 
 describe("attachments in a note", () => {
-	const types = (markdown: string) => markdownToNode(markdown).toJSON().content.map((node: { type: string }) => node.type);
 	const first = (markdown: string) => markdownToNode(markdown).toJSON().content[0];
 
 	test("images, files and link cards are blocks in document order and survive a round trip", () => {
@@ -314,11 +326,6 @@ describe("attachments in a note", () => {
 		expect(types('![a](uploads/a.png "caption")\n')).toEqual(["paragraph"]);
 	});
 
-	test("an attachment is called by its title", () => {
-		expect(titleFromMarkdown("![sketch.png](uploads/sketch.png)\n\nBelow.\n")).toBe("sketch.png");
-		expect(titleFromMarkdown("[report.pdf](uploads/report.pdf)\n")).toBe("report.pdf");
-	});
-
 	test("the schema keeps attachments out of lists and quotes", () => {
 		const image = docSchema.node("noteImage", { path: "uploads/a.png", title: "a" });
 		expect(docSchema.nodes.blockquote!.validContent(docSchema.node("doc", null, [image]).content)).toBe(false);
@@ -348,7 +355,6 @@ Reuse the bar from [[repo:atlas]](northport/atlas), as drawn in [[image:uploads/
 `;
 
 describe("references", () => {
-	const types = (markdown: string) => markdownToNode(markdown).toJSON().content.map((node: { type: string }) => node.type);
 	const refs = (markdown: string) => {
 		const out: { type: string; kind: string; target: string; title: string }[] = [];
 		markdownToNode(markdown).descendants((node) => {
@@ -517,7 +523,6 @@ describe("references", () => {
 
 	test("ordinary links, images and code are left alone", () => {
 		expect(refs("[the thread](https://example.com/t/1) and [[1]](https://example.com/2)\n")).toEqual([]);
-		expect(nodeToMarkdown(markdownToNode("[the thread](https://example.com/t/1)\n"))).toBe("[the thread](https://example.com/t/1)\n");
 		expect(refs("`[[repo:atlas]](x)`\n\n```\n[[repo:atlas]](x)\n```\n")).toEqual([]);
 		expect(refs("\\[\\[repo:atlas\\]\\](x)\n")).toEqual([]);
 		// Typed by hand into a paragraph it is text, and is written so that it stays text.
@@ -543,35 +548,22 @@ describe("references", () => {
 		expect(markdownToNode(nodeToMarkdown(inline.tr.doc)).eq(doc)).toBe(true);
 	});
 
-	test("titles and previews read a reference as its label", () => {
-		expect(titleFromMarkdown("[[block:blk_1]](Open (really) questions)\n\nBelow.\n")).toBe("Open (really) questions");
-		expect(titleFromMarkdown("# Spec for [[repo:atlas]](northport/atlas)\n")).toBe("Spec for northport/atlas");
+	test("previews read a reference as its label", () => {
 		expect(referencesAsText("a [[repo:atlas]]() b [[nope:x]](y) [[image:uploads/a.png]](pic \\) x)")).toBe("a atlas b [[nope:x]](y) pic ) x");
 	});
 
-	test("a mention inside bold text is a plain mention, as it is in the collaborative document", () => {
+	test("a mention inside bold text is a plain mention, as it is in the collaborative document; references sync to another replica unchanged", () => {
 		const written = nodeToMarkdown(markdownToNode("**see [[repo:atlas]](a) now**\n"));
 		expect(written).toBe("**see** [[repo:atlas]](a) **now**\n");
 		expect(nodeToMarkdown(markdownToNode(written))).toBe(written);
-		const doc = new Y.Doc();
-		applyMarkdownToFragment(doc.getXmlFragment("spec"), written);
-		expect(fragmentToMarkdown(doc.getXmlFragment("spec"))).toBe(written);
-	});
-
-	test("a spec with references syncs to another replica and materialises to the same markdown there", () => {
-		const a = new Y.Doc();
-		const b = new Y.Doc();
-		a.on("update", (u) => Y.applyUpdate(b, u));
-		applyMarkdownToFragment(a.getXmlFragment("spec"), REFS);
-		expect(fragmentToMarkdown(b.getXmlFragment("spec"))).toBe(REFS);
-		expect(fragmentToNode(b.getXmlFragment("spec")).eq(markdownToNode(REFS))).toBe(true);
+		syncsToReplica("spec", written);
+		syncsToReplica("spec", REFS);
 	});
 });
 
 describe("questions in a doc", () => {
 	const ASKED = "```question\nid: q-research\nchat: chat_7f1c\nof: 2 of 2\nWhere should research live?\n- Under the board, next to projects | screens.md does this today\n- Under the doc that started it\n- Both: under the doc, and listed on the board\n```";
 	const PAGE = `# Rethinking the board\n\n## Open questions\n\nFiles move into the doc.\n\n${ASKED}\n\nAfter it.\n`;
-	const types = (markdown: string) => markdownToNode(markdown).toJSON().content.map((node: { type: string }) => node.type);
 
 	test("a question fence is a question block and survives a round trip unchanged", () => {
 		expect(types(PAGE)).toEqual(["heading", "heading", "paragraph", "question", "paragraph"]);
@@ -655,13 +647,7 @@ describe("questions in a doc", () => {
 	});
 
 	test("a question and a pick sync to another replica and materialise to the same markdown there", () => {
-		const picked = `## Decided\n\n${ASKED.slice(0, -4)}\nanswer: Under the board, next to projects\n\`\`\`\n\n${PAGE}`;
-		const a = new Y.Doc();
-		const b = new Y.Doc();
-		a.on("update", (u) => Y.applyUpdate(b, u));
-		applyMarkdownToFragment(a.getXmlFragment("page:doc_abcdefg"), picked);
-		expect(fragmentToMarkdown(b.getXmlFragment("page:doc_abcdefg"))).toBe(picked);
-		expect(fragmentToNode(b.getXmlFragment("page:doc_abcdefg")).eq(markdownToNode(picked))).toBe(true);
+		syncsToReplica("page:doc_abcdefg", `## Decided\n\n${ASKED.slice(0, -4)}\nanswer: Under the board, next to projects\n\`\`\`\n\n${PAGE}`);
 	});
 
 	test("an edit that adds question fences is told apart, with the section they went into", () => {
@@ -679,11 +665,7 @@ describe("questions in a doc", () => {
 
 describe("fragments", () => {
 	test("a note with attachments syncs to another replica and reads back the same there", () => {
-		const a = new Y.Doc();
-		const b = new Y.Doc();
-		a.on("update", (u) => Y.applyUpdate(b, u));
-		applyMarkdownToFragment(a.getXmlFragment("note:blk_1"), NOTE);
-		expect(fragmentToMarkdown(b.getXmlFragment("note:blk_1"))).toBe(NOTE);
+		const { a, b } = syncsToReplica("note:blk_1", NOTE);
 		// Writing a document node (a block moved between notes) changes only what differs.
 		const node = fragmentToNode(a.getXmlFragment("note:blk_1"));
 		let bytes = 0;
@@ -696,12 +678,8 @@ describe("fragments", () => {
 	});
 
 	test("markdown applied to a fragment reads back the same, and syncs to another replica", () => {
-		const a = new Y.Doc();
-		const b = new Y.Doc();
-		a.on("update", (u) => Y.applyUpdate(b, u));
-		applyMarkdownToFragment(a.getXmlFragment("spec"), SPEC);
+		const { a } = syncsToReplica("spec", SPEC);
 		expect(fragmentToMarkdown(a.getXmlFragment("spec"))).toBe(SPEC);
-		expect(fragmentToMarkdown(b.getXmlFragment("spec"))).toBe(SPEC);
 	});
 
 	test("re-applying edited markdown changes only what differs", () => {

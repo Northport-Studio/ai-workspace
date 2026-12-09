@@ -38,12 +38,9 @@ describe("the Apps tab's badge", () => {
 		expect(appsStatus([app("web", "error")], { blocked: "No computer with hosting" })).toEqual({ label: "Offline", tone: "neutral", title: "No computer with hosting" });
 	});
 
-	test("a published port still runs while apps cannot start", () => {
+	test("published previews count as running apps, also while apps cannot start", () => {
 		expect(appsStatus([], { previews: 1, blocked: "No computer with hosting" })).toEqual({ label: "Live", tone: "ok", title: "Running · No computer with hosting" });
 		expect(appsStatus([app("web", null)], { previews: 1, blocked: "No computer with hosting" })).toEqual({ label: "Partial", tone: "warn", title: "1 of 2 running · No computer with hosting" });
-	});
-
-	test("published previews count as running apps", () => {
 		expect(appsStatus([], { previews: 1 })?.label).toBe("Live");
 		expect(appsStatus([app("web", "stopped")], { previews: 1 })?.label).toBe("Partial");
 	});

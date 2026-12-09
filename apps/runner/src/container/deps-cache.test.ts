@@ -128,11 +128,7 @@ describe("sharing node_modules with the workspace group", () => {
 		// The group changes, the owner stays.
 		expect(calls).toHaveLength(changed);
 		for (const call of calls) expect(call).toMatchObject({ uid: process.getuid!(), gid: GID });
-	});
-
-	test("files, link targets and what lies outside node_modules are left alone", async () => {
-		install();
-		await shareDependencyDirs(wt, GID, () => {});
+		// Files, link targets and what lies outside node_modules are left alone.
 		expect(mode(join(wt, "node_modules", ".bin", "x"))).toBe(0o644);
 		expect(mode(join(wt, "node_modules", ".bun", "left-pad@1.0.0", "node_modules", "left-pad", "index.js"))).toBe(statSync(join(wt, "package.json")).mode & 0o7777);
 		expect(mode(join(root, "outside"))).toBe(0o755);
@@ -150,7 +146,7 @@ describe("sharing node_modules with the workspace group", () => {
 		for (const call of calls) expect(call.path.startsWith(realpathSync(wt))).toBe(true);
 	});
 
-	test("a worktree that is a link is not followed", async () => {
+	test("a worktree that is a link is not followed, and a tree already shared is not walked", async () => {
 		install();
 		const link = join(root, "wt-link");
 		symlinkSync(wt, link);
@@ -158,14 +154,9 @@ describe("sharing node_modules with the workspace group", () => {
 		expect(await shareDependencyDirs(link, GID, () => touched++, () => touched++)).toBe(0);
 		expect(touched).toBe(0);
 		expect(mode(join(wt, "node_modules"))).toBe(0o755);
-	});
 
-	test("a tree already shared is not walked", async () => {
-		install();
-		const { chown } = fake();
-		await shareDependencyDirs(wt, process.getgid!(), chown);
+		await shareDependencyDirs(wt, process.getgid!(), fake().chown);
 		expect(needsSharing(wt, process.getgid!())).toBe(false);
-		let touched = 0;
 		expect(await shareDependencyDirs(wt, process.getgid!(), () => touched++, () => touched++)).toBe(0);
 		expect(touched).toBe(0);
 		// A workspace package's node_modules left closed is noticed without a walk of the tree.

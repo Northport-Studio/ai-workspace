@@ -46,14 +46,11 @@ const REAUTH: ModReauthDto = {
 const SETUP: ModSetupDto = { steps: [], secrets: [], networks: [], rateLimitedUntil: null, problems: [], oauth: [], answers: {} };
 
 describe("re-authorise: words", () => {
-	test("each ask, and how many members are done", () => {
+	test("each ask, how many members are done, and the next ask: the caller's first not given yet", () => {
 		expect(REAUTH.asks.map(R.reauthText)).toEqual(["your own STRIPE_KEY", "atlassian: write:jira-work"]);
 		expect(R.reauthText({ name: "github", kind: "oauth", scopes: [] })).toBe("sign in to github");
 		expect(R.reauthCount(REAUTH)).toBe("0 of 3 members re-authorised");
 		expect(R.reauthCount({ done: 0, members: 1 })).toBeNull();
-	});
-
-	test("the next ask is the caller's first not given yet", () => {
 		expect(R.nextAsk(REAUTH)?.name).toBe("STRIPE_KEY");
 		expect(R.nextAsk({ ...REAUTH, mine: ["atlassian"] })?.name).toBe("atlassian");
 		expect(R.nextAsk({ ...REAUTH, mine: [] })).toBeNull();
@@ -62,9 +59,15 @@ describe("re-authorise: words", () => {
 });
 
 describe("re-authorise: setup", () => {
-	test("setup loads what waits; Re-authorise mine points at the key's step; saving it reads again", async () => {
+	test("a reauth that cannot be read shows nothing; setup loads what waits; Re-authorise mine points at the key's step; saving it reads again", async () => {
 		answers["GET /v1/workspaces/{ws}/mods/{mod}/setup"] = SETUP;
 		answers["GET /v1/workspaces/{ws}/mods/{mod}/webhooks"] = { webhooks: [] };
+		const unread = new ModSetupState("ws_1", "payouts");
+		await unread.load();
+		expect(unread.reauth).toBeNull();
+		expect(await unread.reauthorise()).toBeNull();
+
+		calls.length = 0;
 		answers["GET /v1/workspaces/{ws}/mods/{mod}/reauth"] = REAUTH;
 		const model = new ModSetupState("ws_1", "payouts");
 		await model.load();
@@ -80,19 +83,14 @@ describe("re-authorise: setup", () => {
 		expect(calls.filter((c) => c.path.endsWith("/reauth"))).toHaveLength(2);
 		expect(model.reauth?.mine).toEqual(["atlassian"]);
 	});
-
-	test("a reauth that cannot be read shows nothing", async () => {
-		answers["GET /v1/workspaces/{ws}/mods/{mod}/setup"] = SETUP;
-		answers["GET /v1/workspaces/{ws}/mods/{mod}/webhooks"] = { webhooks: [] };
-		const model = new ModSetupState("ws_1", "payouts");
-		await model.load();
-		expect(model.reauth).toBeNull();
-		expect(await model.reauthorise()).toBeNull();
-	});
 });
 
 describe("re-authorise: Home", () => {
-	test("the list loads, and each mod is a Needs you row to its Keys tab", async () => {
+	test("a list that cannot be read is empty; one that loads makes each mod a Needs you row to its Keys tab", async () => {
+		const unread = new R.ModReauthListState();
+		await unread.load("ws_1");
+		expect(unread.items).toEqual([]);
+
 		answers["GET /v1/workspaces/{ws}/mod-reauth"] = { items: [{ modId: "payouts", name: "Stripe payouts", asks: ["STRIPE_KEY"], since: "2026-12-07T10:00:00Z" }] };
 		const list = new R.ModReauthListState();
 		await list.load("ws_1");
@@ -102,11 +100,5 @@ describe("re-authorise: Home", () => {
 		expect(rows[0]).toMatchObject({ label: "Stripe payouts", href: "/o/w/x/mods/payouts?tab=keys", status: { label: "Sign in again", tone: "warn" }, action: { label: "Re-authorise" } });
 		rows[0]!.action!.onclick();
 		expect(opened).toEqual(["/o/w/x/mods/payouts?tab=keys"]);
-	});
-
-	test("a list that cannot be read is empty", async () => {
-		const list = new R.ModReauthListState();
-		await list.load("ws_1");
-		expect(list.items).toEqual([]);
 	});
 });

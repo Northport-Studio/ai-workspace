@@ -79,7 +79,7 @@ export function pageChat(props: () => PageChatProps) {
 	// ── The button that opens it, where it is not a column ──────────────
 	const tabs = $derived(session.chatTabs);
 	const open = $derived(!minimised);
-	const agentName = $derived(session.chatScope ? "Project agent" : session.chatCanvasId ? "Sheet agent" : "Agent");
+	const agentName = $derived(session.chatScope ? "Project agent" : "Agent");
 	const running = $derived(!!session.chat?.running);
 	const doing = $derived(!session.chat ? null : session.chat.openQuestions ? { word: "Waiting for your answer", said: "is waiting for your answer" } : running ? { word: "Working", said: "is working" } : { word: "Ready", said: "is ready" });
 	const unread = $derived(tabs.ordered.reduce((sum, entry) => sum + tabs.unread(entry.id), 0));

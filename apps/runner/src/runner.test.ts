@@ -9,6 +9,8 @@ const WS = "ws_aaaaaaaaaaaaaaaaaaaaaaaaaa";
 const ORG = "org_bbbbbbbbbbbbbbbbbbbbbbbbbb";
 const root = { workspaceId: WS, scope: "workspace" as const };
 const author = { name: "Alex Kim", email: "alex@northport.dev" };
+/** A fake bucket's URL for `path`, signed as the API signs one (the fake does not check the signature). */
+const signedUrl = (s3: FakeS3, path: string) => `${s3.url}/${s3.bucket}/${path}?X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
 
 let t: TestRunner;
 let home: string;
@@ -134,20 +136,15 @@ describe("files over RPC", () => {
 		expect(t.call("git.diffFiles", { root, target: `range:--evil..${shas[2]}` })).rejects.toThrow(/invalid commit/);
 	});
 
-	test("the review digest and the plain diff between its merge base and head list the same files", async () => {
+	test("the plain diff between a merge base and head lists the files committed since", async () => {
 		const start = (await t.call("git.log", { root, limit: 1 })).commits[0]!.sha;
 		await t.call("fs.write", { root, path: "canvas/review/fee.ts", content: "export function fee(amount: number) {\n  return amount * 0.03;\n}\n" });
 		await t.call("fs.write", { root, path: "canvas/review/notes.md", content: "# Fees\n" });
 		await t.call("git.commit", { root, message: "Fees", author });
-		const digest = await t.call("review.digest", { root, base: start });
-		expect(digest.baseSha).toBe(start);
-		const paths = [...new Set(digest.changes.flatMap((c) => c.paths))].sort();
-		expect(paths).toEqual(["canvas/review/fee.ts", "canvas/review/notes.md"]);
-		expect(digest.stats.unparsed).toEqual([{ path: "canvas/review/notes.md", reason: "noGrammar" }]);
-		expect(digest.changes.find((c) => c.paths[0] === "canvas/review/fee.ts")?.readAs).toBe("TypeScript, structure");
-		const plain = await t.call("git.diffFiles", { root, target: `between:${digest.baseSha}..${digest.headSha}` });
-		expect(plain.files.map((f) => f.path).sort()).toEqual(paths);
-		expect(t.call("git.diffFiles", { root, target: `between:--evil..${digest.headSha}` })).rejects.toThrow(/invalid commit/);
+		const head = (await t.call("git.log", { root, limit: 1 })).commits[0]!.sha;
+		const plain = await t.call("git.diffFiles", { root, target: `between:${start}..${head}` });
+		expect(plain.files.map((f) => f.path).sort()).toEqual(["canvas/review/fee.ts", "canvas/review/notes.md"]);
+		expect(t.call("git.diffFiles", { root, target: `between:--evil..${head}` })).rejects.toThrow(/invalid commit/);
 	});
 });
 
@@ -195,8 +192,7 @@ describe("repositories and worktrees", () => {
 			writeFileSync(join(worktreeFiles, ".gitignore"), "dist/\n");
 			mkdirSync(join(worktreeFiles, "dist"));
 			writeFileSync(join(worktreeFiles, "dist", "out.js"), "built");
-			const expiry = `X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
-			const url = `${s3.url}/${s3.bucket}/orgs/x/hosted/ctr/atlas.tar.gz?${expiry}`;
+			const url = signedUrl(s3, "orgs/x/hosted/ctr/atlas.tar.gz");
 			const packed = await t.call("container.sourceArchive", { workspaceId: WS, slug: "bulk-select", repo: "atlas-clone", url });
 			expect(packed.sha).toMatch(/^[0-9a-f]{40}$/);
 			const tar = Bun.gunzipSync(new Uint8Array(s3.objects.get("orgs/x/hosted/ctr/atlas.tar.gz")!));
@@ -222,8 +218,7 @@ describe("repositories and worktrees", () => {
 		await git(primary, "fetch", "-q", "--prune", "origin");
 		const envS3 = startFakeS3();
 		try {
-			const expiry = `X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
-			const url = `${envS3.url}/${envS3.bucket}/orgs/x/hosted/apenv/atlas.tar.gz?${expiry}`;
+			const url = signedUrl(envS3, "orgs/x/hosted/apenv/atlas.tar.gz");
 			const packed = await t.call("container.sourceArchive", { workspaceId: WS, slug: null, repo: "atlas-clone", url, branch: "ctr/bulk-select" });
 			expect(packed.sha).toBe((await git(primary, "rev-parse", "origin/ctr/bulk-select^{tree}")).trim());
 			const text = new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(envS3.objects.get("orgs/x/hosted/apenv/atlas.tar.gz")!)));
@@ -246,17 +241,14 @@ describe("repositories and worktrees", () => {
 
 describe("bucket sync", () => {
 	let s3: FakeS3;
-	let signed: string[][];
 	beforeAll(() => {
 		s3 = startFakeS3();
-		signed = [];
-		const expiry = `X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
 		t.runner.api = {
 			emit: () => {},
-			call: (async (_method: string, params: { workspaceId: string; items: { path: string }[] }) => {
-				signed.push(params.items.map((i) => i.path));
-				return { configured: true, urls: params.items.map((i) => ({ path: i.path, url: `${s3.url}/${s3.bucket}/orgs/${ORG}/workspaces/${params.workspaceId}/${i.path}?${expiry}` })) };
-			}) as never,
+			call: (async (_method: string, params: { workspaceId: string; items: { path: string }[] }) => ({
+				configured: true,
+				urls: params.items.map((i) => ({ path: i.path, url: signedUrl(s3, `orgs/${ORG}/workspaces/${params.workspaceId}/${i.path}`) })),
+			})) as never,
 		};
 	});
 	afterAll(() => s3.stop());
@@ -289,10 +281,9 @@ describe("bucket sync", () => {
 
 	test("a signed URL lets the runner pull an uploaded file into the workspace", async () => {
 		s3.objects.set("orgs/x/uploads/u1/photo.jpg", new Uint8Array([1, 2, 3]));
-		const expiry = `X-Amz-Date=${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}&X-Amz-Expires=600&X-Amz-Signature=test`;
-		const pulled = await t.call("storage.pull", { root, path: "uploads/photo.jpg", url: `${s3.url}/${s3.bucket}/orgs/x/uploads/u1/photo.jpg?${expiry}` });
+		const pulled = await t.call("storage.pull", { root, path: "uploads/photo.jpg", url: signedUrl(s3, "orgs/x/uploads/u1/photo.jpg") });
 		expect(pulled.size).toBe(3);
 		expect([...readFileSync(join(home, "uploads", "photo.jpg"))]).toEqual([1, 2, 3]);
-		expect(t.call("storage.pull", { root, path: "../escape.jpg", url: `${s3.url}/${s3.bucket}/x?${expiry}` })).rejects.toThrow();
+		expect(t.call("storage.pull", { root, path: "../escape.jpg", url: signedUrl(s3, "x") })).rejects.toThrow();
 	});
 });

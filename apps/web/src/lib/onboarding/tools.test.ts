@@ -47,10 +47,10 @@ describe("onboarding tools (plan 11)", () => {
 
 	test("features are all on until switched off", () => {
 		expect(FEATURE_ROWS.length).toBeGreaterThan(5);
-		let p = toggleFeature(emptyPicks(), "canvas", false);
-		p = toggleFeature(p, "canvas", false);
-		expect(p.featuresOff).toEqual(["canvas"]);
-		expect(toggleFeature(p, "canvas", true).featuresOff).toEqual([]);
+		let p = toggleFeature(emptyPicks(), "docs", false);
+		p = toggleFeature(p, "docs", false);
+		expect(p.featuresOff).toEqual(["docs"]);
+		expect(toggleFeature(p, "docs", true).featuresOff).toEqual([]);
 	});
 
 	test("the check asks for a verdict and a draft only on yes", () => {

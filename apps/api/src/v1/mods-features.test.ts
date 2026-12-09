@@ -5,11 +5,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModDetail, ModDraftDto, ModSummary } from "@yard/shared/contract";
 import { BoxCliOp } from "@yard/shared/protocol";
-import { runner, workspace } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { buildPrompt, type PromptInput } from "../lib/chat/prompt.ts";
 import { RequestError } from "@yard/shared";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("Yard's features as mods", () => {
 	let t: TestApp;
@@ -18,11 +17,7 @@ describe("Yard's features as mods", () => {
 	let runnerId: string;
 	let base: string;
 	let cli: BoxCli;
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 	const off = async () => (await json<{ featuresOff: string[] }>(alex.get(`${base}/active-mods`))).featuresOff;
 	const turn = (mod: string, enabled: boolean) => json<ModSummary>(alex.put(`${base}/mods/${mod}/enabled`, { scope: "workspace", enabled }));
 	/** A command from the workspace's box in an agent turn: its error code, or ok. */
@@ -45,11 +40,9 @@ describe("Yard's features as mods", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = (await json<{ id: string }>(alex.post("/v1/orgs", { name: "Northport" }))).id;
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		runnerId = host!.id;
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const orgId = await t.createOrg(alex, "Northport");
+		runnerId = await t.addRunner(orgId, { name: "northport-01" });
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 		base = `/v1/workspaces/${wsId}`;
 		cli = new BoxCli(t.deps);
 	});

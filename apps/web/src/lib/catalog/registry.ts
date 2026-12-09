@@ -14,7 +14,6 @@ import { covers as navigationCovers } from "./sections/navigation.covers.ts";
 import { covers as primitivesCovers } from "./sections/primitives.covers.ts";
 import { covers as prototypesCovers } from "./sections/prototypes.covers.ts";
 import { covers as resourcesCovers } from "./sections/resources.covers.ts";
-import { covers as reviewCovers } from "./sections/review.covers.ts";
 import { covers as settingsCovers } from "./sections/settings.covers.ts";
 import { covers as specsCovers } from "./sections/specs.covers.ts";
 import { covers as statsCovers } from "./sections/stats.covers.ts";
@@ -48,7 +47,6 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "navigation", title: "Navigation and lists", blurb: "The workspace's one sidebar, a phone's places, and blocks as a list: a tab's list view and the sidebar's outline.", covers: navigationCovers },
 	{ id: "specs", title: "Specs and adding", blurb: "A spec as a block on a board, opened in its panel, the thin lines to the blocks it is about, and the one Add menu.", covers: specsCovers },
 	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and Getting started: the guide Home shows, and its rows.", covers: statsCovers },
-	{ id: "review", title: "Review digest", blurb: "A project's pull request read for review: the brief (what changed, before you deploy, read these first, everything else) and the ledger of changes by structure, with folds that show their proofs.", covers: reviewCovers },
 	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", covers: prototypesCovers },
 	{ id: "resources", title: "Resources", blurb: "What every page is built from: a reference as a chip or row (draggable by what its kind says), tabs, the picker, the card, agents and usage, the drop zone and the one set of view states.", covers: resourcesCovers },
 	{ id: "actions", title: "Actions", blurb: "A workspace's repeatable work: the rows of the Actions page, a workflow's steps, a run's timeline, an action's form fields, versions with their diffs, secrets, the toolbox and the cards an action leaves in a chat.", covers: actionsCovers },

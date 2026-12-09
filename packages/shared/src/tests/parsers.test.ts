@@ -9,8 +9,13 @@ const parse = (format: TestFormat, name: string, exit: number | null) => parseTe
 const names = (r: ReturnType<typeof parse>) => (r.ok ? r.failures.map(describeFailure) : r.why);
 
 describe("bun test", () => {
-	test("a passing run has no failures", () => {
-		expect(parse("bun-test", "bun-pass.txt", 0)).toEqual({ ok: true, failures: [] });
+	test.each([
+		["a passing run has no failures", "bun-pass.txt", 0, { ok: true, failures: [] }],
+		["a truncated run has no result, even with failures printed", "bun-truncated.txt", 143, { ok: false, why: "no test summary in the output" }],
+		["an OOM-killed run has no result", "bun-oom.txt", 137, { ok: false, why: "killed: out of memory" }],
+		["a run stopped at its timeout has no result", "bun-fail.txt", null, { ok: false, why: "timed out" }],
+	] as const)("%s", (_, name, exit, result) => {
+		expect(parse("bun-test", name, exit)).toEqual(result);
 	});
 
 	test("failing tests carry their file and title path", () => {
@@ -31,24 +36,9 @@ describe("bun test", () => {
 		]);
 	});
 
-	test("a test past --timeout fails", () => {
+	test("a test past --timeout fails; bun --filter output keeps each package's failures apart", () => {
 		expect(names(parse("bun-test", "bun-timeout.txt", 1))).toEqual(["e2e/slow.test.ts › journey times out"]);
-	});
-
-	test("bun --filter output keeps each package's failures apart", () => {
 		expect(names(parse("bun-test", "bun-filter.txt", 1))).toEqual(["@m/a/src/x.test.ts › a breaks"]);
-	});
-
-	test("a truncated run has no result, even with failures printed", () => {
-		expect(parse("bun-test", "bun-truncated.txt", 143)).toEqual({ ok: false, why: "no test summary in the output" });
-	});
-
-	test("an OOM-killed run has no result", () => {
-		expect(parse("bun-test", "bun-oom.txt", 137)).toEqual({ ok: false, why: "killed: out of memory" });
-	});
-
-	test("a run stopped at its timeout has no result", () => {
-		expect(parse("bun-test", "bun-fail.txt", null)).toEqual({ ok: false, why: "timed out" });
 	});
 
 	test("empty output has no result", () => {
@@ -58,11 +48,8 @@ describe("bun test", () => {
 });
 
 describe("playwright", () => {
-	test("JSON report: failed tests fail, flaky ones pass", () => {
+	test("JSON report: failed tests fail, flaky ones pass; list reporter: the last result counts", () => {
 		expect(names(parse("playwright", "pw-json.json", 1))).toEqual(["notes.spec.ts › notes > keeps a title"]);
-	});
-
-	test("list reporter: the last result counts", () => {
 		expect(names(parse("playwright", "pw-list.txt", 1))).toEqual(["tests/notes.spec.ts › notes > keeps a title"]);
 	});
 
@@ -73,11 +60,8 @@ describe("playwright", () => {
 		expect(parse("playwright", "pw-list-load-error.txt", 1)).toEqual({ ok: false, why: "no test summary in the output" });
 	});
 
-	test("an OOM-killed run has no result", () => {
+	test("an OOM-killed or truncated list run has no result", () => {
 		expect(parse("playwright", "pw-list.txt", 137)).toEqual({ ok: false, why: "killed: out of memory" });
-	});
-
-	test("a truncated list run has no result", () => {
 		const head = fixture("pw-list.txt").split("\n").slice(0, 12).join("\n");
 		expect(parseTestOutput("playwright", { output: head, exit: 143 }).ok).toBe(false);
 	});
@@ -90,12 +74,8 @@ describe("tsc", () => {
 		"src/x.test.ts › TS2307: Cannot find module 'bun:test' or its corresponding type declarations.",
 	];
 
-	test("plain output", () => {
-		expect(names(parse("tsc", "tsc-plain.txt", 2))).toEqual(expected);
-	});
-
-	test("pretty output, colours and all", () => {
-		expect(names(parse("tsc", "tsc-pretty.txt", 2))).toEqual(expected);
+	test.each(["tsc-plain.txt", "tsc-pretty.txt"])("plain and pretty output, colours and all: %s", (name) => {
+		expect(names(parse("tsc", name, 2))).toEqual(expected);
 	});
 
 	test("bun --filter typecheck over two projects", () => {
@@ -130,14 +110,9 @@ describe("tsc", () => {
 describe("compareFailures", () => {
 	const t = (name: string): Failure => ({ kind: "test", file: "a.test.ts", name });
 
-	test("sorts into new, also on base and fixed", () => {
-		const r = compareFailures([t("x"), t("y")], [t("y"), t("z")]);
-		expect(r).toEqual({ new: [t("z")], alsoOnBase: [t("y")], fixed: [t("x")] });
-	});
-
-	test("counts identical failures", () => {
-		const r = compareFailures([t("x")], [t("x"), t("x")]);
-		expect(r).toEqual({ new: [t("x")], alsoOnBase: [t("x")], fixed: [] });
+	test("sorts into new, also on base and fixed, counting identical failures", () => {
+		expect(compareFailures([t("x"), t("y")], [t("y"), t("z")])).toEqual({ new: [t("z")], alsoOnBase: [t("y")], fixed: [t("x")] });
+		expect(compareFailures([t("x")], [t("x"), t("x")])).toEqual({ new: [t("x")], alsoOnBase: [t("x")], fixed: [] });
 	});
 
 	test("a worktree that adds one failure to a failing base", () => {
@@ -156,11 +131,8 @@ describe("junit (vitest run --reporter=junit)", () => {
 		expect(parse("junit", "vitest-junit-pass.txt", 0)).toEqual({ ok: true, failures: [] });
 	});
 
-	test("failing tests carry their file and title path, with entities decoded", () => {
+	test("failing tests carry their file and title path, with entities decoded; a file that fails to load is a load error", () => {
 		expect(names(parse("junit", "vitest-junit.txt", 1))).toEqual(["src/math.test.ts › math > adding > carries over > ten", "src/ok.test.ts › throws"]);
-	});
-
-	test("a file that fails to load is a load error", () => {
 		expect(names(parse("junit", "vitest-junit-load-error.txt", 1))).toEqual(["src/broken.test.ts › src/broken.test.ts (load error)", "src/ok.test.ts › throws"]);
 	});
 

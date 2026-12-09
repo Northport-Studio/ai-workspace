@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
-import { type E2E, skipOnboarding, snapshotFailure, startE2E } from "./harness.ts";
+import { type E2E, skipOnboarding, snapshotFailure, startE2E, until } from "./harness.ts";
 
 let e2e: E2E;
 beforeAll(async () => {
@@ -15,6 +15,14 @@ async function lastEmail(to: string): Promise<string> {
 	const res = await fetch(`${e2e.apiUrl}/v1/test/outbox?to=${encodeURIComponent(to)}`, { headers: { origin: e2e.baseUrl } });
 	const { messages } = (await res.json()) as { messages: { text: string }[] };
 	return messages.at(-1)?.text ?? "";
+}
+
+/** What the API has for the person signed in on this page. */
+async function account(page: Page): Promise<{ onboarded: boolean; context: { workspace?: string; project?: string } | undefined }> {
+	const get = async (path: string) => (await page.context().request.get(`${e2e.apiUrl}${path}`, { headers: { origin: e2e.baseUrl } })).json();
+	const me = (await get("/v1/auth/me")) as { user: { onboarded: boolean } };
+	const { preferences } = (await get("/v1/auth/me/preferences")) as { preferences: { context?: { workspace?: string; project?: string } } };
+	return { onboarded: me.user.onboarded, context: preferences.context };
 }
 
 async function signUp(page: Page, name: string, email: string) {
@@ -39,8 +47,24 @@ describe("accounts", () => {
 			await page.waitForSelector("form[data-page='verify'] [role='alert']");
 			for (let i = 0; i < 6; i++) await page.keyboard.press("Backspace");
 			await page.keyboard.type(code!);
-			// A new account is shown its first steps once (`onboarding.test.ts` walks through them), then goes on.
-			await skipOnboarding(page);
+			// A new account is shown its first steps once: how Yard looks (applied as chosen), then what the agent reads
+			// when nothing is selected. Nothing is saved until Finish setup, which keeps the choice on the account.
+			const steps = "form[data-page='onboarding']";
+			await page.waitForSelector(`${steps}[data-onboarding-step='1']`);
+			expect(new URL(page.url()).pathname).toBe("/onboarding");
+			await page.getByRole("radio", { name: /^Dark/ }).check();
+			await until("the page is dark", () => page.evaluate(() => document.documentElement.dataset.theme ?? null), (theme) => theme === "dark");
+			await page.getByRole("button", { name: "Continue" }).click();
+			await page.waitForSelector(`${steps}[data-onboarding-step='2']`);
+			const board = page.locator("[data-default-context='workspace']");
+			expect(await board.getByRole("radio", { name: /^Only what I select/ }).isChecked()).toBe(true);
+			await board.getByRole("radio", { name: /^The whole workspace/ }).check();
+			expect((await account(page)).onboarded).toBe(false);
+			await page.getByRole("button", { name: "Finish setup" }).click();
+			await page.waitForURL(/\/setup/);
+			expect(await account(page)).toEqual({ onboarded: true, context: { workspace: "workspace", project: "project" } });
+			// Once per account: the steps' own address leads on.
+			await page.goto(`${e2e.baseUrl}/onboarding`, { waitUntil: "domcontentloaded" });
 			await page.waitForURL(/\/setup/);
 
 			await page.fill("input[name='organization']", "Lumen Labs");

@@ -13,12 +13,7 @@ import { answerBody, nameList, switchConflict, switchQuestion } from "./switch-a
  * answered from `replies` in turn.
  */
 
-interface Call {
-	method: string;
-	path: string;
-	body?: unknown;
-}
-const calls: Call[] = [];
+const calls: { method: string; path: string; body?: unknown }[] = [];
 let replies: { status: number; body: unknown }[] = [];
 let list: unknown = { mods: [] };
 const answer = (method: string) => (path: string, init?: { body?: unknown }) => {

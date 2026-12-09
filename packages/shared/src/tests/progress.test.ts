@@ -23,24 +23,19 @@ describe("live output", () => {
 			expect(counts(s)).toEqual({ tool: "playwright", unit: "tests", passed: 5, failed: 2, skipped: 1, total: 8 });
 			expect(failed(s)).toEqual(["tests/math.spec.ts › math > multiplies", "tests/text.spec.ts › text > splits"]);
 		}
+		// Cut off mid-run: the total is known, one test is over, and it names the test it was at.
+		const cut = read("playwright-list.cut.txt");
+		expect(counts(cut)).toEqual({ tool: "playwright", unit: "tests", passed: 1, failed: 0, skipped: 0, total: 8 });
+		expect(cut.current).toBe("tests/math.spec.ts > math > adds");
 	});
 
-	test("Playwright cut off mid-run: the total is known, one test is over, and it names the test it was at", () => {
-		const s = read("playwright-list.cut.txt");
-		expect(counts(s)).toEqual({ tool: "playwright", unit: "tests", passed: 1, failed: 0, skipped: 0, total: 8 });
-		expect(s.current).toBe("tests/math.spec.ts > math > adds");
-	});
-
-	test("bun test counts each test, and has no total until it ends", () => {
+	test("bun test counts each test, and has no total until it ends; under an agent CLI the summary gives what is not printed", () => {
 		const s = read("bun-test.txt");
 		expect(counts(s)).toEqual({ tool: "bun-test", unit: "tests", passed: 5, failed: 2, skipped: 1, total: 8 });
 		expect(failed(s)).toEqual(["math.test.ts › math > multiplies", "text.test.ts › text > splits"]);
 		const cut = read("bun-test.cut.txt");
 		expect(counts(cut)).toEqual({ tool: "bun-test", unit: "tests", passed: 2, failed: 0, skipped: 0, total: null });
 		expect(cut.current).toBe("math.test.ts");
-	});
-
-	test("bun test under an agent CLI prints only failures: the summary gives the rest", () => {
 		expect(counts(read("bun-test-quiet.txt"))).toEqual({ tool: "bun-test", unit: "tests", passed: 5, failed: 2, skipped: 1, total: 8 });
 	});
 
@@ -74,22 +69,19 @@ describe("live output", () => {
 			expect(failed(s)).toEqual(["tests/test_math.py › test_multiplies", "tests/test_text.py › TestText > test_splits"]);
 		}
 		expect(counts(read("pytest-quiet.txt"))).toEqual({ tool: "pytest", unit: "tests", passed: 5, failed: 2, skipped: 1, total: null });
-	});
-
-	test("pytest cut off inside a line of marks: the marks written so far count", () => {
-		const s = read("pytest-default.cut.txt");
-		expect(counts(s)).toEqual({ tool: "pytest", unit: "tests", passed: 4, failed: 1, skipped: 1, total: 8 });
-		expect(s.current).toBe("tests/test_text.py");
+		// Cut off inside a line of marks: the marks written so far count.
+		const cut = read("pytest-default.cut.txt");
+		expect(counts(cut)).toEqual({ tool: "pytest", unit: "tests", passed: 4, failed: 1, skipped: 1, total: 8 });
+		expect(cut.current).toBe("tests/test_text.py");
 		// The failing test's name comes at the end: until then its file is what is known.
-		expect(failed(s)).toEqual(["tests/test_math.py"]);
+		expect(failed(cut)).toEqual(["tests/test_math.py"]);
 		expect(counts(read("pytest-verbose.cut.txt"))).toEqual({ tool: "pytest", unit: "tests", passed: 2, failed: 1, skipped: 0, total: 8 });
 	});
 
 	test("go test counts packages, and tests with -v or -json; a failed subtest stands for its parent", () => {
 		expect(counts(read("go-default.txt"))).toEqual({ tool: "go-test", unit: "packages", passed: 0, failed: 2, skipped: 0, total: null });
 		for (const name of ["go-default.txt", "go-verbose.txt", "go-json.txt"]) expect(failed(read(name))).toEqual(["example.com/fx/mathx › TestMultiplies", "example.com/fx/textx › TestText/splits"]);
-		expect(counts(read("go-verbose.txt"))).toEqual({ tool: "go-test", unit: "tests", passed: 3, failed: 2, skipped: 1, total: null });
-		expect(counts(read("go-json.txt"))).toEqual({ tool: "go-test", unit: "tests", passed: 3, failed: 2, skipped: 1, total: null });
+		for (const name of ["go-verbose.txt", "go-json.txt"]) expect(counts(read(name))).toEqual({ tool: "go-test", unit: "tests", passed: 3, failed: 2, skipped: 1, total: null });
 		expect(counts(read("go-verbose.cut.txt"))).toEqual({ tool: "go-test", unit: "tests", passed: 2, failed: 1, skipped: 1, total: null });
 	});
 
@@ -139,12 +131,10 @@ describe("the progress file", () => {
 		expect(reader.snapshot()).toMatchObject({ passed: 3, failed: 0, skipped: 0, total: 12, current: "checkout pays by card" });
 		reader.push('led": 1, "failure": {"file": "checkout.feature", "name": "refunds an order"}}\n{"result": "skipped"}\n{"result": "failed", "file": "cart.feature", "name": "empties"}\n');
 		expect(reader.snapshot()).toMatchObject({ passed: 4, failed: 2, skipped: 1, failures: [{ file: "checkout.feature", name: "refunds an order" }, { file: "cart.feature", name: "empties" }] });
-	});
-
-	test("a file with nothing readable in it does not count as a report", () => {
-		const reader = new ProgressFileReader();
-		reader.push('hello\n{"other": 1}\n[1,2]\n{"passed": -4}\n');
-		expect(reader.seen).toBe(false);
+		// A file with nothing readable in it does not count as a report.
+		const unreadable = new ProgressFileReader();
+		unreadable.push('hello\n{"other": 1}\n[1,2]\n{"passed": -4}\n');
+		expect(unreadable.seen).toBe(false);
 	});
 });
 

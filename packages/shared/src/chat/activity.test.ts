@@ -46,20 +46,14 @@ describe("the live line", () => {
 });
 
 describe("the line of a sidebar row", () => {
-	test("a command reads without the cd and the environment in front of it", () => {
+	test("a command reads without the cd and the environment in front of it; one that only changes the folder says nothing; other lines pass unchanged", () => {
 		expect(rowActivityText("Running cd ~/workspace/x && bun test")).toBe("Running bun test");
 		expect(rowActivityText("Ran cd ~/workspace/x; git status")).toBe("Ran git status");
 		expect(rowActivityText('Running cd "/tmp/a b" && cd web && CI=1 FOO="x y" bun run check')).toBe("Running bun run check");
 		expect(rowActivityText("Running bun test")).toBe("Running bun test");
-	});
-
-	test("a command that only changes the folder says nothing", () => {
 		expect(rowActivityText("Running cd ~/workspace/x")).toBeNull();
 		expect(rowActivityText("Running cd ~/workspace/also-on-the-left-sidebar/ai-worksp…")).toBeNull();
 		expect(rowActivityText("Running cd ~/workspace/x && …")).toBeNull();
-	});
-
-	test("other lines pass unchanged", () => {
 		expect(rowActivityText("Reading schema.ts")).toBe("Reading schema.ts");
 		expect(rowActivityText("Editing cd.ts")).toBe("Editing cd.ts");
 	});

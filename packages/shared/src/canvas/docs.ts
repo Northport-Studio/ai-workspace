@@ -170,23 +170,6 @@ export function placeInDoc(doc: Y.Doc, docId: string, blockIds: readonly string[
 	return blocks.map((b) => b.id);
 }
 
-/**
- * Places a canvas (a sheet of kind `canvas`) in a doc as `[[canvas:<sheet id>]](title)`: a row of its own, folded,
- * that people expand into its quick view. False when the doc is not on this board.
- */
-export function placeCanvasInDoc(doc: Y.Doc, docId: string, canvas: { id: string; title: string }, at: PlaceAt = "end", origin?: unknown): boolean {
-	if (!getDoc(doc, docId)) return false;
-	const page = pageFragment(doc, docId);
-	doc.transact(() => {
-		const el = new Y.XmlElement("reference");
-		el.setAttribute("kind", "canvas");
-		el.setAttribute("target", canvas.id);
-		el.setAttribute("title", canvas.title);
-		page.insert(indexFor(page, at), [el]);
-	}, origin);
-	return true;
-}
-
 /** A doc of the board by its id, else by its title (the newest of that title, ignoring case and archived docs last). */
 export function findDoc(doc: Y.Doc, idOrTitle: string): DocMeta | null {
 	const docs = readDocs(doc);

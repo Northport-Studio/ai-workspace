@@ -39,8 +39,6 @@ export class ChatTabs {
 		private readonly registry: ChatRegistry,
 		/** Null for the workspace's chats. */
 		readonly containerId: string | null,
-		/** A canvas (its sheet id): these are that canvas's own chats, which read it whole and nothing else. */
-		readonly canvasId: string | null = null,
 	) {}
 
 	/** Own chats first (in the order they were started, so a new tab opens at their end), then everyone else's by who was active last. */
@@ -117,12 +115,12 @@ export class ChatTabs {
 
 	async #fetch(): Promise<boolean> {
 		const ws = this.host.workspaceId();
-		const query = this.containerId ? { container: this.containerId } : this.canvasId ? { canvas: this.canvasId } : {};
+		const query = this.containerId ? { container: this.containerId } : {};
 		try {
 			const [list, mine] = await Promise.all([
 				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
-				// The workspace itself has no chat of its own any more: only a project or a canvas has one of this person's.
-				this.containerId || this.canvasId ? unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })) : null,
+				// The workspace itself has no chat of its own any more: only a project has one of this person's.
+				this.containerId ? unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })) : null,
 			]);
 			if (this.#disposed) return false;
 			const known = new Map(list.chats.filter((chat) => !chat.blockId && !this.#closed.has(chat.id)).map((chat) => [chat.id, chat]));
@@ -184,7 +182,7 @@ export class ChatTabs {
 		this.working = true;
 		try {
 			const ws = this.host.workspaceId();
-			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : this.canvasId ? { canvas: this.canvasId } : {} } })));
+			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : {} } })));
 			return true;
 		} catch (err) {
 			toasts.show(errorText(err), "error");
@@ -302,8 +300,6 @@ export class ChatTabs {
 			if ((notice.containerId ?? null) !== this.containerId) return;
 			const known = this.chats.find((chat) => chat.id === notice.id);
 			const summary = known && notice.title === null ? { ...notice, title: known.title, blockTitle: known.blockTitle } : notice;
-			// A canvas's chats are tabs of that canvas only; the workspace's tabs never show them.
-			if (!this.containerId && (this.canvasId ? summary.scope !== "canvas" || summary.scopeId !== this.canvasId : summary.scope === "canvas")) return;
 			// An empty chat of someone else's is not a tab until they write in it.
 			const mine = summary.owner?.id === this.host.user().id;
 			if (mine || summary.messages > 0) {
@@ -392,7 +388,7 @@ export class ChatRegistry {
 	readonly #host: ChatHost;
 
 	constructor(host: ChatHost) {
-		// A new chat of this person's own, started from another: it opens beside the one it came from, in that chat's room (a project's or a canvas's).
+		// A new chat of this person's own, started from another: it opens beside the one it came from, in that chat's room.
 		this.#host = {
 			...host,
 			forked: (chat) => {
@@ -403,12 +399,12 @@ export class ChatRegistry {
 		};
 	}
 
-	/** The tabs of the workspace's chats (`null`), a container's, or (`canvasId`) one canvas's own chats. */
-	tabs(containerId: string | null, canvasId: string | null = null): ChatTabs {
-		const key = containerId ?? (canvasId ? `canvas:${canvasId}` : "");
+	/** The tabs of the workspace's chats (`null`) or a container's. */
+	tabs(containerId: string | null): ChatTabs {
+		const key = containerId ?? "";
 		let tabs = this.#tabs.get(key);
 		if (!tabs) {
-			tabs = new ChatTabs(this.#host, this, containerId, containerId ? null : canvasId);
+			tabs = new ChatTabs(this.#host, this, containerId);
 			this.#tabs.set(key, tabs);
 		}
 		this.#listen();

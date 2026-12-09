@@ -52,7 +52,7 @@ async function loaded(dto = setupDto(), hooks: ModWebhookDto[] = []) {
 }
 
 describe("field steps", () => {
-	test("not answered: edited, saved only with its required boxes, then shown as kept", async () => {
+	test("not answered: edited, saved only with its required boxes, a refused save keeps the draft, then shown as kept", async () => {
 		const model = await loaded();
 		expect(model.stepDone(0)).toBe(false);
 		expect(model.editing(SITE as never)).toBe(true);
@@ -60,6 +60,8 @@ describe("field steps", () => {
 		expect(model.canSave(SITE as never)).toBe(false);
 		model.setAnswer("site", "host", "acme.atlassian.net");
 		expect(model.canSave(SITE as never)).toBe(true);
+		await model.saveAnswer(SITE as never);
+		expect(model.drafts.site).toEqual({ host: "acme.atlassian.net", projects: "ENG" });
 
 		answers[ANSWER] = setupDto({ site: { host: "acme.atlassian.net", projects: "ENG" } });
 		await model.saveAnswer(SITE as never);
@@ -76,13 +78,6 @@ describe("field steps", () => {
 		model.setAnswer("site", "host", "other.atlassian.net");
 		model.cancel("site");
 		expect(model.answer("site")).toEqual({ host: "acme.atlassian.net" });
-	});
-
-	test("a refused save keeps the draft", async () => {
-		const model = await loaded();
-		model.setAnswer("site", "host", "acme.atlassian.net");
-		await model.saveAnswer(SITE as never);
-		expect(model.drafts.site).toEqual({ host: "acme.atlassian.net" });
 	});
 });
 

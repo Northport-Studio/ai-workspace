@@ -4,7 +4,6 @@
  * apps/runner/src/diff-review.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -15,12 +14,10 @@ const asked: { method: string; params: unknown }[] = [];
 
 beforeAll(async () => {
 	t = await createTestApp();
-	const { db, links } = t.deps;
+	const { links } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: { os: "linux", arch: "x64", hostname: "b", cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "docker", posixMode: "numeric" } }).returning();
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	wsId = await t.addWorkspace(orgId, alex, { runnerId: await t.addRunner(orgId) });
 	links.isOnline = () => true;
 	links.call = (async (_runner: string, method: string, params: unknown) => {
 		asked.push({ method, params });

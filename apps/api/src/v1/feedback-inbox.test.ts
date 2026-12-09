@@ -5,8 +5,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { container, feedback, feedbackEntry, user, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { container, feedback, feedbackEntry, user } from "../db/schema/index.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
 let alex: TestUser;
@@ -14,33 +14,24 @@ let outsider: TestUser;
 let wsId: string;
 let elsewhereWs: string;
 
-const json = async <T = any>(res: Response): Promise<T> => (await res.json()) as T;
 const formPost = (slug: string, fields: Record<string, string>, ip = "10.0.0.1") => t.request(`/feedback/${slug}`, { method: "POST", origin: "http://api.test", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString(), ip } as never);
+/** Alex adds an entry to the workspace's inbox through the API; its id. */
+const add = async (title: string) => (await json<{ id: string }>(alex.post(`/v1/workspaces/${wsId}/feedback`, { title }))).id;
 
 beforeAll(async () => {
 	t = await createTestApp();
-	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "product", name: "Product", status: "ready", createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	wsId = await t.addWorkspace(await t.createOrg(alex, "Northport"), alex, { slug: "product", name: "Product" });
 	outsider = await t.signUp("eve@elsewhere.dev", "Eve Park");
-	const otherOrg = (await json<{ id: string }>(await outsider.post("/v1/orgs", { name: "Elsewhere" }))).id;
-	const [other] = await db.insert(workspace).values({ orgId: otherOrg, slug: "side", name: "Side", status: "ready", createdBy: outsider.id }).returning();
-	elsewhereWs = other!.id;
+	elsewhereWs = await t.addWorkspace(await t.createOrg(outsider, "Elsewhere"), outsider, { slug: "side", name: "Side" });
 });
 afterAll(() => t.close());
 
+// Another organization reaching a workspace's entries, links, marks or take-backs is authz.test.ts's.
 describe("entries", () => {
-	test("an entry added through the API is listed, marked and archived; another organization sees none of it", async () => {
+	test("an entry added through the API is listed, marked and archived", async () => {
 		const made = await json<{ id: string; source: string; status: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { kind: "bug", title: "Export fails over 10 MB", email: "sam@customer.example", page: "/exports" }));
 		expect(made).toMatchObject({ source: "api", status: "new" });
-
-		expect((await outsider.get(`/v1/workspaces/${wsId}/feedback`)).status).toBe(404);
-		const hidden = await outsider.patch(`/v1/feedback-entries/${made.id}`, { status: "done" });
-		expect(hidden.status).toBe(404);
-		expect((await json(hidden)).code).toBe("feedback_not_found");
-		expect((await outsider.delete(`/v1/feedback-entries/${made.id}`)).status).toBe(404);
 
 		await alex.patch(`/v1/feedback-entries/${made.id}`, { status: "done", archived: true });
 		const inbox = await json<{ entries: unknown[]; inbox: number; archived: number }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
@@ -49,9 +40,7 @@ describe("entries", () => {
 		expect(archived.entries).toMatchObject([{ id: made.id, status: "done", email: "sam@customer.example" }]);
 		expect((await alex.delete(`/v1/feedback-entries/${made.id}`)).status).toBe(200);
 	});
-});
 
-describe("what was made from an entry", () => {
 	test("a project and a prototype are kept on the entry, a new entry becomes seen, and nothing of another workspace is linked", async () => {
 		const { db } = t.deps;
 		const entry = await json<{ id: string; status: string; made: unknown[] }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { kind: "feature", title: "Keep folder structure when exporting" }));
@@ -59,7 +48,6 @@ describe("what was made from an entry", () => {
 		const [project] = await db.insert(container).values({ workspaceId: wsId, slug: "keep-folders", title: "Keep folders", instructions: "", status: "draft", createdBy: alex.id }).returning();
 		const [foreign] = await db.insert(container).values({ workspaceId: elsewhereWs, slug: "side-work", title: "Side work", instructions: "", status: "draft", createdBy: outsider.id }).returning();
 
-		expect((await outsider.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "project", id: project!.id })).status).toBe(404);
 		expect((await json(await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "project", id: foreign!.id }))).code).toBe("container_not_found");
 		expect((await json(await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "prototype", id: "blk_proto", sheetId: "sht_00000000000000000000000000" }))).code).toBe("sheet_not_found");
 
@@ -82,11 +70,9 @@ describe("what was made from an entry", () => {
 
 describe("several entries at once, and who marked them", () => {
 	test("a selection is marked and archived together, each records who marked it, and another workspace's ids are left out", async () => {
-		const ids: string[] = [];
-		for (const title of ["Dark mode", "Faster search", "CSV import"]) ids.push((await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title }))).id);
+		const ids = [await add("Dark mode"), await add("Faster search"), await add("CSV import")];
 		const foreign = (await json<{ id: string }>(await outsider.post(`/v1/workspaces/${elsewhereWs}/feedback`, { title: "Not yours" }))).id;
 
-		expect((await outsider.patch(`/v1/workspaces/${wsId}/feedback`, { ids, status: "done" })).status).toBe(404);
 		expect((await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids })).status).toBe(400);
 
 		const seen = await json<{ entries: { id: string; status: string; statusBy: { name: string; project: unknown } | null; statusAt: string | null }[] }>(await alex.patch(`/v1/workspaces/${wsId}/feedback`, { ids: [...ids, foreign], status: "seen" }));
@@ -110,7 +96,7 @@ describe("several entries at once, and who marked them", () => {
 
 	test("a bulk mark or archive is taken back with the token it answered: who marked each entry comes back, and a later change stays", async () => {
 		const { db } = t.deps;
-		const single = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "One at a time" }))).id;
+		const single = await add("One at a time");
 		const marked = await json<{ status: string; takeBack: string | null }>(await alex.patch(`/v1/feedback-entries/${single}`, { status: "done" }));
 		// Read the token before asserting on it: Bun's toMatchObject can leave the asymmetric matcher in its place.
 		const singleToken = marked.takeBack;
@@ -118,8 +104,7 @@ describe("several entries at once, and who marked them", () => {
 		expect(typeof singleToken).toBe("string");
 		expect((await json<{ takeBack: string | null }>(await alex.patch(`/v1/feedback-entries/${single}`, { status: "done" }))).takeBack).toBeNull();
 		expect(await json(await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: singleToken }))).toMatchObject({ entries: [{ id: single, status: "new" }] });
-		const ids: string[] = [];
-		for (const title of ["Keyboard shortcuts", "Bulk export", "Saved filters"]) ids.push((await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title }))).id);
+		const ids = [await add("Keyboard shortcuts"), await add("Bulk export"), await add("Saved filters")];
 		// One was marked seen earlier, by someone else, a while ago.
 		const earlier = new Date("2026-01-02T03:04:05.678Z");
 		await db.update(feedbackEntry).set({ status: "seen", statusById: null, statusByName: "Sam Lee", statusAt: earlier }).where(eq(feedbackEntry.id, ids[0]!));
@@ -132,7 +117,6 @@ describe("several entries at once, and who marked them", () => {
 		// Only the person who made the change, in its workspace, and only a token the API signed.
 		const evesWs = await outsider.post(`/v1/workspaces/${elsewhereWs}/feedback/take-back`, { token: done.takeBack });
 		expect(await json(evesWs)).toMatchObject({ code: "take_back_invalid" });
-		expect((await outsider.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: done.takeBack })).status).toBe(404);
 		const forged = `${done.takeBack!.split(".")[0]}.${"A".repeat(43)}`;
 		expect((await alex.post(`/v1/workspaces/${wsId}/feedback/take-back`, { token: forged })).status).toBe(400);
 
@@ -162,8 +146,8 @@ describe("several entries at once, and who marked them", () => {
 	test("an entry a started project was made from is in progress, by that project; one that waits to start stays seen", async () => {
 		const { db } = t.deps;
 		const { markStartedFrom } = await import("../lib/feedback-inbox.ts");
-		const waiting = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Saved filters" }))).id;
-		const started = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Pinned tabs" }))).id;
+		const waiting = await add("Saved filters");
+		const started = await add("Pinned tabs");
 		const [later] = await db.insert(container).values({ workspaceId: wsId, slug: "saved-filters", title: "Saved filters", instructions: "", status: "draft", unstarted: true, createdBy: alex.id }).returning();
 		const [now] = await db.insert(container).values({ workspaceId: wsId, slug: "pinned-tabs", title: "Pinned tabs", instructions: "", status: "creating", createdBy: alex.id }).returning();
 
@@ -176,7 +160,7 @@ describe("several entries at once, and who marked them", () => {
 		expect(list.entries.find((e) => e.id === waiting)!.status).toBe("seen");
 
 		// Linked once it was started already: in progress right away.
-		const late = (await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { title: "Pinned tabs, again" }))).id;
+		const late = await add("Pinned tabs, again");
 		await db.update(container).set({ status: "ready" }).where(eq(container.id, now!.id));
 		expect((await json<{ status: string; statusBy: { project: { id: string } | null } }>(await alex.post(`/v1/feedback-entries/${late}/links`, { kind: "project", id: now!.id })))).toMatchObject({ status: "in_progress", statusBy: { project: { id: now!.id } } });
 		for (const id of [waiting, started, late]) await db.delete(feedbackEntry).where(eq(feedbackEntry.id, id));
@@ -225,9 +209,8 @@ describe("the hosted form", () => {
 			["form", "Login loops", "Robin"],
 			["api", "Dark mode", null],
 		]);
-	});
 
-	test("one address cannot fill the inbox, and a taken or reserved address is refused", async () => {
+		// One address cannot fill the inbox, and a taken or reserved address is refused.
 		const codes: number[] = [];
 		for (let i = 0; i < 12; i++) codes.push((await t.request("/v1/feedback-forms/product", { method: "POST", json: { title: `Again ${i}`, email: "a@b.example" }, ip: "10.0.0.9" } as never)).status);
 		expect(codes.filter((s) => s === 200)).toHaveLength(10);
@@ -239,15 +222,13 @@ describe("the hosted form", () => {
 });
 
 describe("Yard's in-app feedback, connected to a workspace", () => {
-	test("only an instance admin connects it, and only to a workspace they can edit", async () => {
-		expect((await alex.put("/v1/admin/feedback/connection", { workspaceId: wsId })).status).toBe(403);
-		await t.deps.db.update(user).set({ isAdmin: true }).where(eq(user.id, alex.id));
+	// Only an instance admin connects it: authz.test.ts.
+	test("connecting only to a workspace they can edit brings the admin inbox along, new feedback arrives, and an item has one state in both places", async () => {
+		const { db } = t.deps;
+		await db.update(user).set({ isAdmin: true }).where(eq(user.id, alex.id));
 		expect((await alex.put("/v1/admin/feedback/connection", { workspaceId: elsewhereWs })).status).toBe(404);
 		expect((await json(await alex.get("/v1/admin/feedback/connection"))).workspace).toBeNull();
-	});
 
-	test("connecting brings the admin inbox along, new feedback arrives, and an item has one state in both places", async () => {
-		const { db } = t.deps;
 		const before = (await json<{ id: string }>(await outsider.post("/v1/feedback", { kind: "bug", title: "Sent before connecting" }))).id;
 		const connected = await json<{ workspace: { id: string }; imported: number }>(await alex.put("/v1/admin/feedback/connection", { workspaceId: wsId }));
 		expect(connected).toMatchObject({ workspace: { id: wsId }, imported: 1 });

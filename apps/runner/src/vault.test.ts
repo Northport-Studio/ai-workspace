@@ -10,9 +10,11 @@ import { generateKeyPair, open, secretAad, seal, sealSecret, wrapKey } from "@ya
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 
+const schema = (await import("../../api/src/db/schema/index.ts")) as typeof import("../../api/src/db/schema/index.ts");
+const { forRunner } = await import("../../api/src/lib/vault.ts");
+
 let stack: TestStack;
 let alex: Person;
-let sam: Person;
 let orgId: string;
 let first: { runnerId: string; test: TestRunner };
 let second: { runnerId: string; test: TestRunner };
@@ -27,7 +29,6 @@ type OrgVault = {
 beforeAll(async () => {
 	stack = await bootStack();
 	alex = await stack.signUp("alex@northport.dev", "Alex Kim");
-	sam = await stack.signUp("sam@northport.dev", "Sam Lee");
 	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
 	first = await stack.startRunner(alex, orgId, "first");
 });
@@ -43,8 +44,7 @@ describe("runner encryption keys and org vaults", () => {
 		expect(existsSync(file)).toBe(true);
 		expect(statSync(file).mode & 0o777).toBe(0o600);
 		const saved = JSON.parse(readFileSync(file, "utf8")) as { publicKey: string };
-		const { runner } = (await import("../../api/src/db/schema/index.ts")) as typeof import("../../api/src/db/schema/index.ts");
-		const rows = await stack.api.deps.db.select().from(runner);
+		const rows = await stack.api.deps.db.select().from(schema.runner);
 		expect(rows.find((r) => r.id === first.runnerId)?.encryptionPublicKey).toBe(saved.publicKey);
 	});
 
@@ -54,9 +54,8 @@ describe("runner encryption keys and org vaults", () => {
 		expect(v.vault!.fingerprint).toMatch(/^[0-9a-z]{4}(-[0-9a-z]{4}){4}$/);
 		expect(v.holders).toEqual([expect.objectContaining({ runnerId: first.runnerId, ready: true })]);
 		expect(first.test.runner.vault.holds(v.vault!.id)).toBe(true);
-		const { orgVault, vaultGrant } = (await import("../../api/src/db/schema/index.ts")) as typeof import("../../api/src/db/schema/index.ts");
-		expect(await stack.api.deps.db.select().from(orgVault)).toHaveLength(1);
-		const grants = await stack.api.deps.db.select().from(vaultGrant);
+		expect(await stack.api.deps.db.select().from(schema.orgVault)).toHaveLength(1);
+		const grants = await stack.api.deps.db.select().from(schema.vaultGrant);
 		expect(grants).toHaveLength(1);
 		expect(grants[0]!.wrappedPrivateKey).toMatch(/^yk1\./);
 	});
@@ -81,9 +80,7 @@ describe("runner encryption keys and org vaults", () => {
 		expect(second.test.runner.vault.holds(v.id)).toBe(false);
 		await expect(second.test.runner.vault.open(sealed, aad)).rejects.toMatchObject({ code: "vault_missing" });
 
-		// Someone outside the org cannot approve (404, as for anything of another org).
-		expect((await sam.request(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "POST", json: {} })).status).toBe(404);
-
+		// Who may approve, rotate or reset is the API's authorization matrix (apps/api/src/v1/authz.test.ts).
 		const approved = await alex.json<OrgVault>(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "POST", json: {} });
 		expect(approved.holders.map((h) => h.runnerId).sort()).toEqual([first.runnerId, second.runnerId].sort());
 		await until(() => second.test.runner.vault.holds(v.id), 8000, "second runner loads the vault");
@@ -95,21 +92,15 @@ describe("runner encryption keys and org vaults", () => {
 		expect((await vaultOf()).pending.map((p) => p.runnerId)).toContain(second.runnerId);
 	});
 
-	test("an approved runner gets its key again on every connect", async () => {
+	test("an approved runner gets its key again on every connect, and a restarted process on the same data directory too", async () => {
 		await alex.json<OrgVault>(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "POST", json: {} });
 		const v = (await vaultOf()).vault!;
 		await until(() => second.test.runner.vault.holds(v.id), 8000, "granted");
 		second.test.runner.link!.stop();
-		const again = second.test.runner.connect(stack.url, second.test.runner.link!.token, { backoffMinMs: 40 });
-		await again.waitUntilConnected(10_000);
+		const reconnected = second.test.runner.connect(stack.url, second.test.runner.link!.token, { backoffMinMs: 40 });
+		await reconnected.waitUntilConnected(10_000);
 		await until(() => second.test.runner.vault.holds(v.id), 8000, "reloaded after reconnect");
-	});
-});
 
-describe("a runner process that restarts", () => {
-	test("on the same data directory it opens its vault again", async () => {
-		const v = (await vaultOf()).vault!;
-		await until(() => second.test.runner.vault.holds(v.id), 8000, "granted");
 		const token = second.test.runner.link!.token;
 		await second.test.stop();
 		const again = createTestRunner({ RUNNER_DATA_DIR: second.test.dataDir });
@@ -137,7 +128,6 @@ describe("moving master-key secrets into the vault", () => {
 		expect(await deps.secrets.get("user", alex.id, "totp")).toBe("JBSWY3DPEHPK3PXP");
 		expect(await deps.secrets.get("user", alex.id, "github")).toBe("gho_legacy_github_token");
 
-		const { forRunner } = await import("../../api/src/lib/vault.ts");
 		const opened = async (scope: "user" | "org", owner: string, name: string) => {
 			const row = (await deps.sealed.get(scope, owner, name))!;
 			expect(row.vaultId).toBe(v.id);
@@ -175,7 +165,6 @@ describe("incident evidence", () => {
 		const { deps } = stack.api;
 		const v = (await vaultOf()).vault!;
 		await deps.sealed.put("org", orgId, "monitor-env:mvar_evidence", v.id, await sealSecret(v, "org", orgId, "leaky-token-6620"));
-		const { forRunner } = await import("../../api/src/lib/vault.ts");
 		const row = (await deps.sealed.get("org", orgId, "monitor-env:mvar_evidence"))!;
 		const evidence = [{ id: "ev1", sourceType: "step_result", sourceId: "r1", occurredAt: new Date().toISOString(), title: "GET /health", detail: { error: "upstream said leaky-token-6620", nested: ["Bearer leaky-token-6620"] } }];
 		const masked = await deps.links.call(first.runnerId, "vault.redact", { values: [forRunner(row)], evidence });
@@ -200,16 +189,12 @@ describe("rotating the vault", () => {
 		await deps.sealed.put("org", orgId, "monitor-env:mvar_rotate", before.id, made);
 		const count = (await deps.sealed.ofVault(before.id)).length;
 
-		// Only org admins rotate, and nobody outside the org.
-		expect((await sam.request(`/v1/orgs/${orgId}/vault/rotate`, { method: "POST", json: {} })).status).toBe(404);
 		const after = await alex.json<OrgVault & { legacySecrets: number }>(`/v1/orgs/${orgId}/vault/rotate`, { method: "POST", json: {} });
 		expect(after.vault!.id).not.toBe(before.id);
 		expect(after.vault!.fingerprint).not.toBe(before.fingerprint);
 		expect(after.legacySecrets).toBe(0);
 
-		const { forRunner } = await import("../../api/src/lib/vault.ts");
-		const { orgVault } = (await import("../../api/src/db/schema/index.ts")) as typeof import("../../api/src/db/schema/index.ts");
-		expect((await stack.api.deps.db.select().from(orgVault)).map((v) => v.id)).toEqual([after.vault!.id]);
+		expect((await stack.api.deps.db.select().from(schema.orgVault)).map((v) => v.id)).toEqual([after.vault!.id]);
 		expect(await deps.sealed.ofVault(before.id)).toEqual([]);
 		expect(await deps.sealed.ofVault(after.vault!.id)).toHaveLength(count);
 
@@ -256,7 +241,6 @@ describe("a vault no online runner can share", () => {
 
 	test("shows the failures on the Runners page instead of a silent wait, and an admin resets it", async () => {
 		const { deps } = stack.api;
-		const { vaultGrant } = (await import("../../api/src/db/schema/index.ts")) as typeof import("../../api/src/db/schema/index.ts");
 		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
 		const harbor = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Harbor" } })).id;
 		const status = () => alex.json<Status>(`/v1/orgs/${harbor}/vault`);
@@ -273,7 +257,7 @@ describe("a vault no online runner can share", () => {
 		// Its wrapped key no longer opens (as with a key the runner never really loaded): the next connect says so.
 		const elsewhere = await generateKeyPair();
 		const wrongly = await wrapKey({ id: h1.runnerId, publicKey: elsewhere.publicKey }, { id: old.id, privateKey: (await generateKeyPair()).privateKey });
-		await deps.db.update(vaultGrant).set({ wrappedPrivateKey: wrongly }).where(eq(vaultGrant.runnerId, h1.runnerId));
+		await deps.db.update(schema.vaultGrant).set({ wrappedPrivateKey: wrongly }).where(eq(schema.vaultGrant.runnerId, h1.runnerId));
 		h1.test.runner.link!.stop();
 		await h1.test.runner.connect(stack.url, h1.test.runner.link!.token, { backoffMinMs: 40 }).waitUntilConnected(10_000);
 		await until(async () => !!(await holder(h1.runnerId))?.error, 8000, "the failed load is recorded");
@@ -287,8 +271,6 @@ describe("a vault no online runner can share", () => {
 		await alex.json(`/v1/orgs/${harbor}/vault/grants/${h2.runnerId}`, { method: "POST", json: {} });
 		expect(await holder(h2.runnerId)).toMatchObject({ ready: false, error: expect.stringContaining("harbor-1 could not share the key") });
 
-		// Only the org's admins reset it, and nobody outside the org.
-		expect((await sam.request(`/v1/orgs/${harbor}/vault/reset`, { method: "POST", json: {} })).status).toBe(404);
 		const after = await alex.json<Status>(`/v1/orgs/${harbor}/vault/reset`, { method: "POST", json: {} });
 		expect(after.vault!.id).not.toBe(old.id);
 		expect(after.sealedSecrets).toBe(0);

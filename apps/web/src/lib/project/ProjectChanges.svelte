@@ -23,7 +23,6 @@
 	import { operationName } from "#lib/container/git-ladder.ts";
 	import type { Hotkey } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import ReviewSection from "#lib/review/ReviewSection.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
 	interface Props {
@@ -177,7 +176,7 @@
 	const repoFileRef = (path: string) => ({ kind: "file" as const, id: `${repo?.repoId}:${path}`, label: path.split("/").pop() ?? path, repo: { repoId: repo?.repoId ?? "", path } });
 </script>
 
-<div class="flex min-w-0 flex-col" data-changes-tab={project.digestShown ? "digest" : "git"} data-changes-selected={repo?.slug}>
+<div class="flex min-w-0 flex-col" data-changes-selected={repo?.slug}>
 	{#if changes.cards.length > 1}
 		<RepoCards items={changes.cards} selected={repo?.linkId ?? null} readonly={readOnly} onselect={(id) => (changes.picked = id)} onreorder={(ids) => void changes.reorder(ids)} />
 	{/if}
@@ -225,20 +224,6 @@
 							{/each}
 						</ul>
 					</section>
-				</div>
-			{:else if project.digestShown}
-				<div class="px-5 py-4 max-sm:px-4">
-					<a href={project.hrefFor("changes")} class="mb-3 inline-flex text-small text-accent-text underline underline-offset-2" data-changes-back-git>Back to the diff</a>
-					{#if project.review}
-						<ReviewSection {container} review={project.review} tab={project.reviewTab} hrefOf={project.reviewHref} onask={project.askAbout} onturnoff={() => project.turnDigest(false)} />
-					{:else if !project.digestOn}
-						<section class="flex min-w-0 flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3" aria-label="Review digest" data-review-optin>
-							<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">The review digest is off. Turn it on to have the computer read this project by structure, fold what is proven unchanged and order what to read first. The plain diff stays here.</p>
-							<Button size="sm" onclick={() => project.turnDigest(true)}>Turn on review digest</Button>
-						</section>
-					{:else}
-						<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-body text-fg-muted" data-review-none>{project.reviewing ? "The review digest needs a worktree with changes." : "The review digest is written once the work is done."}</p>
-					{/if}
 				</div>
 			{:else if git && repo}
 				<div data-worktree={repo.slug} data-git-selected={git.selected} data-git-step={git.step}>
@@ -336,7 +321,6 @@
 								{#if !readOnly && !resolving && (git.action === "finish" || git.action === "resolve" || ((git.action === "push" || git.action === "pr" || git.action === "merge") && container.status !== "done"))}
 									<span class="flex" data-git-action={git.action}><Button size="sm" variant="secondary" loading={git.busy === git.action || (git.action === "resolve" && sending)} disabled={git.busy !== null || sending} onclick={() => void act()}>{git.action === "resolve" && sending ? "Resolving…" : git.actionLabel}</Button></span>
 								{/if}
-								{#if !project.digestShown && project.reviewing}<a href={project.reviewHref(project.reviewTab)} class="text-small text-accent-text underline underline-offset-2" data-changes-digest>Review digest</a>{/if}
 								<span class="flex-1"></span>
 								<span class="flex" data-changes-list-toggle><Button variant="ghost" size="sm" expanded={changes.listOpen} haspopup="listbox" onclick={() => (changes.listOpen = !changes.listOpen)}>{changes.listOpen ? "Hide" : "Show"} commits and files</Button></span>
 								{#if git.open.size}<span class="flex max-sm:hidden"><Button variant="ghost" size="sm" onclick={changes.foldAll}>Fold all</Button></span>{/if}

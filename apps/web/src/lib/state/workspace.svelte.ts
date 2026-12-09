@@ -204,8 +204,7 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 	}
 
 	setSelection(blocks: Block[]): void {
-		// A canvas is context as a whole: its blocks are never chips of their own.
-		this.selection = this.sheets?.byId(this.sheetId)?.kind === "canvas" ? [] : blocks;
+		this.selection = blocks;
 	}
 
 	/** The canvas page registers itself so the frame can change the selection. Returns the release function. */
@@ -329,36 +328,16 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 	}
 
 	/**
-	 * "Ask in chat" from the request bar: a chat of this person's own with nothing in it yet (`fresh`) opens with the
-	 * blocks as its context, so the question does not land in the middle of the conversation on screen. Typed text is
-	 * sent at once (with the files); without any, the composer takes the focus. Resolves to whether the chat took it.
+	 * "Ask in chat" from the request bar: there is no workspace chat, so typed text starts a project with the blocks as
+	 * its context (and the files); without any, the blocks go in the context of the work to be said. Resolves to whether
+	 * it was taken.
 	 */
 	async askInChat(refs: { id: string; title: string; sheetId: string | null }[], text: string, attachments: { name: string; path: string }[] = []): Promise<boolean> {
 		this.layout.setRightOpen(true);
 		this.layout.setChat("open");
-		// With no place of its own here, or on a project's page where the chat is that project's: what was asked is about
-		// something else, so it starts a project, or goes in the context to be said.
-		if (this.chatScope || !this.chatCanvasId) {
-			if (text) return !!(await this.askNewProject(text, { context: sendContext(refs.map((ref) => ({ kind: "block" as const, id: ref.id, label: ref.title, sheetId: ref.sheetId }))), attachments: attachments.map((file) => file.path) }));
-			this.work?.gather(refs.map((ref) => ({ kind: "block" as const, id: ref.id, label: ref.title, sheetId: ref.sheetId })));
-			return true;
-		}
-		const tabs = this.chatTabs;
-		if (!tabs.loaded) await tabs.load();
-		const chatId = await tabs.fresh();
-		if (!chatId) return false;
-		tabs.select(chatId);
-		const chat = this.chats.controller(chatId, tabs.containerId);
-		// Blocks of the tab on screen go by id; one from another tab names its tab.
-		chat.setContext(refs.map((ref) => ({ id: ref.id, label: ref.title.slice(0, 22) || "Untitled", ...(ref.sheetId !== this.sheetId ? { sheetId: ref.sheetId } : {}) })));
-		if (!text) {
-			if (attachments.length) chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
-			requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']")?.focus());
-			return true;
-		}
-		chat.draft = text;
-		chat.attachments = attachments.map((file, i) => ({ id: `ask-${i}-${file.path}`, name: file.name, path: file.path }));
-		return chat.submit();
+		if (text) return !!(await this.askNewProject(text, { context: sendContext(refs.map((ref) => ({ kind: "block" as const, id: ref.id, label: ref.title, sheetId: ref.sheetId }))), attachments: attachments.map((file) => file.path) }));
+		this.work?.gather(refs.map((ref) => ({ kind: "block" as const, id: ref.id, label: ref.title, sheetId: ref.sheetId })));
+		return true;
 	}
 
 	/**
@@ -377,9 +356,9 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 	 * place's own chats unless the person switched to the workspace's there.
 	 */
 
-	/** Everyone's chats of the open place (a project's, a canvas's). With neither there is none: tabs of no place hold nothing. */
+	/** Everyone's chats of the open project. With none there is none: tabs of no place hold nothing. */
 	get chatTabs(): ChatTabs {
-		return this.chats.tabs(this.chatScope?.containerId ?? null, this.chatCanvasId);
+		return this.chats.tabs(this.chatScope?.containerId ?? null);
 	}
 
 	/**
@@ -431,19 +410,12 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 	/** The room the chat panel shows (see `roomOf`). `org` names the organization in the workspace room's band. */
 	chatRoomOf(org: string | null = null): ChatRoom {
 		const project = this.chatScope ? (this.containerState?.byId(this.chatScope.containerId) ?? null) : null;
-		const canvas = this.chatCanvasId ? (this.sheet ?? null) : null;
 		const log = this.chatScope ? null : this.blockLog;
 		return roomOf({
 			workspace: { name: this.workspace?.name ?? "Workspace", org },
 			project: this.chatScope ? { id: this.chatScope.containerId, title: project?.title ?? this.chatScope.title, repos: project?.repos.filter((repo) => !repo.worktreeRemoved).length ?? 0, blocks: project?.links.length ?? 0 } : null,
-			canvas: canvas && this.chatCanvasId ? { id: this.chatCanvasId, name: canvas.name || "Canvas" } : null,
 			log: log ? { blockId: log.blockId, kind: log.kind, title: log.title } : null,
 		});
-	}
-
-	/** The canvas whose own chats the panel shows: the open canvas page of the workspace (not a project's). Null elsewhere: the workspace chat. */
-	get chatCanvasId(): string | null {
-		return !this.chatScope && this.chatLocation?.page === "canvas" && this.sheetId && this.sheet?.kind === "canvas" ? this.sheetId : null;
 	}
 
 	/** The chat the sidebar shows, once the tabs know which. Its composer (draft, context, attachments) lives on the controller. */
@@ -452,7 +424,7 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 		const log = this.chatScope ? null : this.blockLog;
 		if (log) return log.chatId ? this.chats.controller(log.chatId, null) : null;
 		const tabs = this.chatTabs;
-		if (!tabs.containerId && !tabs.canvasId) return null;
+		if (!tabs.containerId) return null;
 		const id = tabs.roomSelected;
 		return id ? this.chats.controller(id, tabs.containerId) : null;
 	}

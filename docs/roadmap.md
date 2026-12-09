@@ -245,16 +245,6 @@ Runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
 - The status line's time moves on with the run's reports, not every second, in the sidebar row.
 - Estimated time remaining, and rerunning or filtering tests from the progress view, are out of scope so far.
 
-### Review digest, the rest
-
-- The three-pane "Change map" layout (symbol tree, diff, reach) of the prototype's direction C is not built; the ledger and its detail panel take its place.
-- Reach is counted by text (`git grep -w`) with one hop through a TypeScript wrapper; type-checked call graphs (LSP, rust-analyzer) would make it exact.
-- Readers by meaning beyond Drizzle snapshots and journals, lockfiles and generated headers: Prisma migrations, OpenAPI documents, protobuf, Terraform plan output.
-- More grammars through `apps/runner/src/review/languages.ts`, and recording each grammar's version next to its checksum (`grammars/README.md`).
-- Inside a changed symbol the diff is by lines; a node-level edit script (GumTree-style) would show moves inside a body.
-- The explanation request is a visible message in the project's chat, sent as the project's creator; a system turn of its own would keep the chat cleaner.
-- Ticks are personal; sharing them between reviewers, or showing who read what, is out of scope so far.
-
 ### Diff review, the rest
 
 Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
@@ -263,7 +253,7 @@ Comments on diff lines and "Revert this change" on a hunk are on a project's Cha
 - The project prompt tells every project's agent about `yard comments` (runner 0.53.0 and later); on an older runner the command is missing and the agent gets "unknown command". The prompt does not yet leave it out by runner version, as it does for `yard crew`.
 - `yard comments list` says a thread is outdated against the branch's whole diff (Changes → Branch); the Changes tab places threads against the scope on screen (Uncommitted, Last commit), so the two can differ while that scope is picked.
 - Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
-- The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
+- The workspace's Git panel and the commit overlay show no comments and no Revert.
 - A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.
 - A hunk that adds a whole executable file is reverted with a patch that says mode 100644 (git warns and deletes it anyway); a mode-only change has no hunk to revert.
 

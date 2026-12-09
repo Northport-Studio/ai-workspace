@@ -85,8 +85,6 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(listBoards, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		// Boards from before stats move to canvases the first time the runner is there for it.
-		await insights().migrateBoards(scope.workspace).catch((err) => console.error(JSON.stringify({ tag: "insight_board_move_failed", workspaceId: scope.workspace.id, error: String(err) })));
 		return c.json({ boards: await insights().boards(scope.workspace.id) }, 200);
 	});
 
@@ -97,10 +95,8 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(getBoard, async (c) => {
-		const { row, scope } = await requireMonitorRow(c, insightBoard, c.req.valid("param").id, "view", "board_not_found");
-		// `monitors/insights/<id>` opens the canvas the board became: it is moved there now when it was not yet.
-		if (!row.holder) await insights().migrateBoards(scope.workspace).catch((err) => console.error(JSON.stringify({ tag: "insight_board_move_failed", workspaceId: row.workspaceId, error: String(err) })));
-		return c.json(await insights().board((await insights().getBoard(row.id)) ?? row), 200);
+		const { row } = await requireMonitorRow(c, insightBoard, c.req.valid("param").id, "view", "board_not_found");
+		return c.json(await insights().board(row), 200);
 	});
 
 	v1.openapi(patchBoard, async (c) => {

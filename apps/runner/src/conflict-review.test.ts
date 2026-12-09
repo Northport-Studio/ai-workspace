@@ -16,7 +16,6 @@ import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing
 let stack: TestStack;
 let alex: Person;
 let viewer: Person;
-let mallory: Person;
 let wsId: string;
 let runnerId: string;
 let home: string;
@@ -36,8 +35,6 @@ beforeAll(async () => {
 	const invite = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/invites`, { json: { role: "member" } });
 	viewer = await stack.signUp("val@northport.dev", "Val");
 	await viewer.json(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
-	mallory = await stack.signUp("mallory@elsewhere.dev");
-	await mallory.json("/v1/orgs", { json: { name: "Elsewhere" } });
 	const runner = await stack.startRunner(alex, orgId);
 	runnerId = runner.runnerId;
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Launch", runnerId } })).id;
@@ -95,12 +92,11 @@ describe("two projects take the same note back into the workspace", () => {
 		expect(notifications[0]).toMatchObject({ kind: "needs_input", title: "Conflict in Launch plan", body: expect.stringContaining('the note "Launch plan"'), href: `/northport/w/launch/conflicts?id=${conflict.id}` });
 	}, 120_000);
 
-	test("everyone in the workspace sees it; only editors settle it; other organizations do not know it exists", async () => {
+	// Only editors settling it, and other organizations getting 404, are apps/api/src/v1/authz.test.ts's job.
+	test("everyone in the workspace sees it, with the three versions", async () => {
 		expect((await viewer.json<{ conflicts: FileConflict[] }>(`/v1/workspaces/${wsId}/conflicts`)).conflicts.map((c) => c.id)).toEqual([conflict.id]);
 		const detail = await viewer.json<FileConflictDetail>(`/v1/workspaces/${wsId}/conflicts/${conflict.id}`);
 		expect(detail.text).toMatchObject({ base: expect.stringContaining("Date: May"), ours: expect.stringContaining("Date: June 3"), theirs: expect.stringContaining("Date: July 1") });
-		expect((await viewer.request(`/v1/workspaces/${wsId}/conflicts/${conflict.id}/resolve`, { json: { pick: "theirs" } })).status).toBe(403);
-		expect((await mallory.request(`/v1/workspaces/${wsId}/conflicts/${conflict.id}`)).status).toBe(404);
 	});
 
 	test("settling it per hunk writes the result, records it in the history and closes it", async () => {

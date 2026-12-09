@@ -3,25 +3,13 @@
  * the API's console has; claiming is closed once there is an admin. Whoever
  * claims it is the owner, who alone makes and removes admins.
  */
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { adminClaim, agentUsage, auditEvent, feedback, runner, user, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp } from "../testing/harness.ts";
+import { adminClaim, agentUsage, auditEvent, feedback, user, workspace } from "../db/schema/index.ts";
+import { caps, claimAdmin, claimCode, createTestApp, type TestApp } from "../testing/harness.ts";
 
 let t: TestApp;
 afterEach(() => t?.close());
-
-/** Asks for a code and reads it from the console, as the operator would. */
-async function codeFor(who: { post: (path: string) => Promise<Response> }): Promise<string> {
-	const log = spyOn(console, "log").mockImplementation(() => {});
-	try {
-		expect((await who.post("/v1/admin/claim/request")).status).toBe(200);
-		const line = log.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("admin claim code for"));
-		return line!.match(/(\d{4}-\d{4})/)![1]!;
-	} finally {
-		log.mockRestore();
-	}
-}
 
 describe("claiming the first admin", () => {
 	test("the code from the console makes the person admin; then the claim is closed", async () => {
@@ -31,7 +19,7 @@ describe("claiming the first admin", () => {
 		expect(await (await alex.get("/v1/admin/claim")).json()).toEqual({ open: true, method: "code", isAdmin: false, isOwner: false });
 		expect((await alex.get("/v1/admin/overview")).status).toBe(403);
 
-		const code = await codeFor(alex);
+		const code = await claimCode(alex);
 		// Another person cannot use alex's code.
 		expect((await sam.post("/v1/admin/claim", { code })).status).toBe(409);
 		expect((await alex.post("/v1/admin/claim", { code })).status).toBe(200);
@@ -46,7 +34,7 @@ describe("claiming the first admin", () => {
 	test("five wrong codes use the code up", async () => {
 		t = await createTestApp();
 		const alex = await t.signUp("alex@northport.dev");
-		const code = await codeFor(alex);
+		const code = await claimCode(alex);
 		for (let i = 0; i < 5; i++) expect((await alex.post("/v1/admin/claim", { code: "0000-0000" })).status).toBe(400);
 		expect((await alex.post("/v1/admin/claim", { code })).status).toBe(409);
 	});
@@ -55,7 +43,7 @@ describe("claiming the first admin", () => {
 		t = await createTestApp();
 		const alex = await t.signUp("alex@northport.dev");
 		const sam = await t.signUp("sam@northport.dev");
-		const [a, s] = [await codeFor(alex), await codeFor(sam)];
+		const [a, s] = [await claimCode(alex), await claimCode(sam)];
 		const results = await Promise.all([alex.post("/v1/admin/claim", { code: a }), sam.post("/v1/admin/claim", { code: s })]);
 		expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
 		expect((await t.deps.db.select().from(user).where(eq(user.isAdmin, true))).length).toBe(1);
@@ -93,7 +81,7 @@ describe("the admin panel", () => {
 		const alex = await t.signUp("alex@northport.dev");
 		const sam = await t.signUp("sam@northport.dev");
 		const dave = await t.signUp("dave@northport.dev");
-		await alex.post("/v1/admin/claim", { code: await codeFor(alex) });
+		await claimAdmin(alex);
 		expect((await alex.patch(`/v1/admin/users/${alex.id}`, { isAdmin: false })).status).toBe(409);
 		expect((await alex.patch(`/v1/admin/users/${sam.id}`, { isAdmin: true })).status).toBe(200);
 		// Another admin can neither touch the owner nor make or remove admins.
@@ -116,10 +104,17 @@ describe("the admin panel", () => {
 		expect((await sam.get("/v1/admin/overview")).status).toBe(403);
 	});
 
-	test("AI usage is summed by organization, person, provider, model and day", async () => {
+	test("a test email is logged without its text, admin actions land in the audit log, and AI usage is summed by organization, person, provider, model and day", async () => {
 		t = await createTestApp();
 		const alex = await t.signUp("alex@northport.dev");
-		await alex.post("/v1/admin/claim", { code: await codeFor(alex) });
+		await claimAdmin(alex);
+		const sent = (await (await alex.post("/v1/admin/email/test")).json()) as { to: string; status: string };
+		expect(sent).toMatchObject({ to: "alex@northport.dev", status: "logged" });
+		const list = (await (await alex.get("/v1/admin/email")).json()) as { emails: Record<string, unknown>[] };
+		expect(JSON.stringify(list)).not.toContain("If you can read it");
+		const events = (await (await alex.get("/v1/admin/audit")).json()) as { events: { action: string }[] };
+		expect(events.events.map((e) => e.action)).toEqual(["email.test", "admin.claimed"]);
+
 		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
 		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", createdBy: alex.id }).returning();
 		const row = { orgId, workspaceId: ws!.id, userId: alex.id, provider: "claude", model: "opus", accountKind: "signin" as const, durationMs: 1000 };
@@ -138,25 +133,14 @@ describe("the admin panel", () => {
 		expect(overview).toMatchObject({ turnsLastDay: 3, orgs: 1 });
 	});
 
-	test("a test email is logged without its text, and admin actions land in the audit log", async () => {
-		t = await createTestApp();
-		const alex = await t.signUp("alex@northport.dev");
-		await alex.post("/v1/admin/claim", { code: await codeFor(alex) });
-		const sent = (await (await alex.post("/v1/admin/email/test")).json()) as { to: string; status: string };
-		expect(sent).toMatchObject({ to: "alex@northport.dev", status: "logged" });
-		const list = (await (await alex.get("/v1/admin/email")).json()) as { emails: Record<string, unknown>[] };
-		expect(JSON.stringify(list)).not.toContain("If you can read it");
-		const events = (await (await alex.get("/v1/admin/audit")).json()) as { events: { action: string }[] };
-		expect(events.events.map((e) => e.action)).toEqual(["email.test", "admin.claimed"]);
-	});
-
-	test("feedback keeps the page and only the ids its sender may see; admins mark it seen and done", async () => {
+	test("feedback keeps the page and only the ids its sender may see; admins mark it seen and done; environment feedback carries the workspace's runner, filled by the API", async () => {
 		t = await createTestApp();
 		const alex = await t.signUp("alex@northport.dev");
 		const mallory = await t.signUp("mallory@elsewhere.dev");
-		await alex.post("/v1/admin/claim", { code: await codeFor(alex) });
+		await claimAdmin(alex);
 		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", createdBy: alex.id }).returning();
+		const runnerId = await t.addRunner(orgId, { name: "gpu-01", capabilities: { ...caps, hostname: "gpu-01", cpus: 8, memBytes: 1, gpu: ["NVIDIA L4"], display: true } });
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", runnerId, createdBy: alex.id }).returning();
 		const sent = await mallory.post("/v1/feedback", { kind: "bug", title: "It broke", context: { path: "/northport/w/w?settings=1", orgId, workspaceId: ws!.id, viewport: { w: 390, h: 844 }, appVersion: "1.2.3" } });
 		expect(sent.status).toBe(200);
 		await alex.post("/v1/feedback", { kind: "feature", title: "Dark mode", context: { path: "/northport", orgId, workspaceId: ws!.id } });
@@ -180,19 +164,8 @@ describe("the admin panel", () => {
 		expect((await mallory.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: false })).status).toBe(403);
 		await alex.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: false });
 		expect(await titles("")).toEqual(["Dark mode", "It broke"]);
-	});
 
-	test("environment feedback carries the workspace's runner, filled by the API; a runner sent by the client is ignored", async () => {
-		t = await createTestApp();
-		const alex = await t.signUp("alex@northport.dev");
-		const mallory = await t.signUp("mallory@elsewhere.dev");
-		await alex.post("/v1/admin/claim", { code: await codeFor(alex) });
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const [box] = await t.deps.db
-			.insert(runner)
-			.values({ scope: "org", orgId, name: "gpu-01", tokenHash: "h-gpu-01", version: "0.66.0", capabilities: { os: "linux", arch: "x64", hostname: "gpu-01", cpus: 8, memBytes: 1, docker: "27.1", gpu: ["NVIDIA L4"], display: true, driver: "docker", posixMode: "numeric" } })
-			.returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", runnerId: box!.id, createdBy: alex.id }).returning();
+		// A runner sent by the client is ignored.
 		const forged = { kind: "personal", version: "9.9.9", driver: "process", os: "evil", arch: "x", gpu: false, useGpu: false };
 
 		expect((await alex.post("/v1/feedback", { kind: "bug", area: "environment", title: "ffmpeg is missing", body: "ffmpeg: command not found", workspaceId: ws!.id, context: { runner: forged, area: "environment" } })).status).toBe(200);
@@ -209,7 +182,7 @@ describe("the admin panel", () => {
 		expect(peek.context).toEqual({ area: "environment" });
 
 		// The inbox gets it as the API stored it.
-		const list = (await (await alex.get("/v1/admin/feedback")).json()) as { feedback: { title: string; context: Record<string, unknown> | null }[] };
-		expect(list.feedback.find((f) => f.title === "ffmpeg is missing")!.context).toMatchObject({ area: "environment", runner: { kind: "org", gpu: true } });
+		const inbox = (await (await alex.get("/v1/admin/feedback")).json()) as { feedback: { title: string; context: Record<string, unknown> | null }[] };
+		expect(inbox.feedback.find((f) => f.title === "ffmpeg is missing")!.context).toMatchObject({ area: "environment", runner: { kind: "org", gpu: true } });
 	});
 });

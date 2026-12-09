@@ -46,11 +46,11 @@ const Commits = z.record(RepoSlug, z.string().regex(/^[0-9a-f]{7,64}$/)).refine(
 /** `--source <repo>:<path>`: a repository file a monitor was written from. */
 const MonitorSourceRef = z.object({ repo: RepoSlug, path: SourcePath });
 /**
- * How `yard flow create`, `yard cron create` and `yard env set --create` make a draft: `draft` with `sheet` (a canvas's
- * id, or null or left out for the document the turn was sent from) puts its block in that document. In a project's box
- * what they make is always a draft of that project, whatever is sent. `sources`: the files it was written from.
+ * How `yard flow create`, `yard cron create` and `yard env set --create` make a draft: `draft` puts its block in the
+ * workspace's own document. In a project's box what they make is always a draft of that project, whatever is sent.
+ * `sources`: the files it was written from.
  */
-const DraftOptions = { draft: z.boolean().optional(), sheet: z.string().max(40).nullable().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
+const DraftOptions = { draft: z.boolean().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
 
 /** A file named from a box: relative, inside where the chat works. */
 const ChatMessagePath = z
@@ -161,7 +161,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
-	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>>`: a message from this box's chat to another
+	 * `yard chat message <chat|doc:<id>|project:<slug>>`: a message from this box's chat to another
 	 * chat of the workspace, shown there as coming from the sending chat. A turn that such a message started never wakes
 	 * another chat.
 	 */
@@ -188,12 +188,6 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * line naming this project. Nothing is posted in its chat and no turn starts.
 	 */
 	z.object({ op: z.literal("projects.note"), to: Slug.optional(), family: z.enum(["parent", "siblings", "children"]).optional(), title: z.string().trim().min(1).max(80), markdown: z.string().trim().min(1).max(20_000) }),
-	/**
-	 * `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]`: a canvas of the workspace, from the
-	 * workspace's box. With `doc`, it is also placed in that doc of the workspace as `[[canvas:<id>]](title)`, after the
-	 * section `after` heads or at the end.
-	 */
-	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
 	/** `yard doc edit <doc> --before <file> --after <file>`: an edit to a doc, applied at once (with Undo) when the person asked for it, else proposed for Accept. */
@@ -394,10 +388,10 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		mapping: z.object({ x: z.string().max(200).optional(), y: z.array(z.string().max(200)).max(20).optional(), value: z.string().max(200).optional(), label: z.string().max(200).optional() }).optional(),
 	}),
 	/**
-	 * `yard insight add "<question>"` in the workspace's chat: a stat block on the tab the turn was sent from (or
-	 * `sheet`), whose own chat turns the question into a query for a person to approve.
+	 * `yard insight add "<question>"` in the workspace's chat: a stat block on the workspace's own document, whose own
+	 * chat turns the question into a query for a person to approve.
 	 */
-	z.object({ op: z.literal("insights.add"), question: z.string().trim().min(3).max(1000), source: z.string().max(100).optional(), viz: z.enum(["stat", "table", "line", "bar"]).optional(), sheet: z.string().max(40).optional(), job: z.string().uuid().optional() }),
+	z.object({ op: z.literal("insights.add"), question: z.string().trim().min(3).max(1000), source: z.string().max(100).optional(), viz: z.enum(["stat", "table", "line", "bar"]).optional(), job: z.string().uuid().optional() }),
 	/**
 	 * `yard insight tables [--source <name>] [--refresh]`: a connected database's tables and columns (names, types and
 	 * who gets each column's values; never a value). Read from the database in the box when they never were, or with

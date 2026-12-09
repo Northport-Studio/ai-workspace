@@ -5,8 +5,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { RepoIssue } from "@yard/shared/contract";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
-import { repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { repo, workspaceRepo } from "../db/schema/index.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let off = false;
@@ -31,27 +31,22 @@ let wsId: string;
 let repoId: string;
 let token: string | null = "ghp_alex";
 const logged: unknown[] = [];
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 beforeAll(async () => {
 	t = await createTestApp({ GITHUB_API_URL: `http://127.0.0.1:${github.port}` });
-	const { db, githubUsers, links } = t.deps;
+	const { db, githubUsers } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	const runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { slug: "w", name: "W", runnerId });
 	const [rp] = await db.insert(repo).values({ orgId, slug: "hearth", fullName: "northport/hearth", cloneUrl: "https://github.com/northport/hearth.git", defaultBranch: "main" }).returning();
 	repoId = rp!.id;
 	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId, status: "ready", head: "1111111" });
 	githubUsers.token = (async () => token) as never;
-	links.isOnline = () => true;
-	links.version = () => "0.66.0";
-	links.capabilities = () => caps;
-	links.call = (async (_runner: string, method: string, params: unknown) => {
+	fakeRunner(t, runnerId, (method, params) => {
 		if (method === "git.log") logged.push(params);
 		return { commits: [] };
-	}) as never;
+	});
 });
 
 afterAll(async () => {

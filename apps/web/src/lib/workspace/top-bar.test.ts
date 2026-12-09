@@ -25,11 +25,8 @@ describe("notificationRow", () => {
 		expect(notificationRow({ id: "4", kind: "done", title: "Done", body: "", href: "/n/w/ai", readAt: null, settledAt: null, createdAt: new Date(NOW).toISOString() }, NOW).handled).toBe(false);
 	});
 
-	test("a link outside a workspace has no where", () => {
+	test("where names the workspace, the project and the tab or comment the link opens; a link outside a workspace has none", () => {
 		expect(whereOf("/settings")).toBeUndefined();
-	});
-
-	test("where names the workspace, the project and the tab or comment the link opens", () => {
 		expect(whereOf("/n/w/ai/c/board?tab=changes&comment=cth_1")).toBe("ai › board · Changes, comment");
 		expect(whereOf("/n/w/ai/c/board#chat")).toBe("ai › board");
 		expect(whereOf("/n/w/ai/actions/a1/runs/r1")).toBe("ai › actions");

@@ -17,12 +17,10 @@ describe("quoteOf", () => {
 });
 
 describe("cardPlace", () => {
-	test("after the block the selection ends in", () => {
+	test("after the block the selection ends in; a position past a doc that shrank is kept inside it", () => {
 		const first = doc.child(0).nodeSize;
 		expect(cardPlace(doc, 5)).toBe(first);
 		expect(cardPlace(doc, first + 3)).toBe(doc.content.size);
-	});
-	test("a position past a doc that shrank is kept inside it", () => {
 		expect(cardPlace(doc, 10_000)).toBe(doc.content.size);
 	});
 	test("the card goes on its own line under the selection in one step", () => {
@@ -36,11 +34,9 @@ describe("cardPlace", () => {
 });
 
 describe("titleOfSelection and taskBodyFrom", () => {
-	test("the first line's first words", () => {
+	test("the title is the first line's first words, and a task says where it came from", () => {
 		expect(titleOfSelection("## Annual plans\nTwo months free.")).toBe("Annual plans");
 		expect(titleOfSelection("Annual plans get two months free for everyone who pays upfront.")).toBe("Annual plans get two months free for everyone");
-	});
-	test("a task says where it came from", () => {
 		expect(taskBodyFrom("doc_abc123", "Pricing [draft]", "Two months free.")).toBe("From [[doc:doc_abc123]](Pricing draft):\n\n> Two months free.\n");
 	});
 });

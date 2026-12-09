@@ -21,23 +21,19 @@ describe("selectRange", () => {
 		expect(seqs({ kind: "recent", count: 2 })).toEqual(["5", "  9", "6"]);
 		expect(seqs({ kind: "recent", count: 50 })).toEqual(["1", "2", "  7", "3", "5", "  9", "6"]);
 	});
-	test("today: from the chooser's day start, else the UTC day", () => {
+	test("today: from the chooser's day start, else the UTC day; dates: from inclusive, to exclusive", () => {
 		expect(seqs({ kind: "today" })).toEqual(["3", "5", "  9", "6"]);
 		expect(seqs({ kind: "today", since: "2026-12-04T09:30:00Z" })).toEqual(["5", "  9", "6"]);
+		expect(seqs({ kind: "dates", from: "2026-12-03T00:00:00Z", to: "2026-12-04T00:00:00Z" })).toEqual(["1", "2", "  7"]);
 	});
 	test("from a message on; a reply starts at its thread", () => {
 		expect(seqs({ kind: "from", seq: 5 })).toEqual(["5", "  9", "6"]);
 		expect(seqs({ kind: "from", seq: 7 })).toEqual(["2", "  7", "3", "5", "  9", "6"]);
 	});
-	test("selected: exactly those, each bringing its thread", () => {
+	test("selected: exactly those, each bringing its thread; thread: the root and its replies, from the root or a reply", () => {
 		expect(seqs({ kind: "selected", seqs: [1, 9] })).toEqual(["1", "5", "  9"]);
-	});
-	test("thread: the root and its replies, from the root or a reply", () => {
 		expect(seqs({ kind: "thread", seq: 2 })).toEqual(["2", "  7"]);
 		expect(seqs({ kind: "thread", seq: 7 })).toEqual(["2", "  7"]);
-	});
-	test("dates: from inclusive, to exclusive", () => {
-		expect(seqs({ kind: "dates", from: "2026-12-03T00:00:00Z", to: "2026-12-04T00:00:00Z" })).toEqual(["1", "2", "  7"]);
 	});
 });
 
@@ -46,13 +42,11 @@ describe("size, words and keys", () => {
 		const page = messages.filter((m) => !m.threadRootId).map((m) => ({ ...m, replies: m.seq === 2 ? 1 : m.seq === 5 ? 1 : 0 }));
 		expect(rangeSize(page, { kind: "today", since: "2026-12-04T00:00:00Z" })).toEqual({ messages: 4, threads: 1 });
 	});
-	test("chip words", () => {
+	test("chip words; the same choice gives the same key", () => {
 		expect(rangeWords({ kind: "recent", count: 50 })).toBe("last 50");
 		expect(rangeWords({ kind: "today" }, 23)).toBe("today · 23 messages");
 		expect(rangeWords({ kind: "selected", seqs: [1, 2, 3, 4] })).toBe("4 selected");
 		expect(rangeWords({ kind: "thread", seq: 2 }, 1)).toBe("one thread · 1 message");
-	});
-	test("the same choice gives the same key", () => {
 		expect(rangeKey({ kind: "selected", seqs: [3, 1, 3] })).toBe(rangeKey({ kind: "selected", seqs: [1, 3] }));
 	});
 	test("each choice starts somewhere that picks something", () => {

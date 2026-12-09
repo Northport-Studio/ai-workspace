@@ -47,7 +47,7 @@
 	$effect(() => {
 		if (project.renaming) titleInput?.select();
 	});
-	const placeholder = $derived(project.askedChips.length ? "Ask about this change" : project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the computer is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
+	const placeholder = $derived(project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the computer is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
 	const place = $derived(chatPlaceLabel({ place: "project", project: true, focus: session.chatFocus }));
 
 	// The chat, docked at the bottom of the pane and dragged by its top edge.
@@ -98,7 +98,7 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={project.width} data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
 	{#if container}
-		<PageWithChat {session} project inline pane={project.chatPane} head={chatHead} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
+		<PageWithChat {session} project inline pane={project.chatPane} head={chatHead} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
 			<ProjectHeader parents={project.parents} title={container.title} status={project.headStatus} people={project.faces} agents={project.agents} chat={project.narrow ? { open: project.pane === "chat", waiting: !!project.question, ontoggle: () => (project.pane = project.pane === "chat" ? "work" : "chat") } : undefined} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} {actions} {menu} />
 			<ProjectContextBar
 				chips={project.contextChips}

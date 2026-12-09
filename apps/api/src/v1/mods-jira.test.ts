@@ -6,11 +6,11 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModRunResult, ModSetupDto, ModWebhookCreated, StoredEntityList } from "@yard/shared/contract";
-import { container, runner, workspace } from "../db/schema/index.ts";
+import { container } from "../db/schema/index.ts";
 import { syncLinks } from "../lib/links.ts";
 import { runProjectEvent } from "../lib/mods/project-events.ts";
 import { processPendingWebhooks } from "../lib/mods/webhooks.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("the Jira mod", () => {
 	let t: TestApp;
@@ -20,11 +20,7 @@ describe("the Jira mod", () => {
 	let wsId: string;
 	let orgId: string;
 	const calls: { method: string; params: Record<string, unknown> }[] = [];
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 	type Issue = StoredEntityList["entities"][number];
 	const issues = async () => (await json<StoredEntityList>(mia.get(`${base}/entities?kind=jira.issue`))).entities;
 	const data = <T>(e: Issue, type: string) => e.components[type]?.data as T;
@@ -36,13 +32,9 @@ describe("the Jira mod", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "mia@northport.dev", role: "member" })).json()) as { url: string };
-		mia = await t.signUp("mia@northport.dev", "Mia Chen");
-		await mia.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		base = `/v1/workspaces/${wsId}`;
 		await json(alex.put(`${base}/mods/jira/enabled`, { scope: "workspace", enabled: true }));
 		t.deps.links.isOnline = () => true;

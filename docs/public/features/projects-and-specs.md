@@ -287,9 +287,7 @@ each name the tab says what it holds:
   on Overview), only git (the report and pictures are on
   Overview): where the branches are on the way to merged, the
   pull requests of the worktrees, then **Git** (each worktree's commits,
-  changed files and diff, with commit, push and the other git actions) or
-  **Review digest** (see [the review digest](review-digest.md); it is off
-  until you turn it on).
+  changed files and diff, with commit, push and the other git actions).
 - **Files**: the project's files, or a worktree's (**Showing**), in the file
   workbench.
 - **Apps** (a badge: **Live** when every app runs, **Partial** when some do,

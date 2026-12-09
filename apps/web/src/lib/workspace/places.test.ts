@@ -5,15 +5,11 @@ import { featureOfPath, placeOf } from "./places.ts";
 const base = "/acme/w/main";
 
 describe("placeOf", () => {
-	test("the section overview pages are places of their own", () => {
-		expect(placeOf(`${base}/prototypes`, base)).toBe("prototypes");
+	test("the section overview pages and Files are places of their own; a prototype's own page is not the Prototypes overview", () => {
 		expect(placeOf(`${base}/investigate`, base)).toBe("other");
 		expect(placeOf(`${base}/projects`, base)).toBe("projects");
-		expect(placeOf(`${base}/canvases`, base)).toBe("canvases");
+		expect(placeOf(`${base}/canvases`, base)).toBe("other");
 		expect(placeOf(`${base}/running`, base)).toBe("running");
-	});
-
-	test("Files is a page, a prototype's own page is not the Prototypes overview", () => {
 		expect(placeOf(`${base}/inbox`, base)).toBe("inbox");
 		expect(placeOf(`${base}/plan`, base)).toBe("plan");
 		expect(placeOf(`${base}/calendar`, base)).toBe("calendar");
@@ -45,7 +41,7 @@ describe("featureOfPath", () => {
 		expect(featureOfPath(`${base}/calendar`, base)).toBe("plan");
 		expect(featureOfPath(`${base}/prototypes/p1`, base)).toBe("prototypes");
 		expect(featureOfPath(`${base}/docs/d1`, base)).toBe("docs");
-		expect(featureOfPath(`${base}/canvases/s1`, base)).toBe("canvas");
+		expect(featureOfPath(`${base}/canvases/s1`, base)).toBeNull();
 		expect(featureOfPath(`${base}/canvases/main`, base)).toBeNull();
 		expect(featureOfPath(base, base)).toBeNull();
 		expect(featureOfPath(`${base}/mods/health-checks`, base)).toBeNull();

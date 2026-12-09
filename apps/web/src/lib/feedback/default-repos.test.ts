@@ -8,14 +8,11 @@ const followUp = (id: string | null) => ({ source: "project", from: { id } });
 const none = () => null;
 
 describe("the repositories a project from Feedback starts with", () => {
-	test("the workspace's only writable repository", () => {
+	test("the workspace's only writable repository; none when there are several and nothing says which", () => {
 		expect(defaultRepoIds([form], [repo("atlas")], none)).toEqual(["atlas"]);
 		// A reference repository or one still cloning is not one to start a project in.
 		expect(defaultRepoIds([form], [repo("atlas"), repo("docs", { readOnly: true }), repo("new", { status: "cloning" })], none)).toEqual(["atlas"]);
 		expect(defaultRepoIds([form], [repo("broken", { status: "error" })], none)).toEqual([]);
-	});
-
-	test("none when there are several and nothing says which", () => {
 		expect(defaultRepoIds([form], [repo("atlas"), repo("menu")], none)).toEqual([]);
 		expect(defaultRepoIds([form], [], none)).toEqual([]);
 	});

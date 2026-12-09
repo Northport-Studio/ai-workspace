@@ -3,9 +3,9 @@ import { docIds, readDocs } from "@yard/shared/canvas";
 import { type ChatQuestion, gitEventText } from "@yard/shared/chat";
 import type { Chat, ChatAction, ChatGitEvent, ChatMessage, ChatSummary, ChatOverview, ChatContextLink, ChatFromChat, ChatPlace, QueueReason } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
-import { canvasSheet, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, goal, repo, type TurnMode, workspace, workspaceRepo } from "../../../db/schema/index.ts";
+import { chat,chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, goal, repo, type TurnMode, workspace, workspaceRepo } from "../../../db/schema/index.ts";
 import type { ResolvedAgent } from "../../agents.ts";
-import { sheetAccess, visibleSheets, workspaceAccess } from "../../workspace-scope.ts";
+import { sheetAccess } from "../../workspace-scope.ts";
 import type { PromptLibrary, PromptLink, PromptWhere, PromptInput } from "../prompt.ts";
 import { familyOf } from "../../sub-projects.ts";
 import { ChatEngineBase } from "./base.ts";
@@ -107,18 +107,18 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 
 	protected readonly ensuring = new Map<string, Promise<ChatRow>>();
 
-	/** This person's chat in a container or on a canvas: their newest open one, made when they have none. The workspace has no chat of its own. */
-	ensure(workspaceId: string, containerId: string | null, userId: string | null, canvasId: string | null = null): Promise<ChatRow> {
-		if (!containerId && !canvasId) return Promise.reject(workspaceChatGone());
-		const key = `${workspaceId}/${containerId ?? ""}/${canvasId ?? ""}/${userId ?? ""}`;
+	/** This person's chat in a container: their newest open one, made when they have none. The workspace has no chat of its own. */
+	ensure(workspaceId: string, containerId: string | null, userId: string | null): Promise<ChatRow> {
+		if (!containerId) return Promise.reject(workspaceChatGone());
+		const key = `${workspaceId}/${containerId}/${userId ?? ""}`;
 		let pending = this.ensuring.get(key);
 		if (!pending) {
 			pending = (async () => {
 				const { db } = this.deps;
-				const where = and(this.scopeWhere(workspaceId, containerId, canvasId), userId ? eq(chat.userId, userId) : isNull(chat.userId), isNull(chat.closedAt));
+				const where = and(this.scopeWhere(workspaceId, containerId), userId ? eq(chat.userId, userId) : isNull(chat.userId), isNull(chat.closedAt));
 				const [existing] = await db.select().from(chat).where(where).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
 				if (existing) return existing;
-				const [made] = await db.insert(chat).values({ workspaceId, containerId, userId, ...(canvasId && !containerId ? { sheetId: canvasId, scope: "canvas" as const } : {}) }).returning();
+				const [made] = await db.insert(chat).values({ workspaceId, containerId, userId }).returning();
 				this.announce(made!);
 				return made!;
 			})().finally(() => this.ensuring.delete(key));
@@ -132,17 +132,16 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 	 * have: a new tab. Their newest is given back instead while nothing was
 	 * written in it, so asking twice does not pile up empty ones.
 	 */
-	async create(workspaceId: string, containerId: string | null, userId: string, place: { docId?: string; sheetId?: string; title?: string; canvasId?: string } = {}): Promise<ChatRow> {
+	async create(workspaceId: string, containerId: string | null, userId: string, place: { docId?: string; sheetId?: string; title?: string } = {}): Promise<ChatRow> {
 		const { db } = this.deps;
-		if (!containerId && !place.canvasId && !place.docId) throw workspaceChatGone();
+		if (!containerId && !place.docId) throw workspaceChatGone();
 		// Started from a doc (its composer): stored with that doc, in the document kept apart `sheetId` that keeps it (the
 		// caller checked it), and its title when one was given.
-		const canvasId = containerId ? null : (place.canvasId ?? null);
-		const store = !containerId && !canvasId && place.docId ? (place.sheetId ?? null) : null;
-		const where = containerId ? {} : canvasId ? { sheetId: canvasId, scope: "canvas" as const, ...(place.title ? { blockTitle: place.title } : {}) } : { ...(place.docId ? { docId: place.docId } : {}), ...(store ? { sheetId: store, scope: "doc" as const } : {}), ...(place.title ? { blockTitle: place.title } : {}) };
-		const [newest] = await db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId, canvasId), eq(chat.userId, userId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
+		const store = !containerId && place.docId ? (place.sheetId ?? null) : null;
+		const where = containerId ? {} : { ...(place.docId ? { docId: place.docId } : {}), ...(store ? { sheetId: store, scope: "doc" as const } : {}), ...(place.title ? { blockTitle: place.title } : {}) };
+		const [newest] = await db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId), eq(chat.userId, userId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt), desc(chat.id)).limit(1);
 		if (newest && newest.nextSeq === 1 && !this.isRunning(newest.id) && !(await this.queue(newest.id)).length) {
-			if (!Object.keys(where).length || canvasId) return newest;
+			if (!Object.keys(where).length) return newest;
 			// The empty one is taken for this doc instead of another empty one beside it.
 			const [moved] = await db.update(chat).set({ docId: place.docId ?? null, sheetId: store, scope: store ? "doc" : null, blockTitle: place.title ?? null }).where(eq(chat.id, newest.id)).returning();
 			return moved ?? newest;
@@ -174,7 +173,6 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 	async clear(row: ChatRow, userId: string): Promise<ChatRow> {
 		await this.shut(row);
 		if (row.blockId) return this.ensureBlock(row.workspaceId, row.sheetId, row.blockId, userId, row.blockTitle ?? undefined);
-		if (row.scope === "canvas" && row.sheetId) return this.create(row.workspaceId, null, userId, { canvasId: row.sheetId });
 		return this.create(row.workspaceId, row.containerId, userId, { ...(row.docId ? { docId: row.docId } : {}), ...(row.scope === "doc" && row.sheetId ? { sheetId: row.sheetId } : {}) });
 	}
 
@@ -258,11 +256,6 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 		return false;
 	}
 
-	sheetOfTurn(turnId: string): string | null {
-		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return turn.chat.blockId || isSheetChat(turn.chat) ? turn.chat.sheetId : (turn.item?.sheetId ?? null);
-		return null;
-	}
-
 	/** The chat a running turn is in, by the turn's id (a box session's `ref`): null once it has ended. */
 	/**
 	 * A runner is about to be updated with turns running on it (Stop and update): each of those chats carries its turn
@@ -285,7 +278,7 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 
 	/**
 	 * Every open chat of the workspace the caller may read, each with the place it belongs to ("All chats"): the
-	 * workspace's, its docs', its projects', its canvases' and investigations', its blocks' and its goals'. As `list`
+	 * workspace's, its docs', its projects', its investigations', its blocks' and its goals'. As `list`
 	 * does, only chats someone wrote in (or the caller's own, or one at work) are listed; one on a sheet the caller may
 	 * not open (`sheets`, the ones they may: id → name) is left out, as is one of a closed project. Newest activity first.
 	 */
@@ -314,13 +307,11 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 						? { kind: "goal", id: ofGoal.id, name: ofGoal.title, slug: ofGoal.slug }
 						: r.blockId
 							? { kind: "prototype", id: r.blockId, name: r.blockTitle ?? null, slug: null }
-							: r.scope === "canvas" && r.sheetId
-								? { kind: "canvas", id: r.sheetId, name: sheets.get(r.sheetId) ?? null, slug: null }
-								: isSheetChat(r) && !r.docId
-									? { kind: "investigation", id: r.sheetId, name: sheets.get(r.sheetId!) ?? null, slug: null }
-									: chatScopeOf(r).scope === "doc"
-										? { kind: "doc", id: r.docId, name: (r.docId && docTitles.get(r.docId)) ?? null, slug: null }
-										: { kind: "workspace", id: null, name: null, slug: null };
+							: isSheetChat(r) && !r.docId
+								? { kind: "investigation", id: r.sheetId, name: sheets.get(r.sheetId!) ?? null, slug: null }
+								: chatScopeOf(r).scope === "doc"
+									? { kind: "doc", id: r.docId, name: (r.docId && docTitles.get(r.docId)) ?? null, slug: null }
+									: { kind: "workspace", id: null, name: null, slug: null };
 				return { ...summary, place, last: who ? { who, text: line.length > 160 ? `${line.slice(0, 159)}…` : line } : null };
 			}),
 		);
@@ -358,17 +349,16 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 	 * anyone has written in, and the caller's own even when empty. Closed ones
 	 * are left out. Oldest first.
 	 */
-	async list(workspaceId: string, containerId: string | null, callerId: string, filter: { doc?: string | "none"; canvas?: string } = {}): Promise<ChatSummary[]> {
-		const canvasId = containerId ? null : (filter.canvas ?? null);
-		const rows = await this.deps.db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId, canvasId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
-		const waiting = new Set((await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(this.scopeWhere(workspaceId, containerId, canvasId))).map((r) => r.id));
+	async list(workspaceId: string, containerId: string | null, callerId: string, filter: { doc?: string | "none" } = {}): Promise<ChatSummary[]> {
+		const rows = await this.deps.db.select().from(chat).where(and(this.scopeWhere(workspaceId, containerId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
+		const waiting = new Set((await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(this.scopeWhere(workspaceId, containerId))).map((r) => r.id));
 		let shown = rows.filter((r) => r.nextSeq > 1 || r.userId === callerId || waiting.has(r.id) || this.isRunning(r.id));
 		// A doc's chat kept in a document of docs kept apart: for those who may open that document (everyone in the workspace).
 		const closed = new Set<string>();
 		for (const id of new Set(shown.flatMap((r) => (r.scope === "doc" && r.sheetId ? [r.sheetId] : [])))) if (!(await sheetAccess(this.deps.db, callerId, id))) closed.add(id);
 		if (closed.size) shown = shown.filter((r) => !(r.scope === "doc" && r.sheetId && closed.has(r.sheetId)));
 		// An investigation that answers in a doc: its chat, bound to its record, is that doc's chat, listed with the others.
-		if (!containerId && !canvasId) {
+		if (!containerId) {
 			const bound = await this.deps.db.select().from(chat).where(and(eq(chat.workspaceId, workspaceId), isNull(chat.containerId), isNull(chat.blockId), isNotNull(chat.sheetId), isNotNull(chat.docId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
 			for (const r of bound) if (isSheetChat(r) && (await sheetAccess(this.deps.db, callerId, r.sheetId!))) shown.push(r);
 		}
@@ -585,10 +575,7 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 
 	protected async whereOf(userId: string, workspaceId: string, location: ChatPlace | null, place: { sheetId: string | null; name: string; prefix: string } | null, home: { prefix: string } | null, library: PromptLibrary | null, scoped: boolean): Promise<PromptWhere> {
 		const { db } = this.deps;
-		const sheet = place?.sheetId ? (await db.select({ kind: canvasSheet.kind }).from(canvasSheet).where(eq(canvasSheet.id, place.sheetId)))[0] : undefined;
-		const page: PromptWhere["page"] = location?.page ?? (library ? "docs" : sheet?.kind === "canvas" || place ? "canvas" : "workspace");
-		const access = await workspaceAccess(db, userId, workspaceId);
-		const visible = access ? await visibleSheets(db, userId, { workspaceId, role: access.role }) : [];
+		const page: PromptWhere["page"] = location?.page ?? (library ? "docs" : place ? "canvas" : "workspace");
 		const projects = await db.select({ slug: container.slug, title: container.title }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.closedAt))).limit(30);
 		return {
 			page,
@@ -599,7 +586,6 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 			// A chat of one item is not told what else the workspace holds.
 			items: scoped ? undefined : {
 				docs: library ? library.docs.map((d) => ({ id: d.id, title: d.title })) : [],
-				canvases: visible.filter(({ sheet }) => sheet.kind === "canvas").map(({ sheet }) => ({ id: sheet.id, title: sheet.name })),
 				projects,
 			},
 		};

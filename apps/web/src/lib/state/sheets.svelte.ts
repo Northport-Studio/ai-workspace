@@ -1,7 +1,6 @@
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
-import { undoDeletes } from "./undo-delete.svelte.ts";
 export {  tabName, placeName } from "#lib/format/sheets.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
@@ -9,7 +8,7 @@ export type LibraryDto = components["schemas"]["Library"];
 
 /**
  * The documents of a workspace this person may open (the code's "sheets"): the workspace's own (id null), which keeps
- * its docs and library; its canvases; its investigations; and documents of docs kept apart from its own (kind `tab`,
+ * its docs and library; its investigations; and documents of docs kept apart from its own (kind `tab`,
  * from before boards went, still to be merged). Everyone in the workspace may open every one of them. Kept live: a
  * change anyone makes arrives as `sheets.changed` on the workspace channel, and the list is read again (the server only
  * ever answers with what this person may see).
@@ -46,14 +45,6 @@ export class SheetsState {
 	/** The investigations, those that answer in a doc and those with a sheet of their own. */
 	get investigations(): SheetDto[] {
 		return this.items.filter((sheet) => sheet.kind === "investigation");
-	}
-
-	/**
-	 * The canvases (sheets of kind `canvas`). An investigation from before investigations answered in docs posted to a
-	 * sheet of its own: that sheet is a canvas too. One deleted a moment ago, still waiting for its Undo, is left out.
-	 */
-	get canvases(): SheetDto[] {
-		return this.items.filter((sheet) => (sheet.kind === "canvas" || (sheet.kind === "investigation" && !sheet.investigation?.docId)) && !undoDeletes.isHidden(`sheet:${sheet.id}`));
 	}
 
 	/** The document a doc is kept in (null: the workspace's own); undefined while the library does not know it. */
@@ -126,33 +117,9 @@ export class SheetsState {
 		this.library = { ...this.library, prototypes: this.library.prototypes.map((proto) => (proto.id === id ? { ...proto, title } : proto)) };
 	}
 
-	/** Adds a canvas. Resolves to it, or rejects with a readable message. */
-	async create(name: string): Promise<SheetDto> {
-		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name } }));
-		await this.load();
-		return sheet;
-	}
-
 	async rename(id: string, name: string): Promise<void> {
 		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { name } }));
 		await this.load();
-	}
-
-	/** Moves a canvas one place up (-1) or down (+1) among the canvases. The workspace's own document never moves. */
-	async move(id: string, by: -1 | 1): Promise<void> {
-		const sheet = this.byId(id);
-		if (!sheet || sheet.id === null) return;
-		const mine = this.canvases;
-		const at = mine.findIndex((tab) => tab.id === id);
-		const to = at + by;
-		if (at < 0 || to < 0 || to >= mine.length) return;
-		// Optimistic: the canvases move at once, the list read afterwards puts them where the server has them.
-		const next = [...mine];
-		next.splice(to, 0, next.splice(at, 1)[0]!);
-		const moving = new Set(mine.map((tab) => tab.id));
-		let i = 0;
-		this.items = this.items.map((tab) => (moving.has(tab.id) ? next[i++]! : tab));
-		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { position: this.items.filter((tab) => tab.id !== null).findIndex((tab) => tab.id === id) } })).finally(() => this.load());
 	}
 
 	/** `keepalive`: the request outlives the tab closing (a delete whose Undo was still offered). */

@@ -27,9 +27,7 @@ describe("what a member chose for a thing's personal data", () => {
 		expect(choiceOf(data, "other", "usr_ann")).toBe("chat");
 		expect(choiceOf(data, "other", "usr_bo")).toBe("never");
 		expect(choiceOf(null, "this", "usr_ann")).toBe("ask");
-	});
-
-	test("a member who chose Never reads none of them, even where allowed", () => {
+		// A member who chose Never reads none of them, even where allowed.
 		expect(hiddenIn(data, "other", "usr_bo")).toEqual(["Contact.email", "Contact.name"]);
 		expect(hiddenIn(data, "other", "usr_ann")).toEqual([]);
 	});

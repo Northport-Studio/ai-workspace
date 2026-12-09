@@ -6,12 +6,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ActiveMod, ModRunResult, ModSetupDto, ModSummary, StoredEntity } from "@yard/shared/contract";
 import { secretToken } from "@yard/shared/mod";
 import { eq } from "drizzle-orm";
-import { container, containerRepo, modSource, repo, runner, workspace } from "../db/schema/index.ts";
+import { container, containerRepo, modSource, repo } from "../db/schema/index.ts";
 import { activeMods, findMod } from "../lib/mods/catalog.ts";
 import { modOAuthStates, storeTokens } from "../lib/mods/oauth.ts";
 import { forgetProjectMods } from "../lib/mods/project-mods.ts";
 import { missingCli, modAi } from "../lib/mods/steps.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 type ModList = { mods: ModSummary[] };
 type ActiveModList = { mods: ActiveMod[] };
@@ -47,37 +48,39 @@ describe("mods step 3", () => {
 	let base: string;
 	let wsId: string;
 	let orgId: string;
+	let runnerId: string;
 	let projectId: string;
 	const calls: { method: string; params: Record<string, unknown> }[] = [];
 	let answer: (method: string, params: Record<string, unknown>) => unknown = () => ({});
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
+	const json = okJson;
+	/** Records what the broker publishes until `restore`. */
+	const spyPublish = () => {
+		const published: { channel: string; name: string; payload: unknown }[] = [];
+		const publish = t.deps.broker.publish.bind(t.deps.broker);
+		t.deps.broker.publish = (channel, name, payload, except) => {
+			published.push({ channel, name, payload });
+			publish(channel, name, payload, except);
+		};
+		return { published, restore: () => (t.deps.broker.publish = publish) };
 	};
 
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "mia@northport.dev", role: "member" })).json()) as { url: string };
-		mia = await t.signUp("mia@northport.dev", "Mia Chen");
-		await mia.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.64.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		runnerId = await t.addRunner(orgId, { name: "northport-01", version: "0.64.0", capabilities: null });
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 		base = `/v1/workspaces/${wsId}`;
 		await t.deps.db.insert(modSource).values({ orgId, modId: "lab", home: "workspace", homeId: wsId, files: LAB, rev: 1 });
 		const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "Fix checkout", status: "draft", agentState: "idle", unstarted: true }).returning();
 		projectId = ctr!.id;
 		const [rp] = await t.deps.db.insert(repo).values({ orgId, slug: "site", fullName: "northport/site", cloneUrl: "https://github.com/northport/site.git" }).returning();
 		await t.deps.db.insert(containerRepo).values({ containerId: projectId, repoId: rp!.id, mode: "worktree", branch: "ctr/checkout", base: "origin/main" });
-		t.deps.links.isOnline = () => true;
-		t.deps.links.version = () => "0.66.0";
-		t.deps.links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
+		fakeRunner(t, runnerId, (method, params: Record<string, unknown>) => {
 			calls.push({ method, params });
 			return answer(method, params);
-		}) as typeof t.deps.links.call;
+		});
 	});
 	afterAll(() => t.close());
 
@@ -246,28 +249,17 @@ describe("mods step 3", () => {
 		});
 	});
 
-	describe("per project", () => {
-		test("a mod turned off for a project is off there and still on elsewhere", async () => {
-			// The project's repo has no `.yard/mods`.
-			answer = () => {
-				throw new Error("ENOENT");
-			};
-			const on = async (project?: string) => (await json<ActiveModList>(mia.get(`${base}/active-mods${project ? `?project=${project}` : ""}`))).mods.some((m) => m.id === "lab");
-			expect(await on()).toBe(true);
-			expect(await on(projectId)).toBe(true);
-			await json(mia.put(`${base}/mods/lab/enabled`, { scope: "project", scopeId: projectId, enabled: false }));
-			expect(await on(projectId)).toBe(false);
-			expect(await on()).toBe(true);
-			const place = { orgId, workspaceId: wsId, userId: mia.id, projectId };
-			expect((await activeMods(t.deps.db, place)).some((m) => m.id === "lab")).toBe(false);
-			// The project's switch beats the workspace's, either way.
-			await json(alex.put(`${base}/mods/lab/enabled`, { scope: "workspace", enabled: false }));
-			await json(mia.put(`${base}/mods/lab/enabled`, { scope: "project", scopeId: projectId, enabled: true }));
-			expect(await on(projectId)).toBe(true);
-			expect(await on()).toBe(false);
-			// Back on for the workspace, for the tests that follow.
-			await json(alex.put(`${base}/mods/lab/enabled`, { scope: "workspace", enabled: true }));
-		});
+	// On for a project while off for the workspace is mods.test.ts's.
+	test("a workspace mod turned off for a project is off there and still on elsewhere", async () => {
+		answer = () => {
+			throw new Error("ENOENT");
+		};
+		const on = async (project?: string) => (await json<ActiveModList>(mia.get(`${base}/active-mods${project ? `?project=${project}` : ""}`))).mods.some((m) => m.id === "lab");
+		await json(mia.put(`${base}/mods/lab/enabled`, { scope: "project", scopeId: projectId, enabled: false }));
+		expect([await on(projectId), await on()]).toEqual([false, true]);
+		const place = { orgId, workspaceId: wsId, userId: mia.id, projectId };
+		expect((await activeMods(t.deps.db, place)).some((m) => m.id === "lab")).toBe(false);
+		await json(mia.put(`${base}/mods/lab/enabled`, { scope: "project", scopeId: projectId, enabled: true }));
 	});
 
 	describe(".yard/mods", () => {
@@ -277,15 +269,21 @@ describe("mods step 3", () => {
 			".yard/mods/broken/mod.json": "{ not json",
 			".yard/mods/lab/mod.json": JSON.stringify({ id: "lab", name: "Shadow", version: "9.0.0" }),
 		};
+		/** The project's worktree holds REPO_MODS. */
+		const found = (method: string, params: Record<string, unknown>) => {
+			if (method === "fs.list") return { entries: Object.entries(REPO_MODS).map(([path, text]) => ({ path, name: path.split("/").pop(), dir: false, size: text.length, mtimeMs: 0 })), truncated: false };
+			if (method === "fs.read") return { content: REPO_MODS[params.path as string], encoding: "utf8", size: 1, truncated: false };
+			throw new Error(`unexpected ${method}`);
+		};
+		const missing = () => {
+			throw new Error("ENOENT");
+		};
 
 		test("the project's repo mods load through the computer, checked, as source project, only in that project", async () => {
 			forgetProjectMods();
 			answer = (method, params) => {
-				const root = params.root as { workspaceId: string; scope: string; container: string; repo: string };
-				expect(root).toEqual({ workspaceId: wsId, scope: "worktree", container: "checkout", repo: "site" });
-				if (method === "fs.list") return { entries: Object.entries(REPO_MODS).map(([path, text]) => ({ path, name: path.split("/").pop(), dir: false, size: text.length, mtimeMs: 0 })), truncated: false };
-				if (method === "fs.read") return { content: REPO_MODS[params.path as string], encoding: "utf8", size: 1, truncated: false };
-				throw new Error(`unexpected ${method}`);
+				expect(params.root).toEqual({ workspaceId: wsId, scope: "worktree", container: "checkout", repo: "site" });
+				return found(method, params);
 			};
 			const listed = await json<ModList>(mia.get(`${base}/mods?project=${projectId}`));
 			const deploys = listed.mods.find((m) => m.id === "deploys")!;
@@ -315,22 +313,12 @@ describe("mods step 3", () => {
 			expect(kept.mods.some((m) => m.id === "deploys")).toBe(true);
 			t.deps.links.isOnline = () => true;
 			forgetProjectMods();
-			answer = () => {
-				throw new Error("ENOENT");
-			};
+			answer = missing;
 			const none = await json<ModList>(mia.get(`${base}/mods?project=${projectId}`));
 			expect(none.mods.some((m) => m.id === "deploys")).toBe(false);
 		});
 
 		test("a read that found nothing stands a few seconds; a write under .yard/mods and Reload read again", async () => {
-			const found = (method: string, params: Record<string, unknown>) => {
-				if (method === "fs.list") return { entries: Object.entries(REPO_MODS).map(([path, text]) => ({ path, name: path.split("/").pop(), dir: false, size: text.length, mtimeMs: 0 })), truncated: false };
-				if (method === "fs.read") return { content: REPO_MODS[params.path as string], encoding: "utf8", size: 1, truncated: false };
-				throw new Error(`unexpected ${method}`);
-			};
-			const missing = () => {
-				throw new Error("ENOENT");
-			};
 			const has = async () => (await json<ModList>(mia.get(`${base}/mods?project=${projectId}`))).mods.some((m) => m.id === "deploys");
 			forgetProjectMods();
 			answer = missing;
@@ -339,9 +327,8 @@ describe("mods step 3", () => {
 			answer = found;
 			expect(await has()).toBe(false);
 			// The runner says a file under `.yard/mods/` changed in that project: the next read sees it.
-			const [ws] = await t.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, wsId));
 			const handlers = (t.deps.links as unknown as { eventHandlers: Map<string, ((runnerId: string, p: unknown) => unknown)[]> }).eventHandlers;
-			const fire = (name: string, p: unknown) => Promise.all((handlers.get(name) ?? []).map((h) => h(ws!.runnerId!, p)));
+			const fire = (name: string, p: unknown) => Promise.all((handlers.get(name) ?? []).map((h) => h(runnerId, p)));
 			// A change elsewhere in the project does not count.
 			await fire("fs.changed", { workspaceId: wsId, container: "checkout", paths: ["src/app.ts"] });
 			await Bun.sleep(20);
@@ -351,17 +338,12 @@ describe("mods step 3", () => {
 			expect(await has()).toBe(true);
 			// The re-read after a burst (half a second) tells the pages when something changed since the burst began.
 			await Bun.sleep(600);
-			const published: { channel: string; name: string }[] = [];
-			const publish = t.deps.broker.publish.bind(t.deps.broker);
-			t.deps.broker.publish = (channel, name, payload, except) => {
-				published.push({ channel, name });
-				publish(channel, name, payload, except);
-			};
+			const { published, restore } = spyPublish();
 			try {
 				answer = missing;
 				await fire("git.changed", { workspaceId: wsId, container: "checkout", repo: null });
 				await Bun.sleep(700);
-				expect(published).toContainEqual({ channel: `ws:${wsId}`, name: "mods.changed" });
+				expect(published).toContainEqual(expect.objectContaining({ channel: `ws:${wsId}`, name: "mods.changed" }));
 				// Reload: read now, the mods seen there in the answer.
 				answer = found;
 				const reloaded = await json<ModList>(mia.post(`${base}/mods/reload?project=${projectId}`, {}));
@@ -370,31 +352,25 @@ describe("mods step 3", () => {
 				expect(await has()).toBe(true);
 				expect((await json<ModList>(mia.post(`${base}/mods/reload?project=${projectId}`, {}))).mods.some((m) => m.id === "deploys")).toBe(false);
 			} finally {
-				t.deps.broker.publish = publish;
+				restore();
 			}
 		});
 	});
 
-	describe("kv live", () => {
-		test("a kept value's change is told to its readers: a member's to that member only, the project's to the workspace", async () => {
-			const published: { channel: string; name: string; payload: unknown }[] = [];
-			const publish = t.deps.broker.publish.bind(t.deps.broker);
-			t.deps.broker.publish = (channel, name, payload, except) => {
-				published.push({ channel, name, payload });
-				publish(channel, name, payload, except);
-			};
-			try {
-				await json(mia.put(`${base}/mods/lab/kv/last?project=${projectId}`, { value: { n: 1 } }));
-				expect(published.filter((p) => p.name === "mod.kv.changed")).toEqual([{ channel: `user:${mia.id}`, name: "mod.kv.changed", payload: { modId: "lab", key: "last", scope: "member", projectId: null } }]);
+	test("a kept value's change is told to its readers: a member's to that member only, the project's to the workspace", async () => {
+		const { published, restore } = spyPublish();
+		try {
+			for (const [who, query, channel, scope, pid] of [
+				[mia, `project=${projectId}`, `user:${mia.id}`, "member", null],
+				[alex, `project=${projectId}&scope=project`, `ws:${wsId}`, "project", projectId],
+				[alex, "scope=org", `org:${orgId}`, "org", null],
+			] as const) {
 				published.length = 0;
-				await json(alex.put(`${base}/mods/lab/kv/last?project=${projectId}&scope=project`, { value: { n: 2 } }));
-				expect(published.filter((p) => p.name === "mod.kv.changed")).toEqual([{ channel: `ws:${wsId}`, name: "mod.kv.changed", payload: { modId: "lab", key: "last", scope: "project", projectId } }]);
-				published.length = 0;
-				await json(alex.put(`${base}/mods/lab/kv/last?scope=org`, { value: { n: 3 } }));
-				expect(published.filter((p) => p.name === "mod.kv.changed")).toEqual([{ channel: `org:${orgId}`, name: "mod.kv.changed", payload: { modId: "lab", key: "last", scope: "org", projectId: null } }]);
-			} finally {
-				t.deps.broker.publish = publish;
+				await json(who.put(`${base}/mods/lab/kv/last?${query}`, { value: { scope } }));
+				expect(published.filter((p) => p.name === "mod.kv.changed")).toEqual([{ channel, name: "mod.kv.changed", payload: { modId: "lab", key: "last", scope, projectId: pid } }]);
 			}
-		});
+		} finally {
+			restore();
+		}
 	});
 });

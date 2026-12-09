@@ -9,7 +9,8 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -726,8 +727,7 @@ const ROUTES: Record<string, Route> = {
 	"PATCH /v1/comments/{id}": { policy: "ws.view", body: { body: "Edited" }, skipAllowed: true },
 	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/sheets": { policy: "ws.view" },
-	"POST /v1/workspaces/{ws}/sheets": { policy: "ws.edit", body: { name: "Dev" } },
-	// The sample canvas is open to the whole workspace: renaming it takes edit rights; its access and members, and deleting, take an owner (or the creator).
+	// The sample sheet (a document of docs kept apart) is open to the whole workspace: renaming it takes edit rights; its access and members, and deleting, take an owner (or the creator).
 	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
 	"DELETE /v1/sheets/{id}": { policy: "ws.own" },
 	"GET /v1/workspaces/{ws}/library": { policy: "ws.view" },
@@ -826,11 +826,6 @@ const ROUTES: Record<string, Route> = {
 
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
-	// Review digest. No runner is connected and the project has no worktree: past the gate it is 404 repo_not_found.
-	"GET /v1/containers/{id}/review": { policy: "ws.view" },
-	"PUT /v1/containers/{id}/review/read/{changeId}": { policy: "ws.view", body: { contentHash: "abc123" } },
-	"DELETE /v1/containers/{id}/review/read/{changeId}": { policy: "ws.view" },
-	"GET /v1/containers/{id}/review/checklist": { policy: "ws.view" },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/stop": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/apps/{repo}/{name}/restart": { policy: "ws.edit", body: {} },
@@ -992,99 +987,90 @@ beforeAll(async () => {
 	// Nothing here may reach the real GitHub.
 	t = await createTestApp({ GITHUB_API_URL: "http://127.0.0.1:9", GITHUB_WEB_URL: "http://127.0.0.1:9" });
 	const { db } = t.deps;
+	/** Inserts one row; its id. */
+	const add = async <T extends PgTable & { id: PgColumn }>(table: T, values: T["$inferInsert"]) => ((await db.insert(table).values(values as never).returning({ id: table.id })) as { id: string }[])[0]!.id;
 	const owner = await t.signUp("owner@northport.dev", "Owner");
-	const org = (await (await owner.post("/v1/orgs", { name: "Northport" })).json()) as { id: string };
-	const join = async (email: string, role: "admin" | "member") => {
-		const created = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { email, role })).json()) as { url: string };
-		const person = await t.signUp(email);
-		const accepted = await person.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-		if (accepted.status !== 200) throw new Error(`could not join: ${accepted.status}`);
-		return person;
-	};
-	people.admin = await join("admin@northport.dev", "admin");
-	people.member = await join("member@northport.dev", "member");
-	people.viewer = await join("viewer@northport.dev", "member");
-	const spare = await join("spare@northport.dev", "member");
+	const orgId = await t.createOrg(owner, "Northport");
+	people.admin = await t.addMember(owner, orgId, "admin@northport.dev", undefined, "admin");
+	people.member = await t.addMember(owner, orgId, "member@northport.dev");
+	people.viewer = await t.addMember(owner, orgId, "viewer@northport.dev");
+	const spare = await t.addMember(owner, orgId, "spare@northport.dev");
 	people.outsider = await t.signUp("outsider@elsewhere.dev");
-	await people.outsider.post("/v1/orgs", { name: "Elsewhere" });
+	await t.createOrg(people.outsider, "Elsewhere");
 
-	const [ws] = await db.insert(workspace).values({ orgId: org.id, slug: "asset-library", name: "Asset library", status: "ready", createdBy: owner.id }).returning();
-	await db.insert(workspaceMember).values({ workspaceId: ws!.id, userId: people.viewer.id, role: "viewer" });
-	const [rp] = await db.insert(repo).values({ orgId: org.id, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
-	await db.insert(workspaceRepo).values({ workspaceId: ws!.id, repoId: rp!.id, status: "ready" });
-	const [wag] = await db.insert(workspaceAgent).values({ workspaceId: ws!.id, provider: "claude", name: "Claude Code", position: 0 }).returning();
-	const [crw] = await db.insert(crewRule).values({ workspaceId: ws!.id, name: "Default", agentIds: [wag!.id], isDefault: true, position: 0 }).returning();
-	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" }).returning();
+	const ws = await t.addWorkspace(orgId, owner, { slug: "asset-library", name: "Asset library" });
+	const member = people.member.id;
+	await db.insert(workspaceMember).values({ workspaceId: ws, userId: people.viewer.id, role: "viewer" });
+	const rp = await add(repo, { orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" });
+	await db.insert(workspaceRepo).values({ workspaceId: ws, repoId: rp, status: "ready" });
+	const wag = await add(workspaceAgent, { workspaceId: ws, provider: "claude", name: "Claude Code", position: 0 });
+	ids["id@crew-rules"] = ids["rule@crew"] = await add(crewRule, { workspaceId: ws, name: "Default", agentIds: [wag], isDefault: true, position: 0 });
+	const ctr = await add(container, { workspaceId: ws, slug: "bulk-select", title: "Bulk select", instructions: "Add bulk select.", status: "draft" });
 	// The member's own chat of the project: its summary is theirs alone to share (everyone else: 404).
-	const [ch] = await db.insert(chat).values({ workspaceId: ws!.id, containerId: ctr!.id, userId: people.member.id }).returning();
-	const [edit] = await db.insert(docEdit).values({ workspaceId: ws!.id, docId: "doc_none", chatId: ch!.id, batchId: "turn_authz:doc_none", before: "a", after: "b" }).returning();
-	const [ghi] = await db.insert(githubInstallation).values({ orgId: org.id, installationId: 7, accountLogin: "northport" }).returning();
-	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws!.id, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
-	const [ntf] = await db.insert(notification).values({ userId: people.member.id, workspaceId: ws!.id, kind: "done", title: "Done", body: "", href: "/" }).returning();
-	const runner = (await (await owner.post(`/v1/orgs/${org.id}/runners`, { name: "northport-01" })).json()) as { runner: { id: string } };
+	const ch = await add(chat, { workspaceId: ws, containerId: ctr, userId: member });
+	ids["id@doc-edits"] = await add(docEdit, { workspaceId: ws, docId: "doc_none", chatId: ch, batchId: "turn_authz:doc_none", before: "a", after: "b" });
+	ids["id@installations"] = await add(githubInstallation, { orgId, installationId: 7, accountLogin: "northport" });
+	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
+	ids["id@notifications"] = await add(notification, { userId: member, workspaceId: ws, kind: "done", title: "Done", body: "", href: "/" });
+	const runner = (await (await owner.post(`/v1/orgs/${orgId}/runners`, { name: "northport-01" })).json()) as { runner: { id: string } };
 	const personal = (await (await people.member.post("/v1/me/runners", { name: "member-pc" })).json()) as { runner: { id: string } };
-	const invite = (await (await owner.post(`/v1/orgs/${org.id}/invites`, { role: "member" })).json()) as { invite: { id: string }; url: string };
+	const invite = (await (await owner.post(`/v1/orgs/${orgId}/invites`, { role: "member" })).json()) as { invite: { id: string }; url: string };
 	const account = (await (await people.member.post("/v1/agent-accounts", { provider: "codex" })).json()) as { id: string };
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
-	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
+	const thread = await add(commentThread, { workspaceId: ws, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id });
 	// A channel of the member alone: everyone else is told it does not exist.
-	const [cnv] = await db.insert(conversation).values({ workspaceId: ws!.id, kind: "channel", name: "member-only", createdBy: people.member.id }).returning();
-	await db.insert(conversationMember).values({ conversationId: cnv!.id, userId: people.member.id });
-	const [cvm] = await db.insert(conversationMessage).values({ conversationId: cnv!.id, seq: 1, userId: people.member.id, body: "First" }).returning();
+	const cnv = await add(conversation, { workspaceId: ws, kind: "channel", name: "member-only", createdBy: member });
+	await db.insert(conversationMember).values({ conversationId: cnv, userId: member });
+	const cvm = await add(conversationMessage, { conversationId: cnv, seq: 1, userId: member, body: "First" });
 	// The member's agent's proposal in that channel, and the member's approval rule on the project.
-	const [prp] = await db.insert(agentProposal).values({ workspaceId: ws!.id, messageId: cvm!.id, kind: "project", askedBy: people.member.id, payload: { title: "History", description: "x", repos: [], context: [], reviewers: [], agent: "Claude" } }).returning();
-	const [apr] = await db.insert(approvalRule).values({ containerId: ctr!.id, ownerId: people.member.id, forUserId: owner.id, scope: "project" }).returning();
-	const [cyc] = await db.insert(cycle).values({ workspaceId: ws!.id, name: "Cycle 1", startsOn: "2026-01-05", endsOn: "2026-01-30", createdBy: owner.id }).returning();
-	const [cgl] = await db.insert(cycleGoal).values({ cycleId: cyc!.id, area: "Frontend", title: "Ship it", position: 0 }).returning();
-	const ent = await createEntity(db, { orgId: org.id, workspaceId: ws!.id, kind: "doc", components: { Title: { text: "Entity" }, Tags: { tags: ["a"] } }, by: owner.id, createdBy: owner.id });
-	const [tsk] = await db.insert(task).values({ workspaceId: ws!.id, number: 1, title: "First task", position: 0, createdBy: owner.id }).returning();
+	ids["id@agent-proposals"] = await add(agentProposal, { workspaceId: ws, messageId: cvm, kind: "project", askedBy: member, payload: { title: "History", description: "x", repos: [], context: [], reviewers: [], agent: "Claude" } });
+	ids["id@approval-rules"] = await add(approvalRule, { containerId: ctr, ownerId: member, forUserId: owner.id, scope: "project" });
+	const cyc = await add(cycle, { workspaceId: ws, name: "Cycle 1", startsOn: "2026-01-05", endsOn: "2026-01-30", createdBy: owner.id });
+	ids["id@cycle-goals"] = await add(cycleGoal, { cycleId: cyc, area: "Frontend", title: "Ship it", position: 0 });
+	const ent = await createEntity(db, { orgId, workspaceId: ws, kind: "doc", components: { Title: { text: "Entity" }, Tags: { tags: ["a"] } }, by: owner.id, createdBy: owner.id });
+	const tsk = await add(task, { workspaceId: ws, number: 1, title: "First task", position: 0, createdBy: owner.id });
 	// The member's private calendar entry: everyone else is told it does not exist.
-	const [cal] = await db.insert(calendarEntry).values({ workspaceId: ws!.id, ownerId: people.member.id, title: "Dentist", startsAt: new Date("2026-12-16T09:00:00Z"), endsAt: new Date("2026-12-16T10:00:00Z") }).returning();
-	const [attachedLink] = await db.insert(entityLink).values({ workspaceId: ws!.id, fromKey: "doc:doc_a", fromKind: "doc", toKey: "file:uploads/a.pdf", toKind: "file", relation: "attached", originKey: "doc:doc_a", createdBy: owner.id }).returning();
-	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
-	const [menv] = await db.insert(monitorEnvironment).values({ orgId: org.id, workspaceId: ws!.id, name: "production", isDefault: true }).returning();
-	await db.insert(monitorEnvVar).values({ environmentId: menv!.id, name: "HOST", value: "https://api.northport.dev" });
-	const [flw] = await db.insert(flow).values({ orgId: org.id, workspaceId: ws!.id, name: "API health", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
-	const [frn] = await db.insert(flowRun).values({ flowId: flw!.id, workspaceId: ws!.id, status: "passed", triggeredBy: "manual" }).returning();
-	const [cmon] = await db.insert(cronMonitor).values({ orgId: org.id, workspaceId: ws!.id, name: "Nightly backup", pingToken: "ping-token-000000000000000", schedule: "0 3 * * *", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
-	const [msrc] = await db.insert(monitorSource).values({ workspaceId: ws!.id, monitorKind: "flow", monitorId: flw!.id, repoId: rp!.id, path: "src/routes/health.ts" }).returning();
-	for (const kind of ["flows", "cron", "environments"]) (ROUTES[`POST /v1/monitors/${kind}/{id}/sources`]!.body as { repoId: string }).repoId = rp!.id;
-	const [isrc] = await db.insert(insightSource).values({ orgId: org.id, workspaceId: ws!.id, name: "Shop", display: "db.northport.dev:5432/shop", sslMode: "require", tableStructure: [{ schema: "public", name: "orders", visible: true, columns: [{ name: "total", type: "integer", nullable: false, visible: true }] }] }).returning();
-	const [ibrd] = await db.insert(insightBoard).values({ orgId: org.id, workspaceId: ws!.id, sourceId: isrc!.id, name: "Sales" }).returning();
-	const [icrd] = await db.insert(insightCard).values({ boardId: ibrd!.id, question: "Orders?", title: "Orders", sql: "select count(*) as value from orders", viz: "stat" }).returning();
-	ROUTES["POST /v1/workspaces/{ws}/insights/boards"]!.body = { name: "Sales", sourceId: isrc!.id };
-	ROUTES["POST /v1/workspaces/{ws}/stats"]!.body = { blockId: "blk_stat", sourceId: isrc!.id, question: "How many orders today?" };
-	const [mach] = await db.insert(monitorAlertChannel).values({ orgId: org.id, workspaceId: ws!.id, kind: "email", name: "On call", target: "oncall@northport.dev" }).returning();
-	const stp = await t.deps.status.createPage({ id: ws!.id, orgId: org.id }, { title: "Northport", published: true }, owner.id);
-	const stc = await t.deps.status.createComponent(stp, { name: "API", flowIds: [flw!.id], cronIds: [cmon!.id] });
+	ids["id@calendar-entries"] = await add(calendarEntry, { workspaceId: ws, ownerId: member, title: "Dentist", startsAt: new Date("2026-12-16T09:00:00Z"), endsAt: new Date("2026-12-16T10:00:00Z") });
+	ids["id@links"] = await add(entityLink, { workspaceId: ws, fromKey: "doc:doc_a", fromKind: "doc", toKey: "file:uploads/a.pdf", toKind: "file", relation: "attached", originKey: "doc:doc_a", createdBy: owner.id });
+	ids["id@comments"] = await add(comment, { threadId: thread, userId: owner.id, body: "First" });
+	ids["id@sheets"] = await add(canvasSheet, { workspaceId: ws, name: "Creative", kind: "tab", createdBy: owner.id });
+	const menv = await add(monitorEnvironment, { orgId, workspaceId: ws, name: "production", isDefault: true });
+	await db.insert(monitorEnvVar).values({ environmentId: menv, name: "HOST", value: "https://api.northport.dev" });
+	const flw = await add(flow, { orgId, workspaceId: ws, name: "API health", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE });
+	ids["id@runs"] = await add(flowRun, { flowId: flw, workspaceId: ws, status: "passed", triggeredBy: "manual" });
+	const cmon = await add(cronMonitor, { orgId, workspaceId: ws, name: "Nightly backup", pingToken: "ping-token-000000000000000", schedule: "0 3 * * *", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE });
+	ids["id@monitors-sources"] = await add(monitorSource, { workspaceId: ws, monitorKind: "flow", monitorId: flw, repoId: rp, path: "src/routes/health.ts" });
+	for (const kind of ["flows", "cron", "environments"]) (ROUTES[`POST /v1/monitors/${kind}/{id}/sources`]!.body as { repoId: string }).repoId = rp;
+	const isrc = await add(insightSource, { orgId, workspaceId: ws, name: "Shop", display: "db.northport.dev:5432/shop", sslMode: "require", tableStructure: [{ schema: "public", name: "orders", visible: true, columns: [{ name: "total", type: "integer", nullable: false, visible: true }] }] });
+	const ibrd = await add(insightBoard, { orgId, workspaceId: ws, sourceId: isrc, name: "Sales" });
+	ids["id@cards"] = await add(insightCard, { boardId: ibrd, question: "Orders?", title: "Orders", sql: "select count(*) as value from orders", viz: "stat" });
+	ROUTES["POST /v1/workspaces/{ws}/insights/boards"]!.body = { name: "Sales", sourceId: isrc };
+	ROUTES["POST /v1/workspaces/{ws}/stats"]!.body = { blockId: "blk_stat", sourceId: isrc, question: "How many orders today?" };
+	ids["id@alert-channels"] = await add(monitorAlertChannel, { orgId, workspaceId: ws, kind: "email", name: "On call", target: "oncall@northport.dev" });
+	const stp = await t.deps.status.createPage({ id: ws, orgId }, { title: "Northport", published: true }, owner.id);
+	const stc = await t.deps.status.createComponent(stp, { name: "API", flowIds: [flw], cronIds: [cmon] });
 	const inc = await t.deps.status.createIncident(stp, { title: "API errors", body: "We see errors." }, owner.id);
 	const mnt = await t.deps.status.createMaintenance(stp, { title: "Upgrade", startsAt: "2030-01-01T00:00:00Z", endsAt: "2030-01-01T01:00:00Z" }, owner.id);
-	const [fbe] = await db.insert(feedbackEntry).values({ orgId: org.id, workspaceId: ws!.id, source: "api", kind: "feature", title: "Bulk download", body: "" }).returning();
-	await db.insert(feedbackForm).values({ orgId: org.id, workspaceId: ws!.id, slug: "asset-library-feedback", title: "Asset library feedback", published: true });
-	const [ssub] = await db.insert(statusSubscriber).values({ pageId: stp.id, email: "reader@example.com", unsubscribeTokenHash: "hash-of-a-token" }).returning();
-	const [iev] = await db.insert(incidentEvidence).values({ incidentId: inc.id, contentHash: "x", items: [] }).returning();
-	const [idrf] = await db.insert(incidentDraft).values({ incidentId: inc.id, evidenceId: iev!.id, kind: "postmortem", status: "ready", draft: { observations: [], hypotheses: [], summary: "API errors for ten minutes." } }).returning();
+	ids["id@feedback-entries"] = await add(feedbackEntry, { orgId, workspaceId: ws, source: "api", kind: "feature", title: "Bulk download", body: "" });
+	await db.insert(feedbackForm).values({ orgId, workspaceId: ws, slug: "asset-library-feedback", title: "Asset library feedback", published: true });
+	ids["id@status-subscribers"] = await add(statusSubscriber, { pageId: stp.id, email: "reader@example.com", unsubscribeTokenHash: "hash-of-a-token" });
+	const iev = await add(incidentEvidence, { incidentId: inc.id, contentHash: "x", items: [] });
+	ids["id@incident-drafts"] = await add(incidentDraft, { incidentId: inc.id, evidenceId: iev, kind: "postmortem", status: "ready", draft: { observations: [], hypotheses: [], summary: "API errors for ten minutes." } });
 
-	const [act] = await db.insert(action).values({ orgId: org.id, workspaceId: ws!.id, slug: "vectorize-menu", kind: "action", title: "Vectorize menu", toolName: "vectorize_menu", liveAt: new Date() }).returning();
+	const act = await add(action, { orgId, workspaceId: ws, slug: "vectorize-menu", kind: "action", title: "Vectorize menu", toolName: "vectorize_menu", liveAt: new Date() });
 	const manifest = { kind: "action" as const, title: "Vectorize menu", description: "", inputs: [], steps: [{ id: "run", name: "Run", kind: "script" as const, run: "run.sh", tools: [], reads: [], writes: [], secrets: [], optional: false, approvers: [], timeoutMs: 60_000 }], outputs: [], triggers: [], repos: [] };
-	const [acv] = await db.insert(actionVersion).values({ workspaceId: ws!.id, actionId: act!.id, number: 1, status: "applied", branch: "main", commitSha: "abc1234", manifest }).returning();
-	const [prop] = await db.insert(actionVersion).values({ workspaceId: ws!.id, actionId: act!.id, status: "proposed", branch: "edit/x", commitSha: "def5678", manifest }).returning();
-	await db.update(action).set({ currentVersionId: acv!.id });
-	const [acr] = await db.insert(actionRun).values({ workspaceId: ws!.id, actionId: act!.id, versionId: acv!.id, number: 1, status: "failed", triggeredBy: "manual", inputs: {} }).returning();
-	const [acs] = await db.insert(actionSecret).values({ orgId: org.id, workspaceId: ws!.id, name: "STEAM_USER", scope: "workspace" }).returning();
-	const [acx] = await db.insert(actionTool).values({ workspaceId: ws!.id, name: "godot", installScript: "actions/.toolbox/godot.sh" }).returning();
-	const [acf] = await db.insert(actionFolder).values({ workspaceId: ws!.id, path: "files/menus/" }).returning();
+	const acv = await add(actionVersion, { workspaceId: ws, actionId: act, number: 1, status: "applied", branch: "main", commitSha: "abc1234", manifest });
+	ids["id@action-versions"] = await add(actionVersion, { workspaceId: ws, actionId: act, status: "proposed", branch: "edit/x", commitSha: "def5678", manifest });
+	await db.update(action).set({ currentVersionId: acv });
+	ids["id@action-runs"] = await add(actionRun, { workspaceId: ws, actionId: act, versionId: acv, number: 1, status: "failed", triggeredBy: "manual", inputs: {} });
+	ids["id@action-secrets"] = await add(actionSecret, { orgId, workspaceId: ws, name: "STEAM_USER", scope: "workspace" });
+	ids["id@action-toolbox-tools"] = await add(actionTool, { workspaceId: ws, name: "godot", installScript: "actions/.toolbox/godot.sh" });
+	ids["id@action-toolbox-folders"] = await add(actionFolder, { workspaceId: ws, path: "files/menus/" });
 
 	Object.assign(ids, {
-		"id@actions": act!.id,
-		"id@action-versions": prop!.id,
-		"id@action-runs": acr!.id,
-		"id@action-secrets": acs!.id,
-		"id@action-toolbox-tools": acx!.id,
-		"id@action-toolbox-folders": acf!.id,
-		org: org.id,
-		ws: ws!.id,
+		"id@actions": act,
+		org: orgId,
+		ws,
 		userId: spare.id,
 		token: invite.url.split("/invite/")[1]!,
 		sha: "abc1234",
@@ -1100,15 +1086,12 @@ beforeAll(async () => {
 		linkId: "crp_none",
 		"slug@workspaces": "asset-library",
 		"slug@by-slug": "bulk-select",
-		"id@containers": ctr!.id,
-		containerId: ctr!.id,
+		"id@containers": ctr,
+		containerId: ctr,
 		"id@conflicts": "cfl_0000000000000000000000000a",
-		"id@chats": ch!.id,
-		"id@doc-edits": edit!.id,
+		"id@chats": ch,
 		batch: "turn_authz:doc_none",
-		"id@workspace-agents": wag!.id,
-		"id@crew-rules": crw!.id,
-		"rule@crew": crw!.id,
+		"id@workspace-agents": wag,
 		"child@second-opinions": "cht_nope",
 		"id@agent-accounts": account.id,
 		"id@api-keys": key.key.id,
@@ -1116,54 +1099,38 @@ beforeAll(async () => {
 		version: "1",
 		"id@buckets": "bkt_none",
 		label: "web-none0000",
-		"id@comment-threads": thread!.id,
-		"id@links": attachedLink!.id,
-		"id@conversations": cnv!.id,
-		"id@conversation-messages": cvm!.id,
-		"id@agent-proposals": prp!.id,
-		"id@approval-rules": apr!.id,
-		"id@cycles": cyc!.id,
-		"id@cycle-goals": cgl!.id,
-		"id@tasks": tsk!.id,
-		key: `task:${tsk!.id}`,
-		"id@calendar-entries": cal!.id,
+		"id@comment-threads": thread,
+		"id@conversations": cnv,
+		"id@conversation-messages": cvm,
+		"id@cycles": cyc,
+		"id@tasks": tsk,
+		key: `task:${tsk}`,
 		number: "1",
-		"id@comments": note!.id,
-		"id@sheets": sheet!.id,
-		"id@environments": menv!.id,
+		"id@environments": menv,
 		"name@vars": "HOST",
-		"id@flows": flw!.id,
-		"id@runs": frn!.id,
-		"id@alert-channels": mach!.id,
-		"id@cron": cmon!.id,
-		"id@sources": isrc!.id,
+		"id@flows": flw,
+		"id@cron": cmon,
+		"id@sources": isrc,
 		entity: ent.id,
 		type: "Tags",
-		"id@monitors-sources": msrc!.id,
-		"id@insights-boards": ibrd!.id,
-		"id@cards": icrd!.id,
+		"id@insights-boards": ibrd,
 		user: spare.id,
 		"id@feedback": "fbk_none",
-		"id@feedback-entries": fbe!.id,
 		"slug@feedback-forms": "asset-library-feedback",
 		code: "ABCD-EFGH",
 		repo: "atlas",
 		name: "web",
 		var: "LOG_LEVEL",
-		// Change ids hold `/` and `#`: the client sends them encoded.
-		changeId: encodeURIComponent("src/a.ts#function:main"),
 		port: "5173",
 		domain: "more.northport.dev",
 		provider: "mistral",
-		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",
 		"id@runners": runner.runner.id,
 		"runner@grants": runner.runner.id,
 		"id@me-runners": personal.runner.id,
 		"id@runner-promotions": "rpr_none",
 		"id@invites": invite.invite.id,
-		"id@installations": ghi!.id,
-		"id@repos": rp!.id,
+		"id@repos": rp,
 		"id@terminals": "trm_none",
 		"id@uploads": "upl_none",
 		"id@status-pages": stp.id,
@@ -1171,31 +1138,29 @@ beforeAll(async () => {
 		"id@status-components": stc.id,
 		"id@incidents": inc.id,
 		"id@maintenance": mnt.id,
-		"id@status-subscribers": ssub!.id,
-		"id@incident-drafts": idrf!.id,
+		doc: "doc_shared01",
+		"stage@stages": "1",
+		// A runner id the workspace does not allow: a call past the gate finds nothing (404).
+		"runner@runners": "rnr_nope",
+		"mod@mods": "authz",
+		"key@kv": "ui.filters",
+		"name@secrets": "AUTHZ_KEY",
+		"hook@webhooks": "hk_authz_missing",
+		"event@events": "1",
+		"system@systems": "inbound",
+		"provider@oauth": "github",
+		"action@mod-actions": "checklist.open",
 	});
-	const [gl] = await t.deps.db.insert(goal).values({ workspaceId: ids.ws!, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" }).returning();
-	ids["id@goals"] = gl!.id;
-	ids.env = (await t.deps.db.insert(appEnvironment).values({ orgId: ids.org!, workspaceId: ids.ws!, name: "Staging", slug: "staging" }).returning())[0]!.id;
-	ids.doc = "doc_shared01";
-	ids["stage@stages"] = "1";
-	// A runner id the workspace does not allow: a call past the gate finds nothing (404).
-	ids["runner@runners"] = "rnr_nope";
-	ids["project@projects"] = (await t.deps.db.insert(container).values({ workspaceId: ids.ws!, slug: "goal-card", title: "A card", instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId: gl!.id, goalPosition: 0 }).returning())[0]!.id;
+	const gl = await add(goal, { workspaceId: ws, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" });
+	ids["id@goals"] = gl;
+	ids.env = await add(appEnvironment, { orgId, workspaceId: ws, name: "Staging", slug: "staging" });
+	ids["project@projects"] = await add(container, { workspaceId: ws, slug: "goal-card", title: "A card", instructions: "The plan", status: "draft", agentState: "idle", unstarted: true, goalId: gl, goalPosition: 0 });
 	// A workspace's own mod with one version, and a draft of it, for the mods routes.
 	const authzMod = { "mod.json": JSON.stringify({ id: "authz", name: "Authz", version: "1.0.0", rules: "rules.md" }), "rules.md": "Be brief." };
-	await t.deps.db.insert(modSource).values({ orgId: ids.org!, modId: "authz", home: "workspace", homeId: ids.ws!, files: authzMod, rev: 1 });
-	await t.deps.db.insert(modRevision).values({ orgId: ids.org!, modId: "authz", rev: 1, files: authzMod, message: "First" });
-	ids["mod@mods"] = "authz";
-	ids["draft@drafts"] = (await t.deps.db.insert(modDraft).values({ orgId: ids.org!, modId: "authz", workspaceId: ids.ws!, summary: "Shorter rules", baseRev: 1, changes: { "rules.md": "Be very brief." } }).returning())[0]!.id;
-	ids["key@kv"] = "ui.filters";
-	ids["name@secrets"] = "AUTHZ_KEY";
-	ids["hook@webhooks"] = "hk_authz_missing";
-	ids["event@events"] = "1";
-	ids["system@systems"] = "inbound";
-	ids["provider@oauth"] = "github";
-	ids["action@mod-actions"] = "checklist.open";
-	ids["id@investigations"] = (await t.deps.db.insert(canvasSheet).values({ workspaceId: ids.ws!, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" }).returning())[0]!.id;
+	await db.insert(modSource).values({ orgId, modId: "authz", home: "workspace", homeId: ws, files: authzMod, rev: 1 });
+	await db.insert(modRevision).values({ orgId, modId: "authz", rev: 1, files: authzMod, message: "First" });
+	ids["draft@drafts"] = await add(modDraft, { orgId, modId: "authz", workspaceId: ws, summary: "Shorter rules", baseRev: 1, changes: { "rules.md": "Be very brief." } });
+	ids["id@investigations"] = await add(canvasSheet, { workspaceId: ws, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" });
 	// Some sixty rows and calls: a few seconds, more when every core runs a test file.
 }, 30_000);
 afterAll(() => t.close());
@@ -1294,8 +1259,8 @@ describe("a feature that is off", () => {
 	const routesOf = (feature: FeatureKey) =>
 		Object.entries(ROUTES).filter(([key]) => {
 			const [method, path] = key.split(" ") as [string, string];
-			// The sheet in the samples is a canvas: its routes are Canvas's.
-			return (featureOfRoute(method, path) ?? (path.startsWith("/v1/sheets/") ? featureOfSheet("canvas") : null)) === feature;
+			// The sheet in the samples is a `tab`: its routes are Docs'.
+			return (featureOfRoute(method, path) ?? (path.startsWith("/v1/sheets/") ? featureOfSheet("tab") : null)) === feature;
 		});
 	const callerOf = (route: Route): Actor | null => {
 		if (route.policy === "public") return "anon";

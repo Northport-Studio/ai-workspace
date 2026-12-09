@@ -14,7 +14,6 @@ import { RUN_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun, TestRunDir } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
-import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
@@ -402,8 +401,6 @@ export const runnerMethods = {
 		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),
 		z.object({ diff: z.string(), truncated: z.boolean() }),
 	),
-	/** The review digest of a checkout's HEAD against its merge base with `base` (`origin/main`), computed in the box. */
-	"review.digest": defineMethod(z.object({ root: RootRef, base: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/) }), ReviewDigest),
 	"git.commit": defineMethod(z.object({ root: RootRef, message: z.string(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),

@@ -85,23 +85,19 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 
 	/**
 	 * Where a monitor made here goes. In a project's box: always a draft of that project, on its own document. In the
-	 * workspace's box: a draft in a document of the workspace when asked (`--draft`, in the canvas `--sheet` or the document the turn was sent from),
-	 * else live at once, as when a person makes one by hand.
+	 * workspace's box: a draft in the workspace's own document when asked (`--draft`), else live at once, as when a
+	 * person makes one by hand.
 	 */
-	const draftPlace = async (wanted: { draft?: boolean; sheet?: string | null }): Promise<(DraftPlace & { docId: string }) | undefined> => {
-		// A project's own monitors, unless the "Draft monitors" dialog asked this turn for drafts on a tab.
-		const forTab = caller.kind === "turn" && !!caller.ref && deps.chats.draftsMonitors(caller.ref);
-		if (caller.container && !forTab) {
+	const draftPlace = async (wanted: { draft?: boolean }): Promise<(DraftPlace & { docId: string }) | undefined> => {
+		// A project's own monitors, unless the "Draft monitors" dialog asked this turn for drafts in the workspace's document.
+		const forWorkspace = caller.kind === "turn" && !!caller.ref && deps.chats.draftsMonitors(caller.ref);
+		if (caller.container && !forWorkspace) {
 			const project = await deps.containers.bySlug(caller.workspaceId, caller.container);
 			if (!project || project.closedAt) throw new RequestError(404, "project_not_found", `There is no open project ${caller.container} in this workspace.`);
-			return monitors.drafts.placeFor(caller.workspaceId, caller.userId, project, undefined);
+			return monitors.drafts.placeFor(caller.workspaceId, caller.userId, project);
 		}
-		if (!wanted.draft) {
-			if (wanted.sheet) throw new RequestError(400, "invalid_request", "--sheet goes with --draft: a monitor made without --draft runs at once and has no block.");
-			return undefined;
-		}
-		const turnSheet = caller.kind === "turn" && caller.ref ? deps.chats.sheetOfTurn(caller.ref) : null;
-		return monitors.drafts.placeFor(caller.workspaceId, caller.userId, null, wanted.sheet ?? turnSheet ?? null);
+		if (!wanted.draft) return undefined;
+		return monitors.drafts.placeFor(caller.workspaceId, caller.userId, null);
 	};
 	/** `--source <repo>:<path>` as rows: the repository must be one of this workspace's. */
 	const sourcesOf = async (list: { repo: string; path: string }[] | undefined) => {
@@ -269,10 +265,9 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			const [ws] = await db.select({ id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, caller.workspaceId));
 			if (!me || !ws) throw new RequestError(404, "not_found");
 			const source = await sourceRow(request.source);
-			// On the tab the turn was sent from, unless one is named; a tab the person may not open is not found.
-			const turnSheet = caller.kind === "turn" && caller.ref ? deps.chats.sheetOfTurn(caller.ref) : null;
-			const place = await sheetPlace(db, caller.userId, caller.workspaceId, request.sheet ?? turnSheet ?? null);
-			if (!place) throw new RequestError(404, "sheet_not_found", `There is no tab ${request.sheet ?? ""} you can open in this workspace.`);
+			// On the workspace's own document.
+			const place = await sheetPlace(db, caller.userId, caller.workspaceId, null);
+			if (!place) throw new RequestError(404, "not_found");
 			// A database whose tables were never read is read first, so the stat's agent knows what it may query.
 			const work = (async () => {
 				const read = source.tableStructure.length ? null : await monitors.insights.introspect(source);

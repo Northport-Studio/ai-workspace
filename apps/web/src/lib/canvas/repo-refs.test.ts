@@ -12,11 +12,8 @@ describe("repo refs", () => {
 		expect(intentsFor(branch).at(-1)?.label).toBe("Only create the branch");
 	});
 
-	test("only creating the branch asks for nothing and starts no agent", () => {
+	test("each intent fills in instructions that name the pull request, and a flow; only creating the branch asks for nothing and starts no agent", () => {
 		expect(projectRequest(branch, "branch")).toEqual({ flow: "spec", instructions: "", idle: true });
-	});
-
-	test("each intent fills in instructions that name the pull request, and a flow", () => {
 		const work = projectRequest(pull, "work");
 		expect(work.flow).toBe("spec");
 		expect(work.instructions).toContain("#42 “Bulk select”");

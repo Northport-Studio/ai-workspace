@@ -199,13 +199,13 @@ export const MonitorOutput = z
 	.meta({ id: "MonitorOutput" });
 export type MonitorOutput = z.infer<typeof MonitorOutput>;
 
-/** Turns drafts on: every ready one of a document (`sheetId`: a canvas, null for the workspace's own), or the ones named. */
+/** Turns drafts on: every ready one of a document (`sheetId`: a tab of docs kept apart, null for the workspace's own), or the ones named. */
 export const TurnOnMonitorsBody = z
 	.object({ sheetId: z.string().nullable().optional(), ids: z.array(z.string().max(64)).max(200).optional() })
 	.meta({ id: "TurnOnMonitorsBody" });
 export const TurnOnMonitorsResult = z.object({ turnedOn: z.array(MonitorOutput), waiting: z.array(MonitorOutput) }).meta({ id: "TurnOnMonitorsResult" });
 
-/** What waits for a person: drafts in the workspace's documents (its own, its canvases) and monitors a project has not merged. `count` is all of them. */
+/** What waits for a person: drafts in the workspace's documents (its own, its tabs of docs kept apart) and monitors a project has not merged. `count` is all of them. */
 export const MonitorsWaiting = z
 	.object({
 		sheets: z.array(z.object({ sheetId: z.string().nullable(), docId: z.string(), name: z.string(), count: z.number().int(), ready: z.number().int() })),
@@ -215,7 +215,7 @@ export const MonitorsWaiting = z
 	.meta({ id: "MonitorsWaiting" });
 export type MonitorsWaiting = z.infer<typeof MonitorsWaiting>;
 
-/** The document a project's monitors are merged into unless another is picked: a canvas, or (`sheetId` null) the workspace's own. */
+/** The document a project's monitors are merged into unless another is picked: a tab of docs kept apart, or (`sheetId` null) the workspace's own. */
 export const OutputTarget = z.object({ sheetId: z.string().nullable(), docId: z.string(), name: z.string() }).meta({ id: "OutputTarget" });
 /** The monitors a project made and has not merged into the workspace. */
 export const ContainerOutputs = z.object({ outputs: z.array(MonitorOutput), target: OutputTarget }).meta({ id: "ContainerOutputs" });

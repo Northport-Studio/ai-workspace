@@ -3,15 +3,13 @@
  * here, capturing what each turn is handed; `apps/runner/src/agent/adapters/acp.test.ts` follows the key from there.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import * as Y from "yjs";
-import { agentAccount, chat, chatMessage, container, runner, secret, workspace, workspaceMember } from "../db/schema/index.ts";
+import { agentAccount, chat, chatMessage, container, secret, workspace, workspaceMember } from "../db/schema/index.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const ALEX_KEY = "xai-alex-key-aaaaaaaaaaaaaaaa";
 const HANNAH_KEY = "xai-hannah-key-hhhhhhhhhhhhhh";
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 let t: TestApp;
 let alex: TestUser;
@@ -27,29 +25,20 @@ beforeAll(async () => {
 	process.stdout.write = ((chunk: string) => (logged.push(String(chunk)), realWrite(chunk))) as never;
 	process.stderr.write = ((chunk: string) => (logged.push(String(chunk)), realErr(chunk))) as never;
 	t = await createTestApp();
-	const { db, links, rooms } = t.deps;
+	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Berg");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Berg");
+	const runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: hannah.id, role: "editor" }).onConflictDoNothing();
 	const [ctr] = await db.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "x", status: "draft" }).returning();
 	ctrId = ctr!.id;
-	links.isOnline = () => true;
-	links.version = () => "0.66.0";
-	links.capabilities = () => caps;
-	links.call = (async () => ({ ok: true })) as never;
-	links.openStream = (async (_r: string, method: string, params: Record<string, unknown>) => {
+	fakeRunner(t, runnerId, undefined, { realAgents: true });
+	t.deps.links.openStream = (async (_r: string, method: string, params: Record<string, unknown>) => {
 		turns.push({ method, params });
-		return { sid: `s${turns.length}`, runnerId: r!.id, write() {}, close() {}, onData: (listener: (e: unknown) => void) => void queueMicrotask(() => { listener({ type: "session", id: `acp-${turns.length}` }); listener({ type: "message", text: "Done." }); listener({ type: "done", code: 0 }); }), onEnd() {} };
+		return { sid: `s${turns.length}`, runnerId, write() {}, close() {}, onData: (listener: (e: unknown) => void) => void queueMicrotask(() => { listener({ type: "session", id: `acp-${turns.length}` }); listener({ type: "message", text: "Done." }); listener({ type: "done", code: 0 }); }), onEnd() {} };
 	}) as never;
-	const docs = new Map<string, Y.Doc>();
-	rooms.read = (async (id: string, _r: string, read: (doc: Y.Doc) => unknown) => read(docs.get(id) ?? docs.set(id, new Y.Doc()).get(id)!)) as never;
-	rooms.drop = () => {};
 }, 60_000);
 afterAll(async () => {
 	process.stdout.write = realWrite as never;

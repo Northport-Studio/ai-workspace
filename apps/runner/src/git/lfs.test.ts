@@ -1,9 +1,10 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { git, gitRepo, tempDir } from "@yard/shared/testing";
 import { createTestRunner, type TestRunner } from "../testing/harness.ts";
-import { GitOps, LFS_MISSING } from "./ops.ts";
+import { lfsFailure } from "./lfs-failure.ts";
+import { GitOps, LFS_MISSING, parseCloneProgress, throttleProgress } from "./ops.ts";
 import type { Git } from "./run.ts";
 
 /** A repository that uses Git LFS: its files are downloaded, or the repository says plainly why not. */
@@ -19,29 +20,21 @@ beforeAll(async () => {
 afterAll(() => t.stop());
 
 describe("Git LFS in a primary clone", () => {
-	test("with git-lfs where git runs, the clone has no warning", async () => {
-		const result = await t.call("repo.ensure", { workspaceId: WS, slug: "game", url: `file://${remote}` });
-		expect(result.warning ?? null).toBeNull();
-	});
-
-	test("without git-lfs, a repository that uses LFS says so in plain words", async () => {
+	test("without git-lfs, a repository that uses LFS says so in plain words; one without LFS is left alone", async () => {
 		const calls: string[][] = [];
 		const fake = { run: async (_spec: unknown, _cwd: string, args: string[]) => (calls.push(args), args[0] === "grep" ? { code: 0, stdout: "", stderr: "" } : { code: 1, stdout: "", stderr: "git: 'lfs' is not a git command." }) };
 		const warning = await new GitOps(fake as unknown as Git).pullLfs({} as never, "/x", {});
 		expect(warning).toBe(LFS_MISSING);
 		expect(warning).toContain("install git-lfs");
 		expect(calls.some((a) => a[0] === "lfs" && a[1] === "pull")).toBe(false);
-	});
 
-	test("a repository without LFS is left alone", async () => {
-		const fake = { run: async (_s: unknown, _c: string, args: string[]) => ({ code: args[0] === "grep" ? 1 : 0, stdout: "", stderr: "" }) };
-		expect(await new GitOps(fake as unknown as Git).pullLfs({} as never, "/x", {})).toBeNull();
+		const noLfs = { run: async (_s: unknown, _c: string, args: string[]) => ({ code: args[0] === "grep" ? 1 : 0, stdout: "", stderr: "" }) };
+		expect(await new GitOps(noLfs as unknown as Git).pullLfs({} as never, "/x", {})).toBeNull();
 	});
 });
 
 describe("clone progress", () => {
-	test("git's --progress lines become a phase and a percent; the later phase wins", async () => {
-		const { parseCloneProgress } = await import("./ops.ts");
+	test("git's --progress lines become a phase and a percent; the later phase wins", () => {
 		expect(parseCloneProgress("remote: Counting objects: 100% (5/5)\rReceiving objects:  12% (12/100)\rReceiving objects:  45% (45/100), 1.2 MiB | 2 MiB/s\r")).toEqual({ phase: "receiving", percent: 45 });
 		expect(parseCloneProgress("Receiving objects: 100% (100/100), done.\nResolving deltas:  30% (3/10)\r")).toEqual({ phase: "resolving", percent: 30 });
 		expect(parseCloneProgress("Updating files:  60% (6/10)\r")).toEqual({ phase: "checkout", percent: 60 });
@@ -49,8 +42,7 @@ describe("clone progress", () => {
 		expect(parseCloneProgress("Cloning into 'game'...\n")).toBeNull();
 	});
 
-	test("reported at most every two seconds within a phase, and at once when the phase changes", async () => {
-		const { throttleProgress } = await import("./ops.ts");
+	test("reported at most every two seconds within a phase, and at once when the phase changes", () => {
 		let clock = 0;
 		const seen: string[] = [];
 		const feed = throttleProgress((p) => seen.push(`${p.phase} ${p.percent}`), 2_000, () => clock);
@@ -64,14 +56,14 @@ describe("clone progress", () => {
 		expect(seen).toEqual(["receiving 10", "receiving 80", "resolving 5"]);
 	});
 
-	test("a real clone reports its progress through repo.progress", async () => {
+	test("a real clone reports its progress through repo.progress, and with git-lfs where git runs it has no warning", async () => {
 		const events: unknown[] = [];
 		const emit = t.runner.api.emit.bind(t.runner.api);
 		t.runner.api.emit = ((name: string, payload: unknown) => {
 			if (name === "repo.progress") events.push(payload);
 			return emit(name as never, payload as never);
 		}) as never;
-		await t.call("repo.ensure", { workspaceId: WS, slug: "game2", url: `file://${remote}` });
+		expect((await t.call("repo.ensure", { workspaceId: WS, slug: "game2", url: `file://${remote}` })).warning ?? null).toBeNull();
 		// A tiny local repository may finish before git prints a percent; when it does print one, it has this shape.
 		for (const e of events) expect(e).toMatchObject({ workspaceId: WS, repo: "game2", phase: expect.any(String), percent: expect.any(Number) });
 	});
@@ -114,7 +106,6 @@ describe("Git LFS in a project's worktree", () => {
 	test("a branch's LFS file the primary clone has not downloaded ends up in the worktree with its content", async () => {
 		const created = await t2.call("container.create", { workspaceId: WS2, slug: "lvl", repos: [{ slug: "game", mode: "worktree", branch: "feature", base: "origin/main" }], blockIds: [], attachments: [] });
 		expect(created.warnings ?? []).toEqual([]);
-		const { readFileSync } = await import("node:fs");
 		expect(Buffer.compare(readFileSync(join(home, "lvl", "game", "b.bin")), featureBytes)).toBe(0);
 		expect(readFileSync(join(home, "lvl", "game", "a.bin")).length).toBe(2000);
 	});
@@ -135,11 +126,7 @@ describe("Git LFS in a project's worktree", () => {
 		expect((err as { detail?: { step?: string; repo?: string } }).detail).toMatchObject({ step: "worktree", repo: "game" });
 		const logged = lines.find((line) => line.includes('"tag":"container_setup_failed"'));
 		expect(logged).toBeDefined();
-		const entry = JSON.parse(logged!) as { slug: string; repo: string; step: string; args: string[]; output: string; durationMs: number };
-		expect(entry).toMatchObject({ slug: "lvl-bad", repo: "game", step: "worktree" });
-		expect(entry.args).toContain("worktree");
-		expect(entry.output).toContain("already exists");
-		expect(typeof entry.durationMs).toBe("number");
+		expect(JSON.parse(logged!)).toMatchObject({ slug: "lvl-bad", repo: "game", step: "worktree", args: expect.arrayContaining(["worktree"]), output: expect.stringContaining("already exists"), durationMs: expect.any(Number) });
 	});
 
 	test("a required LFS filter whose git-lfs is not there does not fail the checkout", async () => {
@@ -150,14 +137,12 @@ describe("Git LFS in a project's worktree", () => {
 		try {
 			const created = await t2.call("container.create", { workspaceId: WS2, slug: "lvl2", repos: [{ slug: "game", mode: "worktree", branch: "project/lvl2", base: "origin/main" }], blockIds: [], attachments: [] });
 			expect(created.path).toBe(join(home, "lvl2"));
-			const { existsSync } = await import("node:fs");
 			expect(existsSync(join(home, "lvl2", "game", "a.bin"))).toBe(true);
 		} finally {
 			await git(primary, "lfs", "install", "--local", "--skip-repo", "--force");
 		}
 	});
 });
-
 
 describe("how a worktree is checked out", () => {
 	type Call = { args: string[]; env?: Record<string, string>; auth?: unknown; timeoutMs?: number };
@@ -180,12 +165,11 @@ describe("how a worktree is checked out", () => {
 		expect(add.args.slice(0, 2)).toEqual(["-c", "filter.lfs.required=false"]);
 		const pull = calls.find((c) => c.args[0] === "lfs" && c.args[1] === "pull")!;
 		expect(pull.auth).toEqual(auth);
-	});
 
-	test("a repository without LFS gets no git lfs command", async () => {
-		const calls: Call[] = [];
-		await new GitOps(fakeGit(false, calls)).addWorktree({} as never, "/none/primary", "/none/target", "project/x", "main");
-		expect(calls.some((c) => c.args[0] === "lfs")).toBe(false);
+		// A repository without LFS gets no git lfs command.
+		const without: Call[] = [];
+		await new GitOps(fakeGit(false, without)).addWorktree({} as never, "/none/primary", "/none/target", "project/x", "main");
+		expect(without.some((c) => c.args[0] === "lfs")).toBe(false);
 	});
 
 	test("a failed LFS download is a warning that says why, not a failed setup", async () => {
@@ -203,8 +187,7 @@ describe("how a worktree is checked out", () => {
 });
 
 describe("lfsFailure", () => {
-	test("sorts git's LFS output into missing, auth, not found and other", async () => {
-		const { lfsFailure } = await import("./lfs-failure.ts");
+	test("sorts git's LFS output into missing, auth, not found and other", () => {
 		expect(lfsFailure("git: 'lfs' is not a git command. See 'git --help'.")?.kind).toBe("missing");
 		expect(lfsFailure("git-lfs filter-process: git-lfs: command not found\nfatal: the remote end hung up unexpectedly")?.kind).toBe("missing");
 		expect(lfsFailure("Error downloading object: a.bin (abc): Smudge error: batch response: Authentication required\nerror: external filter 'git-lfs filter-process' failed")?.kind).toBe("auth");

@@ -102,13 +102,9 @@ test("a drop zone is the nearest edge band, else the middle", () => {
 });
 
 describe("stored", () => {
-	test("a stored layout reads back", () => {
+	test("a stored layout reads back, each pane's zoom within 50–200 % and for panes the tree has", () => {
 		const two = splitPane(single(["a", "b"], "a"), "p1", "right", ["b"]).tree;
 		expect(readLayout(JSON.stringify({ tree: two, focused: "p2" }))).toEqual({ tree: two, focused: "p2" });
-	});
-
-	test("each pane's zoom reads back, within 50–200 %, for panes the tree has", () => {
-		const two = splitPane(single(["a", "b"], "a"), "p1", "right", ["b"]).tree;
 		expect(readLayout(JSON.stringify({ tree: two, focused: "p1", zoom: { p1: 150, p2: 100, p7: 80 } }))).toEqual({ tree: two, focused: "p1", zoom: { p1: 150 } });
 		expect(tidyZooms({ p1: 400, p2: 10, p3: "x" }, two)).toEqual({ p1: 200, p2: 50 });
 	});

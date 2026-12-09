@@ -4,59 +4,52 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { CalendarDto, CalendarEntryDto, InboxDto, LinksDto, SearchResults, TaskDto } from "@yard/shared/contract";
-import { runner, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("calendar", () => {
 	let t: TestApp;
 	let alex: TestUser;
 	let mia: TestUser;
-	let stranger: TestUser;
 	let wsId: string;
-	const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
 	const range = "from=2026-12-01&to=2026-12-31";
+	const calendar = (who: TestUser, query = "") => json<CalendarDto>(who.get(`/v1/workspaces/${wsId}/calendar?${range}${query}`));
 
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "mia@northport.dev", role: "member" })).json()) as { url: string };
-		mia = await t.signUp("mia@northport.dev", "Mia Chen");
-		await mia.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-		stranger = await t.signUp("sam@elsewhere.dev", "Sam Ruiz");
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		const runnerId = await t.addRunner(orgId, { name: "northport-01", capabilities: null });
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 	});
 	afterAll(() => t.close());
 
+	// A stranger reading the calendar is authz.test.ts's.
 	test("an entry is private to its owner until shared with the workspace", async () => {
 		const res = await alex.post(`/v1/workspaces/${wsId}/calendar/entries`, { title: "Dentist appointment", startsAt: "2026-12-16T09:00:00Z", endsAt: "2026-12-16T10:00:00Z" });
 		expect(res.status).toBe(200);
-		const entry = (await res.json()) as CalendarEntryDto;
+		const entry = await json<CalendarEntryDto>(res);
 		expect(entry).toMatchObject({ visibility: "private", mine: true, owner: { name: "Alex Kim" } });
 
-		expect((await json<CalendarDto>(alex.get(`/v1/workspaces/${wsId}/calendar?${range}`))).entries.map((e) => e.title)).toEqual(["Dentist appointment"]);
-		expect((await json<CalendarDto>(mia.get(`/v1/workspaces/${wsId}/calendar?${range}`))).entries).toEqual([]);
+		expect((await calendar(alex)).entries.map((e) => e.title)).toEqual(["Dentist appointment"]);
+		expect((await calendar(mia)).entries).toEqual([]);
 		expect((await mia.get(`/v1/calendar-entries/${entry.id}`)).status).toBe(404);
 		expect((await mia.patch(`/v1/calendar-entries/${entry.id}`, { title: "Mine now" })).status).toBe(404);
-		expect((await stranger.get(`/v1/workspaces/${wsId}/calendar?${range}`)).status).toBe(404);
 		// Search: the owner finds it, nobody else does.
 		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=Dentist`))).results.map((r) => r.ref)).toEqual([`calendar-entry:${entry.id}`]);
 		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=Dentist`))).results).toEqual([]);
 
 		const shared = await json<CalendarEntryDto>(alex.patch(`/v1/calendar-entries/${entry.id}`, { title: "Team offsite", visibility: "workspace" }));
 		expect(shared.visibility).toBe("workspace");
-		const seen = await json<CalendarDto>(mia.get(`/v1/workspaces/${wsId}/calendar?${range}`));
-		expect(seen.entries.map((e) => [e.title, e.mine])).toEqual([["Team offsite", false]]);
+		expect((await calendar(mia)).entries.map((e) => [e.title, e.mine])).toEqual([["Team offsite", false]]);
 		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=offsite`))).results).toHaveLength(1);
 		// Shared is not editable by others; "Mine" leaves it out, "Workspace" keeps it.
 		expect((await mia.patch(`/v1/calendar-entries/${entry.id}`, { title: "Mine now" })).status).toBe(403);
-		expect((await json<CalendarDto>(mia.get(`/v1/workspaces/${wsId}/calendar?${range}&scope=mine`))).entries).toEqual([]);
-		expect((await json<CalendarDto>(mia.get(`/v1/workspaces/${wsId}/calendar?${range}&scope=workspace`))).entries).toHaveLength(1);
+		expect((await calendar(mia, "&scope=mine")).entries).toEqual([]);
+		expect((await calendar(mia, "&scope=workspace")).entries).toHaveLength(1);
 		expect((await alex.post(`/v1/workspaces/${wsId}/calendar/entries`, { title: "Backwards", startsAt: "2026-12-16T10:00:00Z", endsAt: "2026-12-16T09:00:00Z" })).status).toBe(400);
 		expect((await alex.delete(`/v1/calendar-entries/${entry.id}`)).status).toBe(200);
-		expect((await json<CalendarDto>(mia.get(`/v1/workspaces/${wsId}/calendar?${range}`))).entries).toEqual([]);
+		expect((await calendar(mia)).entries).toEqual([]);
 	});
 
 	test("key dates, my due dates and mentioned days show without being stored", async () => {
@@ -64,13 +57,13 @@ describe("calendar", () => {
 		const mine = await json<TaskDto>(alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Ship the menu", assigneeId: alex.id, dueOn: "2026-12-18" }));
 		await alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Prep", body: "Before [[date:2026-12-22]](Tue 22 Dec)" });
 
-		const forAlex = await json<CalendarDto>(alex.get(`/v1/workspaces/${wsId}/calendar?${range}`));
+		const forAlex = await calendar(alex);
 		expect(forAlex.dates.filter((d) => d.kind === "milestone").map((d) => d.label)).toEqual(["COB", "Onward", "Code freeze", "End"]);
 		expect(forAlex.dates.find((d) => d.kind === "due")).toMatchObject({ on: "2026-12-18", label: "Ship the menu", ref: `task:${mine.id}`, detail: "T-1" });
 		expect(forAlex.dates.find((d) => d.kind === "mention")).toMatchObject({ on: "2026-12-22", label: "T-2 Prep" });
 		// Mia has no due dates of her own; "Mine" has no key dates.
-		expect((await json<CalendarDto>(mia.get(`/v1/workspaces/${wsId}/calendar?${range}`))).dates.some((d) => d.kind === "due")).toBe(false);
-		expect((await json<CalendarDto>(alex.get(`/v1/workspaces/${wsId}/calendar?${range}&scope=mine`))).dates.map((d) => d.kind)).toEqual(["due", "mention"]);
+		expect((await calendar(mia)).dates.some((d) => d.kind === "due")).toBe(false);
+		expect((await calendar(alex, "&scope=mine")).dates.map((d) => d.kind)).toEqual(["due", "mention"]);
 		expect((await alex.get(`/v1/workspaces/${wsId}/calendar?from=2026-01-01&to=2026-12-31`)).status).toBe(400);
 	});
 

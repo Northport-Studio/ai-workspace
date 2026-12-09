@@ -26,12 +26,7 @@ describe("expressions", () => {
 	});
 
 	test("cannot reach outside the scope", () => {
-		expect(run("constructor", {})).toBeUndefined();
-		expect(run("x.__proto__", { x: {} })).toBeUndefined();
-		expect(run("toString()", {})).toBeUndefined();
-		expect(run("x.constructor.constructor", { x: {} })).toBeUndefined();
-		expect(run("1 +", {})).toBeUndefined();
-		expect(run("a; b", {})).toBeUndefined();
+		for (const expression of ["constructor", "x.__proto__", "toString()", "x.constructor.constructor", "1 +", "a; b"]) expect(run(expression, { x: {} })).toBeUndefined();
 	});
 
 	test("formats", () => {
@@ -147,12 +142,9 @@ describe("frame shell", () => {
 		return { parent, written, post };
 	}
 
-	test("the renderer answers the shell with the frame's document", () => {
+	test("sandboxed, the shell asks its parent and writes only the parent's document, once", () => {
 		expect(readFrameMessage({ yard: 1, type: "shell" })).toEqual({ type: "shell" });
 		expect(frameShellMessage("<p>x</p>")).toEqual({ yard: 1, type: "document", html: "<p>x</p>" });
-	});
-
-	test("sandboxed, the shell asks its parent and writes only the parent's document, once", () => {
 		const shell = runShell("null");
 		expect(shell.parent.sent).toEqual([{ yard: 1, type: "shell" }]);
 		shell.post({}, frameShellMessage("<p>evil</p>"));

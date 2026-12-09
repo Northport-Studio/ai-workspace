@@ -30,6 +30,7 @@ async function startDirectRunner(name: string): Promise<{ runnerId: string; test
 }
 
 const ticketFor = (who: Person, body: Record<string, unknown>) => who.request(`/v1/workspaces/${wsId}/direct`, { json: body });
+const ticket = async (who: Person, body: Record<string, unknown>) => ((await (await ticketFor(who, body)).json()) as { ticket: string }).ticket;
 
 /** Opens the terminal on the runner's own address; resolves with what happened. */
 function openDirect(terminalId: string, ticket: string, origin = ORIGIN): Promise<{ open: boolean; output: () => string; ws: WebSocket }> {
@@ -68,7 +69,7 @@ describe("direct runner domains", () => {
 		expect((await ticketFor(alex, { purpose: "file" })).status).toBe(409);
 		expect((await alex.request(`/v1/orgs/${orgId}/runners/${runnerId}/direct`, { method: "PUT", json: { url: `${stack.url}` } })).status).toBe(400);
 		expect((await alex.request(`/v1/orgs/${orgId}/runners/${runnerId}/direct`, { method: "PUT", json: { url: "http://runner.example.com" } })).status).toBe(400);
-		expect((await hannah.request(`/v1/orgs/${orgId}/runners/${runnerId}/direct`, { method: "PUT", json: { url: base } })).status).toBe(403);
+		// That only an admin may set it is apps/api/src/v1/authz.test.ts's.
 		const set = await alex.json<{ direct: { url: string; status: string } }>(`/v1/orgs/${orgId}/runners/${runnerId}/direct`, { method: "PUT", json: { url: base } });
 		expect(set.direct).toMatchObject({ url: base, status: "ok" });
 
@@ -96,8 +97,7 @@ describe("direct runner domains", () => {
 	test("a terminal opened on the runner's own address ends when its person loses access", async () => {
 		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
 		const term = await hannah.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
-		const { ticket } = (await (await ticketFor(hannah, { purpose: "terminal", terminalId: term.id })).json()) as { ticket: string };
-		const shell = await openDirect(term.id, ticket);
+		const shell = await openDirect(term.id, await ticket(hannah, { purpose: "terminal", terminalId: term.id }));
 		expect(shell.open).toBe(true);
 		let closed = false;
 		shell.ws.addEventListener("close", () => (closed = true));
@@ -111,7 +111,7 @@ describe("direct runner domains", () => {
 
 	test("refused: another origin, a ticket for another terminal, a forged ticket", async () => {
 		const term = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
-		const fresh = async () => ((await (await ticketFor(alex, { purpose: "terminal", terminalId: term.id })).json()) as { ticket: string }).ticket;
+		const fresh = () => ticket(alex, { purpose: "terminal", terminalId: term.id });
 		expect((await openDirect(term.id, await fresh(), "https://evil.example")).open).toBe(false);
 		expect((await openDirect("trm_someoneelse", await fresh())).open).toBe(false);
 		const [body] = (await fresh()).split(".");
@@ -120,8 +120,8 @@ describe("direct runner domains", () => {
 
 	test("a file is read straight from the runner; someone removed after the ticket was issued is refused", async () => {
 		await stack.api.deps.links.call(runnerId, "fs.write", { root: { workspaceId: wsId, scope: "workspace" }, path: "uploads/report.txt", content: "the report", encoding: "utf8" });
-		const issue = async (who: Person) => ((await (await ticketFor(who, { purpose: "file" })).json()) as { ticket: string }).ticket;
-		const read = (ticket: string) => fetch(`${base}/files?path=uploads/report.txt`, { headers: { authorization: `Yard-Ticket ${ticket}`, origin: ORIGIN } });
+		const issue = (who: Person) => ticket(who, { purpose: "file" });
+		const read = (ticket: string, path = "uploads/report.txt") => fetch(`${base}/files?path=${path}`, { headers: { authorization: `Yard-Ticket ${ticket}`, origin: ORIGIN } });
 		const ok = await read(await issue(alex));
 		expect(ok.status).toBe(200);
 		expect(ok.headers.get("access-control-allow-origin")).toBe(ORIGIN);
@@ -132,11 +132,10 @@ describe("direct runner domains", () => {
 		// Larger than any one read: streamed from the opened file, whole (it was cut at 25 MB).
 		const big = randomBytes(30 * 1024 * 1024);
 		writeFileSync(join(direct.runner.account(wsId).home, "uploads", "capture.bin"), big);
-		const whole = await fetch(`${base}/files?path=uploads/capture.bin`, { headers: { authorization: `Yard-Ticket ${await issue(alex)}`, origin: ORIGIN } });
+		const whole = await read(await issue(alex), "uploads/capture.bin");
 		expect(whole.status).toBe(200);
 		expect(Buffer.from(await whole.arrayBuffer()).equals(big)).toBe(true);
-		const missing = await fetch(`${base}/files?path=uploads/nope.bin`, { headers: { authorization: `Yard-Ticket ${await issue(alex)}`, origin: ORIGIN } });
-		expect(missing.status).toBe(404);
+		expect((await read(await issue(alex), "uploads/nope.bin")).status).toBe(404);
 
 		const hannahs = await issue(hannah);
 		expect((await alex.request(`/v1/orgs/${orgId}/members/${hannah.id}`, { method: "DELETE" })).status).toBe(200);

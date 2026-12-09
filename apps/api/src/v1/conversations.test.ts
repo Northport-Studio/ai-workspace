@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ConversationDto, ConversationMessageDto, ConversationMessages, InboxDto, LinksDto, MessageFiles, SearchResults } from "@yard/shared/contract";
-import { runner, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("messages between people", () => {
 	let t: TestApp;
@@ -14,26 +13,16 @@ describe("messages between people", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const join = async (email: string, name: string) => {
-			const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email, role: "member" })).json()) as { url: string };
-			const person = await t.signUp(email, name);
-			await person.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-			return person;
-		};
-		mia = await join("mia@northport.dev", "Mia Chen");
-		sam = await join("sam@northport.dev", "Sam Ruiz");
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		sam = await t.addMember(alex, orgId, "sam@northport.dev", "Sam Ruiz");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		for (const person of [alex, mia, sam]) {
 			events[person.id] = [];
 			t.deps.broker.subscribe(`user:${person.id}`, { send: (text) => events[person.id]!.push(JSON.parse(text)) });
 		}
 	});
 	afterAll(() => t.close());
-
-	const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
 
 	test("a direct message: the other person sees it live with an unread count; someone outside never sees it", async () => {
 		const dm = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "dm", members: [mia.id] }));

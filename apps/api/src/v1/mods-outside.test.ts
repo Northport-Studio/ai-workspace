@@ -5,9 +5,9 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModReportDto, ModRunResult, ModSetupDto, ModWebhookCreated, ModWebhookDto, StoredEntityList } from "@yard/shared/contract";
-import { modSource, runner, workspace } from "../db/schema/index.ts";
+import { modSource } from "../db/schema/index.ts";
 import { processPendingWebhooks } from "../lib/mods/webhooks.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const FILES = {
 	"mod.json": JSON.stringify({
@@ -39,11 +39,7 @@ describe("mods step 2: outside", () => {
 	let wsId: string;
 	let answer: { status: number; body: string } = { status: 200, body: "[]" };
 	const calls: { method: string; params: Record<string, unknown> }[] = [];
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 	const issues = async () => (await json<StoredEntityList>(mia.get(`${base}/entities?kind=tracker.issue`))).entities;
 	const hook = (id: string, body: string, signature: string) => t.request(`/v1/hooks/${id}`, { method: "POST", body, headers: { "content-type": "application/json", "x-hub-signature-256": signature } });
 	const sign = (secret: string, body: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
@@ -51,13 +47,9 @@ describe("mods step 2: outside", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "mia@northport.dev", role: "member" })).json()) as { url: string };
-		mia = await t.signUp("mia@northport.dev", "Mia Chen");
-		await mia.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		base = `/v1/workspaces/${wsId}`;
 		await t.deps.db.insert(modSource).values({ orgId, modId: "tracker", home: "workspace", homeId: wsId, files: FILES, rev: 1 });
 		await json(alex.put(`${base}/mods/tracker/enabled`, { scope: "workspace", enabled: true }));

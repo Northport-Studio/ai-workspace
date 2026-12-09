@@ -40,8 +40,7 @@ describe("yard update", () => {
 		expect(newest.downloads()).toBe(0);
 
 		// The installed executable is replaced by the downloaded build of the same version.
-		const bin = tempDir("yard-bin-");
-		const target = join(bin, "yard");
+		const target = join(tempDir("yard-bin-"), "yard");
 		writeFileSync(target, "#!/bin/sh\necho 1.4.0\n# the damaged install\n");
 		chmodSync(target, 0o755);
 		await installUpdate(forced!, target, hostExec, { fetch: newest.serve });
@@ -53,8 +52,7 @@ describe("yard update", () => {
 	test("a forced download that does not match its checksum changes nothing", async () => {
 		const newest = release("1.4.0");
 		const forced = (await checkForUpdate("https://api.test", { fetch: newest.serve, current: "1.4.0", force: true }))!;
-		const bin = tempDir("yard-bin-");
-		const target = join(bin, "yard");
+		const target = join(tempDir("yard-bin-"), "yard");
 		writeFileSync(target, "the install as it was\n");
 		await expect(installUpdate({ ...forced, file: { ...forced.file!, sha256: "0".repeat(64) } }, target, hostExec, { fetch: newest.serve })).rejects.toThrow("checksum");
 		expect(readFileSync(target, "utf8")).toBe("the install as it was\n");

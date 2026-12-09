@@ -272,8 +272,6 @@ function statValue(card: Pick<CardRow, "viz" | "mapping">, result: InsightResult
 
 export class Insights {
 	private timer: (() => void) | null = null;
-	/** Workspaces whose boards from before stats are being moved to tabs right now. */
-	private readonly migrating = new Map<string, Promise<number>>();
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -740,54 +738,6 @@ export class Insights {
 		const [updated] = await this.deps.db.update(insightCard).set({ columnAccess: next }).where(eq(insightCard.id, card.id)).returning();
 		this.changed(board.workspaceId, "insight-card", card.id);
 		return (await this.cardDtos([updated!]))[0]!;
-	}
-
-	/**
-	 * Moves the insight boards from before stats onto canvases: each becomes a canvas named after it, with one stat
-	 * block per card, and is from then on that canvas's hidden holder. The cards keep their queries, their
-	 * approval and their results. Needs the runner (the blocks are written into the tab's document), so it runs when
-	 * the workspace is read while its runner is online; a board is moved once. Returns how many were moved.
-	 *
-	 * An old `insight` block that shows the board on another tab is not turned into stat blocks: a card belongs to one
-	 * tab (its holder board's), and a stat block reads its card from its own tab, so a copy there would find nothing.
-	 * The block stays, reads `holder` and `sheetId` from the board, and says the board moved, with the way to that
-	 * canvas (`apps/web/src/lib/canvas/blocks/Insight.svelte`).
-	 */
-	migrateBoards(ws: { id: string; runnerId: string | null; status: string }): Promise<number> {
-		const running = this.migrating.get(ws.id);
-		if (running) return running;
-		const work = this.moveBoards(ws).finally(() => this.migrating.delete(ws.id));
-		this.migrating.set(ws.id, work);
-		return work;
-	}
-
-	private async moveBoards(ws: { id: string; runnerId: string | null; status: string }): Promise<number> {
-		const { db, rooms, links } = this.deps;
-		const legacy = await db.select().from(insightBoard).where(and(eq(insightBoard.workspaceId, ws.id), eq(insightBoard.holder, false))).orderBy(asc(insightBoard.createdAt));
-		if (!legacy.length) return 0;
-		const runnerId = ws.runnerId;
-		if (!runnerId || ws.status !== "ready" || !links.isOnline(runnerId)) return 0;
-		let moved = 0;
-		for (const board of legacy) {
-			const cards = await db.select().from(insightCard).where(eq(insightCard.boardId, board.id)).orderBy(asc(insightCard.position), asc(insightCard.createdAt));
-			const [{ position } = { position: 0 }] = await db.select({ position: sql<number>`coalesce(max(${canvasSheet.position}) + 1, 0)::int` }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id));
-			const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws.id, name: board.name, position, createdBy: board.createdBy, kind: "canvas" }).returning();
-			try {
-				// Three to a row, in the board's order.
-				const blockIds = await rooms.edit(docIds.sheet(ws.id, sheet!.id), runnerId, (doc) => cards.map((card, i) => addBlock(doc, { type: "stat", x: 60 + (i % 3) * 340, y: 60 + Math.floor(i / 3) * 260, w: 300, h: 220, title: card.title, cardId: card.id, sourceId: board.sourceId, question: card.question }, "api").id));
-				// Another request moved it meanwhile: its tab stands, this one goes.
-				const [claimed] = await db.update(insightBoard).set({ holder: true, sheetId: sheet!.id, refreshMinutes: null }).where(and(eq(insightBoard.id, board.id), eq(insightBoard.holder, false))).returning({ id: insightBoard.id });
-				if (!claimed) throw new Error("moved by another request");
-				for (const [i, card] of cards.entries()) await db.update(insightCard).set({ blockId: blockIds[i]!, refreshMinutes: statRefresh(board.refreshMinutes), lastRunAt: board.lastRefreshedAt }).where(eq(insightCard.id, card.id));
-				moved++;
-				this.changed(ws.id, "insight-board", board.id);
-			} catch (err) {
-				await db.delete(canvasSheet).where(eq(canvasSheet.id, sheet!.id));
-				console.error(JSON.stringify({ tag: "insight_board_move_failed", boardId: board.id, error: String(err) }));
-			}
-		}
-		if (moved) this.deps.broker.publish(`ws:${ws.id}`, "sheets.changed", { workspaceId: ws.id });
-		return moved;
 	}
 
 	/** Re-runs every approved card of a board. A card that fails keeps its error; a proposed one is not run. */

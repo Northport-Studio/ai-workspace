@@ -101,7 +101,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 		// A spec block is never linked as context.
 		const given = givenOfSheet(blocks, place.sheetId, [...picked.own, ...about], { everything: false }).filter((g) => g.ref.id !== body.specBlockId);
 		const lookup = await host.lookup();
-		for (const ref of entitiesOfBody({ others: picked.others, contextDocs: asked.contextDocs, contextCanvases: asked.contextCanvases, monitorIds: asked.monitorIds, context: asked.context, contextPaths: body.contextPaths }, { lookup })) given.push({ ref });
+		for (const ref of entitiesOfBody({ others: picked.others, contextDocs: asked.contextDocs,monitorIds: asked.monitorIds, context: asked.context, contextPaths: body.contextPaths }, { lookup })) given.push({ ref });
 		const resolved = await projectContextOf(await resolveContext(given, host), host, { leaveOut: new Set(body.specBlockId ? [body.specBlockId] : []) });
 		const linkable = resolved.linked;
 		const named: NameInput["context"] = resolved.named;

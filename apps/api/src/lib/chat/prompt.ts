@@ -34,7 +34,7 @@ export interface PromptInvestigation {
 	followUp: boolean;
 	/**
 	 * The doc the investigation answers in (one made since investigations answer in docs): the agent fills its sections
-	 * in its file and adds a canvas only for spatial evidence. Absent for one from before, which posts to its tab.
+	 * in its file. Absent for one from before, which posts to its tab.
 	 */
 	doc?: { id: string; title: string; file: string };
 }
@@ -56,7 +56,7 @@ export interface PromptInput {
 		autoOpenPr?: boolean;
 	};
 	repos: PromptRepo[];
-	/** Workspace turns sent from a sheet other than the first: its name and its directory (`sheets/<id>/`). */
+	/** Workspace turns sent from a tab kept apart (`sheets/<id>/`): its name and its directory. */
 	sheet?: { name: string; dir: string };
 	/** Workspace turns: where the person was when they sent this message (page, item, canvas tab). Read afresh for every message. */
 	where?: PromptWhere;
@@ -79,7 +79,7 @@ export interface PromptInput {
 	sender: string;
 	message: string;
 	/** What this chat is scoped to, when it is not a project's: it reads that item only, and hands anything else over (`yard chat message`). */
-	scope?: { kind: "doc" | "prototype" | "investigation" | "canvas"; title?: string };
+	scope?: { kind: "doc" | "prototype" | "investigation"; title?: string };
 	/** The message was sent by another chat's agent (`yard chat message`), on the sender's behalf. */
 	fromChat?: { title: string; scope: string };
 	/** The message was sent by another project's agent (`yard project message`), on the sender's behalf. */
@@ -244,7 +244,7 @@ export interface PromptWhere {
 	/** The docs, with their files, folders and filing rules, when the person is on the docs. */
 	library?: PromptLibrary;
 	/** The rest of the workspace by kind. */
-	items?: { docs: { id: string; title: string }[]; canvases: { id: string; title: string }[]; projects: { slug: string; title: string }[] };
+	items?: { docs: { id: string; title: string }[]; projects: { slug: string; title: string }[] };
 }
 
 /** What the docs hold: the docs with their files, the folders with how many blocks each, what waits in Uploads, and the filing rules. */
@@ -645,7 +645,7 @@ The workspace has monitors that run on its computer: flows (multi-step HTTP chec
 - When asked to build or fix a check, do it: \`yard flow create <file.json>\`, \`yard flow run <id>\` (it prints every step and why a failing one failed), fix the step with \`yard flow update <id> <file.json>\`, run it again until it passes or the failure is the target's.
 - Templates: \`{{env.X}}\`, \`{{steps.0.body.id}}\` (an earlier step's response), \`{{captures.token}}\` (a step's \`"captures": [{ "name": "token", "path": "body.token" }]\`), \`{{response.body.x}}\` in assertions. Assertions: \`status_code\`, \`response_time\`, \`field_exists\`, \`field_equals\`, \`condition\` (\`{ "left": "{{response.body.count}}", "operator": "gt", "right": "0" }\`), \`response_schema\`.
 - Secrets (tokens, passwords) never go in a step or a file: set them with \`yard env set <environment> <NAME> - --secret\` from stdin when you have them, else ask the person to set them, and use \`{{env.NAME}}\`.
-- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the sheet the message came from (\`--sheet <sht_…>\` names another), does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
+- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the workspace's own document, does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
 - Linked files. Say which files a monitor was written from with \`--source <repo>:<path>\`, once for every file (the route, the OpenAPI document, the env example): the monitor then says when one of them changes. \`yard flow update <id> <file.json>\` confirms them again; add \`--source\` for a file you newly read.
 - In a project, every monitor you make is a draft of that project: it is listed under "Made by this project", and a person merges it into the workspace (it then runs there and gets a block on a canvas). Do not tell people it is running.
 - When a flow in the context lists linked files that changed, read the changes (the commits are named), say whether the flow still holds, and propose changed steps if it does not. Apply them with \`yard flow update\` only once the person agrees.
@@ -665,8 +665,6 @@ export interface DraftMonitorsInput {
 	/** Directory names under `repos/` (as `yard repo list` shows them). */
 	repos: string[];
 	kinds: DraftMonitorKind[];
-	/** The canvas tab the drafts go on (`sht_…`); null: the workspace's first tab. */
-	sheetId: string | null;
 	/** One optional line from the person ("skip the admin routes"). */
 	note?: string | null;
 	/** What the workspace already has, one line per monitor (`existingMonitorLines`); empty or absent: nothing yet. */
@@ -675,18 +673,18 @@ export interface DraftMonitorsInput {
 	inProject?: boolean;
 }
 
-const DRAFT_KINDS: Record<DraftMonitorKind, { find: string; make: (sheet: string) => string }> = {
+const DRAFT_KINDS: Record<DraftMonitorKind, { find: string; make: string }> = {
 	flow: {
 		find: "API surfaces: route files and OpenAPI documents. One flow per surface a person would want checked (sign in, a list, a health or status endpoint), a few steps each, never one per route.",
-		make: (sheet) => `\`yard flow create <file.json> --draft${sheet} --source <repo>:<path>\``,
+		make: "`yard flow create <file.json> --draft --source <repo>:<path>`",
 	},
 	cron: {
 		find: "Scheduled jobs: cron tables, workflow schedules, queue or worker schedules. One cron monitor per job, with the schedule the code says.",
-		make: (sheet) => `\`yard cron create <file.json> --draft${sheet} --source <repo>:<path>\``,
+		make: "`yard cron create <file.json> --draft --source <repo>:<path>`",
 	},
 	environment: {
 		find: "Env example files (`.env.example`, `*.env.example`). One environment per file, with the variables the flows name.",
-		make: (sheet) => `\`yard env set <environment> <NAME> <value> --create --draft${sheet} --source <repo>:<path>\``,
+		make: "`yard env set <environment> <NAME> <value> --create --draft --source <repo>:<path>`",
 	},
 };
 
@@ -713,7 +711,6 @@ export function draftMonitorsMessage(input: Pick<DraftMonitorsInput, "repos" | "
 export function draftMonitorsInstructions(input: DraftMonitorsInput): string {
 	const repos = [...new Set(input.repos)];
 	const kinds = draftKinds(input.kinds);
-	const sheet = input.sheetId ? ` --sheet ${input.sheetId}` : "";
 	const names = repos.map((repo) => (input.inProject ? `\`${repo}/\`` : `\`repos/${repo}\``)).join(", ");
 	const existing = input.existing ?? [];
 	const lines = [
@@ -731,11 +728,11 @@ export function draftMonitorsInstructions(input: DraftMonitorsInput): string {
 			: ["2. The workspace has no monitors yet: everything you find is new."]),
 		"3. Look for:",
 		...kinds.map((kind) => `   - ${DRAFT_KINDS[kind].find}`),
-		"4. Create each one as a draft on this tab:",
-		...kinds.map((kind) => `   - ${DRAFT_KINDS[kind].make(sheet)}`),
+		"4. Create each one as a draft:",
+		...kinds.map((kind) => `   - ${DRAFT_KINDS[kind].make}`),
 		"   Give one `--source <repo>:<path>` for EVERY file a monitor was written from (the route, the OpenAPI document, the env example), also when they are in different repositories. A draft does not run and does not alert until a person turns it on.",
-		"5. Take values from the repository where it states them (a host in an env example). Never put the value of a secret anywhere: not in a step, a file, a command or this chat. Name it only: `yard env set <environment> <NAME> --secret --create --draft" + sheet + "` creates it empty, and steps use `{{env.NAME}}`. The person types it under \"Needs you\".",
-		"6. Do not run the drafts, do not turn them on, and do not propose `monitor` cards for them: the blocks on the tab are the proposal.",
+		"5. Take values from the repository where it states them (a host in an env example). Never put the value of a secret anywhere: not in a step, a file, a command or this chat. Name it only: `yard env set <environment> <NAME> --secret --create --draft` creates it empty, and steps use `{{env.NAME}}`. The person types it under \"Needs you\".",
+		"6. Do not run the drafts, do not turn them on, and do not propose `monitor` cards for them: their blocks are the proposal.",
 		`7. End by saying what you drafted, by kind and name, which are ready to turn on, and which values each of the others still needs${existing.length ? ". Then say what you left out because a monitor already covers it, and what an existing monitor lacks" : ""}.`,
 	];
 	const note = input.note?.trim();
@@ -808,7 +805,7 @@ function filingSection(library: PromptLibrary): string {
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: write what is there now to one file and what it should say to another (copied from the doc's file as it is, its \`# Title\` line included or not), then run \`yard doc edit <doc id or title> --before <file> --after <file>\`. Without \`--before\` the text is added after your previous edit to that doc in this turn, else at the end, so several sections added one after another stay in that order. When the person asked for it here in the doc's chat, or named the doc in their message, the edit is applied at once and the chat shows it with Undo; an edit to any other doc, or to any doc when the workspace or the doc says to ask first, is proposed and changes nothing until someone accepts it. \`yard doc edit\` says which it was. Keep each edit to one part of the doc, so each can be undone on its own. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row). A canvas shows in a doc as a line of its own, \`[[canvas:<id>]](label)\`: a row people expand into a read-only quick view of it.
+- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: write what is there now to one file and what it should say to another (copied from the doc's file as it is, its \`# Title\` line included or not), then run \`yard doc edit <doc id or title> --before <file> --after <file>\`. Without \`--before\` the text is added after your previous edit to that doc in this turn, else at the end, so several sections added one after another stay in that order. When the person asked for it here in the doc's chat, or named the doc in their message, the edit is applied at once and the chat shows it with Undo; an edit to any other doc, or to any doc when the workspace or the doc says to ask first, is proposed and changes nothing until someone accepts it. \`yard doc edit\` says which it was. Keep each edit to one part of the doc, so each can be undone on its own. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row).
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 
@@ -821,12 +818,11 @@ Use:
 - \`yard-canvas file <path|block> --folder <folder>\` — files a block into a folder of the library (\`Research/editors-compared\`). A file you wrote that is no block yet (\`research/editors.md\`, \`uploads/chart.png\`, a note in canvas/) becomes one on the way.
 - \`yard-canvas place <block> --doc <doc id or title> [--after "<heading>"]\` — shows a block in a doc: at the end, or at the end of the section under that heading.
 - \`yard-canvas docs\` — the docs of the workspace (id, title, file) and its folders with how many blocks each.
-- \`yard canvas create "<title>" --doc <doc id or title> [--after "<heading>"]\` — makes a canvas beside that doc and places it in the doc, at the end or at the end of the section under that heading. It prints the canvas's id and its directory, \`~/workspace/sheets/<id>\`: \`cd\` there and the \`yard-canvas\` commands (\`extract\`, \`group\`, \`connect\`, \`layout\`, \`size\`, \`move\`, notes in its \`canvas/\`) work on that canvas as on any other.
 - \`yard-canvas extract\`, \`monitor\`, \`spec\`, \`prototype\` and \`list\` work as on a canvas; \`size\` and \`move\` do not work on the docs.
 
 When you make something worth keeping (a write-up, a picture, an excerpt), file it by the rules above and place it in the doc it belongs to; say in your reply what you filed where.
 
-The explanation always goes in a doc's text. Make a canvas only for material that is spatial: many code excerpts side by side, a diagram, groups that belong together, a flow drawn with connectors. Embed it in the doc it supports, and say in the doc's text what the canvas shows. A doc's file may also name a canvas that exists with \`[[canvas:<id>]](label)\` alone on a line.${library.chat ? `\n\n${askInDoc(library.chat)}` : ""}`;
+The explanation always goes in a doc's text.${library.chat ? `\n\n${askInDoc(library.chat)}` : ""}`;
 }
 
 /** A doc chat asks its open questions in the doc, in the section they are about, rather than with a `chat-questions` block. */
@@ -1220,7 +1216,7 @@ You are the agent for the Yard workspace “${input.workspaceName}”, running i
 
 - canvas/ — the notes on the workspace canvas, one Markdown file each. A new \`.md\` file you create here appears on the canvas as a note; editing a file edits the note live.
 - uploads/ — images and files people attached.
-- sheets/<id>/ — the other sheets of the workspace canvas, each with a canvas/ of its own. canvas/ above is the first sheet.${input.where ? "" : input.sheet ? ` This message was sent from the sheet “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
+- sheets/<id>/ — tabs kept apart from the workspace's own document (investigations, docs tabs), each with a canvas/ of its own.${input.where ? "" : input.sheet ? ` This message was sent from the tab “${input.sheet.name}”: its notes are in ${input.sheet.dir}canvas/, and a note about it belongs there.` : ""}
 ${reposEntry(input)}
 - Every other directory in the workspace is a project with its own agent. Leave those alone.
 ${input.where ? `\n${whereSection(input.where)}\n` : ""}
@@ -1282,7 +1278,7 @@ People move between pages and sheets between messages of one chat: this is where
 	const items = where.items;
 	if (items) {
 		const list = (title: string, rows: string[]) => (rows.length ? `${title}:\n${rows.map((r) => `- ${r}`).join("\n")}` : "");
-		const more = [list("Docs", items.docs.map((d) => `“${d.title}”`)), list("Canvases", items.canvases.map((c) => `“${c.title}”`)), list("Projects", items.projects.map((p) => `“${p.title}” (${p.slug})`))].filter(Boolean);
+		const more = [list("Docs", items.docs.map((d) => `“${d.title}”`)), list("Projects", items.projects.map((p) => `“${p.title}” (${p.slug})`))].filter(Boolean);
 		if (more.length) parts.push(`What else the workspace holds, by kind:\n\n${more.join("\n\n")}`);
 	}
 	return parts.join("\n\n");
@@ -1467,7 +1463,7 @@ Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` befo
  * own tab with the usual means (notes in the tab's `canvas/`, `yard-canvas extract`), lay the tab out, and end the
  * reply with `next` cards. A follow-up adds to the same tab.
  */
-/** An investigation that answers in a doc: the agent writes into the doc's file, and makes a canvas only when the evidence is spatial. */
+/** An investigation that answers in a doc: the agent writes into the doc's file. */
 function investigateDocSection(input: PromptInvestigation, doc: NonNullable<PromptInvestigation["doc"]>): string {
 	const repos = input.repos.length
 		? `The ${input.repos.length === 1 ? "repository" : "repositories"} to read: ${input.repos.map((slug) => `\`repos/${slug}\``).join(", ")}. Read ${input.repos.length === 1 ? "it" : "them"} first; if the question cannot be answered from ${input.repos.length === 1 ? "it" : "them"}, say which other repository it needs as an open question and ask before reading it.`
@@ -1475,10 +1471,9 @@ function investigateDocSection(input: PromptInvestigation, doc: NonNullable<Prom
 	const steps = `1. Read. ${repos} Use \`rg\`, \`git log\` and \`git blame\` in the read-only clones; run nothing that writes there.
 2. Under \`## Answer\`: the answer in a few plain sentences, first what is the case, then why. If the code does not settle it, say what it does show. This section must not stay empty: the investigation counts as finished only when it has text.
 3. Under \`## What it found\`: the findings as a short list. Each names the lines that prove it as a reference, \`[[code:<repo>/<path>#L<a>-<b>]](what they show)\`, inside the sentence or alone on a line (\`<repo>\` is the directory name under repos/). Only the lines that prove something, never whole files.
-4. Under \`## Open questions\`: a \`- [ ]\` checklist of what the code could not settle and what a person has to decide. With nothing open, one line saying so instead of a list.
-5. Only when the evidence is spatial (many excerpts that belong side by side, a flow or a structure best drawn with connectors, groups of files) make a canvas for it: \`yard canvas create "<title>" --doc ${doc.id} --after "What it found"\` places it in this doc; \`cd\` into the directory it prints and put the evidence there (\`yard-canvas extract <repo> <path> --lines <a>-<b>\`, \`group\`, \`connect\`, \`layout tree\`). Then say under What it found, in a sentence, what the canvas shows. Most investigations need no canvas: the doc's text and its references are the answer.`;
+4. Under \`## Open questions\`: a \`- [ ]\` checklist of what the code could not settle and what a person has to decide. With nothing open, one line saying so instead of a list.`;
 	const followUp = input.followUp
-		? `\n\nThis message is a follow-up in the same investigation. Work in the same doc: change its sections when the answer changes, add findings and open questions, and add to a canvas already embedded in it rather than making another. Do not start another doc.`
+		? `\n\nThis message is a follow-up in the same investigation. Work in the same doc: change its sections when the answer changes, add findings and open questions. Do not start another doc.`
 		: "";
 	return `# Investigation
 
@@ -1567,7 +1562,7 @@ export function buildPrompt(input: PromptInput): string {
 			: "Nothing was selected, so only what this chat is about is listed.";
 	const noContext = selectedProject
 		? `Nothing was selected, so only the spec is given as context: ${input.sender}'s account is set to read only what is selected. More is linked to the project: open canvas/ or run \`yard-canvas list\` when the message is about something linked to it.`
-		: !input.container && input.sheet ? `Nothing was selected, so no block of sheet “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
+		: !input.container && input.sheet ? `Nothing was selected, so no block of tab “${input.sheet.name}” is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = [contextSection(input.context, input.attachments, whole, noContext), input.container ? addedSection(input.added) : "", linksSection(input.links)].filter(Boolean).join("\n\n");
 	const handoff = input.handoff?.trim() ? `# What happened here while you were away\n\nAnother agent or account worked in this chat since you last did. This is what you have not seen; Yard's chat is the source of truth:\n\n${input.handoff.trim()}` : "";
 	const history = [handoff, familySection(input.family), madeProjectsSection(input.madeProjects), historySection(input.history), backgroundSection(input.background), testRunsSection(input.testRuns)].filter(Boolean).join("\n\n");
@@ -1700,17 +1695,17 @@ ${QUESTIONS}`);
 
 const HAND_OVER = `# Handing work to another chat
 
-Each doc, prototype, investigation, canvas and project has chats of its own. When a message is really about another one, hand it over instead of working on it here:
+Each doc, prototype, investigation and project has chats of its own. When a message is really about another one, hand it over instead of working on it here:
 
 - \`yard chat list\` — the chats you may write to, with their id, what each is about and who owns it.
-- \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` — a message to that chat (\`-\` reads stdin). It arrives there marked as coming from this chat, and its agent answers with the same command. A project made from one of this chat's spec cards is listed with its slug in <projects-from-this-chat>.`;
+- \`yard chat message <chat id|doc:<id>|project:<slug>> --file <path>\` — a message to that chat (\`-\` reads stdin). It arrives there marked as coming from this chat, and its agent answers with the same command. A project made from one of this chat's spec cards is listed with its slug in <projects-from-this-chat>.`;
 
 /** What a chat scoped to one item is told: it works on that item, and hands the rest over. */
 function scopeSection(scope: NonNullable<PromptInput["scope"]>): string {
-	const kind = { doc: "doc", prototype: "prototype", investigation: "investigation", canvas: "canvas" }[scope.kind];
+	const kind = { doc: "doc", prototype: "prototype", investigation: "investigation" }[scope.kind];
 	return `# This chat belongs to one ${kind}
 
-This is a chat of the ${kind}${scope.title ? ` “${scope.title}”` : ""}. Everything asked here is about that ${kind}: read and change it, not other items of the workspace, and do not use what you know of other pages here. When the message is really about something else (another doc, a canvas, a prototype, a project), do not do it here: hand it over with \`yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> --file <path>\` (\`yard chat list\` shows the chats), and say you did.`;
+This is a chat of the ${kind}${scope.title ? ` “${scope.title}”` : ""}. Everything asked here is about that ${kind}: read and change it, not other items of the workspace, and do not use what you know of other pages here. When the message is really about something else (another doc, a prototype, a project), do not do it here: hand it over with \`yard chat message <chat id|doc:<id>|project:<slug>> --file <path>\` (\`yard chat list\` shows the chats), and say you did.`;
 }
 
 /** A message another chat's agent sent with `yard chat message`: where it comes from, and how to answer it. */

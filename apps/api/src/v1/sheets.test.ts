@@ -1,6 +1,6 @@
 /**
- * A workspace's sheets: its canvases (and the documents of docs kept apart from its own), each with its own access,
- * set by workspace owners and whoever made it. The workspace's own document has no row and stays open.
+ * A workspace's sheets: the documents kept apart from its own (extra canvases were removed). The workspace's own
+ * document has no row and stays open.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Sheet } from "@yard/shared/contract";
@@ -31,15 +31,17 @@ beforeAll(async () => {
 });
 afterAll(() => t.close());
 
-test("a new sheet is a canvas; the list has no boards, the workspace's own document first", async () => {
-	// The runner is offline here: the row is made as the route makes it.
-	const [row] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Launch plan", createdBy: alex.id }).returning();
+test("extra canvases are gone: none can be made, one from before is left out; the workspace's own document first", async () => {
+	expect((await alex.post(`/v1/workspaces/${wsId}/sheets`, { name: "Launch plan" })).status).toBe(404);
+	const [row] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Launch plan", kind: "canvas", createdBy: alex.id }).returning();
 	const listed = await json<{ sheets: Sheet[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
 	expect(Object.keys(listed)).toEqual(["sheets"]);
 	expect(listed.sheets[0]).toMatchObject({ id: null, kind: "tab", docId: `ws:${wsId}` });
-	const made = listed.sheets.find((s) => s.id === row!.id)!;
-	expect(made).toMatchObject({ name: "Launch plan", kind: "canvas", canManage: true });
-	expect(made).not.toHaveProperty("boardId");
+	expect(listed.sheets.some((s) => s.id === row!.id)).toBe(false);
+	expect(listed.sheets.every((s) => !("boardId" in s))).toBe(true);
+	// Its routes answer as for a sheet that does not exist.
+	expect((await alex.patch(`/v1/sheets/${row!.id}`, { name: "Mine" })).status).toBe(404);
+	expect((await alex.get(`/v1/workspaces/${wsId}/snapshot?sheet=${row!.id}`)).status).toBe(404);
 	// The routes of boards are gone.
 	expect((await alex.post(`/v1/workspaces/${wsId}/boards`, { name: "Stats" })).status).toBe(404);
 	expect((await alex.get(`/v1/workspaces/${wsId}/board-items`)).status).toBe(404);
@@ -54,8 +56,8 @@ test("every sheet is open to everyone in the workspace: no list, and no route to
 	const [first, second] = await d
 		.insert(canvasSheet)
 		.values([
-			{ workspaceId: wsId, name: "Inbox", position: 1, createdBy: vic.id },
-			{ workspaceId: wsId, name: "Escalations", position: 2, createdBy: alex.id },
+			{ workspaceId: wsId, name: "Inbox", kind: "tab", position: 1, createdBy: vic.id },
+			{ workspaceId: wsId, name: "Escalations", kind: "tab", position: 2, createdBy: alex.id },
 		])
 		.returning();
 	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${(await d.select().from(workspace).where(eq(workspace.id, wsId)))[0]!.orgId}/invites`, { email: "hannah@northport.dev", role: "member" }));
@@ -74,7 +76,7 @@ test("every sheet is open to everyone in the workspace: no list, and no route to
 
 test("a sheet's snapshot is served to whoever may open the sheet, and is a 404 to everyone else", async () => {
 	const d = t.deps.db;
-	const [sheet] = await d.insert(canvasSheet).values({ workspaceId: wsId, kind: "canvas", name: "Evidence", position: 3, createdBy: vic.id }).returning();
+	const [sheet] = await d.insert(canvasSheet).values({ workspaceId: wsId, kind: "tab", name: "Evidence", position: 3, createdBy: vic.id }).returning();
 	const snapshot = (who: TestUser, id: string) => who.get(`/v1/workspaces/${wsId}/snapshot?sheet=${id}`);
 	const open = await snapshot(alex, sheet!.id);
 	expect(open.status).toBe(200);

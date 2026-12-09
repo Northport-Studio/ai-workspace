@@ -1,4 +1,4 @@
-import { canEditWorkspace, canvasHref, feedbackHref, memorySize, RequestError } from "@yard/shared";
+import { canEditWorkspace, feedbackHref, memorySize, RequestError } from "@yard/shared";
 import { ContextPath, CreateContainerBody, PublishPortBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
@@ -16,8 +16,6 @@ import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 import { agentSlug } from "./crew.ts";
-import { canvasPlace } from "./sheets.ts";
-import { createCanvas, placeCanvas } from "./canvases.ts";
 import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
@@ -63,9 +61,6 @@ export const MESSAGES_PER_TURN = 10;
 
 /** How many notes one agent turn (or terminal) may put on other projects' canvases with `yard project note`. */
 export const NOTES_PER_TURN = 10;
-
-/** How many canvases one agent turn (or terminal) may create with `yard canvas create`. */
-export const CANVASES_PER_TURN = 10;
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
 const ANSWER_WITHIN_MS = 20_000;
@@ -544,12 +539,7 @@ export class BoxCli {
 				const to = request.to.trim();
 				let target: ChatRow | null = null;
 				if (to === "workspace") throw new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Write to a project with `yard project message <slug>`, or start one with `yard project create`.");
-				if (to.startsWith("canvas:")) {
-					const sheetId = to.slice("canvas:".length);
-					const canvas = await canvasPlace(db, me.id, ws.id, sheetId);
-					if (!canvas) throw new RequestError(404, "canvas_not_found", `There is no canvas ${sheetId} you may open (yard chat list shows the chats).`);
-					target = await chats.ensure(ws.id, null, me.id, sheetId);
-				} else if (to.startsWith("doc:")) {
+				if (to.startsWith("doc:")) {
 					const docId = to.slice("doc:".length);
 					const [found] = await db.select().from(chat).where(and(eq(chat.workspaceId, ws.id), eq(chat.docId, docId), eq(chat.userId, me.id), isNull(chat.containerId), isNull(chat.blockId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt)).limit(1);
 					target = found ?? (await chats.create(ws.id, null, me.id, { docId }));
@@ -617,21 +607,6 @@ export class BoxCli {
 				await this.deps.limiter.record(capKey);
 				console.log(JSON.stringify({ tag: "box_project_note", from: source.id, to: target.id, blockId: block.id, by: claims.kind }));
 				return { project: target.slug, title: target.title, blockId: block.id, file: noteFilePath(block), url: webUrl(await containers.href(target)) };
-			}
-			case "canvases.create": {
-				if (params.container) throw new RequestError(400, "workspace_box_only", "Canvases are made in the workspace, from the workspace's agent; a project keeps its own canvas.");
-				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot create a canvas.");
-				if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
-				const capKey = `box-canvas:${claims.ref}`;
-				await this.deps.limiter.check(capKey, { max: CANVASES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
-					throw new RequestError(429, "canvas_limit", `This ${claims.kind} has created ${CANVASES_PER_TURN} canvases already; put more on the ones you made.`);
-				});
-				const made = await createCanvas(this.deps, ws.id, ws.runnerId, request.title, claims.userId);
-				await this.deps.limiter.record(capKey);
-				const placed = request.doc ? await placeCanvas(this.deps, ws.id, ws.runnerId, { id: made.id, title: made.name }, request.doc, request.after) : null;
-				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
-				console.log(JSON.stringify({ tag: "box_canvas_created", sheetId: made.id, docId: placed?.id ?? null, by: claims.kind }));
-				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(canvasHref(owner?.slug ?? "", ws.slug, made.id)), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));

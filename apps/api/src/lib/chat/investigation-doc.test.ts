@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { markdownToNode, nodeToMarkdown } from "@yard/shared/doc";
-import { answerExcerpt, answerOf, canvasIdsOf, investigationPage, sectionOf } from "./investigation-doc.ts";
+import { answerExcerpt, answerOf, investigationPage, sectionOf } from "./investigation-doc.ts";
 
 describe("an investigation's doc", () => {
 	test("starts with the question as a quote and the three sections, and reads back unchanged", () => {
@@ -20,9 +20,8 @@ describe("an investigation's doc", () => {
 		expect(answerOf("No sections at all.")).toBe("");
 	});
 
-	test("its excerpt is plain text cut at a word, and its canvases are found once each", () => {
+	test("its excerpt is plain text cut at a word", () => {
 		expect(answerExcerpt("The **hook** clears [[code:atlas/a.ts#L1-L2]](the cache) on `deploy`.")).toBe("The hook clears the cache on deploy.");
 		expect(answerExcerpt("word ".repeat(100), 40)).toBe(`${"word ".repeat(7).trim()}…`);
-		expect(canvasIdsOf("[[canvas:sht_a]](A)\n\nSee [[canvas:sht_b]](B) and [[canvas:sht_a]](again).")).toEqual(["sht_a", "sht_b"]);
 	});
 });

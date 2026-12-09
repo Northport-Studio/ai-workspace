@@ -1,6 +1,6 @@
 /**
  * Whose room a chat is in. Every chat belongs to one place: a project, a doc, a prototype (or a stat),
- * a canvas or an investigation's tab. The chat panel draws the room as a band (its kind, its name, where it
+ * an action or an investigation's tab. The chat panel draws the room as a band (its kind, its name, where it
  * is) and words its composer from it. One small function, so
  * the sidebar, the doc column and the pages with a chat of their own never disagree about which room is shown.
  */
@@ -42,8 +42,6 @@ export interface ChatRoomInput {
 	workspace: { name: string; org?: string | null };
 	/** The open project (`chatScope`) and what it holds. */
 	project?: { id: string; title: string; repos?: number; blocks?: number } | null;
-	/** The open canvas (`chatCanvasId`) with its name. */
-	canvas?: { id: string; name: string } | null;
 	/** The doc a doc column is on. */
 	doc?: { id: string; title: string; path?: string[] } | null;
 	/** A block's or investigation's chat shown in place of the room (`blockLog`). */
@@ -62,7 +60,7 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 		if (log.kind === "action") return { kind: "canvas", tag: "Action", id: log.blockId, name, path: [{ label: ws }, { label: "Actions" }, { label: name }], reads: { what: "this action", after: ": its files in actions/, its runs and the toolbox." }, placeholder: "Ask the agent to change this action…", back: false, intro: "This action's agent. It changes the action's files, tries them, and posts the change for you to apply. Nothing changes until you apply it." };
 		if (log.kind === "investigation") return { kind: "canvas", tag: "Research project", id: log.blockId, name, path: [{ label: ws }, { label: "Projects" }, { label: name }], reads: { what: "this project", after: ": the repositories it reads, and what you select." }, placeholder: "Ask a follow-up…", back: false, intro: "This project's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here." };
 		const stat = log.kind === "stat";
-		const where = input.canvas ? input.canvas.name : stat ? "Insights" : "Canvas";
+		const where = stat ? "Insights" : "Canvas";
 		return {
 			kind: stat ? "canvas" : "prototype",
 			tag: stat ? "Stat" : "Prototype",
@@ -83,11 +81,6 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 	if (input.doc) {
 		const name = tail(input.doc.title);
 		return { kind: "doc", tag: "Doc", id: input.doc.id, name, path: [{ label: ws }, ...(input.doc.path ?? ["Docs"]).map((label) => ({ label })), { label: name }], reads: { what: "this doc", after: "." }, placeholder: `Message the ${name} doc…`, back: false, intro: `Doc agent for "${name}". I read and edit this doc, and what you attach to the message.` };
-	}
-	if (input.canvas) {
-		const name = tail(input.canvas.name);
-		const label = /\bsheet$/i.test(name) ? name : `${name} sheet`;
-		return { kind: "canvas", tag: "Sheet", id: input.canvas.id, name, path: [{ label: ws }, { label: "Sheets" }, { label: name }], reads: { what: "this sheet", after: " and what is on it." }, placeholder: `Message the ${label}…`, back: false, intro: `Sheet agent for "${name}". I read and arrange what is on this sheet. Each project and block has its own agent and chat.` };
 	}
 	// A page with no chat of its own (Insights): what is asked becomes a project.
 	return { kind: "project", tag: "New project", id: null, name: ws, path: [], reads: { what: "what you add", after: ". Your question starts a project." }, placeholder: "Ask, and it starts a project…", back: false, intro: "" };

@@ -100,13 +100,7 @@ describe("replaceWith", () => {
 				throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
 			},
 		});
-		let message = "";
-		try {
-			replaceWith(join(dir, ".yard-tmp-1"), target, io);
-		} catch (err) {
-			message = (err as Error).message;
-		}
-		expect(message).toBe(`EPERM: could not replace ${target} (another program has it open; close it and try again)`);
+		expect(() => replaceWith(join(dir, ".yard-tmp-1"), target, io)).toThrow(new Error(`EPERM: could not replace ${target} (another program has it open; close it and try again)`));
 		expect(io.slept).toHaveLength(5);
 		expect(leftovers(dir)).toEqual([]);
 	});

@@ -19,13 +19,10 @@ describe("field and mapping setup steps", () => {
 		expect(ModSetupFile.safeParse({ steps: [{ type: "mapping", key: "m", label: "x", from: { label: "a" }, to: { label: "b", options: [] } }] }).success).toBe(false);
 	});
 
-	test("a field's answer is trimmed, needs its required boxes and only its own", () => {
+	test("a field's answer is trimmed, needs its required boxes and only its own; a mapping maps only to the listed targets, and to at least one", () => {
 		expect(checkSetupAnswer(field, { host: " acme.atlassian.net ", projects: "" })).toEqual({ value: { host: "acme.atlassian.net" } });
 		expect(checkSetupAnswer(field, { projects: "ENG" })).toEqual({ error: "Site is needed" });
 		expect(checkSetupAnswer(field, { host: "a", other: "b" })).toEqual({ error: "other is not one of this step's boxes" });
-	});
-
-	test("a mapping maps only to the listed targets, and to at least one", () => {
 		expect(checkSetupAnswer(mapping, { "To Do": "Ready to start", "In QA": "Done", Done: "" })).toEqual({ value: { "To Do": "Ready to start", "In QA": "Done" } });
 		expect(checkSetupAnswer(mapping, { "To Do": "Shipped" })).toMatchObject({ error: expect.stringContaining("Shipped is not one of Yard status") });
 		expect(checkSetupAnswer(mapping, {})).toEqual({ error: "Map at least one value" });

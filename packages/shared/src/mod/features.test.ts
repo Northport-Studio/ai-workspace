@@ -49,14 +49,13 @@ describe("Yard's features as mods (plan 05)", () => {
 		expect(featureOfRoute("GET", "/v1/status/unsubscribe/{token}")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/containers/{id}/apps")).toBe("hosting");
 		expect(featureOfRoute("PATCH", "/v1/tasks/{id}")).toBe("plan");
-		expect(featureOfRoute("POST", "/v1/workspaces/{ws}/sheets")).toBe("canvas");
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/sheets")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/docs")).toBe("docs");
 		// A prefix holds what is under it, not a longer name.
 		expect(featureOfRoute("GET", "/v1/actions-library")).toBeNull();
 		expect(featureOfRoute("POST", "/v1/feedback")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/containers")).toBeNull();
-		expect(featureOfSheet("canvas")).toBe("canvas");
+		expect(featureOfSheet("canvas")).toBeNull();
 		expect(featureOfSheet("tab")).toBe("docs");
 		expect(featureOfSheet("investigation")).toBeNull();
 	});

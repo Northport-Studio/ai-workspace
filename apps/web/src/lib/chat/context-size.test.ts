@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { chatContextRefs, chipSize, previewRequest } from "./context-size.svelte.ts";
 
 describe("sizing the next message's chips", () => {
-	test("each chip is asked as a send gives it, and two chips of one thing ask once", () => {
+	test("each chip is asked as a send gives it, two chips of one thing ask once, and nothing given asks for nothing", () => {
 		const refs = chatContextRefs({
 			context: [{ id: "blk_1", label: "Launch plan" }],
 			monitors: [{ id: "flw_1" }],
@@ -17,9 +17,6 @@ describe("sizing the next message's chips", () => {
 		expect(body.context.length + body.contextPaths.length).toBe(3);
 		expect(new Set(keyOf.values()).size).toBe(3);
 		expect(keyOf.get("blk_1")).toMatch(/^(context\[\d\]|path:)/);
-	});
-
-	test("nothing given asks for nothing", () => {
 		expect(previewRequest([])).toEqual({ body: { context: [], contextPaths: [] }, keyOf: new Map() });
 	});
 

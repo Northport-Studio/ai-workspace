@@ -29,8 +29,8 @@
 
 	const canEdit = $derived(session.workspace?.role !== "viewer");
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
-	// The documents this person may change (the workspace's own, its canvases); the project's own target first in the words of the button.
-	const tabs = $derived((session.sheets?.items ?? []).filter((sheet) => sheet.role !== "viewer" && (sheet.id === null || sheet.kind === "canvas")).map((sheet) => ({ value: sheet.id ?? FIRST, label: sheet.id ? sheet.name : "Docs" })));
+	// The documents this person may change (the workspace's own); the project's own target first in the words of the button.
+	const tabs = $derived((session.sheets?.items ?? []).filter((sheet) => sheet.role !== "viewer" && sheet.id === null).map((sheet) => ({ value: sheet.id ?? FIRST, label: sheet.id ? sheet.name : "Docs" })));
 	/** A document as the rest of the app names it: "the docs", "the canvas Monitoring". */
 	const placeOf = (place: { sheetId: string | null; docId: string; name: string }) => {
 		const sheet = session.sheets?.byDoc(place.docId);

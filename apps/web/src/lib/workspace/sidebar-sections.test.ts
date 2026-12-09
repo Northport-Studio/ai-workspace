@@ -12,9 +12,7 @@ describe("sidebar sections", () => {
 		expect(ids(arrangeSections(sections, ["view:jira/tasks", "active"]))).toEqual(["view:jira/tasks", "active", "recent", "messages"]);
 		// A mod turned off: its id in the order is ignored.
 		expect(ids(arrangeSections(sections.slice(0, 2), ["view:gone/x", "active"]))).toEqual(["active", "recent"]);
-	});
-
-	test("moving a section swaps it with its neighbour, never past the ends", () => {
+		// Moving a section swaps it with its neighbour, never past the ends.
 		expect(moveSection(["a", "b", "c"], "c", -1)).toEqual(["a", "c", "b"]);
 		expect(moveSection(["a", "b", "c"], "a", -1)).toEqual(["a", "b", "c"]);
 		expect(moveSection(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"]);

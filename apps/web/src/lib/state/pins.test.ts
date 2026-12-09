@@ -8,18 +8,13 @@ const proto = { kind: "prototype", id: "p1", label: "Proto", sheetId: null } as 
 const file = { kind: "file", id: "uploads/a.png", path: "uploads/a.png", label: "a.png" } as const;
 
 describe("pins", () => {
-	test("add dedupes and keeps the first place", () => {
+	test("add dedupes and keeps the first place, or goes at an index", () => {
 		const one = addPin([], doc);
 		expect(addPin(addPin(one, proto), doc).map(pinKey)).toEqual(["doc:d1", "prototype:p1"]);
+		expect(addPin(one, proto, 0).map(pinKey)).toEqual(["prototype:p1", "doc:d1"]);
 	});
-	test("add at an index", () => {
-		expect(addPin(addPin([], doc), proto, 0).map(pinKey)).toEqual(["prototype:p1", "doc:d1"]);
-	});
-	test("a file is keyed by its path", () => {
+	test("remove and move; a file is keyed by its path", () => {
 		expect(refPinKey(file)).toBe("file:uploads/a.png");
-		expect(addPin([], file).map(pinKey)).toEqual(["file:uploads/a.png"]);
-	});
-	test("remove and move", () => {
 		const list = addPin(addPin(addPin([], doc), proto), file);
 		expect(removePin(list, proto).map(pinKey)).toEqual(["doc:d1", "file:uploads/a.png"]);
 		expect(movePin(list, file, 0).map(pinKey)).toEqual(["file:uploads/a.png", "doc:d1", "prototype:p1"]);

@@ -1,7 +1,7 @@
 /** The AI accounts page's data: each account's last plan limits and whether it ran out, and the chats waiting for one. */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { AgentUsageView } from "@yard/shared/contract";
-import { agentAccount, agentLimitSnapshot, agentUsageLimit, chat, chatQueue, container, workspace, workspaceAgent, workspaceMember } from "../db/schema/index.ts";
+import { agentAccount, agentLimitSnapshot, agentUsageLimit, chat, chatQueue, container, workspaceAgent, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -14,12 +14,9 @@ beforeAll(async () => {
 	t = await createTestApp();
 	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Berg");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Berg");
+	wsId = await t.addWorkspace(orgId, alex);
 	const [claude] = await db.insert(agentAccount).values({ userId: alex.id, provider: "claude", label: "Work", status: "active" }).returning();
 	claudeId = claude!.id;
 	await db.insert(agentAccount).values({ userId: alex.id, provider: "codex", label: "Codex", status: "active" });

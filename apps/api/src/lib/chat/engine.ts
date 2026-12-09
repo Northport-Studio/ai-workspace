@@ -151,10 +151,10 @@ export class ChatEngine extends ChatEngineTurns {
 		this.resumeTimers.clear();
 	}
 
-	/** The chats that run in a box: a project's, or for the workspace's own box its doc and canvas chats. */
+	/** The chats that run in a box: a project's, or for the workspace's own box its doc chats. */
 	private boxChatsWhere(workspaceId: string, containerId: string | null) {
 		if (containerId) return this.scopeWhere(workspaceId, containerId);
-		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), isNull(chat.blockId), or(isNull(chat.sheetId), eq(chat.scope, "doc"), eq(chat.scope, "canvas")));
+		return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), isNull(chat.blockId), or(isNull(chat.sheetId), eq(chat.scope, "doc")));
 	}
 
 	/** A box the runner paused under load, or started again: its chats say so. A box a person stopped says nothing. */
@@ -421,7 +421,7 @@ export class ChatEngine extends ChatEngineTurns {
 		const choice = failed.meta?.agent ? { provider: failed.meta.agent.provider, ...(failed.meta.agent.model ? { model: failed.meta.agent.model } : {}) } : {};
 		// The chat is no longer one that failed: it waits for its turn (set first: the turn may start at once).
 		await this.setStatus(row, "idle");
-		return this.send(row, sender, { text, contextBlockIds, contextBlocks, monitorIds, ...(asked?.role === "user" && asked.meta?.statIds?.length ? { statIds: asked.meta.statIds } : {}), ...(asked?.role === "user" && asked.meta?.allStats ? { allStats: true } : {}), ...(asked?.role === "user" && asked.meta?.reviewChanges?.length ? { reviewChanges: asked.meta.reviewChanges } : {}), ...(asked?.role === "user" && asked.meta?.contextDocs?.length ? { contextDocs: asked.meta.contextDocs } : {}), ...(asked?.role === "user" && asked.meta?.contextCanvases?.length ? { contextCanvases: asked.meta.contextCanvases } : {}), ...(asked?.role === "user" && asked.meta?.contextLinks?.length ? { contextLinks: asked.meta.contextLinks } : {}), ...(asked?.role === "user" && asked.meta?.given?.length ? { context: asked.meta.given } : {}), ...(asked?.role === "user" && asked.meta?.givenPaths?.length ? { contextPaths: asked.meta.givenPaths } : {}), ...(asked?.role === "user" && asked.meta?.prototypePrefs ? { prototypePrefs: asked.meta.prototypePrefs } : {}), draftMonitors: asked?.role === "user" ? asked.meta?.draftMonitors : undefined, attachments: asked?.role === "user" ? (asked.meta?.attachments ?? []) : [], ...choice }, mode);
+		return this.send(row, sender, { text, contextBlockIds, contextBlocks, monitorIds, ...(asked?.role === "user" && asked.meta?.statIds?.length ? { statIds: asked.meta.statIds } : {}), ...(asked?.role === "user" && asked.meta?.allStats ? { allStats: true } : {}), ...(asked?.role === "user" && asked.meta?.contextDocs?.length ? { contextDocs: asked.meta.contextDocs } : {}), ...(asked?.role === "user" && asked.meta?.contextLinks?.length ? { contextLinks: asked.meta.contextLinks } : {}), ...(asked?.role === "user" && asked.meta?.given?.length ? { context: asked.meta.given } : {}), ...(asked?.role === "user" && asked.meta?.givenPaths?.length ? { contextPaths: asked.meta.givenPaths } : {}), ...(asked?.role === "user" && asked.meta?.prototypePrefs ? { prototypePrefs: asked.meta.prototypePrefs } : {}), draftMonitors: asked?.role === "user" ? asked.meta?.draftMonitors : undefined, attachments: asked?.role === "user" ? (asked.meta?.attachments ?? []) : [], ...choice }, mode);
 	}
 
 	/** Chats on these workspaces whose last turn failed, for "Retry all failed". */

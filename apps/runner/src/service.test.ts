@@ -75,6 +75,8 @@ const installed = (t: ServiceTarget) => {
 	mkdirSync(dirname(serviceFile(t)), { recursive: true });
 	writeFileSync(serviceFile(t), "");
 };
+/** What installService is given, less the data directory each test picks. */
+const installEnv = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "runner"], extra: {} };
 
 describe("reading the service manager", () => {
 	test("launchctl print: a running job, its pid and runs; nested blocks are not read as the job's own keys", () => {
@@ -193,8 +195,7 @@ describe("several runners on one machine: one service per data directory", () =>
 	test("two directories with the same folder name get a short hash of the path", async () => {
 		const h = home();
 		const t = linuxUser(h, runtimeBase(true));
-		const env = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "runner"], extra: {} };
-		await installService({ ...env, dataDir: join(h, "a", "yard") }, fakeExec(() => ({})), t);
+		await installService({ ...installEnv, dataDir: join(h, "a", "yard") }, fakeExec(() => ({})), t);
 		const other = serviceInstance(join(h, "b", "yard"), t, installedServices(t));
 		expect(other.unit).toMatch(/^yard-runner-yard-[0-9a-f]{6}$/);
 		// The one installed is found again by its data directory.
@@ -204,7 +205,7 @@ describe("several runners on one machine: one service per data directory", () =>
 	test("each unit and plist carries its own data directory and name; the machine's runners are found from them", async () => {
 		const h = home();
 		const t = linuxUser(h, runtimeBase(true));
-		const env = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "runner"], extra: {} };
+		const env = installEnv;
 		const exec = fakeExec(() => ({}));
 		await installService({ ...env, dataDir: join(h, ".yard") }, exec, t);
 		const a = join(h, "yard-a");
@@ -231,11 +232,11 @@ describe("several runners on one machine: one service per data directory", () =>
 });
 
 describe("a user service from a shell without a login session (su - <user>)", () => {
-	const env = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/home/alex/.yard/bin/yard", "runner"], extra: {} };
+	const env = installEnv;
 	const lingerOff = (argv: string[]) => (argv[1] === "show-user" ? { stdout: "Linger=no\n" } : {});
 	const lingerOn = (argv: string[]) => (argv[1] === "show-user" ? { stdout: "Linger=yes\n" } : {});
 
-	test("linger is turned on before any systemctl --user call, without a polkit prompt", async () => {
+	test("linger is turned on before any systemctl --user call, without a polkit prompt; if already on, loginctl is not run at all (no pkttyagent error)", async () => {
 		const h = home();
 		const t = linuxUser(h, runtimeBase(true));
 		const exec = fakeExec(lingerOff);
@@ -245,13 +246,10 @@ describe("a user service from a shell without a login session (su - <user>)", ()
 		expect(exec.ran[linger]).toEqual(["loginctl", "--no-ask-password", "enable-linger", "alex"]);
 		expect(linger).toBeGreaterThan(-1);
 		expect(linger).toBeLessThan(reload);
-	});
 
-	test("linger already on: loginctl enable-linger is not run at all (no pkttyagent error)", async () => {
-		const h = home();
-		const exec = fakeExec(lingerOn);
-		await installService({ ...env, dataDir: join(h, ".yard") }, exec, linuxUser(h, runtimeBase(true)));
-		expect(exec.ran.some((a) => a.includes("enable-linger"))).toBe(false);
+		const on = fakeExec(lingerOn);
+		await installService({ ...env, dataDir: join(h, ".yard") }, on, t);
+		expect(on.ran.some((a) => a.includes("enable-linger"))).toBe(false);
 	});
 
 	test("no XDG_RUNTIME_DIR, but the user bus exists: every systemctl --user call is pointed at it", async () => {

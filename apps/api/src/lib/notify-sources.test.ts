@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import type { ChatRow } from "./chat/engine.ts";
-import { container, hostingDomain, notification, orgMember, runner, workspace } from "../db/schema/index.ts";
+import { container, hostingDomain, notification, runner } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { txtValue } from "./hosting-domains.ts";
 import { subjects } from "./notify.ts";
@@ -20,13 +20,9 @@ let wsId: string;
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "admin" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	await t.deps.db.update(orgMember).set({ role: "admin" }).where(and(eq(orgMember.orgId, orgId), eq(orgMember.userId, hannah.id)));
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Lee", "admin");
+	wsId = await t.addWorkspace(orgId, alex);
 });
 afterAll(() => t.close());
 

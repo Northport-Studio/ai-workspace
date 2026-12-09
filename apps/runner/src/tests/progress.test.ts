@@ -68,8 +68,7 @@ describe("a run through yard run", () => {
 		expect(first).toMatchObject({ state: "running", source: "output", tool: "tap", passed: 1, failed: 0, total: null, origin: "agent", label: "printf", endedAt: null });
 		expect(first.processId).toMatch(/^evc_turn:\d+$/);
 		expect(await exit).toBe(1);
-		const last = await ended(reports);
-		expect(last).toMatchObject({ state: "failed", passed: 1, failed: 1, total: 2, totalKind: "exact", exitCode: 1, failures: [{ file: "", name: "multiplies" }] });
+		expect(await ended(reports)).toMatchObject({ state: "failed", passed: 1, failed: 1, total: 2, totalKind: "exact", exitCode: 1, failures: [{ file: "", name: "multiplies" }] });
 		await until(() => (readdirSync(join(runDir, "runs")).length === 0 ? true : undefined), "the run directory to go");
 	});
 
@@ -91,8 +90,7 @@ describe("a run through yard run", () => {
 	test("the progress file wins over the output, and the agent's markers are cleared for the command", async () => {
 		const { runDir, reports } = box();
 		await yardRun(runDir, `echo "ok 1 - from the output"; echo '{"total": 12, "passed": 5, "current": "checkout"}' >> "$YARD_TEST_PROGRESS"; echo "marker=\${CLAUDECODE:-none}"`);
-		const last = await ended(reports);
-		expect(last).toMatchObject({ state: "passed", source: "file", passed: 5, total: 12, totalKind: "exact", lastLine: "marker=none" });
+		expect(await ended(reports)).toMatchObject({ state: "passed", source: "file", passed: 5, total: 12, totalKind: "exact", lastLine: "marker=none" });
 	});
 
 	test("output no reader knows gives its last line and no counts", async () => {
@@ -248,8 +246,7 @@ describe("a run whose yard run stopped reporting", () => {
 		const count = Math.ceil((5 * 1024 * 1024) / line.length);
 		writeFileSync(join(dir, "output.log"), `TAP version 13\n${line.repeat(count)}`);
 		writeFileSync(join(dir, "end.json"), JSON.stringify({ exitCode: 0, signal: null, timedOut: false }));
-		const last = await ended(reports);
-		expect(last).toMatchObject({ state: "passed", passed: count });
+		expect(await ended(reports)).toMatchObject({ state: "passed", passed: count });
 		await until(() => (readdirSync(join(runDir, "runs")).length === 0 ? true : undefined), "the run directory to go");
 	});
 });
@@ -257,12 +254,9 @@ describe("a run whose yard run stopped reporting", () => {
 describe("an agent's command read on the base branch (`format: \"progress\"`)", () => {
 	const run = (over: Partial<TestRun>): TestRun => ({ id: "r", command: "bun test", label: "bun test", repo: "atlas", origin: "baseline", processId: null, source: "output", tool: "bun-test", unit: "tests", passed: 3, failed: 1, skipped: 0, total: 4, totalKind: "exact", current: null, failures: [{ file: "a.test.ts", name: "a > b" }], lastLine: null, startedAt: "2026-10-21T10:00:00Z", lastReportAt: null, state: "failed", endedAt: "2026-10-21T10:01:00Z", exitCode: 1, ...over });
 
-	test("its named failures are its result", () => {
+	test("its named failures are its result; output nobody could count, more failures than are named, or an exit with no failing test is no result", () => {
 		expect(progressResult(run({}))).toEqual({ ok: true, failures: [{ kind: "test", file: "a.test.ts", name: "a > b" }] });
 		expect(progressResult(run({ failed: 0, failures: [], exitCode: 0, state: "passed" }))).toEqual({ ok: true, failures: [] });
-	});
-
-	test("output nobody could count, more failures than are named, or an exit with no failing test is no result", () => {
 		expect(progressResult(run({ source: "activity", tool: null }))).toMatchObject({ ok: false, why: "no test tool was recognised in its output" });
 		expect(progressResult(run({ failed: 63 }))).toMatchObject({ ok: false, why: "63 failed, more than Yard names one by one (1)" });
 		expect(progressResult(run({ failed: 0, failures: [], exitCode: 1 }))).toMatchObject({ ok: false, why: "exited with code 1 without a failing test" });

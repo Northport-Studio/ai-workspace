@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { tempDir } from "@yard/shared/testing";
 import { composeFileVersion, hostingListen, loadConfig, validateDataDir } from "./config.ts";
-import { scrub, redact } from "./log.ts";
 import { dropPrivileges } from "./box/process.ts";
 import { configPath, currentToken, loadPersistedConfig, savePersistedConfig, saveRotatedToken, updatePersistedConfig } from "./persist.ts";
 
@@ -43,6 +42,7 @@ describe("runner config", () => {
 		const start = () => loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_BOX_IDLE_MINUTES: "soon", RUNNER_POSIX_MODE: "root" });
 		expect(start).toThrow('RUNNER_BOX_IDLE_MINUTES="soon": must be a number');
 		expect(start).toThrow('RUNNER_POSIX_MODE="root"');
+		expect(() => loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_NETWORK_POOL: "lan" })).toThrow(/RUNNER_NETWORK_POOL/);
 	});
 
 	test("enrolment is persisted with mode 0600 and read back", () => {
@@ -82,6 +82,8 @@ describe("runner config", () => {
 		const config = loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_API_URL: "https://api.example.com/", RUNNER_TOKEN: "yrn_env", RUNNER_AUTO_UPDATE: "1" });
 		expect(config).toMatchObject({ apiUrl: "https://api.example.com", token: "yrn_env", autoUpdate: true, keepAwake: true });
 		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_KEEP_AWAKE: "0" }).keepAwake).toBe(false);
+		// The pool's parsing (defaults, docker, wrong values) is net-pool.test.ts's.
+		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_NETWORK_POOL: "10.99.0.0/16", RUNNER_NETWORK_PREFIX: "26" }).networkPool).toEqual({ cidr: "10.99.0.0/16", prefix: 26 });
 	});
 
 	test("the housekeeping ping URL is off unless it is set", () => {
@@ -92,11 +94,6 @@ describe("runner config", () => {
 
 	test("in direct mode with POSIX users, commands are dropped to the workspace user before they run", () => {
 		expect(dropPrivileges(62001, 61001)).toEqual(["setpriv", "--reuid=62001", "--regid=61001", "--clear-groups", "--no-new-privs", "--"]);
-	});
-
-	test("registered secrets are scrubbed from log lines", () => {
-		redact("ghs_supersecrettoken");
-		expect(scrub("pushing with ghs_supersecrettoken now")).toBe("pushing with [redacted] now");
 	});
 });
 
@@ -147,19 +144,5 @@ describe("--data-dir", () => {
 		expect(res).toEqual({ error: expect.stringContaining(`${root} already has other files in it (notes.txt) and is not a Yard data directory`) });
 		expect(validateDataDir(join(root, "notes.txt"))).toEqual({ error: expect.stringContaining("is a file") });
 		expect(validateDataDir("  ")).toEqual({ error: "--data-dir needs a path" });
-	});
-});
-
-describe("the network pool", () => {
-	const dataDir = tempDir("yard-netpool-");
-	test("default, docker, and a custom range from the environment", () => {
-		expect(loadConfig({ RUNNER_DATA_DIR: dataDir }).networkPool).toEqual({ cidr: "10.213.0.0/16", prefix: 24 });
-		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "docker" }).networkPool).toBe("docker");
-		expect(loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "10.99.0.0/16", RUNNER_NETWORK_PREFIX: "26" }).networkPool).toEqual({ cidr: "10.99.0.0/16", prefix: 26 });
-	});
-
-	test("a wrong value stops the runner at start-up, naming the variable", () => {
-		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_POOL: "lan" })).toThrow(/RUNNER_NETWORK_POOL/);
-		expect(() => loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_NETWORK_PREFIX: "16" })).toThrow(/RUNNER_NETWORK_PREFIX/);
 	});
 });

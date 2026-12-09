@@ -5,38 +5,28 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addDoc, docIds } from "@yard/shared/canvas";
 import type { ChatOverview } from "@yard/shared/contract";
-import * as Y from "yjs";
-import { canvasSheet, chat, chatMessage, container, goal, runner, workspace, workspaceMember } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { canvasSheet, chat, chatMessage, container, goal, workspaceMember } from "../db/schema/index.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
 let alex: TestUser;
 let hannah: TestUser;
-let outsider: TestUser;
 let wsId: string;
 const ids: Record<string, string> = {};
-// The workspace's documents as the runner keeps them; `online` says whether the runner is there.
-const docs = new Map<string, Y.Doc>();
-const docOf = (docId: string) => docs.get(docId) ?? docs.set(docId, new Y.Doc()).get(docId)!;
+/** Whether the runner is there. */
 let online = true;
-
-const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
 
 beforeAll(async () => {
 	t = await createTestApp();
 	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" }));
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Ito");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	outsider = await t.signUp("outsider@elsewhere.dev", "Otto");
-	await outsider.post("/v1/orgs", { name: "Elsewhere" });
-	const [box] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" } as never).returning();
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId: box!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Ito");
+	const runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { slug: "asset-library", name: "Asset library", runnerId });
+	const { docOf } = fakeRunner(t, runnerId);
 	t.deps.links.isOnline = () => online;
-	t.deps.rooms.read = (async (docId: string, _runner: string, read: (doc: Y.Doc) => unknown) => read(docOf(docId))) as never;
 	addDoc(docOf(docIds.workspace(wsId)), { id: "doc_pricing01", title: "Pricing" });
 	addDoc(docOf(docIds.workspace(wsId)), { id: "doc_blank0001" });
 	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: hannah.id, role: "editor" });
@@ -75,20 +65,20 @@ describe("GET /v1/workspaces/{ws}/chats/all", () => {
 		expect(by.get(ids.doc!)?.place).toEqual({ kind: "doc", id: "doc_pricing01", name: "Pricing", slug: null });
 		expect(by.get(ids.blank!)?.place).toMatchObject({ kind: "doc", name: "Untitled" });
 		expect(by.get(ids.project!)?.place).toMatchObject({ kind: "project", name: "Fix invite emails", slug: "fix-invites" });
-		expect(by.get(ids.canvas!)?.place).toMatchObject({ kind: "canvas", name: "Dev" });
 		expect(by.get(ids.prototype!)?.place).toMatchObject({ kind: "prototype", id: "blk_onboarding", name: "Onboarding flow" });
 		expect(by.get(ids.goal!)?.place).toMatchObject({ kind: "goal", name: "Launch the team plan", slug: "launch" });
 		expect(by.get(ids.workspace!)?.last).toEqual({ who: "Alex Kim", text: "Which projects touched the invite emails?" });
 		expect(by.has(ids.closed!)).toBe(false);
-		expect(by.has(ids.secret!)).toBe(true);
 	});
 
-	test("a chat on any canvas of the workspace is listed for every member", async () => {
-		const { chats } = await json<{ chats: ChatOverview[] }>(await hannah.get(`/v1/workspaces/${wsId}/chats/all`));
-		const listed = new Set(chats.map((c) => c.id));
-		expect(listed.has(ids.secret!)).toBe(true);
-		expect(listed.has(ids.canvas!)).toBe(true);
-		expect(listed.has(ids.project!)).toBe(true);
+	test("a chat on an old extra canvas (sheets were removed) is listed for no one", async () => {
+		for (const who of [alex, hannah]) {
+			const { chats } = await json<{ chats: ChatOverview[] }>(await who.get(`/v1/workspaces/${wsId}/chats/all`));
+			const listed = new Set(chats.map((c) => c.id));
+			expect(listed.has(ids.secret!)).toBe(false);
+			expect(listed.has(ids.canvas!)).toBe(false);
+			expect(listed.has(ids.project!)).toBe(true);
+		}
 	});
 
 	test("with the runner away the list still loads, its doc chats unnamed", async () => {
@@ -117,9 +107,5 @@ describe("GET /v1/workspaces/{ws}/chats/all", () => {
 		} finally {
 			t.deps.rooms.read = read;
 		}
-	});
-
-	test("another organization's member gets nothing", async () => {
-		expect((await outsider.get(`/v1/workspaces/${wsId}/chats/all`)).status).toBe(404);
 	});
 });

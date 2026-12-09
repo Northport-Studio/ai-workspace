@@ -21,7 +21,6 @@ const PAGE_SUMMARY: Record<string, string> = {
 	projects: "Every project of this workspace, open and closed.",
 	uploads: "Files people attached to this workspace.",
 	prototypes: "Mock-ups of pages to review screen by screen.",
-	canvases: "The workspace's canvases, with their notes and blocks.",
 	files: "The files of this workspace.",
 };
 

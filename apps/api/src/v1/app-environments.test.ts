@@ -5,12 +5,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { RequestError } from "@yard/shared";
 import { eq } from "drizzle-orm";
-import { appConfig, appEnv, appEnvironment, appEnvironmentSource, hostedDbCredential, hostedInstance, publicHost, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { appConfig, appEnv, appEnvironment, appEnvironmentSource, hostedDbCredential, hostedInstance, publicHost, repo, workspaceRepo } from "../db/schema/index.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
 let alex: TestUser;
-let bea: TestUser;
 let orgId: string;
 let runnerId: string;
 let wsId: string;
@@ -23,14 +22,10 @@ const restore: { mockRestore(): void }[] = [];
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev");
-	bea = await t.signUp("bea@elsewhere.dev");
-	orgId = (await body(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	await body(await bea.post("/v1/orgs", { name: "Elsewhere" }));
-	runnerId = (await body(await alex.post(`/v1/orgs/${orgId}/runners`, { name: "apps" }))).runner.id as string;
+	orgId = await t.createOrg(alex, "Northport");
+	runnerId = await t.addRunner(orgId, { name: "apps", version, hostingEnabled: true });
 	const db = t.deps.db;
-	await db.update(runner).set({ hostingEnabled: true }).where(eq(runner.id, runnerId));
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "site", name: "Site", status: "ready", runnerId, appsRunnerId: runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	wsId = await t.addWorkspace(orgId, alex, { slug: "site", name: "Site", runnerId, appsRunnerId: runnerId });
 	const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 	repoId = rp!.id;
 	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId, status: "ready" });
@@ -193,13 +188,6 @@ describe("app environments", () => {
 		expect((await body(over)).code).toBe("too_many_environments");
 		for (const e of (await body(await alex.get(base()))).environments.filter((x: { slug: string }) => x.slug.startsWith("env-"))) expect((await alex.delete(`${base()}/${e.slug}`)).status).toBe(200);
 	});
-
-	test("someone of another organization finds nothing", async () => {
-		for (const res of [await bea.get(base()), await bea.get(`${base()}/staging/view`), await bea.post(base(), { name: "Mine" }), await bea.delete(`${base()}/staging`), await bea.post(`${base()}/staging/apps/start`, {})]) expect(res.status).toBe(404);
-		const [env] = await t.deps.db.select().from(appEnvironment).where(eq(appEnvironment.slug, "staging"));
-		expect(env).toBeTruthy();
-	});
-
 
 	test("deleting an environment takes its apps, data, env and network down and leaves the workspace's own alone", async () => {
 		const [env] = await t.deps.db.select().from(appEnvironment).where(eq(appEnvironment.slug, "staging"));

@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ADMIN_RUNNERS_HREF, APP_HOME_HREF, orgRunnersHref, orgSettingsHref, canvasHref, conflictHref, cronHref, docHref, flowHref, feedbackHref, planHref, projectHref, workspaceHref } from "./hrefs.ts";
+import { ADMIN_RUNNERS_HREF, APP_HOME_HREF, orgRunnersHref, orgSettingsHref,conflictHref, cronHref, docHref, flowHref, feedbackHref, planHref, projectHref, workspaceHref } from "./hrefs.ts";
 
 describe("hrefs", () => {
 	test("every address has the shape of its route", () => {
 		expect(workspaceHref("acme", "site")).toBe("/acme/w/site");
 		expect(docHref("acme", "site", "d1")).toBe("/acme/w/site/docs/d1");
 		expect(docHref("acme", "site", "d1", { sheet: "s1", comment: "t1" })).toBe("/acme/w/site/docs/d1?sheet=s1&comment=t1");
-		expect(canvasHref("acme", "site", "s1")).toBe("/acme/w/site/canvases/s1");
 		expect(projectHref("acme", "site", "bulk-select")).toBe("/acme/w/site/c/bulk-select");
 		expect(projectHref("acme", "site", "bulk-select", { comment: "t1" })).toBe("/acme/w/site/c/bulk-select?comment=t1");
 		expect(planHref("acme", "site", { task: "tsk_1" })).toBe("/acme/w/site/plan?task=tsk_1");

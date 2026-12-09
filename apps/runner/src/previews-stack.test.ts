@@ -44,6 +44,16 @@ console.log(server.port);
 /** A request to the preview host: the API answers on localhost, the host header says which preview. */
 const visit = (path: string, headers: Record<string, string> = {}, hostName = host) => fetch(`${stack.url}${path}`, { headers: { host: hostName, ...headers }, redirect: "manual" });
 const cookieOf = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith("__yard_preview="))?.split(";")[0] ?? "";
+const ticketFor = (who: Person, path = "/") => who.json<{ redirect: string; ticket: string }>("/v1/hosted/auth/ticket", { json: { url: `http://${host}${path}` } });
+/** The preview server's WebSocket, open once its greeting has arrived. */
+async function hmr(headers: Record<string, string>) {
+	const socket = new WebSocket(`${stack.url.replace("http", "ws")}/hmr`, { headers: { host, ...headers }, protocols: ["vite-hmr"] } as never);
+	const state = { socket, closed: 0, messages: [] as string[] };
+	socket.addEventListener("message", (event) => state.messages.push(String(event.data)));
+	socket.addEventListener("close", (event) => (state.closed = (event as CloseEvent).code));
+	await until(() => state.messages.length >= 1, 15_000, "the server's greeting");
+	return state;
+}
 
 beforeAll(async () => {
 	stack = await bootStack({ YARD_ENABLE_FAKE_AGENT: "1" });
@@ -75,8 +85,6 @@ describe("private previews of a project's box", () => {
 		const list = await alex.json<PreviewPorts>(`/v1/containers/${project.id}/previews`);
 		expect(list).toMatchObject({ enabled: true, running: true });
 		expect(list.ports.find((p) => p.port === port)).toMatchObject({ address: "127.0.0.1", pid: server.pid, url: `http://${host}/` });
-		// Someone outside the organization sees nothing of it.
-		expect((await mallory.request(`/v1/containers/${project.id}/previews`)).status).toBe(404);
 	});
 
 	test("without a sign-in a page is sent to Yard's sign-in, anything else is refused", async () => {
@@ -90,8 +98,7 @@ describe("private previews of a project's box", () => {
 		expect((await visit("/v1/health", {}, `${port}-${project.id.slice(4)}.preview.localhost`)).status).toBe(404);
 	});
 
-	test("a ticket opens the host for its person, and the cookie it leaves works on that host only", async () => {
-		expect((await mallory.request(`/v1/containers/${project.id}/previews/${port}/open`, { json: {} })).status).toBe(404);
+	test("a ticket opens the host for its person, and the cookie it leaves works on that host only; /open-app and the ticket header work", async () => {
 		const opened = await alex.json<{ url: string; redirect: string }>(`/v1/containers/${project.id}/previews/${port}/open`, { json: { path: "/echo" } });
 		expect(opened.url).toBe(`http://${host}/echo`);
 		const auth = new URL(opened.redirect);
@@ -116,10 +123,9 @@ describe("private previews of a project's box", () => {
 		expect((await visit("/echo", { cookie }, other)).status).toBe(401);
 		// A ticket is for one host too.
 		expect((await visit(`${auth.pathname}${auth.search}`, {}, other)).status).toBe(403);
-	});
 
-	test("the web app's /open-app and a script's ticket header work as for team apps", async () => {
-		const viaOpenApp = await alex.json<{ redirect: string; ticket: string }>("/v1/hosted/auth/ticket", { json: { url: `http://${host}/echo` } });
+		// The web app's /open-app and a script's ticket header work as for team apps.
+		const viaOpenApp = await ticketFor(alex, "/echo");
 		expect(new URL(viaOpenApp.redirect).host).toBe(host);
 		const scripted = await visit("/echo", { "x-yard-ticket": viaOpenApp.ticket });
 		expect(scripted.status).toBe(200);
@@ -128,11 +134,7 @@ describe("private previews of a project's box", () => {
 	});
 
 	test("a WebSocket opens through the preview, the server's first message included", async () => {
-		const ticket = (await alex.json<{ ticket: string }>("/v1/hosted/auth/ticket", { json: { url: `http://${host}/` } })).ticket;
-		const socket = new WebSocket(`${stack.url.replace("http", "ws")}/hmr`, { headers: { host, "x-yard-ticket": ticket }, protocols: ["vite-hmr"] } as never);
-		const messages: string[] = [];
-		socket.addEventListener("message", (event) => messages.push(String(event.data)));
-		await until(() => messages.length >= 1, 15_000, "the server's greeting");
+		const { socket, messages } = await hmr({ "x-yard-ticket": (await ticketFor(alex)).ticket });
 		expect(socket.protocol).toBe("vite-hmr");
 		expect(JSON.parse(messages[0]!)).toEqual({ type: "connected" });
 		socket.send("ping");
@@ -157,7 +159,7 @@ describe("private previews of a project's box", () => {
 	});
 
 	test("bodies larger than the flow-control window cross both ways", async () => {
-		const ticket = (await alex.json<{ ticket: string }>("/v1/hosted/auth/ticket", { json: { url: `http://${host}/` } })).ticket;
+		const { ticket } = await ticketFor(alex);
 		const big = await visit("/big", { "x-yard-ticket": ticket });
 		expect((await big.text()).length).toBe(3 * 1024 * 1024);
 		const upload = await fetch(`${stack.url}/size`, { method: "POST", headers: { host, "x-yard-ticket": ticket }, body: new Uint8Array(2 * 1024 * 1024 + 7) });
@@ -169,22 +171,16 @@ describe("private previews of a project's box", () => {
 		const invite = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/invites`, { json: { role: "member" } });
 		await hannah.json(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
 		await alex.json(`/v1/workspaces/${ws}/share/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
-		const auth = new URL((await hannah.json<{ redirect: string }>("/v1/hosted/auth/ticket", { json: { url: `http://${host}/echo` } })).redirect);
-		const signed = await visit(`${auth.pathname}${auth.search}`);
-		const cookie = cookieOf(signed);
+		const auth = new URL((await ticketFor(hannah, "/echo")).redirect);
+		const cookie = cookieOf(await visit(`${auth.pathname}${auth.search}`));
 		expect(cookie).toMatch(/^__yard_preview=/);
 		// Allowed now, and cached for 30 s.
 		expect((await visit("/echo", { cookie })).status).toBe(200);
-		const socket = new WebSocket(`${stack.url.replace("http", "ws")}/hmr`, { headers: { host, cookie }, protocols: ["vite-hmr"] } as never);
-		let closed = 0;
-		const messages: string[] = [];
-		socket.addEventListener("message", (event) => messages.push(String(event.data)));
-		socket.addEventListener("close", (event) => (closed = (event as CloseEvent).code));
-		await until(() => messages.length >= 1, 15_000, "the server's greeting");
+		const preview = await hmr({ cookie });
 
 		await alex.request(`/v1/orgs/${orgId}/members/${hannah.id}`, { method: "DELETE" });
-		await until(() => closed !== 0, 1000, "the preview socket closed");
-		expect(closed).toBe(4403);
+		await until(() => preview.closed !== 0, 1000, "the preview socket closed");
+		expect(preview.closed).toBe(4403);
 		expect((await visit("/echo", { cookie })).status).toBe(401);
 	}, 60_000);
 });

@@ -31,6 +31,12 @@ async function settled(who: Person, chatId: string, ms = 20_000): Promise<Chat> 
 	}, ms, "the turn to end");
 	return chatOf(who, chatId);
 }
+/** Hannah's own chat in the same workspace, after a turn in it (a box's recent chats would include hers), and its length. */
+async function hannahsChat(): Promise<{ id: string; length: number }> {
+	const id = (await plainChat<Chat>(hannah, wsId)).id;
+	await say(hannah, id, "@@say hello");
+	return { id, length: (await settled(hannah, id)).messages.length };
+}
 
 /** A bash command that raises the stand-in cgroup's kill count and dies as the killed command would. */
 const KILLED = `bash -c 'n=$(sed -n "s/^oom_kill //p" "$YARD_OOM_CGROUP/memory.events"); printf "oom 1\\noom_kill %d\\n" $((n + 1)) > "$YARD_OOM_CGROUP/memory.events"; exit 137'`;
@@ -56,11 +62,7 @@ describe("memory kills", () => {
 	let chatId: string;
 
 	test("a command killed during a turn: named in its output, one line in that turn's chat only, kept, and told to the next turn", async () => {
-		// Hannah wrote in her own chat of the same workspace: a box's recent chats would include hers.
-		const theirs = (await plainChat<Chat>(hannah, wsId)).id;
-		await say(hannah, theirs, "@@say hello");
-		await settled(hannah, theirs);
-
+		const theirs = (await hannahsChat()).id;
 		chatId = (await plainChat<Chat>(alex, wsId)).id;
 		await say(alex, chatId, `@@run ${KILLED}\n@@sleep 1500\n@@say carried on`);
 		const after = await settled(alex, chatId);
@@ -87,15 +89,7 @@ describe("memory kills", () => {
 		expect(lastAgent(next).text).toContain("was killed: the box hit its 256 MB memory limit (peak 256 MB).");
 	}, 90_000);
 
-	test("an exit 137 from kill -9 names no memory: its output says it was a signal from inside the box, the chat says nothing", async () => {
-		await say(alex, chatId, "@@run bash -c 'sleep 30 & kill -9 $!; wait $!'\n@@sleep 800\n@@say ok");
-		const after = await settled(alex, chatId);
-		const activity = JSON.stringify(lastAgent(after).activity);
-		expect(activity).toContain("was killed by a signal from inside the box (not memory, not Yard)");
-		expect(activity).not.toContain("memory limit");
-		expect(memoryLines(after)).toHaveLength(1);
-	}, 60_000);
-
+	// An exit 137 from kill -9 naming no memory: box/kills.test.ts (the hook's output) and tests/progress.test.ts (yard run).
 	test("the agent CLI killed for memory says so with limit and peak; killed otherwise it does not mention memory", async () => {
 		await say(alex, chatId, "@@say starting\n@@oom");
 		const oom = await settled(alex, chatId);
@@ -112,11 +106,7 @@ describe("memory kills", () => {
 
 describe("kills that are not for memory", () => {
 	test("work a turn left, stopped by the runner when the next turn starts: its own output says Yard stopped it and why, and only that chat is told", async () => {
-		const theirs = (await plainChat<Chat>(hannah, wsId)).id;
-		await say(hannah, theirs, "@@say hello");
-		await settled(hannah, theirs);
-		const before = (await chatOf(hannah, theirs)).messages.length;
-
+		const theirs = await hannahsChat();
 		const mine = (await plainChat<Chat>(alex, wsId)).id;
 		// A shell with a command under it, left running when the turn ended (a workspace chat's leftovers are not followed).
 		await say(alex, mine, "@@bg bash -c 'sleep 44.5 && echo done'\n@@say Left it running.");
@@ -137,7 +127,7 @@ describe("kills that are not for memory", () => {
 		expect(logs).toEqual([expect.stringContaining("was stopped by Yard: an earlier session left it running, and a new turn started in this box.")]);
 		// It never got to `echo done`.
 		expect(logs[0]!.split("\n")).not.toContain("done");
-		expect((await chatOf(hannah, theirs)).messages.length).toBe(before);
+		expect((await chatOf(hannah, theirs.id)).messages.length).toBe(theirs.length);
 	}, 90_000);
 });
 
@@ -181,11 +171,7 @@ describe("a check started with yard run in the background", () => {
 
 describe("a box that ends without the runner stopping it", () => {
 	test("is told once, in the chat of the turn running there, and in nobody else's", async () => {
-		const theirs = (await plainChat<Chat>(hannah, wsId)).id;
-		await say(hannah, theirs, "@@say hello");
-		await settled(hannah, theirs);
-		const before = (await chatOf(hannah, theirs)).messages.length;
-
+		const theirs = await hannahsChat();
 		const r = runner.test.runner;
 		const spec = await r.boxes.ensure(r.boxes.spec(r.account(wsId), null));
 		const mine = (await plainChat<Chat>(alex, wsId)).id;
@@ -198,7 +184,7 @@ describe("a box that ends without the runner stopping it", () => {
 		const after = await settled(alex, mine);
 		const lines = after.messages.filter((m) => m.role === "system" && m.text.startsWith("The box stopped unexpectedly"));
 		expect(lines.map((m) => m.text)).toEqual(["The box stopped unexpectedly: its main process was killed (SIGKILL), not by Yard. Everything running in it ended; Yard starts it again when it is next needed."]);
-		expect((await chatOf(hannah, theirs)).messages.length).toBe(before);
+		expect((await chatOf(hannah, theirs.id)).messages.length).toBe(theirs.length);
 
 		// One the runner stopped itself is no news.
 		await r.boxes.stop(spec.id, { by: "system" });
@@ -261,22 +247,20 @@ describe("check runs borrow memory (yard run --memory)", () => {
 	}
 	const GB = 1024 ** 3;
 
-	test("without a memory limit there is nothing to borrow: it says so and runs", async () => {
-		const res = await run("--memory");
-		expect(res.code).toBe(0);
-		expect(res.stderr).toContain("This workspace's containers have no memory limit: the command can use what the machine has.");
-		expect(res.stderr).not.toContain("does not let check runs borrow memory");
-		expect(res.during).toBe(res.after);
-	}, 30_000);
+	test("without a memory limit, or with one but no allowance, there is nothing to borrow: it says why and runs at the normal limit", async () => {
+		const unlimited = await run("--memory");
+		expect(unlimited.code).toBe(0);
+		expect(unlimited.stderr).toContain("This workspace's containers have no memory limit: the command can use what the machine has.");
+		expect(unlimited.stderr).not.toContain("does not let check runs borrow memory");
+		expect(unlimited.during).toBe(unlimited.after);
 
-	test("with a limit but no allowance: the command runs at the normal limit and says why", async () => {
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: 1024 } } });
-		const res = await run("--memory");
-		expect(res.code).toBe(0);
-		expect(res.stderr).toContain("does not let check runs borrow memory");
-		expect(res.during).toBe(res.after);
+		const limited = await run("--memory");
+		expect(limited.code).toBe(0);
+		expect(limited.stderr).toContain("does not let check runs borrow memory");
+		expect(limited.during).toBe(limited.after);
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: null } } });
-	}, 30_000);
+	}, 60_000);
 
 	test("with “check runs may use up to” set, memory.max is raised while the command runs and put back after; more than allowed is refused", async () => {
 		// At least the memory limit, and only with one.

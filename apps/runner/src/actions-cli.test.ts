@@ -103,10 +103,8 @@ describe("yard action", () => {
 		const listed = await yard("store-page", ["action", "list"], join(home, "store-page"));
 		expect(listed.out).toContain("store_screenshots(images: files, release: text)");
 		const ran = await yard("store-page", ["action", "run", "store_screenshots", "--file", "images=captures/cap-01.png", "--param", "release=0.9.3"], join(home, "store-page"));
-		expect(ran.err).toBe("");
-		expect(ran.code).toBe(0);
-		expect(ran.out).toContain("SUCCEEDED");
-		expect(ran.out).toContain("~/files/screenshots/out/0.9.3/capsule-cap-01.png  (9 bytes)");
+		expect([ran.err, ran.code]).toEqual(["", 0]);
+		for (const line of ["SUCCEEDED", "~/files/screenshots/out/0.9.3/capsule-cap-01.png  (9 bytes)"]) expect(ran.out).toContain(line);
 		expect(ran.out).toMatch(/\/actions\/act_[0-9a-z]+\/runs\/acr_[0-9a-z]+/);
 		const { runs } = await alex.json<{ runs: { triggeredBy: string; caller: { kind: string; title: string } | null }[] }>(`/v1/workspaces/${wsId}/action-runs?filter=agents`);
 		expect(runs[0]).toMatchObject({ triggeredBy: "agent", caller: { kind: "project", title: "Store page refresh" } });

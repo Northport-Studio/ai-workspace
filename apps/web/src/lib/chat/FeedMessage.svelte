@@ -13,7 +13,6 @@
 <script lang="ts">
 	/* One message of the chat feed: the person's, a line from Yard, or the agent's reply with its steps, cards and error. */
 	import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
-	import { stripReviewExplanations } from "@yard/shared/review";
 	import { AgentLogo, AgentMessageCard, Banner, Button, ChatActivity, ChatMessage, Composer, costText, DragHandle, FindingsTable, Icon, Menu, MenuItem, MessageMentions, ModelTag, QuestionsCard, refsOfDrop, RemoteSessionCard, resourceDrag, StepsCard, SubagentList, tokensText } from "@yard/shared/ui";
 	import { AGENT_CATALOG } from "@yard/shared/contract";
 	import { openAccount } from "#lib/account/tabs.ts";
@@ -201,7 +200,7 @@
 			{/snippet}
 		</AgentMessageCard>
 	{/if}
-	{#if !(message.fromAgentId && together) && stripChatSteps(stripReviewExplanations(stripChatActions(stripChatQuestions(message.text))))}
+	{#if !(message.fromAgentId && together) && stripChatSteps(stripChatActions(stripChatQuestions(message.text)))}
 		{@const used = turnUsageText()}
 		<!-- svelte-ignore a11y_no_static_element_interactions (only reads when the time is shown) -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

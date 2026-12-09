@@ -17,7 +17,7 @@ describe("countCriteria", () => {
 		expect(plain(counted.open)).toEqual([{ text: "Three", reason: null, blocked: null }]);
 		expect([...counted.skippedKeys]).toEqual([criterionKey("Two")]);
 		expect(counted.openKeys.has(criterionKey("Two"))).toBe(false);
-		expect(finishedTitle("Bulk", counted)).toBe("“Bulk” finished · 2/4 · 1 criterion open");
+		// The title counts a skipped one as neither: all else ticked, it is done.
 		expect(finishedTitle("Bulk", countCriteria("- [x] One\n- [ ] Two", [criterionKey("Two")]))).toBe("“Bulk” is done");
 	});
 
@@ -31,18 +31,15 @@ describe("countCriteria", () => {
 		expect(withoutKeys(countCriteria(spec))).toEqual({ done: 1, total: 2, open: [{ text: "Two", reason: null, blocked: null }] });
 	});
 
-	test("an unticked item carries the agent's `Open:` reason from the sub-bullet under it", () => {
+	test("an unticked item carries the agent's `Open:` reason from the sub-bullet under it; one anywhere else is no reason", () => {
 		const spec = ["- [x] Unit tests pass", "- [ ] The e2e covers it", "  - Open: the browser tests cannot run in this container", "- [ ] Works on a phone", "  - a note that is not a reason", "  * **Open:** a person has to check it", "- [ ] Nothing said"].join("\n");
 		expect(plain(countCriteria(spec).open)).toEqual([
 			{ text: "The e2e covers it", reason: "the browser tests cannot run in this container", blocked: null },
 			{ text: "Works on a phone", reason: "a person has to check it", blocked: null },
 			{ text: "Nothing said", reason: null, blocked: null },
 		]);
-	});
-
-	test("an `Open:` line that is not under an unticked item is no reason", () => {
-		const spec = ["- [x] Done", "  - Open: stale note", "- [ ] Next", "- Open: not nested", "Open: a paragraph"].join("\n");
-		expect(plain(countCriteria(spec).open)).toEqual([{ text: "Next", reason: null, blocked: null }]);
+		const stray = ["- [x] Done", "  - Open: stale note", "- [ ] Next", "- Open: not nested", "Open: a paragraph"].join("\n");
+		expect(plain(countCriteria(stray).open)).toEqual([{ text: "Next", reason: null, blocked: null }]);
 	});
 
 	test("keeps at most 20 open items, each cut to 200 characters", () => {
@@ -68,17 +65,14 @@ describe("countCriteria by priority, area and tag", () => {
 		"- [ ] Skipped one (must)",
 	].join("\n");
 
-	test("open ones carry priority, area and tags, must-haves first", () => {
+	test("open ones carry priority, area and tags, must-haves first; the breakdown counts each priority, area and tag", () => {
 		const counted = countCriteria(spec, [criterionKey("Skipped one")]);
 		expect(counted.open).toEqual([
 			{ text: "Select all covers every match", reason: null, blocked: null, priority: "must", area: "Behaviour", tags: ["e2e"] },
 			{ text: "Delete offers undo", reason: "the toast is in", blocked: null, priority: "should", area: "Behaviour", tags: [] },
 			{ text: "Holds at 320 px", reason: null, blocked: null, priority: "nice", area: "Small screens", tags: ["phone"] },
 		]);
-	});
-
-	test("the breakdown counts each priority, area and tag", () => {
-		expect(countCriteria(spec, [criterionKey("Skipped one")]).breakdown).toEqual({
+		expect(counted.breakdown).toEqual({
 			marked: true,
 			priorities: { must: { done: 1, total: 3, skipped: 1 }, should: { done: 0, total: 1, skipped: 0 }, nice: { done: 0, total: 1, skipped: 0 } },
 			areas: [
@@ -110,18 +104,15 @@ describe("what is said about open criteria", () => {
 	test("the notification title says done only when nothing is open", () => {
 		expect(finishedTitle("Wording check", { done: 10, total: 11 })).toBe("“Wording check” finished · 10/11 · 1 criterion open");
 		expect(finishedTitle("Wording check", { done: 7, total: 10 })).toBe("“Wording check” finished · 7/10 · 3 criteria open");
-		expect(finishedTitle("Wording check", { done: 7, total: 10 })).not.toContain("is done");
 		expect(finishedTitle("Wording check", { done: 3, total: 3 })).toBe("“Wording check” is done");
 		expect(finishedTitle("Wording check", { done: 0, total: 0 })).toBe("“Wording check” is done");
 	});
 
-	test("a criterion blocked by the base branch says so, with its count", () => {
+	test("a criterion blocked by the base branch says so, with its count; Continue working tells the agent which ones", () => {
 		const blocked = { repo: "atlas", branch: "main", baseSha: "a1b2c3d", failures: [], count: 14, conflict: false, checkedAt: "2026-10-06T00:00:00.000Z" };
 		expect(openCriteriaText([{ text: "All tests pass", reason: "blocked by base branch", blocked }], 1)).toContain("“All tests pass” (blocked by base branch (14 failures on main))");
 		expect(openCriteriaMessage([{ text: "All tests pass", reason: null, blocked }])).toContain("do not chase those failures");
-	});
-
-	test("Continue working tells the agent which ones", () => {
+		// Continue working tells the agent which ones.
 		const message = openCriteriaMessage([{ text: "The e2e covers it", reason: "no browser here", blocked: null }]);
 		expect(message).toContain("- The e2e covers it\n  (it was left open: no browser here)");
 		expect(message).toContain("Tick each one as soon as it is met and verified, with `yard criteria tick <n> --note \"<how>\"`");
@@ -165,13 +156,10 @@ describe("ticking and unticking in the spec", () => {
 		expect(setCriterion(nested, 1, { checked: false, reason: "why" })!.markdown).toBe("- [ ] Parent\n  - Open: why\n  - [ ] Child\n    - Open: later\n- [ ] Next");
 	});
 
-	test("tickByText ticks the unticked items with those texts only", () => {
+	test("tickByText ticks the unticked items with those texts only; reapplying stored ticks skips revoked, ticked and gone ones", () => {
 		const { markdown, ticked } = tickByText(spec, ["Two", "One", "Gone"]);
 		expect(ticked).toEqual(["Two"]);
 		expect(countCriteria(markdown).done).toBe(2);
-	});
-
-	test("reapplying stored ticks skips the ones a person revoked, and the ones already ticked or gone", () => {
 		const stored = [
 			{ text: "Two", revokedAt: null },
 			{ text: "Three", revokedAt: new Date() },
@@ -180,8 +168,7 @@ describe("ticking and unticking in the spec", () => {
 		];
 		expect(ticksToReapply(stored, spec)).toEqual(["Two"]);
 		expect(criteriaLines(spec)[1]!.reason).toBe("no browser here");
-		const { markdown } = tickByText(spec, ticksToReapply(stored, spec));
-		expect(criteriaLines(markdown).map((c) => c.checked)).toEqual([true, true, false]);
+		expect(criteriaLines(tickByText(spec, ticksToReapply(stored, spec)).markdown).map((c) => c.checked)).toEqual([true, true, false]);
 	});
 });
 

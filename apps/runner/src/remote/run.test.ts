@@ -68,11 +68,8 @@ describe("what output may write into a project", () => {
 		{ name: "dirlink", type: "2", link: "../../" },
 	]);
 
-	test("regular files only, by clean paths, never `..`, never under a symlink", () => {
+	test("regular files only, by clean paths, never `..`, never under a symlink; too much output refuses all of it", () => {
 		expect(artifactFiles(readTar(packed), 1 << 20).map((f) => f.path)).toEqual(["shots/home.png", "report.txt"]);
-	});
-
-	test("too much output refuses all of it", () => {
 		expect(() => artifactFiles(readTar(tar([{ name: "big.bin", data: "x".repeat(2000) }])), 1000)).toThrow(/larger than/);
 	});
 
@@ -94,9 +91,7 @@ describe("what output may write into a project", () => {
 		expect(readFileSync(join(project, ".yard/remote/rrn_abcd/report.txt"), "utf8")).toBe("2 passed");
 		expect(existsSync(join(scratch, "escape.txt"))).toBe(false);
 		expect(existsSync(join(project, ".yard/remote/rrn_abcd/link"))).toBe(false);
-	});
-
-	test("screenshot names are flat and safe", () => {
+		// Screenshot names are flat and safe.
 		expect(screenshotName("rrn_1", "a b/../c.PNG")).toBe("remote-rrn_1-a-b-..-c.png");
 	});
 });
@@ -118,23 +113,11 @@ describe("the box a remote run uses", () => {
 		env: {},
 		limits: {},
 	};
-	const args = buildRunArgs(spec, "yard-box:latest");
-	const joined = args.join(" ");
-
-	test("no capabilities, no Docker socket, and only its own home: no workspace's files", () => {
-		expect(joined).toContain("--cap-drop ALL");
-		expect(joined).toContain("--security-opt no-new-privileges");
-		expect(joined).not.toContain("docker.sock");
-		expect(args).not.toContain("--privileged");
+	// No capabilities, no Docker socket, and GPU or KVM only when asked: box/docker.test.ts checks that for every box.
+	test("only its own home: no workspace's files", () => {
+		const args = buildRunArgs(spec, "yard-box:latest");
 		const mounts = args.flatMap((a, i) => (a === "-v" ? [args[i + 1]!.split(":")[0]!] : []));
 		for (const m of mounts) expect(m.startsWith("/var/lib/yard/home/yws-remote") || m.startsWith("/var/lib/yard/run/ws-ws_remoteruns")).toBe(true);
-	});
-
-	test("a GPU or KVM only when the need asks", () => {
-		expect(joined).not.toContain("--gpus");
-		expect(joined).not.toContain("/dev/kvm");
-		expect(buildRunArgs({ ...spec, gpu: true }, "yard-box:latest").join(" ")).toContain("--gpus all");
-		expect(buildRunArgs({ ...spec, kvm: { gid: 108 } }, "yard-box:latest").join(" ")).toContain("/dev/kvm");
 	});
 
 	test("its account is never listed as a workspace", () => {
@@ -230,12 +213,13 @@ describe("a run", () => {
 		expect(uploads.length).toBe(before);
 	});
 
-	test("stops at its time limit", async () => {
+	test.each([
+		{ what: "stops at its time limit", over: { runId: "rrn_test3", command: "sleep 30", timeoutMs: 1000 }, error: "time limit" },
+		{ what: "output past its limit keeps none of it", over: { runId: "rrn_test5", command: 'head -c 300000 /dev/urandom > "$YARD_OUT/noise.bin"', maxOutputBytes: 100_000 }, error: "larger than" },
+	])("$what", async ({ over, error }) => {
 		const { r, finished } = runner();
-		r.start(params({ runId: "rrn_test3", command: "sleep 30", timeoutMs: 1000 }));
-		const status = await finished();
-		expect(status.state).toBe("failed");
-		expect(status.error).toContain("time limit");
+		r.start(params(over));
+		expect(await finished()).toMatchObject({ state: "failed", error: expect.stringContaining(error) });
 	});
 
 	test("cancel stops it", async () => {
@@ -245,14 +229,6 @@ describe("a run", () => {
 		r.cancel("rrn_test4");
 		expect((await finished()).state).toBe("cancelled");
 		expect(r.active).toBe(0);
-	});
-
-	test("output past its limit keeps none of it", async () => {
-		const { r, finished } = runner();
-		r.start(params({ runId: "rrn_test5", command: 'head -c 300000 /dev/urandom > "$YARD_OUT/noise.bin"', maxOutputBytes: 100_000 }));
-		const status = await finished();
-		expect(status.state).toBe("failed");
-		expect(status.error).toContain("larger than");
 	});
 });
 

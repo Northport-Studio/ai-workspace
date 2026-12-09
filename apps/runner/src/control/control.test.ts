@@ -78,9 +78,11 @@ describe("the control policy", () => {
 });
 
 describe("local control", () => {
-	test("a runner set up with the CLI keeps today's behaviour: `org`, nothing paused", () => {
-		const c = new LocalControl(tmp());
+	test("a runner set up with the CLI keeps today's behaviour (`org`, nothing paused); leaving `org` keeps the workspaces already on the machine running", () => {
+		const c = new LocalControl(tmp(), { knownWorkspaces: () => ["ws_old", "ws_agentlogin"] });
 		expect(c.state()).toEqual({ level: "org", paused: false });
+		c.setLevel("approved");
+		expect(c.details().approvedWorkspaces).toEqual(["ws_old"]);
 		c.close();
 	});
 
@@ -113,13 +115,6 @@ describe("local control", () => {
 		expect(late).toMatchObject({ code: CONTROL_ERRORS.needsApproval });
 		expect(c.pending()).toHaveLength(0);
 		expect(seen).toEqual(["workspace", "workspace", "workspace"]);
-		c.close();
-	});
-
-	test("leaving `org` keeps the workspaces already on the machine running", () => {
-		const c = new LocalControl(tmp(), { knownWorkspaces: () => ["ws_old", "ws_agentlogin"] });
-		c.setLevel("approved");
-		expect(c.details().approvedWorkspaces).toEqual(["ws_old"]);
 		c.close();
 	});
 
