@@ -28,7 +28,6 @@ requests from the app.
 
 ```sh
 cp deploy/.env.example deploy/.env    # fill in the URLs, a database password and MASTER_KEY
-bun install && bun run release build runner   # dist/web and dist/runner, which the images copy
 docker compose --env-file deploy/.env up -d --build
 ```
 
@@ -53,9 +52,11 @@ This starts Postgres, the API on `127.0.0.1:8787` and the web app on
 address and port, e.g. `127.0.0.1:18080`, or `8080` for every interface).
 
 On Coolify (or another platform that deploys a compose file from the
-repository), point it at `/compose.yml` and set the variables from
+repository), set Docker Compose Location to `/compose.yml` (not the old
+`/docker-compose.yml`, which is gone) and set the variables from
 `deploy/.env.example` in its environment settings, `COMPOSE_PROFILES=server`
 and `MASTER_KEY` included; nothing has to exist on the server beforehand.
+Without `COMPOSE_PROFILES=server` compose starts no service at all.
 Coolify's own proxy uses 8080, so set `YARD_WEB_PORT=127.0.0.1:18080`. Values
 containing `$` must be marked literal there (Coolify's "Is Literal?"), or
 compose reads `$NAME` inside them as a variable. In the service settings
@@ -320,12 +321,14 @@ The API hands out the runner builds itself, so the repository can stay
 private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and
 `/v1/runner/releases` are public and serve what `RUNNER_DIST_DIR` holds
 (`bun run release build runner --sign` output), or the release store
-`RELEASE_STORE` names (see Yard for desktop below). The API image copies
-`dist/runner` and the web image `dist/web`, so build them before
-`docker build` (or `docker compose build`): `bun run release build runner`
-(which builds the web app too) or `bun run release build images`.
-`bun run release build runner --targets linux-x64,darwin-arm64` builds
-fewer platforms (the archives add about 150 MB to the API image).
+`RELEASE_STORE` names (see Yard for desktop below). By default the images
+build from the checkout: the web image builds the web app, and the API image
+builds the runner archives for every platform, unsigned (the archives add
+about 150 MB to the API image). The build argument
+`RUNNER_TARGETS=linux-x64,darwin-arm64` builds fewer platforms.
+`bun run release build images` builds them once outside, signed when
+`YARD_RELEASE_SIGNING_KEY` is set, and passes `DIST=prebuilt` so the images
+copy `dist/runner` and `dist/web` instead.
 
 ### Yard for desktop
 

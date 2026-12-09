@@ -1,13 +1,34 @@
 # The Yard API. Stateless apart from Postgres and the master key file. The
-# image also carries this release's runner archives (dist/runner, built and
-# signed once by `bun run release build runner`), which the API serves for
-# download (docs/runner.md); nothing is compiled here.
+# image also carries this release's runner archives (dist/runner), which the
+# API serves for download (docs/runner.md).
 #
-#   bun run release build runner [--sign]   # first: dist/runner/<version>
+# Where the runner archives come from (DIST):
+#   source    built here from the checkout (the default): what `docker compose up --build` and Coolify use.
+#             RUNNER_TARGETS=all builds every target; a list such as linux-x64,linux-arm64 builds fewer.
+#             These archives are unsigned.
+#   prebuilt  this release's dist/runner, built (and signed) once by `bun run release build runner [--sign]`;
+#             `bun run release build images` passes it.
+#
 #   docker build -f apps/api/Dockerfile -t yard-api .
+#   docker build -f apps/api/Dockerfile --build-arg DIST=prebuilt -t yard-api .   # after `bun run release build runner`
 #
-# `bun run release build images` does both. With RELEASE_STORE set, the API
-# serves the runner and desktop releases from there instead.
+# With RELEASE_STORE set, the API serves the runner and desktop releases from there instead.
+ARG DIST=source
+
+FROM oven/bun:1.3-debian AS source
+ARG RUNNER_TARGETS=all
+WORKDIR /app
+COPY . .
+RUN bun install --frozen-lockfile \
+    && if [ "$RUNNER_TARGETS" = all ]; then bun run release build runner; else bun run release build runner --targets "$RUNNER_TARGETS"; fi \
+    && rm -rf dist/runner/.build
+
+FROM scratch AS prebuilt
+# .dockerignore lets dist/runner (and dist/web) through and keeps the rest of dist out.
+COPY dist/runner /app/dist/runner
+
+FROM ${DIST} AS dist
+
 FROM oven/bun:1.3-debian
 
 # curl is what container health checks call (`curl -f http://localhost:8787/health`); the base image has neither curl nor wget.
@@ -30,8 +51,7 @@ COPY apps/api apps/api
 # Yard's own mods (catalog.ts reads /app/mods). Without them the Mods list is
 # empty and every By Yard feature page says `No mod "<id>"`.
 COPY mods mods
-# .dockerignore lets dist/runner (and dist/web) through and keeps the rest of dist out.
-COPY dist/runner /app/dist/runner
+COPY --from=dist /app/dist/runner /app/dist/runner
 
 ENV NODE_ENV=production \
     PORT=8787 \

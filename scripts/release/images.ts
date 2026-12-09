@@ -1,5 +1,5 @@
 /**
- * The release's container images, from what is already built (nothing is compiled inside them):
+ * The release's container images, from what is already built (built with DIST=prebuilt, so nothing is compiled inside them):
  *
  *   yard-api   apps/api/Dockerfile, with dist/runner/<version> (built here when missing, signed when
  *              YARD_RELEASE_SIGNING_KEY is set)
@@ -35,7 +35,9 @@ export function buildImages(options: { only?: string; registry?: string; push: b
 	for (const name of wanted) {
 		const { dockerfile, context } = IMAGES[name];
 		const tags = [`${registry}yard-${name}:${version}`, `${registry}yard-${name}:latest`];
-		run(["docker", "build", "-f", dockerfile, ...tags.flatMap((t) => ["-t", t]), context]);
+		// api and web copy the dist/ made above instead of building it again inside the image (their default, for a bare checkout).
+		const prebuilt = name === "box" ? [] : ["--build-arg", "DIST=prebuilt"];
+		run(["docker", "build", "-f", dockerfile, ...prebuilt, ...tags.flatMap((t) => ["-t", t]), context]);
 		if (options.push) for (const t of tags) run(["docker", "push", t]);
 	}
 }
