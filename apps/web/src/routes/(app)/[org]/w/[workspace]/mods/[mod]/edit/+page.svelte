@@ -8,6 +8,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
+	import { goto } from "$app/navigation";
 	import { VIEW_SLOTS, type ViewDef } from "@yard/shared/view";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
@@ -71,6 +72,21 @@
 
 	/** With no project yet, the first question makes it; the agent is told how to hand changes over. */
 	const ask = (text: string) => session.askNewProject(changeModMessage(modId, text), { title: modChatTitle(modId), open: false });
+
+	/** `?ask=<text>` ("Change it with AI" on the Mods page): asked once, in the mod's chat, or in a new one. */
+	let asked = false; // ui-state: the `?ask=` question was sent
+	$effect(() => {
+		const text = page.url.searchParams.get("ask")?.trim();
+		if (!text || asked || editor.loading) return;
+		asked = true;
+		untrack(() => {
+			const chat = chatProject ? session.chat : null;
+			void (chat ? chat.send(changeModMessage(modId, text)) : ask(text));
+			const url = new URL(page.url.href);
+			url.searchParams.delete("ask");
+			void goto(`${url.pathname}${url.search}`, { replaceState: true });
+		});
+	});
 
 	function askAbout(path: string) {
 		const chat = session.chat;

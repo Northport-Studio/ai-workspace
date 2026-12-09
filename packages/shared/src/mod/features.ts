@@ -26,6 +26,8 @@ export interface FeatureDef {
 	 * feature of its kind instead (`featureOfSheet`).
 	 */
 	routes: readonly string[];
+	/** It has no page of its own (a part of the frame): its mod declares no `views/page.json`. */
+	noPage?: true;
 }
 
 export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
@@ -82,11 +84,11 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 	// The workspace shell's own parts (the whole app as mods, so it can go back to a plain chat). They own no data and
 	// no routes: off, the part leaves the screen and a minimal stand-in takes its place (`shellParts` below).
 	// Off, the sidebar gives way to a compact switcher at the top.
-	sidebar: { mod: "sidebar", name: "Sidebar", ops: [], places: [], routes: [] },
+	sidebar: { mod: "sidebar", name: "Sidebar", ops: [], places: [], routes: [], noPage: true },
 	// Off, chats read only, with a hint to turn Composer on; agents still post, and messages already sent stay.
-	composer: { mod: "composer", name: "Composer", ops: [], places: [], routes: [] },
+	composer: { mod: "composer", name: "Composer", ops: [], places: [], routes: [], noPage: true },
 	// The agent's look at the app it runs. Port previews and publishing stay App hosting's (`previews.`).
-	preview: { mod: "preview", name: "Preview", ops: [], places: [], routes: [] },
+	preview: { mod: "preview", name: "Preview", ops: [], places: [], routes: [], noPage: true },
 	// What agents left running: its page, sidebar row and phone tab. Stopping a server stays the core's.
 	running: { mod: "running", name: "Running", ops: [], places: ["running"], routes: [] },
 	// The one place to browse anything (Files and Search redirect to it). ⌘K search stays the core's.

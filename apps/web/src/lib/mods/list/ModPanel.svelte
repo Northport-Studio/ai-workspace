@@ -2,9 +2,11 @@
 	/*
 	 * The panel beside the Mods list for the selected mod: its switch, who has it (everyone in the workspace, and the
 	 * person's own choice over it), where it shows up, its settings (on its page), and Open its files / Copy as a new
-	 * mod (By Yard's: the editor makes a copy on the first change). On a phone it is a sheet over the list.
+	 * mod (By Yard's: the editor makes a copy on the first change). "Change it with AI" has an agent change it, in the
+	 * mod editor's chat or as a project. On a phone it is a sheet over the list.
 	 */
 	import type { ModSummary } from "@yard/shared/contract";
+	import AskModAi from "../AskModAi.svelte";
 	import { Button, Icon, IconButton, Status, Toggle } from "@yard/shared/ui";
 	import ModDeps from "../ModDeps.svelte";
 	import { sourceLabel } from "../project-mods.svelte.ts";
@@ -19,9 +21,13 @@
 		workspaceName: string;
 		onturn: (scope: ModLevel, on: boolean) => void;
 		onclose: () => void;
+		/** "Change it with AI": an agent changes the mod, in the editor's chat or as a project. */
+		onask?: (text: string, how: "chat" | "project") => Promise<unknown> | void;
+		/** "Copy as a new mod". */
+		oncopy?: () => void;
 	}
 
-	let { mod, base, canEdit, workspaceName, onturn, onclose }: Props = $props();
+	let { mod, base, canEdit, workspaceName, onturn, onclose, onask, oncopy }: Props = $props();
 
 	const toggle = $derived(rowSwitch(mod, canEdit));
 	const level = $derived(modLevel(mod));
@@ -104,9 +110,12 @@
 		<div><Button variant="secondary" size="sm" href={`${href}#mod-setup`} data-mod-panel-settings><Icon name="gear" size={16} />Settings</Button></div>
 	</section>
 
+	{#if onask && canEdit && mod.source !== "github"}
+		<AskModAi label={`Change ${mod.name} with AI`} placeholder={mod.source === "byyard" ? `What should ${mod.name} do differently here? The change becomes this workspace's copy; Yard's own stays.` : `What should ${mod.name} do differently?`} onchat={(text) => onask(text, "chat")} onproject={(text) => onask(text, "project")} />
+	{/if}
 	<div class="flex flex-wrap gap-2">
 		<Button variant="secondary" size="sm" {href} data-mod-panel-open>Open</Button>
 		<Button variant="secondary" size="sm" href={`${base}/mods/${mod.id}/edit`} data-mod-panel-files><Icon name="code" size={16} />Open its files</Button>
-		{#if mod.source === "byyard" && canEdit}<Button variant="secondary" size="sm" href={`${base}/mods/${mod.id}/edit`} data-mod-panel-copy><Icon name="copy" size={16} />Copy as a new mod</Button>{/if}
+		{#if oncopy && canEdit}<Button variant="secondary" size="sm" onclick={oncopy} data-mod-panel-copy><Icon name="copy" size={16} />Copy as a new mod</Button>{/if}
 	</div>
 </div>

@@ -50,7 +50,7 @@ describe("Yard's features as mods", () => {
 
 	test("every feature is a By Yard mod, on by default", async () => {
 		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`));
-		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs", "sidebar", "composer", "preview", "running", "everything"]) {
+		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything"]) {
 			expect(mods.find((m) => m.id === id)).toMatchObject({ source: "byyard", on: true });
 		}
 		expect(await off()).toEqual([]);

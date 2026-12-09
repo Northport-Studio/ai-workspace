@@ -5,8 +5,10 @@ description: Ask an agent whether a mod for your tool is worth building, then ha
 section: How-to
 group: Connect and configure
 order: 30
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
+  - apps/web/src/lib/mods/AskModAi.svelte
+  - apps/web/src/lib/mods/make-mod-dialog.svelte.ts
   - apps/web/src/lib/onboarding/tools.ts
   - apps/web/src/lib/state/setup.svelte.ts
   - apps/api/src/lib/chat/prompt.ts
@@ -34,7 +36,20 @@ After the computer and the AI are ready, the **Custom tools** step lists those t
 3. Press **Open its chat** to read the answer.
 4. Say yes in that chat if you want the mod. The agent writes nothing before that.
 
-You can also ask later, from any chat.
+You can also ask later, from the Mods page or from any chat.
+
+## From the Mods page
+
+The Mods page has a box, **Make a mod with AI**. Say what you want, then pick where the agent works:
+
+- **In the mod editor**: Yard makes the mod and opens its editor, with the agent's chat beside the files.
+- **As a project**: Yard makes the mod and starts a project for it, **Mod: ** and its id. Pick this for bigger work, such as a mod for a service with an API to read.
+
+Either way, you give the mod a name and say who it is for, and the agent sends its work as drafts.
+
+To change a mod that is already there, open it on the Mods page. Its box, **Change** and its name **with AI**, takes the same two choices. For a mod that came with Yard, the change becomes this workspace's own copy of it.
+
+**Copy as a new mod** makes a copy with an id and a name of its own. You can say what should change; the copy is a new mod, not a page of Yard, even when the original was one.
 
 ## From any chat
 

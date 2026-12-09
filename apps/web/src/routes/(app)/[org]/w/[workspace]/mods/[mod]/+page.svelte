@@ -8,6 +8,9 @@
 	import type { ModFix } from "@yard/shared/contract";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
+	import AskModAi from "#lib/mods/AskModAi.svelte";
+	import { changeModMessage } from "#lib/mods/make-mod.ts";
+	import { startModProject } from "#lib/mods/mod-project.ts";
 	import DataTab from "#lib/mods/page/DataTab.svelte";
 	import DraftBanner from "#lib/mods/page/DraftBanner.svelte";
 	import HowTab from "#lib/mods/page/HowTab.svelte";
@@ -146,6 +149,11 @@
 			<ModTabs {tabs} {tab} {counts} onchange={show} />
 			<div id="mod-tab-panel" role="tabpanel" aria-labelledby={`mod-tab-${tab}`} data-mod-panel={tab}>
 				{#if tab === "overview"}
+					{#if editHref}
+						<div class="mb-5">
+							<AskModAi label={`Change ${mod.name} with AI`} placeholder={`What should ${mod.name} do differently?`} onchat={(text) => goto(`${editHref}?ask=${encodeURIComponent(text)}`)} onproject={(text) => startModProject(session, mod.id, changeModMessage(mod.id, text))} />
+						</div>
+					{/if}
 					<OverviewTab {model} editHref={editHref ?? `${base}/mods/${mod.id}/edit`} modsHref={`${base}/mods`} ontab={show} />
 				{:else if tab === "setup"}
 					<SetupTab {model} onlater={() => show("overview")} />
