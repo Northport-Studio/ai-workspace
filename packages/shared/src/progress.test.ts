@@ -42,20 +42,18 @@ describe("parseProgressFile", () => {
 
 	test("a phased list keeps its phases, frontmatter, notes and commits", () => {
 		const progress = parseProgressFile(PHASED)!;
-		expect(progress.state).toBe("working");
-		expect(progress.currentPhase).toBe(2);
-		expect(progress.updated).toBe("2026-10-04T18:40:00Z");
-		expect(progress.lastAction).toBe("Wiring the progress event into the API");
+		expect(progress).toMatchObject({ state: "working", currentPhase: 2, updated: "2026-10-04T18:40:00Z", lastAction: "Wiring the progress event into the API" });
 		expect(progress.phases.map((phase) => phase.title)).toEqual(["The progress file and its parser", "Runner and API"]);
 		expect(progress.phases[0]!.steps[0]).toEqual({ n: 1, text: "Parser in packages/shared — commit 3f2a1c9", status: "done", note: null, commit: "3f2a1c9" });
 		expect(progress.phases[1]!.steps[0]!.note).toBe("event emitted; still missing on runner reconnect.");
 		expect(summarizeProgress(progress)).toMatchObject({ done: 2, active: 1, blocked: 1, total: 5, stuck: true, working: [{ n: 3 }], current: { n: 3 } });
 	});
 
-	test("all four step markers, and unknown ones as pending", () => {
+	test("all four step markers, unknown ones as pending, and none inside a code fence", () => {
 		const progress = parseProgressFile("- [ ] a\n- [~] b\n- [x] c\n- [X] d\n- [!] e\n- [?] f\n* [] g\n")!;
 		expect(progress.phases[0]!.steps.map((step) => step.status)).toEqual(["pending", "in_progress", "done", "done", "blocked", "pending", "pending"]);
 		expect(progress.phases[0]!.steps[0]!.n).toBeNull();
+		expect(parseProgressFile("- [x] 1. Real\n```\n- [ ] 2. Example\n```\n")!.phases[0]!.steps).toHaveLength(1);
 	});
 
 	test("notes: several lines, continuations, and only under a step", () => {
@@ -87,11 +85,7 @@ describe("parseProgressFile", () => {
 	});
 
 	test("an empty or unreadable file is null", () => {
-		expect(parseProgressFile("")).toBeNull();
-		expect(parseProgressFile("  \n\n")).toBeNull();
-		expect(parseProgressFile(null)).toBeNull();
-		expect(parseProgressFile("just some words\nand no steps")).toBeNull();
-		expect(parseProgressFile("\0\0\0binary")).toBeNull();
+		for (const text of ["", "  \n\n", null, "just some words\nand no steps", "\0\0\0binary"]) expect(parseProgressFile(text)).toBeNull();
 		// Frontmatter alone is a plan not written yet.
 		expect(parseProgressFile("---\nstate: planning\n---\n")).toMatchObject({ state: "planning", phases: [] });
 	});
@@ -107,21 +101,13 @@ describe("parseProgressFile", () => {
 		expect(progress.phases[0]!.title!.length).toBeLessThanOrEqual(PROGRESS_MAX_TEXT);
 		expect(parseProgressFile("- [ ] x\n".repeat(2_000_000))!.phases[0]!.steps).toHaveLength(PROGRESS_MAX_STEPS);
 	});
-
-	test("steps inside a code fence are not steps", () => {
-		const progress = parseProgressFile("- [x] 1. Real\n```\n- [ ] 2. Example\n```\n")!;
-		expect(progress.phases[0]!.steps).toHaveLength(1);
-	});
 });
 
 describe("progressFinished", () => {
 	const file = (state: string, marks: string[]) => parseProgressFile(`---\nstate: ${state}\n---\n\n${marks.map((m, i) => `- [${m}] ${i + 1}. Step`).join("\n")}\n`);
 
-	test("done with every step done is finished", () => {
+	test("done with every step done is finished; a step not done, or a state other than done, is not", () => {
 		expect(progressFinished(file("done", ["x", "x", "X"]))).toBe(true);
-	});
-
-	test("a step not done, or a state other than done, is not", () => {
 		expect(progressFinished(file("done", ["x", " "]))).toBe(false);
 		expect(progressFinished(file("done", ["x", "!"]))).toBe(false);
 		expect(progressFinished(file("working", ["x", "x"]))).toBe(false);

@@ -26,8 +26,8 @@ import type { TestRunner } from "./testing/harness.ts";
 import { LocalProxy } from "./testing/local-proxy.ts";
 import { bootStack, type Person, type TestStack, until, plainChat } from "./testing/stack.ts";
 
-type Schema = typeof import("../../api/src/db/schema/index.ts");
 const apiSrc = join(import.meta.dir, "..", "..", "api", "src");
+const schema = (await import(join(apiSrc, "db", "schema", "index.ts"))) as typeof import("../../api/src/db/schema/index.ts");
 // The runner package does not depend on drizzle; the API's copy reads the database directly.
 const { sql } = (await import(Bun.resolveSync("drizzle-orm", apiSrc))) as typeof import("../../api/node_modules/drizzle-orm/index.d.ts");
 const { isYardOwnSecret } = (await import(join(apiSrc, "lib", "vault-migrate.ts"))) as typeof import("../../api/src/lib/vault-migrate.ts");
@@ -118,6 +118,13 @@ process.env.YARD_MISTRAL_API_URL = `http://127.0.0.1:${mistral.port}`;
  * refuses. Enough to show the runner opened the sealed URL and the box connected with its credentials.
  */
 const pgSeen: { user: string | null; password: string | null }[] = [];
+/** A backend message: its type, its length, its body. */
+const pgMessage = (type: string, body: Buffer) => {
+	const head = Buffer.alloc(5);
+	head.write(type, 0);
+	head.writeInt32BE(body.length + 4, 1);
+	return Buffer.concat([head, body]);
+};
 const pg = Bun.listen<{ buf: Buffer; started: boolean }>({
 	hostname: "127.0.0.1",
 	port: 0,
@@ -144,11 +151,8 @@ const pg = Bun.listen<{ buf: Buffer; started: boolean }>({
 					for (let i = 0; i + 1 < parts.length; i += 2) if (parts[i]) params[parts[i]!] = parts[i + 1]!;
 					s.data.started = true;
 					pgSeen.push({ user: params.user ?? null, password: null });
-					const ask = Buffer.alloc(9);
-					ask.write("R", 0);
-					ask.writeInt32BE(8, 1);
-					ask.writeInt32BE(3, 5);
-					s.write(ask);
+					// AuthenticationCleartextPassword.
+					s.write(pgMessage("R", Buffer.from([0, 0, 0, 3])));
 					continue;
 				}
 				if (buf.length < 5 || buf.length < buf.readInt32BE(1) + 1) return;
@@ -158,11 +162,7 @@ const pg = Bun.listen<{ buf: Buffer; started: boolean }>({
 				s.data.buf = buf.subarray(len + 1);
 				if (type === "p") {
 					pgSeen.at(-1)!.password = body.toString("utf8").replace(/\0$/, "");
-					const fields = Buffer.from("SFATAL\0VFATAL\0C28P01\0Mpassword authentication failed\0\0", "utf8");
-					const head = Buffer.alloc(5);
-					head.write("E", 0);
-					head.writeInt32BE(fields.length + 4, 1);
-					s.write(Buffer.concat([head, fields]));
+					s.write(pgMessage("E", Buffer.from("SFATAL\0VFATAL\0C28P01\0Mpassword authentication failed\0\0", "utf8")));
 					s.end();
 					return;
 				}
@@ -186,14 +186,12 @@ let box: BoxSpec;
 const releases: (() => void)[] = [];
 
 /** What apps/web/src/lib/vault.ts does: the workspace's (or org's) vault key from the API, then `sealSecret`. */
-const sealForWorkspace = async (who: Person, ws: string, plaintext: string): Promise<SealedSecretInput> => {
-	const got = await who.json<{ orgId: string; vault: { id: string; publicKey: string } | null }>(`/v1/workspaces/${ws}/vault`);
+const sealFor = async (who: Person, owner: `/v1/${"workspaces" | "orgs"}/${string}`, plaintext: string): Promise<SealedSecretInput> => {
+	const got = await who.json<{ orgId: string; vault: { id: string; publicKey: string } | null }>(`${owner}/vault`);
 	return sealSecret(got.vault!, "org", got.orgId, plaintext);
 };
-const sealForOrg = async (who: Person, org: string, plaintext: string): Promise<SealedSecretInput> => {
-	const got = await who.json<{ orgId: string; vault: { id: string; publicKey: string } | null }>(`/v1/orgs/${org}/vault`);
-	return sealSecret(got.vault!, "org", got.orgId, plaintext);
-};
+const sealForWorkspace = (who: Person, ws: string, plaintext: string) => sealFor(who, `/v1/workspaces/${ws}`, plaintext);
+const sealForOrg = (who: Person, org: string, plaintext: string) => sealFor(who, `/v1/orgs/${org}`, plaintext);
 const sealForMe = async (who: Person, plaintext: string) => {
 	const mine = await who.json<{ userId: string; vaults: { id: string; publicKey: string }[] }>("/v1/me/vaults");
 	return Promise.all(
@@ -344,10 +342,9 @@ describe("every customer secret is sealed before it reaches the API, and still w
 		// What apps/web/src/lib/apps/client.ts sends: a secret's value sealed, `value: null`.
 		const entries = [
 			{ name: "FOO", value: "plain", secret: false },
-			{ name: "API_KEY", value, secret: true },
+			{ name: "API_KEY", value: null, secret: true, sealed: await sealForWorkspace(alex, wsId, value) },
 		];
-		const sealedEntries = await Promise.all(entries.map(async (e) => (e.secret && e.value !== null ? { ...e, value: null, sealed: await sealForWorkspace(alex, wsId, e.value) } : e)));
-		await alex.json(`/v1/workspaces/${wsId}/apps/env`, { method: "PUT", json: { entries: sealedEntries } });
+		await alex.json(`/v1/workspaces/${wsId}/apps/env`, { method: "PUT", json: { entries } });
 
 		expect((await alex.request(`/v1/containers/${project.id}/apps/atlas/web/start`, { method: "POST", json: {} })).status).toBe(200);
 		await until(async () => (await alex.json<ProjectApps>(`/v1/containers/${project.id}/apps`)).apps.find((a) => a.name === "web")?.instance?.state === "running", 15_000, "the app running");
@@ -455,11 +452,13 @@ describe("with no runner holding the org vault online", () => {
 
 	const refusal = async (res: Response) => ({ status: res.status, ...((await res.json()) as { code: string; error: string }) });
 
-	test("signing for a sealed bucket (an upload) is vault_unavailable", async () => {
-		const res = await sam.request(`/v1/workspaces/${ws2}/uploads`, { json: { name: "plan.txt", size: 10 } });
-		const body = await refusal(res);
-		expect(body).toMatchObject({ status: 409, code: "vault_unavailable" });
-		expect(body.error).toMatch(/computer/i);
+	test("signing for a sealed bucket (an upload) and dictation with the organization's Mistral key are vault_unavailable", async () => {
+		const upload = await refusal(await sam.request(`/v1/workspaces/${ws2}/uploads`, { json: { name: "plan.txt", size: 10 } }));
+		expect(upload).toMatchObject({ status: 409, code: "vault_unavailable" });
+		expect(upload.error).toMatch(/computer/i);
+		const dictation = await refusal(await sam.request("/v1/stt/transcribe", { json: { audio: Buffer.from("not really audio").toString("base64"), mimeType: "audio/webm", org: org2 } }));
+		expect(dictation).toMatchObject({ status: 409, code: "vault_unavailable" });
+		expect(dictation.error).toContain("none with vault access is online");
 		// The bucket test says the same, at its signing step.
 		const tested = await sam.json<{ ok: boolean; step: string; detail: string }>(`/v1/orgs/${org2}/storage/buckets/${(await sam.json<{ buckets: { id: string; name: string }[] }>(`/v1/orgs/${org2}/storage/buckets`)).buckets.find((b) => b.name === "Harbor files")!.id}/test`, { method: "POST", json: {} });
 		expect(tested).toMatchObject({ ok: false, step: "sign" });
@@ -471,17 +470,9 @@ describe("with no runner holding the org vault online", () => {
 		expect(tested.ok).toBe(false);
 		expect(tested.error).toContain("No computer with vault access is online");
 		// The route shows the message; the delivery itself carries the code.
-		const schema = (await import(join(apiSrc, "db", "schema", "index.ts"))) as Schema;
 		const [row] = await stack.api.deps.db.select().from(schema.monitorAlertChannel).where(sql`${schema.monitorAlertChannel.id} = ${channelId}`);
 		const delivered = await stack.api.deps.monitors.alerts.deliver(row!, { orgId: org2, workspaceId: ws2, monitorKind: "flow", monitorId: "test", monitorName: "Test", event: "failing", title: "Test", message: "Test", href: "/" });
 		expect(delivered).toMatchObject({ ok: false, code: "vault_unavailable" });
-	});
-
-	test("dictation with the organization's Mistral key is vault_unavailable", async () => {
-		const res = await sam.request("/v1/stt/transcribe", { json: { audio: Buffer.from("not really audio").toString("base64"), mimeType: "audio/webm", org: org2 } });
-		const body = await refusal(res);
-		expect(body).toMatchObject({ status: 409, code: "vault_unavailable" });
-		expect(body.error).toContain("none with vault access is online");
 	});
 });
 
@@ -492,16 +483,11 @@ describe("nothing the API received, logged or keeps holds a secret", () => {
 		expect([...secrets.keys()].sort()).toEqual(["agent", "alert", "alert-2", "app-env", "box-cli", "bucket", "bucket-2", "insight", "mistral", "mistral-2", "monitor-env"]);
 	});
 
-	test("no request body and no runner frame carries one", () => {
+	test("no request body, runner frame or log line carries one", () => {
 		expect(bodies.length).toBeGreaterThan(20);
 		expect(frames.length).toBeGreaterThan(20);
-		expect(bodies.flatMap((b) => leaks(b).map((path) => `${path}: ${b.slice(0, 120)}`))).toEqual([]);
-		expect(frames.flatMap((f) => leaks(f).map((path) => `${path}: ${f.slice(0, 120)}`))).toEqual([]);
-	});
-
-	test("no log line carries one", () => {
 		expect(logLines.length).toBeGreaterThan(0);
-		expect(logLines.flatMap((l) => leaks(l).map((path) => `${path}: ${l.slice(0, 200)}`))).toEqual([]);
+		for (const lines of [bodies, frames, logLines]) expect(lines.flatMap((l) => leaks(l).map((path) => `${path}: ${l.slice(0, 200)}`))).toEqual([]);
 	});
 
 	test("no row of any table of the API's database carries one", async () => {
@@ -523,7 +509,6 @@ describe("nothing the API received, logged or keeps holds a secret", () => {
 
 	test("the master-key store decrypts none of them, and holds only Yard's own secrets", async () => {
 		const { db, secrets: store } = stack.api.deps;
-		const schema = (await import(join(apiSrc, "db", "schema", "index.ts"))) as Schema;
 		const rows = await db.select().from(schema.secret);
 		for (const row of rows) {
 			const value = await store.get(row.scope, row.ownerId, row.name);

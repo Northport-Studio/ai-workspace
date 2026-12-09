@@ -67,9 +67,10 @@ is fine (`--server yard.example.com` means `https://yard.example.com`,
 `useyard.app` the official one). Without it: `YARD_SERVER`, then the
 server this machine last connected to, then the official
 `https://api.useyard.app`. Every command reads it the same way: the flag,
-`YARD_SERVER` (the older `YARD_API_URL`, `RUNNER_API_URL` and `YARD_API`
-still work), what was saved, then the official one. `--api` is an older
-name for `--server`.
+`YARD_SERVER`, what was saved, then the official one. A runner also reads
+`RUNNER_API_URL` after `YARD_SERVER`, for one more release: runner-compose.yml
+before version 5 set it, and those containers install the newest runner each
+start.
 
 A token is only needed by scripts that enrol a computer without a browser
 (`yard runner up --token …`, from Yard → Computers, in the workspace sidebar); one-time
@@ -300,7 +301,7 @@ the direct-mode confirmation) first and is refused while workspaces run;
 `set data-dir` points the service at another Yard data directory without
 moving anything. Each then installs the service again (its unit carries
 the mode) and follows it until online. A value the environment sets
-(`RUNNER_TOKEN`, `RUNNER_MODE`, `RUNNER_API_URL`) wins; `set` refuses and
+(`RUNNER_TOKEN`, `RUNNER_MODE`, `YARD_SERVER`) wins; `set` refuses and
 says to change it there.
 
 ### The background service
@@ -349,7 +350,7 @@ The service is restarted after a crash and after an update (exit 75), but
 not when restarting cannot help: when the API refused the token or the
 runner is not enrolled it exits 78 (systemd has `RestartPreventExitStatus=78`)
 or, under launchd, 0 (the job's `KeepAlive` is `SuccessfulExit = false`).
-Its log says why; fix it with `yard runner config set token <token>` (or `yard runner up --api … --token …`).
+Its log says why; fix it with `yard runner config set token <token>` (or `yard runner up --server … --token …`).
 A service installed by an earlier build restarts on every exit until it is
 installed again (`yard runner service install`).
 
@@ -434,7 +435,8 @@ Portainer) just deploy the file: a first start with nothing saved runs
 `connect` itself and prints the code in the deployment's log. Other runner
 commands run the same way (`docker compose -f runner-compose.yml run --rm
 runner status`, `… run --rm yard-runner add-org <org-id> <token>`). The settings
-are optional: `RUNNER_API_URL` (default: the server the file came from),
+are optional: `YARD_SERVER` (default: the server the file came from;
+`RUNNER_API_URL`, its older name, still works),
 `RUNNER_DATA_DIR` (unset for the first runner on a server), and
 `RUNNER_TOKEN`, for deployments made with a token from **Runners → Register
 runner**. The service keeps its name, `yard-runner`, so a deployment from an
@@ -448,7 +450,7 @@ services:
     image: buildpack-deps:bookworm-curl
     restart: unless-stopped
     environment:
-      RUNNER_API_URL: ${RUNNER_API_URL:-https://api.useyard.app}
+      YARD_SERVER: ${YARD_SERVER:-${RUNNER_API_URL:-https://api.useyard.app}}
       RUNNER_TOKEN: ${RUNNER_TOKEN:-}
       RUNNER_DATA_DIR: ${RUNNER_DATA_DIR:-/var/lib/yard}
       RUNNER_MODE: docker
@@ -496,8 +498,9 @@ What to know about it:
   token rotation the runner keeps the new token there and uses it even
   though `RUNNER_TOKEN` still holds the old one.
 
-Building the runner image from a checkout instead (`docker-compose.runner.yml`
-and `apps/runner/Dockerfile` in this repository) still works the same way.
+Building the runner image from a checkout instead (the `runner` profile of
+`compose.yml` and `apps/runner/Dockerfile` in this repository) still works the
+same way.
 
 #### When the data directory is wrong
 
@@ -714,18 +717,24 @@ enrolment.
 
 ### Building the executables
 
-`bun run build:runner` compiles `apps/runner` with `bun build --compile` for
-Linux (x64, arm64), macOS (Intel, Apple silicon) and Windows (x64) and
-writes `dist/runner/<version>/yard-runner-<os>-<arch>.{tar.gz,zip}` with a
-`manifest.json`. The API serves that directory (`RUNNER_DIST_DIR`) at
+`bun run release build runner [--sign]` (or `bun run build:runner`) compiles
+`apps/runner` with `bun build --compile` for Linux (x64, arm64), macOS (Intel,
+Apple silicon) and Windows (x64) and writes
+`dist/runner/<version>/yard-<os>-<arch>.{tar.gz,zip}`, a `.sha256` for each
+and a `manifest.json` (signed with `YARD_RELEASE_SIGNING_KEY` when `--sign`).
+The API serves that directory (`RUNNER_DIST_DIR`), or the release store
+`RELEASE_STORE` names (`dir:<path>`, `s3://<bucket>/<prefix>` or
+`github:<owner>/<repo>`, filled by `bun run release publish`), at
 `/v1/runner/releases` and generates `/install.sh` and `/install.ps1` for its
-own URL. `apps/api/Dockerfile` runs the build, so a deployed API always
-offers runners of its own version; `.github/workflows/release.yml` attaches
-the same files to a GitHub release on a `v*` tag.
+own URL. `apps/api/Dockerfile` copies `dist/runner` into the image, so a
+deployed API offers runners of its own version; `.github/workflows/release.yml`
+publishes the same files to a GitHub release on a `v*` tag.
 
 ### Versions
 
-The version in `apps/runner/src/version.ts` is how a runner learns there is
+The version in the root `VERSION` file (one for the runner and the desktop app;
+`bun run release version set <v>` writes it into `apps/runner/src/version.ts`
+and `tauri.conf.json`) is how a runner learns there is
 something new: builds are filed by version, and a runner is offered an
 update only when the API has a higher one. A build that keeps the old number
 looks like the build runners already have, so nobody gets it. **Every change
@@ -747,12 +756,17 @@ outright: it degrades with a clear message until the runner is updated.
 Pushing a `vX.Y.Z` tag for a minor or patch is optional; a major version
 always gets one.
 
-The API checks a runner's version before it asks for something newer. For
-example "Update when idle" (`runner.update` with `whenIdle`) needs 0.30.0:
-the API answers `409 runner_update_when_idle_unsupported` for an older
-runner without asking it, and `/busy` says `listed: false` when the runner
-could not list its work (`runner.busyWork`, 0.26.0), so the page never shows
-an empty list as if nothing ran. A waiting update lives in the runner's
+**The oldest supported runner is 0.60.0** (`MIN_RUNNER_VERSION` in
+`apps/api/src/ws/runner-link.ts`). An older runner, or one whose version does
+not parse, is refused at its hello: the API closes the link with
+`versionMismatch` (4010) and a `runner_outdated: …` reason that says to run
+`yard update`. Every runner treats 4010 as fatal, so it prints the reason and
+exits 78 instead of reconnecting. Code in the API, the web app and
+`packages/shared` may assume 0.60.0 without checking; when a later change
+raises the floor, move `MIN_RUNNER_VERSION` and delete the checks below it.
+Above it, the API checks a runner's version before it asks for something
+newer (e.g. `REMOTE_SESSION_RUNNER_VERSION`, `MODS_STEP3_RUNNER_VERSION`).
+A waiting update lives in the runner's
 memory only: it reports `runner.updatePending` when that changes and again
 on every connection, and the API clears the flag when the runner drops.
 
@@ -1114,7 +1128,7 @@ block whose monitor is gone shows as missing in the app. `yard-canvas connect
 ## The `yard` command inside a box
 
 Every box has a `yard` of its own (`docker/box/yard.ts`): `yard whoami`,
-`yard repo list`, `yard project list`, `yard project create`, `yard project message`, `yard project note`, `yard canvas create`, `yard worktree list` and
+`yard repo list`, `yard project list`, `yard project create`, `yard project message`, `yard project note`, `yard worktree list` and
 `yard worktree add <repo>`. That is how an agent asked to "make a worktree
 for this repository" gets one Yard knows about, instead of running
 `git worktree add` by hand.
@@ -1495,11 +1509,11 @@ their own workspace's part of it under Settings → Resources.
 | `RUNNER_HOUSEKEEPING_PING_URL` | unset | the ping URL of a cron monitor: `POST`ed after each hourly housekeeping run (and the one at connect), `<url>/fail` when the run threw. A ping that fails is one `heartbeat_failed` warning and nothing else |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle-sleeping while the runner runs |
 | `RUNNER_AUTO_UPDATE` | off | install newer builds without being asked, between jobs |
-| `RUNNER_API_URL`, `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
+| `YARD_SERVER` (or `RUNNER_API_URL`, its older name), `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
 | `RUNNER_HOSTING_*` | see [Hosting](#hosting) | the machine-local hosting settings |
 
 `yard runner up` flags and the settings they save: `--data-dir` (which
-runner), `--token`/`--api` (`config.json`: `token`, `apiUrl`, and
+runner), `--token`/`--server` (`config.json`: `token`, `apiUrl`, and
 `enrolledAt` once Yard confirmed it), `--mode` (`mode`), `--service` /
 `--no-service`, `--install-docker` / `--no-install-docker`, `--wait`,
 `--replace`, `--yes`. To change a saved one later: `yard runner config set
@@ -1670,7 +1684,7 @@ token and revokes the old one (org admins; `POST
   resolves to the new token after a restart.
 - **Offline, or older than this feature:** the old token is revoked all the
   same (and a connection that did not take the new one is closed). The dialog
-  shows the commands to reconnect the machine: `yard runner up --api …
+  shows the commands to reconnect the machine: `yard runner up --server …
   --token … --service` on a machine that has the CLI, the installer one-liner,
   or the compose variables. The new token is shown only once.
 
@@ -1796,8 +1810,8 @@ it). Either way the runner tries again by itself (after 30 s, then up to
 every 5 min) and probes Docker again when an app is started, so a daemon
 that comes up late or a port that frees needs no restart.
 
-**Runner in a container, and behind Coolify.** A runner started from
-`docker-compose.runner.yml` joins the `yard-proxy-<id>` network and each
+**Runner in a container, and behind Coolify.** A runner in a container
+(runner-compose.yml, or `compose.yml --profile runner`) joins the `yard-proxy-<id>` network and each
 project's network itself, because the host's bridge addresses are not its
 own. On a machine where another proxy holds 80 and 443 (Coolify's
 `coolify-proxy`), set **Listen address** in the runner's Hosting settings (or

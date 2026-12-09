@@ -11,6 +11,7 @@ export * from "./diagnose.ts";
 export * from "./features.ts";
 export * from "./lock.ts";
 export * from "./needs.ts";
+export * from "./setup.ts";
 
 export type ParseFile = (path: string, text: string) => unknown;
 
@@ -121,6 +122,9 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 			ownComponents(checked.view.body, path);
 		} else problems.push({ path: `${path}${checked.path ? `#${checked.path}` : ""}`, message: checked.message });
 	}
+	// A feature's page is its mod's `page` view: a copy without it would leave the feature on with "no page here".
+	if (manifest.feature && !FEATURE_DEFS[manifest.feature].noPage && !out.views.some((v) => v.view.id === "page" && v.view.slots.includes("pane.tab")))
+		problems.push({ path: "views/page.json", message: `${FEATURE_DEFS[manifest.feature].name} is a page of Yard: keep views/page.json (id page, slot pane.tab) and list it under views, or its page is gone` });
 
 	const stepFiles = new Set([...Object.values(manifest.actions).map((a) => a.steps), ...Object.values(manifest.systems).map((s) => s.steps)]);
 	for (const path of stepFiles) {
@@ -155,6 +159,8 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 					if (step.type === "test" && manifest.actions[step.action]?.write) problems.push({ path: where, message: `${step.action} changes data; a test runs an action that only reads` });
 					if (step.type === "webhook" && !manifest.systems[step.system]?.on.includes("webhook")) problems.push({ path: where, message: `${step.system} is not a system with on: [webhook]` });
 					if (step.type === "text" && step.image && files[step.image] === undefined) problems.push({ path: where, message: `the picture ${step.image} is not in the mod` });
+					if ((step.type === "field" || step.type === "mapping") && manifest.kv[step.key]?.scope !== "org") problems.push({ path: where, message: `keeps its answer under ${step.key}, which the mod does not list under kv with scope: org` });
+					if ((step.type === "field" || step.type === "mapping") && result.data.steps.some((other, j) => j < i && (other.type === "field" || other.type === "mapping") && other.key === step.key)) problems.push({ path: where, message: `${step.key} is kept by an earlier step too` });
 				});
 			}
 		}

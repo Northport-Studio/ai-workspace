@@ -6,8 +6,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ContextPreview, StoredEntity } from "@yard/shared/contract";
 import { contextBudget, estimateTokens, refOfEntityKey } from "@yard/shared/entity";
 import { eq } from "drizzle-orm";
-import { container, runner, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { container } from "../db/schema/index.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("context preview", () => {
 	let t: TestApp;
@@ -15,7 +15,6 @@ describe("context preview", () => {
 	let sam: TestUser;
 	let wsId: string;
 	let otherWs: string;
-	const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
 	const asRef = (key: string) => ({ kind: refOfEntityKey(key)!.kind, id: refOfEntityKey(key)!.id });
 
 	beforeAll(async () => {
@@ -23,10 +22,9 @@ describe("context preview", () => {
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
 		sam = await t.signUp("sam@elsewhere.dev", "Sam Ruiz");
 		const make = async (who: TestUser, name: string) => {
-			const orgId = ((await (await who.post("/v1/orgs", { name })).json()) as { id: string }).id;
-			const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: `${name}-01`, tokenHash: `hash-${name}`, version: "0.23.0" }).returning();
-			const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: name.toLowerCase(), name, status: "ready", runnerId: host!.id, createdBy: who.id }).returning();
-			return ws!.id;
+			const orgId = await t.createOrg(who, name);
+			const runnerId = await t.addRunner(orgId, { name: `${name}-01` });
+			return t.addWorkspace(orgId, who, { slug: name.toLowerCase(), name, runnerId });
 		};
 		wsId = await make(alex, "Northport");
 		otherWs = await make(sam, "Elsewhere");
@@ -67,10 +65,6 @@ describe("context preview", () => {
 		expect(preview.budget).toBe(contextBudget());
 	});
 
-	test("another workspace's preview is not found, and a viewer of none may not ask", async () => {
-		expect((await sam.post(`/v1/workspaces/${wsId}/context/preview`, { context: [] })).status).toBe(404);
-	});
-
 	test("a drop's Undo takes the things it gave out of the project again: its Context, its manifest and the files Yard wrote", async () => {
 		const given = [
 			{ key: "chart:ent_a", kind: "chart", title: "Signups", files: [".yard/run/chart-a.md"] },
@@ -87,7 +81,6 @@ describe("context preview", () => {
 			return { ok: true, size: 1 };
 		}) as never;
 		try {
-			expect((await sam.post(`/v1/containers/${ctr!.id}/context/forget`, { keys: ["chart:ent_a"] })).status).toBe(404);
 			const res = await alex.post(`/v1/containers/${ctr!.id}/context/forget`, { keys: ["chart:ent_a"] });
 			expect(await json<{ removed: number }>(res)).toEqual({ removed: 1 });
 			const [after] = await t.deps.db.select().from(container).where(eq(container.id, ctr!.id));

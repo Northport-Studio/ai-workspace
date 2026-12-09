@@ -87,7 +87,7 @@ export const usable = (row: Pick<DomainRow, "status" | "graceUntil">, now = Date
 export class HostingDomains {
 	/** Tests swap it for a fake. */
 	resolveTxt: TxtResolver = async (name) => (await import("node:dns/promises")).resolveTxt(name);
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 	/** Called when a runner's usable domain changed (verified, lapsed past its grace), so its hosting is configured again. */
 	onChange: ((runnerId: string) => void | Promise<void>)[] = [];
 
@@ -247,12 +247,11 @@ export class HostingDomains {
 	/** Runs `recheck` every five minutes on the cluster's leader, like the direct-address checks. */
 	start(everyMs = PENDING_RECHECK_MS): void {
 		if (this.timer) return;
-		this.timer = setInterval(() => void this.deps.cluster.leader("hosting-domains", () => this.recheck()).catch(() => {}), everyMs);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("hosting-domains", everyMs, () => this.recheck());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 }

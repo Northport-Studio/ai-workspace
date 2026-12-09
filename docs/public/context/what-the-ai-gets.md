@@ -5,7 +5,7 @@ description: What goes into an agent's context when you send a message in Yard, 
 section: How-to
 group: Work together
 order: 22
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - apps/api/src/lib/chat/prompt.ts
   - apps/api/src/lib/chat/engine.ts
@@ -50,7 +50,7 @@ If you send a message without selecting anything:
 ## What is never given
 
 - Chats and conversations you are not in.
-- Sheets you may not open. They are listed as having no access.
+- Tabs you may not open. They are listed as having no access.
 - Personal fields of a thing, such as who an issue is assigned to, until someone allows them for the chat. See [Chat](../features/chat.md#things-and-personal-data).
 - Values in stat columns set to "Only people". See [Charts as context](charts.md).
 - The values of environment variables and secrets. The agent sees their names.

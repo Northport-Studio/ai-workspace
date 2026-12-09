@@ -12,7 +12,7 @@ import { hostingDir, OLD_FILE } from "../hosting/migrate.ts";
 import { fail, say } from "./util.ts";
 
 const MOVED: Record<string, string> = {
-	up: "yard runner up --token <token> [--api <url>], then turn on Hosting in the computer's settings in Yard",
+	up: "yard runner up --token <token> [--server <url>], then turn on Hosting in the computer's settings in Yard",
 	start: "yard runner start",
 	status: "yard runner hosting status",
 	doctor: "yard runner hosting doctor",
@@ -46,7 +46,7 @@ export function hosterAlias(): { argv: string[] } | { code: number } {
 			return { code: 0 };
 		}
 		if (!config.token) {
-			fail("this computer is not set up yet. Run: yard runner up --token <token> [--api <url>]");
+			fail("this computer is not set up yet. Run: yard runner up --token <token> [--server <url>]");
 			return { code: 1 };
 		}
 	}

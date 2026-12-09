@@ -36,13 +36,6 @@ export async function monitorRefs(deps: Pick<AppDeps, "db">, workspaceId: string
 	return wanted.flatMap((id) => found.get(id) ?? []);
 }
 
-/** The context line of a monitor named with the message itself, in the form a monitor block's line has. */
-export function monitorLine(ref: MonitorRef): string {
-	const kind = { flow: "FLOW", cron: "CRON MONITOR", environment: "ENVIRONMENT", insight: "INSIGHT BOARD" }[ref.type];
-	const how = ref.type === "flow" ? `yard flow show ${ref.id}` : ref.type === "cron" ? `yard cron show ${ref.id}` : ref.type === "environment" ? "yard env list" : "yard insight list";
-	return `- ${kind} “${ref.title}” — ${how} (named with the message: described under notes)`;
-}
-
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 const DRAFT = "It is a draft: it does not run on a schedule and has no URL until a person turns it on.";

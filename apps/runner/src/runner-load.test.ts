@@ -43,7 +43,8 @@ beforeAll(async () => {
 afterAll(() => stack.stop());
 
 describe("runner load", () => {
-	test("load settings are 90/90 by default, change without a restart, and only admins may change them", async () => {
+	// Who may change them is the API's authorization matrix (apps/api/src/v1/authz.test.ts).
+	test("load settings are 90/90 by default and change without a restart", async () => {
 		const [listed] = (await alex.json<{ runners: Runner[] }>(`/v1/orgs/${orgId}/runners`)).runners.filter((r) => r.id === runner.runnerId);
 		expect(listed!.load).toEqual({ cpuThreshold: 90, memoryThreshold: 90, hysteresis: 10, maxQueueWaitMinutes: null, autoPauseIdleBoxes: true, busyIdleMinutes: 5 });
 		expect(runner.test.runner.load.settings.cpuThreshold).toBe(90);
@@ -51,7 +52,6 @@ describe("runner load", () => {
 		const changed = await alex.json<Runner>(`/v1/orgs/${orgId}/runners/${runner.runnerId}`, { method: "PATCH", json: { load: { cpuThreshold: 75, memoryThreshold: 80 } } });
 		expect(changed.load).toMatchObject({ cpuThreshold: 75, memoryThreshold: 80, hysteresis: 10 });
 		expect(runner.test.runner.load.settings).toMatchObject({ cpuThreshold: 75, memoryThreshold: 80 });
-		expect((await hannah.request(`/v1/orgs/${orgId}/runners/${runner.runnerId}`, { method: "PATCH", json: { load: { cpuThreshold: 99 } } })).status).toBe(403);
 
 		await alex.json(`/v1/orgs/${orgId}/runners/${runner.runnerId}`, { method: "PATCH", json: { load: { cpuThreshold: 90, memoryThreshold: 90 } } });
 		expect(runner.test.runner.load.settings.cpuThreshold).toBe(90);

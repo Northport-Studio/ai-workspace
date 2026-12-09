@@ -3,6 +3,7 @@
  * A number the API does not have is left out, so its ring is not drawn. Plain logic, tested on its own.
  */
 import { costText, tokensText, type ComposerUsage } from "@yard/shared/ui";
+import { timeAgo } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 
 type ChatUsage = components["schemas"]["ChatUsage"];
@@ -39,10 +40,7 @@ export function resetsIn(resetsAt: string, now: number): string {
 	return `Resets in ${days ? `${days} d ${hours} h` : hours ? `${hours} h ${mins} min` : `${mins} min`}`;
 }
 
-function observedText(at: string, now: number): string {
-	const minutes = Math.max(0, Math.round((now - new Date(at).getTime()) / 60_000));
-	return minutes < 1 ? "As of just now" : minutes < 60 ? `As of ${minutes} min ago` : minutes < 1440 ? `As of ${Math.round(minutes / 60)} h ago` : `As of ${Math.round(minutes / 1440)} d ago`;
-}
+const observedText = (at: string, now: number): string => `As of ${timeAgo(at, { now, round: Math.round, units: "spaced" })}`;
 
 export function usageView(usage: ChatUsage, options: UsageOptions): ComposerUsage {
 	const context = usage.context && usage.context.window ? { label: "Context", value: Math.round((usage.context.tokens / usage.context.window) * 100), detail: `${tokensText(usage.context.tokens)} of ${tokensText(usage.context.window)}${options.model ? `, ${options.model}` : ""}` } : null;

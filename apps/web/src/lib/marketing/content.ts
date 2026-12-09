@@ -54,15 +54,6 @@ export const DESKTOP = {
 	tail: "for Mac, Windows and Linux.",
 };
 
-/** The walkthrough video slot. Not rendered until there is a video (`url` empty). */
-export const DEMO_VIDEO = {
-	url: "",
-	poster: "",
-	/** A WebVTT file of captions for a `<video>` file. */
-	captions: "",
-	caption: "Yard from a sentence to a pull request, in one take",
-};
-
 /** How it works: three steps, one row each on one sheet, what it is on the left and how on the right. */
 export const HOW: { heading: string; steps: { title: string; body: string }[] } = {
 	heading: "How it works",

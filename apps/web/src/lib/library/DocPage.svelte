@@ -8,7 +8,9 @@
 	import { isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import type { Snippet } from "svelte";
 	import { AvatarStack, Button, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, ProjectContextBar, Segmented, Spinner, type LinkedWork, type ProjectContextChip } from "@yard/shared/ui";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import type RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
 	import { fragmentToMarkdown } from "@yard/shared/doc";
@@ -62,14 +64,14 @@
 	const meta = $derived(library.current);
 	const canvas = $derived(library.canvas);
 	const untitled = $derived(!!meta && meta.naming !== "named");
-	let titleInput = $state<HTMLInputElement>();
-	let draftTitle = $state<string | null>(null);
-	let composerHeight = $state(0);
-	let menu = $state<HTMLElement | null>(null);
-	let barWidth = $state(0);
+	let titleInput = $state<HTMLInputElement>(); // ui-state: the title field's element
+	let draftTitle = $state<string | null>(null); // ui-state: the title being typed, before it is saved
+	let composerHeight = $state(0); // ui-state: measured size
+	let menu = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
+	let barWidth = $state(0); // ui-state: measured width
 	/** Beside the chat column the header's buttons would squeeze the title out: Add repo and Add reference keep their icons. */
 	const tight = $derived(barWidth > 0 && barWidth < 720);
-	let now = $state(Date.now());
+	let now = $state(Date.now()); // ui-state: a clock tick for the countdown shown
 	$effect(() => {
 		const timer = setInterval(() => (now = Date.now()), 20_000);
 		return () => clearInterval(timer);
@@ -122,10 +124,10 @@
 		if (gone) docState.session.toast(`Took ${label} out of the context: ${gone === 1 ? "its mention left" : `its ${gone} mentions left`} the doc. Undo with ⌘Z.`);
 	}
 	/** A phone: the chips behind "Context, N items". */
-	let contextOpen = $state(false);
+	let contextOpen = $state(false); // ui-state: the context chips are open on a phone
 
-	let pageEditor = $state<RichEditor>();
-	let editorBox = $state<HTMLElement>();
+	let pageEditor = $state<RichEditor>(); // ui-state: the editor component bound in the markup
+	let editorBox = $state<HTMLElement>(); // ui-state: the editor box's element
 
 	/** A click in the empty space under the text (but inside the column) starts a line there to write in. */
 	function writeBelow(event: MouseEvent) {
@@ -280,7 +282,7 @@
 				</div>
 				{#key meta.id}
 					<div class={phone ? "" : "pl-[50px]"} bind:this={editorBox}>
-						<RichEditor
+						{#if LoadedEditor}<LoadedEditor
 							bind:this={pageEditor}
 							fragment={pageFragment(canvas.doc, meta.id)}
 							provider={canvas.provider}
@@ -293,7 +295,7 @@
 							files={docState.files}
 							{selectionActions}
 							{discussed}
-						/>
+						/>{/if}
 					</div>
 				{/key}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->

@@ -6,18 +6,17 @@
 	 * header brings it back.
 	 */
 	import { untrack } from "svelte";
-	import type { ContainerArchive } from "@yard/shared/contract";
 	import { applyMarkdownToFragment } from "@yard/shared/doc";
 	import { Button, CriteriaProgress, Icon, IconButton, ListSection, Menu, MenuItem, ResourceRow, ProjectSpecSummary, SpecPanel, Spinner, Status, Tag } from "@yard/shared/ui";
 	import * as Y from "yjs";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import { personColor } from "#lib/editor/caret.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-	import { errorText } from "#lib/format/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import ReportCard from "./ReportCard.svelte";
-	import { readArchive } from "./archive.ts";
+	import type { ClosedArchive } from "./archive.svelte.ts";
 	import { BLOCK_KIND, contextCount, criteriaCount, isMade, moreLine, planSteps, specOutline, SUMMARY_CRITERIA, worktreeLine } from "./project-page.ts";
 
 	interface Props {
@@ -27,9 +26,11 @@
 		/** The workspace's address. */
 		base: string;
 		phone: boolean;
+		/** Its archive, read by the page. */
+		archived: ClosedArchive;
 	}
 
-	let { session, container: current, base, phone }: Props = $props();
+	let { session, container: current, base, phone, archived }: Props = $props();
 
 	// Reopened, the project stops being a closed one while this view is still being taken down: it keeps the last one it had.
 	let last = untrack(() => current);
@@ -42,21 +43,10 @@
 	const canEdit = $derived(session.canEdit);
 
 	// ── The archive ─────────────────────────────────────────────────────
-	let archive = $state.raw<ContainerArchive | null>(null);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	async function load() {
-		loading = true;
-		error = null;
-		try {
-			archive = await readArchive(container.id);
-		} catch (err) {
-			const code = (err as { code?: string }).code;
-			error = code === "runner_offline" ? "The archive is on the computer, which is offline. It can be read again when the computer is back." : code === "archive_not_found" ? "This project's files are no longer in the archive." : errorText(err);
-		} finally {
-			loading = false;
-		}
-	}
+	const archive = $derived(archived.archive);
+	const loading = $derived(archived.loading);
+	const error = $derived(archived.error);
+	const load = () => archived.load();
 	// Read once, and again when the runner comes back.
 	$effect(() => {
 		void session.runnerOnline;
@@ -71,7 +61,7 @@
 	const made = $derived(blocks.filter((block) => isMade(block.type)));
 	const linked = $derived(blocks.filter((block) => !isMade(block.type) && block.type !== "repo"));
 
-	let folded = $state.raw<ReadonlySet<string>>(new Set());
+	let folded = $state.raw<ReadonlySet<string>>(new Set()); // ui-state: the sections folded shut
 	function fold(id: string) {
 		const next = new Set(folded);
 		if (!next.delete(id)) next.add(id);
@@ -79,7 +69,7 @@
 	}
 
 	// ── The spec, opened to read ────────────────────────────────────────
-	let specOpen = $state(false);
+	let specOpen = $state(false); // ui-state: the spec is open to read
 	/** The archived text as a document of its own: nothing is connected, nothing can be typed. */
 	const specFragment = $derived.by(() => {
 		const text = archive?.spec ?? "";
@@ -89,7 +79,7 @@
 			return fragment;
 		});
 	});
-	let pageWidth = $state(0);
+	let pageWidth = $state(0); // ui-state: measured width
 	const SPEC_WIDTH = 760;
 
 	// ── Reopen ──────────────────────────────────────────────────────────
@@ -97,7 +87,7 @@
 		if (await containers.reopen(container.id)) session.toast(`Reopened "${container.title}". Its worktrees are checked out again.`);
 		else session.toast(containers.error ?? "The project could not be reopened.", "error");
 	}
-	let menuAnchor = $state<HTMLElement | null>(null);
+	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
 	const repos = $derived(container.repos);
 </script>
 
@@ -198,7 +188,7 @@
 			<SpecPanel variant={side ? "side" : "full"} project={{ label: "Finished", tone: "neutral" }} where="As it was when the project was finished" class="min-w-0 flex-1" onclose={() => (specOpen = false)}>
 				{#key specFragment}
 					<div class="max-w-[72ch] pl-5 text-reading" data-spec-editor data-spec-source="archive">
-						<RichEditor label="Spec" fragment={specFragment} provider={null} user={{ name: session.user.name, color: personColor(session.user.id) }} editable={false} blocks={false} placeholder="This spec is empty." />
+						{#if LoadedEditor}<LoadedEditor label="Spec" fragment={specFragment} provider={null} user={{ name: session.user.name, color: personColor(session.user.id) }} editable={false} blocks={false} placeholder="This spec is empty." />{/if}
 					</div>
 				{/key}
 			</SpecPanel>

@@ -21,3 +21,4 @@ export * from "./needs.ts";
 export * from "./paste-as-file.ts";
 export * from "./conversation-agents.ts";
 export * from "./format.ts";
+export * from "./html.ts";

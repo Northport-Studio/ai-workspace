@@ -29,8 +29,7 @@ test("a sign-in's CLI opens as a terminal for its person: typing in it takes ove
 	await alex.json(`/v1/agent-accounts/${account.id}/login`, { json: {} });
 	await until(async () => (await phase()) === "awaiting_code", 10_000, "the sign-in URL");
 
-	// Someone else's sign-in does not exist for them.
-	expect((await mallory.request(`/v1/agent-accounts/${account.id}/login/terminal`, { method: "POST" })).status).toBe(404);
+	// Someone else's sign-in does not exist for them: apps/api/src/v1/authz.test.ts ("mine").
 	const { terminalId } = await alex.json<{ terminalId: string }>(`/v1/agent-accounts/${account.id}/login/terminal`, { method: "POST" });
 	expect(terminalId).toStartWith("trm_");
 	// The same terminal for the whole attempt.

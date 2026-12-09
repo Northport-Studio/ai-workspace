@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import type { TestRun } from "@yard/shared/contract";
+import { startFakeGithub } from "@yard/shared/testing";
 import type { Env } from "../../env.ts";
 import { pullHead, pullsRepo } from "../repos.ts";
 import { findPull, listOpenPulls, openPull, rollupChecks, withBaseResults, withOpenCriteria, withRelatedPulls } from "./pulls.ts";
@@ -137,40 +138,38 @@ describe("the Failing test runs section of a pull request", () => {
 	});
 });
 
-describe("the open pull requests of a repository", () => {
-	const asked: { query: string; variables: Record<string, unknown> }[] = [];
-	const server = Bun.serve({
-		port: 0,
-		async fetch(req) {
-			asked.push((await req.json()) as { query: string; variables: Record<string, unknown> });
-			const node = (number: number, rollup: string | null, extra: Record<string, unknown> = {}) => ({
-				number,
-				title: `PR ${number}`,
-				url: `https://github.com/o/r/pull/${number}`,
-				headRefName: `b${number}`,
-				baseRefName: "main",
-				isDraft: false,
-				isCrossRepository: false,
-				mergeable: "MERGEABLE",
-				updatedAt: "2026-11-25T12:00:00Z",
-				author: { login: "hannah" },
-				commits: { nodes: [{ commit: { statusCheckRollup: rollup ? { state: rollup } : null } }] },
-				...extra,
-			});
-			return Response.json({ data: { repository: { pullRequests: { nodes: [node(3, "FAILURE", { mergeable: "CONFLICTING" }), node(2, "EXPECTED", { isCrossRepository: true, author: null }), node(1, null, { mergeable: "UNKNOWN", isDraft: true })] } } } });
-		},
-	});
-	const env = { GITHUB_API_URL: `http://localhost:${server.port}` } as Env;
-	afterAll(() => server.stop(true));
+const gh = startFakeGithub();
+gh.addUser("hannah", { repos: ["o/r", "hannah/r"] });
+gh.addUser("henrik", { repos: ["upstream/atlas", "henrik/atlas"] });
+await gh.addRepo("o/r");
+await gh.addRepo("hannah/r", { parent: "o/r" });
+await gh.addRepo("upstream/atlas");
+await gh.addRepo("henrik/atlas", { parent: "upstream/atlas" });
+const env = { GITHUB_API_URL: gh.url } as Env;
+afterAll(() => gh.stop());
 
+/** A branch one commit ahead of main, in a repository of the fake. Returns the commit. */
+async function branch(repo: string, name: string): Promise<string> {
+	const sha = await gh.git(repo, "commit-tree", "main^{tree}", "-p", "main", "-m", name);
+	await gh.git(repo, "update-ref", `refs/heads/${name}`, sha);
+	return sha;
+}
+
+describe("the open pull requests of a repository", () => {
 	test("one GraphQL query lists them with mergeability and checks", async () => {
-		const pulls = await listOpenPulls(env, "ghu_list", "o/r");
-		expect(asked).toHaveLength(1);
-		expect(asked[0]!.variables).toEqual({ owner: "o", name: "r", first: 30 });
-		expect(pulls.map((p) => [p.number, p.mergeable, p.checks, p.fork, p.draft, p.author])).toEqual([
-			[3, "conflicting", "failure", false, false, "hannah"],
-			[2, "mergeable", "pending", true, false, null],
-			[1, "unknown", null, false, true, "hannah"],
+		await branch("o/r", "b1");
+		gh.checks.set(await branch("hannah/r", "b2"), { runs: [{ name: "ci", status: "in_progress", conclusion: null }], statuses: [] });
+		gh.checks.set(await branch("o/r", "b3"), { runs: [{ name: "ci", status: "completed", conclusion: "failure" }], statuses: [] });
+		const pr = (branch: string, draft = false) => openPull(env, "ghu_hannah", { fullName: "o/r", branch, base: "main", title: branch, body: "", draft });
+		const [one, two, three] = [await pr("b1", true), await pr("hannah:b2"), await pr("b3")];
+		gh.conflictUntilPush.set(three.number, null);
+		gh.requests.length = 0;
+		const pulls = await listOpenPulls(env, "ghu_hannah", "o/r");
+		expect(gh.requests.map((r) => r.path)).toEqual(["/graphql"]);
+		expect(pulls.map((p) => [p.number, p.branch, p.mergeable, p.checks, p.fork, p.draft, p.author])).toEqual([
+			[three.number, "b3", "conflicting", "failure", false, false, "hannah"],
+			[two.number, "b2", "mergeable", "pending", true, false, "hannah"],
+			[one.number, "b1", "mergeable", null, false, true, "hannah"],
 		]);
 	});
 
@@ -180,41 +179,30 @@ describe("the open pull requests of a repository", () => {
 });
 
 describe("a pull request from a connected fork", () => {
-	const asked: { method: string; path: string; head: string | null; body: Record<string, unknown> | null }[] = [];
-	const server = Bun.serve({
-		port: 0,
-		async fetch(req) {
-			const url = new URL(req.url);
-			const body = req.method === "POST" ? ((await req.json()) as Record<string, unknown>) : null;
-			asked.push({ method: req.method, path: url.pathname, head: url.searchParams.get("head"), body });
-			// GitHub refuses a second pull request for the same head: the open one is looked up instead.
-			if (req.method === "POST" && asked.filter((a) => a.method === "POST").length > 1) return Response.json({ message: "Validation Failed" }, { status: 422 });
-			const pull = { number: 7, html_url: "https://github.com/upstream/atlas/pull/7", title: "Fix", state: "open", draft: false };
-			return Response.json(req.method === "POST" ? pull : [pull], { status: req.method === "POST" ? 201 : 200 });
-		},
-	});
-	const env = { GITHUB_API_URL: `http://localhost:${server.port}` } as Env;
-	afterAll(() => server.stop(true));
 	const fork = { fullName: "henrik/atlas", parent: "upstream/atlas", pullsToParent: true };
+	const open = () => openPull(env, "ghu_henrik", { fullName: pullsRepo(fork), branch: pullHead(fork, "ctr/fix"), base: "main", title: "Fix", body: "" });
 
 	test("opens on the parent, from the fork's branch", async () => {
 		expect(pullsRepo(fork)).toBe("upstream/atlas");
 		expect(pullHead(fork, "ctr/fix")).toBe("henrik:ctr/fix");
-		const pr = await openPull(env, "ghu_fork", { fullName: pullsRepo(fork), branch: pullHead(fork, "ctr/fix"), base: "main", title: "Fix", body: "" });
-		expect(pr.number).toBe(7);
-		expect(asked[0]).toMatchObject({ method: "POST", path: "/repos/upstream/atlas/pulls", body: { head: "henrik:ctr/fix", base: "main" } });
+		await branch("henrik/atlas", "ctr/fix");
+		const pr = await open();
+		expect(gh.pulls.find((p) => p.number === pr.number)).toMatchObject({ repo: "upstream/atlas", head: "ctr/fix", headRepo: "henrik/atlas", base: "main" });
 	});
 
 	test("is found again on the parent by the fork owner's branch", async () => {
-		await openPull(env, "ghu_fork", { fullName: pullsRepo(fork), branch: pullHead(fork, "ctr/fix"), base: "main", title: "Fix", body: "" });
-		expect(asked.at(-1)).toMatchObject({ method: "GET", path: "/repos/upstream/atlas/pulls", head: "henrik:ctr/fix" });
+		const count = gh.pulls.length;
+		const pr = await open();
+		expect(gh.pulls).toHaveLength(count);
+		expect(pr.number).toBe(gh.pulls.at(-1)!.number);
 	});
 
 	test("stays on the fork when it does not contribute, and on the repository itself when it is no fork", async () => {
 		expect(pullsRepo({ ...fork, pullsToParent: false })).toBe("henrik/atlas");
 		expect(pullHead({ ...fork, pullsToParent: false }, "ctr/fix")).toBe("ctr/fix");
 		expect(pullsRepo({ fullName: "o/r", parent: null, pullsToParent: true })).toBe("o/r");
-		await findPull(env, "ghu_fork", "o/r", "b1");
-		expect(asked.at(-1)).toMatchObject({ path: "/repos/o/r/pulls", head: "o:b1" });
+		// A bare branch is the repository owner's: the fork's pull request of the same branch name is not it.
+		expect(await findPull(env, "ghu_henrik", "upstream/atlas", "ctr/fix")).toBeNull();
+		expect(await findPull(env, "ghu_henrik", "upstream/atlas", "henrik:ctr/fix")).toMatchObject({ state: "open", title: "Fix" });
 	});
 });

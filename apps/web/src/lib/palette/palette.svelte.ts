@@ -6,21 +6,17 @@
  */
 import { openAccount } from "#lib/account/tabs.ts";
 import { goto } from "$app/navigation";
-import { selectionRefs } from "#lib/workspace/context-ref.ts";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/format/settings-sections.ts";
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { openOrgSettings } from "#lib/org-settings/tabs.ts";
 import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
-import { tabName } from "#lib/state/sheets.svelte.ts";
-import { libraryHref } from "#lib/library/screen.svelte.ts";
-import { mainCanvasHref, tabHref } from "#lib/workspace/places.ts";
-import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
+import { libraryHref, mainCanvasHref, prototypeHref } from "#lib/workspace/places.ts";
 import { projectNeed } from "#lib/workspace/home-lists.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import { filesOnScreen } from "#lib/files/files-list.svelte.ts";
-import { formatKeys } from "#lib/hotkey-match.ts";
+import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
 import type { IconName } from "@yard/shared/ui";
 import { countKinds, flatten, kindOf, PALETTE_CHIPS, parseScope, rank, type PaletteCommand, type PaletteKind, type PaletteScope, type PaletteSection } from "./rank.ts";
 import { EntitySearch, resultKind } from "#lib/search/search.svelte.ts";
@@ -79,19 +75,19 @@ export interface PaletteContext {
 	mods?: () => ActiveMod[];
 	/** Yard's features whose mod is off here (plan 05): their "Go to" rows go. */
 	featuresOff?: () => ReadonlySet<FeatureKey>;
+	/** Inspect mode (⌥I): which mod fills each part of the page. */
+	inspect?: () => { on: boolean; toggle: () => void };
 }
 
 /** The feature (plan 05) each workspace command belongs to. */
 const COMMAND_FEATURE: Partial<Record<string, FeatureKey>> = {
-	"action:canvas": "canvas",
 	"action:insights": "insights",
 	"action:apps": "hosting",
 	"action:monitors": "health",
 	"action:feedback-inbox": "feedback",
-	"action:new-note": "canvas",
 };
-/** Rows of one kind that are a feature's: its docs, prototypes and canvases. */
-const KIND_FEATURE: Partial<Record<string, FeatureKey>> = { doc: "docs", prototype: "prototypes", canvas: "canvas" };
+/** Rows of one kind that are a feature's: its docs and prototypes. */
+const KIND_FEATURE: Partial<Record<string, FeatureKey>> = { doc: "docs", prototype: "prototypes" };
 const commandFeature = (id: string): FeatureKey | undefined => COMMAND_FEATURE[id] ?? KIND_FEATURE[id.slice(0, id.indexOf(":"))];
 
 /** At most this many files by name while searching (workspace files, uploads, project folders). */
@@ -376,9 +372,6 @@ export class CommandPalette {
 			const href = prototypeHref(base, row.sheetId, row.id);
 			commands.push({ id: `prototype:${row.id}`, section: "Prototypes", title: row.title, hint: "Prototype", keywords: "prototype screens design", href, ref: { kind: "prototype", id: row.id, label: row.title }, run: () => void goto(href) });
 		}
-		for (const canvas of session.sheets?.canvases ?? []) {
-			if (canvas.id) commands.push({ id: `canvas:${canvas.id}`, section: "Sheets", title: tabName(canvas), hint: "Sheet", keywords: "canvas sheet", run: () => void goto(tabHref(base, canvas.id)) });
-		}
 
 		// ── The chats of the project on screen ─────────────────────────
 		const open = session.openContainerDto;
@@ -422,7 +415,7 @@ export class CommandPalette {
 		}
 		if (session.canEdit) {
 			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
-			action("create-spec", "Write spec", () => this.#createSpec(session), { keywords: "create new project" });
+			action("create-spec", "Write spec", () => void this.#createSpec(session), { keywords: "create new project" });
 		}
 		action("connect-repo", "Connect repository", () => void openConnectRepos(), { keywords: "github git repo" });
 		action("new-workspace", "Create workspace", () => this.context.newWorkspace());
@@ -442,6 +435,8 @@ export class CommandPalette {
 		action("files", "Go to Everything", () => void goto(`${base}/everything`), { keywords: "everything files folder uploads search all", suggested: false });
 		action("monitors", "Go to monitors", () => void goto(`${base}/monitors`), { keywords: "monitors flows checks uptime cron insights environments alerts", suggested: false });
 		action("feedback-inbox", "Go to feedback", () => void goto(`${base}/feedback`), { keywords: "feedback inbox form ideas problems requests", suggested: false });
+		const inspecting = this.context.inspect?.();
+		if (inspecting) action("inspect", inspecting.on ? "Leave Inspect" : "Inspect: which mod fills each part of the page", () => inspecting.toggle(), { icon: "puzzle", hint: formatKeys(KEYS.inspect), keywords: "inspect mods slots layout customize outline", suggested: false });
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
 		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });
 		const off = this.context.featuresOff?.() ?? new Set<FeatureKey>();
@@ -470,7 +465,9 @@ export class CommandPalette {
 	}
 
 	/** "Write spec": the work composer, with a spec first; what is selected on a board goes along as context. */
-	#createSpec(session: WorkspaceSession): void {
+	async #createSpec(session: WorkspaceSession): Promise<void> {
+		// Loaded here, not with the palette: the canvas's helpers bring the editor's schema.
+		const { selectionRefs } = await import("#lib/workspace/context-ref.ts");
 		session.work?.start({ mode: "work", specFirst: true, refs: selectionRefs(session) });
 	}
 }

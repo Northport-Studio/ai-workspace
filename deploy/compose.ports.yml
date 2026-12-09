@@ -1,0 +1,13 @@
+# Publishes the API and the web app on the host, for a TLS proxy of your own on the same machine (Caddy, nginx).
+# compose.yml only exposes them to a proxy on compose's network (Coolify's), as before #574; this adds the host ports.
+# deploy/.env.example turns it on with COMPOSE_FILE=compose.yml:deploy/compose.ports.yml. Leave it off on Coolify.
+#
+# YARD_API_PORT and YARD_WEB_PORT move them: a host address and port, e.g. 127.0.0.1:18080, or 8080 for every interface.
+services:
+  api:
+    ports:
+      - "${YARD_API_PORT:-127.0.0.1:8787}:8787"
+
+  web:
+    ports:
+      - "${YARD_WEB_PORT:-127.0.0.1:8080}:8080"

@@ -24,7 +24,7 @@
 
 	let { session, resources, runner, queue = null, focusProject = null }: Props = $props();
 
-	let projectsList = $state<HTMLElement | null>(null);
+	let projectsList = $state<HTMLElement | null>(null); // ui-state: the list's element
 	/** The project scrolled to already: once per request, not again whenever the list changes. */
 	let shown: string | null = null;
 	// Asked for a project's own limits: once its row is there, it opens (owners) and comes into view.
@@ -45,7 +45,7 @@
 
 	const usage = $derived(resources.usage);
 	const kills = $derived(resources.kills);
-	let limits = $state<HTMLElement | null>(null);
+	let limits = $state<HTMLElement | null>(null); // ui-state: the limits section's element
 	/** From the kills tile to the memory limit, further down the tab. */
 	function showLimits() {
 		limits?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
@@ -78,7 +78,7 @@
 
 <SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its computer.">
 	{#snippet aside()}
-		{#if usage}<span class="text-small text-fg-muted" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live, every 5 s" : "Disk only, every 30 s"}</span>{/if}
+		{#if usage}<span class="text-small text-fg-muted" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live" : "Disk only"}</span>{/if}
 	{/snippet}
 
 	{#if !resources.live}

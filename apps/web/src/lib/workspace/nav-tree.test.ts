@@ -17,12 +17,9 @@ beforeAll(async () => {
 beforeEach(() => store.clear());
 
 describe("NavTree hidden rows", () => {
-	test("starts with nothing hidden", () => {
-		expect(new NavTree("ws1").hidden.size).toBe(0);
-	});
-
-	test("toggles a row, and showAll resets", () => {
+	test("starts with nothing hidden, toggles a row, and showAll resets", () => {
 		const tree = new NavTree("ws1");
+		expect(tree.hidden.size).toBe(0);
 		tree.setHidden("repos", true);
 		expect(tree.isHidden("repos")).toBe(true);
 		tree.setHidden("repos", false);
@@ -43,7 +40,6 @@ describe("NavTree hidden rows", () => {
 		store.set("yard:sidebar-hidden:ws1", JSON.stringify(["repos", "home", "live", 3]));
 		expect([...new NavTree("ws1").hidden]).toEqual(["repos"]);
 	});
-
 
 	test("a hidden section is not revealed", () => {
 		const tree = new NavTree("ws1");
@@ -77,10 +73,15 @@ describe("NavTree", () => {
 		expect(tree.folded("docs")).toBe(false);
 	});
 
-	test("starts with Recent unfolded and every kind folder folded", () => {
+	test.each([
+		["nothing stored", null],
+		["an older tree's board folds", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] })],
+		["a broken stored value", "{not json"],
+	])("starts with Recent unfolded and every kind folder folded, with %s", (_: string, stored: string | null) => {
+		if (stored) store.set("yard:sidebar-folders:ws1", stored);
 		const tree = new NavTree("ws1");
 		expect(tree.folded("recent")).toBe(false);
-		for (const kind of ["docs", "prototypes", "canvases", "repos", "research"] as const) expect(tree.folded(kind)).toBe(true);
+		for (const kind of ["docs", "prototypes", "repos", "research"] as const) expect(tree.folded(kind)).toBe(true);
 	});
 
 	test("the kind an older Resources chip showed starts unfolded", () => {
@@ -119,13 +120,6 @@ describe("NavTree", () => {
 		expect(paneStateOf({ folded: ["projects", "nope"], sizes: { projects: 4, resources: 0.4 }, chip: "uploads", quietOpen: "yes" })).toEqual({ folded: ["projects"], sizes: { resources: 0.4 }, quietOpen: false });
 	});
 
-	test("an older tree's board folds are ignored", () => {
-		store.set("yard:sidebar-folders:ws1", JSON.stringify({ folded: { boards: true }, boards: ["b1"], groups: ["b1:docs"] }));
-		const tree = new NavTree("ws1");
-		expect(tree.folded("docs")).toBe(true);
-		expect(tree.folded("recent")).toBe(false);
-	});
-
 	test("going to an item unfolds its section, once", () => {
 		const tree = new NavTree("ws1");
 		tree.fold("prototypes");
@@ -158,12 +152,5 @@ describe("NavTree", () => {
 		expect(new NavTree("ws2").activeAll).toBe(false);
 		tree.showAllActive(false);
 		expect(new NavTree("ws1").activeAll).toBe(false);
-	});
-
-	test("a broken stored value is ignored", () => {
-		store.set("yard:sidebar-folders:ws1", "{not json");
-		const tree = new NavTree("ws1");
-		expect(tree.folded("recent")).toBe(false);
-		expect(tree.folded("docs")).toBe(true);
 	});
 });

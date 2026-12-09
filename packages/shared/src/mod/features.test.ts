@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, featureOfOp, featureOffMessage, featureOfPlace, featureOfRoute, featureOfSheet } from "./index.ts";
+import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, featureOfOp, featureOffMessage, featureOfPlace, featureOfRoute, featureOfSheet, shellParts } from "./index.ts";
 
 const parse = (_path: string, text: string) => Bun.YAML.parse(text);
 
@@ -37,8 +37,16 @@ describe("Yard's features as mods (plan 05)", () => {
 		expect(featureOfMod("health-checks", undefined)).toBeNull();
 		const claimed = checkModFiles({ "mod.json": JSON.stringify({ id: "my-checks", name: "Mine", version: "1.0.0", feature: "health" }) }, parse, "my-checks");
 		expect(claimed.problems.map((p) => p.path)).toContain("mod.json#feature");
-		const copy = checkModFiles({ "mod.json": JSON.stringify({ id: "health-checks", name: "Health checks", version: "1.0.1", feature: "health" }) }, parse, "health-checks");
+		const page = JSON.stringify({ id: "page", title: "Monitors", slot: "pane.tab", body: [] });
+		const copy = checkModFiles({ "mod.json": JSON.stringify({ id: "health-checks", name: "Health checks", version: "1.0.1", feature: "health", views: ["views/page.json"] }), "views/page.json": page }, parse, "health-checks");
 		expect(copy.problems).toEqual([]);
+	});
+
+	test("a copy of a feature with a page keeps its page view; a part of the frame has none to keep", () => {
+		const pageless = checkModFiles({ "mod.json": JSON.stringify({ id: "docs", name: "Docs", version: "1.0.1", feature: "docs" }) }, parse, "docs");
+		expect(pageless.problems.map((p) => p.path)).toEqual(["views/page.json"]);
+		const frame = checkModFiles({ "mod.json": JSON.stringify({ id: "sidebar", name: "Sidebar", version: "1.0.1", feature: "sidebar" }) }, parse, "sidebar");
+		expect(frame.problems).toEqual([]);
 	});
 
 	test("a REST route belongs to its feature; the core's and look-alikes belong to none (plan 17)", () => {
@@ -49,14 +57,13 @@ describe("Yard's features as mods (plan 05)", () => {
 		expect(featureOfRoute("GET", "/v1/status/unsubscribe/{token}")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/containers/{id}/apps")).toBe("hosting");
 		expect(featureOfRoute("PATCH", "/v1/tasks/{id}")).toBe("plan");
-		expect(featureOfRoute("POST", "/v1/workspaces/{ws}/sheets")).toBe("canvas");
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/sheets")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/docs")).toBe("docs");
 		// A prefix holds what is under it, not a longer name.
 		expect(featureOfRoute("GET", "/v1/actions-library")).toBeNull();
 		expect(featureOfRoute("POST", "/v1/feedback")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/containers")).toBeNull();
-		expect(featureOfSheet("canvas")).toBe("canvas");
+		expect(featureOfSheet("canvas")).toBeNull();
 		expect(featureOfSheet("tab")).toBe("docs");
 		expect(featureOfSheet("investigation")).toBeNull();
 	});
@@ -73,6 +80,21 @@ describe("Yard's features as mods (plan 05)", () => {
 			expect(checked.problems).toEqual([]);
 			expect(checked.views.map((v) => ({ path: v.path, id: v.view.id, slots: v.view.slots }))).toEqual([{ path: "views/page.json", id: "page", slots: ["pane.tab"] }]);
 		}
+	});
+
+	test("the workspace shell's parts are features: each part goes with its mod, the rest stays (the whole app as mods)", () => {
+		expect(shellParts([])).toEqual({ sidebar: true, composer: true, preview: true, running: true, everything: true });
+		expect(shellParts(new Set(["sidebar", "health"] as const))).toEqual({ sidebar: false, composer: true, preview: true, running: true, everything: true });
+		expect(shellParts(["sidebar", "composer", "preview", "running", "everything"])).toEqual({ sidebar: false, composer: false, preview: false, running: false, everything: false });
+		// Running and Everything are pages (their page view gates them); the others are parts of the frame with no routes.
+		expect(featureOfPlace("running")).toBe("running");
+		expect(featureOfPlace("files")).toBe("everything");
+		for (const key of ["sidebar", "composer", "preview", "running", "everything"] as const) {
+			expect(FEATURE_DEFS[key]).toMatchObject({ mod: key, routes: [], ops: [] });
+			expect(featureOfMod(key, key)).toBe(key);
+		}
+		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/apps/running")).toBe("hosting");
+		expect(featureOfOp("previews.list")).toBe("hosting");
 	});
 
 	test("the message says what is off and that nothing was removed", () => {

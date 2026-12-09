@@ -2,7 +2,7 @@ import { RequestError } from "@yard/shared";
 import type { Env } from "../../env.ts";
 import { assertNotLimited, noteHeaders, rateLimitOf, serially } from "./rate-limit.ts";
 
-export { GithubRateLimitError } from "./rate-limit.ts";
+;
 
 export class GithubError extends RequestError {
 	constructor(

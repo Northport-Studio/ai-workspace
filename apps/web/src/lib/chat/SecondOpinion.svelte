@@ -29,8 +29,8 @@
 	const provider = $derived(answer?.agent?.provider ?? "");
 	// The answer can arrive before the parent's line says so.
 	const shown = $derived(stage === "asked" && answer && !child.running ? "answered" : stage);
-	let following = $state(false);
-	let text = $state("");
+	let following = $state(false); // ui-state: the follow-up field is open
+	let text = $state(""); // ui-state: the follow-up's draft
 	const busy = $derived(!!together.busy);
 	async function sendFollowUp() {
 		if (!parent.id || !child.id || !text.trim()) return;

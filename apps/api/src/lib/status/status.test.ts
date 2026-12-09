@@ -11,7 +11,7 @@ import { DEFAULT_STALENESS_MS, deriveComponentState, deriveCronState, deriveFlow
 import { tokenVariables } from "./page.ts";
 import { renderPostmortemMarkdown } from "./postmortem-markdown.ts";
 import { buildAtomFeed, buildBadgeSvg } from "./public-formats.ts";
-import { redactEvidence } from "./redact.ts";
+import { redactEvidence } from "@yard/shared/redact";
 import { buildTimeline, contributingMonitorKeys } from "./timeline.ts";
 
 const MIN = 60_000;

@@ -11,6 +11,7 @@
  * `schtasks /End` ends only the task's own process.
  */
 import { win32 } from "node:path";
+import { escapeHtml as xml } from "@yard/shared";
 
 /** Task Scheduler folder for the runner's tasks: `\Yard\<unit>`. */
 export const TASK_FOLDER = "Yard";
@@ -18,8 +19,6 @@ export const taskName = (unit: string) => `\\${TASK_FOLDER}\\${unit}`;
 
 /** Where the launchers live, by user: found again by `installedServices` without knowing the data directory. */
 export const taskDir = (home: string, env: Record<string, string | undefined> = process.env) => win32.join(env.LOCALAPPDATA ?? win32.join(home, "AppData", "Local"), "Yard", "tasks");
-
-const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** `cmd` quoting for a `set "K=V"` line: `%` would expand, `"` would end it. */
 const cmdValue = (v: string) => v.replace(/%/g, "%%").replace(/"/g, "");

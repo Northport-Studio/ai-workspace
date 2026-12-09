@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -54,7 +54,7 @@ again](../install/cli.md#updating).
 
 | Flag | What it does |
 | --- | --- |
-| `--server <url>` | The Yard to connect to; a bare host is fine (`yard.example.com`). Default: `YARD_SERVER`, then the server this machine last connected to, then `https://api.useyard.app`. `--api` is an older name. |
+| `--server <url>` | The Yard to connect to; a bare host is fine (`yard.example.com`). Default: `YARD_SERVER`, then the server this machine last connected to, then `https://api.useyard.app`. |
 | `--no-browser` | Print the confirmation address without opening a browser. |
 | `--json` | One JSON object per line on stdout: `connect` (`code`, `verifyUrl`, `expiresAt`), `connected` (`runners`, `cliKey`: `keychain`, `file` or null, `server`), the computer's setup events, and `done`. |
 | `--add` | Computers only, for a computer already on this machine: serve more organizations. |
@@ -70,7 +70,7 @@ accept (computer commands take `--server` too):
 
 | Flag | What it does |
 | --- | --- |
-| `--server <url>` | Which Yard to talk to. Default: `YARD_SERVER`, then the server this machine last connected to (for computer commands: the one the computer is enrolled with), then `https://api.useyard.app`. `--api` is an older name. |
+| `--server <url>` | Which Yard to talk to. Default: `YARD_SERVER`, then the server this machine last connected to (for computer commands: the one the computer is enrolled with), then `https://api.useyard.app`. |
 | `--org <slug>` | Which organization to use for this command, instead of the one picked with `yard org use`. |
 
 When you belong to only one organization, it is used without asking.
@@ -408,7 +408,6 @@ everything it can do needs edit access to the workspace anyway.
 | `yard mod publish <mod> [--repo owner/name] [--path <folder>] [--version x.y.z] [--changelog "…"] [--yes]` | Show the version, changelog and checks. With `--yes` it commits, tags `<id>-v<version>` and makes a release. See [Publish your mod](../mods/publish.md). |
 | `yard preview [<port>]` | The ports something in this project's box listens on, each with its private address, or the address of one port. People who can see the project open it signed in to Yard; a dev server on `127.0.0.1` works too, hot reload included. |
 | `yard preview publish <port> [--public] [--label <name>] [--domain <domain>] [--until process\|box\|manual]`, `yard preview unpublish <port>` | Give a port an address of its own on this box's computer, for the team or, with `--public`, for anyone, or take it away. Agents do this only when a person asks. |
-| `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]` | From the workspace's box: make a canvas of the workspace, listed under **Canvases**, and print its id, its directory, `~/workspace/sheets/<id>`, where the `yard-canvas` commands work, and its address. With `--doc` it is also placed in that doc of the workspace as `[[canvas:<id>]](title)`, at the end of the section `--after` names, or at the end of the doc. Needs edit access to the workspace; at most ten per turn or terminal. |
 | `yard project note (<project>\|--parent\|--siblings\|--children) --title "<title>" (--file <path>\|-)` | From a project's box: put a Markdown note on another open project's canvas (or on each of its family's), ending with a line naming the sending project. It appears as `canvas/<name>.md` in that project, placed where it covers nothing; nothing is posted in its chat. Needs edit access; at most ten per turn or terminal. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. With `--base`, a repository the project does not have yet starts from that branch instead of the workspace's, and its pull request goes into it. Yard's Git view, Git panel and agents see it at once. |
@@ -442,16 +441,16 @@ everything it can do needs edit access to the workspace anyway.
 | `yard feedback connect` | This workspace's feedback form, for connecting an app to its [Feedback inbox](../features/feedback-inbox.md#connect-your-app): published or a draft (or none yet), the address the app's server posts entries to (`YARD_FEEDBACK_URL`), whether it asks for an email address, and the fields an entry takes. Reads only. |
 | `yard flow list` | The workspace's [flows](../features/monitors.md): health, schedule, step count and last run. |
 | `yard flow show <flw_…>` | A flow's steps and its last run, step by step, with why a failing step failed. |
-| `yard flow create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…` | Create a flow from `{ "name", "steps": […], "schedule", "active", "environmentId" }` (the environment by name or id). Prints its id and the commands to run it and put it on the canvas. `--draft` makes a [draft](../features/monitors.md#drafts) with its block on the canvas the turn was sent from (or the canvas `--sheet` names), connected to its repositories; in a project's box it is always a draft of the project. `--source` (repeatable) records a [file it was written from](../features/monitors.md#linked-files). Needs edit access. |
+| `yard flow create <file.json> [--draft] [--source <repo>:<path>]…` | Create a flow from `{ "name", "steps": […], "schedule", "active", "environmentId" }` (the environment by name or id). Prints its id and the commands to run it and put it on the canvas. `--draft` makes a [draft](../features/monitors.md#drafts) with its block in the workspace's docs, connected to its repositories; in a project's box it is always a draft of the project. `--source` (repeatable) records a [file it was written from](../features/monitors.md#linked-files). Needs edit access. |
 | `yard flow update <flw_…> <file.json> [--source <repo>:<path>]…` | Change the fields the file holds. New steps mark the flow's linked files as checked; `--source` links more. Needs edit access. |
 | `yard flow run <flw_…> [--env <name>]` | Run it now on the workspace's computer and print each step: status, response code and time, and for a failing step its error, failed assertions and the start of the body. Exits non-zero unless it passed. Recorded as an `agent` run from an agent's turn. Needs edit access. |
 | `yard flow runs <flw_…>` | Its recent runs. |
-| `yard cron list\|show <cmon_…>\|create <file.json>` | [Cron monitors](../features/monitors.md#cron-monitors): their status, one with its ping URL and executions, or a new one from `{ "name", "schedule", "graceSeconds", "maxRuntimeSeconds" }`. `create` takes `--draft`, `--sheet` and `--source` like `yard flow create`; a draft gets its ping URL when it is turned on. |
+| `yard cron list\|show <cmon_…>\|create <file.json>` | [Cron monitors](../features/monitors.md#cron-monitors): their status, one with its ping URL and executions, or a new one from `{ "name", "schedule", "graceSeconds", "maxRuntimeSeconds" }`. `create` takes `--draft` and `--source` like `yard flow create`; a draft gets its ping URL when it is turned on. |
 | `yard env list` | Monitor environments and their variables; a secret shows only that it is set. |
-| `yard env set <environment> <NAME> [<value>\|-] [--secret] [--create]` | Set a variable (`-` reads the value from stdin, so a secret never appears in the command line); `--create` makes the environment, with `--draft`, `--sheet` and `--source` like `yard flow create`. A secret's value is never shown again. Without a value the variable is only named, for a person to fill in (draft environments only), and a secret of a draft is always only named. Needs edit access. |
+| `yard env set <environment> <NAME> [<value>\|-] [--secret] [--create]` | Set a variable (`-` reads the value from stdin, so a secret never appears in the command line); `--create` makes the environment, with `--draft` and `--source` like `yard flow create`. A secret's value is never shown again. Without a value the variable is only named, for a person to fill in (draft environments only), and a secret of a draft is always only named. Needs edit access. |
 | `yard insight list` | The connected databases and the stats on the workspace's canvases. Not available in a project. |
 | `yard insight tables [--source <name>] [--refresh]` | A connected database's tables and columns: names, types and which columns only people see the values of. No value is read. Tables never read before (or with `--refresh`) are read from the database first, which needs edit access; tables turned off for agents are only counted. Not available in a project. |
-| `yard insight add "<question>" [--source <name>] [--viz stat\|table\|line\|bar] [--sheet <sht_…>]` | Puts a stat on the canvas the turn was sent from (or the canvas `--sheet` names). The stat's own agent writes one read-only query; a person approves it before it runs. A database whose tables were never read is read first. Needs edit access. |
+| `yard insight add "<question>" [--source <name>] [--viz stat\|table\|line\|bar]` | Puts a stat in the workspace's docs (in a project's box, the project's). The stat's own agent writes one read-only query; a person approves it before it runs. A database whose tables were never read is read first. Needs edit access. |
 | `yard insight ask --sql "<query>"\|- --title "<title>" [--viz …] [--value <col>] [--x <col>] [--y <col>,…]` | In a stat's own chat: hands in the query for the stat's question (`-` reads it from stdin). It is kept as a proposal and does not run until a person approves it on the block. |
 | `yard incident list\|show <inc_…>` | Incidents of the workspace's [status pages](../features/status-pages.md), or one with its updates and postmortem. |
 | `yard incident update <inc_…> <status> "<text>"` | Post an update (`investigating`, `identified`, `monitoring`, `resolved`); a published incident's subscribers are emailed. Needs edit access. |
@@ -502,7 +501,7 @@ box's own project's comments, and do not work in the workspace's box.
 
 | Variable | Used by | What it does |
 | --- | --- | --- |
-| `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. The older `YARD_API_URL`, `RUNNER_API_URL` and `YARD_API` are still read, in that order. |
+| `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. A computer in a container from runner-compose.yml before version 5 reads `RUNNER_API_URL`, its older name, after it. |
 | `YARD_API_KEY` | sign-in, org, workspace | An API key to use instead of the saved one; also read by `yard login --with-key`. |
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
 | `YARD_CREDENTIAL_STORE` | `yard connect`, `yard login` | `file`: keep the key in a file even where there is a keychain. |

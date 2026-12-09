@@ -8,9 +8,9 @@
 
 	let { canvas }: Props = $props();
 
-	let url = $state("");
-	let title = $state("");
-	let error = $state<string | null>(null);
+	let url = $state(""); // ui-state: the form's draft
+	let title = $state(""); // ui-state: the form's draft
+	let error = $state<string | null>(null); // ui-state: what is wrong with the draft
 
 	function close() {
 		canvas.linkDialogOpen = false;

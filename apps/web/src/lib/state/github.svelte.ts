@@ -11,7 +11,7 @@ export type GithubDisconnectRepo = components["schemas"]["GithubDisconnectRepo"]
 /** What is in flight, so the right button spins. */
 export type GithubAction = "install" | "remove" | "connect" | "token" | "preview" | "disconnect";
 
-export { githubKindLabel } from "#lib/format/github.ts";
+;
 
 /**
  * An organization's GitHub App installations and the caller's own GitHub

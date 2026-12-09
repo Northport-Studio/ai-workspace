@@ -1,20 +1,34 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent } from "@yard/shared/contract";
+import { tempDir } from "@yard/shared/testing";
 import { describeTool, newParseState } from "../adapter.ts";
 import { ADAPTERS } from "./index.ts";
 
+const fixtureLines = (file: string) => readFileSync(join(import.meta.dir, "__fixtures__", `${file}.jsonl`), "utf8").split("\n");
+
 const parseFixture = (provider: "claude" | "codex" | "cursor", file: string = provider, state = newParseState()): AgentEvent[] =>
-	readFileSync(join(import.meta.dir, "__fixtures__", `${file}.jsonl`), "utf8")
-		.split("\n")
-		.flatMap((line) => ADAPTERS[provider].parse(line, state));
+	fixtureLines(file).flatMap((line) => ADAPTERS[provider].parse(line, state));
+
+/** Parses a Claude capture, noting at each result whether stdin may be closed then. */
+const parseClosing = (file: string, state = newParseState(), onLine?: (line: string) => void) => {
+	const events: AgentEvent[] = [];
+	const closes: boolean[] = [];
+	for (const line of fixtureLines(file)) {
+		events.push(...ADAPTERS.claude.parse(line, state));
+		onLine?.(line);
+		if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
+	}
+	return { events, closes };
+};
+
+const result = (text: string) => JSON.stringify({ type: "result", subtype: "success", is_error: false, result: text });
 
 const subagentEvents = (events: AgentEvent[]) => events.filter((e): e is Extract<AgentEvent, { type: "subagent" }> => e.type === "subagent");
 
 describe("agent adapters", () => {
-	test("claude: session, streamed text, tools with results, the plan, usage", () => {
+	test("claude: session, streamed text, tools with results, the plan, usage, rate limit windows", () => {
 		const events = parseFixture("claude");
 		expect(events[0]).toEqual({ type: "session", id: "3f1c2a6e-0f0e-4d39-9a51-2f5a7b0e9c11", model: "claude-opus-4" });
 		expect(events.filter((e) => e.type === "text.delta").map((e) => (e as { text: string }).text).join("")).toBe("I'll start by reading the spec.");
@@ -30,20 +44,8 @@ describe("agent adapters", () => {
 			],
 		});
 		expect(events.at(-1)).toEqual({ type: "usage", inputTokens: 1200, outputTokens: 340, costUsd: 0.1234 });
-	});
-
-	test("claude without tools (naming a project): no tools in the command, the reply as one message", () => {
-		const argv = ADAPTERS.claude.argv({ model: "haiku", credsDir: null, toolsDir: "/tools", tools: false });
-		expect(argv.slice(argv.indexOf("--tools"), argv.indexOf("--tools") + 2)).toEqual(["--tools", ""]);
-		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/tools" })).not.toContain("--tools");
-		const events = parseFixture("claude", "claude-name");
-		expect(events.some((e) => e.type === "tool")).toBe(false);
-		expect(events.filter((e) => e.type === "message")).toEqual([{ type: "message", text: '```json\n{"title": "Fix login redirect loop on expiry", "branch": "fix/login-redirect-loop-expiry"}\n```' }]);
-	});
-
-	test("claude: a captured rate_limit_event becomes the account's 5-hour and weekly windows", () => {
-		const limits = parseFixture("claude").find((e) => e.type === "limits");
-		expect(limits).toEqual({
+		// The captured rate_limit_event becomes the account's 5-hour and weekly windows.
+		expect(events.find((e) => e.type === "limits")).toEqual({
 			type: "limits",
 			windows: [
 				{ kind: "five_hour", usedPercent: 8, resetsAt: "2026-10-05T23:00:00.000Z", status: "allowed" },
@@ -54,6 +56,15 @@ describe("agent adapters", () => {
 		const one = ADAPTERS.claude.parse(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day_opus", utilization: 1, resetsAt: 1791568800 } }), newParseState());
 		expect(one).toEqual([{ type: "limits", windows: [{ kind: "weekly_opus", usedPercent: 100, resetsAt: "2026-10-09T18:00:00.000Z", status: "rejected" }] }]);
 		expect(ADAPTERS.claude.parse('{"type":"rate_limit_event","rate_limit_info":{}}', newParseState())).toEqual([]);
+	});
+
+	test("claude without tools (naming a project): no tools in the command, the reply as one message", () => {
+		const argv = ADAPTERS.claude.argv({ model: "haiku", credsDir: null, toolsDir: "/tools", tools: false });
+		expect(argv.slice(argv.indexOf("--tools"), argv.indexOf("--tools") + 2)).toEqual(["--tools", ""]);
+		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/tools" })).not.toContain("--tools");
+		const events = parseFixture("claude", "claude-name");
+		expect(events.some((e) => e.type === "tool")).toBe(false);
+		expect(events.filter((e) => e.type === "message")).toEqual([{ type: "message", text: '```json\n{"title": "Fix login redirect loop on expiry", "branch": "fix/login-redirect-loop-expiry"}\n```' }]);
 	});
 
 	test("claude: a background subagent is followed from launch to its answer, and its work stays out of the reply", () => {
@@ -85,21 +96,15 @@ describe("agent adapters", () => {
 		expect(last.summary).toBeUndefined();
 
 		const state = newParseState();
-		const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-subagent.jsonl"), "utf8").split("\n");
+		const lines = fixtureLines("claude-subagent");
 		const started = lines.findIndex((l) => l.includes('"task_started"'));
 		for (const line of lines.slice(0, started + 1)) ADAPTERS.claude.parse(line, state);
-		ADAPTERS.claude.parse('{"type":"result","subtype":"success","is_error":false,"result":"launched"}', state);
+		ADAPTERS.claude.parse(result("launched"), state);
 		expect(ADAPTERS.claude.closesInputWhen!(state)).toBe(false);
 	});
 
 	test("claude: with stream-json input, stdin stays open until the follow-up turn after a background subagent; its shell is not a subagent", () => {
-		const state = newParseState();
-		const closes: boolean[] = [];
-		const events: AgentEvent[] = [];
-		for (const line of readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-open.jsonl"), "utf8").split("\n")) {
-			events.push(...ADAPTERS.claude.parse(line, state));
-			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
-		}
+		const { events, closes } = parseClosing("claude-background-open");
 		expect(closes).toEqual([false, true]);
 		expect(new Set(subagentEvents(events).map((e) => e.description))).toEqual(new Set(["Count files"]));
 		expect(subagentEvents(events).at(-1)).toMatchObject({ status: "completed", background: true });
@@ -107,39 +112,26 @@ describe("agent adapters", () => {
 
 	test("claude: a message written mid-turn keeps stdin open until the CLI has answered it", () => {
 		const state = newParseState();
-		const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-steer.jsonl"), "utf8").split("\n");
-		const closes: boolean[] = [];
-		let text = "";
-		for (const line of lines) {
+		const { events, closes } = parseClosing("claude-steer", state, (line) => {
 			// The runner counts the message as it writes it, which in the capture was just before the CLI queued it.
 			if (line.includes('"state":"queued"')) state.inputsPending++;
-			for (const e of ADAPTERS.claude.parse(line, state)) if (e.type === "message") text += e.text;
 			if (line.includes('"state":"completed"')) expect(state.inputsPending).toBe(0);
-			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
-		}
+		});
 		// One result answers both messages; the reply heeds the second one.
 		expect(closes).toEqual([true]);
-		expect(text).toContain("BANANA");
+		expect(events.flatMap((e) => (e.type === "message" ? [e.text] : [])).join("")).toContain("BANANA");
 
 		// A result before the CLI got to the message does not close stdin.
 		const early = newParseState();
 		early.inputsPending = 1;
-		ADAPTERS.claude.parse('{"type":"result","subtype":"success","is_error":false,"result":"done"}', early);
+		ADAPTERS.claude.parse(result("done"), early);
 		expect(ADAPTERS.claude.closesInputWhen!(early)).toBe(false);
 		expect(JSON.parse(ADAPTERS.claude.userMessage!("Also this", "u1"))).toEqual({ type: "user", uuid: "u1", message: { role: "user", content: "Also this" } });
-		for (const other of [ADAPTERS.codex, ADAPTERS.cursor]) expect(other.userMessage).toBeUndefined();
 	});
 
 	test("claude: a background shell keeps stdin open, is listed while it runs, and the CLI carries on in its own session when it ends", () => {
 		// Captured from the real CLI with stdin left open: the shell's end brings another turn of the same session.
-		const state = newParseState();
-		const events: AgentEvent[] = [];
-		const closes: boolean[] = [];
-		const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-shell.jsonl"), "utf8").split("\n");
-		for (const line of lines) {
-			events.push(...ADAPTERS.claude.parse(line, state));
-			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
-		}
+		const { events, closes } = parseClosing("claude-background-shell");
 		expect(closes).toEqual([false, true]);
 		const shells = events.filter((e) => e.type === "background") as Extract<AgentEvent, { type: "background" }>[];
 		expect(shells[0]!.processes).toEqual([expect.objectContaining({ id: "task:bu70pkrrn", pid: 0, state: "running", command: expect.stringContaining("sleep 15") })]);
@@ -148,12 +140,9 @@ describe("agent adapters", () => {
 		expect(shells.at(-1)!.processes[0]).toMatchObject({ state: "exited", endedAt: expect.any(String) });
 		// One session throughout: the CLI's second turn is the same conversation.
 		expect(new Set(events.filter((e) => e.type === "session").map((e) => (e as { id: string }).id)).size).toBe(1);
-		expect(lines.filter((l) => l.includes('"type":"result"'))).toHaveLength(2);
 		// With stdin closed at the first result the CLI kills the shell instead (why stdin stays open).
-		const closed = readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-shell-closed.jsonl"), "utf8");
-		expect(closed).toContain('"status":"stopped"');
-		const after = newParseState();
-		const ended = closed.split("\n").flatMap((line) => ADAPTERS.claude.parse(line, after)).filter((e) => e.type === "background") as Extract<AgentEvent, { type: "background" }>[];
+		expect(fixtureLines("claude-background-shell-closed").join("\n")).toContain('"status":"stopped"');
+		const ended = parseFixture("claude", "claude-background-shell-closed").filter((e) => e.type === "background") as Extract<AgentEvent, { type: "background" }>[];
 		expect(ended.at(-1)!.processes[0]).toMatchObject({ state: "stopped" });
 	});
 
@@ -161,15 +150,8 @@ describe("agent adapters", () => {
 		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/opt/yard" }).join(" ")).toContain("--input-format stream-json --output-format stream-json");
 		expect(JSON.parse(ADAPTERS.claude.stdin!("Hello\nthere"))).toEqual({ type: "user", message: { role: "user", content: "Hello\nthere" } });
 		expect(JSON.parse(ADAPTERS.claude.stopTask!("t1", "r1"))).toEqual({ type: "control_request", request_id: "r1", request: { subtype: "stop_task", task_id: "t1" } });
-		// Codex and Cursor read the prompt as plain stdin and cannot stop a subagent.
-		for (const other of [ADAPTERS.codex, ADAPTERS.cursor]) expect([other.stdin, other.stopTask]).toEqual([undefined, undefined]);
-	});
-
-	test("claude: a command the box's memory limit ended carries yard's line naming it in its output (yard-oom.sh)", () => {
-		// Captured from the real CLI with BASH_ENV pointing at docker/box/yard-oom.sh and a stand-in cgroup.
-		const end = parseFixture("claude", "claude-oom").find((e) => e.type === "tool" && e.phase === "end");
-		expect(end).toMatchObject({ type: "tool", kind: "run", ok: false });
-		expect((end as { output?: string }).output).toContain("yard: `./run-checks.sh` was killed: the box hit its 4 GB memory limit (peak 4.0 GB). Run the tests in smaller batches or one file at a time.");
+		// Codex and Cursor read the prompt as plain stdin, take no messages mid-turn and cannot stop a subagent.
+		for (const other of [ADAPTERS.codex, ADAPTERS.cursor]) expect([other.stdin, other.stopTask, other.userMessage]).toEqual([undefined, undefined, undefined]);
 	});
 
 	test("codex: thread id, commands, file changes, plan and final message", () => {
@@ -201,7 +183,7 @@ describe("agent adapters", () => {
 		}
 	});
 
-	test("headless turns never use plan mode, and credentials go through a config dir", () => {
+	test("headless turns never use plan mode, credentials go through a config dir, Claude compacts at 200k by default", () => {
 		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", model: "opus", resume: "abc" };
 		const argv = ADAPTERS.claude.argv(request).join(" ");
 		expect(argv).toContain("--permission-mode bypassPermissions");
@@ -210,10 +192,7 @@ describe("agent adapters", () => {
 		expect(ADAPTERS.claude.env(request).CLAUDE_CONFIG_DIR).toBe("/run/yard/creds/t1");
 		expect(ADAPTERS.codex.env(request).CODEX_HOME).toBe("/run/yard/creds/t1");
 		expect(ADAPTERS.codex.argv(request).slice(0, 4)).toEqual(["codex", "exec", "resume", "abc"]);
-	});
-
-	test("Claude compacts its context at 200k unless the runner sets its own window", () => {
-		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard" };
+		// Claude compacts its context at 200k unless the runner sets its own window.
 		const before = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
 		try {
 			delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
@@ -226,20 +205,18 @@ describe("agent adapters", () => {
 		}
 	});
 
-	test("an API key reaches each CLI through the variable it reads, and only when there is one", () => {
-		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", apiKey: "sk-test-key" };
-		expect(ADAPTERS.claude.env(request).ANTHROPIC_API_KEY).toBe("sk-test-key");
+	test("an API key reaches each CLI through the variable it reads, only when there is one; Claude's temp files go to the project's scratch folder", () => {
+		const base = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard" };
+		const request = { ...base, apiKey: "sk-test-key", scratchDir: "/home/yws-1/workspace/app/.yard/scratch" };
+		expect(ADAPTERS.claude.env(request)).toMatchObject({ ANTHROPIC_API_KEY: "sk-test-key", CLAUDE_CODE_TMPDIR: "/home/yws-1/workspace/app/.yard/scratch" });
 		expect(ADAPTERS.codex.env(request)).toMatchObject({ CODEX_API_KEY: "sk-test-key", OPENAI_API_KEY: "sk-test-key" });
 		expect(ADAPTERS.cursor.env(request).CURSOR_API_KEY).toBe("sk-test-key");
-		const without = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard" };
-		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor]) expect(Object.keys(adapter.env(without)).some((k) => k.endsWith("API_KEY"))).toBe(false);
-	});
-
-	test("a project's Claude session keeps its temp files in the project's scratch folder; TMPDIR stays as it is", () => {
-		const request = { credsDir: "/run/yard/creds/t1", toolsDir: "/opt/yard", scratchDir: "/home/yws-1/workspace/app/.yard/scratch" };
-		expect(ADAPTERS.claude.env(request).CLAUDE_CODE_TMPDIR).toBe("/home/yws-1/workspace/app/.yard/scratch");
-		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor]) expect(adapter.env(request).TMPDIR).toBeUndefined();
-		expect(ADAPTERS.claude.env({ credsDir: null, toolsDir: "/opt/yard" }).CLAUDE_CODE_TMPDIR).toBeUndefined();
+		for (const adapter of [ADAPTERS.claude, ADAPTERS.codex, ADAPTERS.cursor]) {
+			expect(Object.keys(adapter.env(base)).some((k) => k.endsWith("API_KEY"))).toBe(false);
+			// TMPDIR stays as it is.
+			expect(adapter.env(request).TMPDIR).toBeUndefined();
+		}
+		expect(ADAPTERS.claude.env(base).CLAUDE_CODE_TMPDIR).toBeUndefined();
 	});
 
 	test("sign-in problems are recognised", () => {
@@ -253,9 +230,7 @@ describe("agent adapters", () => {
 
 	describe("transcripts of interactive sessions", () => {
 		const transcriptOf = (provider: "claude" | "codex", file: string, state = newParseState()): AgentEvent[] =>
-			readFileSync(join(import.meta.dir, "__fixtures__", `${file}.jsonl`), "utf8")
-				.split("\n")
-				.flatMap((line) => ADAPTERS[provider].transcript!(line, state));
+			fixtureLines(file).flatMap((line) => ADAPTERS[provider].transcript!(line, state));
 		const of = <T extends AgentEvent["type"]>(events: AgentEvent[], type: T) => events.filter((e): e is Extract<AgentEvent, { type: T }> => e.type === type);
 
 		test("claude: typed prompts (a paste of two lines is one), tools, a background subagent and its end, one turn end per turn", () => {
@@ -275,7 +250,7 @@ describe("agent adapters", () => {
 			// Two prompts, and the turn the subagent's end brought by itself.
 			expect(of(events, "turn_end")).toHaveLength(3);
 			// One message written as several lines (thinking, text, a tool call) is counted once.
-			expect(of(events, "usage")).toHaveLength(new Set(readFileSync(join(import.meta.dir, "__fixtures__", "claude-transcript.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.type === "assistant").map((l) => l.message.id)).size);
+			expect(of(events, "usage")).toHaveLength(new Set(fixtureLines("claude-transcript").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.type === "assistant").map((l) => l.message.id)).size);
 		});
 
 		test("claude: after /clear the command's own lines are not prompts", () => {
@@ -296,7 +271,7 @@ describe("agent adapters", () => {
 
 		test("claude: an answer that ends its turn ends it at once, also while the CLI holds back the turn's duration for background work", () => {
 			// Claude Code 2.1.304 writes `turn_duration` only once the background subagents and shells it started are done.
-			const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-transcript.jsonl"), "utf8").split("\n");
+			const lines = fixtureLines("claude-transcript");
 			const held = lines.filter((line) => !line.includes('"subtype":"turn_duration"'));
 			const state = newParseState();
 			const events = held.flatMap((line) => ADAPTERS.claude.transcript!(line, state));
@@ -349,7 +324,7 @@ describe("agent adapters", () => {
 		});
 
 		test("the first-run settings are merged into what the account's config dir has, and written once", () => {
-			const dir = mkdtempSync(join(tmpdir(), "first-run-"));
+			const dir = tempDir("first-run-");
 			const run = (argv: string[]) => {
 				const res = Bun.spawnSync([...argv, dir, "/home/u/workspace"]);
 				expect(res.exitCode).toBe(0);
@@ -375,25 +350,17 @@ describe("agent adapters", () => {
 });
 
 describe("context usage", () => {
-	const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", name), "utf8").split("\n").filter(Boolean);
-
 	test("Claude: the main agent's last call against the window of its model, from the real CLI's output", () => {
-		const state = newParseState();
-		const usage = fixture("claude-context-usage.jsonl").flatMap((line) => ADAPTERS.claude.parse(line, state)).filter((e) => e.type === "usage");
+		const usage = parseFixture("claude", "claude-context-usage").filter((e) => e.type === "usage");
 		expect(usage.at(-1)).toMatchObject({ contextTokens: 2 + 105 + 36556, contextWindow: 1_000_000 });
 	});
 
+	// In a terminal the rollout's context travels with the turn's usage: see the codex transcript test above.
 	test("Codex: the rollout's last token_count, read after the turn like the model", () => {
-		const lines = fixture("codex-rollout.jsonl").filter((l) => l.includes('"type":"token_count"'));
+		const lines = fixtureLines("codex-rollout").filter((l) => l.includes('"type":"token_count"'));
 		expect(ADAPTERS.codex.contextOf?.(lines.join("\n"))).toEqual({ contextTokens: 1020, contextWindow: 258400 });
 		expect(ADAPTERS.codex.contextOf?.("not json")).toBeNull();
 		expect(ADAPTERS.codex.contextQuery?.("../etc/passwd")).toBeNull();
 		expect(ADAPTERS.codex.contextQuery?.("01a1450b-29ee-7b53-b769-fdda3ed351c5")?.[2]).toContain("token_count");
-	});
-
-	test("Codex in a terminal: the rollout's context travels with the turn's usage", () => {
-		const state = newParseState();
-		const usage = fixture("codex-rollout.jsonl").flatMap((line) => ADAPTERS.codex.transcript?.(line, state) ?? []).filter((e) => e.type === "usage");
-		expect(usage.at(-1)).toMatchObject({ contextTokens: 1020, contextWindow: 258400 });
 	});
 });

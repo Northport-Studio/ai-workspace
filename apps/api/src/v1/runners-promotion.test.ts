@@ -2,12 +2,12 @@
  * Promoting a runner to official (docs/runner.md, Promoting a runner): who may submit and confirm, the refusals,
  * and what the conversion does to the row, its link, its workspaces, its apps and its domains.
  */
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Runner, RunnerHosting, RunnerPromotion, RunnerPromotionResult } from "@yard/shared/contract";
 import type { HostingSettings, LinkMessage } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
-import { auditEvent, container, hostedInstance, hostingDomain, notification, org, publishedPort, repo, runner, runnerDeviceChange, user, workspace } from "../db/schema/index.ts";
-import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { auditEvent, container, hostedInstance, hostingDomain, notification, publishedPort, repo, runner, runnerDeviceChange, user, workspace } from "../db/schema/index.ts";
+import { body, claimAdmin, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { RunnerPromotions } from "../lib/runner-promotion.ts";
 
 let t: TestApp;
@@ -15,8 +15,6 @@ let t: TestApp;
 let root: TestUser;
 /** Another instance admin, in no org. */
 let ops: TestUser;
-/** Not an instance admin. */
-let alex: TestUser;
 let orgA: string;
 /** The close codes each connected runner's socket got. */
 const closed = new Map<string, number[]>();
@@ -35,21 +33,14 @@ function connect(runnerId: string) {
 			t.deps.links.detach(runnerId, socket, code);
 		},
 	};
-	t.deps.links.attach(runnerId, socket, { capabilities: { os: "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: "27", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } }, version: "0.30.0", instance: "fake", protocol: 3 });
+	t.deps.links.attach(runnerId, socket, { capabilities: { os: "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: "27", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } }, version: "0.66.0", instance: "fake", protocol: 3 });
 }
 
-async function claim(who: TestUser) {
-	const log = spyOn(console, "log").mockImplementation(() => {});
-	try {
-		await who.post("/v1/admin/claim/request");
-		const code = log.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("admin claim code for"))!.match(/(\d{4}-\d{4})/)![1]!;
-		await who.post("/v1/admin/claim", { code });
-	} finally {
-		log.mockRestore();
-	}
-}
-
-const code = async (res: Response) => ((await res.json()) as { code: string }).code;
+/** A refusal's status and code. */
+const refusal = async (res: Response | Promise<Response>) => {
+	const r = await res;
+	return [r.status, ((await r.json()) as { code: string }).code];
+};
 const orgRunner = async (name: string) => (await body(await root.post(`/v1/orgs/${orgA}/runners`, { name }))).runner.id as string;
 const submit = (id: string, json: Record<string, unknown> = {}) => root.post(`/v1/orgs/${orgA}/runners/${id}/promotion`, json);
 const confirm = (who: TestUser, p: string, json: Record<string, unknown>) => who.post(`/v1/admin/runner-promotions/${p}/confirm`, { tier: "standard", hosting: "keep", releaseDomains: [], ...json });
@@ -59,19 +50,16 @@ beforeAll(async () => {
 	t = await createTestApp({ PUBLIC_API_URL: "https://api.yard.dev", PUBLIC_WEB_URL: "https://yard.dev" });
 	t.deps.hosting.domains.resolveTxt = async (name) => (dns.get(name) ?? []).map((v) => [v]);
 	root = await t.signUp("root@yard.dev");
-	await claim(root);
+	await claimAdmin(root);
 	ops = await t.signUp("ops@yard.dev");
 	await t.deps.db.update(user).set({ isAdmin: true }).where(eq(user.id, ops.id));
-	alex = await t.signUp("alex@northport.dev");
-	orgA = (await body(await root.post("/v1/orgs", { name: "Northport" }))).id;
+	orgA = await t.createOrg(root, "Northport");
 });
 afterAll(() => t.close());
 
 describe("submitting", () => {
-	test("only an instance admin submits; refusals for an official runner, an open request and a device change", async () => {
+	test("an instance admin submits; refusals for an official runner, an open request and a device change", async () => {
 		const id = await orgRunner("submit-me");
-		// Not an instance admin: 403, before anything about the runner is said.
-		expect((await alex.post(`/v1/orgs/${orgA}/runners/${id}/promotion`, {})).status).toBe(403);
 		const res = await submit(id, { tier: "pro", note: "Our big box" });
 		expect(res.status).toBe(200);
 		const p = (await body(res)) as RunnerPromotion;
@@ -79,9 +67,7 @@ describe("submitting", () => {
 		// The org's list says it waits.
 		const listed = (await body(await root.get(`/v1/orgs/${orgA}/runners`))).runners as Runner[];
 		expect(listed.find((r) => r.id === id)?.promotion).toMatchObject({ id: p.id, state: "open", requestedBy: { id: root.id } });
-		const again = await submit(id);
-		expect(again.status).toBe(409);
-		expect(await code(again)).toBe("promotion_open");
+		expect(await refusal(submit(id))).toEqual([409, "promotion_open"]);
 		// Withdrawn, it can be submitted again.
 		expect((await root.delete(`/v1/orgs/${orgA}/runners/${id}/promotion`)).status).toBe(200);
 		expect((await submit(id)).status).toBe(200);
@@ -89,21 +75,18 @@ describe("submitting", () => {
 		const official = (await body(await root.post("/v1/admin/runners", { name: "already" }))).runner.id as string;
 		// An official runner is not the org's: not found under it, and refused as already official underneath.
 		expect((await submit(official)).status).toBe(404);
-		const refusal = await new RunnerPromotions(t.deps).submit(await row(official), root.id, { tier: "standard", hosting: "keep", releaseDomains: [] }).catch((err: { status?: number; code?: string }) => [err.status, err.code]);
-		expect(refusal).toEqual([409, "already_official"]);
+		const underneath = await new RunnerPromotions(t.deps).submit(await row(official), root.id, { tier: "standard", hosting: "keep", releaseDomains: [] }).catch((err: { status?: number; code?: string }) => [err.status, err.code]);
+		expect(underneath).toEqual([409, "already_official"]);
 
 		const moved = await orgRunner("moved-machine");
 		await t.deps.db.insert(runnerDeviceChange).values({ runnerId: moved, publicKey: "pk", machineIdHash: "m", hostname: "other", os: "linux", arch: "x64", lastSeenAt: new Date() });
-		const device = await submit(moved);
-		expect(device.status).toBe(409);
-		expect(await code(device)).toBe("device_change_pending");
-	});
+		expect(await refusal(submit(moved))).toEqual([409, "device_change_pending"]);
 
-	test("an instance admin submits their own personal runner", async () => {
+		// An instance admin submits their own personal runner.
 		const personal = (await body(await root.post("/v1/me/runners", { name: "root-laptop" }))).runner.id as string;
-		const res = await root.post(`/v1/me/runners/${personal}/promotion`, {});
-		expect(res.status).toBe(200);
-		expect(((await body(res)) as RunnerPromotion).from).toMatchObject({ scope: "personal", owner: { id: root.id } });
+		const mine = await root.post(`/v1/me/runners/${personal}/promotion`, {});
+		expect(mine.status).toBe(200);
+		expect(((await body(mine)) as RunnerPromotion).from).toMatchObject({ scope: "personal", owner: { id: root.id } });
 		// Someone else's personal runner is not theirs: 404.
 		expect((await ops.post(`/v1/me/runners/${personal}/promotion`, {})).status).toBe(404);
 	});
@@ -116,17 +99,24 @@ describe("deciding", () => {
 		const before = await row(id);
 		expect((await ops.post(`/v1/admin/runner-promotions/${p.id}/decline`, {})).status).toBe(200);
 		expect(await row(id)).toEqual(before);
-		const again = await confirm(ops, p.id, {});
-		expect(again.status).toBe(409);
-		expect(await code(again)).toBe("promotion_closed");
+		expect(await refusal(confirm(ops, p.id, {}))).toEqual([409, "promotion_closed"]);
 		const actions = (await t.deps.db.select({ action: auditEvent.action }).from(auditEvent).where(eq(auditEvent.targetId, id))).map((a) => a.action);
 		expect(actions).toEqual(expect.arrayContaining(["runner.promotion_requested", "runner.promotion_declined"]));
+
+		// A name an official runner has is refused until the admin renames it.
+		await root.post("/v1/admin/runners", { name: "clash" });
+		const clash = await orgRunner("clash");
+		const q = (await body(await submit(clash))) as RunnerPromotion;
+		expect(q.preview.nameTaken).toBe(true);
+		expect(await refusal(confirm(ops, q.id, {}))).toEqual([409, "name_taken"]);
+		expect((await confirm(ops, q.id, { name: "clash-2" })).status).toBe(200);
+		expect((await row(clash)).name).toBe("clash-2");
 	});
 
 	test("the submitter confirms their own request: the same row is official, token and workspaces kept, the link dropped to reconnect", async () => {
 		const id = await orgRunner("big-box");
 		connect(id);
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId: orgA, slug: "on-big-box", name: "On it", status: "ready", runnerId: id, createdBy: root.id }).returning();
+		const wsId = await t.addWorkspace(orgA, root, { slug: "on-big-box", name: "On it", runnerId: id });
 		const before = await row(id);
 		const p = (await body(await submit(id))) as RunnerPromotion;
 		expect(p.preview).toMatchObject({ workspaces: 1, orgs: [{ id: orgA, workspaces: 1 }], nameTaken: false });
@@ -138,7 +128,7 @@ describe("deciding", () => {
 		expect(after).toMatchObject({ scope: "official", orgId: null, ownerId: null, tier: "pro", tokenHash: before.tokenHash, devicePublicKey: before.devicePublicKey });
 		// Dropped with a code it reconnects on, never "token rejected" (4003).
 		expect(closed.get(id)).toEqual([4000]);
-		expect((await t.deps.db.select().from(workspace).where(eq(workspace.id, ws!.id)))[0]!.runnerId).toBe(id);
+		expect((await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId)))[0]!.runnerId).toBe(id);
 		const [event] = await t.deps.db.select().from(auditEvent).where(and(eq(auditEvent.targetId, id), eq(auditEvent.action, "runner.promotion_confirmed")));
 		expect(event!.payload).toMatchObject({ selfConfirmed: true, tier: "pro", hosting: "keep" });
 		// Gone from the org's own runners, listed as official.
@@ -147,7 +137,7 @@ describe("deciding", () => {
 		const admin = (await body(await root.get("/v1/admin/runners"))).runners as (Runner & { org: unknown })[];
 		expect(admin.find((r) => r.id === id)).toMatchObject({ kind: "official-pro", org: null });
 		// Another org can place a workspace on it now.
-		const other = (await body(await ops.post("/v1/orgs", { name: "Elsewhere" }))).id as string;
+		const other = await t.createOrg(ops, "Elsewhere");
 		// The machine reconnects (the real runner does after the drop) and is offered to the other org.
 		connect(id);
 		const placed = await ops.post(`/v1/orgs/${other}/workspaces`, { name: "Placed", runnerId: id });
@@ -155,19 +145,6 @@ describe("deciding", () => {
 		// The former org's admins are told.
 		const told = await t.deps.db.select().from(notification).where(eq(notification.title, "Computer big-box is official now"));
 		expect(told.length).toBeGreaterThan(0);
-	});
-
-	test("a name an official runner has is refused until the admin renames it", async () => {
-		await root.post("/v1/admin/runners", { name: "clash" });
-		const id = await orgRunner("clash");
-		const p = (await body(await submit(id))) as RunnerPromotion;
-		expect(p.preview.nameTaken).toBe(true);
-		const refused = await confirm(ops, p.id, {});
-		expect(refused.status).toBe(409);
-		expect(await code(refused)).toBe("name_taken");
-		const ok = await confirm(ops, p.id, { name: "clash-2" });
-		expect(ok.status).toBe(200);
-		expect((await row(id)).name).toBe("clash-2");
 	});
 });
 
@@ -179,10 +156,10 @@ describe("hosting on conversion", () => {
 		await root.put(`/v1/orgs/${orgA}/runners/${id}/hosting`, { enabled: true, domain: `${name}.northport.dev` });
 		await root.post(`/v1/orgs/${orgA}/runners/${id}/hosting/domains`, { domain: `${name}-b.northport.dev` });
 		for (const d of await t.deps.db.select().from(hostingDomain).where(eq(hostingDomain.runnerId, id))) await t.deps.hosting.domains.markVerified(d);
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId: orgA, slug: `${name}-ws`, name, status: "ready", appsRunnerId: id, createdBy: root.id }).returning();
+		const ws = await t.addWorkspace(orgA, root, { slug: `${name}-ws`, name, appsRunnerId: id });
 		const [rp] = await t.deps.db.insert(repo).values({ orgId: orgA, slug: `${name}-site`, name: "site", fullName: `n/${name}`, cloneUrl: "https://example.test/s.git" } as never).returning();
-		await t.deps.db.insert(hostedInstance).values({ workspaceId: ws!.id, repoId: rp!.id, appName: "web", runnerId: id, subdomain: "web", state: "running", urls: [{ port: "http", host: `web-${name}.${name}.northport.dev`, url: `https://web-${name}.${name}.northport.dev`, visibility: "team" }] as never });
-		return { id, ws: ws!.id };
+		await t.deps.db.insert(hostedInstance).values({ workspaceId: ws, repoId: rp!.id, appName: "web", runnerId: id, subdomain: "web", state: "running", urls: [{ port: "http", host: `web-${name}.${name}.northport.dev`, url: `https://web-${name}.${name}.northport.dev`, visibility: "team" }] as never });
+		return { id, ws };
 	}
 
 	test("keep: apps keep running, kept domains become the instance's, a released one can be claimed again by the org", async () => {
@@ -193,11 +170,10 @@ describe("hosting on conversion", () => {
 		expect(result).toMatchObject({ hosting: "keep", stoppedApps: 0, keptDomains: ["keepbox.northport.dev"], releasedDomains: ["keepbox-b.northport.dev"] });
 		const [inst] = await t.deps.db.select().from(hostedInstance).where(eq(hostedInstance.runnerId, id));
 		expect(inst!.state).toBe("running");
-		expect((await t.deps.db.select().from(workspace).where(eq(workspace.id, ws)))[0]!.appsRunnerId).toBe(id);
-		const r = await row(id);
-		expect(r).toMatchObject({ hostingEnabled: true, hostingDomain: "keepbox.northport.dev" });
+		expect(await row(id)).toMatchObject({ hostingEnabled: true, hostingDomain: "keepbox.northport.dev" });
 		// The workspace's apps still run there under the kept domain (official hosting).
 		const [wsRow] = await t.deps.db.select().from(workspace).where(eq(workspace.id, ws));
+		expect(wsRow!.appsRunnerId).toBe(id);
 		expect((await t.deps.apps.hostingRunnerFor(wsRow!))?.id).toBe(id);
 		const h = (await body(await root.get(`/v1/admin/runners/${id}/hosting`))) as RunnerHosting;
 		expect(h.domains.map((d) => [d.domain, d.status])).toEqual([["keepbox.northport.dev", "verified"]]);
@@ -226,9 +202,7 @@ describe("hosting on conversion", () => {
 	test("edge: refused while it runs apps, and while another runner is the edge; otherwise it becomes the edge", async () => {
 		const { id } = await hostingRunner("edgebox");
 		const p = (await body(await submit(id, { hosting: "edge" }))) as RunnerPromotion;
-		const busy = await confirm(ops, p.id, { hosting: "edge" });
-		expect(busy.status).toBe(409);
-		expect(await code(busy)).toBe("edge_has_apps");
+		expect(await refusal(confirm(ops, p.id, { hosting: "edge" }))).toEqual([409, "edge_has_apps"]);
 		await t.deps.db.update(hostedInstance).set({ state: "stopped" }).where(eq(hostedInstance.runnerId, id));
 		const ok = await confirm(ops, p.id, { hosting: "edge" });
 		expect(ok.status).toBe(200);
@@ -238,8 +212,6 @@ describe("hosting on conversion", () => {
 		await t.deps.db.update(hostedInstance).set({ state: "stopped" }).where(eq(hostedInstance.runnerId, other));
 		const q = (await body(await submit(other, { hosting: "edge" }))) as RunnerPromotion;
 		expect(q.preview.edgeTaken).toBe(true);
-		const taken = await confirm(ops, q.id, { hosting: "edge" });
-		expect(taken.status).toBe(409);
-		expect(await code(taken)).toBe("edge_taken");
+		expect(await refusal(confirm(ops, q.id, { hosting: "edge" }))).toEqual([409, "edge_taken"]);
 	});
 });

@@ -47,7 +47,7 @@
 	});
 
 	/** Bumped when highlighted code for this reply becomes available. */
-	let highlighted = $state(0);
+	let highlighted = $state(0); // ui-state: bumped to draw again with the highlighted code
 
 	const html = $derived.by(() => {
 		void highlighted;

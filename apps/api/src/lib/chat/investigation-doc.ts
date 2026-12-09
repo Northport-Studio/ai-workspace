@@ -65,7 +65,3 @@ export function answerExcerpt(answer: string, max = 280): string {
 	return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.!?-]+$/, "")}…`;
 }
 
-/** The canvases a page embeds (`[[canvas:<sheet id>]]`), each once, in order. */
-export function canvasIdsOf(markdown: string): string[] {
-	return [...new Set([...markdown.matchAll(/\[\[canvas:([A-Za-z0-9_-]{1,128})\]\]/g)].map((m) => m[1]!))];
-}

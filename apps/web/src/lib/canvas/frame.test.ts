@@ -5,11 +5,8 @@ import { frameTarget } from "./frame.ts";
 describe("what a link block frames", () => {
 	const own = { app: "https://yard.example", api: "https://api.yard.example" };
 
-	test("an ordinary https page is framed as it is", () => {
+	test("an ordinary https page is framed as it is, but never Yard's own origins: script plus same-origin in the sandbox would reach into the app", () => {
 		expect(frameTarget({ url: "https://docs.northport.dev/guide?x=1" }, own)).toEqual({ src: "https://docs.northport.dev/guide?x=1" });
-	});
-
-	test("never Yard's own origins: script plus same-origin in the sandbox would reach into the app", () => {
 		expect(frameTarget({ url: "https://yard.example/acme/w/main" }, own)).toEqual({ reason: "own" });
 		expect(frameTarget({ url: "https://api.yard.example/v1/auth/me" }, own)).toEqual({ reason: "own" });
 	});

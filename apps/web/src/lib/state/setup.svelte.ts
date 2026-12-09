@@ -215,7 +215,7 @@ export class SetupWizard {
 		this.step = index;
 		if (index === STEP.computer || index === STEP.ai || index === STEP.custom) {
 			void this.runners.loadReleases();
-			if (!this.#stopRunners) this.#stopRunners = this.runners.watch(3000);
+			if (!this.#stopRunners) this.#stopRunners = this.runners.watch();
 		} else this.#unwatchRunners();
 		if (index === STEP.ai || index === STEP.custom) void this.agents.load();
 		if (index === STEP.mods) {
@@ -338,7 +338,7 @@ export class SetupWizard {
 		const failed: string[] = [];
 		for (const [mod, enabled] of turns) {
 			try {
-				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: ws.id, mod } }, body: { scope: "workspace", enabled } }));
+				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: ws.id, mod } }, body: enabled ? { scope: "workspace", enabled, withNeeded: true } : { scope: "workspace", enabled, confirm: true } }));
 			} catch (err) {
 				failed.push(`${mod}: ${errorText(err)}`);
 			}

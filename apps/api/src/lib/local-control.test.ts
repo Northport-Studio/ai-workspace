@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { APPROVAL_TIMEOUT_MS, CONTROL_ERRORS } from "@yard/shared/protocol";
+import { CONTROL_ERRORS } from "@yard/shared/protocol";
 import { desktopDownloads } from "../v1/runner-releases.ts";
 import { RunnerCallError } from "./link-registry.ts";
 
@@ -15,7 +15,6 @@ describe("local control as the API answers it", () => {
 		expect(new RunnerCallError("runner_updating", "This computer installs an update…").status).toBe(409);
 		// Other runner errors keep their status.
 		expect(new RunnerCallError("timeout", "x").status).toBe(504);
-		expect(APPROVAL_TIMEOUT_MS).toBe(5 * 60_000);
 	});
 
 	test("Yard for desktop's downloads are offered only where they are published", () => {

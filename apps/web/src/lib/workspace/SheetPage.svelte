@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { BoardList, Segmented, BOARD_VIEW_ITEMS, type BoardView, EmptyState, Icon, IconButton, InvestigationBar, ProjectContextBar } from "@yard/shared/ui";
-	import CanvasTabs from "#lib/canvas/CanvasTabs.svelte";
 	import CanvasHead from "#lib/canvas/CanvasHead.svelte";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
 	import StartBox from "#lib/workspace/StartBox.svelte";
@@ -31,13 +30,8 @@
 	<DocShell {session} {phone} library={libraryScreen.library} page={libraryScreen.page} chats={libraryScreen.chats} />
 {:else}
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={page.barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
-	{#if standalone || !phone}
-		<!-- A sheet's page head, a row of its own over the canvas: its name, "Sheet", how many items, its menu. -->
-		<div class={["flex flex-none items-stretch border-b border-line bg-bg", phone ? "h-11 px-2" : "min-h-14 px-6 py-2"]} data-canvas-head-row><CanvasHead {session} {base} compact={phone} /></div>
-	{:else if phone}
-		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
-		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{page.tabTitle}</h1><CanvasTabs {session} onCanvas {base} /></div>
-	{/if}
+	<!-- A sheet's page head, a row of its own over the canvas: its name, how many items, its menu. -->
+	<div class={["flex flex-none items-stretch border-b border-line bg-bg", phone ? "h-11 px-2" : "min-h-14 px-6 py-2"]} data-canvas-head-row><CanvasHead {session} {base} compact={phone} /></div>
 	{#if canvas && !investigation}
 		<!-- The Context row, as on a doc: what work given this sheet reads. A sheet keeps no list of its own, so it is its blocks. One line, as on a doc: the chips say it, and only an empty row says where they come from. -->
 		<ProjectContextBar chips={page.contextChips} data={{ "data-sheet-context": page.contextChips.length }} onopen={page.openContext} open={page.contextOpen} ontoggle={page.toggleContext} scroll hint={page.contextChips.length ? undefined : "Nothing yet: the sheet's blocks are its context."} />
@@ -100,11 +94,5 @@
 			{/if}
 		{/key}
 	</div>
-	{#if !phone && !standalone}
-		<!-- The board's tabs on a strip of their own along the bottom (40px), as sheets; they scroll sideways when they do not fit. A canvas tab's chat floats over the page at the bottom right, above this strip. -->
-		<div class="relative flex h-10 flex-none items-stretch border-t border-line bg-bg" data-board-dock>
-			<div class="flex min-w-0 flex-1 items-stretch overflow-x-auto" data-dock-boards><CanvasTabs {session} onCanvas {base} dock /></div>
-		</div>
-	{/if}
 </div>
 {/if}

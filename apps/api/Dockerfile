@@ -1,60 +1,34 @@
 # The Yard API. Stateless apart from Postgres and the master key file. The
-# image also carries the compiled runner for every platform, which the API
-# serves for download (docs/runner.md).
+# image also carries this release's runner archives (dist/runner), which the
+# API serves for download (docs/runner.md).
+#
+# Where the runner archives come from (DIST):
+#   source    built here from the checkout (the default): what `docker compose up --build` and Coolify use.
+#             RUNNER_TARGETS=all builds every target; a list such as linux-x64,linux-arm64 builds fewer.
+#             These archives are unsigned.
+#   prebuilt  this release's dist/runner, built (and signed) once by `bun run release build runner [--sign]`;
+#             `bun run release build images` passes it.
 #
 #   docker build -f apps/api/Dockerfile -t yard-api .
-#   docker build --build-arg RUNNER_TARGETS=linux-x64 …   # fewer runner builds (faster image builds)
+#   docker build -f apps/api/Dockerfile --build-arg DIST=prebuilt -t yard-api .   # after `bun run release build runner`
+#
+# With RELEASE_STORE set, the API serves the runner and desktop releases from there instead.
+ARG DIST=source
 
-# ---- web app, embedded in the runner for `yard server` -----------------------
-# Same steps as the build stage of apps/web/Dockerfile. It needs the dev
-# dependencies (vite), which the runner stage below does not install.
-FROM oven/bun:1.3-debian AS web-build
-WORKDIR /app
-COPY package.json bun.lock ./
-COPY apps/api/package.json apps/api/
-COPY apps/web/package.json apps/web/
-COPY apps/runner/package.json apps/runner/
-COPY apps/desktop/package.json apps/desktop/
-COPY packages/shared/package.json packages/shared/
-COPY packages/monitors/package.json packages/monitors/
-RUN bun install --frozen-lockfile
-COPY packages/shared packages/shared
-COPY packages/monitors packages/monitors
-COPY apps/web apps/web
-COPY docs/legal docs/legal
-COPY docs/public docs/public
-COPY tsconfig.base.json ./
-# From the package directory: `bun --filter` aborted (exit 134) in image builds.
-WORKDIR /app/apps/web
-RUN bun run build
-
-# ---- runner builds ---------------------------------------------------------
-FROM oven/bun:1.3-debian AS runner-dist
-WORKDIR /app
-COPY package.json bun.lock ./
-COPY apps/api/package.json apps/api/
-COPY apps/web/package.json apps/web/
-COPY apps/runner/package.json apps/runner/
-COPY apps/desktop/package.json apps/desktop/
-COPY packages/shared/package.json packages/shared/
-COPY packages/monitors/package.json packages/monitors/
-RUN bun install --frozen-lockfile --production
-COPY tsconfig.base.json ./
-COPY packages/shared packages/shared
-COPY packages/monitors packages/monitors
-# The runner embeds the API (`yard server` imports apps/api/src) and its
-# migrations (apps/api/drizzle), and the built web app: with apps/web/build
-# present, build-runner.ts does not build the web app again.
-COPY apps/api apps/api
-COPY --from=web-build /app/apps/web/build apps/web/build
-COPY apps/runner apps/runner
-COPY docker/box docker/box
-COPY scripts scripts
-# Comma-separated <os>-<arch> list, or "all".
+FROM oven/bun:1.3-debian AS source
 ARG RUNNER_TARGETS=all
-RUN if [ "$RUNNER_TARGETS" = "all" ]; then bun run scripts/build-runner.ts --out /dist/runner; else bun run scripts/build-runner.ts --out /dist/runner --targets "$RUNNER_TARGETS"; fi
+WORKDIR /app
+COPY . .
+RUN bun install --frozen-lockfile \
+    && if [ "$RUNNER_TARGETS" = all ]; then bun run release build runner; else bun run release build runner --targets "$RUNNER_TARGETS"; fi \
+    && rm -rf dist/runner/.build
 
-# ---- API -------------------------------------------------------------------
+FROM scratch AS prebuilt
+# .dockerignore lets dist/runner (and dist/web) through and keeps the rest of dist out.
+COPY dist/runner /app/dist/runner
+
+FROM ${DIST} AS dist
+
 FROM oven/bun:1.3-debian
 
 # curl is what container health checks call (`curl -f http://localhost:8787/health`); the base image has neither curl nor wget.
@@ -69,12 +43,15 @@ COPY apps/runner/package.json apps/runner/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
 COPY packages/monitors/package.json packages/monitors/
-RUN bun install --frozen-lockfile --production
+RUN bun install --frozen-lockfile --ignore-scripts --production
 
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
 COPY apps/api apps/api
-COPY --from=runner-dist /dist/runner /app/dist/runner
+# Yard's own mods (catalog.ts reads /app/mods). Without them the Mods list is
+# empty and every By Yard feature page says `No mod "<id>"`.
+COPY mods mods
+COPY --from=dist /app/dist/runner /app/dist/runner
 
 ENV NODE_ENV=production \
     PORT=8787 \

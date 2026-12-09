@@ -10,32 +10,29 @@
 	import { Banner, Button, contextMenuAt, EmptyState, Icon, IconButton, StatBlock, StatForm, StatMenu, PageHeader } from "@yard/shared/ui";
 	import DatabasesSection from "#lib/monitors/DatabasesSection.svelte";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
-	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
-	import { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
+	import type { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { accessColumns, cardWidth, InsightsState } from "./insights.svelte.ts";
+	import { accessColumns, cardWidth, type InsightsState } from "./insights.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The page's model, when the caller needs it too (the chat reads which stats are on the page). Made here when absent. */
-		insights?: InsightsState;
+		/** The page's model, made by the route (the chat reads which stats are on the page). */
+		insights: InsightsState;
+		/** The workspace's databases, for "Add source": made by the route. */
+		sources: MonitorsViewState;
 	}
 
-	let { session, insights }: Props = $props();
+	let { session, insights: page, sources }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const toast = (text: string, tone?: "default" | "error") => session.toast(text, tone);
-	// svelte-ignore state_referenced_locally
-	const page = insights ?? new InsightsState({ workspaceId: workspace.id, canEdit: () => session.canEdit, toast, openLog: (blockId, sheetId, title) => void session.openBlockLog(blockId, sheetId, title, "stat") });
 	/** Sources and field access are kept by the API alone: a member changes them with the runner away too. */
 	const canManage = $derived(workspace.role !== "viewer");
 	$effect(() => untrack(() => page.start()));
 
 	// "Add source": the dialog that seals a database's address, as "Connect a database" on a board opens it.
-	// svelte-ignore state_referenced_locally
-	const sources = new MonitorsViewState(monitorsOf(workspace.id), (text, tone) => toast(text, tone));
-	let adding = $state(false);
+	let adding = $state(false); // ui-state: the add-source dialog was opened from here
 	function addSource() {
 		adding = true;
 		sources.open("source");

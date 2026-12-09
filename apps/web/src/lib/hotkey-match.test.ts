@@ -60,6 +60,15 @@ describe("matching a key press", () => {
 		expect(formatKeys("Shift+Digit2", false)).toBe("Shift 2");
 	});
 
+	test("Inspect's ⌥I by its physical key: on a Mac ⌥I types a sign", () => {
+		expect(matches(KEYS.inspect, press("ˆ", { alt: true, code: "KeyI" }), true)).toBe(true);
+		expect(matches(KEYS.inspect, press("i", { alt: true, code: "KeyI" }), false)).toBe(true);
+		expect(matches(KEYS.inspect, press("i", { code: "KeyI" }), false)).toBe(false);
+		expect(matches(KEYS.inspect, press("i", { alt: true, ctrl: true, code: "KeyI" }), false)).toBe(false);
+		expect(formatKeys(KEYS.inspect, true)).toBe("⌥I");
+		expect(formatKeys(KEYS.inspect, false)).toBe("Alt I");
+	});
+
 	test("named keys", () => {
 		expect(matches("Space", press(" "), false)).toBe(true);
 		expect(matches("Escape", press("Escape"), false)).toBe(true);
@@ -94,13 +103,10 @@ describe("isTyping", () => {
 });
 
 describe("a sequence of two keys", () => {
-	test("is split into its keys and written with \"then\"", () => {
+	test("is split into its keys and written with \"then\", and does not match as one key press", () => {
 		expect(sequenceOf(KEYS.settingsMenu)).toEqual(["G", "S"]);
 		expect(sequenceOf("Mod+Shift+Z")).toBeNull();
 		expect(formatKeys("G S", false)).toBe("G then S");
-	});
-
-	test("does not match as one key press", () => {
 		expect(matches("G S", press("g"), false)).toBe(false);
 	});
 });

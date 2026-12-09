@@ -8,7 +8,7 @@
 	import { FEATURE_DEFS, type FeatureKey } from "@yard/shared/mod";
 	import type { Snippet } from "svelte";
 	import FeatureOff from "#lib/mods/FeatureOff.svelte";
-	import { viewRegistry } from "./registry.svelte.ts";
+	import type { RegisteredView } from "./registry.svelte.ts";
 
 	interface Props {
 		/** The feature whose page this URL is, or null for the core's. */
@@ -19,18 +19,24 @@
 		loaded: boolean;
 		/** The workspace's base URL. */
 		base: string;
+		/** The views registered for the `pane.tab` slot. */
+		views: RegisteredView[];
+		/** The mods on here, by id: a feature whose mod is not among them at all (a build without `mods/`) shows Yard's own page. */
+		active: readonly { id: string }[];
 		children: Snippet;
 	}
-	let { feature, off, loaded, base, children }: Props = $props();
+	let { feature, off, loaded, base, views, active, children }: Props = $props();
 
 	/** `<mod>/page`, the view the feature's mod declared for its page. */
 	const key = $derived(feature ? `${FEATURE_DEFS[feature].mod}/page` : null);
-	const view = $derived(key ? (viewRegistry.forSlot("pane.tab").find((entry) => entry.key === key) ?? null) : null);
+	const view = $derived(key ? (views.find((entry) => entry.key === key) ?? null) : null);
+	/** The feature's mod is on here (only then can it lack its page). */
+	const modHere = $derived(!!feature && active.some((mod) => mod.id === FEATURE_DEFS[feature].mod));
 </script>
 
 {#if feature && off}
 	<FeatureOff {feature} {base} />
-{:else if feature && loaded && !view}
+{:else if feature && loaded && modHere && !view}
 	<!-- A copy of the mod that claims the feature but has no page view: the feature is on, its page is not part of it. -->
 	<FeatureOff {feature} {base} reason="no-page" />
 {:else}

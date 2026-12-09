@@ -9,7 +9,7 @@
 	 */
 	import { ImageLightbox, Card } from "@yard/shared/ui";
 	import { fileName } from "#lib/chat/feed.ts";
-	import { LightboxState, type ViewerImage } from "#lib/chat/image-viewer.svelte.ts";
+	import { type OpenPictures, type ViewerImage, openPictures } from "#lib/chat/image-viewer.svelte.ts";
 	import { screenshotSets, type ScreenshotSet } from "./project-screenshots.ts";
 	import ScreenshotCompare from "./ScreenshotCompare.svelte";
 
@@ -26,7 +26,7 @@
 
 	/** How many sets show before "Show all". */
 	const FOLDED = 8;
-	let all = $state(false);
+	let all = $state(false); // ui-state: all screenshots are shown
 
 	const sets = $derived(screenshotSets(paths));
 	const pairs = $derived(sets.filter((set) => !set.attached && set.before.length > 0 && set.after.length > 0));
@@ -57,13 +57,13 @@
 			return { path, src: srcOf(path), name: fileName(path), location: slash > 0 ? path.slice(0, slash) : undefined, href: hrefOf(path) };
 		}),
 	);
-	const viewer = new LightboxState();
-	let comparing = $state<ScreenshotSet | null>(null);
+	let viewer = $state.raw<OpenPictures | null>(null); // ui-state: the pictures open in the lightbox
+	let comparing = $state<ScreenshotSet | null>(null); // ui-state: the compare dialog is open for this set
 
 	const count = (set: ScreenshotSet) => set.before.length + set.after.length;
 	function open(set: ScreenshotSet) {
 		if (count(set) > 1) comparing = set;
-		else viewer.show(latest, sets.indexOf(set));
+		else viewer = openPictures(latest, sets.indexOf(set));
 	}
 	const total = $derived(paths.length);
 	const LINK = "min-h-6 self-start border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
@@ -113,8 +113,8 @@
 		</div>
 		{#if sets.length > FOLDED}<button type="button" class={LINK} aria-expanded={all} data-project-screenshots-more onclick={() => (all = !all)}>{all ? "Show fewer" : `Show all ${sets.length}`}</button>{/if}
 	</Card>
-	{#if viewer.open}
-		<ImageLightbox images={viewer.images} index={viewer.index} comment="" onindex={(i) => viewer.go(i)} onclose={() => viewer.close()} onopen={() => viewer.close()} />
+	{#if viewer}
+		<ImageLightbox images={viewer.images} index={viewer.index} comment="" onindex={(i) => viewer && (viewer = { ...viewer, index: i })} onclose={() => (viewer = null)} onopen={() => (viewer = null)} />
 	{/if}
 	{#if comparing}
 		<ScreenshotCompare set={comparing} {srcOf} {hrefOf} onclose={() => (comparing = null)} />

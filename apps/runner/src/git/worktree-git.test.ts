@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import type { AgentEvent } from "@yard/shared/contract";
+import { git, gitRepo, tempDir } from "@yard/shared/testing";
 import { RpcError, type StreamContext } from "../rpc.ts";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
 
 /*
@@ -25,6 +25,7 @@ const root = { workspaceId: WS, scope: "worktree" as const, container: SLUG, rep
 const BASE = "origin/main";
 
 const status = () => t.call("git.status", { root, base: BASE });
+const projectRepo = async () => (await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: BASE }] })).repos[0];
 const failure = async (run: () => Promise<unknown>): Promise<string> => {
 	try {
 		await run();
@@ -34,11 +35,18 @@ const failure = async (run: () => Promise<unknown>): Promise<string> => {
 	return "no error";
 };
 
-/** Someone else changes a file on main and pushes it. */
-async function pushToMain(file: string, content: string, message: string): Promise<void> {
+function writeFiles(dir: string, map: Record<string, string>): void {
+	for (const [path, content] of Object.entries(map)) {
+		mkdirSync(join(dir, path, ".."), { recursive: true });
+		writeFileSync(join(dir, path), content);
+	}
+}
+
+/** Someone else changes files on main and pushes them. */
+async function pushToMain(map: Record<string, string>, message: string): Promise<void> {
 	await git(other, "checkout", "-q", "main");
 	await git(other, "pull", "-q", "--ff-only", "origin", "main");
-	writeFileSync(join(other, file), content);
+	writeFiles(other, map);
 	await git(other, "add", "-A");
 	await git(other, "commit", "-q", "-m", message);
 	await git(other, "push", "-q", "origin", "main");
@@ -53,17 +61,10 @@ async function commitHere(file: string, content: string, message: string): Promi
 beforeAll(async () => {
 	t = createTestRunner();
 	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
-	const base = mkdtempSync(join(tmpdir(), "yard-git-actions-"));
-	remote = join(base, "atlas.git");
+	const base = tempDir("yard-git-actions-");
+	remote = await gitRepo({ bare: true, dir: join(base, "atlas.git"), files: { "README.md": "# atlas\n", "config.txt": "colour = blue\n" } });
 	other = join(base, "other");
-	mkdirSync(remote);
-	await git(remote, "init", "--bare", "-q", "-b", "main");
 	await git(base, "clone", "-q", remote, other);
-	writeFileSync(join(other, "README.md"), "# atlas\n");
-	writeFileSync(join(other, "config.txt"), "colour = blue\n");
-	await git(other, "add", "-A");
-	await git(other, "commit", "-q", "-m", "init");
-	await git(other, "push", "-q", "origin", "HEAD:main");
 	await t.call("repo.ensure", { workspaceId: WS, slug: "atlas", url: `file://${remote}` });
 	await t.call("container.create", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", mode: "worktree", branch: `ctr/${SLUG}`, base: BASE }], blockIds: [], attachments: [] });
 	tree = join(home, SLUG, "atlas");
@@ -78,7 +79,7 @@ describe("git actions of a worktree", () => {
 	});
 
 	test("fetch refreshes origin/* and moves nothing in the tree", async () => {
-		await pushToMain("docs.md", "docs\n", "Add docs");
+		await pushToMain({ "docs.md": "docs\n" }, "Add docs");
 		// Nothing is known about it until someone fetches.
 		expect((await status()).behindBase).toBe(0);
 		const head = (await status()).head;
@@ -86,8 +87,7 @@ describe("git actions of a worktree", () => {
 		expect(await status()).toMatchObject({ aheadBase: 1, behindBase: 1, head, dirty: 0 });
 		expect(existsSync(join(tree, "docs.md"))).toBe(false);
 		// The project's numbers say the same.
-		const project = await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: BASE }] });
-		expect(project.repos[0]).toMatchObject({ aheadBase: 1, behindBase: 1, upstreamBehind: 0, operation: null, conflicted: [] });
+		expect(await projectRepo()).toMatchObject({ aheadBase: 1, behindBase: 1, upstreamBehind: 0, operation: null, conflicted: [] });
 	});
 
 	test("update from the base merges it in when nothing conflicts", async () => {
@@ -121,8 +121,7 @@ describe("git actions of a worktree", () => {
 		await git(other, "commit", "-q", "-m", "A commit made elsewhere");
 		await git(other, "push", "-q", "origin", `ctr/${SLUG}`);
 		await t.call("git.fetch", { root });
-		const project = await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: BASE }] });
-		expect(project.repos[0]).toMatchObject({ upstreamBehind: 1, unpushed: 0 });
+		expect(await projectRepo()).toMatchObject({ upstreamBehind: 1, unpushed: 0 });
 		expect(await t.call("git.pull", { root })).toMatchObject({ updated: true });
 		expect(readFileSync(join(tree, "remote-only.txt"), "utf8")).toBe("from elsewhere\n");
 
@@ -142,7 +141,7 @@ describe("git actions of a worktree", () => {
 	});
 
 	test("a conflict with the base is previewed without touching the tree, and an update that hits it leaves the worktree as it was", async () => {
-		await pushToMain("config.txt", "colour = green\n", "Main picks green");
+		await pushToMain({ "config.txt": "colour = green\n" }, "Main picks green");
 		await commitHere("config.txt", "colour = red\n", "The branch picks red");
 		await t.call("git.fetch", { root });
 		const before = await status();
@@ -162,8 +161,7 @@ describe("git actions of a worktree", () => {
 		const stuck = await status();
 		expect(stuck).toMatchObject({ operation: "merge", conflicted: ["config.txt"] });
 		expect(stuck.dirty).toBeGreaterThan(0);
-		const project = await t.call("container.status", { workspaceId: WS, slug: SLUG, repos: [{ slug: "atlas", base: BASE }] });
-		expect(project.repos[0]).toMatchObject({ operation: "merge", conflicted: ["config.txt"] });
+		expect(await projectRepo()).toMatchObject({ operation: "merge", conflicted: ["config.txt"] });
 
 		expect(await failure(() => t.call("git.commit", { root, message: "by accident", author: AUTHOR }))).toBe("git_operation_in_progress");
 		expect(await failure(() => t.call("git.pull", { root }))).toBe("git_operation_in_progress");
@@ -205,27 +203,13 @@ describe("git actions of a worktree", () => {
 		const entry = (idx: number, tag: string) => ({ idx, version: "7", when: 1_700_000_000_000 + idx, tag, breakpoints: true });
 		const snapshot = (id: string, prevId: string, tables: string[]) => JSON.stringify({ id, prevId, version: "7", dialect: "postgresql", tables: Object.fromEntries(tables.map((t) => [t, {}])) }, null, 2);
 		const journal = (tags: string[]) => JSON.stringify({ version: "7", dialect: "postgresql", entries: tags.map((tag, i) => entry(i, tag)) }, null, 2);
-		const files = (dir: string, map: Record<string, string>) => {
-			for (const [path, content] of Object.entries(map)) {
-				mkdirSync(join(dir, path, ".."), { recursive: true });
-				writeFileSync(join(dir, path), content);
-			}
-		};
 		// Both start from 0000.
-		await git(other, "checkout", "-q", "main");
-		await git(other, "pull", "-q", "--ff-only", "origin", "main");
-		files(other, { [`${D}/0000_init.sql`]: "CREATE TABLE a ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init"]), [`${D}/meta/0000_snapshot.json`]: snapshot("s0", "00000000-0000-0000-0000-000000000000", ["a"]) });
-		await git(other, "add", "-A");
-		await git(other, "commit", "-q", "-m", "Add the first migration");
-		await git(other, "push", "-q", "origin", "main");
+		await pushToMain({ [`${D}/0000_init.sql`]: "CREATE TABLE a ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init"]), [`${D}/meta/0000_snapshot.json`]: snapshot("s0", "00000000-0000-0000-0000-000000000000", ["a"]) }, "Add the first migration");
 		expect((await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR })).result).toBe("merged");
 
 		// Main adds 0001_base_thing; the project adds 0001_our_thing.
-		files(other, { [`${D}/0001_base_thing.sql`]: "CREATE TABLE b ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init", "0001_base_thing"]), [`${D}/meta/0001_snapshot.json`]: snapshot("s1-base", "s0", ["a", "b"]) });
-		await git(other, "add", "-A");
-		await git(other, "commit", "-q", "-m", "Add the base's migration");
-		await git(other, "push", "-q", "origin", "main");
-		files(tree, { [`${D}/0001_our_thing.sql`]: "CREATE TABLE c ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init", "0001_our_thing"]), [`${D}/meta/0001_snapshot.json`]: snapshot("s1-ours", "s0", ["a", "c"]) });
+		await pushToMain({ [`${D}/0001_base_thing.sql`]: "CREATE TABLE b ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init", "0001_base_thing"]), [`${D}/meta/0001_snapshot.json`]: snapshot("s1-base", "s0", ["a", "b"]) }, "Add the base's migration");
+		writeFiles(tree, { [`${D}/0001_our_thing.sql`]: "CREATE TABLE c ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init", "0001_our_thing"]), [`${D}/meta/0001_snapshot.json`]: snapshot("s1-ours", "s0", ["a", "c"]) });
 		await t.call("git.commit", { root, message: "Add our migration", author: AUTHOR });
 		await t.call("git.fetch", { root });
 		// git alone stops on the journal and the snapshot.
@@ -255,7 +239,7 @@ describe("git actions of a worktree", () => {
 
 	test("a real conflict next to the migrations is left to the agent, with the tree as it was", async () => {
 		const before = await status();
-		await pushToMain("config.txt", "colour = green\n", "Green on main");
+		await pushToMain({ "config.txt": "colour = green\n" }, "Green on main");
 		await commitHere("config.txt", "colour = purple\n", "Purple here");
 		const update = await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR });
 		expect(update).toMatchObject({ result: "conflict", files: ["config.txt"] });

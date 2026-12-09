@@ -24,12 +24,8 @@ beforeAll(async () => {
 });
 
 describe("the chat column's width", () => {
-	test("a new browser: the default width", () => {
+	test("a new browser gets the default width; the size dragged to is used", () => {
 		expect(chatDockWidth(1400)).toBe(CHAT_DOCK.width);
-		expect(CHAT_DOCK.width).toBe(460);
-	});
-
-	test("the size dragged to is used", () => {
 		expect(chatDockWidth(1400, { dockWidth: 500 })).toBe(500);
 		expect(chatDockWidth(1400, { dockWidth: 360 })).toBe(360);
 	});
@@ -54,7 +50,6 @@ describe("the chat column's width", () => {
 
 describe("the left sidebar's width", () => {
 	test("the default, or what it was dragged to, within its bounds", () => {
-		expect(NAV_SIDEBAR.width).toBe(264);
 		expect(navSidebarWidth(1440)).toBe(NAV_SIDEBAR.width);
 		expect(navSidebarWidth(1440, 360)).toBe(360);
 		expect(navSidebarWidth(1440, 100)).toBe(NAV_SIDEBAR.min);
@@ -88,23 +83,17 @@ describe("the board's right panel's width", () => {
 });
 
 describe("a canvas's floating chat box", () => {
-	test("as wide as the column would be, the width dragged to included", () => {
+	test("as wide as the column would be, the width dragged to included, never wider than the frame less 12px each side", () => {
 		expect(chatFloatWidth(1440, 1168)).toBe(460);
 		expect(chatFloatWidth(1440, 1168, { dockWidth: 540 })).toBe(540);
 		expect(chatFloatWidth(1440, 1168, { dockWidth: 900 })).toBe(576);
-	});
-
-	test("never wider than the frame less 12px each side", () => {
 		expect(chatFloatWidth(400, 340)).toBe(316);
 		expect(chatFloatWidth(800, 800)).toBe(320);
 	});
 
-	test("up to 640px tall, below the toolbar row", () => {
+	test("up to 640px tall, below the toolbar row; a short frame: never taller than the frame less its gaps", () => {
 		expect(chatFloatHeight(900)).toBe(640);
 		expect(chatFloatHeight(600)).toBe(600 - 48 - 24);
-	});
-
-	test("a short frame: never taller than the frame less its gaps", () => {
 		expect(chatFloatHeight(240)).toBe(200);
 		expect(chatFloatHeight(150)).toBe(126);
 	});

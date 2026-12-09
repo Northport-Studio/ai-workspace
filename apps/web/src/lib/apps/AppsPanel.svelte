@@ -23,7 +23,7 @@
 	$effect(() => view.start());
 
 	// The app whose logs or data opened stays in sight above the drawer.
-	let list = $state<HTMLElement | null>(null);
+	let list = $state<HTMLElement | null>(null); // ui-state: the list's element
 	$effect(() => {
 		const open = drawer && drawer.kind !== "env" ? `${drawer.repo}/${drawer.name}` : null;
 		if (!open || !list) return;

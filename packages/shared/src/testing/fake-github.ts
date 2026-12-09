@@ -5,9 +5,10 @@
  * `ghu_<login>` (OAuth), `ghp_<login>` (personal access token),
  * `ghs_installation_<id>` (installation: long enough to pass for a real token where one is checked). App JWTs are accepted unverified.
  */
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { git as run, gitRepo } from "./git.ts";
+import { tempDir } from "./temp.ts";
 
 interface FakeUser {
 	id: number;
@@ -89,6 +90,10 @@ export interface FakeGithub {
 	rateLimit(count: number, resetInSeconds?: number, kind?: "primary" | "secondary"): void;
 	/** When set, every REST answer reports this much of the hourly budget left (`x-ratelimit-remaining` / `-reset`, epoch seconds). */
 	budget: { remaining: number; reset: number } | null;
+	/** As GitHub does, a GET's answer carries an `etag`, and the same GET with that `if-none-match` gets an empty 304. */
+	etags: boolean;
+	/** Answers the next `count` REST requests with `answer` instead: an error GitHub can give that the fake has no state for. */
+	answerNext(count: number, answer: (req: Request) => Response): void;
 	git(repo: string, ...args: string[]): Promise<string>;
 	stop(): void;
 }
@@ -99,17 +104,13 @@ export interface FakeRequest {
 	path: string;
 	at: number;
 	limited: boolean;
+	/** The `if-none-match` it came with: a conditional GET. */
+	ifNoneMatch: string | null;
 }
 
-async function run(cwd: string, ...args: string[]): Promise<string> {
-	const proc = Bun.spawn(["git", "-c", "user.name=Seed", "-c", "user.email=seed@example.com", "-c", "init.defaultBranch=main", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-	if (code !== 0) throw new Error(`git ${args.join(" ")}: ${err}`);
-	return out.trim();
-}
 
 export function startFakeGithub(): FakeGithub {
-	const root = mkdtempSync(join(tmpdir(), "yard-github-"));
+	const root = tempDir("yard-github-");
 	const users = new Map<string, FakeUser>();
 	const repos = new Map<string, FakeRepo>();
 	const installations = new Map<number, { account: string; type: string }>();
@@ -168,25 +169,14 @@ export function startFakeGithub(): FakeGithub {
 			repos.set(fullName, fork);
 			return fork;
 		}
-		mkdirSync(dir, { recursive: true });
-		await run(dir, "init", "--bare", "-q", "-b", "main");
-		// As on GitHub, a branch takes a force push. `git init` turns that off when the host's git has core.sharedRepository set.
-		await run(dir, "config", "receive.denyNonFastForwards", "false");
-		const seed = mkdtempSync(join(tmpdir(), "yard-seed-"));
-		await run(seed, "init", "-q", "-b", "main");
-		for (const [path, content] of Object.entries(options.files ?? { "README.md": `# ${fullName.split("/")[1]}\n` })) {
-			mkdirSync(join(seed, path, ".."), { recursive: true });
-			writeFileSync(join(seed, path), content);
-		}
-		await run(seed, "add", "-A");
-		await run(seed, "commit", "-q", "-m", "Initial commit");
-		await run(seed, "push", "-q", dir, "main");
+		await gitRepo({ dir, bare: true, files: options.files ?? { "README.md": `# ${fullName.split("/")[1]}\n` } });
 		const repo: FakeRepo = { fullName, private: options.private ?? true, description: options.description ?? null, defaultBranch: "main", dir };
 		repos.set(fullName, repo);
 		return repo;
 	}
 
 	let limitNext = { count: 0, reset: 0, seconds: 0, kind: "primary" as "primary" | "secondary" };
+	let answerNext = { count: 0, answer: (_req: Request) => new Response() };
 
 	const server = Bun.serve({
 		port: 0,
@@ -195,8 +185,13 @@ export function startFakeGithub(): FakeGithub {
 			// Browser pages and the OAuth token endpoint are not the REST API: not counted, never rate limited.
 			if (path.startsWith("/login/") || path.startsWith("/apps/")) return handle(req);
 			const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
-			const request: FakeRequest = { token, method: req.method, path, at: Date.now(), limited: false };
+			const ifNoneMatch = req.headers.get("if-none-match");
+			const request: FakeRequest = { token, method: req.method, path, at: Date.now(), limited: false, ifNoneMatch };
 			fake.requests.push(request);
+			if (answerNext.count > 0) {
+				answerNext.count--;
+				return answerNext.answer(req);
+			}
 			if (limitNext.count > 0) {
 				limitNext.count--;
 				request.limited = true;
@@ -213,6 +208,11 @@ export function startFakeGithub(): FakeGithub {
 				});
 			}
 			const res = await handle(req);
+			if (fake.etags && req.method === "GET" && res.status === 200) {
+				const etag = `"${Bun.hash(await res.clone().arrayBuffer()).toString(16)}"`;
+				if (ifNoneMatch === etag) return new Response(null, { status: 304, headers: { etag } });
+				res.headers.set("etag", etag);
+			}
 			if (fake.budget) {
 				res.headers.set("x-ratelimit-limit", "5000");
 				res.headers.set("x-ratelimit-remaining", String(fake.budget.remaining));
@@ -467,6 +467,10 @@ export function startFakeGithub(): FakeGithub {
 			limitNext = { count, reset: Math.ceil(Date.now() / 1000) + resetInSeconds, seconds: resetInSeconds, kind };
 		},
 		budget: null,
+		etags: false,
+		answerNext(count, answer) {
+			answerNext = { count, answer };
+		},
 		addUser(login, options = {}) {
 			const user: FakeUser = { id: ++userSeq, login, name: options.name ?? login, email: options.email ?? `${login}@example.com`, repos: new Set(options.repos ?? []) };
 			users.set(login, user);

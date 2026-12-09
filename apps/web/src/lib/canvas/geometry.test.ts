@@ -15,12 +15,9 @@ describe("intersects", () => {
 });
 
 describe("distanceToRect", () => {
-	test("0 inside and on the edge", () => {
+	test("0 inside and on the edge; straight out from a side, and diagonally from a corner", () => {
 		expect(distanceToRect({ x: 50, y: 25 }, box)).toBe(0);
 		expect(distanceToRect({ x: 100, y: 50 }, box)).toBe(0);
-	});
-
-	test("straight out from a side, and diagonally from a corner", () => {
 		expect(distanceToRect({ x: 130, y: 25 }, box)).toBe(30);
 		expect(distanceToRect({ x: 50, y: -10 }, box)).toBe(10);
 		expect(distanceToRect({ x: -3, y: -4 }, box)).toBe(5);
@@ -29,13 +26,10 @@ describe("distanceToRect", () => {
 });
 
 describe("nearestRect", () => {
-	test("the box nearest the point, by its nearest edge rather than its centre", () => {
+	test("the box nearest the point, by its nearest edge rather than its centre; the first of equally near ones; -1 for none", () => {
 		const big = { x: 100, y: 0, w: 1000, h: 1000 };
 		const small = { x: -150, y: 0, w: 10, h: 10 };
 		expect(nearestRect({ x: 0, y: 0 }, [small, big])).toBe(1);
-	});
-
-	test("the first of equally near ones; -1 for none", () => {
 		expect(nearestRect({ x: 0, y: 0 }, [{ x: 10, y: 0, w: 5, h: 5 }, { x: -15, y: 0, w: 5, h: 5 }])).toBe(0);
 		expect(nearestRect({ x: 0, y: 0 }, [])).toBe(-1);
 	});

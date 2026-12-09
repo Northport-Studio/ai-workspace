@@ -36,7 +36,7 @@
 	const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 	const day = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? " today" : ` ${new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" })}`);
 
-	let list = $state<HTMLElement | null>(null);
+	let list = $state<HTMLElement | null>(null); // ui-state: the list's element
 	// New messages, or the panel opening: the newest is in view, unless a message was asked for.
 	$effect(() => {
 		void shown.length;

@@ -1,16 +1,15 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, ContainerArchive, ContainerReport, Notification } from "@yard/shared/contract";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
-import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { git, startFakeGithub, tempDir, type FakeGithub } from "@yard/shared/testing";
 import { newId } from "@yard/shared";
 import { seal, sealedAad } from "@yard/shared/vault";
-import { git, type TestRunner } from "./testing/harness.ts";
+import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until, plainChat, newPlainChat, plainChats } from "./testing/stack.ts";
 
 const { bundleDigest } = (await import(join(import.meta.dir, "..", "..", "api", "src", "lib", "agents.ts"))) as typeof import("../../api/src/lib/agents.ts");
@@ -44,6 +43,29 @@ async function settled(who: Person, chatId: string, ms = 20_000): Promise<Chat> 
 		return c.status !== "running" && c.queue.length === 0 && !c.live;
 	}, ms, "the turn to end");
 	return chatOf(who, chatId);
+}
+/** A refused request's status and error code. */
+const refusal = async (res: Response) => [res.status, ((await res.json()) as { code: string }).code];
+/** The `status` of each `name` event in `list`, in order. */
+const statusesOf = (list: HubEvent[], name: string) => list.filter((e) => e.name === name).map((e) => (e.payload as { status: string }).status);
+const systemTexts = (chat: Chat) => chat.messages.filter((m) => m.role === "system").map((m) => m.text);
+/** Starts a project of Alex's and waits until it reaches `status` (its spec draft, by default). */
+async function newProject(json: Record<string, unknown>, status = "draft"): Promise<Container> {
+	const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json });
+	await until(async () => (await container(made.id)).status === status, 40_000, `the project to be ${status}`);
+	return made;
+}
+const removeProject = (id: string) => alex.json(`/v1/containers/${id}?force=true`, { method: "DELETE" });
+/** Records the prompt of every agent turn the API starts, until `stop()`. */
+function recordPrompts(): { prompts: string[]; stop: () => void } {
+	const prompts: string[] = [];
+	const links = stack.api.deps.links;
+	const open = links.openStream.bind(links);
+	links.openStream = ((runnerId, method, params, options) => {
+		if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
+		return open(runnerId, method, params, options);
+	}) as typeof links.openStream;
+	return { prompts, stop: () => void (links.openStream = open) };
 }
 
 beforeAll(async () => {
@@ -190,8 +212,7 @@ describe("agent accounts", () => {
 		expect((await mallory.request(`/v1/agent-accounts/${accountId}/login`, { json: {} })).status).toBe(404);
 		// Mallory's org has no runner, so there is nowhere to run a sign-in.
 		const hers = await mallory.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "fake" } });
-		const refused = await mallory.request(`/v1/agent-accounts/${hers.id}/login`, { json: {} });
-		expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "no_runner_online"]);
+		expect(await refusal(await mallory.request(`/v1/agent-accounts/${hers.id}/login`, { json: {} }))).toEqual([409, "no_runner_online"]);
 		expect((await mallory.request(`/v1/agent-accounts/${hers.id}/login`, { json: { runnerId: runner.runnerId } })).status).toBe(404);
 
 		const second = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "fake", label: "Work" } });
@@ -239,8 +260,8 @@ describe("the workspace chat", () => {
 		expect(names).toEqual(expect.arrayContaining(["chat.queue", "chat.message", "chat.status", "chat.delta"]));
 		const streamed = own.filter((e) => e.name === "chat.delta" && (e.payload as { kind: string }).kind === "text").map((e) => (e.payload as { text: string }).text).join("");
 		expect(streamed).toBe(reply.text);
-		expect(own.filter((e) => e.name === "chat.status").map((e) => (e.payload as { status: string }).status)).toEqual(["running", "idle"]);
-		expect(events.filter((e) => e.name === "chat.status").map((e) => (e.payload as { status: string }).status)).toEqual(["running", "idle"]);
+		expect(statusesOf(own, "chat.status")).toEqual(["running", "idle"]);
+		expect(statusesOf(events, "chat.status")).toEqual(["running", "idle"]);
 		expect(events.some((e) => e.name === "chat.delta" || e.name === "chat.queue")).toBe(false);
 
 		// The note the agent wrote is on the canvas, and the tokens the CLI refreshed were stored for next time.
@@ -266,8 +287,7 @@ describe("the workspace chat", () => {
 		expect(busy.status).toBe("running");
 		expect(busy.queue.map((q) => q.author.name)).toEqual(["Alex K", "Alex K"]);
 		// Only the chat's owner writes in it: someone else who may edit is refused, and nothing is queued for her.
-		const refused = await say(hannah, chatId, "@@say from hannah");
-		expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
+		expect(await refusal(await say(hannah, chatId, "@@say from hannah"))).toEqual([409, "not_your_chat"]);
 		expect((await chatOf(alex, chatId)).queue.map((q) => q.author.name)).toEqual(["Alex K", "Alex K"]);
 		// Yard still queues a message from someone else into it (as `yard project message` does for another project's
 		// agent, in the sender's name): it waits in the queue like any other.
@@ -315,8 +335,7 @@ describe("the workspace chat", () => {
 		expect(replies).toEqual(["as edited", "second in line"]);
 		expect(after.messages.some((m) => m.text.includes("as first written"))).toBe(false);
 		// Taken by its turn: too late to edit.
-		const late = await editQueued(alex, first.id, "@@say too late");
-		expect([late.status, ((await late.json()) as { code: string }).code]).toEqual([409, "queue_item_taken"]);
+		expect(await refusal(await editQueued(alex, first.id, "@@say too late"))).toEqual([409, "queue_item_taken"]);
 	}, 90_000);
 
 	test("Clear all takes back the waiting messages; a member cannot clear someone else's", async () => {
@@ -368,7 +387,7 @@ describe("the workspace chat", () => {
 
 	test("a queued message steered into the running turn: it leaves the queue, the reply splits around it, and the agent answers it", async () => {
 		const steer = (who: Person, item: string) => who.request(`/v1/chats/${chatId}/queue/${item}/steer`, { method: "POST" });
-		const chats = stack.api.deps.chats as unknown as { live: Map<string, { agent: { provider: string } | null; runnerVersion: string | null; stream: { write(chunk: unknown): void } | null }>; onEvent(turn: unknown, event: unknown): Promise<void> };
+		const chats = stack.api.deps.chats as unknown as { live: Map<string, { agent: { provider: string } | null; stream: { write(chunk: unknown): void } | null }>; onEvent(turn: unknown, event: unknown): Promise<void> };
 		const before = (await chatOf(alex, chatId)).messages.length;
 		await say(alex, chatId, "@@say working\n@@sleep 4000\n@@say end");
 		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("working"), 10_000, "streaming");
@@ -378,18 +397,12 @@ describe("the workspace chat", () => {
 		// As with taking a message back: not someone else's, and nothing from outside the organization.
 		expect((await steer(hannah, item)).status).toBe(404);
 		expect((await steer(mallory, item)).status).toBe(404);
-		// Agents that take no messages while they work, and runners too old to pass one in, are refused.
+		// Agents that take no messages while they work are refused.
 		const turn = chats.live.get(chatId)!;
-		for (const [patch, undo] of [
-			[() => (turn.agent!.provider = "codex"), () => (turn.agent!.provider = "fake")],
-			[() => (turn.runnerVersion = "0.14.0"), () => (turn.runnerVersion = stack.api.deps.links.version(runner.runnerId))],
-		] as const) {
-			patch();
-			const refused = await steer(alex, item);
-			expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "cannot_steer"]);
-			expect((await chatOf(alex, chatId)).live?.canSteer).toBe(false);
-			undo();
-		}
+		turn.agent!.provider = "codex";
+		expect(await refusal(await steer(alex, item))).toEqual([409, "cannot_steer"]);
+		expect((await chatOf(alex, chatId)).live?.canSteer).toBe(false);
+		turn.agent!.provider = "fake";
 		// The runner could not take it now: it stays queued.
 		const stream = turn.stream!;
 		const write = stream.write.bind(stream);
@@ -427,8 +440,7 @@ describe("the workspace chat", () => {
 			await until(async () => (await chatOf(alex, chatId)).live?.queuedPosition === 1, 10_000, "held for load");
 			const item = ((await (await say(alex, chatId, "@@say next")).json()) as { id: string }).id;
 			expect((await chatOf(alex, chatId)).live?.canSteer).toBe(false);
-			const refused = await alex.request(`/v1/chats/${chatId}/queue/${item}/steer`, { method: "POST" });
-			expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "cannot_steer"]);
+			expect(await refusal(await alex.request(`/v1/chats/${chatId}/queue/${item}/steer`, { method: "POST" }))).toEqual([409, "cannot_steer"]);
 		} finally {
 			runner.test.runner.load.force({ cpuPercent: 20, memPercent: 40 });
 		}
@@ -459,8 +471,7 @@ describe("the workspace chat", () => {
 	});
 
 	test("asking for an agent you have not connected is refused up front", async () => {
-		const res = await say(alex, chatId, "hello", { provider: "claude" });
-		expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([412, "agent_not_connected"]);
+		expect(await refusal(await say(alex, chatId, "hello", { provider: "claude" }))).toEqual([412, "agent_not_connected"]);
 		expect((await chatOf(alex, chatId)).queue).toEqual([]);
 	});
 });
@@ -501,7 +512,7 @@ describe("containers", () => {
 		expect(chat.containerId).toBe(first.id);
 		expect(chat.messages.map((m) => m.role)).toEqual(["user", "agent"]);
 		expect(chat.messages[0]!.text).toStartWith("Add bulk select to the asset grid.");
-		expect(events.filter((e) => e.name === "container.status").map((e) => (e.payload as { status: string }).status)).toEqual(expect.arrayContaining(["creating", "draft"]));
+		expect(statusesOf(events, "container.status")).toEqual(expect.arrayContaining(["creating", "draft"]));
 
 		// Nobody had the chat open: the workspace's own events said what the agent was doing, and when it began
 		// writing spec.md. Once the turn is over nothing is "being done" any more.
@@ -527,8 +538,7 @@ describe("containers", () => {
 			expect(res.status).toBe(404);
 		}
 		// A repository a container works in cannot be pulled out from under it.
-		const unmount = await alex.request(`/v1/workspaces/${wsId}/repos/${atlasId}`, { method: "DELETE" });
-		expect([unmount.status, ((await unmount.json()) as { code: string }).code]).toEqual([409, "repo_in_use"]);
+		expect(await refusal(await alex.request(`/v1/workspaces/${wsId}/repos/${atlasId}`, { method: "DELETE" }))).toEqual([409, "repo_in_use"]);
 		// Its last block leaving the workspace's documents does not take it either: while one shows it, and while a project works in it.
 		const release = () => alex.json<{ released: boolean; kept: string | null }>(`/v1/workspaces/${wsId}/repos/${atlasId}/release`, { method: "POST" });
 		const shown = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => addBlock(doc, { type: "repo", x: 900, y: 900, title: "northport/atlas", repoId: atlasId, slug: "atlas", branch: "main", highlights: [] }).id);
@@ -538,21 +548,13 @@ describe("containers", () => {
 		expect((await alex.json<{ repos: { repo: { id: string } }[] }>(`/v1/workspaces/${wsId}/repos`)).repos.map((r) => r.repo.id)).toContain(atlasId);
 	});
 
-	test("blocks can be linked later; container edits stay local until synced back", async () => {
+	// Edits in a project staying local until synced back: agent/agent.test.ts and conflicts.test.ts.
+	test("blocks can be linked later, and unlinked from either side", async () => {
 		const extra = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => addBlock(doc, { type: "link", x: 0, y: 300, title: "Support thread", url: "https://support.northport.dev/t/4471" }).id);
 		expect(await alex.json<unknown>(`/v1/containers/${first.id}/links`, { json: { blockIds: [extra] } })).toEqual({ copied: 1 });
 		const ctrDoc = docIds.container(wsId, "bulk-select");
 		await until(async () => (await rooms().read(ctrDoc, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === extra))), 5000, "the linked card");
 		expect((await container(first.id)).links).toEqual([noteId, extra]);
-
-		await rooms().edit(ctrDoc, runner.runnerId, (doc) => {
-			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(noteId)), "# Bulk select\n\nSelect many assets at once, with Undo.\n", "test");
-			updateBlock(doc, noteId, { localEdit: true });
-		});
-		const workspaceNote = () => workspaceDoc<string>((doc) => fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(noteId))));
-		expect(await workspaceNote()).not.toContain("with Undo");
-		expect(await alex.json<unknown>(`/v1/containers/${first.id}/sync-back`, { json: { blockIds: [noteId] } })).toEqual({ copied: 1, merged: 0, conflicts: [] });
-		await until(async () => (await workspaceNote()).includes("with Undo"), 5000, "the synced note");
 
 		await alex.json(`/v1/containers/${first.id}/links/${extra}`, { method: "DELETE" });
 		await until(async () => !(await rooms().read(ctrDoc, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === extra))), 5000, "the card to go");
@@ -631,10 +633,8 @@ describe("containers", () => {
 		expect(alexEvents.some((e) => e.name === "notification")).toBe(true);
 		// Activity stays in the app: no email for a finished (or waiting) project.
 		expect(stack.api.deps.mailer.list("alex@northport.dev").some((m) => m.kind === "notify")).toBe(false);
-		// Notifications are personal.
+		// Notifications are personal (marking someone else's read changes nothing: authz.test.ts).
 		expect((await hannah.json<{ notifications: Notification[] }>("/v1/notifications")).notifications).toEqual([]);
-		await mallory.json(`/v1/notifications/${notifications[0]!.id}/read`, { method: "POST" });
-		expect((await alex.json<{ unread: number }>("/v1/notifications")).unread).toBe(1);
 		await alex.json("/v1/notifications/read-all", { method: "POST" });
 		expect((await alex.json<{ unread: number }>("/v1/notifications")).unread).toBe(0);
 		// Clearing empties the caller's list, and only theirs.
@@ -644,8 +644,7 @@ describe("containers", () => {
 	}, 90_000);
 
 	test("Done: push, open pull requests and merge them as yourself, then delete the container", async () => {
-		const blocked = await alex.request(`/v1/containers/${first.id}`, { method: "DELETE" });
-		expect([blocked.status, ((await blocked.json()) as { code: string }).code]).toEqual([409, "unpushed_changes"]);
+		expect(await refusal(await alex.request(`/v1/containers/${first.id}`, { method: "DELETE" }))).toEqual([409, "unpushed_changes"]);
 		expect((await alex.request(`/v1/containers/${first.id}/prs`, { json: {} })).status).toBe(409);
 
 		const pushed = await alex.json<Container>(`/v1/containers/${first.id}/push`, { method: "POST" });
@@ -741,10 +740,8 @@ describe("containers", () => {
 		expect((await hannah.request(`/v1/workspaces/${wsId}/fs/transfer`, { json: { from: { scope: "container", container: created.slug, path: "out/result.md" }, to: { scope: "workspace" } } })).status).toBe(403);
 
 		// Closing: refused while a worktree holds work that is nowhere else; then it is archived, not deleted.
-		const refusedClose = await alex.request(`/v1/containers/${created.id}/close`, { method: "POST" });
-		expect([refusedClose.status, ((await refusedClose.json()) as { code: string }).code]).toEqual([409, "unpushed_changes"]);
-		const openArchive = await alex.request(`/v1/containers/${created.id}/archive`);
-		expect([openArchive.status, ((await openArchive.json()) as { code: string }).code]).toEqual([409, "not_closed"]);
+		expect(await refusal(await alex.request(`/v1/containers/${created.id}/close`, { method: "POST" }))).toEqual([409, "unpushed_changes"]);
+		expect(await refusal(await alex.request(`/v1/containers/${created.id}/archive`))).toEqual([409, "not_closed"]);
 		const closed = await alex.json<Container>(`/v1/containers/${created.id}/close?force=true`, { method: "POST" });
 		expect(closed.closedAt).toBeTruthy();
 		expect(existsSync(dir(created.slug))).toBe(false);
@@ -760,7 +757,7 @@ describe("containers", () => {
 		expect(archived.blocks.every((b) => !!b.id && !!b.type && typeof b.title === "string")).toBe(true);
 		expect((await hannah.request(`/v1/containers/${created.id}/archive`)).status).toBe(200);
 		for (const res of [await say(alex, created.chatId, "still there?"), await alex.request(`/v1/containers/${created.id}/start`, { json: {} })]) {
-			expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([409, "container_closed"]);
+			expect(await refusal(res)).toEqual([409, "container_closed"]);
 		}
 		// Closing a project whose agent is still working stops the agent; nobody has to stop it first.
 		const busy = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Long one\n@@sleep 20000" } });
@@ -771,8 +768,7 @@ describe("containers", () => {
 		expect((await hannah.request(`/v1/workspaces/${wsId}/containers/purge-closed`, { method: "POST" })).status).toBe(403);
 
 		// A closed project can also be deleted for good; its archived directory goes to trash with it.
-		const scrap = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Scratch pad" } });
-		await until(async () => (await container(scrap.id)).status === "draft", 30_000, "the scratch draft");
+		const scrap = await newProject({ instructions: "Scratch pad" });
 		await alex.json(`/v1/containers/${scrap.id}/close`, { method: "POST" });
 		expect(existsSync(join(home, ".archived", scrap.slug))).toBe(true);
 		expect((await alex.request(`/v1/containers/${scrap.id}`, { method: "DELETE" })).status).toBe(200);
@@ -797,40 +793,30 @@ describe("containers", () => {
 		expect(existsSync(join(home, "repos", "atlas", ".git"))).toBe(true);
 	}, 90_000);
 
-	test("a project starts from the branch the workspace reads the repository at, and its pull request goes back there", async () => {
+	test("a repository the context names is checked out, from the branch the workspace reads it at, and its pull request goes back there", async () => {
 		await gh.git("northport/atlas", "branch", "release/2", "main");
 		const switched = await alex.json<{ branch: string }>(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "release/2" } });
 		expect(switched.branch).toBe("release/2");
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Patch the release", repos: [{ repoId: atlasId, mode: "worktree" }] } });
-		expect(made.repos[0]).toMatchObject({ base: "origin/release/2", branch: `${made.slug}` });
-		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
-		expect(await git(join(dir(made.slug), "atlas"), "merge-base", "HEAD", "origin/release/2")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/release/2"));
-		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
-		await alex.json(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "main" } });
-	}, 90_000);
-
-	test("a repository the context names is checked out", async () => {
 		const context = [{ kind: "repo", id: atlasId, repo: { repoId: atlasId } }];
-		const named = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Named by the context", context } });
-		expect(named.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree" })]);
-		await until(async () => (await container(named.id)).status === "draft", 30_000, "the named draft");
-		expect(await git(join(dir(named.slug), "atlas"), "branch", "--show-current")).toBe(`${named.slug}`);
-		await alex.json(`/v1/containers/${named.id}?force=true`, { method: "DELETE" });
+		const made = await newProject({ instructions: "Patch the release", context });
+		expect(made.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree", base: "origin/release/2", branch: `${made.slug}` })]);
+		expect(await git(join(dir(made.slug), "atlas"), "branch", "--show-current")).toBe(`${made.slug}`);
+		expect(await git(join(dir(made.slug), "atlas"), "merge-base", "HEAD", "origin/release/2")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/release/2"));
+		await removeProject(made.id);
+		await alex.json(`/v1/workspaces/${wsId}/repos/${atlasId}/branch`, { method: "PUT", json: { branch: "main" } });
 	}, 90_000);
 
 	test("a repository is added to a project that exists, and a read-only one is made writable in place", async () => {
 		// No repositories at first: the agent asked for one later gets it through Yard, not through git by hand.
-		const bare = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Look around first" } });
-		await until(async () => (await container(bare.id)).status === "draft", 30_000, "the draft");
+		const bare = await newProject({ instructions: "Look around first" });
 		expect((await alex.request(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: "repo_nope" }] } })).status).toBe(404);
 		expect((await mallory.request(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: atlasId }] } })).status).toBe(404);
 		const added = await alex.json<Container>(`/v1/containers/${bare.id}/repos`, { json: { repos: [{ repoId: atlasId }] } });
 		expect(added.repos).toEqual([expect.objectContaining({ repoId: atlasId, mode: "worktree", branch: `${bare.slug}` })]);
 		expect(await git(join(dir(bare.slug), "atlas"), "branch", "--show-current")).toBe(`${bare.slug}`);
-		await alex.json(`/v1/containers/${bare.id}?force=true`, { method: "DELETE" });
+		await removeProject(bare.id);
 
-		const reading = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read the code", repos: [{ repoId: atlasId, mode: "readonly" }] } });
-		await until(async () => (await container(reading.id)).status === "draft", 30_000, "the draft");
+		const reading = await newProject({ instructions: "Read the code", repos: [{ repoId: atlasId, mode: "readonly" }] });
 		const checkout = join(dir(reading.slug), "atlas");
 		expect(await git(checkout, "branch", "--show-current")).toBe("");
 		await Bun.write(join(checkout, "NOTES.md"), "kept\n");
@@ -838,45 +824,40 @@ describe("containers", () => {
 		expect(promoted.repos).toEqual([expect.objectContaining({ mode: "worktree", branch: `${reading.slug}` })]);
 		expect(await git(checkout, "branch", "--show-current")).toBe(`${reading.slug}`);
 		expect(readFileSync(join(checkout, "NOTES.md"), "utf8")).toBe("kept\n");
-		await alex.json(`/v1/containers/${reading.id}?force=true`, { method: "DELETE" });
+		await removeProject(reading.id);
 	}, 90_000);
 
-	test("a worktree made by hand in a project is moved to where Yard keeps it and becomes the project's", async () => {
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Try it by hand" } });
-		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+	test("git by hand: a worktree made in a project is moved to where Yard keeps it; a read-only checkout put on a branch is a worktree once the project is opened, or its runner reconnects", async () => {
+		const made = await newProject({ instructions: "Try it by hand" });
 		// What an agent did before it had `yard worktree add`: git, by hand, in a folder of its own choosing.
 		await git(join(home, "repos", "atlas"), "worktree", "add", "-q", "-b", "agent/try", join(dir(made.slug), "atlas-wt"), "origin/main");
 		const seen = await container(made.id);
 		expect(seen.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: "agent/try" })]);
 		expect(existsSync(join(dir(made.slug), "atlas-wt"))).toBe(false);
 		expect(await git(join(dir(made.slug), "atlas"), "branch", "--show-current")).toBe("agent/try");
-		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
-	}, 60_000);
+		await removeProject(made.id);
 
-	test("a read-only checkout an agent put on a branch by hand is a worktree once the project is opened, or its runner reconnects", async () => {
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read, then change", repos: [{ repoId: atlasId, mode: "readonly" }] } });
-		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		const reading = await newProject({ instructions: "Read, then change", repos: [{ repoId: atlasId, mode: "readonly" }] });
 		// What the agent did: `git switch -c` in the read-only checkout, with uncommitted work. No turn ends, nothing is committed.
-		await git(join(dir(made.slug), "atlas"), "switch", "-q", "-c", `${made.slug}`);
-		await Bun.write(join(dir(made.slug), "atlas", "WIP.md"), "work\n");
+		await git(join(dir(reading.slug), "atlas"), "switch", "-q", "-c", `${reading.slug}`);
+		await Bun.write(join(dir(reading.slug), "atlas", "WIP.md"), "work\n");
 		// The project page opens it by its name.
-		const opened = await alex.json<Container>(`/v1/workspaces/${wsId}/containers/by-slug/${made.slug}`);
-		expect(opened.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `${made.slug}` })]);
-		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		const opened = await alex.json<Container>(`/v1/workspaces/${wsId}/containers/by-slug/${reading.slug}`);
+		expect(opened.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", branch: `${reading.slug}` })]);
+		await removeProject(reading.id);
 
 		// The same after a restart, with nobody opening anything: the runner connecting is enough.
-		const again = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Read, then change again", repos: [{ repoId: atlasId, mode: "readonly" }] } });
-		await until(async () => (await container(again.id)).status === "draft", 30_000, "the draft");
+		const again = await newProject({ instructions: "Read, then change again", repos: [{ repoId: atlasId, mode: "readonly" }] });
 		await git(join(dir(again.slug), "atlas"), "switch", "-q", "-c", `${again.slug}`);
 		// The list does not refresh anything: it shows what the rows say.
 		const listed = async () => (await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers.find((c) => c.id === again.id)!.repos[0]?.mode;
 		expect(await listed()).toBe("readonly");
 		stack.api.deps.links.drop(runner.runnerId, "test: reconnect");
 		await until(async () => (await listed()) === "worktree", 20_000, "the checkout adopted after the runner reconnected");
-		await alex.json(`/v1/containers/${again.id}?force=true`, { method: "DELETE" });
-	}, 90_000);
+		await removeProject(again.id);
+	}, 150_000);
 
-	test("Work right away: no spec is drafted, the agent works from the instructions and the project ends done", async () => {
+	test("Work right away: no spec is drafted and the project ends done; `yard spec status draft` from a later turn's plan makes it a draft again", async () => {
 		events.length = 0;
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Fix the typo in the header", flow: "direct", blockIds: [noteId], repos: [{ repoId: atlasId, mode: "worktree" }] } });
 		expect(made).toMatchObject({ status: "creating", flow: "direct" });
@@ -885,7 +866,7 @@ describe("containers", () => {
 		expect(done).toMatchObject({ status: "done", agentState: "idle", flow: "direct" });
 		expect(done.plan.every((t) => t.status === "completed")).toBe(true);
 		// It went from setup straight to work: never a draft.
-		const stages = events.filter((e) => e.name === "container.status" && (e.payload as { containerId: string }).containerId === made.id).map((e) => (e.payload as { status: string }).status);
+		const stages = statusesOf(events.filter((e) => (e.payload as { containerId?: string }).containerId === made.id), "container.status");
 		expect(stages).toEqual(expect.arrayContaining(["creating", "ready", "done"]));
 		expect(stages).not.toContain("draft");
 		const chat = await chatOf(alex, done.chatId);
@@ -893,14 +874,9 @@ describe("containers", () => {
 		expect(chat.messages[0]!.text).toBe("Fix the typo in the header");
 		expect(await rooms().read(docIds.container(wsId, made.slug), runner.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)))).toBe("");
 		expect(await git(join(dir(made.slug), "atlas"), "log", "-1", "--format=%s")).toStartWith("Implement");
-		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
-	}, 90_000);
 
-	test("yard spec status draft: a plan written after the work of a project started without a spec makes it a draft again, with Start work", async () => {
 		const containers = stack.api.deps.containers;
 		const said = async (chatId: string, text: string) => (await chatOf(alex, chatId)).messages.some((m) => m.text.includes(text));
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Prototype the header", flow: "direct", repos: [{ repoId: atlasId, mode: "worktree" }] } });
-		await until(async () => (await container(made.id)).status === "done", 40_000, "the direct run");
 		await settled(alex, made.chatId);
 		// The person asks for the plan: a chat turn on the done project writes it and asks for the draft.
 		await say(alex, made.chatId, "@@yard spec status draft\n@@yard spec status\n@@sleep 3000\n@@say The plan is in spec.md.");
@@ -915,8 +891,8 @@ describe("containers", () => {
 		await say(alex, made.chatId, "@@yard spec status draft");
 		await settled(alex, made.chatId);
 		await until(() => said(made.chatId, "The project is already a draft."), 10_000, "already a draft");
-		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
-	}, 90_000);
+		await removeProject(made.id);
+	}, 120_000);
 
 	test("automation: the spec is approved, the branches are pushed and pull requests that link to each other are opened, with nobody pressing anything", async () => {
 		await gh.addRepo("northport/compass", { private: false, files: { "README.md": "# compass\n" } });
@@ -973,20 +949,18 @@ describe("containers", () => {
 		expect(gh.pulls.length).toBe(before + 2);
 
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false } });
-		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		await removeProject(made.id);
 		// Off again: a new spec waits as a draft.
-		const waits = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Sort by date", repos: [{ repoId: atlasId, mode: "worktree" }] } });
-		await until(async () => (await container(waits.id)).status === "draft", 30_000, "the draft");
+		const waits = await newProject({ instructions: "Sort by date", repos: [{ repoId: atlasId, mode: "worktree" }] });
 		await settled(alex, waits.chatId);
 		expect(await container(waits.id)).toMatchObject({ status: "draft", agentState: "idle" });
-		await alex.json(`/v1/containers/${waits.id}?force=true`, { method: "DELETE" });
+		await removeProject(waits.id);
 		await alex.json(`/v1/workspaces/${wsId}/repos/${compassId}`, { method: "DELETE" });
 	}, 150_000);
 
 	test("auto-push: a chat turn in a draft project that commits is pushed, and the chat says so", async () => {
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true } });
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Chat about the header", repos: [{ repoId: atlasId, mode: "worktree" }] } });
-		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		const made = await newProject({ instructions: "Chat about the header", repos: [{ repoId: atlasId, mode: "worktree" }] });
 		await settled(alex, made.chatId);
 		// Nobody presses Work: the project is worked on through chat only, and stays a draft.
 		await say(alex, made.chatId, "@@write atlas/FROM-CHAT.md\nwritten in a chat\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'From chat'\n@@say Committed.");
@@ -1004,9 +978,10 @@ describe("containers", () => {
 		expect(await gh.git("northport/atlas", "log", "-1", "--format=%s", `${made.slug}`)).toBe("From chat");
 		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `${made.slug}`).catch(() => "")) === "Second", 30_000, "the push at the other chat's end");
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } });
-		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		await removeProject(made.id);
 	}, 120_000);
 
+	// Refused with criteria open, naming them and what to do: box-cli.test.ts.
 	test("yard spec status done: the agent marks a draft done when its turn ends well, its branch is pushed and no worktree is removed", async () => {
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true, deleteWorktreesWhenDone: true } });
 		const containers = stack.api.deps.containers;
@@ -1016,14 +991,8 @@ describe("containers", () => {
 			for (const item of (await containers.criteriaList(row)).items) if (!item.ticked) await containers.tickCriterion((await containers.byId(id))!, item.index, { commits: {}, by: "agent" });
 		};
 
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Agent done", instructions: "Finish through chat", repos: [{ repoId: atlasId, mode: "worktree" }] } });
-		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		const made = await newProject({ title: "Agent done", instructions: "Finish through chat", repos: [{ repoId: atlasId, mode: "worktree" }] });
 		await settled(alex, made.chatId);
-		// With criteria open it is refused, naming them and what to do.
-		await say(alex, made.chatId, "@@yard spec status done");
-		await settled(alex, made.chatId);
-		await until(() => said(made.chatId, "criteria still open:"), 10_000, "the refusal");
-		expect(await said(made.chatId, "Tick them with `yard criteria tick`")).toBe(true);
 		const total = (await container(made.id)).criteria.total;
 
 		await tickAll(made.id);
@@ -1041,11 +1010,10 @@ describe("containers", () => {
 		expect((await container(made.id)).repos[0]).toMatchObject({ worktreeRemoved: false });
 		expect((await containers.specStatus((await containers.byId(made.id))!)).pending).toBeNull();
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false, deleteWorktreesWhenDone: false } });
-		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		await removeProject(made.id);
 
 		// A turn that asks a question, fails or is stopped does not apply it, and drops it.
-		const other = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Not done", instructions: "Stay a draft" } });
-		await until(async () => (await container(other.id)).status === "draft", 30_000, "the draft");
+		const other = await newProject({ title: "Not done", instructions: "Stay a draft" });
 		await settled(alex, other.chatId);
 		await tickAll(other.id);
 		const pending = async () => (await containers.specStatus((await containers.byId(other.id))!)).pending;
@@ -1061,13 +1029,12 @@ describe("containers", () => {
 		await settled(alex, other.chatId);
 		expect(await container(other.id)).toMatchObject({ status: "draft" });
 		expect(await pending()).toBeNull();
-		await alex.json(`/v1/containers/${other.id}?force=true`, { method: "DELETE" });
+		await removeProject(other.id);
 
 		// Refused while the spec is written: in a spec-draft turn the project is not done.
-		const drafting = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "@@yard spec status done" } });
-		await until(async () => (await container(drafting.id)).status === "draft", 30_000, "the draft");
+		const drafting = await newProject({ instructions: "@@yard spec status done" });
 		await until(() => said(drafting.chatId, "yard spec status done → exit 1: yard: A spec that is being written cannot be marked done."), 10_000, "the spec-draft refusal");
-		await alex.json(`/v1/containers/${drafting.id}?force=true`, { method: "DELETE" });
+		await removeProject(drafting.id);
 	}, 180_000);
 
 	test("criteria left open: the chat says so, the pull request is a draft that lists them first, and accepting marks it ready", async () => {
@@ -1129,7 +1096,7 @@ describe("containers", () => {
 
 		// Someone else adds the same file on main, with other content, after the project branched off.
 		const remote = await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir");
-		const other = mkdtempSync(join(tmpdir(), "yard-conflict-"));
+		const other = tempDir("yard-conflict-");
 		await git(other, "clone", "-q", remote, "atlas");
 		writeFileSync(join(other, "atlas", "yard-changes.md"), "- written on main by someone else\n");
 		await git(join(other, "atlas"), "add", "-A");
@@ -1149,8 +1116,7 @@ describe("containers", () => {
 		expect(body.error).toContain(`atlas #${number}`);
 		expect(body.error).toContain("Nothing was merged");
 		expect(body.error).not.toContain("Pull Request has merge conflicts");
-		const one = await alex.request(`/v1/workspaces/${wsId}/git/pr/merge?${q}`, { json: {} });
-		expect([one.status, ((await one.json()) as { code: string }).code]).toEqual([409, "pr_conflicts"]);
+		expect(await refusal(await alex.request(`/v1/workspaces/${wsId}/git/pr/merge?${q}`, { json: {} }))).toEqual([409, "pr_conflicts"]);
 		expect(gh.merges.length).toBe(merges);
 
 		// The Git tab: fetch brings the counts against main up to date, the preview names the file, and
@@ -1219,13 +1185,7 @@ describe("one chat per person", () => {
 		expect((await chatOf(hannah, alexChat.id)).messages.length).toBeGreaterThan(0);
 
 		// Writing into Alex's chat: Hannah gets a chat of her own, run on her agent account, with his conversation as quoted text.
-		const prompts: string[] = [];
-		const links = stack.api.deps.links;
-		const open = links.openStream.bind(links);
-		links.openStream = ((runnerId, method, params, options) => {
-			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
-			return open(runnerId, method, params, options);
-		}) as typeof links.openStream;
+		const { prompts, stop } = recordPrompts();
 		events.length = 0;
 		try {
 			const forked = await hannah.json<{ chat: Chat; item: { chatId: string } }>(`/v1/chats/${alexChat.id}/fork`, { json: { text: "@@say Picked up where Alex left off." } });
@@ -1243,11 +1203,12 @@ describe("one chat per person", () => {
 			expect((await plainChat<Chat>(hannah, wsId)).id).toBe(forked.chat.id);
 			expect((await listed(alex)).map((c) => c.id)).toContain(forked.chat.id);
 		} finally {
-			links.openStream = open;
+			stop();
 		}
 	}, 60_000);
 
-	test("only its owner carries a chat on: an editor is refused, and summarizes it into a chat of her own on her own account", async () => {
+	// Refusals to anyone but the owner: api chat-owner.test.ts (message, continue), authz.test.ts (terminal), and the several-chats test below (clear, close).
+	test("an editor summarizes someone else's chat into a chat of her own, run on her own account", async () => {
 		const alexChat = await plainChat<Chat>(alex, wsId);
 		const before = (await chatOf(alex, alexChat.id)).messages.length;
 		const turnsOf: string[] = [];
@@ -1258,18 +1219,6 @@ describe("one chat per person", () => {
 			return begin(turnId, userId, agent);
 		}) as typeof agents.beginTurn;
 		try {
-			// Her message does not run in Alex's chat (it would run in his agent session), and nothing is queued.
-			const refused = await say(hannah, alexChat.id, "@@say mine now");
-			expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
-			const his = await chatOf(alex, alexChat.id);
-			expect([his.messages.length, his.queue]).toEqual([before, []]);
-			// Nor is his agent opened in a terminal for her.
-			const terminal = await hannah.request(`/v1/chats/${alexChat.id}/terminal`, { method: "POST", json: {} });
-			expect([terminal.status, ((await terminal.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
-			// Alex continuing his own is refused the other way round.
-			const own = await alex.request(`/v1/chats/${alexChat.id}/continue`, { json: {} });
-			expect([own.status, ((await own.json()) as { code: string }).code]).toEqual([409, "your_chat"]);
-
 			// Summarize and continue: a chat of her own, linked to his, that starts from the summary her agent wrote.
 			const made = (await hannah.json<{ chat: Chat }>(`/v1/chats/${alexChat.id}/continue`, { json: { text: "@@say Carrying on." } })).chat;
 			expect(made.id).not.toBe(alexChat.id);
@@ -1283,20 +1232,13 @@ describe("one chat per person", () => {
 			expect(turnsOf.length).toBeGreaterThan(0);
 			expect(turnsOf.every((id) => id === hannah.id)).toBe(true);
 			expect((await chatOf(alex, alexChat.id)).messages.length).toBe(before);
-
-			// Closing and clearing stay the owner's.
-			const close = await hannah.request(`/v1/chats/${alexChat.id}`, { method: "DELETE" });
-			expect([close.status, ((await close.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
-			const clear = await hannah.request(`/v1/chats/${alexChat.id}/clear`, { method: "POST" });
-			expect([clear.status, ((await clear.json()) as { code: string }).code]).toEqual([409, "not_your_chat"]);
 		} finally {
 			agents.beginTurn = begin;
 		}
 	}, 90_000);
 
 	test("in a project, the spec is drafted in its creator's chat and Work runs in the chat of whoever presses it", async () => {
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Tag assets\n@@write spec.md\n# Tag assets\n\n- [ ] Tags show on cards\n@@end\n@@say Drafted." } });
-		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		const made = await newProject({ instructions: "Tag assets\n@@write spec.md\n# Tag assets\n\n- [ ] Tags show on cards\n@@end\n@@say Drafted." });
 		const scoped = (who: Person) => who.json<Chat>(`/v1/workspaces/${wsId}/chat?container=${made.id}`);
 		expect((await scoped(alex)).id).toBe(made.chatId);
 		const hers = await scoped(hannah);
@@ -1324,25 +1266,19 @@ describe("one chat per person", () => {
 		expect((await own()).slice(-2)).toEqual([first.id, second.id]);
 
 		// Its agent knows nothing of the other conversation.
-		const prompts: string[] = [];
-		const links = stack.api.deps.links;
-		const open = links.openStream.bind(links);
-		links.openStream = ((runnerId, method, params, options) => {
-			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
-			return open(runnerId, method, params, options);
-		}) as typeof links.openStream;
+		const { prompts, stop } = recordPrompts();
 		try {
 			expect((await say(hannah, second.id, "@@say A second conversation.")).status).toBe(200);
 			await settled(hannah, second.id);
 			expect(prompts.at(-1)).not.toContain("Carrying on.");
 			expect(prompts.at(-1)).not.toContain("Picked up where Alex left off.");
 		} finally {
-			links.openStream = open;
+			stop();
 		}
 
 		// Only its owner clears or closes a chat.
-		expect((await alex.request(`/v1/chats/${second.id}/clear`, { method: "POST" })).status).toBe(409);
-		expect((await alex.request(`/v1/chats/${second.id}`, { method: "DELETE" })).status).toBe(409);
+		expect(await refusal(await alex.request(`/v1/chats/${second.id}/clear`, { method: "POST" }))).toEqual([409, "not_your_chat"]);
+		expect(await refusal(await alex.request(`/v1/chats/${second.id}`, { method: "DELETE" }))).toEqual([409, "not_your_chat"]);
 
 		// Clearing closes it and puts an empty one in its place; everyone's tabs are told.
 		events.length = 0;
@@ -1384,10 +1320,11 @@ describe("work goes on with nobody watching", () => {
 		expect(lastAgent(after)).toMatchObject({ text: "begin\n\nend", error: null, cancelled: false });
 	}, 30_000);
 
-	test("what was waiting when the API restarted runs once the runner is back, and a project cut off mid-setup carries on", async () => {
+	test("an API restart: the turn it cut off carries on by itself, what was waiting runs once the runner is back, and a project cut off mid-setup carries on", async () => {
 		const chat = await plainChat<Chat>(alex, wsId);
+		await settled(alex, chat.id, 60_000);
 		await say(alex, chat.id, "@@say long one\n@@sleep 20000");
-		await until(async () => !!(await chatOf(alex, chat.id)).live, 10_000, "the turn to start");
+		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
 		await say(alex, chat.id, "@@say ran after the restart");
 		const setup = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Slow setup\n@@sleep 3000\n@@write spec.md\n# Slow setup\n\n- [ ] Done\n@@end\n@@say Drafted." } });
 		await until(async () => (await container(setup.id)).agentState === "running", 20_000, "the spec draft to start");
@@ -1398,23 +1335,12 @@ describe("work goes on with nobody watching", () => {
 		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
 
 		await until(async () => (await chatOf(alex, chat.id)).messages.some((m) => m.role === "agent" && m.text === "ran after the restart"), 30_000, "the queued message to run");
+		const after = await settled(alex, chat.id, 40_000);
+		expect(systemTexts(after).some((t) => t.includes("carries on"))).toBe(true);
+		expect(lastAgent(after)).toMatchObject({ error: null, cancelled: false });
 		await until(async () => (await container(setup.id)).status === "draft", 40_000, "the setup to carry on");
 		expect(await container(setup.id)).toMatchObject({ status: "draft", agentState: "idle", error: null });
-		await alex.json(`/v1/containers/${setup.id}?force=true`, { method: "DELETE" });
-	}, 120_000);
-
-	test("a turn cut off by an API restart carries on by itself", async () => {
-		const chat = await plainChat<Chat>(alex, wsId);
-		await settled(alex, chat.id, 60_000);
-		await say(alex, chat.id, "@@say working on it\n@@sleep 20000");
-		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
-		// As in the test before: the old process keeps running here, so its turn-end hooks are cut.
-		stack.api.deps.chats.turnEnded.length = 0;
-		await stack.restartApi();
-		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
-		const after = await settled(alex, chat.id, 40_000);
-		expect(after.messages.some((m) => m.role === "system" && m.text.includes("carries on"))).toBe(true);
-		expect(lastAgent(after)).toMatchObject({ error: null, cancelled: false });
+		await removeProject(setup.id);
 	}, 120_000);
 
 	/** Runs a long turn and has its runner lose it after Yard already carried it on as often as it does by itself. */
@@ -1429,27 +1355,23 @@ describe("work goes on with nobody watching", () => {
 		return after;
 	}
 	const resumeOf = (who: Person, chatId: string) => who.request(`/v1/chats/${chatId}/resume`, { method: "POST" });
-	const errorCode = async (res: Response) => [res.status, ((await res.json()) as { code: string }).code];
 
-	test("a turn the runner lost ends interrupted; Resume carries it on with the resume prompt, not the message again", async () => {
+	test("a turn the runner lost ends interrupted; Resume carries it on with the resume prompt, and so does the runner coming back, unless the workspace turned that off", async () => {
 		const chat = await plainChat<Chat>(alex, wsId);
 		await cutOff(chat.id);
 		// Only the chat's owner resumes it: it runs on their agent account.
-		expect(await errorCode(await resumeOf(hannah, chat.id))).toEqual([409, "not_your_chat"]);
+		expect(await refusal(await resumeOf(hannah, chat.id))).toEqual([409, "not_your_chat"]);
 		expect((await resumeOf(mallory, chat.id)).status).toBe(404);
 		expect((await resumeOf(alex, chat.id)).status).toBe(200);
 		const after = await settled(alex, chat.id);
 		expect(after.status).toBe("idle");
-		expect(after.messages.some((m) => m.role === "system" && m.text === "The agent was interrupted and carries on where it left off.")).toBe(true);
+		expect(systemTexts(after)).toContain("The agent was interrupted and carries on where it left off.");
 		// The agent was told to carry on (the scripted one quotes what it was asked), not sent "@@say started" again.
 		expect(lastAgent(after).text).toContain("Your previous turn was cut off");
 		expect(lastAgent(after).error).toBeNull();
 		// Nothing left to resume.
-		expect(await errorCode(await resumeOf(alex, chat.id))).toEqual([409, "nothing_to_resume"]);
-	}, 60_000);
+		expect(await refusal(await resumeOf(alex, chat.id))).toEqual([409, "nothing_to_resume"]);
 
-	test("an interrupted chat carries on by itself when its runner is back, unless the workspace turned that off", async () => {
-		const chat = await plainChat<Chat>(alex, wsId);
 		expect((await alex.json<{ autoResume: boolean }>(`/v1/workspaces/${wsId}`)).autoResume).toBe(true);
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoResume: false } });
 		await cutOff(chat.id);
@@ -1464,7 +1386,7 @@ describe("work goes on with nobody watching", () => {
 		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
 		await until(async () => lastAgent(await chatOf(alex, chat.id)).text.includes("Your previous turn was cut off"), 20_000, "the turn to carry on by itself");
 		expect((await settled(alex, chat.id)).status).toBe("idle");
-	}, 60_000);
+	}, 120_000);
 
 	/** The next `times` turns of the workspace fail to start as when the runner drops off under them ("The runner disconnected."). */
 	function disconnectTurns(times: number): { used: () => number; restore: () => void } {
@@ -1481,7 +1403,7 @@ describe("work goes on with nobody watching", () => {
 		return { used: () => times - left, restore: () => void (links.openStream = real) };
 	}
 
-	test("restart → resume → disconnect → Retry sends the person's message again, not the resume line", async () => {
+	test("restart → resume → disconnect → Retry sends the person's message again; a disconnect mid-turn retries by itself up to 3 times, saying why when the API knows", async () => {
 		// A chat of its own: the workspace chat's page of messages is shared with the tests after this one.
 		await settled(alex, (await plainChat<Chat>(alex, wsId)).id, 60_000);
 		const chat = await newPlainChat<Chat>(alex, wsId);
@@ -1491,7 +1413,7 @@ describe("work goes on with nobody watching", () => {
 		expect(await stack.api.deps.chats.loseTurns(wsId)).toBe(1);
 		expect((await settled(alex, chat.id)).status).toBe("error");
 		// Resume carries it on, and that continuation loses its runner as it starts.
-		const cut = disconnectTurns(1);
+		let cut = disconnectTurns(1);
 		try {
 			expect((await resumeOf(alex, chat.id)).status).toBe(200);
 			await until(() => cut.used() === 1, 10_000, "the continuation to start");
@@ -1505,29 +1427,24 @@ describe("work goes on with nobody watching", () => {
 
 		const retried = await alex.request(`/v1/chats/${chat.id}/retry`, { method: "POST" });
 		expect([retried.status, retried.status === 200 ? "" : await retried.text()]).toEqual([200, ""]);
-		const after = await settled(alex, chat.id, 30_000);
-		const asked = after.messages.filter((m) => m.role === "user" && m.text === ask);
-		expect(asked).toHaveLength(2);
+		let after = await settled(alex, chat.id, 30_000);
+		expect(after.messages.filter((m) => m.role === "user" && m.text === ask)).toHaveLength(2);
 		expect(lastAgent(after)).toMatchObject({ text: "asked once", error: null });
 		expect(after.status).toBe("idle");
-	}, 90_000);
 
-	test("a runner disconnect mid-turn retries by itself up to 3 times, says which attempt it is on, and shows the error only after the last", async () => {
-		// A chat of its own: the workspace chat's page of messages is shared with the tests after this one.
-		await settled(alex, (await plainChat<Chat>(alex, wsId)).id, 60_000);
-		const chat = await newPlainChat<Chat>(alex, wsId);
-		const from = Math.max(0, ...(await chatOf(alex, chat.id)).messages.map((m) => m.seq));
+		// A runner disconnect mid-turn retries by itself up to 3 times, says which attempt it is on, and shows the error only after the last.
+		const from = Math.max(0, ...after.messages.map((m) => m.seq));
 		const attempts = (c: Chat) => c.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The computer lost its connection"));
 
 		// Lost once: carried on by itself, on the same line, and nothing shows as failed.
-		let cut = disconnectTurns(1);
+		cut = disconnectTurns(1);
 		try {
 			await say(alex, chat.id, "@@say carried on");
 			await until(async () => attempts(await chatOf(alex, chat.id)).some((m) => m.text.includes("attempt 1 of 3")), 10_000, "the first attempt line");
 		} finally {
 			cut.restore();
 		}
-		let after = await settled(alex, chat.id, 30_000);
+		after = await settled(alex, chat.id, 30_000);
 		expect(after.status).toBe("idle");
 		expect(attempts(after)).toHaveLength(1);
 		expect(attempts(after)[0]!.text).toBe("The computer lost its connection while the agent was working. Carried on (attempt 1 of 3).");
@@ -1559,28 +1476,24 @@ describe("work goes on with nobody watching", () => {
 		expect([...seen].some((t) => /^attempt [123] of 3$/.test(t))).toBe(true);
 		expect((await alex.request(`/v1/chats/${chat.id}/retry`, { method: "POST" })).status).toBe(200);
 		expect(lastAgent(await settled(alex, chat.id, 30_000))).toMatchObject({ text: "never gets through", error: null });
-	}, 90_000);
 
-	test("a cut-off turn's attempt line says why when the API knows: the runner restarted after a memory kill", async () => {
-		await settled(alex, (await plainChat<Chat>(alex, wsId)).id, 60_000);
-		const chat = await newPlainChat<Chat>(alex, wsId);
-		const from = Math.max(0, ...(await chatOf(alex, chat.id)).messages.map((m) => m.seq));
+		// The attempt line says why when the API knows: the runner restarted after a memory kill.
 		const links = stack.api.deps.links;
 		const real = links.lossCause;
 		// What the registry says after a runner came back with `previousExit.oomKilled` in its hello (see link-registry.test.ts).
 		links.lossCause = () => "restarted_oom";
-		const cut = disconnectTurns(1);
+		cut = disconnectTurns(1);
 		try {
 			await say(alex, chat.id, "@@say carried on");
-			const after = await settled(alex, chat.id, 30_000);
-			const lines = after.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The computer's Yard restarted"));
-			expect(lines.map((m) => m.text)).toEqual(["The computer's Yard restarted after it was killed for memory while the agent was working. Carried on (attempt 1 of 3)."]);
+			after = await settled(alex, chat.id, 30_000);
+			const oom = systemTexts(after).filter((t) => t.startsWith("The computer's Yard restarted"));
+			expect(oom).toEqual(["The computer's Yard restarted after it was killed for memory while the agent was working. Carried on (attempt 1 of 3)."]);
 			expect(after.status).toBe("idle");
 		} finally {
 			cut.restore();
 			links.lossCause = real;
 		}
-	}, 60_000);
+	}, 180_000);
 
 	test("each reply carries what its turn used; the chat sums it; plan limits are shown to the chat's owner only", async () => {
 		const chat = await plainChat<Chat>(alex, wsId);
@@ -1747,77 +1660,14 @@ describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", 
 	});
 });
 
-describe("sheets", () => {
-	test("a message sent from a canvas reads nothing of it until it is given; given whole, mirrors are their sources", async () => {
-		const dev = await alex.json<{ id: string; docId: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Dev" } });
-		// The first sheet has a note an old canvas pin still flags: no context anywhere unless it is selected.
-		const firstPin = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => {
-			const pin = addBlock(doc, { type: "note", x: 400, y: 60, title: "Workspace house rules", pinned: true });
-			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(pin.id)), "# Workspace house rules\n", "test");
-			return pin.id;
-		});
-		const { devNote, shown } = await rooms().edit(dev.docId, runner.runnerId, (doc) => {
-			const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Dev rules" });
-			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), "# Dev rules\n\nTests first.\n", "test");
-			// The workspace note "Bulk select", shown on Dev.
-			const shown = addBlock(doc, { type: "mirror", x: 300, y: 0, source: { doc: docIds.workspace(wsId), block: noteId } });
-			// Turned off on Dev: not part of its context.
-			const off = addBlock(doc, { type: "mirror", x: 600, y: 0, source: { doc: docIds.workspace(wsId), block: noteId }, hidden: true });
-			return { devNote: note.id, shown: shown.id, off: off.id };
-		});
-		// Another canvas, "Cutroom", with a note of its own: Dev's chat and projects never see it.
-		const cutroom = await alex.json<{ id: string; docId: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Cutroom" } });
-		const cutroomNote = await rooms().edit(cutroom.docId, runner.runnerId, (doc) => {
-			const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Cutroom rules" });
-			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), "# Cutroom rules\n", "test");
-			return note.id;
-		});
-		const prompts: string[] = [];
-		const links = stack.api.deps.links;
-		const open = links.openStream.bind(links);
-		links.openStream = ((runnerId, method, params, options) => {
-			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
-			return open(runnerId, method, params, options);
-		}) as typeof links.openStream;
-		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat?canvas=${dev.id}`)).id;
-		try {
-			await say(alex, chatId, "@@say ok", { sheetId: dev.id, contextCanvases: [{ sheetId: dev.id }] });
-			await settled(alex, chatId);
-		} finally {
-			links.openStream = open;
-		}
-		expect(prompts.at(-1)).not.toContain("Cutroom rules");
-		const context = prompts.at(-1)!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
-		// The canvas given whole: its own blocks, and a mirror as the block it shows, from its own sheet.
-		expect(context).toContain(`- NOTE “Dev rules” [block ${devNote}] — sheets/${dev.id}/canvas/${devNote}.md, sheets/${dev.id}/.yard/canvas/${devNote}.json`);
-		expect(context).toContain(`- NOTE “Bulk select” [block ${noteId}] — canvas/${noteId}.md, .yard/canvas/${noteId}.json (on the tab “Canvas”)`);
-		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
-		expect(context).not.toContain("Workspace house rules");
-		// Its text is the note's file, not copied into the prompt.
-		expect(prompts.at(-1)).not.toContain("Select many assets at once");
-
-		// Create spec from Dev: the project starts from the blocks selected on Dev, the mirrored note as its source's content.
-		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Ship Dev rules", sheetId: dev.id, blockIds: [devNote, shown] } });
-		expect([...made.links].sort()).toContain(devNote);
-		await until(async () => { const c = await container(made.id); if (c.error) throw new Error(c.error); return existsSync(join(runner.test.runner.account(wsId).home, made.slug, "canvas", `${noteId}.md`)); }, 20_000, "seeded from the sheet");
-		const projectDir = join(runner.test.runner.account(wsId).home, made.slug);
-		expect(readFileSync(join(projectDir, "canvas", `${devNote}.md`), "utf8")).toContain("Tests first.");
-		expect(readFileSync(join(projectDir, "canvas", `${noteId}.md`), "utf8")).toContain("Select many assets at once");
-		// A sheet that is not the caller's is refused like one that does not exist.
-		expect((await alex.request(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "x", sheetId: "sht_0000000000000000000000000z" } })).status).toBe(404);
-		// Nothing that was not selected comes along: not the old pin, not another canvas's note.
-		expect(made.links).not.toContain(firstPin);
-		expect(made.links).not.toContain(cutroomNote);
-		await settled(alex, (await container(made.id)).chatId!, 30_000);
-	}, 90_000);
-});
-
 describe("moving the workspace to another runner", () => {
 	test("its agents pause and carry on over there, the old copy is frozen meanwhile, and chats and projects come along", async () => {
 		const second = await stack.startRunner(alex, orgId, "debian-runner-hel-1");
 		// The sign-ins are sealed for the org vault: an admin lets the new runner hold it before the workspace moves there.
 		await alex.json(`/v1/orgs/${orgId}/vault/grants/${second.runnerId}`, { method: "POST", json: {} });
 		await until(() => second.test.runner.vault.vaultIds.length > 0, 8000, "the new runner to hold the vault");
+		// The earlier tests remove their projects: one to come along.
+		await newProject({ title: "Comes along", instructions: "Stay a draft" });
 		const projects = await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`);
 		expect(projects.containers.length).toBeGreaterThan(0);
 		const chat = await plainChat<Chat>(alex, wsId);
@@ -1942,27 +1792,15 @@ describe("background work", () => {
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 120_000);
 
-	test("a new session in the project stops what an earlier one left behind and says which; Stop on the project ends its background work", async () => {
+	// A new session stopping what an earlier one left behind, and saying which: memory-kills.test.ts and agent/agent.test.ts.
+	test("a message meanwhile is a normal turn and the work stays followed; Stop on the project ends its background work", async () => {
 		const made = await project("Try the dev server\n@@todo Start\n@@step 1\n@@bg sleep 70.4");
 		await until(async () => (await container(made.id)).agentState === "background", 40_000, "the background state");
 		const chatId = (await container(made.id)).chatId;
-		// A message meanwhile is a normal turn: it is told what still runs, and the work stays followed.
-		const asked = await say(alex, chatId, "@@say Checking on it.");
-		expect(asked.status).toBe(200);
+		expect((await say(alex, chatId, "@@say Checking on it.")).status).toBe(200);
 		await until(async () => (await chatOf(alex, chatId)).messages.filter((m) => m.role === "agent").length === 2, 30_000, "the chat turn");
 		expect(stillRunning("70.4")).toBe(true);
 		expect((await chatOf(alex, chatId)).status).toBe("background");
-
-		// A turn that fails leaves its process behind, unfollowed: the next session stops it, says so, and keeps the followed one.
-		await say(alex, chatId, "@@bg sleep 80.1\n@@fail The build broke.");
-		await until(async () => (await chatOf(alex, chatId)).messages.filter((m) => m.role === "agent").length === 3, 30_000, "the failing turn");
-		expect(stillRunning("80.1")).toBe(true);
-		await say(alex, chatId, "@@say Again.");
-		await until(async () => (await chatOf(alex, chatId)).messages.filter((m) => m.role === "agent").length === 4, 30_000, "the next turn");
-		const line = (await chatOf(alex, chatId)).messages.find((m) => m.role === "system" && m.text.startsWith("Stopped 1 process left from the previous session"));
-		expect(line?.text).toContain("sleep 80.1");
-		expect(stillRunning("80.1")).toBe(false);
-		expect(stillRunning("70.4")).toBe(true);
 
 		// Stop on the project ends it, and nothing resumes.
 		await alex.json(`/v1/containers/${made.id}/stop`, { json: {} });

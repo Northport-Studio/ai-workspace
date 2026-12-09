@@ -29,6 +29,7 @@ import type {
 } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { allRepoFiles, type RepoFile } from "./repos.ts";
 
 export type InsightBoardItem = Omit<InsightBoard, "cards"> & { cardCount: number };
 /** What a list reads. */
@@ -337,6 +338,21 @@ export class WorkspaceMonitors {
 	}
 
 	// ── Linked files ───────────────────────────────────────────────────
+
+	/** Every file of every repository of the workspace, for "Link a file": read the first time a picker opens. */
+	repoFiles = $state.raw<RepoFile[] | null>(null);
+	repoFilesLoading = $state(false);
+
+	/** Reads `repoFiles` unless already read; throws when the repositories cannot be read. */
+	async loadRepoFiles(): Promise<void> {
+		if (this.repoFiles || this.repoFilesLoading) return;
+		this.repoFilesLoading = true;
+		try {
+			this.repoFiles = await allRepoFiles(this.workspaceId);
+		} finally {
+			this.repoFilesLoading = false;
+		}
+	}
 
 	/** Links a repository file to a monitor ("Link a file"). */
 	async linkSource(kind: DraftKind, id: string, repoId: string, path: string): Promise<MonitorSourceList> {

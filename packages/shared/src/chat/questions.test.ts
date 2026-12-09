@@ -41,22 +41,16 @@ describe("chat questions", () => {
 		]);
 	});
 
-	test("a question without pictures has no media, and a repeated option is dropped", () => {
+	test("a question without pictures has no media, a repeated option is dropped, and a text question takes no pictures", () => {
 		const [q] = parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Which?", type: "multi", options: ["a", { value: "a", image: "uploads/a.png" }, "b"] }])));
 		expect(q).toEqual({ id: "q1", question: "Which?", type: "multi", options: ["a", "b"] });
-	});
-
-	test("a text question takes no pictures", () => {
 		expect(parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Why?", type: "text", options: [{ value: "x", image: "uploads/x.png" }] }])))).toEqual([{ id: "q1", question: "Why?", type: "text" }]);
 	});
 
-	test("strips the fence for display and formats the answers", () => {
+	test("strips the fence for display and formats the answers; adds a note after them, and nothing for an empty one", () => {
 		expect(stripChatQuestions(fence("[]"))).toBe("I need one thing.");
-		const questions = parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Which?", type: "multi", options: ["a", "b"] }, { id: "q2", question: "Why?", type: "text" }])));
-		expect(formatAnswers(questions, { q1: ["a", "b"] })).toBe("**Which?**\na, b\n\n**Why?**\n(no answer)");
-	});
-
-	test("adds a note after the answers, and nothing for an empty one", () => {
+		const two = parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Which?", type: "multi", options: ["a", "b"] }, { id: "q2", question: "Why?", type: "text" }])));
+		expect(formatAnswers(two, { q1: ["a", "b"] })).toBe("**Which?**\na, b\n\n**Why?**\n(no answer)");
 		const questions = parseChatQuestions(fence(JSON.stringify([{ id: "q1", question: "Which?", type: "choice", options: ["a", "b"] }])));
 		expect(formatAnswers(questions, { q1: "a" }, "")).toBe("**Which?**\na");
 		expect(formatAnswers(questions, { q1: "a" }, "  \n\t ")).toBe("**Which?**\na");

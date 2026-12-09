@@ -1,7 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "./driver.ts";
 import { existingCwd, ProcessDriver } from "./process.ts";
 
@@ -9,7 +8,7 @@ import { existingCwd, ProcessDriver } from "./process.ts";
  * A command started in a folder that is not there: libuv says "ENOENT … uv_spawn '<program>'", blaming a program that
  * is installed (a Windows worktree made in the wrong place failed setup that way). The driver names the folder instead.
  */
-const home = mkdtempSync(join(tmpdir(), "yard-cwd-"));
+const home = tempDir("yard-cwd-");
 const spec: BoxSpec = { id: "ws-cwd", kind: "workspace", workspaceId: "ws_cwd", container: null, user: "u", group: "g", uid: 0, gid: 0, home, workdir: home, runDir: join(home, "run"), gpu: false, env: {}, limits: {} };
 
 describe("the folder a command starts in", () => {

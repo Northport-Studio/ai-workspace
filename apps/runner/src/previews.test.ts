@@ -78,6 +78,12 @@ const open = (path: string, extra: Partial<Extract<TunnelFrame, { type: "open" }
 	remoteAddr: "203.0.113.9",
 	...extra,
 });
+/** An HTTP exchange, once the runner has ended it. */
+async function answered(frame: Extract<TunnelFrame, { type: "open" }>, body?: string) {
+	const x = await exchange(frame, body);
+	await until(() => x.ended, 15_000);
+	return x;
+}
 
 beforeAll(async () => {
 	t = createTestRunner();
@@ -108,19 +114,16 @@ describe("private previews on the runner", () => {
 	});
 
 	test("a request reaches a server bound to 127.0.0.1 in the box, which sees itself browsed at localhost", async () => {
-		const page = await exchange(open("/"));
-		await until(() => page.ended, 15_000);
+		const page = await answered(open("/"));
 		expect(page.response()).toMatchObject({ status: 200 });
 		expect(page.body()).toBe("<h1>Asset library</h1>");
 
-		const echo = await exchange(open("/echo", { method: "POST", headers: [["x-forwarded-proto", "https"], ["origin", "https://5173-bulk-select.preview.example.net"], ["content-type", "text/plain"]] }), "hello");
-		await until(() => echo.ended, 15_000);
+		const echo = await answered(open("/echo", { method: "POST", headers: [["x-forwarded-proto", "https"], ["origin", "https://5173-bulk-select.preview.example.net"], ["content-type", "text/plain"]] }), "hello");
 		expect(JSON.parse(echo.body())).toEqual({ body: "hello", host: `localhost:${port}`, origin: `http://localhost:${port}`, forwardedHost: "5173-bulk-select.preview.example.net", cookie: null });
 	});
 
 	test("a redirect to localhost goes back to the preview's own host", async () => {
-		const away = await exchange(open("/away"));
-		await until(() => away.ended, 15_000);
+		const away = await answered(open("/away"));
 		const location = away.response()!.headers.find(([n]) => n.toLowerCase() === "location")?.[1];
 		expect(location).toBe("https://5173-bulk-select.preview.example.net/landed");
 	});
@@ -138,8 +141,7 @@ describe("private previews on the runner", () => {
 	});
 
 	test("a port nothing listens on answers 502 with a reason", async () => {
-		const none = await exchange(open("/nothing"));
-		await until(() => none.ended, 15_000);
+		const none = await answered(open("/nothing"));
 		expect(none.response()).toMatchObject({ status: 502 });
 		expect(none.body()).toContain("Nothing answers on port 1");
 	});
@@ -148,8 +150,7 @@ describe("private previews on the runner", () => {
 		await t.runner.boxes.stop(spec.id);
 		await until(async () => !(await t.runner.driver.running(spec.id)), 15_000);
 		expect(await t.call("preview.ports", { workspaceId: WS })).toEqual({ running: false, ports: [] });
-		const stopped = await exchange(open("/"));
-		await until(() => stopped.ended, 15_000);
+		const stopped = await answered(open("/"));
 		expect(stopped.response()).toMatchObject({ status: 502 });
 		expect(await t.runner.driver.running(spec.id)).toBe(false);
 	});

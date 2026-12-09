@@ -1,14 +1,16 @@
 import type { components } from "@yard/shared/client";
 import type { ContainerUsageRow } from "@yard/shared/ui";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { channels } from "@yard/shared/protocol";
 import { errorText } from "#lib/format/nav.ts";
+import { live } from "#lib/realtime/live.ts";
 import { bytes, cores, percent } from "./format.ts";
 
 export type OrgUsage = components["schemas"]["OrgUsage"];
 type WorkspaceEntry = OrgUsage["workspaces"][number];
 
-/** How often the numbers are read while the page is open and the window visible. */
-const POLL_MS = 10_000;
+/** No two readings closer than this, however many events come (every workspace of the org reports on its own). */
+const GAP_MS = 10_000;
 
 /** A figure for a tile. */
 export interface UsageTotal {
@@ -71,7 +73,7 @@ export function usageRows(entry: WorkspaceEntry, href: string): ContainerUsageRo
 
 /**
  * Org settings → Usage: what every workspace of the organization uses, read from the runners that are online.
- * Read every ten seconds while the page is open and the window visible.
+ * Read again on the org's events while the page is open and the window visible (at most every ten seconds).
  */
 export class OrgUsageState {
 	usage = $state.raw<OrgUsage | null>(null);
@@ -105,16 +107,27 @@ export class OrgUsageState {
 		}
 	}
 
-	/** Reads now and then every ten seconds while the window is visible. Returns the stop function. */
+	/**
+	 * Reads now, then again when the org's channel says numbers or states moved (`workspace.usage`, a runner or a
+	 * workspace changed) or the window is shown again, never while it is hidden. Returns the stop function.
+	 */
 	watch(): () => void {
-		void this.load();
 		const tick = () => {
 			if (document.visibilityState === "visible" && !this.forbidden) void this.load();
 		};
-		const timer = setInterval(tick, POLL_MS);
+		const org = this.orgId();
+		let first = true;
+		const stopLive = org
+			? live({
+					channels: [channels.org(org)],
+					matches: (e) => e.name === "workspace.usage" || e.name === "runner.status" || e.name === "workspace.status",
+					load: () => (first ? ((first = false), void this.load()) : tick()),
+					gapMs: GAP_MS,
+				})
+			: () => {};
 		document.addEventListener("visibilitychange", tick);
 		return () => {
-			clearInterval(timer);
+			stopLive();
 			document.removeEventListener("visibilitychange", tick);
 		};
 	}

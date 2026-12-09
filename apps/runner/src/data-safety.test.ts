@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { readOwner } from "./data-dir-owner.ts";
 import { OrgSessions } from "./org-sessions.ts";
 import { addOrg, applyAddOrg, listOrgs, orgNamespace, planAddOrg } from "./orgs.ts";
@@ -10,10 +10,9 @@ import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 import { StateFile } from "./state.ts";
 
-
 describe("state files", () => {
 	test("two writers of one state file keep each other's entries and never hand an id out twice", () => {
-		const file = join(mkdtempSync(join(tmpdir(), "yard-state-")), "posix.json");
+		const file = join(tempDir("yard-state-"), "posix.json");
 		const initial = () => ({ nextUid: 100, users: {} as Record<string, { uid: number }> });
 		const a = new StateFile(file, initial());
 		const b = new StateFile(file, initial());

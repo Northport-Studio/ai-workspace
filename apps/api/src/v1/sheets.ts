@@ -1,17 +1,16 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { canEditWorkspace, compareVersions, ErrorBody, notFound, RequestError } from "@yard/shared";
+import { canEditWorkspace, ErrorBody, notFound, RequestError } from "@yard/shared";
 import { docIds, isKept, pageFragment, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import { CreateSheetBody, DocNameSuggestions, DocNameSuggestionsBody, Library, MigrateDocsResult, Ok, Sheet, SheetList, UpdateSheetBody } from "@yard/shared/contract";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { DocNameSuggestions, DocNameSuggestionsBody, Library, MigrateDocsResult, Ok, Sheet, SheetList, UpdateSheetBody } from "@yard/shared/contract";
+import { eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
 import { canvasSheet, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { docNamesPrompt, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames, requireDocsRunner, sheetRoom as roomFor } from "../lib/sheets.ts";
+import { docNamesPrompt, FIRST_SHEET_NAME, FIRST_TAB_TITLE, parseDocNames } from "../lib/sheets.ts";
 import { mergeDocTabs, repairPins } from "../lib/docs-merge.ts";
-import { moveCanvasPins } from "../lib/pins-migration.ts";
 import { askOnce, OneShotError } from "../lib/one-shot.ts";
 import { sheetInvestigation } from "../lib/chat/investigations.ts";
 import { requireLive, requireSheet, requireWorkspace, type SheetRow, sheetAccess, visibleSheets, workspaceAccess } from "../lib/workspace-scope.ts";
@@ -32,12 +31,10 @@ function excerpt(markdown: string): string {
 		.trim();
 }
 
-export { MIN_SHEETS_VERSION } from "../lib/sheets.ts";
 
-const list = createRoute({ method: "get", path: "/workspaces/{ws}/sheets", tags, summary: "The sheets of the workspace the caller may open (canvases, investigations, documents of docs), its own document first", request: { params: WsParam }, responses: { 200: jsonRes(SheetList), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/workspaces/{ws}/sheets", tags, summary: "The sheets of the workspace the caller may open (investigations, documents of docs), its own document first", request: { params: WsParam }, responses: { 200: jsonRes(SheetList), ...errorResponses } });
 const library = createRoute({ method: "get", path: "/workspaces/{ws}/library", tags, summary: "The docs and prototypes of the workspace the caller may open, each with the document it is kept in", request: { params: WsParam }, responses: { 200: jsonRes(Library), ...errorResponses } });
-const create = createRoute({ method: "post", path: "/workspaces/{ws}/sheets", tags, summary: "Add a canvas to the workspace", request: { params: WsParam, body: jsonBody(CreateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
-const update = createRoute({ method: "patch", path: "/sheets/{id}", tags, summary: "Rename a sheet or move it", request: { params: IdParam, body: jsonBody(UpdateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
+const update = createRoute({ method: "patch", path: "/sheets/{id}", tags, summary: "Rename a sheet (an investigation)", request: { params: IdParam, body: jsonBody(UpdateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/sheets/{id}", tags, summary: "Delete a sheet (its files are archived in the workspace's history)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const migrateDocs = createRoute({
 	method: "post",
@@ -58,9 +55,9 @@ const nameSuggestions = createRoute({
 
 /**
  * Sheets: the documents of a workspace beside its own (`ws:<id>`, its docs and library: no row, always open to the
- * workspace). Each is a canvas, an investigation's record, or a document of docs kept apart (see `lib/docs-merge.ts`).
- * Everything in a workspace is open to its members. Adding, renaming and moving canvases takes edit rights on the
- * workspace; deleting one takes a workspace owner or its creator.
+ * workspace). Each is an investigation's record, or a document of docs kept apart (see `lib/docs-merge.ts`); extra
+ * canvases are no longer a feature, and their rows are never listed. Everything in a workspace is open to its members.
+ * Renaming takes edit rights on the workspace; deleting takes a workspace owner or its creator.
  */
 export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	const { db, broker, links, rooms } = deps;
@@ -82,12 +79,6 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		investigation: sheetInvestigation(row),
 	});
 
-	/** What adding a sheet needs: a runner that keeps sheets, the `sheets` directory free, and room for one more. */
-	const sheetRoom = async (scope: Awaited<ReturnType<typeof requireWorkspace>>) => {
-		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		return roomFor(db, scope.workspace.id, runnerId);
-	};
-
 	/** Takes a sheet off every canvas and has the runner keep its files in the history. Its row is gone already. */
 	const archiveSheet = async (runnerId: string, row: SheetRow, author: { name: string; email: string }) => {
 		await rooms.recheck(docIds.sheet(row.workspaceId, row.id), async () => null);
@@ -101,7 +92,6 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 
 	/** The workspace's own canvas becomes a doc on the runner (once: the runner does nothing when it has docs). */
 	const migrateWorkspaceDocs = async (workspaceId: string, runnerId: string): Promise<{ made: number }> => {
-		await requireDocsRunner(db, runnerId);
 		const result = await links.call(runnerId, "doc.migrateDocs", { workspaceId, container: null, sheet: null, tabs: [{ sheet: null, title: FIRST_TAB_TITLE }] }, { timeoutMs: 120_000 });
 		await rooms.settle(docIds.workspace(workspaceId));
 		return { made: result.made };
@@ -109,12 +99,8 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		// Insight boards from before stats become canvases, once, when the runner is there to write them.
-		await deps.monitors.insights.migrateBoards(scope.workspace).catch((err) => console.error(JSON.stringify({ tag: "insight_board_move_failed", workspaceId: scope.workspace.id, error: String(err) })));
 		// Docs kept apart from before boards went join the workspace's own document, once, the same way (`lib/docs-merge.ts`).
 		await mergeDocTabs(deps, scope.workspace);
-		// Canvas context pins from before they went become each person's sidebar pins, once (`lib/pins-migration.ts`).
-		await moveCanvasPins(deps, scope.workspace);
 		// Pins that still name a board tab merged before pins followed it (`lib/docs-merge.ts`), once.
 		await repairPins(deps, scope.workspace);
 		const rows = await visibleSheets(db, scope.auth.user.id, { workspaceId: scope.workspace.id, role: scope.role });
@@ -161,31 +147,11 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		return c.json(out, 200);
 	});
 
-	v1.openapi(create, async (c) => {
-		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		const body = c.req.valid("json");
-		const position = await sheetRoom(scope);
-		const [row] = await db.insert(canvasSheet).values({ workspaceId: scope.workspace.id, name: body.name, position, createdBy: scope.auth.user.id, kind: "canvas" }).returning();
-		changed(scope.workspace.id);
-		const made = (await sheetAccess(db, scope.auth.user.id, row!.id))!;
-		return c.json(toDto(row!, { role: made.sheetRole, canManage: made.canManage }, await names([row!.createdBy])), 200);
-	});
-
 	v1.openapi(update, async (c) => {
 		const body = c.req.valid("json");
 		const scope = await requireSheet(c, c.req.valid("param").id, "edit");
 		const row = scope.sheet;
-		let next = row;
-		await db.transaction(async (tx) => {
-			if (body.position !== undefined && body.position !== row.position) {
-				// The others close up around it, so positions stay 0, 1, 2… in tab order.
-				const others = (await tx.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.workspaceId, row.workspaceId), ne(canvasSheet.id, row.id))).orderBy(canvasSheet.position, canvasSheet.createdAt)).map((r) => r.id);
-				others.splice(Math.min(body.position, others.length), 0, row.id);
-				for (const [i, id] of others.entries()) await tx.update(canvasSheet).set({ position: i }).where(eq(canvasSheet.id, id));
-			}
-			const [updated] = body.name !== undefined ? await tx.update(canvasSheet).set({ name: body.name }).where(eq(canvasSheet.id, row.id)).returning() : await tx.select().from(canvasSheet).where(eq(canvasSheet.id, row.id));
-			next = updated!;
-		});
+		const [next = row] = await db.update(canvasSheet).set({ name: body.name }).where(eq(canvasSheet.id, row.id)).returning();
 		changed(row.workspaceId);
 		const standing = (await sheetAccess(db, scope.auth.user.id, row.id))!;
 		return c.json(toDto(next, { role: standing.sheetRole, canManage: standing.canManage }, await names([next.createdBy])), 200);

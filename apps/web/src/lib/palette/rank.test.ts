@@ -18,17 +18,11 @@ const COMMANDS: PaletteCommand[] = [
 const titles = (query: string) => flatten(rank(COMMANDS, query)).map((item) => item.title);
 
 describe("fuzzyScore", () => {
-	test("each letter in order, anywhere", () => {
+	test("each letter in order, anywhere; a run of letters beats them scattered, word starts beat letters inside words", () => {
 		expect(fuzzyScore("Asset grid keyboard navigation", "agk")).not.toBeNull();
 		expect(fuzzyScore("Asset grid", "gda")).toBeNull();
 		expect(fuzzyScore("anything", "")).toBe(0);
-	});
-
-	test("a run of letters beats the same letters scattered", () => {
 		expect(fuzzyScore("Billing", "bill")!).toBeGreaterThan(fuzzyScore("Ba Im Lo La", "bill")!);
-	});
-
-	test("word starts beat letters inside words", () => {
 		expect(fuzzyScore("New note", "nn")!).toBeGreaterThan(fuzzyScore("Announce", "nn")!);
 	});
 });
@@ -39,12 +33,9 @@ describe("rank", () => {
 		expect(titles("")).toEqual(["Asset grid keyboard navigation", "Billing export", "New note", "Connect repository"]);
 	});
 
-	test("part of a project's title finds it first", () => {
+	test("part of a project's title finds it first; closed projects and blocks are found too", () => {
 		expect(titles("billing")[0]).toBe("Billing export");
 		expect(titles("asset grid")[0]).toBe("Asset grid keyboard navigation");
-	});
-
-	test("closed projects and blocks are found too", () => {
 		expect(titles("onboard")).toEqual(["Old onboarding"]);
 		expect(titles("release")).toEqual(["Release notes"]);
 	});

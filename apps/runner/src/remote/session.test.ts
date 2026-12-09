@@ -3,15 +3,14 @@
  * path jail, its sources unpacked into git repositories of its own; the folder stays after the turn, is reused by the
  * next turn, and goes once nothing used it for the runner's retention.
  */
-import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "../box/driver.ts";
 import { RemoteSessions, remoteSessionNote, sessionRel } from "./session.ts";
 
-const scratch = mkdtempSync(join(tmpdir(), "yard-session-"));
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tempDir("yard-session-");
 
 /** Runs commands on this machine, as the process driver does. */
 function localDriver(): BoxDriver {
@@ -68,17 +67,21 @@ function sessions(home: string, options: { keepDays?: number; fail?: boolean } =
 
 const source = { repo: "atlas", url: "https://bucket.test/src", sha: "a".repeat(40) };
 
+/** A fresh directory under the scratch folder. */
+function homeDir(name: string): string {
+	const dir = join(scratch, name);
+	mkdirSync(dir);
+	return dir;
+}
+
 describe("a session's folder", () => {
 	test("made on the first turn, with each source a git repository of its own", async () => {
-		const home = join(scratch, "home-1");
-		mkdirSync(home);
+		const home = homeDir("home-1");
 		const { s } = sessions(home);
 		const ready = await s.prepare({ id: "cht_one", sources: [source] });
 		ready.release();
-		expect(ready.created).toBe(true);
-		expect(ready.dir).toBe(join(home, "sessions", "cht_one"));
-		expect(ready.path).toBe(ready.dir);
-		expect(ready.repos).toEqual(["atlas"]);
+		const dir = join(home, "sessions", "cht_one");
+		expect(ready).toMatchObject({ created: true, dir, path: dir, repos: ["atlas"] });
 		expect(readFileSync(join(ready.dir, "atlas", "README.md"), "utf8")).toBe("hello from the worktree");
 		expect(existsSync(join(ready.dir, "atlas.tar.gz"))).toBe(false);
 		const log = Bun.spawnSync(["git", "log", "--format=%s", "yard-session"], { cwd: join(ready.dir, "atlas") });
@@ -87,38 +90,25 @@ describe("a session's folder", () => {
 		expect(status.stdout.toString()).toBe("");
 	});
 
-	test("a later turn works in the same folder and keeps what the session changed", async () => {
-		const home = join(scratch, "home-2");
-		mkdirSync(home);
-		const { s, fetched } = sessions(home);
+	test("a later turn works in the same folder and keeps what the session changed; two sessions never share a folder", async () => {
+		const { s, fetched } = sessions(homeDir("home-2"));
 		const first = await s.prepare({ id: "cht_two", sources: [source] });
 		writeFileSync(join(first.dir, "atlas", "changed.txt"), "by the agent");
 		first.release();
 		const again = await s.prepare({ id: "cht_two", sources: [source] });
 		again.release();
-		expect(again.created).toBe(false);
-		expect(again.dir).toBe(first.dir);
-		expect(again.repos).toEqual(["atlas"]);
+		expect(again).toMatchObject({ created: false, dir: first.dir, repos: ["atlas"] });
 		expect(readFileSync(join(again.dir, "atlas", "changed.txt"), "utf8")).toBe("by the agent");
 		expect(fetched.length).toBe(1);
-	});
 
-	test("two sessions never share a folder", async () => {
-		const home = join(scratch, "home-3");
-		mkdirSync(home);
-		const { s } = sessions(home);
-		const a = await s.prepare({ id: "cht_a", sources: [source] });
-		const b = await s.prepare({ id: "cht_b", sources: [source] });
-		a.release();
-		b.release();
-		expect(a.dir).not.toBe(b.dir);
-		writeFileSync(join(a.dir, "atlas", "only-a.txt"), "a");
-		expect(existsSync(join(b.dir, "atlas", "only-a.txt"))).toBe(false);
+		const other = await s.prepare({ id: "cht_other", sources: [source] });
+		other.release();
+		expect(other.dir).not.toBe(first.dir);
+		expect(existsSync(join(other.dir, "atlas", "changed.txt"))).toBe(false);
 	});
 
 	test("a source that cannot be fetched leaves no half-made folder", async () => {
-		const home = join(scratch, "home-4");
-		mkdirSync(home);
+		const home = homeDir("home-4");
 		const { s } = sessions(home, { fail: true });
 		await expect(s.prepare({ id: "cht_fail", sources: [source] })).rejects.toThrow(/404/);
 		expect(existsSync(join(home, "sessions", "cht_fail"))).toBe(false);
@@ -132,8 +122,7 @@ describe("path safety", () => {
 	});
 
 	test("a repository name or sha that is not one is refused before anything is made", async () => {
-		const home = join(scratch, "home-5");
-		mkdirSync(home);
+		const home = homeDir("home-5");
 		const { s, boxes } = sessions(home);
 		await expect(s.prepare({ id: "cht_bad", sources: [{ ...source, repo: '"; rm -rf ~; "' }] })).rejects.toThrow();
 		await expect(s.prepare({ id: "cht_bad", sources: [{ ...source, sha: "HEAD" }] })).rejects.toThrow();
@@ -143,10 +132,8 @@ describe("path safety", () => {
 	});
 
 	test("a sessions/ the box replaced with a symlink is never followed", async () => {
-		const home = join(scratch, "home-6");
-		const outside = join(scratch, "outside-6");
-		mkdirSync(home);
-		mkdirSync(outside);
+		const home = homeDir("home-6");
+		const outside = homeDir("outside-6");
 		symlinkSync(outside, join(home, "sessions"));
 		const { s } = sessions(home);
 		await expect(s.prepare({ id: "cht_link", sources: [source] })).rejects.toThrow();
@@ -156,9 +143,7 @@ describe("path safety", () => {
 
 describe("cleanup", () => {
 	test("folders unused past the retention go; recent and running ones stay", async () => {
-		const home = join(scratch, "home-7");
-		mkdirSync(home);
-		const { s } = sessions(home, { keepDays: 30 });
+		const { s } = sessions(homeDir("home-7"), { keepDays: 30 });
 		const old = await s.prepare({ id: "cht_old", sources: [] });
 		old.release();
 		const recent = await s.prepare({ id: "cht_new", sources: [] });
@@ -176,9 +161,7 @@ describe("cleanup", () => {
 	});
 
 	test("nothing to sweep starts no box; retention 0 keeps everything", async () => {
-		const home = join(scratch, "home-8");
-		mkdirSync(home);
-		const { s, boxes } = sessions(home, { keepDays: 0 });
+		const { s, boxes } = sessions(homeDir("home-8"), { keepDays: 0 });
 		const ready = await s.prepare({ id: "cht_keep", sources: [] });
 		ready.release();
 		const longAgo = (Date.now() - 400 * 86_400_000) / 1000;

@@ -245,7 +245,9 @@ The script runs in the workspace's box, in a fresh folder with only the mod's co
 
 `{{ secrets.NAME }}` in `with` is filled in on the computer. The key never passes through Yard's API in the clear.
 
-A script step needs the workspace's computer at version 0.64.0 or newer, and 0.66.0 or newer when the mod lists hosts. On an older one the run fails and says to update it.
+Its `PATH` has only the command-line tools the mod lists, such as `cli: stripe`. Run one with `Bun.spawn(["stripe", …])` or `` Bun.$`stripe …` ``. A tool the mod does not list is not found, and the run fails with "add `cli: git` under needs". A tool listed but not installed on the computer stops the step before the script starts. A tool that runs other tools needs those listed too (`gh` runs `git`).
+
+A script step needs the workspace's computer at version 0.64.0 or newer, 0.66.0 or newer when the mod lists hosts, and 0.67.0 or newer when it lists a CLI. On an older one the run fails and says to update it.
 
 | The computer runs projects | A script that lists hosts |
 | --- | --- |
@@ -288,8 +290,11 @@ The run log counts the tokens it used: **1,240 tokens (1,000 in, 240 out)**. A r
 | `<mod>.<action>` | Another mod's action it may call. |
 | `core.<action>` | One of Yard's own actions it may call. |
 | `oauth: provider` | A service a person signs in to. The provider is described under `oauth`. See [OAuth](#oauth). |
+| `cli: name` | A command-line tool its scripts run, such as `stripe` or `gcloud`. Only listed tools are on a script's `PATH`. See [script](#script). |
 
-Adding a key or a host in a draft shows **Asks for new access**. See [Change a mod, approve or reject](drafts.md).
+Adding a key, a host, a sign-in or a CLI in a draft shows **Asks for new access**, and on a workspace mod an org admin approves it. See [Change a mod, approve or reject](drafts.md).
+
+When an approved change asks each member for a key of their own they did not need before (`secret: NAME person`), a new sign-in, or a sign-in with more scopes, every member's keys for the mod are out of date until they give it again. The mod's setup and Keys tab show **Needs more access** with **Re-authorise mine** and how many members have done it, and Home lists the mod under Needs you with **Re-authorise**. Saving the key or finishing the sign-in clears it for you; a refresh of an old token does not.
 
 ## OAuth {#oauth}
 
@@ -345,7 +350,9 @@ steps:
 | `link` | `url`, `label` | A link, such as where to make a key. |
 | `secret` | `name`, `label`, `help` | A box for a key. The key must be listed under `needs`. |
 | `test` | `action`, `label` | A button that runs an action and shows its answer. The action must not be a write action. |
-| `webhook` | `system`, `label`, `help` | **Make the webhook**, for a system with `on: [webhook]`. |
+| `webhook` | `system`, `label`, `help` | **Make the webhook**, for a system with `on: [webhook]`, then whether its first event came. |
+| `field` | `key`, `label`, `help`, `inputs` (each `name`, `label`, `placeholder`, `help`, `required`) | Boxes an org admin fills in. Kept as one object under `key` in the mod's cache, which `mod.json` lists under `kv` with `scope: org`; steps read it with `kv get`. |
+| `mapping` | `key`, `label`, `help`, `from` (`label`, `options`), `to` (`label`, `options`) | One row per `from` value, each mapped to one of `to.options`. Kept as `{ from: to }` under `key` in the org cache, like `field`. |
 
 ## Rules
 

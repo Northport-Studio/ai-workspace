@@ -31,8 +31,8 @@
 	let { port, command, startedBy = null, options, proposals, current = null, busy = false, error = null, runnersHref, appsHref, onpublish, onclose }: Props = $props();
 
 	const first = untrack(() => (current ? { label: current.label, domain: current.domain, edge: current.edge } : (proposals[0] ?? null)));
-	let domain = $state(first?.domain ?? "");
-	let label = $state(first?.label ?? "");
+	let domain = $state(first?.domain ?? ""); // ui-state: the form's draft, from the address as the dialog opened
+	let label = $state(first?.label ?? ""); // ui-state: the form's draft, from the address as the dialog opened
 	let visibility = $state<PublishVisibility>(untrack(() => current?.visibility ?? "team")); // ui-state: the form's draft, from the address as the dialog opened
 	let until = $state<PublishUntil>(untrack(() => current?.until ?? "process")); // ui-state: the form's draft, from the address as the dialog opened
 

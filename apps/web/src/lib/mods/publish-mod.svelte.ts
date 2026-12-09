@@ -1,5 +1,5 @@
 /**
- * Publish a mod to GitHub (plan 04), the system behind `PublishMod.svelte`: the repo and folder (a mod from GitHub
+ * Publish a mod to GitHub (plan 04), the form behind the Publish page (`publish/PublishPage.svelte`): the repo and folder (a mod from GitHub
  * goes back where it came from), the version and changelog Yard suggests, the checks, and the publish. Made each time
  * the dialog opens, from the mod as it is then; a mod from GitHub is checked straight away.
  */
@@ -14,6 +14,8 @@ export class PublishModState {
 	folder = $state("");
 	/** Make the repo (private) first. */
 	create = $state(false);
+	/** A new repo is private (people need access to install) or public (anyone can). */
+	private = $state(true);
 	version = $state("");
 	changelog = $state("");
 	plan = $state.raw<ModPublishPlan | null>(null);
@@ -42,7 +44,7 @@ export class PublishModState {
 	#body() {
 		const version = this.version.trim();
 		const changelog = this.changelog.trim();
-		return { repo: this.repo.trim(), path: this.folder.trim(), create: this.create, private: true, ...(version ? { version } : {}), ...(changelog ? { changelog } : {}) };
+		return { repo: this.repo.trim(), path: this.folder.trim(), create: this.create, private: this.private, ...(version ? { version } : {}), ...(changelog ? { changelog } : {}) };
 	}
 
 	get #path() {

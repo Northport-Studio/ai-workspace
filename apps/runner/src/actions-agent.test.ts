@@ -38,6 +38,7 @@ interface Run {
 }
 
 const runOf = (id: string) => alex.json<Run>(`/v1/action-runs/${id}`);
+const messages = async (chatId: string) => (await alex.json<{ messages: Message[] }>(`/v1/chats/${chatId}`)).messages;
 
 async function applied(title: string, yaml: string): Promise<string> {
 	const action = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/actions`, { json: { title, files: [{ path: "action.yaml", content: yaml }] } });
@@ -64,11 +65,7 @@ describe("actions and agents", () => {
 		expect(made.draft).toBe(true);
 		expect(made.chatId).toStartWith("cht_");
 		let card: Message | undefined;
-		await until(async () => {
-			const chat = await alex.json<{ messages: Message[] }>(`/v1/chats/${made.chatId}`);
-			card = chat.messages.find((m) => m.actionVersion);
-			return !!card;
-		}, 60_000, "the agent's proposal card");
+		await until(async () => !!(card = (await messages(made.chatId!)).find((m) => m.actionVersion)), 60_000, "the agent's proposal card");
 		expect(card!.actionVersion).toMatchObject({ branch: "draft/greet-testers", problems: [], files: [{ path: "action.yaml" }] });
 		// Nothing is live until a person applies it.
 		expect((await alex.json<{ draft: boolean }>(`/v1/actions/${made.id}`)).draft).toBe(true);
@@ -81,11 +78,7 @@ describe("actions and agents", () => {
 		expect((await alex.request(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=uploads/menu-brunch.txt`, { method: "PUT", json: { content: "Brunch menu\n" } })).status).toBe(200);
 		const made = await alex.json<{ id: string; chatId: string }>(`/v1/workspaces/${wsId}/actions`, { json: { title: "Menus", describe: "Turn menu pictures into PDFs.\n@@context", contextPaths: ["uploads/menu-brunch.txt"] } });
 		let reply = "";
-		await until(async () => {
-			const chat = await alex.json<{ messages: Message[] }>(`/v1/chats/${made.chatId}`);
-			reply = chat.messages.filter((m) => m.role === "agent").at(-1)?.text ?? "";
-			return !!reply;
-		}, 60_000, "the agent's reply");
+		await until(async () => !!(reply = (await messages(made.chatId)).filter((m) => m.role === "agent").at(-1)?.text ?? ""), 60_000, "the agent's reply");
 		expect(reply).toContain("menu-brunch.txt");
 	}, 120_000);
 

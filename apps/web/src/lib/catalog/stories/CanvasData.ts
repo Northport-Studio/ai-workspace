@@ -1,5 +1,4 @@
 import type { BlockAction, CanvasTool, ContextBoxItem, FilePreviewText, NotePreviewLine, ReferenceOptionRow, RepoOptionRow, RepoRefRow } from "@yard/shared/ui";
-import type { OrganizeItem } from "@yard/shared/canvas";
 
 export const origin = typeof location === "undefined" ? "" : location.origin;
 export const previewImage = `${origin}/og.png`;
@@ -160,17 +159,6 @@ export const shortcutGroups = [
 	{ group: "Canvas", items: [{ label: "Organize the canvas…", keys: "⇧O" }, { label: "Undo", keys: "⌘Z" }, { label: "Select all", keys: "⌘A" }] },
 	{ group: "General", items: [{ label: "Keyboard shortcuts", keys: "?" }, { label: "Switch view (Canvas, Spec, Files, Git)", keys: "1" }] },
 ];
-export const organizeItems: OrganizeItem[] = [
-	{ id: "o1", type: "note", x: 40, y: 40, w: 280, h: 160 },
-	{ id: "o2", type: "note", x: 300, y: 120, w: 280, h: 90 },
-	{ id: "o3", type: "image", x: 120, y: 260, w: 230, h: 180 },
-	{ id: "o4", type: "link", x: 1300, y: 80, w: 240, h: 110 },
-	{ id: "o5", type: "repo", x: 1200, y: 600, w: 280, h: 140 },
-	{ id: "o6", type: "code", x: 1500, y: 640, w: 290, h: 200, repoBlockId: "o5" },
-	{ id: "o7", type: "note", x: 700, y: 900, w: 280, h: 120 },
-	{ id: "o8", type: "file", x: 1900, y: 300, w: 240, h: 90 },
-	{ id: "o9", type: "context", x: 600, y: 420, w: 300, h: 220 },
-];
 
 export const refBranches: RepoRefRow[] = allBranches.slice(0, 5).map((branch) => ({ id: `branch:${branch}`, title: branch, current: branch === "main" }));
 export const refIntents = (row: RepoRefRow) => (row.number !== undefined ? [{ id: "work", label: "Work on it" }, { id: "conflicts", label: "Fix conflicts" }, { id: "checks", label: "Fix review comments / CI" }, { id: "review", label: "Review" }] : [{ id: "work", label: "Work on it" }, { id: "review", label: "Review" }]);
@@ -187,4 +175,3 @@ export const atlasProjects = [
 	{ id: "p2", title: "Merge queue API rate limit", branch: "ctr/merge-queue", additions: 64, deletions: 12, pr: null },
 	{ id: "p3", title: "Onboarding flow", branch: "feat/onboarding-flow", additions: 418, deletions: 203, pr: { number: 176, state: "open" as const, draft: true } },
 ];
-export type CodeLinesRange = { from: number; to: number };

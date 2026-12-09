@@ -1,11 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { compareVersions, notFound, RequestError } from "@yard/shared";
+import { notFound, RequestError } from "@yard/shared";
 import { compactedStart } from "@yard/shared/chat";
 import { AGENT_CATALOG, BlockChatState, Chat, ChatMessage, ChatOverview, ChatQueueItem, ChatSummary, ChatTerminal, ChatUsage, ContinueChatBody, ContinueChatResult, CreateChatBody, EditQueuedBody, Ok, OpenBlockChatBody, OpenChatTerminalBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
-import { canvasSheet, runner } from "../db/schema/index.ts";
+import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { diffThreadsOf, markThreadsSent } from "../lib/comments.ts";
@@ -15,16 +15,16 @@ import { placeFieldsOf } from "../lib/chat/entities/of-body.ts";
 import { draftMonitorsMessage, summaryPrompt } from "../lib/chat/prompt.ts";
 import { askOnce } from "../lib/one-shot.ts";
 import { monitorRefs } from "../lib/monitors/context.ts";
-import { canvasPlace, placeLabel, sheetPlace } from "../lib/sheets.ts";
+import { sheetPlace } from "../lib/sheets.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { chatAccess, type Need, requireLive, requireWorkspace, satisfies, visibleSheets } from "../lib/workspace-scope.ts";
 import { isInstanceAdmin } from "../middleware/auth.ts";
-import { MIN_CONCURRENCY_VERSION } from "./runners.ts";
+
 
 const tags = ["chat"];
 const IdParam = z.object({ id: z.string() });
 
-const ScopeQuery = z.object({ container: z.string().optional(), /** A canvas (`sht_…`): its own chats, which read that canvas whole and nothing else. */ canvas: z.string().max(40).optional() });
+const ScopeQuery = z.object({ container: z.string().optional() });
 /** The chats of one doc (`doc`; `none`: those with no doc). */
 const ListQuery = ScopeQuery.extend({ doc: z.union([z.literal("none"), z.string().regex(/^doc_[0-9a-z]{6,40}$/)]).optional() });
 /** A new chat started from a doc: as the body, or as `?doc=`. */
@@ -160,14 +160,6 @@ const resumeUsage = createRoute({
 export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	const { chats, containers, links, agents, limiter, db } = deps;
 
-	/** Blocks of a canvas cannot be context one by one: the canvas is the unit (`contextCanvases`). */
-	async function refuseCanvasBlocks(workspaceId: string, body: z.infer<typeof SendChatBody>) {
-		const ids = [...new Set([...(body.blocks ?? []).flatMap((b) => (b.sheetId ? [b.sheetId] : [])), ...(body.contextBlockIds?.length && body.sheetId ? [body.sheetId] : [])])];
-		if (!ids.length) return;
-		const found = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), eq(canvasSheet.kind, "canvas"), inArray(canvasSheet.id, ids))).limit(1);
-		if (found.length) throw new RequestError(400, "canvas_blocks_not_context", "A canvas is given as context whole. Its blocks cannot be picked one by one.");
-	}
-
 	/**
 	 * A chat is reached through its workspace, and through the sheet it lives on: no access to either, no
 	 * chat (404, the same answer as for a chat that does not exist).
@@ -194,14 +186,6 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const ctr = await containers.byId(containerId);
 		if (!ctr || ctr.workspaceId !== workspaceId) throw new RequestError(404, "container_not_found");
 		return ctr.id;
-	}
-
-	/** A canvas of this workspace the person may open (a `canvas` sheet): its id, else 404. Undefined: no canvas asked for. */
-	async function canvasIn(workspaceId: string, userId: string, canvasId: string | undefined): Promise<string | null> {
-		if (!canvasId) return null;
-		const found = await canvasPlace(db, userId, workspaceId, canvasId);
-		if (!found) throw new RequestError(404, "canvas_not_found", "This canvas is gone, or you may not open it.");
-		return canvasId;
 	}
 
 	/** A sheet of this workspace the person may open, named as the document a doc is kept in; any other is not found. */
@@ -244,16 +228,14 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(workspaceChat, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const containerId = await containerIn(scope.workspace.id, c.req.valid("query").container);
-		const canvasId = containerId ? null : await canvasIn(scope.workspace.id, scope.auth.user.id, c.req.valid("query").canvas);
-		return c.json(await chats.state(await chats.ensure(scope.workspace.id, containerId, scope.auth.user.id, canvasId)), 200);
+		return c.json(await chats.state(await chats.ensure(scope.workspace.id, containerId, scope.auth.user.id)), 200);
 	});
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const query = c.req.valid("query");
 		const containerId = await containerIn(scope.workspace.id, query.container);
-		const canvasId = containerId ? null : await canvasIn(scope.workspace.id, scope.auth.user.id, query.canvas);
-		const listed = await chats.list(scope.workspace.id, containerId, scope.auth.user.id, { doc: query.doc, ...(canvasId ? { canvas: canvasId } : {}) });
+		const listed = await chats.list(scope.workspace.id, containerId, scope.auth.user.id, { doc: query.doc });
 		// Chats of sheets this person may not open are not listed (a project's chats have none).
 		const viewer = { workspaceId: scope.workspace.id, role: scope.role };
 		const sheets = new Set((await visibleSheets(db, scope.auth.user.id, viewer)).map((s) => s.sheet.id));
@@ -278,8 +260,7 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const docId = parsed.data.docId ?? query.doc;
 		const store = docId ? parsed.data.sheetId : undefined;
 		if (store && !containerId) await sheetIn(scope.workspace.id, scope.auth.user.id, store);
-		const canvasId = containerId ? null : await canvasIn(scope.workspace.id, scope.auth.user.id, parsed.data.canvasId ?? query.canvas);
-		const place = containerId ? {} : { ...(docId ? { docId } : {}), ...(store ? { sheetId: store } : {}), ...(canvasId ? { canvasId } : {}), ...(parsed.data.title ? { title: parsed.data.title } : {}) };
+		const place = containerId ? {} : { ...(docId ? { docId } : {}), ...(store ? { sheetId: store } : {}), ...(parsed.data.title ? { title: parsed.data.title } : {}) };
 		return c.json(await chats.state(await chats.create(scope.workspace.id, containerId, scope.auth.user.id, place)), 200);
 	});
 
@@ -344,14 +325,12 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const plain = !ctr && !row.blockId;
 		// The document a message's doc is kept in must be one of this workspace the sender may open.
 		if (plain && body.docId && body.sheetId) await sheetIn(scope.workspace.id, scope.auth.user.id, body.sheetId);
-		// A canvas is context whole (`contextCanvases`): none of its blocks is picked singly.
-		if (plain) await refuseCanvasBlocks(scope.workspace.id, body);
 		// Monitors named as context ("Ask the agent to check") must be this workspace's.
 		const monitorIds = row.blockId ? [] : [...new Set(body.monitorIds ?? [])];
 		if (monitorIds.length && (await monitorRefs(deps, scope.workspace.id, monitorIds)).length !== monitorIds.length) throw new RequestError(404, "monitor_not_found", "One of the monitors given as context is not in this workspace.");
 		// "Draft monitors": the chat shows one sentence naming what was asked and where it goes; the turn's prompt carries the instructions.
 		const draftMonitors = row.blockId ? null : (body.draftMonitors ?? null);
-		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await placeLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
+		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: "the workspace's docs" }) : body.text;
 		// Blocks named with their tab are read from their own tabs when the turn starts (a tab the sender may not open gives nothing).
 		const item = await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds, contextBlocks: body.blocks ?? [] }, mode);
 		if (ctr && threadIds.length) {
@@ -370,7 +349,6 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		await agents.resolve(scope.auth.user.id, body, await agents.defaultsFor(scope.workspace, ctr));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		if (!ctr && !row.blockId && body.docId && body.sheetId) await sheetIn(scope.workspace.id, scope.auth.user.id, body.sheetId);
-		if (!ctr && !row.blockId) await refuseCanvasBlocks(scope.workspace.id, body);
 		const made = await chats.fork(row, scope.auth.user);
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
 		const item = await chats.send(made, scope.auth.user, { ...body, contextBlocks: body.blocks ?? [] }, mode);
@@ -481,10 +459,10 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(startNow, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		if (chats.queuedPosition(row.id) === null) return c.json({ started: false }, 200);
-		const [host] = scope.workspace.runnerId ? await db.select({ scope: runner.scope, version: runner.version }).from(runner).where(eq(runner.id, scope.workspace.runnerId)) : [];
+		const [host] = scope.workspace.runnerId ? await db.select({ scope: runner.scope }).from(runner).where(eq(runner.id, scope.workspace.runnerId)) : [];
 		// An organization's or a person's own machine is theirs to load. An official runner is shared by every organization: its limit holds.
 		if (host?.scope === "official" && !isInstanceAdmin(scope.auth)) throw new RequestError(403, "forbidden", "Turns on a shared computer start in order. Only an instance admin can start one ahead of the queue.");
-		if (host?.version && compareVersions(host.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This computer (${host.version}) is too old to start a waiting turn. Update it to ${MIN_CONCURRENCY_VERSION} or later.`);
+
 		// Waiting for the machine's load: starting it adds to that load, so the person confirms first.
 		if (chats.queuedReason(row.id) === "load" && c.req.valid("query").confirmLoad !== "true") throw new RequestError(409, "runner_overloaded", "The computer is overloaded. Starting now may slow down other workspaces.");
 		return c.json({ started: chats.startNow(row.id) }, 200);

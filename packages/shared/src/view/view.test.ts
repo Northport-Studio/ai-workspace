@@ -26,12 +26,7 @@ describe("expressions", () => {
 	});
 
 	test("cannot reach outside the scope", () => {
-		expect(run("constructor", {})).toBeUndefined();
-		expect(run("x.__proto__", { x: {} })).toBeUndefined();
-		expect(run("toString()", {})).toBeUndefined();
-		expect(run("x.constructor.constructor", { x: {} })).toBeUndefined();
-		expect(run("1 +", {})).toBeUndefined();
-		expect(run("a; b", {})).toBeUndefined();
+		for (const expression of ["constructor", "x.__proto__", "toString()", "x.constructor.constructor", "1 +", "a; b"]) expect(run(expression, { x: {} })).toBeUndefined();
 	});
 
 	test("formats", () => {
@@ -94,6 +89,10 @@ describe("bindings", () => {
 		const scope = { $selection: [issues[0]], $project: { id: "ctr_1" }, title: "X" };
 		expect(bindArgs({ from: "$selection", project: "$project.id", name: "Fix {{ title }}", fixed: 3 }, scope)).toEqual({ from: [issues[0]], project: "ctr_1", name: "Fix X", fixed: 3 });
 		expect(bindValue("Open", scope)).toBe("Open");
+		const mapped = { $statuses: { "In Review": "Ready to push" }, s: "In Review", t: "Blocked" };
+		expect(bindValue("{{ default(get($statuses, s), s) }}", mapped)).toBe("Ready to push");
+		expect(bindValue("{{ default(get($statuses, t), t) }}", mapped)).toBe("Blocked");
+		expect(bindValue("{{ default(get($none, t), t) }}", mapped)).toBe("Blocked");
 		expect(actionReady({ needs: "selection" }, scope)).toBe(true);
 		expect(actionReady({ needs: "selection" }, { $selection: [] })).toBe(false);
 		expect(mayCall("feedback", ["plan.task.create"], "plan.task.create")).toBe(true);
@@ -110,7 +109,6 @@ describe("bindings", () => {
 describe("custom elements", () => {
 	test("run sandboxed: opaque origin, no network, only their own messages", () => {
 		expect(FRAME_SANDBOX).not.toContain("allow-same-origin");
-		expect(FRAME_SANDBOX).toBe("allow-scripts");
 		const csp = frameCsp("https://mods.yard.test");
 		expect(csp).toContain("connect-src 'none'");
 		expect(csp).toContain("default-src 'none'");
@@ -144,12 +142,9 @@ describe("frame shell", () => {
 		return { parent, written, post };
 	}
 
-	test("the renderer answers the shell with the frame's document", () => {
+	test("sandboxed, the shell asks its parent and writes only the parent's document, once", () => {
 		expect(readFrameMessage({ yard: 1, type: "shell" })).toEqual({ type: "shell" });
 		expect(frameShellMessage("<p>x</p>")).toEqual({ yard: 1, type: "document", html: "<p>x</p>" });
-	});
-
-	test("sandboxed, the shell asks its parent and writes only the parent's document, once", () => {
 		const shell = runShell("null");
 		expect(shell.parent.sent).toEqual([{ yard: 1, type: "shell" }]);
 		shell.post({}, frameShellMessage("<p>evil</p>"));

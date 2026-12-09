@@ -32,7 +32,7 @@
 		else if (view.handKind === "flow") void view.createFlow().then(done("flow"));
 		else void view.createCron().then(done("cron"));
 	}
-	let fileInput = $state<HTMLInputElement>();
+	let fileInput = $state<HTMLInputElement>(); // ui-state: the hidden file input's element
 	const sizeText = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 	const PLACEHOLDER = {
 		curl: "curl -X POST https://api.example.com/orders -H 'Content-Type: application/json' -d '{\"sku\": \"A1\"}'",

@@ -10,7 +10,7 @@ import { flagValues, webUrlOf } from "./mod.ts";
 import { arg, fail, has, positionals, say } from "./util.ts";
 import { currentWorkspace, orgOf, projectIdOf } from "./workspace.ts";
 
-const VALUE_FLAGS = ["server", "api", "org", "workspace", "project", "context", "title"];
+const VALUE_FLAGS = ["server", "org", "workspace", "project", "context", "title"];
 const USAGE = `usage:
   yard agent list [--json]                            The workspace's agents: provider, model, what each is for
   yard agent show <name|id> [--json]                  Its spec (instructions), tags, computer and notes

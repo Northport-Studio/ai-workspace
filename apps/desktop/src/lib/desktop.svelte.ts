@@ -2,7 +2,7 @@
  * The window's state: one poll of `yard desktop`'s `/api/state` every two seconds, and the calls the pages make.
  * The session key comes in the URL fragment the shell opened the window with (`#key=…`), which no request carries.
  */
-import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerChoice, ServerKind } from "./types.ts";
+import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerChoice, ServerKind } from "@yard/shared/desktop";
 
 export type Page = "computer" | "workspaces" | "settings" | "control" | "activity" | "logs";
 

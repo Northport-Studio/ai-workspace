@@ -72,10 +72,6 @@ export const numbered: DiffLine[] = [
 	{ type: "hunk", text: "@@ -40,3 +41,9 @@" },
 	{ type: "add", text: "      <BulkActionBar count={selection.size} onUndo={selection.undo} />", newNo: 44 },
 ];
-export const gitCommits = [
-	{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range" },
-	{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo" },
-];
 export const commits: CommitPickerItem[] = [
 	{ sha: "7be03d15", short: "7be03d", message: "Bulk bar with Undo", author: "Claude Opus", when: "4m ago" },
 	{ sha: "a41f9c2d", short: "a41f9c", message: "Selection state + shift-range, including the keyboard path for range select", author: "Claude Opus", when: "12m ago" },

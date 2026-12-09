@@ -1,0 +1,10 @@
+{
+  "id": "everything",
+  "name": "Everything",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "folder",
+  "feature": "everything",
+  "views": ["views/page.json"],
+  "description": "The one place to browse anything, as columns, a list or a canvas. Off, its page and sidebar row go; ⌘K still finds things."
+}

@@ -1,7 +1,7 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { hostExec } from "./exec.ts";
 import { checkForUpdate, installUpdate, pathNotice, type ReleaseFile, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 
@@ -10,7 +10,7 @@ const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data)
 
 /** A release as the API serves it: an archive holding a `yard` that prints `version`. */
 function release(version: string) {
-	const dir = mkdtempSync(join(tmpdir(), "yard-release-"));
+	const dir = tempDir("yard-release-");
 	writeFileSync(join(dir, "yard"), `#!/bin/sh\necho ${version}\n# build ${Math.random()}\n`);
 	chmodSync(join(dir, "yard"), 0o755);
 	const name = `yard-${platform}-${process.arch}.tar.gz`;
@@ -40,8 +40,7 @@ describe("yard update", () => {
 		expect(newest.downloads()).toBe(0);
 
 		// The installed executable is replaced by the downloaded build of the same version.
-		const bin = mkdtempSync(join(tmpdir(), "yard-bin-"));
-		const target = join(bin, "yard");
+		const target = join(tempDir("yard-bin-"), "yard");
 		writeFileSync(target, "#!/bin/sh\necho 1.4.0\n# the damaged install\n");
 		chmodSync(target, 0o755);
 		await installUpdate(forced!, target, hostExec, { fetch: newest.serve });
@@ -53,8 +52,7 @@ describe("yard update", () => {
 	test("a forced download that does not match its checksum changes nothing", async () => {
 		const newest = release("1.4.0");
 		const forced = (await checkForUpdate("https://api.test", { fetch: newest.serve, current: "1.4.0", force: true }))!;
-		const bin = mkdtempSync(join(tmpdir(), "yard-bin-"));
-		const target = join(bin, "yard");
+		const target = join(tempDir("yard-bin-"), "yard");
 		writeFileSync(target, "the install as it was\n");
 		await expect(installUpdate({ ...forced, file: { ...forced.file!, sha256: "0".repeat(64) } }, target, hostExec, { fetch: newest.serve })).rejects.toThrow("checksum");
 		expect(readFileSync(target, "utf8")).toBe("the install as it was\n");
@@ -88,7 +86,7 @@ describe("the notice when yard is not on PATH", () => {
 	});
 
 	test("a link to the executable in a folder that is on PATH counts: the shell finds it", () => {
-		const base = mkdtempSync(join(tmpdir(), "yard-path-"));
+		const base = tempDir("yard-path-");
 		mkdirSync(join(base, "install"));
 		mkdirSync(join(base, "local-bin"));
 		writeFileSync(join(base, "install", "yard"), "#!/bin/sh\n");
@@ -101,7 +99,7 @@ describe("the notice when yard is not on PATH", () => {
 
 describe("another yard earlier on PATH", () => {
 	const setup = () => {
-		const base = mkdtempSync(join(tmpdir(), "yard-shadow-"));
+		const base = tempDir("yard-shadow-");
 		for (const dir of ["home-bin", "usr-local-bin", "links"]) mkdirSync(join(base, dir));
 		for (const dir of ["home-bin", "usr-local-bin"]) {
 			writeFileSync(join(base, dir, "yard"), "#!/bin/sh\n");

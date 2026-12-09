@@ -18,11 +18,8 @@ describe("the chat list", () => {
 			["pricing", "This pane"],
 			["billing", "Pane 2"],
 		]);
-	});
-
-	test("with one pane, a project row names no pane", () => {
-		const list = chatList({ tabs, panes: [{ id: "p1", tabs: tabs.map((t) => t.key) }], focused: "p1", conversations: [] });
-		expect(list.projects.every((p) => p.pane === null)).toBe(true);
+		const onePane = chatList({ tabs, panes: [{ id: "p1", tabs: tabs.map((t) => t.key) }], focused: "p1", conversations: [] });
+		expect(onePane.projects.every((p) => p.pane === null)).toBe(true);
 	});
 
 	test("people and groups, unread first, and a muted one does not count", () => {

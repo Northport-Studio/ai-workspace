@@ -10,7 +10,6 @@
 	 * `?dir=`, `?root=`) and the file dialog's "Open beside" open the tree on the left and the viewer and editor on the
 	 * right, like a project's Files tab. Repository files are read here; an old link to a project's files goes there.
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import FilesList from "#lib/files/FilesList.svelte";
 	import { FilesList as FilesListState } from "#lib/files/files-list.svelte.ts";
 	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
@@ -22,6 +21,7 @@
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import "#lib/code/highlight.css";
 	import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
+	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import { repoKey, repoName, splitRepoKey } from "#lib/files/repo-nodes.ts";
 	import { RepoFilesState } from "#lib/files/repo-files.svelte.ts";
@@ -44,6 +44,12 @@
 	const files = useFiles();
 	/** The tree and the editor, instead of the list: asked for, or a file or folder the address names. */
 	const browsing = $derived(["editor", "path", "dir", "root", "line"].some((key) => page.url.searchParams.has(key)));
+	/** The workspace's own files in the editor: made each time the tree and the editor show. */
+	const bench = $derived(
+		browsing
+			? untrack(() => new WorkbenchState({ workspaceId, root, toast: (text, tone) => shell.toast(text, tone), onconflict: (id) => shell.openConflict(id), conflicted: (path) => files?.conflicted(root, path) ?? false }))
+			: null,
+	);
 	const sidebar = useSidebar();
 	const entities = new EverythingEntities(() => session.workspace?.id);
 	const list = untrack(() => new FilesListState(session, sidebar, files, entities));
@@ -251,14 +257,14 @@
 	{/if}
 {/snippet}
 
-{#if !browsing}
+{#if !bench}
 	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-view="everything" data-files-view="list">
 		<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
 			<div class="flex w-full max-w-[1064px] flex-col gap-6 px-6 pt-8 pb-28 max-sm:px-4 max-sm:pt-4">
 				<FilesList {list} title="Everything" browseHref={`${base}/everything?editor`} onopenbeside={(row) => window.open(row.href, "_blank", "noopener")} />
 				{#if modViews.length && workspaceId}
 					<section class="flex flex-col gap-4" data-everything-views>
-						<ViewSlot {workspaceId} slot="everything.view" showTitle context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
+						<ViewSlot registry={viewRegistry} {workspaceId} slot="everything.view" showTitle context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)} />
 					</section>
 				{/if}
 			</div>
@@ -278,7 +284,7 @@
 		</PageHeader>
 				<FileWorkbench
 			{workspaceId}
-			{root}
+			{bench}
 			{target}
 			readOnly={!shell.canEdit}
 			{readOnlyReason}
@@ -290,9 +296,7 @@
 				repoFiles.clear();
 				visit(path);
 			}}
-			toast={(text, tone) => shell.toast(text, tone)}
 			ondirtychange={(value) => (dirty = value)}
-			onconflict={(id) => shell.openConflict(id)}
 		/>
 	</div>
 {/if}
@@ -328,5 +332,5 @@
 {/if}
 
 {#if pending}
-	<DiscardChangesDialog onconfirm={leave} oncancel={() => (pending = null)} />
+	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={leave} oncancel={() => (pending = null)} />
 {/if}

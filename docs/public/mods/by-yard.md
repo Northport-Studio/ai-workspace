@@ -5,7 +5,7 @@ description: The mods that ship with Yard, what each one does, and what happens 
 section: Reference
 group: Mods
 order: 2
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - mods/*/mod.json
   - mods/*/views/page.json
@@ -23,7 +23,6 @@ These mods ship with Yard. They are on in every workspace until you turn one off
 | --- | --- |
 | Actions | Repeatable scripts, forms and workflows that run on a computer, as buttons, in ⌘K and as tools for agents. |
 | App hosting | Run your apps on a computer, with previews of each project and public addresses on your own domains. |
-| Canvas | Sheets of notes, specs, charts and prototypes laid out side by side. A project's own canvas stays either way. |
 | Checklist | A short checklist on a project, in the sidebar or in a doc. Agents can add and tick items too. |
 | Docs | The workspace's documents, filed in folders, with blocks, comments and views from other mods. |
 | Feedback | An inbox for what people send from your app or a hosted form, with a spec, work or a prototype one click away. |
@@ -53,7 +52,19 @@ All of these except Checklist and Jira are parts of Yard itself. Turning one off
 | Plan | Plan, Calendar and `yard task` |
 | Prototypes | The Prototypes pages |
 
-The agent's rules for that part go too. Mods, Computers, Home, Inbox, Everything, projects and the agent itself cannot be turned off.
+The agent's rules for that part go too.
+
+The workspace's frame is made of mods as well, so you can switch it back to a plain chat one part at a time:
+
+| Mod | What goes when it is off |
+| --- | --- |
+| Sidebar | The column on the left. A compact switcher at the top shows the workspace and its places instead |
+| Composer | Writing in a chat. Chats become read-only, with **Turn on Composer**; agents still post |
+| Preview | The preview cards of a project's running ports in its chat. Publishing a port stays with App hosting |
+| Running | The Running page, its sidebar row and its phone tab. What runs keeps running |
+| Everything | The Everything page, its sidebar row and its phone tab. ⌘K still finds things |
+
+Mods, Computers, Home, Inbox, projects and the agent itself cannot be turned off.
 
 ## Turning one off
 

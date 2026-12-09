@@ -25,15 +25,13 @@ describe("usage counts", () => {
 		expect(counts.get("loose")).toBe(1);
 		// Without the blocks only direct links count, as before.
 		expect(usageCounts([{ links: ["outer"] }]).get("note")).toBeUndefined();
-	});
-
-	test("a loop in a broken document does not hang the count", () => {
-		const counts = usageCounts([{ links: ["a"] }], [
+		// A loop in a broken document does not hang the count.
+		const looped = usageCounts([{ links: ["a"] }], [
 			{ id: "a", parent: "b" },
 			{ id: "b", parent: "a" },
 		]);
-		expect(counts.get("a")).toBe(1);
-		expect(counts.get("b")).toBe(1);
+		expect(looped.get("a")).toBe(1);
+		expect(looped.get("b")).toBe(1);
 	});
 });
 

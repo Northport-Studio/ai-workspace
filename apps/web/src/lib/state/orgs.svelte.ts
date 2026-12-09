@@ -4,7 +4,7 @@ import { isOrgAdmin, type OrgRole } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 
 import { errorText } from "#lib/format/nav.ts";
-export { emailDomain, MAX_EMAIL_DOMAINS } from "#lib/format/orgs.ts";
+;
 
 export type Org = components["schemas"]["Org"];
 export type Member = components["schemas"]["Member"];

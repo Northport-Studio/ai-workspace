@@ -76,23 +76,17 @@ describe("what a prompt box attaches", () => {
 		expect(files.items[0]!.excerpt).toBe("a,b\n1,2\n");
 	});
 
-	test("a picture of the workspace named with @ loads its thumbnail from the workspace", () => {
+	test("a file of the workspace named with @ is attached as it is, once; a picture loads its thumbnail from the workspace", () => {
 		const files = new ComposerAttachments(
 			() => "ws_1",
 			(path) => `https://api/file?path=${path}`,
 		);
 		files.mention("shots/today.png");
 		files.mention("docs/plan.md");
+		files.mention("docs/plan.md");
+		expect(files.items).toHaveLength(2);
 		expect(files.items[0]).toMatchObject({ kind: "image", thumb: "https://api/file?path=shots/today.png" });
-		expect(files.items[1]).toMatchObject({ kind: "text" });
+		expect(files.items[1]).toMatchObject({ kind: "text", name: "plan.md", path: "docs/plan.md" });
 		expect(files.items[1]!.thumb).toBeUndefined();
-	});
-
-	test("a file of the workspace named with @ is attached as it is, once", () => {
-		const files = new ComposerAttachments(() => "ws_1");
-		files.mention("docs/plan.md");
-		files.mention("docs/plan.md");
-		expect(files.items).toHaveLength(1);
-		expect(files.items[0]).toMatchObject({ name: "plan.md", path: "docs/plan.md" });
 	});
 });

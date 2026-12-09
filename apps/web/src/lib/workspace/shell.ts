@@ -1,6 +1,7 @@
 import type { Block } from "@yard/shared/canvas";
 import type { HubSocket } from "@yard/shared/realtime";
 import type { components } from "@yard/shared/client";
+import type { FeatureKey } from "@yard/shared/mod";
 import { getContext, setContext } from "svelte";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
@@ -13,6 +14,8 @@ export interface WorkspaceShell {
 	/** The person may change things and the runner is there to do it. */
 	readonly canEdit: boolean;
 	readonly runnerOnline: boolean;
+	/** Yard's features whose mod is off here (plan 05). Left out where no mods load: everything on. */
+	readonly featuresOff?: ReadonlySet<FeatureKey>;
 	readonly socket: HubSocket;
 	/** URL the browser can load a workspace file from. `container` is a container slug. */
 	fileUrl(path: string, container?: string | null): string;

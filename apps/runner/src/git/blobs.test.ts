@@ -2,12 +2,12 @@
  * `repo.blobs`: the parsers against what git prints (fixtures captured from git 2.39), and the method against a real
  * clone: a linked file's blob id at the head of the workspace's copy, null once it is gone, and who last touched it.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { git, gitRepo, tempDir } from "@yard/shared/testing";
 import { RpcError } from "../rpc.ts";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { isRepoPath, parseLastCommit, parseLsTree } from "./blobs.ts";
 
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", name), "utf8");
@@ -51,22 +51,13 @@ describe("repo.blobs on a real clone", () => {
 	beforeAll(async () => {
 		t = createTestRunner();
 		await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" });
-		base = mkdtempSync(join(tmpdir(), "yard-blobs-"));
-		const remote = join(base, "atlas.git");
+		base = tempDir("yard-blobs-");
+		const remote = await gitRepo({ bare: true, dir: join(base, "atlas.git"), files: { "api/checkout.ts": "export const total = 1;\n", ".env.example": "HOST=\n" } });
 		other = join(base, "other");
-		mkdirSync(remote);
-		await git(remote, "init", "--bare", "-q", "-b", "main");
 		await git(base, "clone", "-q", remote, other);
-		mkdirSync(join(other, "api"));
-		writeFileSync(join(other, "api", "checkout.ts"), "export const total = 1;\n");
-		writeFileSync(join(other, ".env.example"), "HOST=\n");
-		await push("init");
 		await fetch();
 	});
-	afterAll(async () => {
-		await t.stop();
-		rmSync(base, { recursive: true, force: true });
-	});
+	afterAll(() => t.stop());
 
 	test("a linked file has a blob id; one that is not there has none; no commit is looked up unless asked", async () => {
 		const first = await blobs([{ path: "api/checkout.ts" }, { path: ".env.example" }, { path: "nope.ts" }]);

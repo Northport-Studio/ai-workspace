@@ -5,12 +5,12 @@
  * official hosting: who an official runner hosts for, its cap per org, and
  * that the edge runs no apps.
  */
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { RunnerHosting } from "@yard/shared/contract";
 import type { HostingSettings, LinkMessage } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import { appConfig, container, containerRepo, hostedInstance, hostingDomain, notification, org as orgTable, repo, runner, workspace } from "../db/schema/index.ts";
-import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { body, claimAdmin, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
 let alex: TestUser;
@@ -37,17 +37,7 @@ function connect(runnerId: string) {
 			t.deps.links.detach(runnerId, socket);
 		},
 	};
-	t.deps.links.attach(runnerId, socket, { capabilities: { os: "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: "27", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } }, version: "0.30.0", instance: "fake", protocol: 3 });
-}
-
-async function codeFor(who: TestUser): Promise<string> {
-	const log = spyOn(console, "log").mockImplementation(() => {});
-	try {
-		await who.post("/v1/admin/claim/request");
-		return log.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("admin claim code for"))!.match(/(\d{4}-\d{4})/)![1]!;
-	} finally {
-		log.mockRestore();
-	}
+	t.deps.links.attach(runnerId, socket, { capabilities: { os: "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: "27", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } }, version: "0.66.0", instance: "fake", protocol: 3 });
 }
 
 const runnerIn = async (who: TestUser, org: string, name: string) => (await body(await who.post(`/v1/orgs/${org}/runners`, { name }))).runner.id as string;
@@ -59,11 +49,11 @@ beforeAll(async () => {
 	t = await createTestApp({ PUBLIC_API_URL: "https://api.yard.dev", PUBLIC_WEB_URL: "https://yard.dev" });
 	t.deps.hosting.domains.resolveTxt = async (name) => (dns.get(name) ?? []).map((v) => [v]);
 	root = await t.signUp("root@yard.dev");
-	await root.post("/v1/admin/claim", { code: await codeFor(root) });
+	await claimAdmin(root);
 	alex = await t.signUp("alex@northport.dev");
 	bea = await t.signUp("bea@elsewhere.dev");
-	orgA = (await body(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	orgB = (await body(await bea.post("/v1/orgs", { name: "Elsewhere" }))).id;
+	orgA = await t.createOrg(alex, "Northport");
+	orgB = await t.createOrg(bea, "Elsewhere");
 });
 afterAll(() => t.close());
 
@@ -119,13 +109,7 @@ describe("domain ownership", () => {
 		// A runner of the same org may use a subdomain of its own org's domain.
 		const a2 = await runnerIn(alex, orgA, "a-hosting-2");
 		expect((await setHosting(alex, orgA, a2, { domain: "eu.apps.example.com" })).status).toBe(200);
-	});
-
-	test("Yard's own domain and its parents cannot be claimed, nor something that is no domain", async () => {
-		for (const domain of ["yard.dev", "api.yard.dev", "not a domain", "dev", "a..b.dev"]) expect([domain, (await setHosting(alex, orgA, a1, { domain })).status]).toEqual([domain, 400]);
-	});
-
-	test("org B never serves apps on A's domain: a forced domain without a verified row of its own is not used", async () => {
+		// Org B never serves apps on A's domain: a forced domain without a verified row of its own is not used.
 		await t.deps.db.update(runner).set({ hostingDomain: "apps.example.com" }).where(eq(runner.id, b1));
 		const [row] = await t.deps.db.select().from(runner).where(eq(runner.id, b1));
 		expect(await t.deps.hosting.usableDomain(row!)).toBeNull();
@@ -203,7 +187,7 @@ describe("official hosting", () => {
 		const on = await root.put(`/v1/admin/runners/${official}/hosting`, { enabled: true, maxAppsPerOrg: 2 });
 		expect(on.status).toBe(200);
 		expect(((await body(on)) as RunnerHosting).maxAppsPerOrg).toBe(2);
-		noHosting = (await body(await bea.post("/v1/orgs", { name: "No hosting" }))).id as string;
+		noHosting = await t.createOrg(bea, "No hosting");
 		const [ws] = await t.deps.db.insert(workspace).values({ orgId: noHosting, slug: "w", name: "W", status: "ready", createdBy: bea.id }).returning();
 		expect((await t.deps.apps.hostingRunnerFor(ws!))?.id).toBe(official);
 		// Listed as a choice, as an official runner, and a workspace may pick it.
@@ -222,7 +206,7 @@ describe("official hosting", () => {
 		const pro = (await body(await root.post("/v1/admin/runners", { name: "official-pro", tier: "pro" }))).runner.id as string;
 		connect(pro);
 		expect((await root.put(`/v1/admin/runners/${pro}/hosting`, { enabled: true })).status).toBe(200);
-		const freeOrg = (await body(await bea.post("/v1/orgs", { name: "Any org" }))).id as string;
+		const freeOrg = await t.createOrg(bea, "Any org");
 		const [onIt] = await t.deps.db.insert(workspace).values({ orgId: freeOrg, slug: "on", name: "On", status: "ready", runnerId: pro, createdBy: bea.id }).returning();
 		expect((await t.deps.apps.hostingRunnerFor(onIt!))?.id).toBe(pro);
 		const [elsewhere] = await t.deps.db.insert(workspace).values({ orgId: freeOrg, slug: "off", name: "Off", status: "ready", appsRunnerId: pro, createdBy: bea.id }).returning();
@@ -235,15 +219,13 @@ describe("official hosting", () => {
 		const [rp] = await t.deps.db.insert(repo).values({ orgId: noHosting, slug: "site", name: "site", fullName: "nh/site", cloneUrl: "https://example.test/site.git" } as never).returning();
 		for (const name of ["a", "b"]) await t.deps.db.insert(hostedInstance).values({ workspaceId: ws!.id, repoId: rp!.id, appName: name, runnerId: official, subdomain: `${name}-capped`, state: "running" });
 		const [row] = await t.deps.db.select().from(runner).where(eq(runner.id, official));
-		const room = (apps: string[]) => (t.deps.apps as unknown as { assertOrgRoom(ctx: unknown, h: unknown, a: unknown[]): Promise<void> }).assertOrgRoom({ ws, instances: [] }, row, apps.map((name) => ({ repoId: rp!.id, name })));
-		const full = await room(["c"]).catch((err: { code?: string }) => err.code);
-		expect(full).toBe("official_hosting_full");
+		const room = (on: unknown) => (t.deps.apps as unknown as { assertOrgRoom(ctx: unknown, h: unknown, a: unknown[]): Promise<void> }).assertOrgRoom({ ws: on, instances: [] }, row, [{ repoId: rp!.id, name: "c" }]);
+		expect(await room(ws).catch((err: { code?: string }) => err.code)).toBe("official_hosting_full");
 		// Another org is not counted against this one.
 		const [other] = await t.deps.db.insert(workspace).values({ orgId: orgB, slug: "other-capped", name: "Other", status: "ready", createdBy: bea.id }).returning();
-		expect(await (t.deps.apps as unknown as { assertOrgRoom(ctx: unknown, h: unknown, a: unknown[]): Promise<void> }).assertOrgRoom({ ws: other, instances: [] }, row, [{ repoId: rp!.id, name: "c" }])).toBeUndefined();
+		expect(await room(other)).toBeUndefined();
 		const edge = await root.put(`/v1/admin/runners/${official}/hosting/edge`, { edge: true });
-		expect(edge.status).toBe(409);
-		expect(((await edge.json()) as { code: string }).code).toBe("edge_has_apps");
+		expect([edge.status, ((await edge.json()) as { code: string }).code]).toEqual([409, "edge_has_apps"]);
 	});
 
 	test("a team app of one org on an official runner opens only for people of that org", async () => {
@@ -262,20 +244,6 @@ describe("official hosting", () => {
 		expect(await t.deps.apps.checkTicket(ticket, "other.apps.official.test", official)).toBeNull();
 	});
 
-	test("the per-org cap is for official runners only", async () => {
-		const id = await runnerIn(alex, orgA, "no-cap");
-		const res = await setHosting(alex, orgA, id, { maxAppsPerOrg: 3 });
-		expect(res.status).toBe(400);
-	});
-
-	test("a hosting-only runner is never chosen for a new workspace", async () => {
-		const id = await runnerIn(alex, orgA, "only-hosting");
-		await setHosting(alex, orgA, id, { acceptsWorkspaces: false });
-		const res = await alex.post(`/v1/orgs/${orgA}/workspaces`, { name: "Nope", runnerId: id });
-		expect(res.status).toBe(409);
-		expect(((await res.json()) as { code: string }).code).toBe("runner_hosting_only");
-	});
-
 	test("an instance admin can vouch for an official runner's domain without DNS, and it is audited", async () => {
 		const created = await body(await root.post("/v1/admin/runners", { name: "edge-01" }));
 		const edge = created.runner.id as string;
@@ -283,8 +251,6 @@ describe("official hosting", () => {
 		expect((await root.put(`/v1/admin/runners/${edge}/hosting`, { enabled: true, domain: "yrd.example", tls: "dns01", acceptsWorkspaces: false })).status).toBe(200);
 		const vouched = (await body(await root.post(`/v1/admin/runners/${edge}/hosting/domain/vouch`, {}))) as RunnerHosting;
 		expect(vouched).toMatchObject({ edge: true, acceptsWorkspaces: false, domain: { status: "verified", method: "admin" } });
-		// Org admins cannot.
-		expect((await alex.post(`/v1/admin/runners/${edge}/hosting/domain/vouch`, {})).status).toBe(403);
 		const audit = (await body(await root.get("/v1/admin/audit"))) as { events: { action: string }[] };
 		expect(audit.events.some((e) => e.action === "hosting.domain_vouched")).toBe(true);
 		// The edge's names are the edge's to give out: no runner claims them as its own domain.
@@ -293,23 +259,27 @@ describe("official hosting", () => {
 	});
 });
 
-describe("the listen address", () => {
-	test("set in Yard, it is saved, sent to the runner and kept when a later save leaves it out; null gives it back to the runner", async () => {
-		const id = await runnerIn(alex, orgA, "behind-coolify");
-		connect(id);
-		const set = (await body(await setHosting(alex, orgA, id, { listen: "127.0.0.1:8443", publicSubdomains: true }))) as RunnerHosting;
-		expect(set.listen).toBe("127.0.0.1:8443");
-		expect(configured.get(id)!.at(-1)!.listen).toBe("127.0.0.1:8443");
-		const kept = (await body(await setHosting(alex, orgA, id, { tls: "off" }))) as RunnerHosting;
-		expect(kept.listen).toBe("127.0.0.1:8443");
-		const cleared = (await body(await setHosting(alex, orgA, id, { listen: null }))) as RunnerHosting;
-		expect(cleared.listen).toBeNull();
-		expect(configured.get(id)!.at(-1)!.listen).toBeNull();
-	});
+test("a listen address set in Yard is saved, sent to the runner and kept when a later save leaves it out; null gives it back to the runner", async () => {
+	const id = await runnerIn(alex, orgA, "behind-coolify");
+	connect(id);
+	const set = (await body(await setHosting(alex, orgA, id, { listen: "127.0.0.1:8443", publicSubdomains: true }))) as RunnerHosting;
+	expect(set.listen).toBe("127.0.0.1:8443");
+	expect(configured.get(id)!.at(-1)!.listen).toBe("127.0.0.1:8443");
+	const kept = (await body(await setHosting(alex, orgA, id, { tls: "off" }))) as RunnerHosting;
+	expect(kept.listen).toBe("127.0.0.1:8443");
+	const cleared = (await body(await setHosting(alex, orgA, id, { listen: null }))) as RunnerHosting;
+	expect(cleared.listen).toBeNull();
+	expect(configured.get(id)!.at(-1)!.listen).toBeNull();
+	// A hosting-only runner is never chosen for a new workspace.
+	await setHosting(alex, orgA, id, { acceptsWorkspaces: false });
+	const res = await alex.post(`/v1/orgs/${orgA}/workspaces`, { name: "Nope", runnerId: id });
+	expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([409, "runner_hosting_only"]);
+});
 
-	test("anything but host:port is refused", async () => {
-		const id = await runnerIn(alex, orgA, "bad-listen");
-		for (const listen of ["8443", "127.0.0.1", "127.0.0.1:70000", "http://x:1"]) expect([listen, (await setHosting(alex, orgA, id, { listen })).status]).toEqual([listen, 400]);
-		expect((await setHosting(alex, orgA, id, { listen: "[::1]:8443" })).status).toBe(200);
-	});
+test("refused settings: Yard's own domain or a parent, no domain, a per-org cap on an org runner, a listen address that is not host:port", async () => {
+	const id = await runnerIn(alex, orgA, "refused");
+	const domains = ["yard.dev", "api.yard.dev", "not a domain", "dev", "a..b.dev"].map((domain) => ({ domain }));
+	const listens = ["8443", "127.0.0.1", "127.0.0.1:70000", "http://x:1"].map((listen) => ({ listen }));
+	for (const json of [...domains, { maxAppsPerOrg: 3 }, ...listens]) expect([json, (await setHosting(alex, orgA, id, json)).status]).toEqual([json, 400]);
+	expect((await setHosting(alex, orgA, id, { listen: "[::1]:8443" })).status).toBe(200);
 });

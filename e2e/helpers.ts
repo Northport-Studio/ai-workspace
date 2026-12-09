@@ -34,8 +34,6 @@ export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number;
 export const topCount = (page: Page) => page.locator(`${TOP}:not([data-frame-member])`).count();
 export const blockWith = (page: Page, text: string) => page.locator(TOP, { hasText: text }).first();
 export const byId = (page: Page, id: string) => page.locator(`${TOP}[data-bid="${id}"]`);
-/** A selected block's action bar: in the block, or for a frame drawn over everything just above it. */
-export const barOf = (page: Page, id: string) => page.locator(`[data-canvas-layer] > :is([data-bid="${id}"], [data-frame-bar="${id}"])`).getByRole("toolbar", { name: "Block actions" });
 export const idOf = async (page: Page, text: string) => (await blockWith(page, text).getAttribute("data-bid"))!;
 
 /** Where a block is on the canvas, in canvas units (not screen pixels). */
@@ -193,29 +191,6 @@ export async function setSpecFirst(composer: Locator, on: boolean): Promise<void
 	await composer.page().keyboard.press("Escape");
 }
 
-/** The modes a start composer's menu offers, each as `mode:checked`, read from the open menu (closed again after). */
-export async function modeList(composer: Locator): Promise<string[]> {
-	await composer.locator("[data-composer-modes]").click();
-	const items = composer.page().locator("[role='menu'] [data-composer-mode]");
-	await items.first().waitFor({ timeout: 10_000 });
-	const list = await items.evaluateAll((els) => els.map((el) => `${el.getAttribute("data-composer-mode")}:${el.getAttribute("aria-checked")}`));
-	await composer.page().keyboard.press("Escape");
-	await items.first().waitFor({ state: "detached", timeout: 10_000 });
-	return list;
-}
-
-/** "Create an empty project", from the start composer's + menu. */
-export async function createEmpty(composer: Locator): Promise<void> {
-	await composer.locator("[data-composer-attach]").click();
-	await composer.page().locator("[role='menu'] [data-composer-empty]").click();
-}
-
-/** "Add context" in the start composer's + menu: the workspace picker. */
-export async function addContext(composer: Locator): Promise<void> {
-	await composer.locator("[data-composer-attach]").click();
-	await composer.page().locator("[role='menu'] [data-attach-from='context']").click();
-}
-
 /** Writes in a work composer and starts what it is set to (its primary button: "Start work", "Ask", "Investigate", …). */
 export async function startFrom(composer: Locator, kind: WorkKind, text: string): Promise<void> {
 	await composer.waitFor({ timeout: 15_000 });
@@ -235,11 +210,14 @@ export async function answerPrototypeQuestions(page: Page): Promise<void> {
 	await card.waitFor({ state: "detached", timeout: 30_000 });
 }
 
-/** An entry of the selection's "More" menu on a board: Pin to the sidebar, Frame, Show on sheet, Draft monitors. */
-export async function selectionAction(page: Page, action: "pin-nav" | "frame" | "show-on-sheet" | "draft-monitors"): Promise<void> {
-	await page.locator("[data-selection-more]").first().click();
-	await page.locator(`[data-selection-menu] [data-bulk-action='${action}']`).click();
+/** New project with ⌘J (Control+J off a Mac): Home's start box opens with the draft, and takes the focus. */
+export async function openDock(page: Page): Promise<Locator> {
+	await page.keyboard.press("ControlOrMeta+j");
+	const composer = dock(page);
+	await composer.waitFor({ timeout: 15_000 });
+	return composer;
 }
+
 
 /**
  * Asks for something from the board's bar with what is selected as its context: picks the mode (a spec is Work with
@@ -253,14 +231,6 @@ export async function requestFromBoard(page: Page, kind: "work" | "spec" | "prot
 /** Home's start box: where New project (⌘J) and every "Start work" land. */
 export const dock = (page: Page) => page.locator("[data-view='home'] [data-composer='start']");
 
-/** New project with ⌘J (Control+J off a Mac): Home's start box opens with the draft, and takes the focus. */
-export async function openDock(page: Page): Promise<Locator> {
-	await page.keyboard.press("ControlOrMeta+j");
-	const composer = dock(page);
-	await composer.waitFor({ timeout: 15_000 });
-	return composer;
-}
-
 /**
  * A project's page, from any of its views (Files, Git, Apps): the spec page while the spec is written or reviewed
  * (`[data-project-form='spec']`), the project page with its cards after that (`'project'`). An opened spec stays as it is.
@@ -270,8 +240,6 @@ export async function projectPage(page: Page): Promise<void> {
 	await page.locator("[data-view='container'] [data-project-page]").first().waitFor({ timeout: 20_000 });
 }
 
-/** Which form the project's page has: `spec` (the spec is the page, with "Start work" at its foot) or `project` (the cards). */
-export const projectForm = async (page: Page) => (await page.locator("[data-view='container'][data-project-form]").getAttribute("data-project-form")) as "spec" | "project";
 
 /**
  * The project's spec in its editor (`[data-spec-pane]`). On the spec page it is the page itself; on the project page
@@ -300,16 +268,6 @@ export async function specTab(page: Page, tab: "chat" | "context"): Promise<void
 	} else await page.locator("[data-project-tabs] a", { hasText: "Plan" }).click();
 }
 
-/** A new canvas of the seeded workspace, and its address: the page whose chat is a column of its own, with tabs, list, collapse and minimise. */
-export async function canvasChatPath(e2e: E2E, who: Who = "alex", name = "Chats"): Promise<string> {
-	const made = await e2e.api<{ id: string }>(who, `/v1/workspaces/${e2e.seeded.workspace!.id}/sheets`, { json: { name } });
-	return `/:org/w/:workspace/canvases/${made.id}`;
-}
-
-/** A new direct project, not started, for a journey about its chat: a project is where a conversation lives now. */
-export async function chatProject(e2e: E2E, who: Who, title = "A conversation"): Promise<{ id: string; slug: string; chatId: string }> {
-	return e2e.api(who, `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`, { json: { instructions: title, title, flow: "direct", start: false, blockIds: [] } });
-}
 
 /** Opens a project's page at its address. */
 export async function gotoProject(e2e: E2E, page: Page, slug: string, query = ""): Promise<void> {
@@ -329,17 +287,13 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 	};
 }
 
-/** The canvases as tabs: on the strip along the bottom of a canvas, or on a phone the row above the tools. */
-export const SHEET_TABS = ":is([data-board-dock], [data-board-tabs-row]) [data-sheet-tabs]";
-
 /**
- * Back to the workspace's own document as a canvas from anywhere in it: the palette's "Go to the canvas" (in the app,
- * no reload, so what lives only in memory, like a chat's draft, stays), then its tab ("Main") on the strip.
+ * Back to the workspace's main canvas from anywhere in it: the palette's "Go to the canvas" (in the app, no reload, so
+ * what lives only in memory, like a chat's draft, stays).
  */
 export async function toWorkspaceCanvas(page: Page): Promise<void> {
-	if (!(await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).count())) await viaPalette(page, "Go to the canvas");
-	await page.locator(`${SHEET_TABS} [data-sheet-tab='first'] [role='tab']`).first().click();
-	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 15_000 });
+	if (!(await page.locator("[data-view='canvas'] [data-canvas]").count())) await viaPalette(page, "Go to the canvas");
+	await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 15_000 });
 }
 
 /**
@@ -440,28 +394,6 @@ export async function recentRows(e2e: E2E, page: Page, items: { kind: "doc" | "p
 	return section;
 }
 
-/**
- * Opens these docs on `page` (the last one given is the latest) and returns the sidebar's Recents section: its rows are
- * `[data-nav-doc='recent:<id>']`, rows a drag can start from and drop onto, beside whatever page is open next. Recents
- * lists five: opening more things pushes these out again. Waits until the account has the visits, so a reload keeps them.
- */
-export async function recentsSection(e2e: E2E, page: Page, docs: { id: string }[]): Promise<Locator> {
-	const base = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
-	const section = page.locator("[data-sidebar='left'] [data-nav-kind-section='recent']").first();
-	for (const doc of docs) {
-		await page.goto(`${base}/docs/${encodeURIComponent(doc.id)}`, { waitUntil: "domcontentloaded" });
-		await page.locator(`[data-doc-page='${doc.id}']`).waitFor({ timeout: 20_000 });
-		await showProjects(page, "sidebar");
-		await section.locator(`[data-nav-doc='recent:${doc.id}']`).waitFor({ timeout: 20_000 });
-	}
-	await until(
-		"the visits are kept",
-		() => e2e.api<{ preferences: { recent?: { id: string }[] } }>("alex", "/v1/auth/me/preferences"),
-		({ preferences }) => docs.every((doc) => preferences.recent?.some((item) => item.id === doc.id)),
-		20_000,
-	);
-	return section;
-}
 
 export async function filesList(page: Page): Promise<Locator> {
 	const list = page.locator("[data-view='everything'] [data-files-list]").first();
@@ -548,7 +480,7 @@ export async function keepShot(page: Page, name: string): Promise<void> {
 	await page.emulateMedia({ colorScheme: "light" });
 }
 
-/** A row of More in workspace (the ⋯ beside Workspace settings), by its id: "settings", "people", "insights", "feedback", "history", "repositories", "new-doc", "new-canvas", … */
+/** A row of More in workspace (the ⋯ beside Workspace settings), by its id: "settings", "people", "insights", "feedback", "history", "repositories", "new-doc", … */
 export async function moreItem(page: Page, id: string): Promise<Locator> {
 	await showProjects(page, "sidebar");
 	const item = page.locator(`[data-more-item='${id}']`);
@@ -565,8 +497,6 @@ export async function openDoc(page: Page, title?: string): Promise<void> {
 	await page.waitForSelector("[data-doc-page] [data-doc-body] .paper-doc", { timeout: 20_000 });
 }
 
-/** The bare address is Home; a canvas journey's browser goes on to the canvas by the harness. Kept for the journeys that make their own context. */
-export async function rememberCanvas(_e2e: E2E, _context: unknown, _who: Who): Promise<void> {}
 
 /** Opens what the floating next-step bar keeps behind its "…", unless it is open. */
 export async function openNextStep(page: Page): Promise<void> {

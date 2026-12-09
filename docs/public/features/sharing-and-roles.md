@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - packages/shared/src/roles.ts
   - apps/api/src/lib/workspace-scope.ts
@@ -88,8 +88,8 @@ people get their role in this order:
 
 ## Canvases and docs {#canvases-and-docs}
 
-Everything in a workspace is open to its members: its docs, prototypes, projects and sheets, each with what a member's
-workspace role allows. There are no restrictions on a single doc or sheet: what was once kept to a few people has joined
+Everything in a workspace is open to its members: its docs, prototypes, projects and canvas, each with what a member's
+workspace role allows. There are no restrictions on a single doc: what was once kept to a few people has joined
 the workspace's own, with its chats and links. To keep something from someone, keep it in another workspace.
 
 When someone loses access (removed from the organization, given a smaller

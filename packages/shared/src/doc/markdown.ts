@@ -1,6 +1,6 @@
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from "@tiptap/y-tiptap";
-import MarkdownIt from "markdown-it";
+
 import type Token from "markdown-it/lib/token.mjs";
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
 import type * as Y from "yjs";
@@ -9,16 +9,17 @@ import { readSchema, schemaAttrs, schemaFence, schemaOf } from "./schema-block.t
 import { readViewBlock, viewBlockAttrs, viewBlockFence, viewBlockOf } from "./view-block.ts";
 import { questionAttrs, questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
+import { createMarkdown } from "../markdown.ts";
 
 // CommonMark plus what GFM adds that the schema can hold: strikethrough, pipe tables and bare web addresses as links.
 // Images inside a sentence or from the web have no node in the schema: they stay as literal text instead of failing the parse.
-const md = new MarkdownIt("commonmark", { html: false, linkify: true }).enable(["strikethrough", "table", "linkify"]).disable(["image"]);
+const md = createMarkdown({ preset: "commonmark", linkify: true, images: false }).enable(["strikethrough", "table", "linkify"]);
 // Only what is written as an address (`https://…`) becomes a link; `example.com` and `a@b.co` stay the text they are.
 md.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false });
 // Links are found in text that is already read (the core rule). The inline rule reads the raw source and would take a backslash that escapes the next character into the address.
 md.inline.ruler.disable("linkify");
 /** Reads the one image an own-line `![title](path)` is; the main parser leaves images alone. */
-const imageMd = new MarkdownIt("commonmark", { html: false, linkify: false });
+const imageMd = createMarkdown({ preset: "commonmark" });
 
 const BYTES = /^(\d{1,15}) bytes$/;
 /** The title that marks an own-line web link as a link card. */

@@ -5,7 +5,7 @@ description: Run Yard itself on your own machine with yard server, and point the
 section: How-to
 group: Connect and configure
 order: 2
-updated: 2026-12-07
+updated: 2026-12-08
 covers:
   - apps/runner/src/cli/server.ts
   - apps/desktop/src/lib/screens/ServerChoice.svelte
@@ -66,4 +66,4 @@ Point `yard` at your server's API when you connect a computer:
 yard connect --server https://api.yard.example.com
 ```
 
-`yard login` is the same command, and `--api` is an older name for `--server`. See [Connect a computer](../install/runner.md#connect).
+`yard login` is the same command. See [Connect a computer](../install/runner.md#connect).

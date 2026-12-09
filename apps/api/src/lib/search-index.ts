@@ -103,7 +103,7 @@ export function textOfUpload(path: string, bytes: Uint8Array): string | null {
  * Backfills every workspace whose docs are not indexed yet, once at start and then every 10 minutes until each one
  * is done (a workspace whose runner is away waits for it).
  */
-export function startSearchBackfill(deps: Pick<AppDeps, "db" | "rooms" | "links">, leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+export function startSearchBackfill(deps: Pick<AppDeps, "db" | "rooms" | "links" | "scheduler">): void {
 	const done = new Set<string>();
 	const pass = async () => {
 		const rows = await deps.db.select({ id: workspace.id, runnerId: workspace.runnerId }).from(workspace);
@@ -117,7 +117,5 @@ export function startSearchBackfill(deps: Pick<AppDeps, "db" | "rooms" | "links"
 			}
 		}
 	};
-	const timer = setInterval(() => void leader("search-backfill", pass).catch(() => {}), 10 * 60_000);
-	timer.unref?.();
-	setTimeout(() => void leader("search-backfill", pass).catch(() => {}), 30_000).unref?.();
+	deps.scheduler.every("search-backfill", 10 * 60_000, pass, { firstMs: 30_000 });
 }

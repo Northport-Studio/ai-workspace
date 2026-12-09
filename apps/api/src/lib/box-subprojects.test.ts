@@ -5,10 +5,10 @@
  * of them in one call. None of this starts an agent, and none of it is crew delegation.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
+import { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, isNotNull } from "drizzle-orm";
-import * as Y from "yjs";
-import { chat, chatMessage, chatQueue, container, runner, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, chatQueue, container, workspace } from "../db/schema/index.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli, PROJECTS_PER_TURN, SUBPROJECTS_PER_TURN } from "./box-cli.ts";
 import { familySection } from "./chat/prompt.ts";
@@ -19,8 +19,6 @@ let wsId: string;
 let runnerId: string;
 let cli: BoxCli;
 const ids: Record<string, string> = {};
-const docs = new Map<string, Y.Doc>();
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 /** What `box.call` answered: `data` when it worked, `code` and `error` when it was refused. */
 // biome-ignore lint/suspicious/noExplicitAny: each op answers its own shape
@@ -40,11 +38,9 @@ const rowOf = async (slug: string) => (await t.deps.db.select().from(container).
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	for (const p of [
 		{ slug: "review", title: "Security review", status: "done" as const },
 		{ slug: "other", title: "Other work", status: "ready" as const },
@@ -52,20 +48,7 @@ beforeAll(async () => {
 		const [row] = await t.deps.db.insert(container).values({ workspaceId: wsId, instructions: p.title, createdBy: alex.id, ...p }).returning();
 		ids[p.slug] = row!.id;
 	}
-	const { links } = t.deps;
-	links.isOnline = () => true;
-	links.version = () => "0.23.0";
-	links.capabilities = () => caps;
-	links.call = (async () => ({ ok: true })) as typeof links.call;
-	t.deps.rooms.edit = async (docId, _runnerId, change) => {
-		const doc = docs.get(docId) ?? new Y.Doc();
-		docs.set(docId, doc);
-		let result!: ReturnType<typeof change>;
-		doc.transact(() => {
-			result = change(doc);
-		});
-		return result;
-	};
+	fakeRunner(t, runnerId);
 	cli = new BoxCli(t.deps);
 });
 afterAll(() => t.close());
@@ -110,7 +93,8 @@ describe("yard project create --batch", () => {
 		const more = await call("audit", "turn-batch", { op: "projects.createBatch", items: [{ title: "One more", instructions: "" }] });
 		expect(more).toMatchObject({ ok: false, code: "subproject_limit" });
 		expect((more as { error: string }).error).toContain(String(SUBPROJECTS_PER_TURN));
-	});
+		// A hundred whole project creations, each some 90 queries on PGlite: about 5 s on its own, more next to other files.
+	}, 30_000);
 });
 
 describe("family", () => {
@@ -135,8 +119,7 @@ describe("family", () => {
 		const parent = (await call("review", "turn-r", { op: "projects.family" })) as { data: Record<string, any> };
 		expect(parent.data.children.map((s: { project: string }) => s.project)).toEqual(expect.arrayContaining([a, b, c]));
 		const lone = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "lone", title: "Lone", instructions: "", status: "ready", createdBy: alex.id }).returning();
-		expect((await call(lone[0]!.slug, "turn-l", { op: "projects.family" })).ok).toBe(true);
-		expect((await call(lone[0]!.slug, "turn-l", { op: "projects.family" })) as unknown).toMatchObject({ data: { parent: null, siblings: [], children: [] } });
+		expect(await call(lone[0]!.slug, "turn-l", { op: "projects.family" })).toMatchObject({ ok: true, data: { parent: null, siblings: [], children: [] } });
 	});
 
 	test("message --siblings reaches every open sibling in one call, counted once, marked as from a sibling", async () => {

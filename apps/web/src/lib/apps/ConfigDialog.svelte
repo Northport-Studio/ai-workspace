@@ -29,7 +29,7 @@
 	const env = $derived(editor.env);
 
 	// Opened from an app's "N need a value": straight to the Environment section.
-	let envSection = $state<HTMLElement>();
+	let envSection = $state<HTMLElement>(); // ui-state: the environment section's element
 	$effect(() => {
 		if (editor.focus === "env" && envSection && env?.loaded) envSection.scrollIntoView({ block: "start" });
 	});

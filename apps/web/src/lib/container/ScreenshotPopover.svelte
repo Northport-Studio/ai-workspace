@@ -1,12 +1,11 @@
 <script lang="ts">
 	/* The screenshot form of a project, opened from its menu: a page or the virtual display, captured in its box and put on its canvas. */
 	import { Banner, Button, Checkbox, Popover, Select, TextField } from "@yard/shared/ui";
-	import { ScreenshotState, VIEWPORTS, type ViewportId } from "./screenshot.svelte.ts";
+	import { VIEWPORTS, type ScreenshotState, type ViewportId } from "./screenshot.svelte.ts";
 
 	interface Props {
-		workspaceId: string;
-		/** Container slug; null captures in the workspace's own box. */
-		container: string | null;
+		/** The form of the project it captures in, made by the page. */
+		shots: ScreenshotState;
 		/** What the popover hangs from; null while it is closed. */
 		anchor: HTMLElement | null;
 		onclose: () => void;
@@ -14,10 +13,7 @@
 		ontoast: (text: string) => void;
 	}
 
-	let { workspaceId, container, anchor, onclose, ontoast }: Props = $props();
-
-	// svelte-ignore state_referenced_locally
-	const shots = new ScreenshotState(workspaceId, container);
+	let { shots, anchor, onclose, ontoast }: Props = $props();
 
 	async function capture(mode: "url" | "screen") {
 		if (!(await shots.capture(mode))) return;

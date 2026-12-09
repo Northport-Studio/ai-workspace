@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button, Status } from "@yard/shared/ui";
 	import DirectWarning from "./DirectWarning.svelte";
-	import type { RunMode, Task } from "../types.ts";
+	import type { RunMode, Task } from "@yard/shared/desktop";
 
 	interface Props {
 		mode: RunMode;

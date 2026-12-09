@@ -14,7 +14,6 @@ import { RUN_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun, TestRunDir } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
-import { ReviewDigest } from "../contract/review.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 import { hostingDoctorMethods } from "./hosting-doctor.ts";
 import { SealedBundle, SealedValue, SealTarget, vaultMethods } from "./vault.ts";
@@ -137,7 +136,7 @@ export type ProjectPlan = z.infer<typeof ProjectPlan>;
 
 /**
  * A canvas document: the workspace's (its first sheet), another sheet of the workspace canvas (`sheet`), or one
- * container's. A runner older than 0.11.0 does not know `sheet`; the API opens sheets only on newer ones.
+ * container's.
  */
 export const DocRef = z.object({ workspaceId: z.string(), container: z.string().nullable().default(null), sheet: SheetRef.nullable().default(null) });
 /** `sheet` may be left out: the workspace canvas or a project. */
@@ -402,8 +401,6 @@ export const runnerMethods = {
 		z.object({ root: RootRef, target: z.string(), path: z.string().optional(), maxLines: z.number().int().default(3000) }),
 		z.object({ diff: z.string(), truncated: z.boolean() }),
 	),
-	/** The review digest of a checkout's HEAD against its merge base with `base` (`origin/main`), computed in the box. */
-	"review.digest": defineMethod(z.object({ root: RootRef, base: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/) }), ReviewDigest),
 	"git.commit": defineMethod(z.object({ root: RootRef, message: z.string(), author: GitAuthor }), z.object({ sha: z.string().nullable() })),
 	"git.revert": defineMethod(z.object({ root: RootRef, sha: z.string(), author: GitAuthor }), z.object({ sha: z.string() })),
 	"git.discard": defineMethod(z.object({ root: RootRef, paths: z.array(z.string()) }), OkResult),
@@ -946,8 +943,7 @@ export const FILE_CHUNK_BYTES = 1024 * 1024;
 export const FILE_STREAM_WINDOW = 8;
 /** The largest file either stream moves: what the direct file route has always allowed. */
 export const FILE_STREAM_MAX_BYTES = 512 * 1024 * 1024;
-/** The first runner version with `fs.readStream` and `fs.writeStream`. */
-export const FILE_STREAM_RUNNER_VERSION = "0.57.0";
+
 
 /** Chunks a file stream's sender writes. `head` comes first from `fs.readStream`; `end` follows the last `data`. */
 export const FileStreamOut = z.discriminatedUnion("type", [

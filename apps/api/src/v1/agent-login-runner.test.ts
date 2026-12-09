@@ -3,7 +3,7 @@
  * (when the person may open it and it is online), else personal before org before official.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { runner, workspace } from "../db/schema/index.ts";
+import { workspace } from "../db/schema/index.ts";
 import type { RunnerStreamHandle } from "../lib/link-registry.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -23,13 +23,10 @@ beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	sam = await t.signUp("sam@elsewhere.dev", "Sam Ortiz");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [personal] = await t.deps.db.insert(runner).values({ scope: "personal", ownerId: alex.id, name: "alex-laptop", tokenHash: "h-laptop", version: "0.19.0" }).returning();
-	const [shared] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.19.0" }).returning();
-	personalId = personal!.id;
-	orgRunnerId = shared!.id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: orgRunnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	personalId = await t.addRunner(orgId, { scope: "personal", orgId: null, ownerId: alex.id, name: "alex-laptop" });
+	orgRunnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId: orgRunnerId });
 	const links = t.deps.links;
 	links.isOnline = (id: string) => !offline.has(id);
 	links.openStream = (async (runnerId: string) => {
@@ -66,18 +63,17 @@ describe("agent sign-in runner", () => {
 
 	test("the workspace's runner offline: another runner of its org beats a personal one and other orgs' runners", async () => {
 		const orgId = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace))[0]!.orgId;
-		const otherOrgId = ((await (await alex.post("/v1/orgs", { name: "Overiit" })).json()) as { id: string }).id;
-		const [sibling] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-02", tokenHash: "h-box-02", version: "0.19.0" }).returning();
-		const [foreign] = await t.deps.db.insert(runner).values({ scope: "org", orgId: otherOrgId, name: "overiit-1", tokenHash: "h-overiit", version: "0.19.0" }).returning();
+		const sibling = await t.addRunner(orgId, { name: "box-02" });
+		const foreign = await t.addRunner(await t.createOrg(alex, "Overiit"), { name: "overiit-1" });
 		offline.add(orgRunnerId);
 		try {
 			const state = await start(alex, { workspaceId: wsId });
-			expect(state.runner?.id).toBe(sibling!.id);
-			expect(state.runner?.id).not.toBe(foreign!.id);
+			expect(state.runner?.id).toBe(sibling);
+			expect(state.runner?.id).not.toBe(foreign);
 		} finally {
 			offline.delete(orgRunnerId);
-			offline.add(sibling!.id);
-			offline.add(foreign!.id);
+			offline.add(sibling);
+			offline.add(foreign);
 		}
 	});
 

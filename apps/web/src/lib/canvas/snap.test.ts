@@ -42,16 +42,13 @@ describe("snapping a moved block", () => {
 describe("snapping a resized block", () => {
 	const other = { x: 400, y: 0, w: 100, h: 100 };
 
-	test("only the side being pulled snaps; the opposite side stays", () => {
+	test("only the side being pulled snaps; the opposite side stays, and a west handle moves x and keeps the right edge", () => {
 		const { rect, guides } = snapResize({ x: 100, y: 200, w: 296, h: 80 }, "e", [other], 6);
 		expect(rect).toEqual({ x: 100, y: 200, w: 300, h: 80 });
 		expect(guides).toEqual([{ axis: "x", at: 400, from: 0, to: 280 }]);
-	});
-
-	test("a west handle moves x and keeps the right edge", () => {
-		const { rect } = snapResize({ x: 497, y: 200, w: 103, h: 80 }, "sw", [other], 6);
-		expect(rect.x).toBe(500);
-		expect(rect.x + rect.w).toBe(600);
+		const west = snapResize({ x: 497, y: 200, w: 103, h: 80 }, "sw", [other], 6).rect;
+		expect(west.x).toBe(500);
+		expect(west.x + west.w).toBe(600);
 	});
 
 	test("never below the minimum size", () => {

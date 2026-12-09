@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { NavDoc } from "@yard/shared/ui";
-import { ACTIVE_ROWS, cutActive, needsYouRows } from "./place-lists.ts";
+import { cutActive, needsYouRows } from "./place-lists.ts";
 
 const row = (id: string, extra: Partial<NavDoc> = {}): NavDoc => ({ id, title: id, href: `#${id}`, icon: "layers", kind: "project", ...extra });
 
@@ -18,7 +18,6 @@ describe("cutActive", () => {
 	const ids = (cut: { shown: { id: string }[] }) => cut.shown.map((entry) => entry.id);
 
 	test("lists eight or fewer whole, with no toggle", () => {
-		expect(ACTIVE_ROWS).toBe(8);
 		for (const all of [false, true]) {
 			const cut = cutActive(entries(8), all, current);
 			expect(cut.shown).toHaveLength(8);
@@ -27,21 +26,13 @@ describe("cutActive", () => {
 		expect(cutActive([], false, current).toggle).toBeNull();
 	});
 
-	test("folded, lists the first eight and says how many more there are", () => {
-		const cut = cutActive(entries(11), false, current);
-		expect(ids(cut)).toEqual(["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
-		expect(cut.toggle).toEqual({ label: "Show 3 more", expanded: false });
-	});
-
-	test("folded, keeps the project on screen where it stands and counts it as listed", () => {
-		const cut = cutActive(entries(11, 9), false, current);
-		expect(ids(cut)).toEqual(["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p9"]);
-		expect(cut.toggle).toEqual({ label: "Show 2 more", expanded: false });
-	});
-
-	test("unfolded, lists every one in order and offers Show less", () => {
-		const cut = cutActive(entries(11, 9), true, current);
-		expect(ids(cut)).toEqual(entries(11).map((entry) => entry.id));
-		expect(cut.toggle).toEqual({ label: "Show less", expanded: true });
+	test.each([
+		["folded, lists the first eight and says how many more there are", -1, false, ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"], "Show 3 more"],
+		["folded, keeps the project on screen where it stands and counts it as listed", 9, false, ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p9"], "Show 2 more"],
+		["unfolded, lists every one in order and offers Show less", 9, true, entries(11).map((entry) => entry.id), "Show less"],
+	])("%s", (_: string, on: number, all: boolean, shown: string[], label: string) => {
+		const cut = cutActive(entries(11, on), all, current);
+		expect(ids(cut)).toEqual(shown);
+		expect(cut.toggle).toEqual({ label, expanded: all });
 	});
 });

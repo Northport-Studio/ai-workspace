@@ -16,27 +16,18 @@ describe("messageMentions", () => {
 		expect(groups.map((g) => g.id)).toEqual(["blocks"]);
 	});
 
-	test("no mentions: the text is drawn as it is", () => {
+	test("@Name of someone in the chat is a person pill; with no mentions the text is drawn as it is", () => {
 		expect(messageMentions(message("hello @nobody")).parts).toBeUndefined();
-	});
-
-	test("@Name of someone in the chat is a person pill", () => {
 		const { parts } = messageMentions(message("ask @Hannah Lee"), { people: [{ id: "u1", name: "Hannah Lee" }] });
 		expect(parts?.[1]).toEqual({ chip: expect.objectContaining({ kind: "person", label: "Hannah Lee", key: "person:u1" }) });
 	});
 });
 
 describe("referenceChipOf", () => {
-	test("a block the page says is gone is missing", () => {
+	test("a block the page says is gone is missing; only web addresses become link chips; a picture is a file chip with the image icon", () => {
 		expect(referenceChipOf({ kind: "block", target: "blk_9", title: "Old" }, { missing: () => true })).toMatchObject({ kind: "block", missing: true, label: "Old" });
-	});
-
-	test("only web addresses become link chips", () => {
 		expect(referenceChipOf({ kind: "link", target: "https://example.com", title: "" }, {})).toMatchObject({ kind: "url", href: "https://example.com", external: true });
 		expect(referenceChipOf({ kind: "link", target: "javascript:alert(1)", title: "x" }, {})).toBeNull();
-	});
-
-	test("a picture is a file chip with the image icon", () => {
 		expect(referenceChipOf({ kind: "image", target: "shot.png", title: "Shot" }, { fileHref: () => "/f" })).toMatchObject({ kind: "file", icon: "image", file: true, href: "/f" });
 	});
 });

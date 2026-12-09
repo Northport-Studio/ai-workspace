@@ -7,7 +7,6 @@
 	import { LinkedFiles, Picker, referenceRows, type ReferenceOptionRow } from "@yard/shared/ui";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { sourcesCount } from "./draft-text.ts";
-	import { allRepoFiles, type RepoFile } from "./repos.ts";
 	import type { DraftKind, WorkspaceMonitors } from "./store.svelte.ts";
 
 	interface Props {
@@ -21,15 +20,15 @@
 
 	let { store, kind, id, sources, canEdit, toast }: Props = $props();
 
-	let picking = $state(false);
-	let query = $state("");
-	let activeId = $state<string | null>(null);
-	let loading = $state(false);
-	let busyId = $state<string | null>(null);
-	let unlinking = $state<string | null>(null);
-	let note = $state<string | null>(null);
+	let picking = $state(false); // ui-state: the file picker is open
+	let query = $state(""); // ui-state: the picker's search text
+	let activeId = $state<string | null>(null); // ui-state: the row highlighted by the keyboard
+	let busyId = $state<string | null>(null); // ui-state: the file being linked, while the request runs
+	let unlinking = $state<string | null>(null); // ui-state: the file being unlinked, while the request runs
+	let note = $state<string | null>(null); // ui-state: what the last link or unlink said
 	/** Every file of every repository of the workspace, read when the picker first opens. */
-	let files = $state.raw<RepoFile[] | null>(null);
+	const files = $derived(store.repoFiles);
+	const loading = $derived(store.repoFilesLoading);
 
 	const linked = $derived(new Set(sources.map((source) => `${source.repoId}:${source.path}`)));
 	const items = $derived.by((): ReferenceOptionRow[] => {
@@ -43,14 +42,11 @@
 	async function open() {
 		picking = !picking;
 		if (!picking || files) return;
-		loading = true;
 		try {
-			files = await allRepoFiles(store.workspaceId);
+			await store.loadRepoFiles();
 		} catch (err) {
 			toast(`The repositories could not be read: ${(err as Error).message}`, "error");
 			picking = false;
-		} finally {
-			loading = false;
 		}
 	}
 

@@ -1,8 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { AskSecondOpinionBody, ChatChildren, ChooseHeldBody, CreateCrewRuleBody, CrewOverview, SecondOpinionFollowUpBody, SecondOpinionResult, SendSecondOpinionBody, StartStepsBody, StartStepsResult, CrewRule, CrewRuleOverrideBody, Ok, OrderBody, UpdateCrewRuleBody, UpdateCrewSettingsBody } from "@yard/shared/contract";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { positionsOf } from "../db/positions.ts";
 import { container, crewRule, crewRuleOverride, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { ruleDto } from "../lib/crew.ts";
@@ -149,7 +150,8 @@ export function registerCrewRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(orderRules, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
-		for (const [position, id] of c.req.valid("json").ids.entries()) await db.update(crewRule).set({ position }).where(and(eq(crewRule.id, id), eq(crewRule.workspaceId, scope.workspace.id)));
+		const { ids } = c.req.valid("json");
+		if (ids.length) await db.update(crewRule).set({ position: positionsOf(crewRule.id, ids) }).where(and(inArray(crewRule.id, ids), eq(crewRule.workspaceId, scope.workspace.id)));
 		return c.json(await crew.overview(scope.workspace.id), 200);
 	});
 

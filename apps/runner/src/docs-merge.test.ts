@@ -44,7 +44,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => stack.stop());
 
-test("an open board's docs join the workspace's with the same ids; one that was restricted too, its data whole and open to every member; one without docs is a canvas", async () => {
+test("an open board's docs join the workspace's with the same ids; one that was restricted too, its data whole and open to every member; one without docs is kept as an unlisted canvas", async () => {
 	const { canvasSheet, chat, container, cronMonitor, feedbackEntry } = schema;
 	const tab = async (name: string) => (await db().insert(canvasSheet).values({ workspaceId: wsId, name, kind: "tab", createdBy: alex.id }).returning())[0]!;
 	// The workspace's own docs.
@@ -84,10 +84,10 @@ test("an open board's docs join the workspace's with the same ids; one that was 
 	const sketches = await tab("Sketches");
 	const sketch = await rooms().edit(docIds.sheet(wsId, sketches.id), runner.runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 0, title: "Sketch" }).id);
 
-	const listed = await sheets(alex);
-	expect(listed.find((s) => s.id === research.id)).toBeUndefined();
-	expect(listed.find((s) => s.id === hiring.id)).toBeUndefined();
-	expect(listed.find((s) => s.id === sketches.id)).toMatchObject({ kind: "canvas" });
+	// None is listed (sheets were removed). One without docs becomes an old extra canvas: kept, its blocks whole.
+	const listed = (await sheets(alex)).map((s) => s.id);
+	for (const gone of [research, hiring, sketches]) expect(listed).not.toContain(gone.id);
+	expect((await db().select({ kind: canvasSheet.kind }).from(canvasSheet).where(eq(canvasSheet.id, sketches.id)))[0]).toEqual({ kind: "canvas" });
 	expect(readBlocks(await rooms().read(docIds.sheet(wsId, sketches.id), runner.runnerId, (doc) => doc)).map((b) => b.id)).toEqual([sketch]);
 
 	// The docs, their pages, the library and the connector are the workspace's now, with the same ids.
@@ -103,8 +103,7 @@ test("an open board's docs join the workspace's with the same ids; one that was 
 		[held.docId, "Editors compared"],
 		[secretDoc, "Candidates"],
 	]);
-	expect(merged.page).toContain(`[[block:${held.note}]](Editors)`);
-	expect(merged.page).toContain(`[[block:${held.proto}]](Asset grid)`);
+	for (const link of [`[[block:${held.note}]](Editors)`, `[[block:${held.proto}]](Asset grid)`]) expect(merged.page).toContain(link);
 	expect(merged.proto).toMatchObject({ type: "prototype", title: "Asset grid" });
 	expect(merged.note).toContain("Tiptap or Lexical.");
 	expect(merged.edge).toBe(true);

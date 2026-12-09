@@ -3,10 +3,13 @@
 	 * The floating chat button at the bottom right (plan 8) with how many messages are unread, its list, and the chat
 	 * boxes docked beside it. The list has the projects open in a pane (a project's chat is a column in its pane:
 	 * pressing one focuses that pane, or opens the project as a pane), then people and groups, which open as boxes.
-	 * Boxes sit side by side from the right; with no room, or minimised, they are tabs over the button.
+	 * Boxes sit side by side from the right; with no room, or minimised, they are tabs over the button. Any row, box or
+	 * tab drags into a pane to keep that chat open there (the box then leaves the dock).
 	 */
 	import { tick } from "svelte";
-	import { Avatar, Icon, IconButton } from "@yard/shared/ui";
+	import { page } from "$app/state";
+	import { Avatar, Icon, IconButton, setItemDrag } from "@yard/shared/ui";
+	import { conversationDragItem, droppedSomewhere, projectDragItem, workspaceBase } from "./chat-drag.ts";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import MessageComposer from "./MessageComposer.svelte";
@@ -29,14 +32,20 @@
 	let { boxes, list, onproject, onopentab, phone = false }: Props = $props();
 
 	/** The window's width: how many boxes fit. */
-	let width = $state(1280);
+	let width = $state(1280); // ui-state: measured window width
 	const placed = $derived(placeBoxes(boxes.boxes, width));
 	const labelOf = (id: string) => {
 		const found = boxes.messages?.byId(id);
 		return found ? conversationLabel(found) : "Conversation";
 	};
 	const unreadOf = (id: string) => boxes.messages?.byId(id)?.unread ?? 0;
-	let button = $state<HTMLElement | null>(null);
+	let button = $state<HTMLElement | null>(null); // ui-state: the button's element
+
+	// Drag a chat into a pane to keep it open there: a conversation as its tab, a project as its own.
+	const base = $derived(workspaceBase(page.params.org ?? "", page.params.workspace ?? ""));
+	const dragConversation = (event: DragEvent, id: string) => setItemDrag(event.dataTransfer, conversationDragItem(base, id, labelOf(id)));
+	/** A box dropped on a pane is kept open there: it leaves the dock. */
+	const dragEnded = (event: DragEvent, id: string) => droppedSomewhere(event) && boxes.close(id);
 
 	function keys(event: KeyboardEvent) {
 		if (event.key === "Escape" && boxes.listOpen) {
@@ -54,7 +63,7 @@
 
 {#snippet row(id: string, label: string, unread: number, icon: "user" | "users")}
 	<li>
-		<button type="button" class="flex w-full items-center gap-2 rounded-control border-none bg-transparent px-2 py-1.5 text-left text-body text-fg hover:bg-surface-hover" onclick={() => boxes.open(id)} data-chat-list-conversation={id}>
+		<button type="button" class="flex w-full items-center gap-2 rounded-control border-none bg-transparent px-2 py-1.5 text-left text-body text-fg hover:bg-surface-hover" draggable="true" title="Open, or drag into a pane to keep it open" ondragstart={(event) => dragConversation(event, id)} onclick={() => boxes.open(id)} data-chat-list-conversation={id}>
 			<Icon name={icon} size={14} class="flex-none text-fg-muted" />
 			<span class="min-w-0 flex-1 truncate">{label}</span>
 			{#if unread}<span class="flex-none rounded-full bg-accent px-1.5 text-small font-medium text-accent-contrast">{unread}</span>{/if}
@@ -71,7 +80,7 @@
 		{@const label = labelOf(id)}
 		<section class="pointer-events-auto flex h-[420px] max-h-[70vh] w-[320px] flex-col overflow-hidden rounded-t-panel rounded-b-panel border border-line bg-bg shadow-overlay" aria-label={`Chat with ${label}`} data-chat-box={id}>
 			<header class="flex flex-none items-center gap-1 border-b border-line px-2 py-1.5">
-				<button type="button" class="flex min-w-0 flex-1 items-center gap-2 border-none bg-transparent p-0 text-left" onclick={() => boxes.minimise(id)} aria-label={`Minimise ${label}`}>
+				<button type="button" class="flex min-w-0 flex-1 cursor-grab items-center gap-2 border-none bg-transparent p-0 text-left" draggable="true" title="Drag into a pane to keep it open" ondragstart={(event) => dragConversation(event, id)} ondragend={(event) => dragEnded(event, id)} onclick={() => boxes.minimise(id)} aria-label={`Minimise ${label}`} data-chat-box-handle>
 					<Icon name="chat" size={14} class="flex-none text-fg-muted" />
 					<h2 class="m-0 min-w-0 truncate text-body font-semibold">{label}</h2>
 				</button>
@@ -109,7 +118,7 @@
 			<ul class="m-0 flex list-none flex-col items-end gap-1 p-0" aria-label="Minimised chats">
 				{#each placed.tabs as id (id)}
 					<li class="flex items-center rounded-full border border-line bg-bg shadow-overlay" data-chat-box-tab={id}>
-						<button type="button" class="flex max-w-[200px] items-center gap-1.5 border-none bg-transparent py-1 pl-3 pr-1 text-small text-fg" onclick={() => boxes.open(id)}>
+						<button type="button" class="flex max-w-[200px] items-center gap-1.5 border-none bg-transparent py-1 pl-3 pr-1 text-small text-fg" draggable="true" ondragstart={(event) => dragConversation(event, id)} ondragend={(event) => dragEnded(event, id)} onclick={() => boxes.open(id)}>
 							<span class="min-w-0 truncate">{labelOf(id)}</span>
 							{#if unreadOf(id)}<span class="rounded-full bg-accent px-1.5 text-accent-contrast">{unreadOf(id)}</span>{/if}
 						</button>
@@ -131,7 +140,7 @@
 						<ul class="m-0 list-none p-0">
 							{#each list.projects as project (project.key)}
 								<li>
-									<button type="button" class="flex w-full items-center gap-2 rounded-control border-none bg-transparent px-2 py-1.5 text-left text-body text-fg hover:bg-surface-hover" onclick={() => ((boxes.listOpen = false), onproject(project))} data-chat-list-project={project.slug}>
+									<button type="button" class="flex w-full items-center gap-2 rounded-control border-none bg-transparent px-2 py-1.5 text-left text-body text-fg hover:bg-surface-hover" draggable="true" ondragstart={(event) => setItemDrag(event.dataTransfer, projectDragItem(base, project.slug, project.label))} onclick={() => ((boxes.listOpen = false), onproject(project))} data-chat-list-project={project.slug}>
 										<Icon name="folder" size={14} class="flex-none text-fg-muted" />
 										<span class="min-w-0 flex-1 truncate">{project.label}</span>
 										{#if project.pane}<span class="flex-none text-small text-fg-muted">{project.pane.label}</span>{/if}

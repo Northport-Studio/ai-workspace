@@ -50,9 +50,7 @@ describe("checkModFiles", () => {
 	test("kinds and actions must carry the mod's prefix; the folder must match the id", () => {
 		const checked = checkModFiles({ ...minimal({ entities: { "other.thing": ["Title"] }, actions: { "other.go": { steps: "a.yaml" } } }), "a.yaml": "steps: []" }, parse, "demo2");
 		const messages = checked.problems.map((p) => p.message).join("\n");
-		expect(messages).toContain("other.thing must start with demo.");
-		expect(messages).toContain("other.go must start with demo.");
-		expect(messages).toContain("the folder is demo2");
+		for (const message of ["other.thing must start with demo.", "other.go must start with demo.", "the folder is demo2"]) expect(messages).toContain(message);
 	});
 
 	test("files the manifest names must exist; calls to other mods need needs", () => {
@@ -75,7 +73,7 @@ describe("checkModFiles", () => {
 });
 
 describe("changes and merges", () => {
-	test("modChanges lists only what changed; applyModChanges applies it", () => {
+	test("modChanges lists only what changed; applyModChanges applies it; newModNeeds is what the new manifest asks for that the old did not", () => {
 		const before = { "a.md": "1", "b.md": "2" };
 		const after = { "a.md": "1", "b.md": "3", "c.md": "new", "a2.md": null };
 		expect(modChanges(before, after)).toEqual([
@@ -83,9 +81,6 @@ describe("changes and merges", () => {
 			{ path: "c.md", before: null, after: "new" },
 		]);
 		expect(applyModChanges(before, { "a.md": null, "c.md": "x" })).toEqual({ "b.md": "2", "c.md": "x" });
-	});
-
-	test("newModNeeds is what the new manifest asks for that the old did not", () => {
 		expect(newModNeeds({ needs: ["a"] }, { needs: ["a", "network: x.com"] })).toEqual(["network: x.com"]);
 		expect(newModNeeds(null, { needs: ["a"] })).toEqual(["a"]);
 	});

@@ -4,7 +4,7 @@
  * passes them to the workspace's computer per call. Its `http` steps go out from that computer, only to the hosts the
  * mod lists under `needs`; a 429 makes the mod wait the time the service asked for.
  */
-import { compareVersions, RequestError } from "@yard/shared";
+import { RequestError } from "@yard/shared";
 import type { ModSecretStatus, ModStep } from "@yard/shared/contract";
 import { hostAllowed, hostOf, modSecrets, networkHosts, secretNeeds, secretToken, secretsIn, setupStepOf } from "@yard/shared/mod";
 import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
@@ -15,9 +15,8 @@ import { RunnerCallError } from "../link-registry.ts";
 import { customerSecretForRunner, deleteCustomerSecret, hasCustomerSecret, putCustomerSecret, requireOpener, type SecretInput } from "../vault.ts";
 import { getKv, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
 import { freshenOAuth } from "./oauth.ts";
+import { reauthGiven } from "./reauth.ts";
 
-/** The first computer version with `mods.http`. */
-export const MODS_RUNNER_VERSION = "0.58.0";
 const MAX_BODY = 1_000_000;
 export const RATE_LIMIT_KEY = "$rate_limited_until";
 
@@ -46,13 +45,15 @@ function needOf(entry: ModEntry, name: string) {
 }
 
 /** Sets a mod's secret for the org or for the caller. An org value is for admins; a person's own is their own. */
-export async function putModSecret(deps: VaultDeps, place: Pick<ModPlace, "orgId" | "userId">, entry: ModEntry, name: string, scope: "org" | "person", input: SecretInput): Promise<void> {
+export async function putModSecret(deps: VaultDeps & Pick<AppDeps, "db">, place: Pick<ModPlace, "orgId" | "userId">, entry: ModEntry, name: string, scope: "org" | "person", input: SecretInput): Promise<void> {
 	const need = needOf(entry, name);
 	if (scope === "org" && need.scope === "person") throw new RequestError(400, "secret_is_personal", `${name} is each person's own: set it for yourself`);
 	if (scope === "person" && need.scope === "org") throw new RequestError(400, "secret_is_org", `${name} is the org's: an admin sets it once`);
 	const key = modSecretName(place.orgId, entry.id, name);
 	const stored = scope === "org" ? await putCustomerSecret(deps, "org", place.orgId, key, place.orgId, input) : await putCustomerSecret(deps, "user", place.userId, key, place.orgId, input);
 	if (!stored) throw new RequestError(400, "secret_required", "Enter a value");
+	// A member's own key, given after a change asked for it (reauth.ts).
+	if (scope === "person") await reauthGiven(deps.db, place.orgId, entry.id, place.userId, { kind: "secret", name });
 }
 
 export async function deleteModSecret(deps: Pick<AppDeps, "sealed" | "secrets">, place: Pick<ModPlace, "orgId" | "userId">, entry: ModEntry, name: string, scope: "org" | "person"): Promise<void> {
@@ -64,13 +65,12 @@ export async function deleteModSecret(deps: Pick<AppDeps, "sealed" | "secrets">,
 /** The computer a workspace's mods call out from. */
 export async function modsRunner(deps: Pick<AppDeps, "db" | "links">, workspaceId: string): Promise<{ runnerId: string; allowPrivate: boolean }> {
 	const [row] = await deps.db
-		.select({ runnerId: workspace.runnerId, scope: runner.scope, version: runner.version })
+		.select({ runnerId: workspace.runnerId, scope: runner.scope })
 		.from(workspace)
 		.leftJoin(runner, eq(runner.id, workspace.runnerId))
 		.where(eq(workspace.id, workspaceId));
 	if (!row?.runnerId || !deps.links.isOnline(row.runnerId)) throw new RequestError(409, "runner_offline", "The workspace's computer is offline, so the mod cannot call outside");
-	const version = deps.links.version(row.runnerId) ?? row.version;
-	if (version && compareVersions(version, MODS_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `Update the workspace's computer (${MODS_RUNNER_VERSION} or newer) to let mods call outside`);
+
 	return { runnerId: row.runnerId, allowPrivate: row.scope !== "official" };
 }
 
@@ -130,7 +130,7 @@ export async function runHttpStep(deps: GatherDeps, place: ModPlace, by: string,
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		if (err instanceof RunnerCallError && err.code === "blocked_host") throw new HttpStepError(message, message);
-		if (err instanceof RequestError && err.code === "unknown_method") throw new HttpStepError(`Update the workspace's computer (${MODS_RUNNER_VERSION} or newer) to let mods call outside`, null);
+		if (err instanceof RequestError && err.code === "unknown_method") throw new HttpStepError("Update the workspace's computer (yard update) to let mods call outside", null);
 		throw new HttpStepError(message, `${step.method} ${host} · ${message}${secretNote}`);
 	}
 

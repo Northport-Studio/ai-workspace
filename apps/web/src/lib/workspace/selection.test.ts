@@ -11,16 +11,13 @@ beforeAll(async () => {
 const order = ["a", "b", "c", "d", "e"];
 
 describe("Selection", () => {
-	test("Shift-click from the open project selects it and the rows between", () => {
+	test.each([
+		["downwards", "d", "b", ["b", "c", "d"]],
+		["upwards", "a", "c", ["a", "b", "c"]],
+	])("Shift-click %s from the open project selects it and the rows between", (_: string, to: string, open: string, ids: string[]) => {
 		const selection = new Selection();
-		selection.range(order, "d", "b");
-		expect(selection.ids).toEqual(["b", "c", "d"]);
-	});
-
-	test("Shift-click upwards from the open project", () => {
-		const selection = new Selection();
-		selection.range(order, "a", "c");
-		expect(selection.ids).toEqual(["a", "b", "c"]);
+		selection.range(order, to, open);
+		expect(selection.ids).toEqual(ids);
 	});
 
 	test("the first ⌘-click selects the open project too", () => {

@@ -30,7 +30,7 @@
 
 	let { page, tab, base, secrets, toolbox, canEdit, pushed, ontab, onsettings, onhistory, chatHref }: Props = $props();
 
-	let describeField = $state<HTMLTextAreaElement>();
+	let describeField = $state<HTMLTextAreaElement>(); // ui-state: the description field's element
 	const counts = $derived(page.tabCounts);
 	const tabs = $derived([
 		{ value: "all", label: "All", count: counts.all },

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { EvidenceItem } from "../../db/schema/status.ts";
-import { redactEvidence, redactText } from "./redact.ts";
+import { redactEvidence, redactText } from "@yard/shared/redact";
 
 /**
  * Evidence for an AI draft (ported from Internalize's evidence.ts `normalizeEvidence`): de-duplicated by source,

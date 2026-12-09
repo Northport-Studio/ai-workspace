@@ -1,19 +1,14 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "./driver.ts";
 import { KILL_RECORD_MAX_AGE_MS, KILLS_DIR, readKills, recordKill } from "./kills.ts";
 
 const HOOK = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-oom.sh");
-const dirs: string[] = [];
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
 
 function box(): Pick<BoxSpec, "id" | "runDir"> {
-	const runDir = mkdtempSync(join(tmpdir(), "yard-kills-"));
-	dirs.push(runDir);
+	const runDir = tempDir("yard-kills-");
 	return { id: "ctr-ws_1-app", runDir };
 }
 

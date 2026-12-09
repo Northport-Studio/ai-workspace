@@ -5,11 +5,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModDetail, ModDraftDto, ModSummary } from "@yard/shared/contract";
 import { BoxCliOp } from "@yard/shared/protocol";
-import { runner, workspace } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { buildPrompt, type PromptInput } from "../lib/chat/prompt.ts";
 import { RequestError } from "@yard/shared";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("Yard's features as mods", () => {
 	let t: TestApp;
@@ -18,11 +17,7 @@ describe("Yard's features as mods", () => {
 	let runnerId: string;
 	let base: string;
 	let cli: BoxCli;
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 	const off = async () => (await json<{ featuresOff: string[] }>(alex.get(`${base}/active-mods`))).featuresOff;
 	const turn = (mod: string, enabled: boolean) => json<ModSummary>(alex.put(`${base}/mods/${mod}/enabled`, { scope: "workspace", enabled }));
 	/** A command from the workspace's box in an agent turn: its error code, or ok. */
@@ -45,11 +40,9 @@ describe("Yard's features as mods", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = (await json<{ id: string }>(alex.post("/v1/orgs", { name: "Northport" }))).id;
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
-		runnerId = host!.id;
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const orgId = await t.createOrg(alex, "Northport");
+		runnerId = await t.addRunner(orgId, { name: "northport-01" });
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 		base = `/v1/workspaces/${wsId}`;
 		cli = new BoxCli(t.deps);
 	});
@@ -57,7 +50,7 @@ describe("Yard's features as mods", () => {
 
 	test("every feature is a By Yard mod, on by default", async () => {
 		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`));
-		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs"]) {
+		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything"]) {
 			expect(mods.find((m) => m.id === id)).toMatchObject({ source: "byyard", on: true });
 		}
 		expect(await off()).toEqual([]);
@@ -92,6 +85,26 @@ describe("Yard's features as mods", () => {
 		await turn("health-checks", true);
 		expect(await off()).toEqual([]);
 		expect(await box({ op: "monitors.flows.list" })).toBe(before);
+	});
+
+	test("the shell's parts are mods too: off, each is listed off for the page to hide, and back on when turned on", async () => {
+		for (const mod of ["sidebar", "composer", "preview", "running", "everything"]) await turn(mod, false);
+		expect([...(await off())].sort()).toEqual(["composer", "everything", "preview", "running", "sidebar"]);
+		// They own no routes: the core and the other features carry on.
+		expect(await box({ op: "mods.list" })).toBe("ok");
+		expect(await box({ op: "insights.list" })).not.toBe("feature_off");
+		for (const mod of ["sidebar", "composer", "preview", "running", "everything"]) await turn(mod, true);
+		expect(await off()).toEqual([]);
+	});
+
+	test("Prototypes is a mod: on, the agent is told how to make one; off, that goes, and on brings it back", async () => {
+		expect(prompt(await off())).toContain("# Prototypes");
+		await turn("prototypes", false);
+		expect(await off()).toContain("prototypes");
+		expect(prompt(await off())).not.toContain("# Prototypes");
+		await turn("prototypes", true);
+		expect(await off()).not.toContain("prototypes");
+		expect(prompt(await off())).toContain("# Prototypes");
 	});
 
 	test("each feature's rules leave the prompt with it", () => {

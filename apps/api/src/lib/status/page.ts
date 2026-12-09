@@ -17,7 +17,7 @@ import {
 	type View,
 } from "@yard/shared/status";
 import { ICONS } from "@yard/shared/ui/icons.ts";
-import { escapeHtml as esc } from "../email-layout.ts";
+import { escapeHtml as esc } from "@yard/shared";
 
 /**
  * The public status page as server-rendered HTML, readable without JavaScript: `/status/<slug>`, its history, an

@@ -109,7 +109,7 @@ interface Undo {
 const LOST_WHY = "the canvas that kept them is no longer open here. Its history has them.";
 
 /** The sections whose rows are deleted without a confirm, with Undo on the toast. */
-export const UNDOABLE_DELETE: readonly BulkSection[] = ["docs", "prototypes", "canvases"];
+export const UNDOABLE_DELETE: readonly BulkSection[] = ["docs", "prototypes"];
 
 /** The bulk actions of the sidebar's other sections: running them. */
 export class NavBulk {
@@ -156,21 +156,12 @@ export class NavBulk {
 	}
 
 	/**
-	 * Deletes docs, prototypes or canvases without asking: what Undo takes back, and what failed. Docs and prototypes go
-	 * now, in their document; canvases are only left out of the lists here until the window ends (`commit`).
+	 * Deletes docs or prototypes without asking, in their document: what Undo takes back, and what failed.
 	 */
 	async deleteParts(section: BulkSection, rows: NavDoc[]): Promise<{ parts: DeletePart[]; failed: BulkFailure[] }> {
 		const session = this.#session;
 		const targets = navBulkTargets(section, rows, "delete", this.facts());
 		if (!targets.length || !UNDOABLE_DELETE.includes(section)) return { parts: [], failed: [] };
-		if (section === "canvases") {
-			const commit = async ({ keepalive }: { keepalive: boolean }) => {
-				// All at once: a tab that is closing sends every request before it goes.
-				const settled = await Promise.allSettled(targets.map((row) => session.sheets?.remove(row.id, { keepalive })));
-				return settled.flatMap((result, i) => (result.status === "rejected" ? [{ title: targets[i]!.title, reason: result.reason instanceof Error && result.reason.message ? result.reason.message : "it did not go through" }] : []));
-			};
-			return { parts: [{ count: targets.length, hides: targets.map((row) => `sheet:${row.id}`), commit }], failed: [] };
-		}
 		const undos: Undo[] = [];
 		const done = await this.#library("delete", section, targets, undos);
 		const parts: DeletePart[] = undos.map((undo) => ({

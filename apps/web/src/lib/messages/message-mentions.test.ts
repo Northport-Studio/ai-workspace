@@ -14,12 +14,10 @@ describe("dateMentions", () => {
 	test("nothing typed: today and tomorrow", () => {
 		expect(dateMentions("", today).map((d) => d.insert)).toEqual(["[[date:2026-12-03]](Today, Thu 3 Dec)", "[[date:2026-12-04]](Tomorrow, Fri 4 Dec)"]);
 	});
-	test("a weekday is the next one; a written day is that day", () => {
+	test("a weekday is the next one; a written day is that day; other words are not dates", () => {
 		expect(dateMentions("mon", today)[0]?.insert).toBe("[[date:2026-12-07]](Mon 7 Dec)");
 		expect(dateMentions("thu", today)[0]?.insert).toBe("[[date:2026-12-10]](Thu 10 Dec)");
 		expect(dateMentions("2026-12-16", today)[0]?.insert).toBe("[[date:2026-12-16]](Wed 16 Dec)");
-	});
-	test("other words are not dates", () => {
 		expect(dateMentions("export", today)).toEqual([]);
 	});
 });

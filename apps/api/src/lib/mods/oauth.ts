@@ -18,6 +18,7 @@ import { OneTimeStates } from "../one-time.ts";
 import { customerSecretForRunner, deleteCustomerSecret, hasCustomerSecret, putCustomerSecret, requireOpener } from "../vault.ts";
 import { getKv, setKv, type KvPlace, type ModEntry, type ModPlace } from "./catalog.ts";
 import { gatherSecrets, modSecretName, modsRunner, secretScope } from "./outside.ts";
+import { reauthGiven } from "./reauth.ts";
 
 export type OAuthDeps = Pick<AppDeps, "db" | "links" | "sealed" | "secrets" | "vaults" | "env">;
 
@@ -136,6 +137,8 @@ export async function storeTokens(deps: OAuthDeps, place: Pick<ModPlace, "orgId"
 export async function finishOAuth(deps: OAuthDeps, flow: OAuthFlow, entry: ModEntry, code: string): Promise<void> {
 	const place: ModPlace = { orgId: flow.orgId, workspaceId: flow.workspaceId, userId: flow.userId, projectId: flow.projectId };
 	await exchange(deps, place, flow.userId, entry, flow.provider, { grant_type: "authorization_code", code, redirect_uri: modOAuthRedirect(deps.env), code_verifier: flow.verifier }, {});
+	// A sign-in finished after a change asked for more (reauth.ts); a refresh does not count.
+	await reauthGiven(deps.db, flow.orgId, entry.id, flow.userId, { kind: "oauth", name: flow.provider });
 }
 
 const refreshing = new Map<string, Promise<void>>();

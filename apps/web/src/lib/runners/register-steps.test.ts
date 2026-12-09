@@ -5,10 +5,10 @@ import { desktopDownloads, MACHINE_MODES, registerSteps, setupAgain, STALE_AFTER
 
 const created = {
 	token: "yrn_t",
-	command: "yard runner up --api https://api.example.com --token yrn_t",
+	command: "yard runner up --server https://api.example.com --token yrn_t",
 	installCommand: "curl -fsSL https://api.example.com/install.sh | sh -s -- --token yrn_t",
 	installCommandWindows: '$env:YARD_TOKEN = "yrn_t"; irm https://api.example.com/install.ps1 | iex',
-	compose: { url: "https://api.example.com/runner-compose.yml", file: "services: {}", env: "RUNNER_API_URL=https://api.example.com\nRUNNER_TOKEN=yrn_t" },
+	compose: { url: "https://api.example.com/runner-compose.yml", file: "services: {}", env: "YARD_SERVER=https://api.example.com\nRUNNER_TOKEN=yrn_t" },
 } as CreatedRunner;
 
 const runner = (over: Partial<Runner>): Runner => ({ id: "rnr_a", online: false, lastSeenAt: null, version: null, device: null, capabilities: null, ...over }) as Runner;

@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { container, containerRepo, mergeQueueItem, org, repo, runner, user, workspace } from "../db/schema/index.ts";
+import { container, containerRepo, mergeQueueItem, org, repo, user, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 import { type MergeQueue, reportSummary } from "./merge-queue.ts";
 
@@ -63,8 +63,7 @@ beforeAll(async () => {
 	mq.shutdown();
 	step = (item) => (mq as unknown as { step(item: unknown): Promise<string> }).step(item);
 	const [o] = await t.deps.db.insert(org).values({ slug: "northport", name: "Northport" }).returning();
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId: o!.id, name: "box-01", tokenHash: "h-box-01", version: "0.50.0" }).returning();
-	[wsRow] = (await t.deps.db.insert(workspace).values({ orgId: o!.id, slug: "assets", name: "Assets", status: "ready", runnerId: r!.id }).returning()) as [typeof workspace.$inferSelect];
+	[wsRow] = (await t.deps.db.insert(workspace).values({ orgId: o!.id, slug: "assets", name: "Assets", status: "ready", runnerId: await t.addRunner(o!.id) }).returning()) as [typeof workspace.$inferSelect];
 	[repoRow] = (await t.deps.db.insert(repo).values({ orgId: o!.id, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning()) as [typeof repo.$inferSelect];
 	const [u] = await t.deps.db.insert(user).values({ email: "alex@northport.dev", name: "Alex", passwordHash: "x" }).returning();
 	actor = { id: u!.id, name: u!.name, email: u!.email };

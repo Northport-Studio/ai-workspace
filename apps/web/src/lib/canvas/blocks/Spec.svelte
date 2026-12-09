@@ -17,7 +17,7 @@
 	const canEdit = $derived(!canvas.readOnly && !preview && !!canvas.host.writeSpec);
 
 	// ── A connector dragged out of the block ────────────────────────────
-	let handle = $state<HTMLButtonElement>();
+	let handle = $state<HTMLButtonElement>(); // ui-state: the handle's element
 	/** The pointer in canvas coordinates. */
 	function at(event: PointerEvent) {
 		const area = handle?.closest<HTMLElement>("[data-canvas-area]")?.getBoundingClientRect();

@@ -12,7 +12,7 @@ import { type SheetRow, visibleSheets, type WorkspaceRow } from "../workspace-sc
 import type { WorkspaceRole } from "@yard/shared";
 import { byTab } from "./context.ts";
 import { type ChatEngine, type ChatRow, isSheetChat, type TurnEnd } from "./engine.ts";
-import { answerExcerpt, answerOf, canvasIdsOf, investigationPage } from "./investigation-doc.ts";
+import { answerExcerpt, answerOf, investigationPage } from "./investigation-doc.ts";
 import type { PromptInvestigation } from "./prompt.ts";
 import { placeFieldsOf } from "./entities/of-body.ts";
 
@@ -130,36 +130,28 @@ export class Investigations {
 			.catch(() => null);
 	}
 
-	/** An investigation's doc as the API's replica has it: its page, and the blocks of the canvases embedded in it. Null when it cannot be read. */
-	private async readDoc(sheet: SheetRow): Promise<{ page: string; canvasBlocks: { sheetId: string; blockId: string }[]; canvases: number } | null> {
+	/** An investigation's doc as the API's replica has it: its page. Null when it cannot be read. */
+	private async readDoc(sheet: SheetRow): Promise<{ page: string } | null> {
 		const place = await this.docPlace(sheet);
 		const runnerId = await this.runnerOf(sheet.workspaceId);
 		if (!place || !runnerId) return null;
 		const page = await this.deps.rooms.read(place.storeId, runnerId, (doc) => fragmentToMarkdown(pageFragment(doc, place.docId))).catch(() => null);
-		if (page === null) return null;
-		const canvasBlocks: { sheetId: string; blockId: string }[] = [];
-		const ids = canvasIdsOf(page);
-		const own = ids.length ? await this.deps.db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(inArray(canvasSheet.id, ids), eq(canvasSheet.workspaceId, sheet.workspaceId), eq(canvasSheet.kind, "canvas"))) : [];
-		for (const { id } of own) {
-			const blocks = await this.deps.rooms.read(docIds.sheet(sheet.workspaceId, id), runnerId, (doc) => postedBlocks(readBlocks(doc)).filter((b) => !b.parent)).catch(() => []);
-			canvasBlocks.push(...blocks.map((b) => ({ sheetId: id, blockId: b.id })));
-		}
-		return { page, canvasBlocks, canvases: own.length };
+		return page === null ? null : { page };
 	}
 
 	/**
 	 * The end of a turn of an investigation that answers in a doc: `finished` when the doc's Answer section has text,
-	 * `failed` when it is empty (after one wait for the runner to read the agent's edit of the file). `blocksPosted`
-	 * counts the blocks of the canvases embedded in the doc, when there are any.
+	 * `failed` when it is empty (after one wait for the runner to read the agent's edit of the file). It posts no
+	 * blocks, so `blocksPosted` is null.
 	 */
 	private async endInDoc(sheet: SheetRow, end: TurnEnd): Promise<void> {
 		const finishedAt = new Date();
-		let read = await this.readDoc(sheet);
-		const posted = (r: typeof read) => (r && r.canvases > 0 ? { blocksPosted: r.canvasBlocks.length } : { blocksPosted: null });
+		const posted = { blocksPosted: null };
 		if (!end.ok) {
-			await this.set(sheet.id, { state: "failed", error: end.cancelled ? STOPPED : (end.error?.message ?? "The agent stopped with an error."), finishedAt, ...posted(read) });
+			await this.set(sheet.id, { state: "failed", error: end.cancelled ? STOPPED : (end.error?.message ?? "The agent stopped with an error."), finishedAt, ...posted });
 			return;
 		}
+		let read = await this.readDoc(sheet);
 		if (read && !answerOf(read.page)) {
 			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 			read = await this.readDoc(sheet);
@@ -170,17 +162,8 @@ export class Investigations {
 			return;
 		}
 		const answer = answerOf(read.page);
-		if (!answer) await this.set(sheet.id, { state: "failed", error: NO_ANSWER, finishedAt, answer: null, ...posted(read) });
-		else await this.set(sheet.id, { state: "finished", error: null, finishedAt, answer: answerExcerpt(answer), ...posted(read) });
-		// Notes written into a canvas's folder become its blocks at the runner's next look: counted again a moment later.
-		if (read.canvases > 0) {
-			const timer = setTimeout(() => {
-				void this.readDoc(sheet)
-					.then((late) => (late && late.canvases > 0 && late.canvasBlocks.length !== read!.canvasBlocks.length ? this.set(sheet.id, { blocksPosted: late.canvasBlocks.length }, ["finished", "failed"]) : null))
-					.catch(() => {});
-			}, SETTLE_MS);
-			timer.unref?.();
-		}
+		if (!answer) await this.set(sheet.id, { state: "failed", error: NO_ANSWER, finishedAt, answer: null, ...posted });
+		else await this.set(sheet.id, { state: "finished", error: null, finishedAt, answer: answerExcerpt(answer), ...posted });
 	}
 
 	/**
@@ -300,7 +283,7 @@ export class Investigations {
 		const body = placeFieldsOf(given, { own: false });
 		// Told now, rather than as a failed turn on a tab that already exists.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
-		const position = await sheetRoom(db, ws.id, runnerId);
+		const position = await sheetRoom(db, ws.id);
 		// Context blocks are read from their own tabs, which the person must be able to open.
 		const tabs: { place: SheetPlace; blockIds: string[] }[] = [];
 		// (No tab is "this" one yet, so every block is grouped under its own.)
@@ -336,7 +319,6 @@ export class Investigations {
 				attachments: body.attachments ?? [],
 				monitorIds,
 				...(body.contextDocs?.length ? { contextDocs: body.contextDocs } : {}),
-				...(body.contextCanvases?.length ? { contextCanvases: body.contextCanvases } : {}),
 				...(body.context?.length ? { context: body.context } : {}),
 				...(body.contextPaths?.length ? { contextPaths: body.contextPaths } : {}),
 				provider: body.provider,
@@ -361,7 +343,6 @@ export class Investigations {
 		const question = sheet.question ?? sheet.name;
 		const place = await this.docPlace(sheet);
 		if (!place) throw new RequestError(404, "doc_not_found", "The investigation's doc is gone, or its computer is away.");
-		const read = await this.readDoc(sheet);
 		// The blocks the doc places are linked from the document that keeps it.
 		const tabId = place.storeSheetId;
 		const placed = await rooms.read(place.storeId, runnerId, (doc) => pageBlockIds(pageFragment(doc, place.docId))).catch(() => [] as string[]);
@@ -375,7 +356,6 @@ export class Investigations {
 				blockIds: placed.slice(0, 100),
 				sheetId: tabId,
 				docId: place.docId,
-				blocks: (read?.canvasBlocks ?? []).slice(0, 100),
 				linkedItems: [{ kind: "doc", id: place.docId, label: place.title }],
 				...(repos.length ? { repos } : {}),
 				...(fromChat ? { fromChat } : {}),
@@ -393,7 +373,7 @@ export class Investigations {
 			placeInDoc(doc, place.docId, [blockId], "end");
 		});
 		const chatRow = await this.chats.ensureBlock(ws.id, tabId, blockId, actor.id, title);
-		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: [place.title] }), contextBlockIds: placed.filter((id) => id !== blockId), contextDocs: [{ docId: place.docId, whole: true }], ...(read?.canvasBlocks.length ? { contextBlocks: read.canvasBlocks.slice(0, 50) } : {}), sheetId: tabId, attachments: [], ...choice });
+		await this.chats.send(chatRow, actor, { text: prototypeRequestMessage({ what, blocks: [place.title] }), contextBlockIds: placed.filter((id) => id !== blockId), contextDocs: [{ docId: place.docId, whole: true }], sheetId: tabId, attachments: [], ...choice });
 		return { kind: "prototype", sheetId: tabId, blockId, chatId: chatRow.id };
 	}
 

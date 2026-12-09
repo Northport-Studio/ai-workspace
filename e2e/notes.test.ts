@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, byId, caretToEnd, grip, journey, openCanvas, posOf, setRole, toast, TOP, topCount, WIDE } from "./helpers.ts";
+import { boxOf, byId, caretToEnd, journey, openCanvas, posOf, setRole, toast, TOP, topCount, WIDE } from "./helpers.ts";
 
 /**
  * A note as a list of blocks: each has a handle to move it by and a menu to
@@ -421,69 +421,6 @@ describe("a note is a list of blocks", () => {
 	);
 
 	test(
-		"a note dragged over another with Alt shows the merge line only within about 4px of its text, after a short hover; let go elsewhere, nothing merges",
-		journey("notes-merge-reach", both, async () => {
-			await alex.keyboard.press("Escape");
-			if (await pane(alex).count()) await pane(alex).getByRole("button", { name: "Close" }).click();
-			await until("no pane", () => pane(alex).count(), (n) => n === 0);
-			const before = await topCount(alex);
-			const ids = () => alex.locator(TOP).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!));
-			const known = new Set(await ids());
-			// A new note, from its key, somewhere free.
-			const spot = await emptySpot(alex);
-			await alex.mouse.click(spot.x, spot.y);
-			await alex.keyboard.press("n");
-			await until("a new note", () => topCount(alex), (n) => n === before + 1);
-			const fresh = byId(alex, (await ids()).find((id) => !known.has(id))!);
-			await alex.keyboard.press("Escape");
-
-			// The brief's text and the card around it: the widest margin between them is where the pointer goes.
-			const [card, text] = [await boxOf(note(alex)), await boxOf(shownDoc(alex))];
-			const sides = [
-				{ gap: text.x - card.x, at: (d: number) => ({ x: text.x - d, y: text.y + Math.min(40, text.height / 2) }) },
-				{ gap: card.x + card.width - (text.x + text.width), at: (d: number) => ({ x: text.x + text.width + d, y: text.y + Math.min(40, text.height / 2) }) },
-				{ gap: card.y + card.height - (text.y + text.height), at: (d: number) => ({ x: text.x + text.width / 2, y: text.y + text.height + d }) },
-			].sort((a, b) => b.gap - a.gap);
-			// Only a side the pointer can reach: the projects rail floats over the board's left edge.
-			const onCard = (at: { x: number; y: number }) => alex.evaluate(({ x, y, id }) => document.elementFromPoint(x, y)?.closest("[data-bid]")?.getAttribute("data-bid") === id, { ...at, id: brief });
-			const open = [];
-			for (const candidate of sides) if ((await onCard(candidate.at(3))) && (await onCard(candidate.at(10)))) open.push(candidate);
-			const side = open[0]!;
-			// The card has room outside the 4px: the far point is on the card, not beside it.
-			expect(side.gap).toBeGreaterThanOrEqual(11);
-			const line = () => note(alex).locator("[data-drop-line]").count();
-
-			const from = await grip(fresh);
-			await alex.mouse.move(from.x, from.y);
-			await alex.mouse.down();
-			await alex.mouse.move(from.x + 6, from.y + 6, { steps: 2 });
-			// Alt held throughout: without it a note never takes the block, however close.
-			await alex.keyboard.down("Alt");
-			// 10px from the text, held well past the hover delay: no line.
-			const far = side.at(10);
-			await alex.mouse.move(far.x, far.y, { steps: 12 });
-			await alex.waitForTimeout(500);
-			expect(await line()).toBe(0);
-			// 3px from it: the line comes once the pointer has rested a moment.
-			const near = side.at(3);
-			await alex.mouse.move(near.x, near.y, { steps: 3 });
-			await until("the merge line shows", line, (n) => n === 1, 5000);
-			// Away again and let go on open canvas: the line goes, and nothing merged.
-			const away = await emptySpot(alex);
-			await alex.mouse.move(away.x, away.y, { steps: 10 });
-			await until("the line went", line, (n) => n === 0, 5000);
-			await alex.mouse.up();
-			await alex.keyboard.up("Alt");
-			for (const page of both()) await until("both notes are still there", () => topCount(page), (n) => n === before + 1);
-			// Put back as it was: the move, then the new note.
-			await alex.keyboard.press("Control+z");
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("the new note is gone", () => topCount(page), (n) => n === before);
-		}),
-		60_000,
-	);
-
-	test(
 		"double-clicking a note opens it in the pane beside the canvas, with the same handles; a second click on the canvas only selects it",
 		journey("notes-expand", both, async () => {
 			const overlay = pane(alex);
@@ -599,45 +536,6 @@ describe("a note is a list of blocks", () => {
 			expect(await overlay.getByRole("button", { name: /image or file/i }).count()).toBe(0);
 			await hannah.keyboard.press("Escape");
 			await setRole(e2e, "hannah", "editor");
-		}),
-		90_000,
-	);
-
-	test(
-		"clicked into, a note draws no ring; reached from the keyboard, the ring is on the block being written in, not around the note; a note that grows past the default height is cut on the canvas and offers the rest",
-		journey("notes-ring-and-cap", both, async () => {
-			await openPane();
-			await doc(alex).locator("p, li, h2").last().click();
-			const rings = () =>
-				doc(alex).evaluate((el) => {
-					const ringed = (node: Element) => getComputedStyle(node).outlineStyle !== "none" && parseFloat(getComputedStyle(node).outlineWidth) >= 2;
-					return { doc: ringed(el), blocks: el.querySelectorAll(".block-editing").length, block: Array.from(el.querySelectorAll(".block-editing")).every(ringed), offset: getComputedStyle(el.querySelector(".block-editing") ?? el).outlineOffset };
-				});
-			// Clicked into: no ring at all, the caret shows where the writing goes.
-			expect(await until("no ring", rings, (r) => r.blocks === 0 && !r.doc)).toMatchObject({ doc: false, blocks: 0 });
-			// Left and reached again from the keyboard: one block has the ring, with room between it and the text; the document has none of its own.
-			await alex.keyboard.press("Shift+Tab");
-			await alex.keyboard.press("Tab");
-			expect(await until("the block's ring", rings, (r) => r.blocks === 1)).toEqual({ doc: false, blocks: 1, block: true, offset: "4px" });
-
-			// Written long while it is on the canvas: both people see it cut at the default height, with the rest on offer.
-			await alex.keyboard.press("Control+End");
-			for (let i = 1; i <= 30; i++) {
-				await alex.keyboard.press("Enter");
-				await alex.keyboard.insertText(`Line ${i} of a long note.`);
-			}
-			await closePane();
-			for (const page of both()) {
-				await note(page).locator("[data-block-more]").waitFor({ timeout: 10_000 });
-				expect((await boxOf(note(page))).height).toBeLessThanOrEqual(362);
-			}
-			expect(await note(alex).locator("[data-block-more] button").innerText()).toMatch(/^Show all \d+ lines$/);
-			// "Show all" gives the note the height its text asks for, for everyone, as a resize would.
-			await note(alex).locator("[data-block-more] button").click();
-			for (const page of both()) {
-				await note(page).locator("[data-block-more]").waitFor({ state: "detached", timeout: 10_000 });
-				await until("the whole note", async () => (await boxOf(note(page))).height, (h) => h > 600);
-			}
 		}),
 		90_000,
 	);

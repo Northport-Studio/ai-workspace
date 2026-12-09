@@ -7,7 +7,7 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { errorText, ROLE_LABEL } from "#lib/format/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
 import { BucketsState } from "#lib/state/buckets.svelte.ts";
-import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 
 import type { HomeListRow } from "@yard/shared/ui";
@@ -234,6 +234,8 @@ export class WorkspaceNav {
 		try {
 			const created = await this.workspaces.create(name, runnerId, useGpu, storageBucketId);
 			this.newOpen = false;
+			// The workspace's state (and the editor and sync it brings) loads with the workspace, not with every page of the org.
+			const { handOver } = await import("#lib/state/workspace.svelte.ts");
 			handOver(this.orgSlug(), created);
 			return `/${this.orgSlug()}/w/${created.slug}`;
 		} catch (err) {

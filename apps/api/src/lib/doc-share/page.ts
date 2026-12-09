@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import type { Block } from "@yard/shared/canvas";
 import { readReference, type Reference } from "@yard/shared/doc";
 import { formatDateTime } from "@yard/shared/status";
-import MarkdownIt from "markdown-it";
-import { escapeHtml as esc } from "../email-layout.ts";
+import type MarkdownIt from "markdown-it";
+import { createMarkdown } from "@yard/shared/markdown";
+import { escapeHtml as esc } from "@yard/shared";
 import { tokenVariables } from "../status/page.ts";
 
 /**
@@ -72,7 +73,7 @@ function reference(env: Env, ref: Reference): string {
 }
 
 function markdown(): MarkdownIt {
-	const md = new MarkdownIt({ html: false, linkify: true, typographer: false });
+	const md = createMarkdown({ linkify: true });
 	// Only links out to the web and mail: a relative link would point into the API, anything else is text.
 	md.validateLink = (url) => /^(https?:|mailto:)/i.test(url.trim());
 	md.inline.ruler.before("link", "yard_reference", (state, silent) => {

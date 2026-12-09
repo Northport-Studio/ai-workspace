@@ -73,11 +73,10 @@ describe("every feature has a place in the new frame", () => {
 			await p.waitForURL(/\/projects$/, T);
 			await notLost(p);
 
-			// Everything holds every resource; New doc and New sheet are in More in workspace.
+			// Everything holds every resource; New doc is in More in workspace.
 			await (await sidebarView(p, "resources")).waitFor(T);
 			await sidebar.locator("[data-sidebar-more]").click();
 			await p.locator("[data-more-item='new-doc']").waitFor(T);
-			await p.locator("[data-more-item='new-canvas']").waitFor(T);
 			await p.keyboard.press("Escape");
 
 			// Every page under More opens, on a tab of its own.

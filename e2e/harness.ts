@@ -205,13 +205,6 @@ async function boot(): Promise<E2E> {
 			.replace(":workspace", seeded.workspace?.slug ?? "")
 			.replace(":container", seeded.container?.slug ?? "");
 
-	/** Each seeded person's user id, asked once: the key of the places this browser remembers for them. */
-	const userIds = new Map<Who, Promise<string>>();
-	const userIdOf = (who: Who) => {
-		if (!userIds.has(who)) userIds.set(who, e2e.api<{ user: { id: string } }>(who, "/v1/auth/me").then((me) => me.user.id));
-		return userIds.get(who)!;
-	};
-
 	const e2e: E2E = {
 		baseUrl,
 		apiUrl: stack.apiUrl,
@@ -304,21 +297,6 @@ export async function until<T>(what: string, read: () => Promise<T> | T, good: (
 		last = await read();
 	}
 	return last;
-}
-
-/**
- * Confirms the email of an account signed up through the API, with the code from the test outbox, and marks the first
- * steps of a new account (`/onboarding`) as done, as for a person who went through them: the account's first page is
- * the app. A journey about those steps signs up in the browser instead (`e2e/onboarding.test.ts`).
- */
-export async function verifyEmail(e2e: E2E, email: string, cookie: string): Promise<void> {
-	const outbox = await fetch(`${e2e.apiUrl}/v1/test/outbox?to=${encodeURIComponent(email)}`, { headers: { origin: e2e.baseUrl } });
-	const { messages } = (await outbox.json()) as { messages: { text: string }[] };
-	const code = messages.at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
-	const res = await fetch(`${e2e.apiUrl}/v1/auth/verify`, { method: "POST", headers: { origin: e2e.baseUrl, cookie, "content-type": "application/json" }, body: JSON.stringify({ code }) });
-	if (!res.ok) throw new Error(`verify ${email}: ${res.status} ${await res.text()}`);
-	const done = await fetch(`${e2e.apiUrl}/v1/auth/me/onboarding`, { method: "POST", headers: { origin: e2e.baseUrl, cookie } });
-	if (!done.ok) throw new Error(`onboarding ${email}: ${done.status} ${await done.text()}`);
 }
 
 /**

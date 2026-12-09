@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { secretToken } from "@yard/shared/mod";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { buildJobArgs } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec, RunResult } from "./box/driver.ts";
 import { modsOauth } from "./mods-oauth.ts";
@@ -12,21 +10,20 @@ const spec = { id: "ws_1", workspaceId: "ws_1", uid: 61001, gid: 61000, user: "y
 const base = { workspaceId: "ws_1", modId: "demo", sealedSecrets: {}, plainSecrets: {}, network: false, timeoutMs: 10_000, maxBytes: 100_000 };
 
 /** Runs the bootstrap with this Bun, as the box would (no container): the real file layout and stdin/stdout. */
-async function runHere(_spec: BoxSpec, argv: string[], options: { stdin: string }): Promise<RunResult> {
-	const cwd = mkdtempSync(join(tmpdir(), "mods-script-"));
-	try {
-		const proc = Bun.spawn([process.execPath, ...argv.slice(1)], { cwd, stdin: new Blob([options.stdin]), stdout: "pipe", stderr: "pipe" });
-		const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-		return { code, stdout, stderr, truncated: false, timedOut: false };
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
+async function runHere(_spec: BoxSpec, argv: string[], options: { stdin: string; env?: Record<string, string> }): Promise<RunResult> {
+	const cwd = tempDir("mods-script-");
+	const env = options.env && { ...options.env, PATH: process.env.PATH ?? "" };
+	const proc = Bun.spawn([process.execPath, ...argv.slice(1)], { cwd, env, stdin: new Blob([options.stdin]), stdout: "pipe", stderr: "pipe" });
+	const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+	return { code, stdout, stderr, truncated: false, timedOut: false };
 }
+type Deps = Parameters<typeof modsScript>[0];
+const deps = (over: Partial<Deps> = {}): Deps => ({ open: async () => "", driver: {} as BoxDriver, box: async () => spec, run: runHere, ...over });
 
 describe("mods.script", () => {
 	test("writes the mod's files, gives the script its input on stdin and passes its stdout on", async () => {
 		const res = await modsScript(
-			{ open: async () => "", driver: {} as BoxDriver, box: async () => spec, run: runHere },
+			deps(),
 			{
 				...base,
 				files: {
@@ -44,25 +41,37 @@ describe("mods.script", () => {
 
 	test("secrets are filled just before it starts and masked in what comes back", async () => {
 		const res = await modsScript(
-			{ open: async () => "s3cr3t-value", driver: {} as BoxDriver, box: async () => spec, run: runHere },
+			deps({ open: async () => "s3cr3t-value" }),
 			{ ...base, sealedSecrets: { API_KEY: { sealed: "env", aad: "aad" } }, files: { "s.ts": "const a = await Bun.stdin.json(); console.log(a.key.length, a.key); console.error(a.key);" }, run: "s.ts", input: JSON.stringify({ key: secretToken("API_KEY") }) },
 		);
 		expect(res.stdout.trim()).toBe("12 ••••");
 		expect(res.stderr).not.toContain("s3cr3t-value");
 	});
 
+	test("only the CLIs the mod lists are on the script's PATH, and one the box does not have stops the job before it starts", async () => {
+		// `ls` is on every box; the script reports what it finds on its own PATH.
+		const probe = "console.log(JSON.stringify({ ls: !!Bun.which('ls'), sh: !!Bun.which('sh'), path: process.env.PATH }));";
+		const listed = await modsScript(deps(), { ...base, files: { "s.ts": probe }, run: "s.ts", input: "{}", clis: ["ls"] });
+		expect(listed.code).toBe(0);
+		const seen = JSON.parse(listed.stdout) as { ls: boolean; sh: boolean; path: string };
+		expect(seen).toMatchObject({ ls: true, sh: false });
+		expect(seen.path).toContain("mod-bin-");
+		const none = await modsScript(deps(), { ...base, files: { "s.ts": probe }, run: "s.ts", input: "{}" });
+		expect(JSON.parse(none.stdout)).toMatchObject({ ls: false, sh: false });
+		// Running one that is not listed fails as not found.
+		const refused = await modsScript(deps(), { ...base, files: { "s.ts": "Bun.spawnSync(['ls']);" }, run: "s.ts", input: "{}" });
+		expect(refused.code).not.toBe(0);
+		expect(refused.stderr).toMatch(/not found|ENOENT/i);
+		const missing = await modsScript(deps(), { ...base, files: { "s.ts": "console.log('ran')" }, run: "s.ts", input: "{}", clis: ["no-such-tool-yard"] });
+		expect(missing.code).toBe(127);
+		expect(missing.stdout).not.toContain("ran");
+		expect(missing.stderr).toContain("needs the no-such-tool-yard CLI");
+	});
+
 	test("a failing script gives its exit code and stderr; the job is sandboxed with no network unless allowed", async () => {
 		const seen: { network: boolean }[] = [];
 		const res = await modsScript(
-			{
-				open: async () => "",
-				driver: {} as BoxDriver,
-				box: async () => spec,
-				run: async (s, argv, o) => {
-					seen.push({ network: o.network });
-					return runHere(s, argv, o);
-				},
-			},
+			deps({ run: async (s, argv, o) => (seen.push({ network: o.network }), runHere(s, argv, o)) }),
 			{ ...base, files: { "s.ts": "console.error('nope'); process.exit(3);" }, run: "s.ts", input: "{}" },
 		);
 		expect(res.code).toBe(3);
@@ -95,25 +104,15 @@ describe("mods.script", () => {
 		const seen: { env?: Record<string, string>; egressNetwork?: string }[] = [];
 		try {
 			const res = await modsScript(
-				{
-					open: async () => "",
-					driver: {} as BoxDriver,
-					box: async () => spec,
+				deps({
 					// listed.test resolves to this computer: it goes because private addresses are allowed here.
 					resolve: async (host) => (host === "listed.test" ? [{ address: "127.0.0.1", family: 4 }] : []),
+					// The bootstrap gets the proxy variables in its environment, as the job would.
 					run: async (s, argv, o) => {
 						seen.push({ env: o.env, egressNetwork: o.egressNetwork });
-						// The bootstrap gets the proxy variables in its environment, as the job would.
-						const cwd = mkdtempSync(join(tmpdir(), "mods-script-"));
-						try {
-							const proc = Bun.spawn([process.execPath, ...argv.slice(1)], { cwd, env: { ...o.env, PATH: process.env.PATH ?? "" }, stdin: new Blob([o.stdin]), stdout: "pipe", stderr: "pipe" });
-							const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-							return { code, stdout, stderr, truncated: false, timedOut: false };
-						} finally {
-							rmSync(cwd, { recursive: true, force: true });
-						}
+						return runHere(s, argv, { ...o, env: o.env ?? {} });
 					},
-				},
+				}),
 				{
 					...base,
 					network: true,
@@ -143,19 +142,20 @@ describe("mods.script", () => {
 			return { code: 0, stdout: "", stderr: "", truncated: false, timedOut: false };
 		};
 		const driver = { egressNetwork: async () => ({ network: "yard-egress-ws_1", gateway: "127.0.0.1" }) } as unknown as BoxDriver;
-		await modsScript({ open: async () => "", driver, box: async () => spec, run }, { ...base, network: true, allow: ["api.example.com"], files: { "s.ts": "" }, run: "s.ts", input: "{}" });
+		const job = { ...base, network: true, allow: ["api.example.com"], files: { "s.ts": "" }, run: "s.ts", input: "{}" };
+		await modsScript(deps({ driver, run }), job);
 		expect(seen[0]).toMatchObject({ network: true, egressNetwork: "yard-egress-ws_1" });
 		expect(seen[0]!.proxy).toStartWith("http://127.0.0.1:");
 
 		const broken = { egressNetwork: async () => Promise.reject(new Error("no IPv4 gateway")) } as unknown as BoxDriver;
-		const err = await modsScript({ open: async () => "", driver: broken, box: async () => spec, run }, { ...base, network: true, allow: ["api.example.com"], files: { "s.ts": "" }, run: "s.ts", input: "{}" }).catch((e: unknown) => e);
+		const err = await modsScript(deps({ driver: broken, run }), job).catch((e: unknown) => e);
 		expect(String(err)).toContain("could not be kept to the mod's hosts: no IPv4 gateway");
 		expect(seen).toHaveLength(1);
 	});
 });
 
 describe("mods.oauth", () => {
-	test("authorize fills the client id; token posts the form to the token host only and seals what comes back", async () => {
+	test("authorize fills the client id; token posts the form to the token host only and seals what comes back; a refused grant is an answer, not a throw", async () => {
 		const open = async () => "client-123";
 		const auth = await modsOauth({ open }, { op: "authorize", workspaceId: "ws_1", modId: "demo", url: `https://auth.example.com/authorize?client_id=${secretToken("CLIENT_ID")}`, sealedSecrets: { CLIENT_ID: { sealed: "e", aad: "a" } }, plainSecrets: {} });
 		expect(auth.url).toBe("https://auth.example.com/authorize?client_id=client-123");
@@ -173,13 +173,11 @@ describe("mods.oauth", () => {
 		);
 		expect(bodies[0]).toBe("https://auth.example.com/token grant_type=refresh_token&refresh_token=rt-0&client_id=client-123");
 		expect(res).toEqual({ access: { value: "at-1" }, refresh: { value: "rt-1" }, expiresIn: 3600, error: null });
-	});
 
-	test("a refused grant is an answer, not a throw", async () => {
-		const res = await modsOauth(
+		const refused = await modsOauth(
 			{ open: async () => "", fetchHop: async () => new Response(JSON.stringify({ error: "invalid_grant", error_description: "expired" }), { status: 400 }) },
 			{ op: "token", workspaceId: "ws_1", modId: "demo", url: "https://auth.example.com/token", form: { grant_type: "authorization_code", code: "x" }, sealedSecrets: {}, plainSecrets: {}, allowPrivate: true, sealTo: null, timeoutMs: 5000 },
 		);
-		expect(res.error).toBe("invalid_grant: expired");
+		expect(refused.error).toBe("invalid_grant: expired");
 	});
 });

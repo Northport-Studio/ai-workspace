@@ -5,7 +5,7 @@ description: The workspace holds its docs, prototypes, projects and canvases dir
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -53,9 +53,9 @@ The sidebar is the same on every page. At its top are **Search** (`⌘K`),
 sections **Recents** (what you opened last), **Projects**, **Messages** and
 **Unread**, and any section a mod adds. At its foot are **Mods**,
 **Computers**, workspace settings and **More in workspace** (Calendar, Plan,
-Pinned, Prototypes, Monitors, Feedback and the rest, **New doc**,
-**New sheet** and **New prototype**, and **Customize sidebar**, which hides
-sections and puts them in your order). Docs, prototypes, canvases and research (an
+Pinned, Prototypes, Monitors, Feedback and the rest, **New doc**
+and **New prototype**, and **Customize sidebar**, which hides
+sections and puts them in your order). Docs, prototypes and research (an
 [investigation](investigations.md) is a doc named "Investigate: …") are the
 workspace's kinds of things, side by side, held by the workspace itself:
 there are no boards. Home has a card for each kind with its newest rows, and
@@ -63,10 +63,9 @@ Everything lists them all, with a chip per kind. `⌘\`/`Ctrl+\` (or
 `⌘B`/`Ctrl+B`) hides the sidebar, and its right edge is dragged to make it
 wider. The keys `1` to `3` go to Home, Projects and Monitors.
 
-The **Prototypes** page (in **More in workspace**) and the **Canvases** page
-(**All** on Home's **Sheets** card) show every item as a card with a search
-field and a **New …** button; a card has the same **⋯** menu as its sidebar
-row.
+The **Prototypes** page (in **More in workspace**) shows every prototype as a
+card with a search field and a **New …** button; a card has the same **⋯**
+menu as its sidebar row.
 
 Every row of a doc, prototype, project or research has a **⋯** menu, and a
 right-click on the same thing anywhere else (a row of Home's **Needs you** or
@@ -194,7 +193,7 @@ docs, with their pages, the files and prototypes placed in them and the chats
 started on them, joined the workspace's docs the first time it was opened
 after the change, keeping their addresses, so links, pins, chats, feedback and
 projects that pointed at them still open them. A board's other tabs became
-canvases, listed under **Canvases**. An old board address (`/b/<board>/…`)
+extra canvases, which are no longer shown (see [The canvas](#canvas)). An old board address (`/b/<board>/…`)
 opens the workspace's Docs, Uploads or the prototype it named.
 
 Nothing is restricted within a workspace: its docs are open to everyone in it,
@@ -456,29 +455,11 @@ have no canvas.
 
 ## A canvas in a doc {#a-canvas-in-a-doc}
 
-A canvas of the workspace (listed under **Canvases** in the sidebar) can be
-placed in a doc, as a block of its own: one row with the canvas's name, how
-many blocks it holds and when it last changed.
-
-- **Expand** shows a small, read-only copy of the canvas in the doc. Drag it
-  to pan; the buttons zoom and **Fit** shows every block again. **Collapse**
-  folds it back to one row. Whether it is expanded is kept in the doc, for
-  everyone, and after a reload.
-- **Full screen** shows the same read-only canvas in a window over the doc;
-  **Esc** or **Close** closes it.
-- **Open** (or the canvas's name) goes to the canvas itself, its page,
-  where it is edited.
-
-To place one, type `/canvas` in the doc and pick a canvas, or
-**New canvas** to make one there and then. Dragging a canvas from the sidebar
-onto a doc, or **Reference in…** in its ⋯ menu, places it too. In the doc's
-file it is `[[canvas:<id>]](label)` alone on a line. A canvas that was deleted,
-or that you may not open, reads "Not available".
-
-Agents make canvases for material that is spatial (code excerpts side by
-side, a diagram, groups) with `yard canvas create "<title>" --doc <doc>` and
-embed them in the doc they support; the explanation stays in the doc's text.
-An [investigation](investigations.md) does this when its evidence needs it.
+Docs used to embed extra canvases of the workspace. Those canvases are gone
+(see [The canvas](#canvas)), so nothing new can be placed, and an embed
+already in a doc's file (`[[canvas:<id>]](label)` alone on a line) reads
+"Not available". Agents put spatial material (code excerpts side by side, a
+diagram) on the workspace's canvas instead, and explain it in the doc's text.
 
 ## Prototypes and specs {#prototypes}
 
@@ -490,11 +471,11 @@ brings those screens' pictures and their comments.
 
 ## The canvas {#canvas}
 
-A sheet (a canvas) is a quick group of resources: paste reference files and images, drag anything in, and see them
-at a glance, each where you put it. The workspace's sheets are listed on Home's **Sheets** card and in **Everything** (its **Files** chip), and a
-project keeps one of its own. Dragging a sheet onto a chat or a draft gives everything on it, nested sheets included,
-each thing once; what is cut off past ten links is listed in the draft. A canvas of the workspace is an item like a doc
-or a prototype: it opens as a page of its own, and it **gathers** what you put
+A canvas is a quick group of resources: paste reference files and images, drag anything in, and see them
+at a glance, each where you put it. A workspace has one canvas, its main one, and a
+project keeps one of its own. Extra canvases beside the main one (once called sheets) are gone: ones made
+before are kept in the workspace's data but no longer listed or opened, and what was on them stays in the
+workspace's [history](history.md). The workspace's canvas opens as a page of its own, and it **gathers** what you put
 on it rather than owning it (see [What a canvas gathers](#gathers)). What
 follows describes it. The workspace's docs
 from before docs can still be shown as their canvas by adding `?canvas=1` to
@@ -655,7 +636,7 @@ then `Esc` in it puts it away again. Viewers do not get it. While it is there,
 - Remove a chip with its **×** and that block is deselected. Nothing but the
   chips goes along.
 - **+** (or **Blocks** under **Attach**) opens the picker (below) to add
-  blocks from the docs' library and other canvases.
+  blocks from the docs' library and the canvas.
 - A prototype asked for here goes on the open tab, joined to the selected
   blocks.
 - Starting something clears the selection.
@@ -674,19 +655,15 @@ with **More** for what else the selection can do:
 ### Edit context: the picker {#context-picker}
 
 **+** in the work composer (or **Blocks** under its **Attach**) opens
-**Context for this work**. Its categories on the left (**Docs**, **Canvases**,
+**Context for this work**. Its categories on the left (**Docs**,
 **Prototypes**, **Projects**, **Research projects**, **Repositories**, **Blocks**, **Files**)
-each list their things with a checkbox. A canvas ticked under **Canvases** is
-given whole, the way a doc is: the agent reads every block on it and whatever
-those blocks link or attach, so you need not pick its blocks one by one.
-**Blocks** shows a dialog with two sides.
+each list their things with a checkbox. **Blocks** shows a dialog with two sides.
 
 - Top: **Search by name** and **Selected only**. They narrow every list; on a
   canvas, the blocks they leave out are faded.
 
 - Left, **Docs**: the **Library** of the workspace's docs, with how many of its blocks you have chosen
-  ("2 selected"). Then **Canvases**, one row per canvas of the workspace.
-  Under them, **Whole things**: **Repositories**,
+  ("2 selected"). Under it, **Whole things**: **Repositories**,
   **Monitors** and **Insights**. Each lists every block of that kind, with
   where it is, as a row with a checkbox.
 - Right, for a library: its items as a list, each with a checkbox, its icon
@@ -695,9 +672,7 @@ those blocks link or attach, so you need not pick its blocks one by one.
 - Right, for a canvas: the canvas as it opens on its own page, with its name
   and how many items it holds, small and read-only. Click a block to choose
   it, or drag a box around several; an item the canvas links is chosen as the
-  workspace's own item. **Whole canvas** in its header gives the canvas
-  whole, as ticking it under **Canvases** does, and its row then reads
-  **Whole** (not in **Add blocks** on a project, which links blocks only). Scroll to pan, and use the zoom buttons or **Fit** at the
+  workspace's own item. Scroll to pan, and use the zoom buttons or **Fit** at the
   bottom right. A frame is chosen whole.
 - The foot lists what is **In context** as chips, each with an **×**, then
   **Cancel** and **Use N blocks**.
@@ -761,20 +736,10 @@ restore or archive.
 
 ### A canvas is a page of its own {#canvas-page}
 
-A canvas of the workspace is an item, like a doc or a prototype: it is
-opened from **Canvases** in the sidebar, the **Canvases** page, a doc it is
-placed in or a link, and there are no tabs beside the docs. The row above it
-starts with its head: the Canvases icon (back to the **Canvases** page), the
-canvas's name, how many items it holds ("3 items") and its **⋯** menu:
-
-- **Rename** (or double-click the name).
-- **Run all stats again**, while it holds stats.
-- **Delete…** removes it for everyone and goes to the Canvases page. What it
-  linked from the workspace stays there; its own blocks stay in the
-  workspace's [history](history.md).
-
-**New canvas** is the **+** on Canvases in the sidebar, or the button on the
-Canvases page. The open canvas is in the page's address, so a link opens it.
+The workspace's canvas opens as a page of its own, and its address is a link
+to it. The row above it starts with its head: the canvas's name, how many
+items it holds ("3 items") and its **⋯** menu, with **Run all stats again**
+while it holds stats. There is no **New canvas**: a workspace has the one.
 
 - A search icon marks an [investigation](investigations.md)'s canvas from
   before investigations answered in docs.
@@ -820,9 +785,8 @@ shows each where you put it:
   here is brought into view instead. A prototype opens on its own page.
 - **Remove from this canvas…** (in a block's **…** menu, or `Delete`) takes
   an item off this canvas only: it stays in the workspace, in Uploads and in
-  every doc or canvas that has it. **Undo** puts it back. A note you just
+  every doc that has it. **Undo** puts it back. A note you just
   made and left empty goes altogether.
-- Deleting the canvas leaves every item it gathered in the workspace.
 
 What only arranges the canvas is the canvas's own: frames, trees and
 connectors, and the blocks that stand for something running (repositories,

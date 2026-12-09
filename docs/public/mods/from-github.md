@@ -10,7 +10,7 @@ covers:
   - apps/api/src/lib/mods/github.ts
   - packages/shared/src/mod/lock.ts
   - packages/shared/src/mod/needs.ts
-  - apps/web/src/lib/mods/AddFromGitHub.svelte
+  - apps/web/src/lib/mods/add/AddMod.svelte
   - docker/box/yard.ts
 ---
 

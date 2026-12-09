@@ -3,9 +3,8 @@
  * `yard feature list|off|on`, `yard agent list`, `yard search`, `yard context preview` and `yard computer list|show`.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -28,7 +27,7 @@ async function yard(args: string[], env: Record<string, string> = {}) {
 }
 
 beforeAll(async () => {
-	home = mkdtempSync(join(tmpdir(), "yard-mods-cli-"));
+	home = tempDir("yard-mods-cli-");
 	stack = await bootStack();
 	alex = await stack.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;

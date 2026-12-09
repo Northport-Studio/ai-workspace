@@ -4,7 +4,7 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, your account setting, frames, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - packages/shared/ui/resource/ResourceChip.svelte
   - apps/web/src/lib/chat/**
@@ -20,7 +20,7 @@ workspace).
 
 ## Chips are the selection
 
-Open the chat beside a sheet and select blocks: each one shows as a chip
+Open the chat beside the canvas and select blocks: each one shows as a chip
 above the message box. Remove a chip with its ×, or select something else.
 Try it here, on sample data:
 
@@ -55,12 +55,12 @@ preferences](../features/account-preferences.md#default-context)).
 
 ## Point at the design system
 
-Keep the design system on a sheet: the component list, a screenshot of the
-tokens, a link to the live catalogue. Drag the sheet in when you ask for UI
-work (everything on it comes along), and say so in the message:
+Keep the design system in a doc: the component list, a screenshot of the
+tokens, a link to the live catalogue. Drag the doc in when you ask for UI
+work (everything in it comes along), and say so in the message:
 
 ```text
-Build the bulk-select bar with the components in the design system sheet.
+Build the bulk-select bar with the components in the design system doc.
 No new colours: use the tokens.
 ```
 
@@ -79,9 +79,9 @@ No new colours: use the tokens.
 
 ## Gather what belongs together
 
-A sheet is one piece of context. Gather the note, the mockups and the research
-for one feature on a sheet, and dragging the sheet into a chat or a draft
-brings all of it, nested sheets too, each thing once.
+A doc is one piece of context. Gather the note, the mockups and the research
+for one feature in a doc, and dragging the doc into a chat or a draft
+brings all of it, each thing once.
 
 ## Next
 

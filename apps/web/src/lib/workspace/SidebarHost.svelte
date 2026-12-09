@@ -14,17 +14,17 @@
 	import { withMessages } from "./messages-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
-	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+
 
 	let props: SidebarHostProps = $props();
 	const host = sidebarHost(() => props);
-	const { session, sidebar, nav, orgSlug, org, variant, width, resize, onnew, onfeedback, onquickstart, onclose, onnavigate } = $derived(props);
+	const { session, sidebar, nav, orgSlug, org, variant, width, resize, onnew, onfeedback, onquickstart, onclose, onnavigate, registry } = $derived(props);
 	const phone = $derived(host.phone);
 	const canEdit = $derived(host.canEdit);
 	const store = $derived(host.store);
 	const workspace = $derived(host.workspace);
 	const moreAnchor = $derived(host.moreAnchor);
-	const SELECTABLE = ["project", "pinned", "docs", "prototypes", "repos", "canvases"] as const;
+	const SELECTABLE = ["project", "pinned", "docs", "prototypes", "repos"] as const;
 	const selectableHere = (kind: string | undefined, section: string | null) => (SELECTABLE as readonly string[]).includes(kind ?? "doc") || (!!section && (SELECTABLE as readonly string[]).includes(section));
 	/** A row held on a touch screen: its action sheet. */
 	const hold = new HoldSheet(() => props.sidebar.items, {
@@ -33,7 +33,7 @@
 	});
 	const FOOT_ROW = "mx-2 flex items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-small font-medium text-fg hover:bg-surface-hover";
 	/** Each view a mod adds to `sidebar.section` is a section of its own, folded, moved and hidden like Yard's. */
-	const modSections = $derived<NavKindSection[]>(viewRegistry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
+	const modSections = $derived<NavKindSection[]>(registry.forSlot("sidebar.section").map((entry) => ({ id: viewSectionId(entry.key), label: entry.view.title || entry.key, items: [], folded: sidebar.tree.folded(viewSectionId(entry.key)), body: modSection })));
 	/** Every section before the person's order and hiding. */
 	const allSections = $derived([...host.withUnread(host.messagesList ? withMessages(sidebar.list, host.messagesList) : sidebar.list), ...modSections]);
 	/** The foot's rows above Workspace settings (plan 6): Mods and Computers; Agents (plan 10) follows them and opens its settings tab. */
@@ -133,7 +133,7 @@
 {/snippet}
 
 {#snippet modSection(id: string)}
-	<ViewSlot workspaceId={workspace.id} slot="sidebar.section" only={id.slice("view:".length)} context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && onnavigate(ref.href)} />
+	<ViewSlot {registry} workspaceId={workspace.id} slot="sidebar.section" only={id.slice("view:".length)} context={{ project: session.openContainerDto, me: session.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && onnavigate(ref.href)} />
 {/snippet}
 
 {#snippet selectionBar()}
@@ -144,6 +144,26 @@
 	{/if}
 {/snippet}
 
+{#if variant === "top"}
+	<!-- The Sidebar mod is off: the switcher and the places in one compact row at the top of the work area. -->
+	<nav class="flex min-w-0 flex-none items-center gap-1 px-2" aria-label="Workspace" data-top-switcher>
+		<div class="w-56 min-w-0 flex-none max-sm:w-40">{@render switcher()}</div>
+		{#each host.places as row (row.id)}
+			{@const rowClass = ["relative inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none px-2 text-small font-medium no-underline hover:bg-surface-hover", row.current ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted"]}
+			{#if row.href}
+				{@const href = row.href}
+				<a {href} class={rowClass} aria-current={row.current ? "page" : undefined} data-top-place={row.id} onclick={(event) => (event.preventDefault(), onnavigate(href))}>
+					<Icon name={row.icon} size={16} class="flex-none" /><span class="max-md:sr-only">{row.label}</span>
+					{#if row.count}<span class="text-small tabular-nums text-fg-muted">{row.count}</span>{/if}
+				</a>
+			{:else}
+				<button type="button" class={rowClass} data-top-place={row.id} onclick={(event) => row.onselect?.(event.currentTarget)}>
+					<Icon name={row.icon} size={16} class="flex-none" /><span class="max-md:sr-only">{row.label}</span>
+				</button>
+			{/if}
+		{/each}
+	</nav>
+{:else}
 <Sidebar
 	{variant}
 	{switcher}
@@ -179,6 +199,7 @@
 	{width}
 	{resize}
 />
+{/if}
 
 
 {#if hold.held}

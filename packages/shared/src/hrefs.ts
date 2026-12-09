@@ -31,7 +31,6 @@ const under = (org: string, ws: string, path: string, query?: Query) => withQuer
 
 /** A doc; `sheet` when it is kept in a separate sheet rather than the workspace's own document. */
 export const docHref = (org: string, ws: string, docId: string, query?: { sheet?: string | null; comment?: string | null }): string => under(org, ws, `docs/${part(docId)}`, query);
-export const canvasHref = (org: string, ws: string, sheetId: string): string => under(org, ws, `canvases/${part(sheetId)}`);
 export const projectHref = (org: string, ws: string, slug: string, query?: Query): string => under(org, ws, `c/${part(slug)}`, query);
 /** The Plan page, with a task opened when `task` is given. */
 export const planHref = (org: string, ws: string, query?: { task?: string | null; cycle?: string | null }): string => under(org, ws, "plan", query);

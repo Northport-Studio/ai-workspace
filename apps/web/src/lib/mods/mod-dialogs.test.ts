@@ -13,12 +13,7 @@ import type * as HooksModule from "./mod-webhooks.svelte.ts";
  * The API is faked: each call is kept, and answered from `answers` by its path.
  */
 
-interface Call {
-	method: string;
-	path: string;
-	body?: unknown;
-}
-const calls: Call[] = [];
+const calls: { method: string; path: string; body?: unknown }[] = [];
 let answers: Record<string, unknown> = {};
 const answer = (method: string) => (path: string, init?: { body?: unknown }) => {
 	calls.push({ method, path, body: init?.body });

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, boxOf, groupBlocks, noteFragmentName, noteHeightFor, readBlocks, updateBlock } from "@yard/shared/canvas";
@@ -13,7 +12,8 @@ import { usageLimitOf } from "./adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { listTurnProcesses } from "./background.ts";
 import type { Runner } from "../runner.ts";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { git, gitRepo, tempDir } from "@yard/shared/testing";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { until } from "../testing/stack.ts";
 
@@ -51,6 +51,34 @@ function openStream<E>(name: "agent.turn" | "agent.login" | "agent.terminal" | "
 
 const turn = (extra: Record<string, unknown>) => openStream<AgentEvent>("agent.turn", { workspaceId: WS, turnId: `t${Math.random().toString(36).slice(2, 8)}`, provider: "fake", ...extra });
 const text = (events: AgentEvent[]) => events.filter((e) => e.type === "message").map((e) => (e as { text: string }).text).join("\n");
+
+/** A credential bundle as a login would produce it. */
+function credsBundle(token = "fake-oauth-token"): string {
+	const dir = tempDir("creds-");
+	writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token }));
+	return Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+}
+
+/** The credentials.json in a bundle the runner hands back. */
+function unpackCreds(bundle: string): Record<string, unknown> {
+	const out = tempDir("creds-out-");
+	writeFileSync(join(out, "b.tgz"), Buffer.from(bundle, "base64"));
+	Bun.spawnSync(["tar", "-xzf", join(out, "b.tgz"), "-C", out]);
+	return JSON.parse(readFileSync(join(out, "credentials.json"), "utf8"));
+}
+
+/** A stand-in for the box's `yard run`: the command line is what matters (`withoutYardRun`), and it waits for its command. */
+function fakeYardRun(): string {
+	const file = join(tempDir("yard-run-"), "yard.ts");
+	writeFileSync(file, 'const dash = process.argv.indexOf("--");\nawait Bun.spawn(process.argv.slice(dash + 1), { stdio: ["ignore", "ignore", "ignore"] }).exited;\n');
+	return file;
+}
+
+/** What a box's shared credentials directory still holds. */
+function leftCreds(workspaceId = WS): string[] {
+	const dir = join(t.dataDir, "run", `ws-${workspaceId}`, "creds");
+	return existsSync(dir) ? readdirSync(dir) : [];
+}
 
 beforeAll(async () => {
 	t = createTestRunner({ RUNNER_AGENT_CONCURRENCY: "1", RUNNER_AGENT_SETTLE_MS: "50", RUNNER_AGENT_LOAD_SETTLE_MS: "200" });
@@ -158,13 +186,17 @@ describe("agent turns", () => {
 		expect(auth.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
 	});
 
-	test("cancel stops the process; a second turn waits for the slot and is told its position", async () => {
+	test("cancel stops the process; a second turn waits for the slot and is told its position; a queued one is cancelled without ever starting", async () => {
 		const long = turn({ prompt: "@@say one\n@@sleep 20000\n@@say never" });
 		await until(() => long.chunks.some((e) => e.type === "text.delta"), 10_000, "first output");
 		const queued = turn({ prompt: "@@say after" });
 		await until(() => queued.chunks.some((e) => e.type === "queued"), 5000, "queued");
 		expect(queued.chunks[0]).toEqual({ type: "queued", position: 1, reason: "concurrency" });
 		expect(queued.chunks.some((e) => e.type === "started")).toBe(false);
+		const dropped = turn({ prompt: "@@say hi" });
+		await until(() => dropped.chunks.some((e) => e.type === "queued"), 5000);
+		dropped.send({ type: "cancel" });
+		expect(dropped.chunks.at(-1)).toMatchObject({ type: "done", code: 130, cancelled: true });
 
 		const startedAt = Date.now();
 		long.send({ type: "cancel" });
@@ -175,17 +207,6 @@ describe("agent turns", () => {
 
 		await until(() => queued.ended !== null, 10_000, "queued turn ran");
 		expect(text(queued.chunks)).toBe("after");
-	});
-
-	test("a queued turn can be cancelled without ever starting, and a stream the API closes stops a running turn", async () => {
-		const long = turn({ prompt: "@@sleep 20000" });
-		await until(() => long.chunks.some((e) => e.type === "started"), 5000);
-		const waiting = turn({ prompt: "@@say hi" });
-		await until(() => waiting.chunks.some((e) => e.type === "queued"), 5000);
-		waiting.send({ type: "cancel" });
-		expect(waiting.chunks.at(-1)).toMatchObject({ type: "done", code: 130, cancelled: true });
-		long.close();
-		await until(() => long.chunks.some((e) => e.type === "done"), 6000, "stopped when the stream closed");
 	});
 
 	test("a queued turn starts over the limit when asked to; a higher limit starts the ones that wait", async () => {
@@ -208,15 +229,14 @@ describe("agent turns", () => {
 		await until(() => second.ended !== null, 10_000, "waiting turn ran");
 		expect(text(second.chunks)).toBe("second");
 		expect(await t.call("runner.setConcurrency", { agentConcurrency: null })).toEqual({ agentConcurrency: 1 });
-		long.send({ type: "cancel" });
 		first.send({ type: "cancel" });
-		await until(() => long.ended !== null && first.ended !== null, 6000, "stopped");
+		// A stream the API closes stops its running turn.
+		long.close();
+		await until(() => long.chunks.some((e) => e.type === "done") && first.ended !== null, 6000, "stopped");
 	});
 
 	test("an adapter's first-run settings are written before every headless turn when it asks for that (Claude Code's hooks)", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
-		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
-		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const bundle = credsBundle();
 		const fake = ADAPTERS.fake;
 		ADAPTERS.fake = { ...fake, firstRun: ["sh", "-c", 'echo "first run in $2" > "$1/first-run"', "sh"], firstRunEveryTurn: true };
 		try {
@@ -234,42 +254,27 @@ describe("agent turns", () => {
 	});
 
 	test("credentials exist in the box only during the turn; refreshed tokens come back", async () => {
-		// A bundle as a login would produce it.
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
-		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
-		const tar = Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]);
-		const bundle = Buffer.from(tar.stdout).toString("base64");
-
+		const bundle = credsBundle();
 		// Transcripts the CLI leaves beside its credentials are not part of the account.
 		const s = turn({ prompt: "@@run cat $FAKE_AGENT_CREDS/credentials.json && mkdir -p $FAKE_AGENT_CREDS/projects && echo transcript > $FAKE_AGENT_CREDS/projects/session.jsonl\n@@say ok", credentials: bundle, turnId: "tcreds" });
 		await until(() => s.ended !== null, 10_000);
 		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
-		const credsRoot = join(t.dataDir, "run", `ws-${WS}`, "creds");
-		expect(existsSync(credsRoot) ? readdirSync(credsRoot) : []).toEqual([]);
+		expect(leftCreds()).toEqual([]);
 		// Unchanged credentials are not sent back.
 		expect(s.chunks.some((e) => e.type === "credentials")).toBe(false);
 
-		{
-			const refreshed = turn({ prompt: "@@signedin\n@@say ok", credentials: bundle });
-			await until(() => refreshed.ended !== null, 10_000);
-			const returned = refreshed.chunks.find((e) => e.type === "credentials") as { bundle: string } | undefined;
-			expect(returned).toBeDefined();
-			const out = mkdtempSync(join(tmpdir(), "creds-out-"));
-			writeFileSync(join(out, "b.tgz"), Buffer.from(returned!.bundle, "base64"));
-			Bun.spawnSync(["tar", "-xzf", join(out, "b.tgz"), "-C", out]);
-			expect(JSON.parse(readFileSync(join(out, "credentials.json"), "utf8"))).toMatchObject({ token: "fake-oauth-token", refreshedAt: expect.any(Number) });
+		const refreshed = turn({ prompt: "@@signedin\n@@say ok", credentials: bundle });
+		await until(() => refreshed.ended !== null, 10_000);
+		const returned = refreshed.chunks.find((e) => e.type === "credentials") as { bundle: string } | undefined;
+		expect(unpackCreds(returned!.bundle)).toMatchObject({ token: "fake-oauth-token", refreshedAt: expect.any(Number) });
 
-			const signedOut = turn({ prompt: "@@signedin\n@@say ok" });
-			await until(() => signedOut.ended !== null, 10_000);
-			expect(signedOut.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
-		}
+		const signedOut = turn({ prompt: "@@signedin\n@@say ok" });
+		await until(() => signedOut.ended !== null, 10_000);
+		expect(signedOut.chunks.find((e) => e.type === "error")).toMatchObject({ auth: true });
 	});
 
 	test("a turn for a person keeps their credentials and `yard` requests in their own directory, never in the shared run directory", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
-		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "member-token" }));
-		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
-		const s = turn({ prompt: '@@run printf "%s\\n%s\\n%s\\n" "$FAKE_AGENT_CREDS" "$YARD_CLI_DIR" "$HOME" > member-paths.txt; stat -c %a "$FAKE_AGENT_CREDS" >> member-paths.txt\n@@say ok', credentials: bundle, boxSession: "bs_member", member: "usr_alice", turnId: "tmember" });
+		const s = turn({ prompt: '@@run printf "%s\\n%s\\n%s\\n" "$FAKE_AGENT_CREDS" "$YARD_CLI_DIR" "$HOME" > member-paths.txt; stat -c %a "$FAKE_AGENT_CREDS" >> member-paths.txt\n@@say ok', credentials: credsBundle("member-token"), boxSession: "bs_member", member: "usr_alice", turnId: "tmember" });
 		await until(() => s.ended !== null, 10_000);
 		expect(s.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
 		const [creds, cli, memberHome, mode] = readFileSync(join(home, "member-paths.txt"), "utf8").trim().split("\n");
@@ -284,14 +289,11 @@ describe("agent turns", () => {
 		expect(readlinkSync(join(member, "home", "workspace"))).toBe(home);
 		// Gone after the turn, and never in the box's shared run directory.
 		expect(readdirSync(join(member, "run", "creds"))).toEqual([]);
-		const shared = join(t.dataDir, "run", `ws-${WS}`, "creds");
-		expect(existsSync(shared) ? readdirSync(shared) : []).toEqual([]);
+		expect(leftCreds()).toEqual([]);
 	});
 
 	test("a chat's turns keep the CLI's transcripts and resume its session; one the box no longer has starts afresh", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
-		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
-		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const bundle = credsBundle();
 		const sessionOf = (events: AgentEvent[]) => (events.find((e) => e.type === "session") as { id: string } | undefined)?.id;
 
 		const first = turn({ prompt: "@@say one", credentials: bundle, chatId: "cht_resume" });
@@ -301,7 +303,7 @@ describe("agent turns", () => {
 		// The transcript is in the chat's folder of the box home, not in the credentials (which are gone).
 		const kept = join(home, USER_HOME_DIR, ".yard", "agent-sessions", "cht_resume", "fake", "projects");
 		expect(readdirSync(kept, { recursive: true }).some((f) => String(f).endsWith(`${id}.jsonl`))).toBe(true);
-		expect(readdirSync(join(t.dataDir, "run", `ws-${WS}`, "creds"))).toEqual([]);
+		expect(leftCreds()).toEqual([]);
 
 		const second = turn({ prompt: "@@say two", credentials: bundle, chatId: "cht_resume", resume: id });
 		await until(() => second.ended !== null, 10_000);
@@ -327,9 +329,7 @@ describe("agent turns", () => {
 	});
 
 	test("an agent terminal session: typed prompts and chat messages reach the CLI, its transcript comes back, and the chat carries it on", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
-		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
-		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const bundle = credsBundle();
 		const screen = (chunks: { type: string; data?: string }[]) => chunks.filter((c) => c.type === "output").map((c) => Buffer.from(c.data!, "base64").toString()).join("");
 		const of = <T extends AgentEvent["type"]>(events: AgentEvent[], type: T) => events.filter((e): e is Extract<AgentEvent, { type: T }> => e.type === type);
 
@@ -352,11 +352,7 @@ describe("agent turns", () => {
 		expect(of(session.chunks, "message").at(-1)!.text).toBe("Echo: from the chat\nsecond line");
 		expect(screen(view.chunks)).toContain("Echo: from the chat");
 
-		// Someone watching sees it, and what they type goes nowhere.
-		const watcher = openStream<{ type: string; data?: string }>("pty.open", { workspaceId: WS, terminalId: "agent-cht_term", cols: 100, rows: 30, watch: true });
-		await until(() => screen(watcher.chunks).includes("Echo: hello there"), 5_000, "replayed to the watcher");
-		watcher.send({ type: "input", data: "sneaky\r" });
-
+		// A watcher's typing going nowhere, and the next chat turn recalling the terminal's prompts: agent-terminal.test.ts.
 		// Ctrl+C twice: the CLI exits, the session is done, refreshed credentials came back and the directory is gone.
 		view.send({ type: "input", data: "\x03" });
 		view.send({ type: "input", data: "\x03" });
@@ -364,18 +360,12 @@ describe("agent turns", () => {
 		expect(of(session.chunks, "terminal_input").map((e) => e.text)).toEqual(["hello there"]);
 		expect(session.chunks.at(-1)).toMatchObject({ type: "done", code: 0 });
 		expect(session.chunks.some((e) => e.type === "credentials")).toBe(true);
-		expect(readdirSync(join(t.dataDir, "run", `ws-${WS}`, "creds"))).toEqual([]);
+		expect(leftCreds()).toEqual([]);
 		expect(t.runner.ptys.get("agent-cht_term")).toBeUndefined();
 		// An ended agent terminal is never replaced by a shell.
 		const late = openStream<{ type: string; message?: string }>("pty.open", { workspaceId: WS, terminalId: "agent-cht_term", cols: 100, rows: 30 });
 		await until(() => late.ended !== null, 5_000);
 		expect(late.chunks).toContainEqual({ type: "system", message: "This agent session has ended. Open it again from the chat." });
-
-		// The next chat message resumes the same session, and the agent knows what was typed in the terminal.
-		const next = turn({ prompt: "@@recall", credentials: bundle, chatId: "cht_term", resume: id });
-		await until(() => next.ended !== null, 10_000);
-		expect(of(next.chunks, "session")[0]!.id).toBe(id);
-		expect(text(next.chunks)).toBe("Recalled: hello there | from the chat\nsecond line");
 
 		// Opening the terminal again resumes it too: its transcript is followed from where it is.
 		const again = openStream<AgentEvent>("agent.terminal", { workspaceId: WS, turnId: "tterm2", provider: "fake", credentials: bundle, chatId: "cht_term", terminalId: "agent-cht_term", cols: 100, rows: 30, resume: id });
@@ -418,9 +408,7 @@ describe("agent turns", () => {
 	});
 
 	test("refreshed tokens go back over an acknowledged call while the turn still runs; with the link down they wait for it", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "creds-"));
-		writeFileSync(join(dir, "credentials.json"), JSON.stringify({ token: "fake-oauth-token" }));
-		const bundle = Buffer.from(Bun.spawnSync(["tar", "-czf", "-", "-C", dir, "."]).stdout).toString("base64");
+		const bundle = credsBundle();
 		const sha = (b: string) => createHash("sha256").update(b).digest("hex");
 		const calls: { accountId: string; turnId?: string; from: string; bundle: string }[] = [];
 		const up: ApiChannel = {
@@ -479,6 +467,11 @@ describe("background work", () => {
 		await until(() => s.ended !== null, 15_000, "turn end");
 		return s.chunks.at(-1) as Extract<AgentEvent, { type: "done" }>;
 	};
+	const freePort = () => {
+		const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+		listener.stop(true);
+		return listener.port;
+	};
 
 	test("a process the turn leaves running is on `done`, and the watcher reports it once it exited", async () => {
 		const turnId = "tbg_exits";
@@ -499,9 +492,7 @@ describe("background work", () => {
 
 	test("a server the turn leaves running is named with the ports it listens on", async () => {
 		const turnId = "tbg_serves";
-		const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-		const port = listener.port;
-		listener.stop(true);
+		const port = freePort();
 		const done = await ended(turn({ turnId, prompt: `@@bg python3 -m http.server ${port} --bind 127.0.0.1\n@@sleep 1500\n@@say It serves.` }));
 		const [left] = done.background ?? [];
 		expect(left).toMatchObject({ state: "running" });
@@ -518,11 +509,8 @@ describe("background work", () => {
 	}, 30_000);
 
 	test("a turn kept open only for CLI shells that all serve a port ends, and leaves the servers running", async () => {
-		const turnId = "tbg_shell_serves";
-		const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-		const port = listener.port;
-		listener.stop(true);
-		const s = turn({ turnId, prompt: `@@bgshell python3 -m http.server ${port} --bind 127.0.0.1\n@@say It serves.` });
+		const port = freePort();
+		const s = turn({ turnId: "tbg_shell_serves", prompt: `@@bgshell python3 -m http.server ${port} --bind 127.0.0.1\n@@say It serves.` });
 		try {
 			// Without servers it would stay open for the shells for hours (the 6 h cap); a server is not waited for.
 			await until(() => s.ended !== null, 20_000, "the turn to end");
@@ -590,10 +578,7 @@ describe("background work", () => {
 	}, 60_000);
 
 	test("a check started with `yard run` is never a leftover: a turn carrying on keeps it, and so does a fresh one; the rest is stopped", async () => {
-		// A stand-in for the box's `yard run`: the command line is what matters (`withoutYardRun`), and it waits for its command.
-		const dir = mkdtempSync(join(tmpdir(), "yard-run-"));
-		writeFileSync(join(dir, "yard.ts"), 'const dash = process.argv.indexOf("--");\nawait Bun.spawn(process.argv.slice(dash + 1), { stdio: ["ignore", "ignore", "ignore"] }).exited;\n');
-		const cut = turn({ turnId: "tbg_cut", prompt: `@@bg bun ${join(dir, "yard.ts")} run -- sleep 43.5\n@@bg sleep 43.6\n@@sleep 20000` });
+		const cut = turn({ turnId: "tbg_cut", prompt: `@@bg bun ${fakeYardRun()} run -- sleep 43.5\n@@bg sleep 43.6\n@@sleep 20000` });
 		await until(() => running("43.5") && running("43.6"), 10_000, "the check and the other process");
 		// The link drops; the API carries the turn on with a new one.
 		cut.drop();
@@ -630,33 +615,27 @@ describe("load gate", () => {
 		const states: string[] = [];
 		const m = new LoadMonitor({ read: () => sample, now: () => now });
 		m.onChange((r) => states.push(r.state));
-		const run = (ms: number, s: LoadSample) => {
-			sample = s;
+		const run = (ms: number, cpuPercent: number, memPercent: number) => {
+			sample = { cpuPercent, memPercent };
 			for (const end = now + ms; now < end; ) {
 				now += 1000;
 				m.tick();
 			}
+			return m.state;
 		};
-		run(30_000, { cpuPercent: 20, memPercent: 30 });
-		// A 14 s spike to 100% CPU does nothing.
-		run(14_000, { cpuPercent: 100, memPercent: 30 });
-		expect(m.state).toBe("ok");
-		run(30_000, { cpuPercent: 20, memPercent: 30 });
-		// Sustained, it does; just over the threshold is `pressured`.
-		run(40_000, { cpuPercent: 92, memPercent: 30 });
-		expect(m.state).toBe("pressured");
+		expect(run(30_000, 20, 30)).toBe("ok");
+		// A 14 s spike to 100% CPU does nothing; sustained, just over the threshold, it is `pressured`.
+		expect(run(14_000, 100, 30)).toBe("ok");
+		run(30_000, 20, 30);
+		expect(run(40_000, 92, 30)).toBe("pressured");
 		// Below the threshold but above threshold - hysteresis (80): still held.
-		run(60_000, { cpuPercent: 85, memPercent: 30 });
-		expect(m.state).toBe("pressured");
-		run(60_000, { cpuPercent: 70, memPercent: 30 });
-		expect(m.state).toBe("ok");
+		expect(run(60_000, 85, 30)).toBe("pressured");
+		expect(run(60_000, 70, 30)).toBe("ok");
 		// Memory alone counts, and well over the line is critical.
-		run(60_000, { cpuPercent: 10, memPercent: 99 });
-		expect(m.state).toBe("critical");
+		expect(run(60_000, 10, 99)).toBe("critical");
 		// New thresholds apply at once.
 		m.setPolicy({ ...DEFAULT_LOAD_POLICY, memoryThreshold: 100, hysteresis: 0 });
-		run(5_000, { cpuPercent: 10, memPercent: 99 });
-		expect(m.state).toBe("ok");
+		expect(run(5_000, 10, 99)).toBe("ok");
 		expect(states).toEqual(["pressured", "ok", "critical", "ok"]);
 	});
 
@@ -674,7 +653,6 @@ describe("load gate", () => {
 		const running = turn({ prompt: "@@say running\n@@sleep 400\n@@say still" });
 		await until(() => started(running), 5000, "first turn started");
 		t.runner.load.force({ cpuPercent: 95, memPercent: 20 });
-		expect(t.runner.load.state).toBe("critical");
 
 		const ensured: string[] = [];
 		const ensure = t.runner.boxes.ensure.bind(t.runner.boxes);
@@ -689,21 +667,12 @@ describe("load gate", () => {
 			// The turn already running carries on to the end.
 			await until(() => done(running), 10_000, "running turn finished");
 			expect(text(running.chunks)).toBe("running\nstill");
-			// Waiting, it started no box.
+			// Waiting, it started no box. (Which readings hold turns: the monitor test above.)
 			await new Promise((r) => setTimeout(r, 300));
 			expect(started(queued)).toBe(false);
 			expect(ensured).toEqual([]);
 
-			// Memory alone holds turns too; CPU back down below the threshold but above the hysteresis line still holds.
-			t.runner.load.force({ cpuPercent: 10, memPercent: 93 });
-			expect(t.runner.load.state).not.toBe("ok");
-			t.runner.load.force({ cpuPercent: 85, memPercent: 20 });
-			expect(t.runner.load.state).not.toBe("ok");
-			await new Promise((r) => setTimeout(r, 300));
-			expect(started(queued)).toBe(false);
-
 			t.runner.load.force({ cpuPercent: 40, memPercent: 20 });
-			expect(t.runner.load.state).toBe("ok");
 			await until(() => done(queued), 10_000, "queued turn ran");
 			expect(text(queued.chunks)).toBe("later");
 			expect(ensured.length).toBeGreaterThan(0);
@@ -740,15 +709,10 @@ describe("load gate", () => {
 		await t.call("runner.setConcurrency", { agentConcurrency: null });
 	});
 
-	test("Start now runs a turn held for load; a turn that waits longer than the limit fails with a clear message", async () => {
+	// Start now on a turn held for load: runner-load.test.ts.
+	test("a turn that waits for load longer than the limit fails with a clear message", async () => {
 		t.runner.load.force({ cpuPercent: 99, memPercent: 20 });
 		try {
-			const forced = turn({ prompt: "@@say forced" });
-			await until(() => forced.chunks.some((e) => e.type === "queued"), 5000);
-			forced.send({ type: "start" });
-			await until(() => done(forced), 10_000, "started on request");
-			expect(text(forced.chunks)).toBe("forced");
-
 			t.runner.turns.setMaxQueueWait(0.005);
 			const expired = turn({ prompt: "@@say never" });
 			await until(() => done(expired), 5000, "gave up waiting");
@@ -831,10 +795,7 @@ describe("agent sign-in", () => {
 	test("a box with a live `yard run` check is neither paused under load nor stopped as idle", async () => {
 		const boxes = t.runner.boxes;
 		const spec = boxes.spec(t.runner.accounts.lookup(WS)!, null);
-		// A stand-in for the box's `yard run`: the command line is what matters, and it waits for its command.
-		const dir = mkdtempSync(join(tmpdir(), "yard-run-"));
-		writeFileSync(join(dir, "yard.ts"), 'const dash = process.argv.indexOf("--");\nawait Bun.spawn(process.argv.slice(dash + 1), { stdio: ["ignore", "ignore", "ignore"] }).exited;\n');
-		const started = turn({ turnId: "tbg_check", prompt: `@@bg bun ${join(dir, "yard.ts")} run -- sleep 47.5\n@@say Started.` });
+		const started = turn({ turnId: "tbg_check", prompt: `@@bg bun ${fakeYardRun()} run -- sleep 47.5\n@@say Started.` });
 		await until(() => started.ended !== null, 15_000, "turn end");
 		const live = () => listTurnProcesses(t.runner.driver, spec, "tbg_check");
 		await until(async () => (await live()).some((p) => p.args.includes("sleep 47.5")), 10_000, "the check");
@@ -869,13 +830,8 @@ describe("agent sign-in", () => {
 		s.send({ type: "code", code: "letmein" });
 		await until(() => s.ended !== null, 8000, "login end");
 		const authorized = s.chunks.find((e) => e.type === "authorized") as { bundle: string };
-		const out = mkdtempSync(join(tmpdir(), "login-out-"));
-		writeFileSync(join(out, "b.tgz"), Buffer.from(authorized.bundle, "base64"));
-		Bun.spawnSync(["tar", "-xzf", join(out, "b.tgz"), "-C", out]);
-		expect(JSON.parse(readFileSync(join(out, "credentials.json"), "utf8")).token).toBe("fake-oauth-token");
-
-		const sandboxCreds = join(t.dataDir, "run", "ws-ws_agentlogin", "creds");
-		expect(existsSync(sandboxCreds) ? readdirSync(sandboxCreds) : []).toEqual([]);
+		expect(unpackCreds(authorized.bundle).token).toBe("fake-oauth-token");
+		expect(leftCreds("ws_agentlogin")).toEqual([]);
 	});
 
 	test("an attempt outlives a dropped link: a new stream picks it up, is told the URL again, and finishes it", async () => {
@@ -915,8 +871,7 @@ describe("agent sign-in", () => {
 		await again.opened;
 		await until(() => again.ended !== null, 8000, "login end");
 		expect(again.chunks.some((e) => e.type === "authorized")).toBe(true);
-		const sandboxCreds = join(t.dataDir, "run", "ws-ws_agentlogin", "creds");
-		expect(existsSync(sandboxCreds) ? readdirSync(sandboxCreds) : []).toEqual([]);
+		expect(leftCreds("ws_agentlogin")).toEqual([]);
 	});
 
 	test("cancelling an attempt removes its credential directory", async () => {
@@ -926,8 +881,7 @@ describe("agent sign-in", () => {
 		s.send({ type: "cancel" });
 		await until(() => s.ended !== null, 3000);
 		expect(s.chunks.some((e) => e.type === "authorized")).toBe(false);
-		const sandboxCreds = join(t.dataDir, "run", "ws-ws_agentlogin", "creds");
-		expect(existsSync(sandboxCreds) ? readdirSync(sandboxCreds) : []).toEqual([]);
+		expect(leftCreds("ws_agentlogin")).toEqual([]);
 	});
 });
 
@@ -936,17 +890,7 @@ describe("containers", () => {
 	let noteId: string;
 
 	test("creating one copies the linked blocks, checks out worktrees on ctr/<slug>, and keeps its own history", async () => {
-		const base = mkdtempSync(join(tmpdir(), "yard-remote-"));
-		const remote = join(base, "atlas.git");
-		const seed = join(base, "seed");
-		mkdirSync(remote);
-		mkdirSync(seed);
-		await git(remote, "init", "--bare", "-q", "-b", "main");
-		await git(seed, "init", "-q", "-b", "main");
-		writeFileSync(join(seed, "README.md"), "# atlas\n");
-		await git(seed, "add", "-A");
-		await git(seed, "commit", "-q", "-m", "init");
-		await git(seed, "push", "-q", remote, "main");
+		const remote = await gitRepo({ bare: true, files: { "README.md": "# atlas\n" }, dir: join(tempDir("yard-remote-"), "atlas.git") });
 		await t.call("repo.ensure", { workspaceId: WS, slug: "atlas", url: `file://${remote}` });
 		await t.call("repo.ensure", { workspaceId: WS, slug: "design-system", url: `file://${remote}` });
 

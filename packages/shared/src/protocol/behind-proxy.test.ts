@@ -60,7 +60,7 @@ http:
 		expect(text).not.toContain("certResolver");
 	});
 
-	test("invalid input is rejected, never written into the file", () => {
+	test("invalid input is rejected, never written into the file; private ranges are accepted; the output holds no secret-looking field", () => {
 		for (const bad of [
 			{ ...input, domain: "x`) || Host(`evil.com" },
 			{ ...input, domain: "apps.example.com\nhttp:" },
@@ -76,9 +76,6 @@ http:
 			expect(() => nginxConfig(bad)).toThrow(BehindConfigError);
 			expect(() => caddyConfig(bad)).toThrow(BehindConfigError);
 		}
-	});
-
-	test("private ranges are accepted; the output holds no secret-looking field", () => {
 		for (const upstream of ["127.0.0.1:8443", "10.0.0.5:8443", "172.17.0.1:8443", "192.168.1.2:8443"]) expect(() => traefikFileConfig({ ...input, upstream })).not.toThrow();
 		for (const flavor of ["traefik", "nginx", "caddy"] as const) expect(behindConfig(flavor, input).text).not.toMatch(/token|secret|password|key\s*[:=]/i);
 	});

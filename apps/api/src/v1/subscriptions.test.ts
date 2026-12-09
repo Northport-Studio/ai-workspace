@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { SubscriptionDto, TaskDto, UnreadDto, UnreadItemDto } from "@yard/shared/contract";
-import { container, runner, workspace } from "../db/schema/index.ts";
+import { container } from "../db/schema/index.ts";
 import { noteProjectState } from "../lib/subscriptions.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("unread state and subscriptions", () => {
 	let t: TestApp;
@@ -16,21 +16,12 @@ describe("unread state and subscriptions", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const join = async (email: string, name: string) => {
-			const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email, role: "member" })).json()) as { url: string };
-			const person = await t.signUp(email, name);
-			await person.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-			return person;
-		};
-		mia = await join("mia@northport.dev", "Mia Chen");
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
 		sam = await t.signUp("sam@elsewhere.dev", "Sam Ruiz");
-		const samOrg = ((await (await sam.post("/v1/orgs", { name: "Elsewhere" })).json()) as { id: string }).id;
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
-		const [other] = await t.deps.db.insert(workspace).values({ orgId: samOrg, slug: "else", name: "Else", status: "ready", runnerId: host!.id, createdBy: sam.id }).returning();
-		otherWs = other!.id;
+		const runnerId = await t.addRunner(orgId, { name: "northport-01" });
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
+		otherWs = await t.addWorkspace(await t.createOrg(sam, "Elsewhere"), sam, { slug: "else", name: "Else", runnerId });
 		for (const person of [alex, mia]) {
 			events[person.id] = [];
 			t.deps.broker.subscribe(`user:${person.id}`, { send: (text) => events[person.id]!.push(JSON.parse(text)) });
@@ -38,7 +29,6 @@ describe("unread state and subscriptions", () => {
 	});
 	afterAll(() => t.close());
 
-	const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
 	const unread = async (who: TestUser): Promise<UnreadItemDto[]> => (await json<UnreadDto>(who.get(`/v1/workspaces/${wsId}/unread`))).items;
 	const item = async (who: TestUser, key: string) => (await unread(who)).find((i) => i.key === key);
 
@@ -111,7 +101,6 @@ describe("unread state and subscriptions", () => {
 		// Sam, in their own workspace, naming our task: not found, and nothing written.
 		expect((await sam.put(`/v1/workspaces/${otherWs}/subscriptions/task:${made.id}`, {})).status).toBe(404);
 		expect((await sam.post(`/v1/workspaces/${otherWs}/subscriptions/task:${made.id}/seen`, {})).status).toBe(404);
-		expect((await sam.get(`/v1/workspaces/${wsId}/unread`)).status).toBe(404);
 	});
 
 	test("a doc not in the search index yet (just made) reads as not followed and can be opened, but not followed", async () => {

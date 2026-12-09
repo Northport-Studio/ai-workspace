@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { git, tempDir } from "@yard/shared/testing";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 
 /*
  * A repository with no commit yet (made on GitHub without a README): `origin/main` does not exist, so the project's
@@ -18,7 +18,7 @@ let remote: string;
 beforeAll(async () => {
 	t = createTestRunner();
 	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
-	remote = join(mkdtempSync(join(tmpdir(), "yard-empty-repo-")), "nails.git");
+	remote = join(tempDir("yard-empty-repo-"), "nails.git");
 	mkdirSync(remote);
 	await git(remote, "init", "--bare", "-q", "-b", "main");
 	await t.call("repo.ensure", { workspaceId: WS, slug: "nails", url: `file://${remote}` });

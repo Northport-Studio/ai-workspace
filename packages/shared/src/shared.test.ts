@@ -5,12 +5,10 @@ import { effectiveWorkspaceRole } from "./roles.ts";
 import { containerBranch, isValidContainerSlug, RUNNER_NAME_PATTERN, runnerName, slugify, titleFromInstructions } from "./slug.ts";
 
 describe("ids", () => {
-	test("ids are prefixed and unique", () => {
+	test("ids are prefixed and unique; tokens are url-safe and hash deterministically", async () => {
 		const a = newId("ws");
 		expect(a).toMatch(/^ws_[0-9a-z]{26}$/);
 		expect(newId("ws")).not.toBe(a);
-	});
-	test("tokens are url-safe and hash deterministically", async () => {
 		expect(randomToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
 		expect(await sha256Hex("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 	});
@@ -39,9 +37,7 @@ describe("slugs", () => {
 	});
 
 	test("reserved and malformed container slugs are rejected", () => {
-		for (const bad of ["canvas", "repos", "uploads", "contexts", "workspace", ".yard", "-x", "", "a/b", "A"]) {
-			expect(isValidContainerSlug(bad)).toBe(false);
-		}
+		for (const bad of ["canvas", "repos", "uploads", "contexts", "workspace", ".yard", "-x", "", "a/b", "A"]) expect(isValidContainerSlug(bad)).toBe(false);
 		expect(isValidContainerSlug("billing-banner")).toBe(true);
 	});
 });
@@ -57,12 +53,10 @@ describe("workspace roles", () => {
 });
 
 describe("protocols", () => {
-	test("binary doc frames round-trip", () => {
+	test("binary doc frames round-trip; link frames are validated", () => {
 		const payload = new Uint8Array([1, 2, 3, 250]);
 		const frame = encodeBinaryFrame(BinaryKind.sync, "note:blk_abc", payload);
 		expect(decodeBinaryFrame(frame)).toEqual({ kind: 0, docId: "note:blk_abc", payload });
-	});
-	test("link frames are validated", () => {
 		expect(LinkMessage.safeParse({ type: "rpc.req", id: "1", method: "runner.info", params: {} }).success).toBe(true);
 		expect(LinkMessage.safeParse({ type: "rpc.req", method: "x" }).success).toBe(false);
 		expect(LinkMessage.safeParse({ type: "nope" }).success).toBe(false);

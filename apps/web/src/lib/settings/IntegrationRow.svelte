@@ -37,7 +37,7 @@
 
 	let { name, description, uses, connected, hint = null, connectedLabel = null, unreadable = false, draft, keyUrl, keyHint, busy = false, problem = null, editable = true, readOnlyText, oninput, onconnect, ondisconnect }: Props = $props();
 
-	let replacing = $state(false);
+	let replacing = $state(false); // ui-state: the field to replace the key is open
 	const showField = $derived(editable && (!connected || replacing || unreadable));
 	// A new key was saved (or it was disconnected): the field closes.
 	$effect(() => {

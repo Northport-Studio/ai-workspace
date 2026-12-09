@@ -31,7 +31,7 @@ describe("renderMarkdown", () => {
 		expect(html).not.toContain("<b>");
 	});
 
-	test("a decisions fence renders as a table of decisions, its fields escaped", () => {
+	test("a decisions fence renders as a table of decisions, its fields escaped; one that does not read stays code", () => {
 		const html = renderMarkdown("```decisions\nName | Termintreu, <b>temporary</b> | you | Goal sentence\nShortcuts | Open | open |\n```");
 		expect(html).toContain('data-decisions-block');
 		expect(html).toContain("<th>Key</th><th>Value</th><th>State</th><th>Why</th>");
@@ -39,12 +39,9 @@ describe("renderMarkdown", () => {
 		expect(html).toContain('data-decision-state="you">You</span>');
 		expect(html).toContain('<tr class="align-top bg-warn-bg" data-decision-row="open">');
 		expect(html).not.toContain("<pre");
-	});
-
-	test("a decisions fence that does not read stays code", () => {
-		const html = renderMarkdown("```decisions\njust a line\n```");
-		expect(html).toContain('<pre class="hljs-host" tabindex="0"><code>just a line</code></pre>');
-		expect(html).not.toContain("data-decisions-block");
+		const plain = renderMarkdown("```decisions\njust a line\n```");
+		expect(plain).toContain('<pre class="hljs-host" tabindex="0"><code>just a line</code></pre>');
+		expect(plain).not.toContain("data-decisions-block");
 	});
 
 	test("a schema fence renders as a table per table of the schema, its fields escaped", () => {
@@ -152,12 +149,8 @@ describe("renderMarkdown", () => {
 describe("images", () => {
 	const workspaceUrl = (src: string) => (src === "uploads/a.png" ? 'https://api.test/file?path=uploads%2Fa.png&x="><script>' : src === "uploads/a.mp4" || src === "uploads/a.svg" ? `https://api.test/file?path=${encodeURIComponent(src)}` : null);
 
-	test("a reply never draws an image; it stays the text it was written as", () => {
-		const html = renderMarkdown("![Mockup](uploads/a.png)");
-		expect(html).not.toContain("<img");
-	});
-
-	test("with a source for it, an image inside the workspace is drawn, escaped; anything else stays text", () => {
+	test("only with a source for it is an image inside the workspace drawn, escaped; anything else stays text", () => {
+		expect(renderMarkdown("![Mockup](uploads/a.png)")).not.toContain("<img");
 		const html = renderMarkdown('![A "mock"](uploads/a.png)\n\n![x](https://evil.test/x.png) ![y](javascript:alert(1)) ![clip](uploads/a.mp4) ![logo](uploads/a.svg)', { workspaceUrl });
 		expect(html).toContain('<a href="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" target="_blank" rel="noopener noreferrer" data-workspace-file class="chat-media" data-chat-image="uploads/a.png"><img src="https://api.test/file?path=uploads%2Fa.png&amp;x=&quot;&gt;&lt;script&gt;" alt="A &quot;mock&quot;" loading="lazy"></a>');
 		expect(html).toContain('<video src="https://api.test/file?path=uploads%2Fa.mp4" controls preload="metadata" aria-label="clip"></video>');
@@ -247,35 +240,26 @@ describe("files to download", () => {
 describe("reference chips", () => {
 	const chip = (ref: { kind: string; target: string; title: string }) => ({ key: `${ref.kind}:${ref.target}`, kind: ref.kind === "link" ? "url" : ref.kind, kindLabel: "Note", icon: "note" as const, label: ref.title || ref.target, href: ref.kind === "link" ? ref.target : null, external: ref.kind === "link" });
 
-	test("block, file, image and link references become [data-mention] chips with the option", () => {
+	test("block, file, image and link references become [data-mention] chips with the option, their labels escaped", () => {
 		const html = renderMarkdown("See [[block:blk_1]](Launch plan), [[file:a.ts]](a.ts), [[image:x.png]](shot) and [[link:https://example.com]](Example).", { referenceChip: chip });
 		expect((html.match(/data-mention /g) ?? []).length).toBe(4);
 		expect(html).toContain('data-mention-key="block:blk_1"');
 		expect(html).toContain('aria-label="Note: Launch plan"');
 		expect(html).toContain('href="https://example.com"');
 		expect(html).toContain('<span class="mention-chip-text">Launch plan</span>');
+		expect(renderMarkdown('[[block:blk_3]](<img src=x onerror="1">)', { referenceChip: chip })).not.toContain("<img src=x");
 	});
 
-	test("without the option a reference reads as its label", () => {
-		const html = renderMarkdown("See [[block:blk_1]](Launch plan).");
-		expect(html).not.toContain("data-mention");
-		expect(html).toContain("See Launch plan.");
-	});
-
-	test("code and repository references are left to the GitHub chip", () => {
-		const html = renderMarkdown("[[repo:ai-workspace]](ai-workspace)", { referenceChip: chip });
-		expect(html).not.toContain("data-mention");
-		expect(html).toContain("ai-workspace");
-	});
-
-	test("a reference the caller has no chip for stays its label", () => {
-		const html = renderMarkdown("[[block:blk_2]](Gone)", { referenceChip: () => null });
-		expect(html).not.toContain("data-mention");
-		expect(html).toContain("Gone");
-	});
-
-	test("labels are escaped", () => {
-		const html = renderMarkdown('[[block:blk_3]](<img src=x onerror="1">)', { referenceChip: chip });
-		expect(html).not.toContain("<img src=x");
+	test("without the option, with no chip from the caller, or for a repository (the GitHub chip's), a reference reads as its label", () => {
+		const cases: [string, Parameters<typeof renderMarkdown>[1], string][] = [
+			["See [[block:blk_1]](Launch plan).", undefined, "See Launch plan."],
+			["[[block:blk_2]](Gone)", { referenceChip: () => null }, "Gone"],
+			["[[repo:ai-workspace]](ai-workspace)", { referenceChip: chip }, "ai-workspace"],
+		];
+		for (const [text, options, label] of cases) {
+			const html = renderMarkdown(text, options);
+			expect(html).not.toContain("data-mention");
+			expect(html).toContain(label);
+		}
 	});
 });

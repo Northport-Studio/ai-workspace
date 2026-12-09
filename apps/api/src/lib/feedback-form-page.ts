@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { FeedbackKind, PublicFeedbackForm } from "@yard/shared/contract";
-import { escapeHtml as esc } from "./email-layout.ts";
+import { escapeHtml as esc } from "@yard/shared";
 import { tokenVariables } from "./status/page.ts";
 
 /**

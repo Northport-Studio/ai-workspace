@@ -9,7 +9,6 @@
 	const base: SidebarCustomizeItem[] = [
 		{ id: "docs", label: "Docs", icon: "file-text", hidden: false },
 		{ id: "prototypes", label: "Prototypes", icon: "square-dashed", hidden: false },
-		{ id: "canvases", label: "Sheets", icon: "grid", hidden: false },
 		{ id: "repos", label: "Repos", icon: "repo", hidden: false },
 		{ id: "research", label: "Research", icon: "search", hidden: false },
 	];

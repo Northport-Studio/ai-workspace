@@ -12,7 +12,7 @@ const more: BlockAction[] = [
 const input: RepoMenuInput = { branch: "release/2.4", mainBranch: "release/2.4", canSwitch: true, readOnly: false, snapshot: false, canFlag: true, repoReadOnly: false, baseline: { text: "2h old", tone: "plain" }, ask, more };
 
 describe("repo block menu", () => {
-	test("This canvas, then On GitHub, then the generic entries, Remove from canvas last", () => {
+	test("This canvas, then On GitHub, then the generic entries, Remove from canvas last; pull requests and branches are the block's buttons", () => {
 		const menu = menuOrder(repoMenuActions(input));
 		expect(menu.map((a) => a.id)).toEqual(["branch-reads", "read-only", "refresh-baseline", "merge-into", "open-github", "explore", "ask", "comment", "rename", "delete"]);
 		expect(menu.filter((a) => a.section === "This canvas").map((a) => a.label)).toEqual(["Main branch", "Mark as read-only", "Refresh test baseline"]);
@@ -26,16 +26,10 @@ describe("repo block menu", () => {
 		expect(byId["merge-into"]).toMatchObject({ hint: "release/2.4", disabled: true });
 	});
 
-	test("pull requests and branches are the block's buttons, not menu entries", () => {
-		const ids = repoMenuActions(input).map((a) => a.id);
-		expect(ids).not.toContain("pulls");
-		expect(ids).not.toContain("branches");
-	});
-
 	test("read-only: the branch shows but cannot be changed, and nothing that edits is offered", () => {
-		const ids = repoMenuActions({ ...input, readOnly: true }).map((a) => a.id);
-		expect(ids).toEqual(["explore", "ask", "branch-reads", "merge-into", "open-github", "comment", "rename"]);
-		expect(repoMenuActions({ ...input, readOnly: true }).find((a) => a.id === "branch-reads")?.disabled).toBe(true);
+		const actions = repoMenuActions({ ...input, readOnly: true });
+		expect(actions.map((a) => a.id)).toEqual(["explore", "ask", "branch-reads", "merge-into", "open-github", "comment", "rename"]);
+		expect(actions.find((a) => a.id === "branch-reads")?.disabled).toBe(true);
 	});
 
 	test("a reference repository offers Allow edits; a project's canvas has no Main branch", () => {

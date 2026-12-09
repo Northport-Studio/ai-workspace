@@ -1,0 +1,9 @@
+{
+  "id": "sidebar",
+  "name": "Sidebar",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "menu",
+  "feature": "sidebar",
+  "description": "The column on the left: Home, Inbox, Recents and Projects, with Messages when that mod is on. Off, a compact switcher at the top takes its place."
+}

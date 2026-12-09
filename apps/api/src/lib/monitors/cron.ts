@@ -60,7 +60,7 @@ export function pingUrl(apiUrl: string, token: string): string {
 }
 
 export class CronMonitors {
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 
 	constructor(
 		private readonly deps: AppDeps,
@@ -370,15 +370,13 @@ export class CronMonitors {
 		return { late, stuck };
 	}
 
-	start(leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+	start(): void {
 		if (this.timer) return;
-		const run = () => void leader("cron-monitors", async () => void (await this.check())).catch((err) => console.error(JSON.stringify({ tag: "cron_checker_failed", error: String(err) })));
-		this.timer = setInterval(run, CHECKER_INTERVAL_MS);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("cron-monitors", CHECKER_INTERVAL_MS, () => this.check());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 

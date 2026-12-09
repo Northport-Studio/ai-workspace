@@ -5,22 +5,13 @@
  * desktop app) and `yard runner config set control`. No RPC method reaches it.
  */
 import { randomBytes } from "node:crypto";
+import type { ActivityOutcome, AskKind, ControlDetails, PendingApproval } from "@yard/shared/desktop";
 import { APPROVAL_TIMEOUT_MS, CONTROL_ERRORS, type ControlLevel, type RequestedBy, type RunnerControlState } from "@yard/shared/protocol";
 import { log } from "../log.ts";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { RpcError } from "../rpc.ts";
-import { ActivityLog, type ActivityOutcome } from "./activity.ts";
-import { type AskKind, callRequester, callWorkspace, type ControlState, decide } from "./policy.ts";
-
-export interface PendingApproval {
-	id: string;
-	kind: AskKind;
-	method: string;
-	workspaceId: string | null;
-	requestedBy: RequestedBy | null;
-	at: string;
-	expiresAt: string;
-}
+import { ActivityLog } from "./activity.ts";
+import { callRequester, callWorkspace, type ControlState, decide } from "./policy.ts";
 
 interface Waiting {
 	approval: PendingApproval;
@@ -81,7 +72,7 @@ export class LocalControl {
 	}
 
 	/** Everything the desktop app shows under Privacy & control. */
-	details() {
+	details(): ControlDetails {
 		return { level: this.level, paused: this.paused, owner: this.owner, approvedWorkspaces: [...this.approved], blockedWorkspaces: [...this.blocked], pending: this.pending() };
 	}
 

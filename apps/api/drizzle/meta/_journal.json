@@ -981,6 +981,20 @@
       "when": 1796673208811,
       "tag": "0139_open_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796690708638,
+      "tag": "0140_drop_goal_stages_legacy_storage_and_pins",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796742708383,
+      "tag": "0141_parched_siren",
+      "breakpoints": true
     }
   ]
 }

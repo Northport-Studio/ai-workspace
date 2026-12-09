@@ -22,16 +22,11 @@ describe("vault", () => {
 		expect(SealedEnvelope.safeParse(a).success).toBe(true);
 	});
 
-	test("a wrong AAD does not open", async () => {
-		const v = await newVault();
-		const env = await vault.seal(v, "x", AAD);
-		await expect(vault.open(v, env, `${AAD}2`)).rejects.toMatchObject({ code: "open_failed" });
-	});
-
-	test("a wrong key does not open", async () => {
+	test("a wrong AAD or a wrong key does not open", async () => {
 		const v = await newVault();
 		const other = await newVault();
 		const env = await vault.seal(v, "x", AAD);
+		await expect(vault.open(v, env, `${AAD}2`)).rejects.toMatchObject({ code: "open_failed" });
 		await expect(vault.open(other, env, AAD)).rejects.toMatchObject({ code: "open_failed" });
 		await expect(vault.open({ ...v, id: "vlt_bbbbbbbbbbbbbbbbbbbbbbbbbb" }, env, AAD)).rejects.toMatchObject({ code: "wrong_vault" });
 	});

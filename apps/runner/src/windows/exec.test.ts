@@ -27,14 +27,8 @@ describe("a git-lfs folder the runner found (resolveToolPath)", () => {
 describe("the environment of a box command on Windows", () => {
 	test("the workspace's own home, the tools first on PATH, nothing else of the runner's", () => {
 		const env = windowsBoxEnv(ctx(), HOME);
-		expect(env.USERPROFILE).toBe(HOME);
-		expect(env.HOME).toBe(HOME);
-		expect(env.APPDATA).toBe(`${HOME}\\AppData\\Roaming`);
-		expect(env.LOCALAPPDATA).toBe(`${HOME}\\AppData\\Local`);
-		expect(env.TEMP).toBe(`${HOME}\\AppData\\Local\\Temp`);
-		expect(env.HOMEDRIVE).toBe("D:");
-		expect(env.SystemRoot).toBe("C:\\Windows");
-		expect(env.CHERE_INVOKING).toBe("1");
+		expect(env).toMatchObject({ USERPROFILE: HOME, HOME, APPDATA: `${HOME}\\AppData\\Roaming`, LOCALAPPDATA: `${HOME}\\AppData\\Local`, TEMP: `${HOME}\\AppData\\Local\\Temp` });
+		expect(env).toMatchObject({ HOMEDRIVE: "D:", SystemRoot: "C:\\Windows", CHERE_INVOKING: "1" });
 		expect(env.SECRET_TOKEN).toBeUndefined();
 		expect(env.PATH!.split(";").slice(0, 4)).toEqual(["C:\\Users\\hen\\.yard\\tools\\bin", `${GIT}\\bin`, `${GIT}\\usr\\bin`, "C:\\Python312"]);
 		expect(env.PATH).toContain("C:\\Program Files\\nodejs");
@@ -97,12 +91,8 @@ describe("commands translated for Windows", () => {
 
 	test("which programs are MSYS ones", () => {
 		const tools = ctx().tools;
-		expect(isMsysProgram(`${GIT}\\usr\\bin\\sed.exe`, tools)).toBe(true);
-		expect(isMsysProgram(`${GIT}\\bin\\SH.EXE`, tools)).toBe(true);
-		expect(isMsysProgram(`${GIT}\\bin\\git.exe`, tools)).toBe(false);
-		expect(isMsysProgram(`${GIT}\\cmd\\git.exe`, tools)).toBe(false);
-		expect(isMsysProgram(`${GIT}\\mingw64\\bin\\git.exe`, tools)).toBe(false);
-		expect(isMsysProgram(`${GIT}\\usr\\binary\\x.exe`, tools)).toBe(false);
+		for (const p of ["usr\\bin\\sed.exe", "bin\\SH.EXE"]) expect(isMsysProgram(`${GIT}\\${p}`, tools)).toBe(true);
+		for (const p of ["bin\\git.exe", "cmd\\git.exe", "mingw64\\bin\\git.exe", "usr\\binary\\x.exe"]) expect(isMsysProgram(`${GIT}\\${p}`, tools)).toBe(false);
 	});
 
 	test("bun without Bun installed: the compiled runner acting as Bun", () => {

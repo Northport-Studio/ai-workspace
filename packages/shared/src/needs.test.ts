@@ -7,24 +7,18 @@ const macService: NeedCapabilities = { os: "darwin", driver: "process", display:
 const need = (n: Partial<Need>) => Need.parse(n);
 
 describe("runnerMeets", () => {
-	test("a Docker runner is a Linux desktop through its virtual display, whatever the machine", () => {
+	test("a Docker runner is a Linux desktop through its virtual display, whatever the machine; a real screen needs a direct-mode runner with a signed-in session", () => {
 		expect(runnerMeets(docker, need({ os: "linux" }))).toEqual({ ok: true, missing: [] });
 		expect(runnerMeets({ ...docker, os: "darwin" }, need({ os: "linux" })).ok).toBe(true);
 		expect(runnerMeets(docker, need({ os: "windows" })).missing).toEqual(["runs Linux, not Windows"]);
-	});
-
-	test("a real screen needs a direct-mode runner with a signed-in session", () => {
 		expect(runnerMeets(docker, need({ realScreen: true })).missing).toEqual(["no signed-in screen"]);
 		expect(runnerMeets(windowsDesktop, need({ os: "windows", realScreen: true })).ok).toBe(true);
 		expect(runnerMeets(macService, need({ os: "macos", realScreen: true })).missing).toEqual(["no signed-in screen"]);
 	});
 
-	test("a desktop on a direct runner needs a display", () => {
+	test("a desktop on a direct runner needs a display; GPU and KVM", () => {
 		expect(runnerMeets(macService, need({ os: "macos" })).missing).toEqual(["no display"]);
 		expect(runnerMeets(macService, need({ os: "macos", desktop: false })).ok).toBe(true);
-	});
-
-	test("GPU and KVM", () => {
 		expect(runnerMeets(docker, need({ gpu: true, kvm: true })).missing).toEqual(["no GPU", "no KVM"]);
 		expect(runnerMeets({ ...docker, gpu: ["A10"], kvm: { gid: 108 } }, need({ gpu: true, kvm: true })).ok).toBe(true);
 	});

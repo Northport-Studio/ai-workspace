@@ -36,45 +36,23 @@ describe("getValueAtPath", () => {
     ],
   };
 
-  test("back-compat: dotted numeric index still resolves", () => {
-    expect(getValueAtPath(searches, "searches.0.id")).toBe("s1");
-  });
-
-  test("back-compat: bracketed numeric index still resolves", () => {
-    expect(getValueAtPath(searches, "searches[0].id")).toBe("s1");
-  });
-
-  test("finds an array element by a quoted string field", () => {
-    expect(getValueAtPath(searches, 'searches[query="internalize monitor probe"].id')).toBe("s1");
-  });
-
-  test("matches an unquoted numeric field", () => {
-    expect(getValueAtPath(searches, "items[id=42].name")).toBe("widget");
+  test.each<[string, string, unknown]>([
+    ["back-compat: dotted numeric index still resolves", "searches.0.id", "s1"],
+    ["back-compat: bracketed numeric index still resolves", "searches[0].id", "s1"],
+    ["finds an array element by a quoted string field", 'searches[query="internalize monitor probe"].id', "s1"],
+    ["matches an unquoted numeric field", "items[id=42].name", "widget"],
+    ["!= picks the first non-matching element", "items[type!=basic].id", "42"],
+    ["no match yields undefined", 'searches[query="nope"].id', undefined],
+    ["predicate against a non-array yields undefined", "items[0].user[id=7].name", undefined],
+    ["nested field path in the predicate", "items[user.id=7].name", "widget"],
+    ["helpers still chain after a match segment", 'searches[type="basic"].tags.length', 2],
+  ])("%s", (_name, path, expected) => {
+    expect(getValueAtPath(searches, path)).toBe(expected);
   });
 
   test("numeric predicate also matches a string field value", () => {
     // items[1].id is the string "42" — [id=42] should still find it when it's the only match
     const onlyStringId = { items: [{ id: "42", name: "shadow" }] };
     expect(getValueAtPath(onlyStringId, "items[id=42].name")).toBe("shadow");
-  });
-
-  test("!= picks the first non-matching element", () => {
-    expect(getValueAtPath(searches, "items[type!=basic].id")).toBe("42");
-  });
-
-  test("no match yields undefined", () => {
-    expect(getValueAtPath(searches, 'searches[query="nope"].id')).toBeUndefined();
-  });
-
-  test("predicate against a non-array yields undefined", () => {
-    expect(getValueAtPath(searches, "items[0].user[id=7].name")).toBeUndefined();
-  });
-
-  test("nested field path in the predicate", () => {
-    expect(getValueAtPath(searches, "items[user.id=7].name")).toBe("widget");
-  });
-
-  test("helpers still chain after a match segment", () => {
-    expect(getValueAtPath(searches, 'searches[type="basic"].tags.length')).toBe(2);
   });
 });

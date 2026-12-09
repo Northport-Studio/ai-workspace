@@ -4,55 +4,43 @@
  * approved. And block chats: one per block, not among the workspace's chat tabs, closed to other organizations.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docIds, getBlock, readBlocks } from "@yard/shared/canvas";
+import { addBlock, docIds, getBlock } from "@yard/shared/canvas";
 import type { Chat, InsightCard, InsightResult } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import * as Y from "yjs";
-import { canvasSheet, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace, workspaceMember } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { canvasSheet, chat, chatQueue, insightBoard, insightCard, insightSnapshot, insightSource } from "../db/schema/index.ts";
+import { type FakeRunner, fakeRunner } from "../testing/fake-runner.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 import { plainChatPath } from "../testing/plain-chat.ts";
 
 let t: TestApp;
 let alex: TestUser;
 let vic: TestUser;
-let eve: TestUser;
 let wsId: string;
 let orgId: string;
 let sourceId: string;
 /** Every query that reached "the database", in order. */
 const ran: string[] = [];
 let fail: string | null = null;
-const docs = new Map<string, Y.Doc>();
-const docOf = (id: string) => docs.get(id) ?? docs.set(id, new Y.Doc()).get(id)!;
+let docOf: FakeRunner["docOf"];
 const RESULT: InsightResult = { columns: ["value"], rows: [{ value: 42 }], truncated: false, durationMs: 3 };
-const json = async <T>(res: Response) => (await res.json()) as T;
 
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email: "vic@northport.dev", role: "member" }));
-	vic = await t.signUp("vic@northport.dev", "Vic");
-	await vic.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	eve = await t.signUp("eve@elsewhere.dev", "Eve");
-	await eve.post("/v1/orgs", { name: "Elsewhere" });
+	orgId = await t.createOrg(alex, "Northport");
+	vic = await t.addMember(alex, orgId, "vic@northport.dev", "Vic");
 	const d = t.deps.db;
-	const [host] = await d.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.23.0" }).returning();
-	const [ws] = await d.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const runnerId = await t.addRunner(orgId, { name: "northport-01" });
+	wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 	const [src] = await d.insert(insightSource).values({ orgId, workspaceId: wsId, name: "Shop", display: "db.northport.dev:5432/shop", sslMode: "require", tableStructure: [{ schema: "public", name: "orders", visible: true, columns: [{ name: "total", type: "integer", nullable: false, visible: true }] }] }).returning();
 	sourceId = src!.id;
 	// The runner is "there": documents are kept here, queries are counted, and turns stay queued (no agent runs).
-	t.deps.links.isOnline = () => true;
-	t.deps.links.version = () => "0.23.0";
-	t.deps.rooms.edit = (async (docId: string, _runner: string, change: (doc: Y.Doc) => unknown) => change(docOf(docId))) as never;
-	t.deps.rooms.read = (async (docId: string, _runner: string, read: (doc: Y.Doc) => unknown) => read(docOf(docId))) as never;
+	({ docOf } = fakeRunner(t, runnerId));
 	t.deps.monitors.insights.query = async (_source, text) => {
 		ran.push(text);
 		if (fail) throw new Error(fail);
 		return RESULT;
 	};
-	t.deps.agents.resolve = (async () => ({ provider: "fake", model: null, effort: null })) as never;
 	(t.deps.chats as unknown as { drain: () => Promise<void> }).drain = async () => {};
 });
 afterAll(() => t.close());
@@ -86,19 +74,13 @@ describe("block chats", () => {
 		expect(after.chats.find((c) => c.blockId === "blk_proto")!.working).toBe(true);
 	});
 
-	test("another organization cannot open or list them, a viewer cannot make one, and a tab's chats stay with the people who may open the tab", async () => {
-		expect((await eve.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_proto" })).status).toBe(404);
-		expect((await eve.get(`/v1/workspaces/${wsId}/block-chats`)).status).toBe(404);
+	// Who may open, list or make them is in authz.test.ts.
+	test("a tab's chats stay with the people who may open the tab", async () => {
 		const [mine] = await t.deps.db.select().from(chat).where(eq(chat.blockId, "blk_proto"));
-		expect((await eve.get(`/v1/chats/${mine!.id}`)).status).toBe(404);
-		await t.deps.db.insert(workspaceMember).values({ workspaceId: wsId, userId: vic.id, role: "viewer" });
-		expect((await vic.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_proto" })).status).toBe(403);
-		await t.deps.db.delete(workspaceMember).where(eq(workspaceMember.userId, vic.id));
-
 		// A tab of another workspace, or one that does not exist, is not a place for a chat.
 		expect((await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_x", sheetId: "sht_00000000000000000000000000" })).status).toBe(404);
 		// The same block id on another tab is another block.
-		const [tab] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Private", createdBy: alex.id }).returning();
+		const [tab] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Private", kind: "tab", createdBy: alex.id }).returning();
 		const there = await json<Chat>(await alex.post(`/v1/workspaces/${wsId}/block-chats`, { blockId: "blk_proto", sheetId: tab!.id, title: "Secret plan" }));
 		expect(there.id).not.toBe(mine!.id);
 		expect(there.sheetId).toBe(tab!.id);
@@ -234,43 +216,20 @@ describe("stats", () => {
 		expect(all.stats.find((s) => s.id === card.id)).toMatchObject({ error: null });
 	});
 
-	test("another organization sees no stat and can change none", async () => {
-		expect((await eve.get(`/v1/insights/cards/${card.id}`)).status).toBe(404);
-		expect((await eve.post(`/v1/insights/cards/${card.id}/approve`, {})).status).toBe(404);
-		expect((await eve.post(`/v1/insights/cards/${card.id}/run`)).status).toBe(404);
-		expect((await eve.post(`/v1/insights/cards/${card.id}/ask`, { question: "Anything at all?" })).status).toBe(404);
-		expect((await eve.get(`/v1/workspaces/${wsId}/stats`)).status).toBe(404);
-		expect((await eve.post(`/v1/workspaces/${wsId}/stats`, { sourceId, question: "Anything at all?" })).status).toBe(404);
-		// A database of another workspace is not a source here.
+	// Another organization's calls are in authz.test.ts.
+	test("a database of another workspace is not a source here", async () => {
 		expect((await alex.post(`/v1/workspaces/${wsId}/stats`, { sourceId: "isrc_00000000000000000000000000", question: "Anything at all?" })).status).toBe(400);
 	});
 
-	test("insight boards from before stats become canvases, each card an approved stat with its result", async () => {
+	test("insight boards from before stats stay where they are: reading the tabs makes no canvas of them", async () => {
 		const d = t.deps.db;
 		const [board] = await d.insert(insightBoard).values({ orgId, workspaceId: wsId, sourceId, name: "Sales", refreshMinutes: 60 }).returning();
 		const [old] = await d.insert(insightCard).values({ boardId: board!.id, question: "Orders?", title: "Orders", sql: "select count(*) as value from orders", viz: "stat" }).returning();
 		await d.insert(insightSnapshot).values({ cardId: old!.id, result: RESULT });
-		// The board is also shown by an old `insight` block on the workspace's first tab.
-		const shown = addBlock(docOf(docIds.workspace(wsId)), { type: "insight", x: 900, y: 900, w: 300, h: 220, title: "Sales", monitorId: board!.id }, "test").id;
 		const before = ran.length;
-		const listed = await json<{ sheets: { id: string | null; name: string; kind: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
-		const tab = listed.sheets.find((s) => s.name === "Sales")!;
-		expect(tab.kind).toBe("canvas");
-		// `monitors/insights/<id>` finds the canvas through the board.
-		const moved = await json<{ holder: boolean; sheetId: string | null; refreshMinutes: number | null; cards: InsightCard[] }>(await alex.get(`/v1/insights/boards/${board!.id}`));
-		expect(moved).toMatchObject({ holder: true, sheetId: tab.id, refreshMinutes: null });
-		expect(moved.cards[0]).toMatchObject({ id: old!.id, status: "approved", refreshMinutes: 60, sheetId: tab.id });
-		expect(moved.cards[0]!.latest?.result).toEqual(RESULT);
-		const blocks = readBlocks(docOf(docIds.sheet(wsId, tab.id!)));
-		expect(blocks).toHaveLength(1);
-		expect(blocks[0]).toMatchObject({ type: "stat", cardId: old!.id, title: "Orders", id: moved.cards[0]!.blockId });
-		// The old block in the workspace's document is left as it is (a card lives in one document): what it reads says the
-		// board moved and where to, which is what it shows.
-		expect(getBlock(docOf(docIds.workspace(wsId)), shown)).toMatchObject({ type: "insight", monitorId: board!.id });
-		expect(readBlocks(docOf(docIds.workspace(wsId))).filter((b) => b.type === "stat" && b.cardId === old!.id)).toHaveLength(0);
-		// Moved once: reading again makes no second canvas, and moving ran nothing.
-		const again = await json<{ sheets: { name: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
-		expect(again.sheets.filter((s) => s.name === "Sales")).toHaveLength(1);
+		const listed = await json<{ sheets: { name: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
+		expect(listed.sheets.filter((s) => s.name === "Sales")).toHaveLength(0);
+		expect((await d.select().from(canvasSheet).where(eq(canvasSheet.workspaceId, wsId))).filter((s) => s.name === "Sales")).toHaveLength(0);
 		expect(ran.length).toBe(before);
 	});
 });

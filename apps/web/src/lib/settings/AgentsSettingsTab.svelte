@@ -9,19 +9,19 @@
 	import { AGENT_CATALOG, capabilitiesOf } from "@yard/shared/contract";
 	import { AgentLogo, Button, AskBeforeField, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
 	import { reviewerChoices, ASK_BEFORE_OFFER } from "#lib/crew/reviewer.ts";
-	import { CrewState, type WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
+	import type { CrewState, WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		form: SettingsForm;
+		/** The workspace's agents, made by the workspace layout while this tab is open. */
+		crew: CrewState;
 	}
 
-	let { session, form }: Props = $props();
+	let { session, form, crew }: Props = $props();
 
-	// svelte-ignore state_referenced_locally
-	const crew = new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) });
 	$effect(() => void crew.load());
 
 	const canEdit = $derived(session.isOwner || session.canEdit);
@@ -46,7 +46,7 @@
 	const tagList = (value: string) => [...new Set(value.split(",").map((tag) => tag.trim().toLowerCase()).filter(Boolean))].slice(0, 20);
 
 	const providers = $derived(form.accounts.catalog.map((agent) => ({ value: agent.provider, label: agent.name })));
-	let adding = $state("");
+	let adding = $state(""); // ui-state: the agent picked, before Add
 
 	/** Your accounts that can run here, as plain text with a tick (a warning when signed out). */
 	const signedIn = $derived(form.accounts.accounts.filter((account) => account.status !== "pending"));

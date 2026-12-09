@@ -113,8 +113,9 @@ the visual contract: `docs/design/`.
   Plain routes only for webhooks, browser redirects and raw bodies.
 - Request/response schemas live in `packages/shared/src/contract/` with a
   `.meta({ id })` so they become named OpenAPI components.
-- After changing a route or schema run `bun run codegen` and commit
-  `packages/shared/src/generated/openapi.ts`.
+- After changing a route or schema run `bun run codegen`. Its output,
+  `packages/shared/src/generated/`, is not committed: `bun install`, the web
+  build and `bun run check` regenerate it.
 - Schema changes: edit `apps/api/src/db/schema/*`, run `bun run db:generate`,
   commit the generated SQL. Never hand-edit or rewrite a committed migration.
 - Errors are `throw new RequestError(status, code)`; the response body is
@@ -179,8 +180,10 @@ the visual contract: `docs/design/`.
 - Plain conventional commit messages, no attribution trailers.
 - **Runner version.** A change to what runs on a runner (`apps/runner`,
   `docker/box`, the link protocol and contract in
-  `packages/shared/src/protocol`) bumps `apps/runner/src/version.ts` in the
-  same change, or runners are never offered the build. Use a **patch** for a
+  `packages/shared/src/protocol`) bumps the root `VERSION` file in the same
+  change (`bun run release version set <v>`, which also writes
+  `apps/runner/src/version.ts` and the desktop app's version; `bun run check`
+  fails when they differ), or runners are never offered the build. Use a **patch** for a
   small fix older runners can do without until the next minor. Use a
   **minor** when the API now needs something from the runner (a new link
   method or stream, changed params, a box tool the prompts rely on); older

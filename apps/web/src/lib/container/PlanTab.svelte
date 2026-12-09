@@ -52,10 +52,10 @@
 	let { container, criteria, outline, columns, phone, canEdit, busy, narrowAsk = null, onanswer, onskip, onrestore, holding = 0, oncontinue, onaccept, continuing = false, accepting = false, acting = false }: Props = $props();
 
 	type Filter = "all" | "open" | "needs" | "done";
-	let filter = $state<Filter>("all");
-	let query = $state("");
+	let filter = $state<Filter>("all"); // ui-state: the filter picked
+	let query = $state(""); // ui-state: the search field's text
 	/** On a phone: which list shows. */
-	let list = $state<"steps" | "criteria">("steps");
+	let list = $state<"steps" | "criteria">("steps"); // ui-state: the list shown on a phone
 
 	const plan = $derived(projectPlan(container));
 	const steps = $derived(plan?.steps ?? []);
@@ -75,11 +75,11 @@
 	];
 
 	// ── Narrowing the criteria ─────────────────────────────────────────
-	let priority = $state<CriterionPriority | "all">("all");
-	let tags = $state<string[]>([]);
-	let groupBy = $state<"area" | "priority" | "none">("area");
+	let priority = $state<CriterionPriority | "all">("all"); // ui-state: the filter picked
+	let tags = $state<string[]>([]); // ui-state: the filter picked
+	let groupBy = $state<"area" | "priority" | "none">("area"); // ui-state: the grouping picked
 	/** Groups folded shut, by id. */
-	let folded = $state<string[]>([]);
+	let folded = $state<string[]>([]); // ui-state: the groups folded shut
 
 	const summary = $derived(criteriaSummary(rows, outline.length > 0, container.criteria));
 	const allTags = $derived(summary.tags.map((t) => t.tag));
@@ -122,10 +122,10 @@
 
 	// ── Skipping one ───────────────────────────────────────────────────
 	/** The ⋯ menu of an open criterion, while it is open. */
-	let menu = $state.raw<{ text: string; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ text: string; anchor: HTMLElement } | null>(null); // ui-state: the menu that is open
 	/** "Skip this criterion?", while it is asked. */
-	let asking = $state.raw<{ text: string; anchor: HTMLElement } | null>(null);
-	let reason = $state("");
+	let asking = $state.raw<{ text: string; anchor: HTMLElement } | null>(null); // ui-state: the skip question is open
+	let reason = $state(""); // ui-state: the skip reason's draft
 	async function confirmSkip() {
 		if (!asking) return;
 		if (await onskip(asking.text, reason)) {

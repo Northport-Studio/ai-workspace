@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { GroupOrder, groupProjects, nextProject, nextStep, pageState, projectGroup, SIDEBAR_SECTIONS } from "./project-groups.ts";
+import { GroupOrder, groupProjects, nextProject, nextStep, pageState, projectGroup } from "./project-groups.ts";
 
 type Row = Pick<ContainerDto, "id" | "status" | "agentState" | "flow" | "criteria" | "updatedAt">;
 
@@ -16,13 +16,10 @@ describe("nextProject", () => {
 		row("run-new", "ready", "running", "2026-01-03"),
 	];
 
-	test("goes to the project listed after the one closed", () => {
+	test("goes to the project listed after the one closed, or the one before when the last one is closed", () => {
 		expect(nextProject(list, "ask")?.id).toBe("draft");
 		expect(nextProject(list, "draft")?.id).toBe("run-new");
 		expect(nextProject(list, "run-new")?.id).toBe("run-old");
-	});
-
-	test("goes to the one before when the last one is closed", () => {
 		expect(nextProject(list, "run-old")?.id).toBe("run-new");
 	});
 
@@ -73,13 +70,6 @@ describe("a project waiting for an answer", () => {
 		expect(projectGroup(asked)).toBe("needs_you");
 		expect(nextStep(asked)).toBe("Answer the agent");
 		expect(projectGroup(row("idle", "done", "idle", "2026-01-01"))).toBe("review");
-	});
-});
-
-describe("SIDEBAR_SECTIONS", () => {
-	test("lists Needs you, then Drafts above Working and Ready", () => {
-		expect(SIDEBAR_SECTIONS.map((s) => s.id)).toEqual(["needs_you", "drafts", "working", "ready"]);
-		expect(SIDEBAR_SECTIONS.map((s) => s.group)).toEqual(["needs_you", "drafts", "running", "review"]);
 	});
 });
 

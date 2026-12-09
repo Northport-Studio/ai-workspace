@@ -26,7 +26,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("unit tests and tooling run nothing", () => {
-		expect(pick("apps/api/src/v1/authz.test.ts", "apps/runner/src/agent/adapters/__fixtures__/claude.jsonl", "scripts/build-runner.ts", "apps/runner/src/cli.ts").files).toEqual([]);
+		expect(pick("apps/api/src/v1/authz.test.ts", "apps/runner/src/agent/adapters/__fixtures__/claude.jsonl", "scripts/release/runner.ts", "apps/runner/src/cli.ts").files).toEqual([]);
 	});
 
 	test("a changed e2e file runs itself", () => {
@@ -36,14 +36,14 @@ describe("the real map (e2e/coverage.ts)", () => {
 	test("a route or a feature folder runs the journeys through it, not everything", () => {
 		const s = pick("apps/web/src/routes/(app)/[org]/runners/+page.svelte");
 		expect(s.all).toBe(false);
-		expect(s.files).toContain("org");
+		expect(s.files).toContain("settings");
 		expect(s.files).not.toContain("canvas");
 
 		const security = pick("apps/web/src/routes/(app)/account/security/+page.svelte");
-		expect(security.files).toEqual(["security"]);
+		expect(security.files).toEqual(["auth", "settings", "workspace"]);
 
-		const shot = pick("apps/web/src/lib/container/ScreenshotPopover.svelte");
-		expect(shot.files).toEqual(["screenshot"]);
+		const queue = pick("apps/web/src/lib/container/merge-queue.ts");
+		expect(queue.files).toEqual(["merge-queue", "spec-flow"]);
 
 		const canvas = pick("packages/shared/ui/canvas/LinkBlock.svelte");
 		expect(canvas.all).toBe(false);
@@ -53,7 +53,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 
 	test("the most specific rule wins over the folder it sits in", () => {
 		// A note's block is in the canvas folder, but only the note journeys draw it.
-		expect(pick("apps/web/src/lib/canvas/blocks/Note.svelte").files).toEqual(["canvas", "canvas-tools", "doc-code-picker", "drops", "notes", "spec-flow", "spec-pictures"].sort());
+		expect(pick("apps/web/src/lib/canvas/blocks/Note.svelte").files).toEqual(["canvas", "docs", "notes", "spec-flow"]);
 	});
 
 	test("shared infrastructure runs everything", () => {

@@ -299,3 +299,13 @@ export function linkSteps<T extends { kind: string; label: string; detail?: stri
 		return href || image ? { ...step, href, image } : step;
 	});
 }
+
+/** The main agent's own steps, linked: a subagent's are shown in its thread, and its `Delegated:` step opens that thread. */
+export function mainSteps<T extends { id: string; kind: string; label: string; detail?: string; input?: string; done?: boolean; parent?: string | null }>(
+	steps: T[],
+	subagents: { id: string; description: string; agentType?: string }[] | undefined,
+	fileHref?: (text: string) => string | null,
+	fileSrc?: (path: string) => string | null,
+): (T & Partial<ShapedStep> & { href?: string; image?: string; opens?: boolean })[] {
+	return linkSteps(steps.filter((step) => !step.parent), fileHref, fileSrc, subagents).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
+}

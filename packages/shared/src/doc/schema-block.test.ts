@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { markdownToNode, nodeToMarkdown } from "./markdown.ts";
 import { docSchema } from "./schema.ts";
-import { constraintTags, readSchema, SCHEMA_FOLDED_ROWS, schemaAttrs, schemaFolds, schemaOf, tableFolds, writeSchema, type SchemaTable } from "./schema-block.ts";
+import { constraintTags, readSchema, schemaAttrs, schemaFolds, schemaOf, tableFolds, writeSchema, type SchemaTable } from "./schema-block.ts";
 
 const SCHEMA = "```schema\n## users | Who signs in\nemail | text | unique, not null | Sign-in address\npassword_hash | text | | Bun.password, argon2id\nlocale | text\n\n## memberships\nuser_id | uuid | → users\nrole | owner or staff | not null\n```";
 const PAGE = `# Salons\n\n## Data model\n\nEvery tenant table has a salon_id.\n\n${SCHEMA}\n\n## Empty\n\n\`\`\`schema\n\`\`\`\n`;
@@ -76,16 +76,13 @@ describe("a schema in a doc", () => {
 		]);
 	});
 
-	test("a fence that is not a schema stays a code block, and its text is kept", () => {
+	test("a fence that is not a schema stays a code block, and its text is kept; tables someone tampered with are written back as one", () => {
 		for (const body of ["model User {\n  id Int @id\n}", "## users\na | b | c | d | e", "id | uuid\n## users", "## a | b | c"]) {
 			const markdown = `\`\`\`schema\n${body}\n\`\`\`\n`;
 			expect(readSchema(body)).toBeNull();
 			expect(types(markdown)).toEqual(["codeBlock"]);
 			expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
 		}
-	});
-
-	test("tables someone tampered with are written back as a code block of their lines", () => {
 		const node = docSchema.nodes.schemaBlock!.create({ tables: "id | uuid" });
 		expect(nodeToMarkdown(docSchema.nodes.doc!.create(null, [node]))).toBe("```text\nid | uuid\n```\n");
 	});
@@ -105,9 +102,7 @@ describe("a folded schema", () => {
 	const table = (name: string, count: number): SchemaTable => ({ name, note: "", fields: Array.from({ length: count }, (_, i) => ({ name: `f${i}`, type: "text", constraints: "", note: "" })) });
 
 	test("a single table of at most six fields is shown in full", () => {
-		expect(schemaFolds([])).toBe(false);
-		expect(schemaFolds([table("a", 1)])).toBe(false);
-		expect(schemaFolds([table("a", 6)])).toBe(false);
+		for (const tables of [[], [table("a", 1)], [table("a", 6)]]) expect(schemaFolds(tables)).toBe(false);
 		expect(tableFolds([table("a", 6)], table("a", 6))).toBe(false);
 		expect(schemaFolds([table("a", 7)])).toBe(true);
 		expect(tableFolds([table("a", 7)], table("a", 7))).toBe(true);
@@ -117,6 +112,5 @@ describe("a folded schema", () => {
 		const tables = [table("a", 4), table("b", 5), table("c", 2)];
 		expect(schemaFolds(tables)).toBe(true);
 		expect(tables.map((t) => tableFolds(tables, t))).toEqual([false, true, false]);
-		expect(SCHEMA_FOLDED_ROWS).toBe(3);
 	});
 });

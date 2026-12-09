@@ -1,20 +1,18 @@
-import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 
 /**
  * `yard-shot` in a project's box keeps a copy of a picture saved outside the project in its `.yard/screenshots/`.
  * Runs the real tool (headless Chromium through playwright-core); skipped where no browser can start.
  */
 const SHOT = join(import.meta.dir, "../../../../docker/box/yard-shot.ts");
-const root = mkdtempSync(join(tmpdir(), "yard-shot-copy-"));
+const root = tempDir("yard-shot-copy-");
 const home = join(root, "home");
 const project = join(home, "workspace", "app");
 mkdirSync(project, { recursive: true });
 writeFileSync(join(root, "page.html"), "<h1>Hello</h1>");
-
-afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 function shot(out: string): { ok: boolean; error?: string; copy?: string } {
 	const run = Bun.spawnSync(["bun", SHOT, "file", join(root, "page.html"), "-o", out], { env: { ...process.env, HOME: home, YARD_CONTAINER: "app" }, stdout: "pipe", stderr: "pipe" });

@@ -5,7 +5,6 @@
  */
 import { getContext, setContext, untrack } from "svelte";
 import { plural } from "@yard/shared";
-import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { acceptedBy, dropTargetOf, itemOfWorkRef, refFieldsOfItem, workRefOfItem, type NavDoc, type NavKindSection, type NavSectionLink, type NavSelectHow, type WorkRef } from "@yard/shared/ui";
 import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
@@ -172,7 +171,7 @@ export class SidebarState {
 		return { title: (block && screen.library.titleOf(block)) || "The prototype", projects: this.#projectsOf(id) };
 	});
 
-	/** Every doc, prototype, investigation and canvas of the workspace; docs on screen are read from their page. */
+	/** Every doc, prototype and investigation of the workspace; docs on screen are read from their page. */
 	readonly sections = $derived.by(() => {
 		const session = this.#session;
 		const base = this.#base();
@@ -182,13 +181,9 @@ export class SidebarState {
 		const docs: NavDoc[] = [];
 		const prototypes: NavDoc[] = [];
 		const research: NavDoc[] = [];
-		const canvases: NavDoc[] = [];
 		for (const sheet of sheets?.investigations ?? []) {
 			const item = investigationOf(sheet, sheets);
 			if (item) research.push({ id: item.sheetId, title: item.title, href: investigationHref(base, item, sheets), icon: "search", kind: "research", current: place === "sheet" && (item.docId ? !!screen && screen.library.docId === item.docId : session.sheetId === item.sheetId), running: item.state === "running", note: this.#asking("research", item.sheetId), card: { kind: "Project", title: item.title, text: item.error ?? undefined, facts: [{ label: "State", value: item.state === "running" ? "Working" : item.state === "failed" ? "Failed" : "Finished" }] }, menu: true });
-		}
-		for (const sheet of sheets?.canvases ?? []) {
-			if (sheet.id) canvases.push({ id: sheet.id, title: sheet.name || "Canvas", href: tabHref(base, sheet.id), icon: "grid", kind: "canvas", current: place === "sheet" && session.sheetId === sheet.id, note: this.#asking("canvas", sheet.id), card: { kind: "Canvas", title: sheet.name || "Canvas", links: [{ label: "Open canvas", href: tabHref(base, sheet.id) }] }, menu: true });
 		}
 		const library = sheets?.library ?? { docs: [], prototypes: [] };
 		const openHome = screen ? screen.library.host.homeId() : undefined;
@@ -215,7 +210,7 @@ export class SidebarState {
 				prototypes.push({ ...row, running: livePrototypes ? row.running : session.attention.working("prototype", row.id), sheetId: home, note: row.note ?? this.#asking("prototype", row.id), ...(this.#projectsOf(row.id).size > 0 ? { mark: { icon: "layers" as const, label: "In a project" } } : {}), card: { kind: "Prototype", title: row.title, image: info?.image ?? undefined, facts: info ? [{ label: "Round", value: String(info.round) }] : [] } });
 			}
 		}
-		return { docs, prototypes, research, canvases };
+		return { docs, prototypes, research };
 	});
 
 	readonly openProject = $derived.by(() => (this.#place() === "project" ? this.#session.openContainerDto : null));
@@ -361,11 +356,11 @@ export class SidebarState {
 	readonly missingPins = $derived(this.resolvedPins.missing);
 
 
-	/** Docs, prototypes, research and sheets whose chat asks the person something: Active and Home's Needs you list them. */
+	/** Docs, prototypes and research whose chat asks the person something: Active and Home's Needs you list them. */
 	readonly #asked = $derived.by(() => {
-		const { docs, prototypes, research, canvases } = this.sections;
+		const { docs, prototypes, research } = this.sections;
 		const asked = (rows: NavDoc[], kind: AskingItem["kind"], word: string) => rows.filter((row) => row.note === NEEDS_INPUT && !row.archived).map((row) => ({ row, kind, word }));
-		return [...asked(prototypes, "prototype", "Prototype"), ...asked(docs, "doc", "Doc"), ...asked(research, "research", "Research"), ...asked(canvases, "canvas", "Sheet")];
+		return [...asked(prototypes, "prototype", "Prototype"), ...asked(docs, "doc", "Doc"), ...asked(research, "research", "Research")];
 	});
 	readonly asking = $derived<AskingItem[]>(this.#asked.map(({ row, kind }) => ({ kind, id: row.id, title: row.title, href: row.href })));
 
@@ -384,12 +379,11 @@ export class SidebarState {
 	// ── The list ────────────────────────────────────────────────────────
 	/** Every resource of a kind (the Files place counts them; Home reads them). */
 	readonly kinds = $derived.by(() => {
-		const { docs, prototypes, research, canvases } = this.sections;
+		const { docs, prototypes, research } = this.sections;
 		const mark = (rows: NavDoc[], kind: string) => rows.map((row) => (this.#pinnedKeys.has(`${kind}:${row.id}`) ? { ...row, pinned: true } : row));
 		return {
 			docs: mark(docs, "doc"),
 			prototypes: mark(prototypes, "prototype"),
-			canvases,
 			repos: this.repoRows,
 			research: mark(research, "research"),
 		} satisfies Record<NavItemId, NavDoc[]>;
@@ -544,25 +538,11 @@ export class SidebarState {
 		const session = this.#session;
 		const base = this.#base();
 		const canStart = session.canEdit && !!session.work;
-		const canvasMade = session.canEdit && !!session.sheets;
 		return [
 			...(session.canEdit && session.sheets?.loaded ? [{ id: "doc", label: "New doc", icon: "file-text" as const, onselect: () => void newDoc(session, base) }] : []),
-			...(canvasMade ? [{ id: "canvas", label: "New sheet", icon: "grid" as const, onselect: () => void this.newCanvas() }] : []),
 			...(canStart ? [{ id: "prototype", label: "New prototype", icon: "square-dashed" as const, onselect: () => session.work?.start({ mode: "prototype" }) }] : []),
-
 		];
 	});
-
-	async newCanvas(): Promise<void> {
-		const sheets = this.#session.sheets;
-		if (!sheets) return;
-		try {
-			const made = await sheets.create("Canvas");
-			await goto(tabHref(this.#base(), made.id));
-		} catch (error) {
-			this.#session.toast(error instanceof Error ? error.message : "The sheet could not be created", "error");
-		}
-	}
 
 	readonly rowsOrder = $derived(this.list.find((section) => section.id === this.rowsSection)?.items ?? []);
 	readonly rowsPicked = $derived(this.rows.ordered(this.rowsOrder.map((item) => item.id)).map((id) => this.rowsOrder.find((item) => item.id === id)!).filter(Boolean));
@@ -649,10 +629,10 @@ export class SidebarState {
 
 	/** The section of the item on screen unfolds, once. */
 	reveal(): void {
-		const { docs, prototypes, research, canvases } = this.sections;
-		const lists = { docs, prototypes, research, canvases, repos: this.repoRows } as const;
+		const { docs, prototypes, research } = this.sections;
+		const lists = { docs, prototypes, research, repos: this.repoRows } as const;
 		let found: [NavKindSection["id"], string] | null = null;
-		for (const kind of ["docs", "prototypes", "research", "canvases", "repos"] as const) {
+		for (const kind of ["docs", "prototypes", "research", "repos"] as const) {
 			const row = lists[kind].find((item) => item.current);
 			if (row) found = [kind, row.id];
 		}

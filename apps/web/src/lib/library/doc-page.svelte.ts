@@ -10,14 +10,17 @@ import { containerStatusInfo, type DocEmbedData } from "@yard/shared/ui";
 import { containerProgress } from "#lib/container/progress.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import type { EditorPage, PageNodeInfo } from "#lib/editor/page-views.svelte.ts";
-import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/references.svelte.ts";
+import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/reference-shown.ts";
 import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { CanvasPreviewState, CanvasSummaries } from "#lib/canvas/canvas-preview.svelte.ts";
 import { tabHref } from "#lib/workspace/places.ts";
+import { LinkedState } from "#lib/links/links.svelte.ts";
+import { DocShareState } from "./doc-share.svelte.ts";
 import { canvasEmbed } from "./canvas-embed.ts";
 import { embedEntity } from "#lib/everything/embed.ts";
 import { RepoCodePicker } from "./code-picker.svelte.ts";
+import { viewRegistry } from "#lib/views/registry.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import { blockIcon, formatBytes, type LibraryState } from "./library.svelte.ts";
 import { INTRO } from "./picked.svelte.ts";
@@ -38,8 +41,6 @@ const SCOPE_TYPES: Record<string, Block["type"][]> = {
 /** Filed under `Research/`: shown as research, whatever kind of block it is. */
 const isResearch = (block: Block): boolean => block.folder === "Research" || !!block.folder?.startsWith("Research/");
 
-/** The "/" menu's "New canvas": not a canvas yet, made when it is picked. */
-const NEW_CANVAS = "new-canvas";
 /** A repository of the workspace that has no block on the library yet: picking it adds one. */
 const MOUNTED = "mounted:";
 
@@ -102,9 +103,42 @@ export class DocPageState {
 				return repoCode.loading;
 			},
 			picking: (open) => repoCode.picking(open),
-			pick: async (option: ReferenceOption) => (option.id === NEW_CANVAS ? this.newCanvas() : option.id.startsWith(MOUNTED) ? this.#addRepo(option) : (this.#pickCode(option) ?? option.ref)),
+			pick: async (option: ReferenceOption) => (option.id.startsWith(MOUNTED) ? this.#addRepo(option) : (this.#pickCode(option) ?? option.ref)),
 			failed: (err) => this.session.toast((err as Error)?.message || "That could not be put in.", "error"),
 		};
+	}
+
+	/** The open doc's Linked panel: what it mentions, what mentions it, what is attached to it (`followLinked`). */
+	linked = $state.raw<LinkedState | null>(null);
+	/** Share…: the open doc's view-only link, while its dialog is open. */
+	sharing = $state.raw<DocShareState | null>(null);
+
+	/** Reads and follows the open doc's links until the returned function is called. */
+	followLinked(): (() => void) | undefined {
+		const id = this.library.docId;
+		const wsId = this.session.workspace?.id;
+		if (!id || !wsId) return;
+		// Docs and blocks by what the page already holds; anything else by the titles the links come with.
+		const docTitle = (key: string) =>
+			key.startsWith("doc:") ? this.library.docs.find((d) => d.id === key.slice(4))?.title : key.startsWith("block:") ? this.session.blockIndex.titleOf(key.slice(6)) : undefined;
+		const state = new LinkedState(wsId, `doc:${id}`, docTitle);
+		this.linked = state;
+		const stop = state.start();
+		return () => {
+			stop();
+			if (this.linked === state) this.linked = null;
+		};
+	}
+
+	openShare(): void {
+		const id = this.library.docId;
+		if (!id) return;
+		this.sharing = new DocShareState(this.session.workspace!.id, id);
+		void this.sharing.load();
+	}
+
+	closeShare(): void {
+		this.sharing = null;
 	}
 
 	dispose(): void {
@@ -297,6 +331,7 @@ export class DocPageState {
 		notice: (message) => this.canvas.host.toast?.(message),
 		chatName: (chatId) => this.session.chatTabs.chats.find((chat) => chat.id === chatId)?.title || "this doc's chat",
 		answered: (question, answer) => this.answered(question, answer),
+		blockViews: () => viewRegistry.forSlot("doc.block"),
 		canvasPreview: (sheetId) => new CanvasPreviewState(this.session, sheetId),
 		canvasSeen: (sheetId, blocks) => this.#canvases.seen(sheetId, blocks),
 	};
@@ -482,29 +517,8 @@ export class DocPageState {
 		return { kind: "block", target: block.id, title: this.library.titleOf(block) };
 	}
 
-	/** "New canvas" in the "/" menu: a canvas of the workspace, named for the doc, placed where "/" was typed. */
-	async newCanvas(): Promise<Reference> {
-		const sheets = this.session.sheets;
-		if (!sheets) throw new Error("The workspace's sheets are not loaded yet.");
-		const doc = this.library.docs.find((meta) => meta.id === this.library.docId);
-		const taken = new Set(sheets.items.map((sheet) => sheet.name));
-		const stem = doc?.title ? `${doc.title} canvas` : "Canvas";
-		let name = stem;
-		for (let n = 2; taken.has(name); n++) name = `${stem} ${n}`;
-		const sheet = await sheets.create(name);
-		return { kind: "canvas", target: sheet.id!, title: sheet.name };
-	}
-
 	options(scope: ReferenceScope): ReferenceOption[] {
 		const kind = scope.startsWith("kind:") ? scope.slice(5) : scope === "block" ? "any" : null;
-		if (kind === "canvas") {
-			// The workspace's canvases, and making a new one.
-			const canvases = (this.session.sheets?.items ?? []).filter((sheet) => sheet.kind === "canvas" && sheet.id);
-			return [
-				...canvases.map((sheet) => ({ id: sheet.id!, title: sheet.name, meta: "Canvas", kind: "canvas" as const, ref: { kind: "canvas", target: sheet.id!, title: sheet.name } satisfies Reference })),
-				{ id: NEW_CANVAS, title: "New canvas", meta: "Make one in the workspace", kind: "canvas" as const, ref: { kind: "canvas", target: NEW_CANVAS, title: "New canvas" } satisfies Reference },
-			];
-		}
 		if (kind === "code") {
 			// The library's code blocks, then every repository of the workspace to pick a file from.
 			const blocks = this.canvas.blocks

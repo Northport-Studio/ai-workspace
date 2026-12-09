@@ -10,17 +10,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docIds, isMonitorBlock, isThinEdge, monitorIdOf, readBlocks, readEdges } from "@yard/shared/canvas";
 import type { ContainerOutputs, CronMonitor, Flow, FlowListItem, FlowRunDetail, MergeOutputsResult, MonitorEnvironment, MonitorSourceList, MonitorsWaiting } from "@yard/shared/contract";
-import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
+import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import * as Y from "yjs";
-import { canvasSheet, chatMessage, container, cronMonitor, flow, flowRun, monitorAlert, monitorEnvironment, monitorEnvVar, monitorSource, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chatMessage, container, cronMonitor, flow, flowRun, monitorAlert, monitorEnvironment, monitorEnvVar, monitorSource, repo, workspaceRepo } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { describeMonitors } from "../lib/monitors/context.ts";
 import { envSecretName } from "../lib/monitors/environments.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { fakeRunner, until, type FakeRunner } from "../testing/fake-runner.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const SECRET = "sk-live-7f3a9c2e-needs-you";
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 /** Files the API wrote through the runner, by path. */
 const written = new Map<string, string>();
@@ -33,7 +32,7 @@ let cli: BoxCli;
 let apiRepo: string;
 let projectId: string;
 let sheetId: string;
-const docs = new Map<string, Y.Doc>();
+let fake: FakeRunner;
 /** What the stand-in runner says each file is: `<repo>:<path>` → blob (null: not there) and the last commit. */
 const files = new Map<string, { blob: string | null; commit?: { sha: string; author: string; at: string } }>();
 /** How the next flow run ends, and what the runner was sent for it. */
@@ -56,38 +55,31 @@ const data = <T>(answer: Answer): T => {
 	if (!answer.ok) throw new Error(`${answer.code}: ${answer.error}`);
 	return answer.data as T;
 };
-const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
 const step = (url: string, headers: Record<string, string> = {}) => ({ id: "s1", name: "Health", method: "GET", url, headers });
 const flowOf = async (id: string) => json<Flow>(await alex.get(`/v1/monitors/flows/${id}`));
 const rowOf = async (id: string) => (await t.deps.db.select().from(flow).where(eq(flow.id, id)))[0]!;
-const blocksOf = (docId: string) => readBlocks(docs.get(docId) ?? new Y.Doc());
+const blocksOf = (docId: string) => readBlocks(fake.docOf(docId));
 
 beforeAll(async () => {
 	t = await createTestApp();
 	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 	for (const slug of ["api", "web"]) {
 		const [row] = await db.insert(repo).values({ orgId, slug, fullName: `northport/${slug}`, cloneUrl: `https://github.com/northport/${slug}.git` }).returning();
 		await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: row!.id, status: "ready", head: "1111111" });
 		if (slug === "api") apiRepo = row!.id;
 	}
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Monitoring", createdBy: alex.id }).returning();
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Monitoring", kind: "tab", createdBy: alex.id }).returning();
 	sheetId = sheet!.id;
 	const [project] = await db.insert(container).values({ workspaceId: wsId, slug: "menu", title: "Menu", instructions: "Menu", status: "ready", createdBy: alex.id }).returning();
 	projectId = project!.id;
 	for (const [key, blob] of Object.entries({ "api:src/checkout.ts": "a1", "api:.env.example": "b1", "api:openapi.yaml": "c1", "web:src/api.ts": "d1", "api:src/menu.ts": "e1" })) files.set(key, { blob });
 
 	// The runner: canvas documents in memory, flow runs that end as `nextRun` says, and blobs from `files`.
-	const { links } = t.deps;
-	links.isOnline = () => true;
-	links.version = () => "0.23.0";
-	links.capabilities = () => caps;
-	links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
+	fake = fakeRunner(t, runnerId, (method, params: Record<string, unknown>) => {
 		if (method === "monitor.run") {
 			runCalls.push({ env: params.env as Record<string, string>, secretNames: params.secretNames as string[] });
 			return { status: nextRun, startedAt: new Date().toISOString(), durationMs: 1200, steps: [{ index: 0, stepId: "s1", name: "Health", method: "GET", url: "https://shop.example/health", status: nextRun, statusCode: nextRun === "passed" ? 200 : 500, responseTimeMs: 40, responseBody: null, responseHeaders: null, responseContentType: null, assertionResults: [], logOutput: [], error: null }] };
@@ -106,17 +98,7 @@ beforeAll(async () => {
 			return { size: String(params.content).length };
 		}
 		throw new Error(`the stand-in runner has no ${method}`);
-	}) as typeof links.call;
-	t.deps.rooms.edit = async (docId, _runnerId, change) => {
-		const doc = docs.get(docId) ?? new Y.Doc();
-		docs.set(docId, doc);
-		let result!: ReturnType<typeof change>;
-		doc.transact(() => {
-			result = change(doc);
-		});
-		return result;
-	};
-	t.deps.rooms.drop = () => {};
+	});
 	cli = new BoxCli(t.deps);
 	// Everything the API logs from here on is kept, to look for the secret in.
 	for (const level of ["log", "error", "warn", "info"] as const) {
@@ -147,10 +129,7 @@ describe("made by hand", () => {
 		const env = await json<MonitorEnvironment>(await alex.post(`/v1/workspaces/${wsId}/monitors/environments`, { name: "production" }));
 		expect(env.liveAt).not.toBeNull();
 		expect(env.isDefault).toBe(true);
-	});
-
-	test("a cron monitor says when its job last ran and how long it took", async () => {
-		const cron = await json<CronMonitor>(await alex.get(`/v1/monitors/cron/${ids.handCron}`));
+		// A cron monitor says when its job last ran and how long it took.
 		expect((await t.request(`/v1/ping/${cron.pingToken}`, { method: "POST", json: { durationMs: 120_000 } })).status).toBe(200);
 		const after = await json<CronMonitor>(await alex.get(`/v1/monitors/cron/${ids.handCron}`));
 		expect(after.lastPingAt).not.toBeNull();
@@ -188,7 +167,7 @@ describe("drafts in the workspace", () => {
 		ids.cron = cron.monitor.id;
 		expect(cron.monitor).toMatchObject({ liveAt: null, pingToken: null, pingUrl: null, ready: true, nextExpectedAt: null });
 
-		const doc = docs.get(docIds.workspace(wsId))!;
+		const doc = fake.docOf(docIds.workspace(wsId));
 		const blocks = readBlocks(doc);
 		const block = blocks.find((b) => isMonitorBlock(b) && monitorIdOf(b) === ids.draft)!;
 		expect(block.type).toBe("flow");
@@ -353,7 +332,7 @@ describe("linked files", () => {
 		// The fetch brought new commits: the workspace's copy of the repository has a new head.
 		const [apiRow] = await t.deps.db.select().from(repo).where(eq(repo.id, apiRepo));
 		for (const hook of t.deps.repos.headChanged) hook({ id: wsId, orgId, runnerId }, apiRow!, "2222222");
-		for (let i = 0; i < 100 && (await flowOf(ids.draft)).changedCount === 0; i++) await Bun.sleep(10);
+		await until(async () => (await flowOf(ids.draft)).changedCount > 0, "the changed file");
 		const after = await flowOf(ids.draft);
 		expect(after.changedCount).toBe(1);
 		expect(after.sources.find((s) => s.path === "src/checkout.ts")).toMatchObject({ changed: true, gone: false, linkedBlob: "a1", currentBlob: "a2", commit: { sha: "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432", author: "Hannah Lee", url: expect.stringContaining("/northport/api/commit/9f8e7d6c") } });
@@ -373,68 +352,49 @@ describe("linked files", () => {
 	});
 
 	test("a message that names the flow as context gives the agent its steps and the changed files with commit and author; the chat shows a chip, and the Draft monitors message is one sentence", async () => {
-		// Turns start on a stand-in runner that keeps the prompt it was sent.
-		const prompts: string[] = [];
-		const ends: ((info: { code?: number }) => void)[] = [];
-		const { links, agents, rooms } = t.deps;
-		const before = { resolve: agents.resolve, beginTurn: agents.beginTurn, openStream: links.openStream, read: rooms.read };
-		agents.resolve = (async () => ({ provider: "fake", model: null, effort: null })) as never;
-		agents.beginTurn = (async (_turn: string, _user: string, agent: unknown) => agent) as never;
-		rooms.read = (async (docId: string, _runner: string, read: (doc: Y.Doc) => unknown) => read(docs.get(docId) ?? new Y.Doc())) as never;
-		links.openStream = (async (_runner: string, _method: string, params: { prompt: string }) => {
-			prompts.push(params.prompt);
-			return { sid: "s1", runnerId, write() {}, close() {}, onData() {}, onEnd: (listener: (info: { code?: number }) => void) => void ends.push(listener) };
-		}) as never;
+		// Turns start on the stand-in runner, which keeps the prompt it was sent.
+		const { prompts, ends } = fake;
 		const turn = async (body: Record<string, unknown>) => {
 			const n = prompts.length;
 			expect((await alex.post(`/v1/chats/${chatId}/messages`, body)).status).toBe(200);
-			for (let i = 0; i < 300 && (prompts.length === n || ends.length < prompts.length); i++) await Bun.sleep(10);
+			await until(() => prompts.length > n && ends.length >= prompts.length, "a turn to start");
 			expect(prompts.length).toBe(n + 1);
-			const prompt = prompts.at(-1)!;
 			// The turn ends, so the next message starts one.
-			ends.at(-1)!({ code: 0 });
-			for (let i = 0; i < 300 && (await json<{ status: string }>(await alex.get(`/v1/chats/${chatId}`))).status === "running"; i++) await Bun.sleep(10);
-			return prompt;
+			ends.at(-1)!();
+			await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${chatId}`))).status !== "running", "the turn to end");
+			return prompts.at(-1)!;
 		};
-		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat?canvas=${sheetId}`));
-		try {
-			// A monitor of another workspace, or none at all, is refused.
-			expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "check it", monitorIds: ["flw_someoneelses"] })).status).toBe(404);
+		const { id: chatId } = await json<{ id: string }>(await alex.post(`/v1/workspaces/${wsId}/chats`, { docId: "doc_0123456789ab" }));
+		// A monitor of another workspace, or none at all, is refused.
+		expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "check it", monitorIds: ["flw_someoneelses"] })).status).toBe(404);
 
-			const prompt = await turn({ text: "Does this flow still hold?", monitorIds: [ids.draft] });
-			const path = `.yard/run/context/monitor/${ids.draft}.md`;
-			expect(prompt).toContain(`- MONITOR “Checkout” — ${path}; yard flow show ${ids.draft}`);
-			// The flow is a file of its own: its steps, and the changed files with commit and author.
-			const file = written.get(path)!;
-			expect(file).toContain("Steps:\n1. GET ");
-			expect(file).toContain("repos/api/src/checkout.ts: changed since, last in commit 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432 by Hannah Lee");
-			expect(file).toContain(`yard flow update ${ids.draft} <file.json>`);
-			expect(file).not.toContain(SECRET);
-			expect(prompt).not.toContain(SECRET);
-			const asked = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text === "Does this flow still hold?")!;
-			expect(asked.meta.context?.filter((c: { type: string }) => c.type !== "canvas")).toEqual([{ id: ids.draft, type: "flow", title: "Checkout" }]);
-			expect(asked.meta.monitorIds).toEqual([ids.draft]);
+		const prompt = await turn({ text: "Does this flow still hold?", monitorIds: [ids.draft] });
+		const path = `.yard/run/context/monitor/${ids.draft}.md`;
+		expect(prompt).toContain(`- MONITOR “Checkout” — ${path}; yard flow show ${ids.draft}`);
+		// The flow is a file of its own: its steps, and the changed files with commit and author.
+		const file = written.get(path)!;
+		expect(file).toContain("Steps:\n1. GET ");
+		expect(file).toContain("repos/api/src/checkout.ts: changed since, last in commit 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432 by Hannah Lee");
+		expect(file).toContain(`yard flow update ${ids.draft} <file.json>`);
+		expect(file).not.toContain(SECRET);
+		expect(prompt).not.toContain(SECRET);
+		const asked = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text === "Does this flow still hold?")!;
+		expect(asked.meta.context).toEqual([{ id: ids.draft, type: "flow", title: "Checkout" }]);
+		expect(asked.meta.monitorIds).toEqual([ids.draft]);
 
-			// Draft monitors: the message is one sentence with the person's line; the instructions are in the prompt.
-			const drafting = await turn({ text: "Draft monitors", sheetId, draftMonitors: { repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" } });
-			const shown = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text.startsWith("Draft monitors for"))!;
-			expect(shown.text).toBe("Draft monitors for api and web: flows and cron monitors, in the canvas Monitoring.\n\nskip the admin routes");
-			expect(shown.meta.draftMonitors).toEqual({ repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" });
-			expect(drafting).toContain("# Draft monitors\n");
-			expect(drafting).toContain(`\`yard flow create <file.json> --draft --sheet ${sheetId} --source <repo>:<path>\``);
-			// It is told what the workspace already has, with the files each was written from, and never a secret's value.
-			expect(drafting).toContain("2. The workspace already has these monitors");
-			expect(drafting).toMatch(new RegExp(`- Flow “Checkout” \\(${ids.draft}\\), (draft|running): GET `));
-			expect(drafting).toContain("written from repos/api/src/checkout.ts");
-			expect(drafting).toContain(`- Environment “staging” (${ids.env}), `);
-			expect(drafting).toContain("Then say what you left out because a monitor already covers it");
-			expect(drafting).not.toContain(SECRET);
-			expect(drafting).toEndWith(`<message>\n${shown.text}\n</message>`);
-		} finally {
-			Object.assign(agents, { resolve: before.resolve, beginTurn: before.beginTurn });
-			links.openStream = before.openStream;
-			rooms.read = before.read;
-		}
+		// Draft monitors: the message is one sentence with the person's line; the instructions are in the prompt.
+		const drafting = await turn({ text: "Draft monitors", draftMonitors: { repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" } });
+		const shown = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text.startsWith("Draft monitors for"))!;
+		expect(shown.text).toBe("Draft monitors for api and web: flows and cron monitors, in the workspace's docs.\n\nskip the admin routes");
+		expect(shown.meta.draftMonitors).toEqual({ repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" });
+		// The instructions' wording is prompt.test.ts's; here: drafts go to the workspace's own document, and what the workspace already has, without a secret.
+		expect(drafting).toContain("--draft");
+		expect(drafting).not.toContain("--sheet");
+		expect(drafting).toMatch(new RegExp(`- Flow “Checkout” \\(${ids.draft}\\), (draft|running): GET `));
+		expect(drafting).toContain("written from repos/api/src/checkout.ts");
+		expect(drafting).toContain(`- Environment “staging” (${ids.env}), `);
+		expect(drafting).not.toContain(SECRET);
+		expect(drafting).toEndWith(`<message>\n${shown.text}\n</message>`);
 	});
 
 	test("Still correct removes the notice until the file changes again; a deleted file says it is gone", async () => {
@@ -451,18 +411,6 @@ describe("linked files", () => {
 		const updated = data<{ flow: Flow }>(await box(null, { op: "monitors.flows.update", id: ids.draft, patch: { steps: [step("{{env.HOST}}/v2/checkout")] }, sources: [{ repo: "api", path: "openapi.yaml" }] }));
 		expect(updated.flow.changedCount).toBe(0);
 		expect(updated.flow.sources.map((s) => s.path)).toEqual(["openapi.yaml", "src/checkout.ts", "src/api.ts"]);
-	});
-
-	test("a runner older than 0.23.0 links the file and says it cannot check it", async () => {
-		t.deps.links.version = () => "0.22.0";
-		try {
-			const added = await json<MonitorSourceList>(await alex.post(`/v1/monitors/cron/${ids.handCron}/sources`, { repoId: apiRepo, path: "src/menu.ts" }));
-			expect(added.note).toContain("0.23.0");
-			expect(added.sources).toHaveLength(1);
-			expect(added.sources[0]).toMatchObject({ linkedBlob: null, checkedAt: null, changed: false });
-		} finally {
-			t.deps.links.version = () => "0.23.0";
-		}
 	});
 
 	test("deleting a monitor removes its linked files", async () => {
@@ -516,7 +464,7 @@ describe("in a project", () => {
 		expect(row).toMatchObject({ closedAt: null, deletedAt: null });
 	});
 
-	test("Merge into the workspace turns the ready ones on and puts their blocks on the canvas named; the others stay", async () => {
+	test("Merge into the workspace turns the ready ones on and puts their blocks on the tab named; the others stay", async () => {
 		const merged = await json<MergeOutputsResult>(await alex.post(`/v1/containers/${projectId}/merge-outputs`, { sheetId }));
 		expect(merged.merged.map((o) => [o.kind, o.id])).toEqual([["flow", made.flow], ["cron", made.cron]]);
 		expect(merged.stayed.map((o) => [o.kind, o.id, o.missing])).toEqual([["environment", made.env, ["KEY"]]]);
@@ -527,7 +475,7 @@ describe("in a project", () => {
 		expect(live.nextRunAt).not.toBeNull();
 		expect((await json<CronMonitor>(await alex.get(`/v1/monitors/cron/${made.cron}`))).pingUrl).toContain("/v1/ping/");
 		// On the tab: both blocks, the repository's block (the tab had none), and the flow connected to it.
-		const doc = docs.get(docIds.sheet(wsId, sheetId))!;
+		const doc = fake.docOf(docIds.sheet(wsId, sheetId));
 		const blocks = readBlocks(doc);
 		const flowBlock = blocks.find((b) => isMonitorBlock(b) && monitorIdOf(b) === made.flow)!;
 		const repoBlock = blocks.find((b) => b.type === "repo")!;

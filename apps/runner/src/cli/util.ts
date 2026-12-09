@@ -1,4 +1,5 @@
 /** Small helpers the `yard` CLI's commands share. */
+import { normalizeServer, serverFromEnv } from "../config.ts";
 
 /** The official Yard. `--server` / `YARD_SERVER` point the CLI at another (self-hosted) one. */
 export const DEFAULT_API_URL = "https://api.useyard.app";
@@ -22,6 +23,15 @@ export function arg(name: string): string | undefined {
 	return i > -1 ? process.argv[i + 1] : undefined;
 }
 export const has = (name: string) => process.argv.includes(`--${name}`);
+
+/** `--server`. */
+export const serverArg = () => arg("server");
+
+/** The Yard a command talks to: the flag, then `YARD_SERVER`, then `saved` (read only when needed), then the official one. */
+export function serverFor(saved: string | null | undefined | (() => string | null | undefined)): string {
+	const flag = serverArg();
+	return flag ? normalizeServer(flag) : (serverFromEnv() ?? (typeof saved === "function" ? saved() : saved) ?? DEFAULT_API_URL);
+}
 
 /** Positional arguments after the command words, skipping `--flag value` pairs. */
 export function positionals(skip: number, flagsWithValues: string[] = []): string[] {

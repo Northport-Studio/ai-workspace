@@ -20,6 +20,7 @@ import { rowOfEntity, rowOfProject, modKindLabel, type EverythingEntities, type 
 import { modActionLabel, runModAction } from "#lib/everything/selection.ts";
 import { FILE_KINDS, datePasses, kindPasses, sharedOf, type DateFilter, type KindFilter, type RowKind } from "#lib/everything/filters.ts";
 import { tray } from "#lib/everything/tray.svelte.ts";
+import { EverythingTags, markedBy } from "#lib/everything/tags.svelte.ts";
 
 export type FileKind = RowKind;
 export type FileFilter = KindFilter;
@@ -76,7 +77,7 @@ const UPLOADS = "uploads/";
 const WORKSPACE: CodeRoot = { scope: "workspace" };
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 
-export type FilesBulkId = "open" | "chat" | "project" | "folder" | "tray" | "pin" | "unpin" | "move" | "delete" | "work" | "archive" | "restore" | `mod:${string}`;
+export type FilesBulkId = "open" | "chat" | "project" | "folder" | "newfolder" | "tag" | "tray" | "pin" | "unpin" | "move" | "delete" | "work" | "archive" | "restore" | `mod:${string}`;
 /** Open takes this many at once; more would be a wall of tabs. */
 const OPEN_AT_ONCE = 8;
 
@@ -104,6 +105,8 @@ export class FilesList {
 	menu = $state.raw<{ key: string; anchor: HTMLElement; point?: { x: number; y: number } } | null>(null);
 	/** A bar button that opens a list of projects (Add to a project…, Move), while it is open. */
 	picking = $state.raw<{ id: "project" | "move" | "folder"; anchor: HTMLElement } | null>(null);
+	/** "Tag": the bar's list of tags, while it is open (its own field: the project menu takes any other `picking`). */
+	tagging = $state.raw<{ anchor: HTMLElement } | null>(null);
 	/** A mod's action over the selection, shown before it runs: one `mod.run` for every row. */
 	preview = $state.raw<{ action: string; rows: FileRow[] } | null>(null);
 	running = $state<FilesBulkId | null>(null);
@@ -115,12 +118,15 @@ export class FilesList {
 	#files: WorkspaceFiles | null;
 	/** Everything's projects, chats and the store's things; without it the list is files only. */
 	readonly entities: EverythingEntities | null;
+	/** Everything's tags: a chip each, and the bar's Tag. */
+	readonly tags: EverythingTags | null;
 
 	constructor(session: WorkspaceSession, sidebar: () => SidebarState | null, files: WorkspaceFiles | null, entities: EverythingEntities | null = null) {
 		this.#session = session;
 		this.#sidebar = sidebar;
 		this.#files = files;
 		this.entities = entities;
+		this.tags = entities ? new EverythingTags(entities) : null;
 		// The tree is made here, not first inside `rows`: state a derived creates is not one of its dependencies, so the
 		// uploads would never show once listed.
 		files?.tree(WORKSPACE);
@@ -184,7 +190,6 @@ export class FilesList {
 		};
 		add("doc", "docs", kinds?.docs, (nav) => ({ at: library.find((doc) => doc.id === nav.id)?.createdAt ?? undefined }));
 		add("prototype", "prototypes", kinds?.prototypes);
-		add("sheet", "canvases", kinds?.canvases, (nav) => ({ by: session.sheets?.byId(nav.id)?.createdBy?.name.split(" ")[0] }));
 		add("repo", "repos", kinds?.repos);
 		add("research", "research", kinds?.research, (nav) => ({ by: session.sheets?.byId(nav.id)?.createdBy?.name.split(" ")[0] }));
 		const tree = this.#files?.tree(WORKSPACE);
@@ -217,16 +222,27 @@ export class FilesList {
 			bump(row.kind);
 			if (FILE_KINDS.includes(row.kind)) bump("files");
 			if (row.entityKind) bump(`mod:${row.entityKind}`);
+			for (const tag of this.#marked) if (this.#isIn(row, tag.marks)) bump(`tag:${tag.id}`);
 		}
 		return counts;
 	});
 
 	/** The chips: Everything's kinds when it lists more than files (with each mod's kind), else the file kinds. */
 	readonly filters = $derived.by<{ id: FileFilter; label: string }[]>(() => {
-		if (!this.entities) return [{ id: "all", label: "All" }, { id: "doc", label: "Docs" }, { id: "prototype", label: "Prototypes" }, { id: "sheet", label: "Sheets" }, { id: "repo", label: "Repositories" }, { id: "upload", label: "Uploads" }, { id: "message", label: "Messages" }];
+		if (!this.entities) return [{ id: "all", label: "All" }, { id: "doc", label: "Docs" }, { id: "prototype", label: "Prototypes" }, { id: "repo", label: "Repositories" }, { id: "upload", label: "Uploads" }, { id: "message", label: "Messages" }];
 		const mods = [...new Set(this.rows.map((row) => row.entityKind).filter((kind): kind is string => !!kind))].sort();
-		return [...FILTERS.slice(0, -1), ...mods.map((kind) => ({ id: `mod:${kind}` as FileFilter, label: modKindLabel(kind) })), FILTERS[FILTERS.length - 1]!];
+		const tags = (this.tags?.list ?? []).map((tag) => ({ id: `tag:${tag.id}` as FileFilter, label: `# ${tag.title}` }));
+		return [...FILTERS.slice(0, -1), ...mods.map((kind) => ({ id: `mod:${kind}` as FileFilter, label: modKindLabel(kind) })), FILTERS[FILTERS.length - 1]!, ...tags];
 	});
+
+	/** Each tag, with what it marks. */
+	readonly #marked = $derived.by(() => (this.tags?.list ?? []).map((tag) => ({ id: tag.id, marks: markedBy(tag) })));
+
+	/** Whether a set of refs (a folder's, a tag's) holds a row, by its key or by its link. */
+	#isIn(row: FileRow, refs: Set<string>): boolean {
+		const link = this.linkOf(row);
+		return refs.has(row.key) || (!!link && refs.has(`${link.kind}:${link.id}`));
+	}
 
 	/** The statuses, people and projects the rows have: the filter menus offer them. */
 	readonly facets = $derived.by(() => {
@@ -253,6 +269,7 @@ export class FilesList {
 	readonly found = $derived.by<FileRow[]>(() => {
 		const needle = this.query.trim().toLowerCase();
 		const inFolder = this.#inFolder;
+		const tagged = this.filter.startsWith("tag:") ? (this.#marked.find((tag) => `tag:${tag.id}` === this.filter)?.marks ?? new Set<string>()) : null;
 		const list = this.rows.filter(
 			(row) =>
 				kindPasses(row, this.filter) &&
@@ -261,7 +278,8 @@ export class FilesList {
 				(this.person === "any" || row.by === this.person) &&
 				(this.project === "any" || row.project === this.project) &&
 				datePasses(row.at, this.date) &&
-				(!inFolder || inFolder.has(row.key) || (!!this.linkOf(row) && inFolder.has(`${this.linkOf(row)!.kind}:${this.linkOf(row)!.id}`))),
+				(!inFolder || this.#isIn(row, inFolder)) &&
+				(!tagged || this.#isIn(row, tagged)),
 		);
 		const dir = this.sort === "desc" ? -1 : 1;
 		const byName = (a: FileRow, b: FileRow) => a.title.localeCompare(b.title);
@@ -394,7 +412,10 @@ export class FilesList {
 			case "open":
 				return rows.length <= OPEN_AT_ONCE ? rows : [];
 			case "folder":
+			case "newfolder":
 				return this.entities && session.canEdit ? rows.filter((row) => !!this.linkOf(row) && row.kind !== "folder") : [];
+			case "tag":
+				return this.tags && session.canEdit ? rows.filter((row) => !!this.linkOf(row)) : [];
 			case "tray":
 				return rows.filter((row) => !!this.linkOf(row));
 			default:
@@ -417,7 +438,9 @@ export class FilesList {
 		const list: (SelectionAction & { id: FilesBulkId })[] = [
 			{ id: "open", label: "Open", icon: "external", count: n("open") },
 			{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at", keep: true, count: n("chat") },
+			{ id: "newfolder", label: "New folder with these", short: "New folder", icon: "folder", count: n("newfolder") },
 			{ id: "folder", label: "Add to a folder…", short: "Folder…", icon: "folder", menu: true, expanded: this.picking?.id === "folder", count: n("folder") },
+			{ id: "tag", label: "Tag…", short: "Tag", icon: "tag", menu: true, expanded: !!this.tagging, count: n("tag") },
 			{ id: "tray", label: "Keep in the tray", short: "Tray", icon: "inbox", count: n("tray") },
 			...this.#sharedModActions.map((name) => ({ id: `mod:${name}` as FilesBulkId, label: modActionLabel(name), more: true, count: n(`mod:${name}`) })),
 			{ id: "project", label: "Add to a project…", short: "Project…", icon: "layers", menu: true, expanded: this.picking?.id === "project", count: n("project") },
@@ -440,6 +463,8 @@ export class FilesList {
 		const session = this.#session;
 		const sidebar = this.#sidebar();
 		if (id === "project" || id === "move" || id === "folder") this.picking = this.picking?.id === id ? null : { id, anchor };
+		else if (id === "tag") this.tagging = this.tagging ? null : { anchor };
+		else if (id === "newfolder") void this.#newFolder(rows);
 		else if (id === "open") {
 			// One opens here; several open each in a tab of its own (a pane each once panes come, plan 9).
 			if (rows.length === 1) window.location.assign(rows[0]!.href);
@@ -506,6 +531,43 @@ export class FilesList {
 			const id = "id" in folder ? folder.id : await entities.createFolder(folder.title);
 			const ok = id ? await entities.addToFolder(id, rows.map((row) => this.linkOf(row)!)) : false;
 			this.#session.toast(ok ? `${files(rows.length)} added to the folder` : "The folder could not be changed.", ok ? "default" : "error");
+			if (ok) this.selection.clear();
+		} finally {
+			this.running = null;
+		}
+	}
+
+	/** "New folder with these": a folder named for what is free ("New folder 2"), linking the rows; it opens. Nothing moves. */
+	async #newFolder(rows: FileRow[]): Promise<void> {
+		const entities = this.entities;
+		if (!entities) return;
+		const taken = new Set(entities.folders.map((f) => f.title));
+		let title = "New folder";
+		for (let n = 2; taken.has(title); n++) title = `New folder ${n}`;
+		this.running = "newfolder";
+		try {
+			const id = await entities.createFolder(title);
+			const ok = id ? await entities.addToFolder(id, rows.map((row) => this.linkOf(row)!)) : false;
+			this.#session.toast(ok ? `${files(rows.length)} in “${title}”` : "The folder could not be made.", ok ? "default" : "error");
+			if (ok) {
+				this.selection.clear();
+				this.folder = id;
+			}
+		} finally {
+			this.running = null;
+		}
+	}
+
+	/** "Tag…": the selected rows are marked with a tag, an existing one or a new one by name. */
+	async toTag(tag: { id: string } | { title: string }): Promise<void> {
+		const tags = this.tags;
+		const rows = this.#targets("tag", this.picked);
+		this.tagging = null;
+		if (!tags || !rows.length) return;
+		this.running = "tag";
+		try {
+			const ok = await tags.tag(tag, rows.map((row) => this.linkOf(row)!));
+			this.#session.toast(ok ? `${files(rows.length)} tagged` : "The tag could not be changed.", ok ? "default" : "error");
 			if (ok) this.selection.clear();
 		} finally {
 			this.running = null;

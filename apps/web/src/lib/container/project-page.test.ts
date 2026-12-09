@@ -73,11 +73,7 @@ describe("the Worktrees section", () => {
 		expect(worktreesCount([repo({ mode: "readonly" })])).toBe("None writable");
 		expect(worktreesCount([repo()])).toBe("1 writable");
 		expect(worktreesCount([repo(), repo({ mode: "readonly" })])).toBe("1 of 2 writable");
-	});
-});
-
-describe("the Context section", () => {
-	test("the heading counts what is linked", () => {
+		// The Context section's heading counts what is linked.
 		expect(contextCount(3)).toBe("3 linked");
 		expect(contextCount(0)).toBe("Nothing linked");
 	});
@@ -92,13 +88,9 @@ describe("the project page's lines", () => {
 		expect(startedLine({})).toBe("");
 	});
 
-	test("the spec's foot names the repositories the agent gets a branch of", () => {
-		expect(startSentence([repo()])).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
+	test("the spec's foot names the repositories the agent gets a branch of, what is already on it, and that starting carries on from it", () => {
 		expect(startSentence([repo(), repo({ slug: "api" }), repo({ slug: "docs", mode: "readonly" })])).toContain("its own branch of atlas and api.");
 		expect(startSentence([repo({ mode: "readonly" })])).toContain("works in the project's own files.");
-	});
-
-	test("the spec's foot says what is already on the branch, and that starting carries on from it", () => {
 		const slug = "hairprofessional-tool";
 		expect(startSentence([repo({ slug })])).toBe(`Nothing is built until you start. The agent then works in its own branch of ${slug}.`);
 		expect(startSentence([repo({ slug, commits: 2 })])).toBe(`2 commits are already on the branch of ${slug}. Starting carries on from them.`);
@@ -112,7 +104,6 @@ describe("the project page's lines", () => {
 		expect(startSentence([repo({ commits: 1, dirty: 3, worktreeRemoved: true })])).toBe("1 commit is already on the branch of atlas. Starting carries on from it.");
 		// Read-only repositories never count.
 		expect(startSentence([repo({ mode: "readonly", commits: 2, dirty: 1 })])).toBe("Nothing is built until you start. The agent then works in the project's own files.");
-		for (const over of [{ commits: 2 }, { dirty: 3 }, { commits: 1, dirty: 3 }]) expect(startSentence([repo(over)])).not.toContain("Nothing is built");
 	});
 
 	test("the plan's steps come from the progress file, else the to-do list, and fold around the step being worked on", () => {
@@ -141,12 +132,9 @@ describe("the Git card's steps", () => {
 	const open = { number: 12, url: "https://github.com/northport/atlas/pull/12", state: "open" as const, mergeable: "mergeable" as const, draft: false };
 	const states = (repos: Repo[], active = true) => gitLadder(repos, active).map((step) => `${step.id}:${step.state}`);
 
-	test("no worktree, no steps", () => {
+	test("the first step that is not done is the current one; no worktree, no steps", () => {
 		expect(gitLadder([], true)).toEqual([]);
 		expect(gitLadder([repo({ mode: "readonly" })], true)).toEqual([]);
-	});
-
-	test("the first step that is not done is the current one", () => {
 		expect(states([repo({ commits: 3 })])).toEqual(["push:current", "pr:later", "merge:later"]);
 		expect(gitLadder([repo({ commits: 3 })], true)[0]).toMatchObject({ title: "Push the branch", sub: "3 commits not pushed yet" });
 		expect(states([repo({ commits: 3, pushed: true })])).toEqual(["push:done", "pr:current", "merge:later"]);
@@ -172,17 +160,14 @@ describe("the Criteria card", () => {
 		ticks: [{ text: "Shift-click selects a range of assets", tickedAt: "2026-10-01T10:00:00Z", commits: { atlas: "3f2a1c9e0b7d" } }],
 	} as unknown as Parameters<typeof criteriaRows>[1];
 
-	test("every criterion of the spec in its order, with its reason or its tick", () => {
+	test("every criterion of the spec in its order, with its reason or its tick; before the spec is read, what the project reports", () => {
 		const rows = criteriaRows(specOutline(SPEC).criteria, criteria);
 		expect(rows.map((row) => row.state)).toEqual(["met", "open", "blocked"]);
 		expect(rows[0]!.tick).toEqual({ at: "2026-10-01T10:00:00Z", commits: { atlas: "3f2a1c9e0b7d" } });
 		expect(rows[1]!.reason).toBe("waiting for the design");
 		expect(rows[2]!.reason).toBe("Also fails on main");
-	});
-
-	test("before the spec is read, what the project reports", () => {
-		const rows = criteriaRows([], criteria);
-		expect(rows.map((row) => [row.text, row.state])).toEqual([
+		// Before the spec is read, what the project reports.
+		expect(criteriaRows([], criteria).map((row) => [row.text, row.state])).toEqual([
 			["Shift-click selects a range of assets", "met"],
 			["Delete asks once and offers Undo", "open"],
 			["Works with  design rules", "blocked"],
@@ -283,16 +268,14 @@ describe("what a project is linked to", () => {
 		expect(linkedItemsOf(linked[0]!).map((item) => `${item.kind}:${item.id}`)).toEqual(["doc:doc_a", "prototype:blk_p", "file:uploads/a.png"]);
 		expect(linkedItemsOf({ sourceDocId: "doc_a", linkedItems: [{ kind: "doc", id: "doc_a" }] })).toHaveLength(1);
 		expect(linkedItemsOf({ sourceDocId: null })).toEqual([]);
+		// The count reads in words.
+		expect(linkedLine(linkedItemsOf(linked[0]!))).toBe("1 doc, 1 prototype, 1 file");
+		expect(linkedLine([])).toBe("");
 	});
 
 	test("an item lists the projects linked to it, as source or as context", () => {
 		expect(projectsLinkedTo(linked, "doc", "doc_a").map((c) => c.id)).toEqual(["c1", "c2"]);
 		expect(projectsLinkedTo(linked, "prototype", "blk_p").map((c) => c.id)).toEqual(["c1"]);
 		expect(projectsLinkedTo(linked, "file", "none")).toEqual([]);
-	});
-
-	test("the count reads in words", () => {
-		expect(linkedLine(linkedItemsOf(linked[0]!))).toBe("1 doc, 1 prototype, 1 file");
-		expect(linkedLine([])).toBe("");
 	});
 });

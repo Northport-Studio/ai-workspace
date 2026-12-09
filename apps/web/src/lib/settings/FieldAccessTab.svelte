@@ -6,18 +6,18 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { Banner, Button, ColumnAccessList, EmptyState, Icon, SettingsSection, Spinner, Toggle } from "@yard/shared/ui";
-	import { FieldAccessState, tableKey, tableName, tableSummary } from "#lib/insights/field-access.svelte.ts";
+	import { type FieldAccessState, tableKey, tableName, tableSummary } from "#lib/insights/field-access.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
+		/** What the AI may read, made by the workspace layout while this tab is open. */
+		access: FieldAccessState;
 	}
 
-	let { session }: Props = $props();
+	let { session, access }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
-	// svelte-ignore state_referenced_locally
-	const access = new FieldAccessState(workspace.id, (text, tone) => session.toast(text, tone));
 	const canEdit = $derived(workspace.role !== "viewer");
 	$effect(() => untrack(() => void access.load()));
 </script>

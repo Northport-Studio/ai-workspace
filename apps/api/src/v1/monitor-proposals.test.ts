@@ -6,20 +6,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { docIds, isMonitorBlock, monitorIdOf, readBlocks } from "@yard/shared/canvas";
 import type { ChatMessage, CronMonitor, Flow, MonitorEnvironment } from "@yard/shared/contract";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
-import * as Y from "yjs";
-import { chat, chatMessage, cronMonitor, flow, monitorEnvironment, runner, workspace, workspaceMember } from "../db/schema/index.ts";
+import { chat, chatMessage, cronMonitor, flow, monitorEnvironment } from "../db/schema/index.ts";
+import { type FakeRunner, fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
 let alex: TestUser;
-let vic: TestUser;
-let eve: TestUser;
 let chatId: string;
 let messageId: string;
 let wsId: string;
-const docs = new Map<string, Y.Doc>();
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
+let docOf: FakeRunner["docOf"];
 
 const path = (index: number) => `/v1/chats/${chatId}/messages/${messageId}/monitors/${index}`;
 const message = async () => ((await (await alex.get(`/v1/chats/${chatId}`)).json()) as { messages: ChatMessage[] }).messages.find((m) => m.id === messageId)!;
@@ -27,29 +23,13 @@ const message = async () => ((await (await alex.get(`/v1/chats/${chatId}`)).json
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "vic@northport.dev", role: "member" })).json()) as { url: string };
-	vic = await t.signUp("vic@northport.dev", "Vic");
-	await vic.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	eve = await t.signUp("eve@elsewhere.dev", "Eve");
-	await eve.post("/v1/orgs", { name: "Elsewhere" });
+	const orgId = await t.createOrg(alex, "Northport");
 	const d = t.deps.db;
-	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
-	const [ws] = await d.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 	// The canvas documents live on the runner: here, in memory.
-	t.deps.links.isOnline = () => true;
-	t.deps.rooms.edit = async (docId, _runnerId, change) => {
-		const doc = docs.get(docId) ?? new Y.Doc();
-		docs.set(docId, doc);
-		let result!: ReturnType<typeof change>;
-		doc.transact(() => {
-			result = change(doc);
-		});
-		return result;
-	};
-	await d.insert(workspaceMember).values({ workspaceId: ws!.id, userId: vic.id, role: "viewer" });
-	const [ch] = await d.insert(chat).values({ workspaceId: ws!.id, containerId: null, userId: alex.id }).returning();
+	({ docOf } = fakeRunner(t, runnerId));
+	const [ch] = await d.insert(chat).values({ workspaceId: wsId, containerId: null, userId: alex.id }).returning();
 	chatId = ch!.id;
 	const actions = [
 		{ kind: "monitor", monitor: "environment", name: "production", variables: [{ name: "HOST", value: "https://shop.example" }], secrets: ["TOKEN"] },
@@ -67,13 +47,10 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 describe("monitor proposals", () => {
-	test("nothing exists before a person confirms; viewers and outsiders are refused", async () => {
-		expect(await t.deps.db.select().from(flow)).toHaveLength(0);
-		expect((await vic.post(path(1), {})).status).toBe(403);
-		expect((await eve.post(path(1), {})).status).toBe(404);
-	});
-
+	// Who may confirm a card is in authz.test.ts.
 	test("confirming puts a draft on the chat's tab: the environment, then the flow using it, then the cron monitor, each once", async () => {
+		// Nothing exists before a person confirms.
+		expect(await t.deps.db.select().from(flow)).toHaveLength(0);
 		const env = await alex.post(path(0), {});
 		expect(env.status).toBe(200);
 		const [stored] = await t.deps.db.select().from(monitorEnvironment);
@@ -100,7 +77,7 @@ describe("monitor proposals", () => {
 		expect((await message()).monitorsCreated.map((m) => [m.index, m.monitor])).toEqual([[0, "environment"], [1, "flow"], [2, "cron"]]);
 
 		// Each has its block on the tab.
-		const blocks = readBlocks(docs.get(docIds.workspace(wsId))!).filter(isMonitorBlock);
+		const blocks = readBlocks(docOf(docIds.workspace(wsId))).filter(isMonitorBlock);
 		expect(blocks.map((b) => [b.type, monitorIdOf(b)]).sort()).toEqual([["cron", cron!.id], ["environment", stored!.id], ["flow", row!.id]].sort());
 	});
 

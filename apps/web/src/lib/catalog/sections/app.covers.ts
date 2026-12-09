@@ -72,6 +72,7 @@ export const covers = [
 	"BoardColumn",
 	"ReportPanel",
 	"AskBeforeField",
+	"PersonalDataPopover",
 	"PlanChangeCard",
 	"PortNotice",
 	"PaneGrid",
