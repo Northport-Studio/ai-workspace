@@ -7,8 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { InstalledFromRepo, ModDetail, ModLockDto, ModPublished, ModPublishPlan, ModRepoDto, ModRepoSearch } from "@yard/shared/contract";
 import { parseLock } from "@yard/shared/mod";
 import type { z } from "@hono/zod-openapi";
-import { runner, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const manifest = (id: string, version: string, extra: Record<string, unknown> = {}) => `${JSON.stringify({ id, name: id[0]!.toUpperCase() + id.slice(1), version, entities: { [`${id}.item`]: ["Title"] }, ...extra })}\n`;
 
@@ -59,20 +58,15 @@ describe("mods on GitHub", () => {
 	let base: string;
 	let ids: { orgId: string; workspaceId: string };
 	const disk = new Map<string, string>();
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 
 	beforeAll(async () => {
 		t = await createTestApp({ GITHUB_API_URL: `http://127.0.0.1:${github.port}` });
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		base = `/v1/workspaces/${ws!.id}`;
-		ids = { orgId, workspaceId: ws!.id };
+		const orgId = await t.createOrg(alex, "Northport");
+		const workspaceId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
+		base = `/v1/workspaces/${workspaceId}`;
+		ids = { orgId, workspaceId };
 		t.deps.links.isOnline = () => true;
 		t.deps.links.call = (async (_runner: string, method: string, params: { path: string; content?: string }) => {
 			if (method === "fs.read") {

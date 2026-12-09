@@ -169,8 +169,6 @@ export interface ChatHost {
 	location?(): ChatPlace | null;
 	/** The stats a workspace message is asked about (the Insights page): every stat of the page, or the ones named. */
 	stats?(): { allStats: true } | { statIds: string[] } | null;
-	/** Changes of a project's review digest asked about ("Ask about this"): sent with a project chat's message. */
-	reviewChanges?(): { repo: string; changeId: string }[];
 	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
 	forked?(chat: ChatDto): void;
 	/** Where a workspace file attached by its path (`@`, Files) loads from: its thumbnail in the composer. */

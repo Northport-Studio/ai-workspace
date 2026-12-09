@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { cronMonitor, monitorAlert, workspace } from "../db/schema/index.ts";
+import { cronMonitor, monitorAlert } from "../db/schema/index.ts";
 import { isSlowRun, pairTerminal } from "../lib/monitors/cron.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -17,9 +17,7 @@ let token: string;
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "ops", name: "Ops", status: "ready", createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	wsId = await t.addWorkspace(await t.createOrg(alex, "Northport"), alex, { slug: "ops", name: "Ops" });
 });
 afterAll(() => t.close());
 

@@ -12,9 +12,7 @@ describe("conversation files", () => {
 		expect(fileKind("a/notes.md")).toBe("doc");
 		expect(fileKind("a/data.bin")).toBe("other");
 		expect(fileKind("https://example.com/x.png")).toBe("link");
-	});
-
-	test("links in a message, references and bare URLs, each once", () => {
+		// Links in a message: references and bare URLs, each once.
 		expect(linksIn("See [[link:https://a.dev/x]](A docs) and https://b.dev/y. Again https://b.dev/y")).toEqual([
 			{ url: "https://a.dev/x", label: "A docs" },
 			{ url: "https://b.dev/y", label: "b.dev/y" },
@@ -37,11 +35,8 @@ describe("conversation files", () => {
 		expect(filterCounts(files, "bo")).toMatchObject({ all: 3, image: 1, pdf: 1, link: 1, doc: 0, mine: 2 });
 	});
 
-	test("sending files on writes a reference to each", () => {
+	test("sending files on writes a reference to each; header tabs come from the URL", () => {
 		expect(sendFilesBody([{ path: "uploads/a.png", name: "a.png", kind: "image" }, { path: "https://x.dev", name: "x.dev", kind: "link" }])).toBe("[[file:uploads/a.png]](a.png)\n[[link:https://x.dev]](x.dev)");
-	});
-
-	test("header tabs from the URL", () => {
 		expect(asConversationTab("files")).toBe("files");
 		expect(asConversationTab("thread")).toBeNull();
 	});

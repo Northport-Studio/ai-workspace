@@ -54,6 +54,33 @@ async function project(title: string, file: string, line: string): Promise<Conta
 	return container(made.id);
 }
 
+/** Pushes a project and opens its pull request, as someone would by hand. */
+async function withPr(c: Container): Promise<Container> {
+	await alex.json(`/v1/containers/${c.id}/push`, { method: "POST" });
+	return alex.json<Container>(`/v1/containers/${c.id}/prs`, { json: {} });
+}
+
+/** Pushes a project, opens its pull request and merges it by hand. */
+async function mergeByHand(c: Container, method = "merge"): Promise<Container> {
+	await withPr(c);
+	return alex.json<Container>(`/v1/containers/${c.id}/merge`, { json: { method } });
+}
+
+/** Two conflicting projects: the first merged by hand, the second cut off in the middle of merging the moved base. */
+async function halfMerged(name: string): Promise<Container> {
+	const [a, b] = await conflicting(name);
+	await mergeByHand(a);
+	// What a merge cut off in the middle leaves: MERGE_HEAD and conflict markers in the tree.
+	await alex.json(`/v1/chats/${b.chatId}/messages`, { json: { text: "@@run cd atlas && git fetch -q origin && (git merge origin/main || true)" } });
+	await until(() => chatIdle(b), 30_000, "the half merge");
+	await until(async () => (await container(b.id)).repos[0]!.operation === "merge", 10_000, "the merge to show as half done");
+	return b;
+}
+
+/** The workspace's "wait for CI checks" setting. */
+const waitForChecks = (on: boolean) => alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: on } });
+const isResolveRequest = (t: string) => t.startsWith("Resolve the merge conflicts between") && t.includes("started by Yard's merge queue");
+
 /** Alex's GitHub token: every call the queue makes for Alex comes with it. */
 const TOKEN = "ghp_alexkim-personal-token";
 /** The REST requests made with Alex's token since `from` (an index into the fake's log). */
@@ -66,6 +93,8 @@ const webhook = async (event: string, payload: Record<string, unknown>) => {
 
 /** The queue's conflict turns run this script instead (the scripted agent then fails them). */
 let sabotage: string | null = null;
+/** Shortens the queue's waits and puts in the sabotage hook; again after each API restart. */
+let shorten: () => void;
 
 beforeAll(async () => {
 	gh = startFakeGithub();
@@ -94,7 +123,7 @@ beforeAll(async () => {
 	await alex.json(`/v1/agent-accounts/${account.id}/login/code`, { json: { code: "letmein" } });
 	await until(async () => (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts[0]?.status === "active", 10_000, "the agent");
 
-	const shorten = () => {
+	shorten = () => {
 		stack.api.deps.mergeQueue.backoffMs = [100, 200, 400];
 		stack.api.deps.mergeQueue.limitJitterMs = 200;
 		stack.api.deps.mergeQueue.webhookDelayMs = 300;
@@ -107,7 +136,6 @@ beforeAll(async () => {
 		}) as typeof links.openStream;
 	};
 	shorten();
-	(globalThis as { reshorten?: () => void }).reshorten = shorten;
 
 	socket = new HubSocket({ url: `${stack.url.replace("http", "ws")}/ws`, headers: { cookie: viewer.cookie, origin: ORIGIN }, backoffMinMs: 50, pingEveryMs: 60_000 });
 	socket.start();
@@ -164,7 +192,7 @@ describe("the merge queue", () => {
 		const lines = await chatLines(after);
 		expect(lines).toContain("Alex K queued this project for merge.");
 		expect(lines.some((t) => t.startsWith("Merge queue: resolving conflicts in atlas (attempt 1 of 2)"))).toBe(true);
-		expect(lines.some((t) => t.startsWith("Resolve the merge conflicts between") && t.includes("started by Yard's merge queue"))).toBe(true);
+		expect(lines.some(isResolveRequest)).toBe(true);
 		expect(lines).toContain("Merged by the merge queue.");
 		// Everyone in the workspace heard about it as it happened.
 		expect(events.some((e) => e.name === "container.status" && (e.payload as { containerId: string }).containerId === b.id)).toBe(true);
@@ -175,13 +203,9 @@ describe("the merge queue", () => {
 	test("GitHub says it conflicts but the base merges cleanly: pushed and merged without the agent", async () => {
 		const e = await project("Empty state", "empty.md", "- empty state");
 		// The base moves on after the project branched off (another project merged by hand).
-		const before = await project("Loading state", "loading.md", "- loading state");
-		await alex.json(`/v1/containers/${before.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${before.id}/prs`, { json: {} });
-		await alex.json(`/v1/containers/${before.id}/merge`, { json: { method: "merge" } });
+		await mergeByHand(await project("Loading state", "loading.md", "- loading state"));
 		// Pushed and with a pull request already, opened by hand; GitHub calls it conflicting until it is pushed again.
-		await alex.json(`/v1/containers/${e.id}/push`, { method: "POST" });
-		const opened = await alex.json<Container>(`/v1/containers/${e.id}/prs`, { json: {} });
+		const opened = await withPr(e);
 		gh.conflictUntilPush.set(opened.repos[0]!.pr!.number, null);
 		await enqueue([e.id]);
 		await until(async () => (await state(e.id)) === "merged", 60_000, "merged");
@@ -228,7 +252,7 @@ describe("the merge queue", () => {
 		// Off for every workspace until someone turns it on; only those who change the automations may.
 		expect(await alex.json<{ mergeQueueWaitForChecks: boolean }>(`/v1/workspaces/${wsId}`)).toMatchObject({ mergeQueueWaitForChecks: false });
 		expect((await viewer.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: true } })).status).toBe(403);
-		expect(await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: true } })).toMatchObject({ mergeQueueWaitForChecks: true });
+		expect(await waitForChecks(true)).toMatchObject({ mergeQueueWaitForChecks: true });
 		expect((await queue()).waitForChecks).toBe(true);
 
 		const e = await project("Search box", "search.md", "- search");
@@ -253,9 +277,7 @@ describe("the merge queue", () => {
 
 		// Another project is merged by hand meanwhile: nothing stops it, and the queue goes on from the moved base.
 		const other = await project("Breadcrumbs", "breadcrumbs.md", "- breadcrumbs");
-		await alex.json(`/v1/containers/${other.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${other.id}/prs`, { json: {} });
-		expect((await alex.json<Container>(`/v1/containers/${other.id}/merge`, { json: { method: "squash" } })).repos[0]!.pr).toMatchObject({ state: "merged" });
+		expect((await mergeByHand(other, "squash")).repos[0]!.pr).toMatchObject({ state: "merged" });
 
 		// A check fails: the item fails with the names of the failing checks.
 		gh.checks.set("*", { runs: [{ name: "build", status: "completed", conclusion: "failure" }, { name: "unit", status: "completed", conclusion: "success" }], statuses: [{ context: "lint", state: "error" }] });
@@ -285,24 +307,32 @@ describe("the merge queue", () => {
 		stack.api.deps.mergeQueue.checksTimeoutMs = 60 * 60_000;
 
 		gh.checks.delete("*");
-		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: false } });
+		await waitForChecks(false);
 	}, 300_000);
 
-	test("a merge GitHub keeps refusing (a review is required) fails the item with GitHub's reason", async () => {
-		const r = await project("Review needed", "review.md", "- needs a review");
-		await alex.json(`/v1/containers/${r.id}/push`, { method: "POST" });
-		const opened = await alex.json<Container>(`/v1/containers/${r.id}/prs`, { json: {} });
-		gh.refuseMerge.add(opened.repos[0]!.pr!.number);
-		await enqueue([r.id]);
-		await until(async () => (await state(r.id)) === "failed", 60_000, "the refusal to fail the item");
-		expect((await itemOf(r.id))!.error).toBe("GitHub refused to merge: At least 1 approving review is required by reviewers with write access.");
+	test.each([
+		{ what: "a merge GitHub keeps refusing (a review is required) fails the item with GitHub's reason", name: "review", checks: false, limited: 0, refuse: (pr: number) => gh.refuseMerge.add(pr), error: "GitHub refused to merge: At least 1 approving review is required by reviewers with write access." },
+		{ what: "a plain 403 is not a rate limit: missing Checks permissions still fail the item with github_checks_forbidden's message", name: "forbidden", checks: true, limited: 0, refuse: () => (gh.checksForbidden = true), error: "“Checks: read”" },
+		// Each wait as long as retry-after.
+		{ what: "GitHub's secondary limit 5 times in a row fails the item with a clear message", name: "secondary", checks: false, limited: 5, refuse: () => gh.rateLimit(5, 1, "secondary"), error: "GitHub kept refusing with its secondary rate limit (5 times in a row)" },
+	])("$what", async ({ name, checks, limited, refuse, error }) => {
+		await waitForChecks(checks);
+		const r = await withPr(await project(name, `${name}.md`, `- ${name}`));
+		const from = gh.requests.length;
+		refuse(r.repos[0]!.pr!.number);
+		await enqueue([r.id], { closeAfter: false });
+		await until(async () => (await state(r.id)) === "failed", 60_000, "GitHub's refusal to fail the item");
+		expect((await itemOf(r.id))!.error).toContain(error);
+		const hits = calls(from).filter((c) => c.limited);
+		expect(hits).toHaveLength(limited);
+		for (let i = 1; i < hits.length; i++) expect(hits[i]!.at - hits[i - 1]!.at).toBeGreaterThanOrEqual(1000);
 		gh.refuseMerge.clear();
+		gh.checksForbidden = false;
+		await waitForChecks(false);
 	}, 120_000);
 
 	test("GitHub's rate limit: the item waits for the reset without calling GitHub, says so once, and merges", async () => {
-		const r = await project("Rate limited", "rate.md", "- rate limited");
-		await alex.json(`/v1/containers/${r.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${r.id}/prs`, { json: {} });
+		const r = await withPr(await project("Rate limited", "rate.md", "- rate limited"));
 		const from = gh.requests.length;
 		gh.rateLimit(1, 2);
 		await enqueue([r.id], { closeAfter: false });
@@ -319,9 +349,7 @@ describe("the merge queue", () => {
 		expect((await itemOf(r.id))!.error).toBeNull();
 
 		// Fewer than 100 requests left of the hour: the queue waits for the reset instead of spending them.
-		const s = await project("Low budget", "budget.md", "- low budget");
-		await alex.json(`/v1/containers/${s.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${s.id}/prs`, { json: {} });
+		const s = await withPr(await project("Low budget", "budget.md", "- low budget"));
 		const resetAt = Math.ceil(Date.now() / 1000) + 2;
 		gh.budget = { remaining: 50, reset: resetAt };
 		// A page load reads the budget off GitHub's answer.
@@ -336,31 +364,6 @@ describe("the merge queue", () => {
 		expect((await chatLines(s)).filter((t) => t.startsWith("Merge queue: GitHub's API limit is reached"))).toHaveLength(1);
 	}, 120_000);
 
-	test("a plain 403 is not a rate limit: missing Checks permissions still fail the item with github_checks_forbidden's message", async () => {
-		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: true } });
-		gh.checksForbidden = true;
-		const r = await project("No checks permission", "forbidden.md", "- forbidden");
-		await enqueue([r.id], { closeAfter: false });
-		await until(async () => (await state(r.id)) === "failed", 60_000, "the 403 to fail the item");
-		expect((await itemOf(r.id))!.error).toContain("“Checks: read”");
-		gh.checksForbidden = false;
-		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: false } });
-	}, 120_000);
-
-	test("GitHub's secondary limit 5 times in a row: the item fails with a clear message, each wait as long as retry-after", async () => {
-		const r = await project("Secondary", "secondary.md", "- secondary");
-		await alex.json(`/v1/containers/${r.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${r.id}/prs`, { json: {} });
-		const from = gh.requests.length;
-		gh.rateLimit(5, 1, "secondary");
-		await enqueue([r.id], { closeAfter: false });
-		await until(async () => (await state(r.id)) === "failed", 60_000, "the fifth secondary limit to fail the item");
-		const limited = calls(from).filter((c) => c.limited);
-		expect(limited).toHaveLength(5);
-		for (let i = 1; i < limited.length; i++) expect(limited[i]!.at - limited[i - 1]!.at).toBeGreaterThanOrEqual(1000);
-		expect((await itemOf(r.id))!.error).toStartWith("GitHub kept refusing with its secondary rate limit (5 times in a row)");
-	}, 120_000);
-
 	test("one project, checks off: merged with a handful of GitHub calls, its pull request read once", async () => {
 		const p = await project("Few calls", "few.md", "- few calls");
 		const from = gh.requests.length;
@@ -373,7 +376,7 @@ describe("the merge queue", () => {
 
 	test("webhooks: other branches and pushes to main do not wake the queue; a burst about its pull request is one step", async () => {
 		const mq = stack.api.deps.mergeQueue;
-		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: true } });
+		await waitForChecks(true);
 		gh.checks.set("*", { runs: [{ name: "build", status: "in_progress", conclusion: null }], statuses: [] });
 		const p = await project("Webhooks", "webhooks.md", "- webhooks");
 		// Only webhooks wake it while CI runs: its own polling is a minute away.
@@ -411,11 +414,11 @@ describe("the merge queue", () => {
 
 		// CI passes; the next wake merges it.
 		gh.checks.set("*", { runs: [{ name: "build", status: "completed", conclusion: "success" }], statuses: [] });
-		(globalThis as { reshorten?: () => void }).reshorten?.();
+		shorten();
 		mq.kick(wsId);
 		await until(async () => (await state(p.id)) === "merged", 60_000, "merged once CI passed");
 		gh.checks.delete("*");
-		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: false } });
+		await waitForChecks(false);
 	}, 180_000);
 
 	test("an item left resolving by an API restart is looked at again, and the queue carries on with nobody watching", async () => {
@@ -424,7 +427,7 @@ describe("the merge queue", () => {
 		const { mergeQueueItem } = await import("../../api/src/db/schema/index.ts");
 		await stack.api.deps.db.insert(mergeQueueItem).values({ workspaceId: wsId, containerId: j.id, position: 1000, state: "resolving", queuedBy: alex.id, attempts: 1 });
 		await stack.restartApi();
-		(globalThis as { reshorten?: () => void }).reshorten?.();
+		shorten();
 		await until(async () => (await state(j.id)) === "merged", 90_000, "merged after the restart");
 		expect(gh.pulls.find((p) => p.head === `${j.slug}`)?.mergedAt).toBeTruthy();
 	}, 180_000);
@@ -440,7 +443,7 @@ describe("the merge queue", () => {
 		expect((await container(p.id)).mergeQueue).toMatchObject({ state: "queued", position: 1, paused: true });
 
 		await stack.restartApi();
-		(globalThis as { reshorten?: () => void }).reshorten?.();
+		shorten();
 		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner back");
 		await Bun.sleep(1_500);
 		expect(await state(p.id)).toBe("queued");
@@ -497,31 +500,8 @@ describe("the merge queue", () => {
 		expect(await gh.git("northport/atlas", "show", "main:palette.md")).toContain("- palette from the second");
 	}, 300_000);
 
-	test("a merge left half done in a worktree (cut off by a restart) is finished by the agent, not refused", async () => {
-		const [a, b] = await conflicting("badges");
-		await alex.json(`/v1/containers/${a.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${a.id}/prs`, { json: {} });
-		await alex.json(`/v1/containers/${a.id}/merge`, { json: { method: "merge" } });
-		// What a merge cut off in the middle leaves: MERGE_HEAD and conflict markers in the tree.
-		await alex.json(`/v1/chats/${b.chatId}/messages`, { json: { text: "@@run cd atlas && git fetch -q origin && (git merge origin/main || true)" } });
-		await until(() => chatIdle(b), 30_000, "the half merge");
-		await until(async () => (await container(b.id)).repos[0]!.operation === "merge", 10_000, "the merge to show as half done");
-
-		await enqueue([b.id]);
-		await until(async () => (await state(b.id)) === "merged", 90_000, "merged");
-		const lines = await chatLines(b);
-		expect(lines.some((t) => t.startsWith("Merge queue: resolving conflicts in atlas (attempt 1 of 2)"))).toBe(true);
-		expect(await gh.git("northport/atlas", "show", "main:badges.md")).toContain("- badges from the second");
-	}, 240_000);
-
-	test("the resolve request lists the files that conflict when it is sent, not the ones last measured", async () => {
-		const [a, b] = await conflicting("ribbons");
-		await alex.json(`/v1/containers/${a.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${a.id}/prs`, { json: {} });
-		await alex.json(`/v1/containers/${a.id}/merge`, { json: { method: "merge" } });
-		await alex.json(`/v1/chats/${b.chatId}/messages`, { json: { text: "@@run cd atlas && git fetch -q origin && (git merge origin/main || true)" } });
-		await until(() => chatIdle(b), 30_000, "the half merge");
-		await until(async () => (await container(b.id)).repos[0]!.operation === "merge", 10_000, "the merge to show as half done");
+	test("a merge left half done in a worktree (cut off by a restart) is finished by the agent, sent the files that conflict now, not the ones last measured", async () => {
+		const b = await halfMerged("ribbons");
 
 		// What the project last measured is out of date: it names a file that no longer conflicts.
 		const containers = stack.api.deps.containers;
@@ -530,28 +510,27 @@ describe("the merge queue", () => {
 			(await reposOf(id)).map((r) => (r.link.stats?.operation === "merge" ? { ...r, link: { ...r.link, stats: { ...r.link.stats, conflicted: ["stale.md"] } } } : r))) as typeof containers.reposOf;
 		try {
 			await enqueue([b.id]);
-			await until(async () => (await chatLines(b)).some((t) => t.startsWith("Resolve the merge conflicts between") && t.includes("started by Yard's merge queue")), 30_000, "the resolve request");
+			await until(async () => (await chatLines(b)).some(isResolveRequest), 30_000, "the resolve request");
 		} finally {
 			containers.reposOf = reposOf;
 		}
-		const request = (await chatLines(b)).find((t) => t.startsWith("Resolve the merge conflicts between") && t.includes("started by Yard's merge queue"))!;
+		const request = (await chatLines(b)).find(isResolveRequest)!;
 		expect(request).toContain("- `ribbons.md`");
 		expect(request).not.toContain("stale.md");
 		await until(async () => (await state(b.id)) === "merged", 90_000, "merged");
+		expect((await chatLines(b)).some((t) => t.startsWith("Merge queue: resolving conflicts in atlas (attempt 1 of 2)"))).toBe(true);
+		expect(await gh.git("northport/atlas", "show", "main:ribbons.md")).toContain("- ribbons from the second");
 	}, 240_000);
 
 	test("one conflict on one base commit is said once, in the project's main chat, however often it is synced or pushed", async () => {
 		const [a, b] = await conflicting("pins");
-		await alex.json(`/v1/containers/${a.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${a.id}/prs`, { json: {} });
-		await alex.json(`/v1/containers/${a.id}/merge`, { json: { method: "merge" } });
+		await mergeByHand(a);
 		// A second chat in the project, with something in it: conflicts are not said there.
 		const other = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats?container=${b.id}`, { method: "POST" });
 		await alex.json(`/v1/chats/${other.id}/messages`, { json: { text: "@@say here too" } });
 		await until(async () => (await alex.json<Chat>(`/v1/chats/${other.id}`)).messages.some((m) => m.text === "here too"), 30_000, "the second chat");
 
-		await alex.json(`/v1/containers/${b.id}/push`, { method: "POST" });
-		await alex.json(`/v1/containers/${b.id}/prs`, { json: {} });
+		await withPr(b);
 		const said = async () => (await chatLines(b)).filter((t) => t.includes("has conflicts with main")).length;
 		await until(async () => (await container(b.id)).repos[0]!.pr?.mergeable === "conflicting", 20_000, "the conflict");
 		await until(async () => (await said()) === 1, 10_000, "the conflict line");

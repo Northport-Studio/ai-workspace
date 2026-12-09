@@ -8,7 +8,7 @@
  * A leaf module: the contract, the API and the web app all read it.
  */
 
-export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs", "sidebar", "composer", "preview", "running", "everything"] as const;
+export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything"] as const;
 export type FeatureKey = (typeof FEATURES)[number];
 
 export interface FeatureDef {
@@ -26,6 +26,8 @@ export interface FeatureDef {
 	 * feature of its kind instead (`featureOfSheet`).
 	 */
 	routes: readonly string[];
+	/** It has no page of its own (a part of the frame): its mod declares no `views/page.json`. */
+	noPage?: true;
 }
 
 export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
@@ -72,7 +74,6 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 	},
 	plan: { mod: "plan", name: "Plan", ops: ["task."], places: ["plan", "calendar"], routes: ["/workspaces/{ws}/tasks", "/tasks", "/workspaces/{ws}/cycles", "/cycles", "/cycle-goals", "/workspaces/{ws}/calendar", "/calendar-entries"] },
 	messages: { mod: "messages", name: "Messages", ops: ["conversation."], places: [], routes: ["/workspaces/{ws}/conversations", "/conversations", "/conversation-messages", "/workspaces/{ws}/message-files", "/containers/{id}/conversation"] },
-	canvas: { mod: "canvas", name: "Canvas", ops: ["canvases."], places: ["canvases"], routes: ["POST /workspaces/{ws}/sheets"] },
 	docs: {
 		mod: "docs",
 		name: "Docs",
@@ -83,11 +84,11 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 	// The workspace shell's own parts (the whole app as mods, so it can go back to a plain chat). They own no data and
 	// no routes: off, the part leaves the screen and a minimal stand-in takes its place (`shellParts` below).
 	// Off, the sidebar gives way to a compact switcher at the top.
-	sidebar: { mod: "sidebar", name: "Sidebar", ops: [], places: [], routes: [] },
+	sidebar: { mod: "sidebar", name: "Sidebar", ops: [], places: [], routes: [], noPage: true },
 	// Off, chats read only, with a hint to turn Composer on; agents still post, and messages already sent stay.
-	composer: { mod: "composer", name: "Composer", ops: [], places: [], routes: [] },
+	composer: { mod: "composer", name: "Composer", ops: [], places: [], routes: [], noPage: true },
 	// The agent's look at the app it runs. Port previews and publishing stay App hosting's (`previews.`).
-	preview: { mod: "preview", name: "Preview", ops: [], places: [], routes: [] },
+	preview: { mod: "preview", name: "Preview", ops: [], places: [], routes: [], noPage: true },
 	// What agents left running: its page, sidebar row and phone tab. Stopping a server stays the core's.
 	running: { mod: "running", name: "Running", ops: [], places: ["running"], routes: [] },
 	// The one place to browse anything (Files and Search redirect to it). ⌘K search stays the core's.
@@ -143,9 +144,9 @@ export function featureOfRoute(method: string, path: string): FeatureKey | null 
 	return null;
 }
 
-/** The feature a sheet belongs to by its kind: a canvas is Canvas's, a document kept apart is Docs'. */
+/** The feature a sheet belongs to by its kind: a document kept apart is Docs'. */
 export function featureOfSheet(kind: string): FeatureKey | null {
-	return kind === "canvas" ? "canvas" : kind === "tab" ? "docs" : null;
+	return kind === "tab" ? "docs" : null;
 }
 
 /** The feature a mod is, when it is one: only the feature's own mod id may claim it. */

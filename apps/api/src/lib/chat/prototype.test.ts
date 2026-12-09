@@ -15,7 +15,6 @@ describe("what a prototype's agent is told", () => {
 		expect(text).toContain('"capture": true');
 		expect(text).toContain("the read-only clone under repos/");
 		expect(text).toContain("copy the real CSS and tokens into `<dir>/round-1/assets/`");
-		expect(text).toContain("--viewport 1440x900");
 		expect(text).toContain("only when asked");
 		expect(text).toContain("`<dir>/prototype.json`");
 		expect(text).toContain("yard-canvas prototype <dir> --block blk_proto`");
@@ -47,13 +46,19 @@ describe("what a prototype's agent is told", () => {
 		}
 	});
 
-	test("a refine makes the next round: commented screens reworked, the others copied, ids kept", () => {
+	test("a refine makes the next round: commented screens reworked, the others copied, ids kept; the change log is extended", () => {
 		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "prototypes/x", round: 1, phone: false });
 		expect(text).toContain("make the next round in `<dir>/round-<n+1>/`");
 		expect(text).toContain("a screen without one is copied unchanged");
 		expect(text).toContain("is applied on every kept screen that shows it, which is then rendered again");
 		expect(text).toContain("Keep every screen's id from round to round");
 		expect(text).toContain("the earlier rounds stay listed");
+		// The steps ask for changed (with why) and untouched entries.
+		expect(text).toContain("what you deliberately changed and why");
+		expect(text).toContain("`untouched`");
+		expect(text).toContain("never a change unless it appears under `changed`");
+		expect(text).toContain('"changes"');
+		expect(text).toContain("Start the new round's `changes` from the previous round's log");
 	});
 
 	test("the block's own chat gets these instructions; every other chat gets the short general ones and the mockup rule", () => {
@@ -114,17 +119,13 @@ describe("a prototype as chat context", () => {
 		expect(plan.files.map((f) => f.path)).toContain("prototypes/bulk-select/round-2/assets/");
 	});
 
-	test("single screens picked in the gallery narrow it to those screens", async () => {
+	test("single screens picked in the gallery narrow it to those screens; used whole, a screen not kept is left out", async () => {
 		const { doc, proto } = board();
-		const { context } = await contextOf(one(doc), { picked: [screenContextId(proto, "undo")] });
-		expect(context.refs.map((r) => r.id)).toEqual([proto]);
-		expect(context.lines[0]).toContain("1 selected screen");
-		expect(context.lines[0]).toContain("round-2/undo.html");
-		expect(context.lines[0]).not.toContain("round-2/delete.html");
-	});
-
-	test("used whole it is its kept screens; a screen not kept is left out", async () => {
-		const { doc, proto } = board();
+		const picked = (await contextOf(one(doc), { picked: [screenContextId(proto, "undo")] })).context;
+		expect(picked.refs.map((r) => r.id)).toEqual([proto]);
+		expect(picked.lines[0]).toContain("1 selected screen");
+		expect(picked.lines[0]).toContain("round-2/undo.html");
+		expect(picked.lines[0]).not.toContain("round-2/delete.html");
 		updateBlock(doc, proto, { screens: [{ id: "delete", name: "Delete", page: "prototypes/bulk-select/round-2/delete.html", image: "prototypes/bulk-select/round-2/shots/delete.png", kept: false }, { id: "undo", name: "Undo", page: "prototypes/bulk-select/round-2/undo.html", image: "prototypes/bulk-select/round-2/shots/undo.png" }] });
 		const { context } = await contextOf(one(doc), { picked: [proto] });
 		expect(context.lines[0]).toContain("1 kept screen");
@@ -139,16 +140,5 @@ describe("a prototype as chat context", () => {
 		expect((await contextOf(one(doc), { picked: [pending.id] })).context.lines[0]).toContain("not made yet; asked for: A share dialog for folders");
 		const { doc: project } = board();
 		expect((await contextOf(one(project), { project: true, repoPath: () => null })).context.lines.join("\n")).toContain("prototypes/bulk-select/round-2/undo.html");
-	});
-});
-
-describe("the change log in a prototype's instructions", () => {
-	test("the steps ask for changed (with why) and untouched entries; refine extends the log", () => {
-		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "prototypes/x", round: 2, phone: false });
-		expect(text).toContain("what you deliberately changed and why");
-		expect(text).toContain("`untouched`");
-		expect(text).toContain("never a change unless it appears under `changed`");
-		expect(text).toContain('"changes"');
-		expect(text).toContain("Start the new round's `changes` from the previous round's log");
 	});
 });

@@ -8,11 +8,8 @@ describe("layout nodes", () => {
 		const v = normalizeView(view([{ grid: { areas: ["head head", "chart side"], children: [{ text: "Hi", area: "head" }, { type: "stat", value: "3", label: "Open", area: "side" }] } }]));
 		expect(v.body[0]!.areas).toEqual(["head head", "chart side"]);
 		expect(v.body[0]!.children![0]!.area).toBe("head");
-		const bad = checkView(view([{ grid: { areas: ["a b", "c"], children: [] } }]));
-		expect(bad.ok).toBe(false);
-		if (!bad.ok) expect(bad.path).toBe("body.0.grid.areas");
-		const badArea = checkView(view([{ text: "x", area: "Not Ok" }]));
-		expect(badArea.ok).toBe(false);
+		expect(checkView(view([{ grid: { areas: ["a b", "c"], children: [] } }]))).toMatchObject({ ok: false, path: "body.0.grid.areas" });
+		expect(checkView(view([{ text: "x", area: "Not Ok" }])).ok).toBe(false);
 	});
 
 	test("split takes a ratio, card a tone, section a subtitle", () => {
@@ -26,9 +23,7 @@ describe("layout nodes", () => {
 describe("stat", () => {
 	test("needs a value and a label, and draws a trend line from a list", () => {
 		expect(checkView(view([{ stat: { value: "{{ len(issues) }}", label: "Open", delta: "+3", trend: "days", trendField: "n", good: "down" } }])).ok).toBe(true);
-		const missing = checkView(view([{ stat: { label: "Open" } }]));
-		expect(missing.ok).toBe(false);
-		if (!missing.ok) expect(missing.path).toBe("body.0.stat.value");
+		expect(checkView(view([{ stat: { label: "Open" } }]))).toMatchObject({ ok: false, path: "body.0.stat.value" });
 		expect(sparkPoints([1, 2, 3], 100, 30)).toBe("0,29 50,15 100,1");
 		expect(sparkPoints([5, 5], 10, 10)).toBe("0,5 10,5");
 		expect(sparkPoints([], 10, 10)).toBe("");
@@ -41,11 +36,7 @@ describe("svg sanitizer", () => {
 	test("keeps drawing elements and drops scripts, handlers, outside links and styles", () => {
 		const { nodes, problems } = parseSvg('<svg viewBox="0 0 10 10"><script>alert(1)</script><rect onclick="x()" width="5" height="5" fill="accent"/><foreignObject><div>hi</div></foreignObject><image href="https://evil.test/x.png"/><use href="https://evil.test/#a"/><circle style="fill:red" r="2"/><path fill="url(https://evil.test/#g)" d="M0 0"/></svg>');
 		const out = renderSvg(nodes, {});
-		expect(out).not.toContain("script");
-		expect(out).not.toContain("onclick");
-		expect(out).not.toContain("foreignObject");
-		expect(out).not.toContain("evil.test");
-		expect(out).not.toContain("style=");
+		for (const dropped of ["script", "onclick", "foreignObject", "evil.test", "style="]) expect(out).not.toContain(dropped);
 		expect(out).toContain('fill="var(--accent)"');
 		expect(out).toContain('xmlns="http://www.w3.org/2000/svg"');
 		expect(problems.length).toBeGreaterThanOrEqual(6);
@@ -71,9 +62,7 @@ describe("svg sanitizer", () => {
 	});
 
 	test("a view's svg is checked with a path", () => {
-		const bad = checkView(view([{ svg: { markup: "<svg><script>x</script></svg>" } }]));
-		expect(bad.ok).toBe(false);
-		if (!bad.ok) expect(bad.path).toBe("body.0.svg.markup");
+		expect(checkView(view([{ svg: { markup: "<svg><script>x</script></svg>" } }]))).toMatchObject({ ok: false, path: "body.0.svg.markup" });
 		expect(checkView(view([{ svg: { markup: '<svg viewBox="0 0 4 4"><circle r="2"/></svg>', title: "Dot" } }])).ok).toBe(true);
 	});
 });

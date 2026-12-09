@@ -56,8 +56,8 @@ function withAgentTmp(): { home: string; dir: string } {
 	return { home, dir };
 }
 
-describe("linking context into a project (applyPlan)", () => {
-	test("chowns only what it wrote: never the project, nor anything under .yard/scratch", async () => {
+describe("chowning only what was written", () => {
+	test("linking context into a project (applyPlan): never the project, nor anything under .yard/scratch", async () => {
 		const { home, dir } = withAgentTmp();
 		mkdirSync(join(home, "docs", "guide"), { recursive: true });
 		writeFileSync(join(home, "docs", "guide", "a.md"), "a");
@@ -72,10 +72,8 @@ describe("linking context into a project (applyPlan)", () => {
 		expect(readFileSync(join(dir, "docs", "guide", "a.md"), "utf8")).toBe("a");
 		expect(readFileSync(join(dir, ".yard", "scratch", "claude-40009", "session", "scratchpad", "probe.txt"), "utf8")).toBe("x");
 	});
-});
 
-describe("making a project again after a partial failure (createContainer)", () => {
-	test("chowns only what it wrote, so the CLI temp folders already there keep their owners", async () => {
+	test("making a project again after a partial failure (createContainer): the CLI temp folders already there keep their owners", async () => {
 		const { home, dir } = withAgentTmp();
 		writeFileSync(join(home, "upload.png"), "png");
 		const chowned: string[] = [];
@@ -89,28 +87,28 @@ describe("making a project again after a partial failure (createContainer)", () 
 
 describe("a member's CLI temp folder before their turn (ensureAgentTmp)", () => {
 	const me = process.getuid?.() ?? 0;
-	const record = () => {
+	/** Runs it for this member and answers what it chowned. */
+	const ensure = (home: string, uid: number, gid = 61003) => {
 		const calls: { path: string; uid: number }[] = [];
-		return { calls, chown: (path: string, uid: number) => calls.push({ path, uid }) };
+		ensureAgentTmp(accountAt(home), "app", { uid, gid, chown: true }, join(home, "trash"), (path: string, uid: number) => calls.push({ path, uid }));
+		return calls;
 	};
 
 	test("one owned by another uid is given back with what is in it", () => {
 		const { home, dir } = withAgentTmp();
 		// The folder is owned by the test's uid: for member 40009, that is someone else.
-		const { calls, chown } = record();
-		ensureAgentTmp(accountAt(home), "app", { uid: 40009, gid: 61003, chown: true }, join(home, "trash"), chown);
+		const calls = ensure(home, 40009);
 		const tmp = join(dir, ".yard", "scratch", "claude-40009");
 		expect(calls.map((c) => c.path)).toContain(tmp);
 		expect(calls.map((c) => c.path)).toContain(join(tmp, "session", "scratchpad", "probe.txt"));
 		expect(calls.every((c) => c.uid === 40009 && c.path.startsWith(tmp))).toBe(true);
 	});
 
-	test("one the member owns already is left alone", () => {
+	test("one not there yet is left for the CLI to make, and one the member owns already is left alone", () => {
 		const { home, dir } = withAgentTmp();
+		expect(ensure(home, 4242)).toEqual([]);
 		mkdirSync(join(dir, ".yard", "scratch", `claude-${me}`), { recursive: true });
-		const { calls, chown } = record();
-		ensureAgentTmp(accountAt(home), "app", { uid: me, gid: 0, chown: true }, join(home, "trash"), chown);
-		expect(calls).toEqual([]);
+		expect(ensure(home, me, 0)).toEqual([]);
 	});
 
 	test("a symlink in its place is moved aside, never followed", () => {
@@ -119,9 +117,7 @@ describe("a member's CLI temp folder before their turn (ensureAgentTmp)", () => 
 		writeFileSync(join(home, "elsewhere", "secret"), "s");
 		const link = join(dir, ".yard", "scratch", "claude-4242");
 		symlinkSync(join(home, "elsewhere"), link);
-		const { calls, chown } = record();
-		ensureAgentTmp(accountAt(home), "app", { uid: 4242, gid: 61003, chown: true }, join(home, "trash"), chown);
-		expect(calls).toEqual([]);
+		expect(ensure(home, 4242)).toEqual([]);
 		expect(existsSync(link)).toBe(false);
 		const moved = readdirSync(join(home, "trash"));
 		expect(moved.length).toBe(1);
@@ -135,35 +131,20 @@ describe("a member's CLI temp folder before their turn (ensureAgentTmp)", () => 
 		mkdirSync(join(outside, "claude-4242"));
 		rmSync(join(dir, ".yard", "scratch"), { recursive: true });
 		symlinkSync(outside, join(dir, ".yard", "scratch"));
-		const { calls, chown } = record();
-		ensureAgentTmp(accountAt(home), "app", { uid: 4242, gid: 61003, chown: true }, join(home, "trash"), chown);
-		expect(calls).toEqual([]);
+		expect(ensure(home, 4242)).toEqual([]);
 		expect(existsSync(join(outside, "claude-4242"))).toBe(true);
-	});
-
-	test("a folder that is not there yet is left for the CLI to make", () => {
-		const { home } = withAgentTmp();
-		const { calls, chown } = record();
-		ensureAgentTmp(accountAt(home), "app", { uid: 4242, gid: 61003, chown: true }, join(home, "trash"), chown);
-		expect(calls).toEqual([]);
 	});
 });
 
-describe("re-owning a tree (ownTree)", () => {
-	test("gives the scratch folder but never descends into it", () => {
-		const { home, dir } = withAgentTmp();
-		writeFileSync(join(dir, "spec.md"), "s");
-		const visited: string[] = [];
-		ownTree(home, 1, 1, (path) => visited.push(path));
-		expect(visited).toContain(join(dir, "spec.md"));
-		expect(visited).toContain(join(dir, ".yard", "scratch"));
-		expect(visited.some((path) => path.startsWith(join(dir, ".yard", "scratch") + "/"))).toBe(false);
-	});
-
-	test("started inside a CLI temp folder, re-owns it as asked", () => {
-		const { dir } = withAgentTmp();
-		const visited: string[] = [];
-		ownTree(join(dir, ".yard", "scratch", "claude-40009"), 1, 1, (path) => visited.push(path));
-		expect(visited).toContain(join(dir, ".yard", "scratch", "claude-40009", "session", "scratchpad", "probe.txt"));
-	});
+test("re-owning a tree (ownTree) gives the scratch folder but never descends into it, unless started inside a CLI temp folder", () => {
+	const { home, dir } = withAgentTmp();
+	writeFileSync(join(dir, "spec.md"), "s");
+	const visited: string[] = [];
+	ownTree(home, 1, 1, (path) => visited.push(path));
+	expect(visited).toContain(join(dir, "spec.md"));
+	expect(visited).toContain(join(dir, ".yard", "scratch"));
+	expect(visited.some((path) => path.startsWith(join(dir, ".yard", "scratch") + "/"))).toBe(false);
+	const inside: string[] = [];
+	ownTree(join(dir, ".yard", "scratch", "claude-40009"), 1, 1, (path) => inside.push(path));
+	expect(inside).toContain(join(dir, ".yard", "scratch", "claude-40009", "session", "scratchpad", "probe.txt"));
 });

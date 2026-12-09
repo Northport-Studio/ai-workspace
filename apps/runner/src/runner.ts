@@ -62,7 +62,6 @@ import { type StateFile, stateFile } from "./state.ts";
 import type { SyncEngine } from "./sync/engine.ts";
 import { runHousekeeping } from "./trash.ts";
 import { LoopLag } from "./loop-lag.ts";
-import { ReviewDigester } from "./review/digest.ts";
 import { setNetworkPool } from "./net-pool.ts";
 import { type LiveTurn, registerAgentHandlers } from "./runner/agent-sessions.ts";
 import { registerContainerHandlers } from "./runner/container-handlers.ts";
@@ -110,7 +109,6 @@ export class Runner {
 	readonly accounts: PosixAccounts;
 	readonly git: Git;
 	readonly gitOps: GitOps;
-	readonly reviewDigester: ReviewDigester;
 	readonly ptys = new PtyRegistry();
 	/** The `yard` command in boxes; a secret it writes is sealed here before it leaves the machine (decision 22). */
 	readonly boxCli = new BoxCliRelay(async (params) => this.api.call("box.call", await this.sealBoxCall(params)));
@@ -242,7 +240,6 @@ export class Runner {
 		this.recovery = stateFile(dirs.state, "recovery", { held: {} as Record<string, string> });
 		this.git = new Git(this.driver);
 		this.gitOps = new GitOps(this.git);
-		this.reviewDigester = new ReviewDigester(this.git);
 		this.sync = createSyncEngine.call(this, dirs.state);
 		this.docs = createDocStore.call(this, options.docTimings);
 		this.conflicts = createConflictStore.call(this);

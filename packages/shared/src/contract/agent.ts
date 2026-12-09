@@ -422,11 +422,11 @@ export type ChatMonitorCreated = z.infer<typeof ChatMonitorCreated>;
 
 /**
  * Confirming a monitor card, as the person edited it (the name, and for a flow its schedule). The monitor is made as
- * a draft with its block in the document the chat is on (`sheetId`: a canvas; null or left out: the workspace's own), or, in a
- * project's chat, as a draft of that project. `active` is no longer used: a draft is turned on from its block.
+ * a draft with its block in the workspace's own document, or, in a project's chat, as a draft of that project.
+ * `active` is no longer used: a draft is turned on from its block.
  */
 export const ConfirmMonitorProposalBody = z
-	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional(), sheetId: z.string().nullable().optional() })
+	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional() })
 	.meta({ id: "ConfirmMonitorProposalBody" });
 
 /** `sheetId`: set when the block is in another document than the one the message was sent from (null: the workspace's own). */
@@ -882,10 +882,6 @@ export const ChatContextDoc = z
 	.meta({ id: "ChatContextDoc" });
 export type ChatContextDoc = z.infer<typeof ChatContextDoc>;
 
-/** A canvas (a `canvas` sheet) given as context: the whole of it, never single blocks. */
-export const ChatContextCanvas = z.object({ sheetId: z.string().max(40) }).meta({ id: "ChatContextCanvas" });
-export type ChatContextCanvas = z.infer<typeof ChatContextCanvas>;
-
 /**
  * Something of the workspace attached to a message from outside the chat's place: a project, a goal, a repository, or
  * a doc, canvas, block or chat that lives elsewhere. The agent is told of it as a reference (what it is, its state, its
@@ -922,7 +918,7 @@ const DocRefId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
  * the document that doc is kept in when it is not the workspace's own (one kept apart): the chat goes with it.
  */
 export const CreateChatBody = z
-	.object({ docId: DocRefId.optional(), sheetId: z.string().max(40).optional(), title: z.string().trim().max(200).optional(), canvasId: z.string().max(40).optional() })
+	.object({ docId: DocRefId.optional(), sheetId: z.string().max(40).optional(), title: z.string().trim().max(200).optional() })
 	.meta({ id: "CreateChatBody" });
 export type CreateChatBody = z.infer<typeof CreateChatBody>;
 
@@ -978,11 +974,6 @@ export const SendChatBody = z
 		/** Every stat of the workspace the sender may open, instead of `statIds`. */
 		allStats: z.boolean().optional(),
 		/**
-		 * Changes of the project's review digest asked about ("Ask about this"): the repository and the change id. The
-		 * agent gets each change's paths, structure hunks and reach from the digest. Only in a project's chat.
-		 */
-		reviewChanges: z.array(z.object({ repo: z.string().max(100), changeId: z.string().max(600) })).max(10).optional(),
-		/**
 		 * "Draft monitors": the turn drafts monitors for these repositories (directory names under `repos/`) and kinds on
 		 * the tab `sheetId` names. The agent gets the fixed instructions with the turn; the chat shows one sentence
 		 * ("Draft monitors for atlas: flows, on Dev, tab Monitors.") and the person's optional line (`note`), which replace `text`. Ignored in a project.
@@ -996,8 +987,6 @@ export const SendChatBody = z
 		docId: DocRefId.optional(),
 		/** Docs given as context: their Markdown, and the blocks they place. Ignored in a project. */
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
-		/** Canvases of the workspace given as context, each whole (its notes as text, its images and files as paths). Ignored in a project; one the sender may not open gives nothing. */
-		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
 		/** Things attached from outside the chat's place, as links: told to the agent as references, in any chat. */
 		contextLinks: z.array(ChatContextLink).max(20).optional(),
 		/**

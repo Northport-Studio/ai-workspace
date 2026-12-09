@@ -83,8 +83,8 @@ check" below (by the number in brackets), are in [changelog.md](changelog.md).
 Phases 0–8 are built ([changelog.md](changelog.md)); what they leave open:
 
 - **Smaller.** Hand-written source is 325.6k lines (`bun run loc`), above the 310k baseline, not 15% below it: splitting the god-files added imports, and the release pipeline and chat feed window added code. Getting there means removing features, not tidying. Three files are still over 1,000 lines on purpose: `packages/shared/src/contract/agent.ts` and `protocol/methods.ts` (schema tables) and `apps/api/src/lib/chat/prompt.ts` (prompt text).
-- **Tests.** Unit tests and e2e are 102k lines, not 25% under 101k. About 150 e2e assertions still compare visible text (`innerText` `toBe`/`toContain`); move them to `data-*` state or to screenshots. A plain `cd apps/api && bun test` runs serially in about 177 s (Bun ignores `parallel` in `bunfig.toml`); `bun run test` runs the same tests in about 45 s.
-- **Performance.** The editor is not loaded lazily: Yjs is imported by core workspace state (canvas doc, files, nav items, library, block index) and brings Tiptap and ProseMirror with the editor modules, so the doc model has to be split from the editor first. The per-row queries in `v1/admin.ts` are not batched.
+- **Tests.** Unit tests and e2e are 102k lines, not 25% under 101k. About 150 e2e assertions still compare visible text (`innerText` `toBe`/`toContain`); move them to `data-*` state or to screenshots. A plain `cd apps/api && bun test` runs serially in about 157 s (Bun ignores `parallel` in `bunfig.toml`); `bun run test` runs the same tests in about 37 s. Each in-memory database now loads a migrated image (`apps/api/src/db/pglite-image.ts`) instead of replaying the migrations.
+- **Performance.** The rich editor is its own chunk now (`apps/web/src/lib/editor/load.svelte.ts`), but the workspace route's first chunk still carries `@tiptap/core`, `prosemirror-view` and the Tiptap extensions, because the shared doc model (`packages/shared/src/doc/schema.ts`) builds its ProseMirror schema from Tiptap extensions; a schema written with `prosemirror-model` alone would take them out. The per-row queries in `v1/admin.ts` are not batched.
 - **Ready to publish.** Review the gitleaks scan of the whole history with the person (no finding looked like a real credential); choose the licence (the README says "All rights reserved" until then); commit `apps/desktop/src-tauri/Cargo.lock` so the Rust crates in `THIRD_PARTY_LICENSES.md` are checked too.
 
 ### Mods, the rest
@@ -245,16 +245,6 @@ Runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
 - The status line's time moves on with the run's reports, not every second, in the sidebar row.
 - Estimated time remaining, and rerunning or filtering tests from the progress view, are out of scope so far.
 
-### Review digest, the rest
-
-- The three-pane "Change map" layout (symbol tree, diff, reach) of the prototype's direction C is not built; the ledger and its detail panel take its place.
-- Reach is counted by text (`git grep -w`) with one hop through a TypeScript wrapper; type-checked call graphs (LSP, rust-analyzer) would make it exact.
-- Readers by meaning beyond Drizzle snapshots and journals, lockfiles and generated headers: Prisma migrations, OpenAPI documents, protobuf, Terraform plan output.
-- More grammars through `apps/runner/src/review/languages.ts`, and recording each grammar's version next to its checksum (`grammars/README.md`).
-- Inside a changed symbol the diff is by lines; a node-level edit script (GumTree-style) would show moves inside a body.
-- The explanation request is a visible message in the project's chat, sent as the project's creator; a system turn of its own would keep the chat cleaner.
-- Ticks are personal; sharing them between reviewers, or showing who read what, is out of scope so far.
-
 ### Diff review, the rest
 
 Comments on diff lines and "Revert this change" on a hunk are on a project's Changes tab ([repositories-and-git.md](public/features/repositories-and-git.md#comments-on-lines)). Still open:
@@ -263,7 +253,7 @@ Comments on diff lines and "Revert this change" on a hunk are on a project's Cha
 - The project prompt tells every project's agent about `yard comments` (runner 0.53.0 and later); on an older runner the command is missing and the agent gets "unknown command". The prompt does not yet leave it out by runner version, as it does for `yard crew`.
 - `yard comments list` says a thread is outdated against the branch's whole diff (Changes → Branch); the Changes tab places threads against the scope on screen (Uncommitted, Last commit), so the two can differ while that scope is picked.
 - Threads on lines past the first 400 rows of a long diff show only once "Show the remaining" is pressed (the file's count includes them).
-- The workspace's Git panel, the commit overlay and the review digest's plain diff show no comments and no Revert.
+- The workspace's Git panel and the commit overlay show no comments and no Revert.
 - A reverted uncommitted hunk cannot be undone from Yard; an Undo toast that re-applies the same hunk would make it safe without the confirm dialog.
 - A hunk that adds a whole executable file is reverted with a patch that says mode 100644 (git warns and deletes it anyway); a mode-only change has no hunk to revert.
 

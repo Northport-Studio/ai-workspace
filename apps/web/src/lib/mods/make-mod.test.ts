@@ -3,7 +3,7 @@ import { ApiRequestError, settle, unwrap } from "@yard/shared/client";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ModDetail, ModDraftDto } from "@yard/shared/contract";
 import "#lib/testing/runes.ts";
-import { changeModMessage, makeModMessage, modChatTitle, modIdOf } from "./make-mod.ts";
+import { changeModMessage, copyModFiles, makeModMessage, modChatTitle, modIdOf } from "./make-mod.ts";
 import type * as DialogModule from "./make-mod-dialog.svelte.ts";
 import type * as EditorModule from "./mod-editor.svelte.ts";
 
@@ -13,12 +13,7 @@ import type * as EditorModule from "./mod-editor.svelte.ts";
  * draft that arrives while editing). The API is faked: each call is kept, and answered from `answers` by its path.
  */
 
-interface Call {
-	method: string;
-	path: string;
-	body?: unknown;
-}
-const calls: Call[] = [];
+const calls: { method: string; path: string; body?: unknown }[] = [];
 let answers: Record<string, unknown> = {};
 const answer = (method: string) => (path: string, init?: { body?: unknown }) => {
 	calls.push({ method, path, body: init?.body });
@@ -69,32 +64,68 @@ describe("a mod's id and what the agent is asked", () => {
 		expect(changeModMessage("payouts", "Smaller on phones")).toStartWith("Smaller on phones\n\nThis is about the mod `payouts`.");
 		expect(modChatTitle("payouts")).toBe("Mod: payouts");
 	});
+
+	test("a copy gets its own id and name, drops the feature it stood for, and renames what the old id owned", () => {
+		const files = {
+			"mod.json": JSON.stringify({ id: "docs", name: "Docs", feature: "docs", by: "yard", views: ["views/page.json"] }),
+			"views/page.json": '{"id":"page","when":"docs.open","note":"docs-extra.open stays"}',
+		};
+		const out = copyModFiles(files, "docs", { id: "my-docs", name: "My docs" });
+		expect(JSON.parse(out["mod.json"]!)).toEqual({ id: "my-docs", name: "My docs", views: ["views/page.json"] });
+		expect(out["views/page.json"]).toBe('{"id":"page","when":"my-docs.open","note":"docs-extra.open stays"}');
+		expect(copyModFiles({ "mod.json": "{ not json" }, "docs", { id: "x", name: "X" })["mod.json"]).toBe("{ not json");
+	});
 });
 
 describe("Make a mod", () => {
-	test("opens a first draft, starts the mod's chat with the agent and goes to the editor", async () => {
-		answers["POST /v1/workspaces/{ws}/mods"] = draft("mdd_1", { "mod.json": "{}" });
+	test("a taken id says so and starts no chat; a free one opens a first draft, starts the mod's chat with the agent and goes to the editor", async () => {
 		const chats: [string, string][] = [];
 		const opened: string[] = [];
 		const model = new MakeModState({ workspaceId: "ws_1", startChat: async (text, title) => chats.push([text, title]), open: (id) => void opened.push(id) }, "Show payouts");
 		expect(model.ready).toBe(false);
+		model.name = "Checklist";
+		expect(await model.make()).toBe(false);
+		expect(model.error).toBeTruthy();
+		expect(chats).toEqual([]);
+
+		answers["POST /v1/workspaces/{ws}/mods"] = draft("mdd_1", { "mod.json": "{}" });
 		model.name = "Stripe payouts";
 		model.forWhom = "user";
 		expect(model.id).toBe("stripe-payouts");
 		expect(await model.make()).toBe(true);
-		expect(calls[0]).toMatchObject({ method: "POST", body: { id: "stripe-payouts", name: "Stripe payouts", home: "user" } });
+		expect(calls.at(-1)).toMatchObject({ method: "POST", body: { id: "stripe-payouts", name: "Stripe payouts", home: "user" } });
 		expect(chats[0]![1]).toBe("Mod: stripe-payouts");
 		expect(chats[0]![0]).toContain("Show payouts");
 		expect(opened).toEqual(["stripe-payouts"]);
 	});
 
-	test("a taken id says so and starts no chat", async () => {
+	test("as a project, the agent's work starts in a project and no chat; a copy sends the copied files and needs a name of its own", async () => {
 		const chats: string[] = [];
-		const model = new MakeModState({ workspaceId: "ws_1", startChat: async (text) => chats.push(text), open: () => {} }, "Anything");
-		model.name = "Checklist";
-		expect(await model.make()).toBe(false);
-		expect(model.error).toBeTruthy();
+		const projects: [string, string][] = [];
+		const opened: string[] = [];
+		const host = { workspaceId: "ws_1", startChat: async (text: string) => void chats.push(text), open: (id: string) => void opened.push(id), startProject: async (id: string, text: string) => (projects.push([id, text]), true) };
+		answers["POST /v1/workspaces/{ws}/mods"] = draft("mdd_2", { "mod.json": "{}" });
+
+		const model = new MakeModState(host, "A board of deals");
+		model.name = "Deals";
+		model.how = "project";
+		expect(await model.make()).toBe(true);
+		expect(projects[0]![0]).toBe("deals");
+		expect(projects[0]![1]).toContain("A board of deals");
 		expect(chats).toEqual([]);
+
+		const copy = new MakeModState(host, "");
+		copy.copyOf = { id: "docs", name: "Docs", files: { "mod.json": JSON.stringify({ id: "docs", name: "Docs", feature: "docs" }) } };
+		copy.name = "Docs";
+		expect(copy.ready).toBe(false);
+		copy.name = "Team docs";
+		expect(copy.ready).toBe(true);
+		expect(await copy.make()).toBe(true);
+		const body = calls.at(-1)!.body as { id: string; files: Record<string, string> };
+		expect(body.id).toBe("team-docs");
+		expect(JSON.parse(body.files["mod.json"]!)).toEqual({ id: "team-docs", name: "Team docs" });
+		expect(chats).toEqual([]);
+		expect(opened).toEqual(["team-docs"]);
 	});
 });
 

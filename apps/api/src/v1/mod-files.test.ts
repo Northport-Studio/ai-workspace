@@ -6,9 +6,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Flow, ModDraftDto, ModLiveFiles, ModSettings } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { flow, monitorEnvironment, runner, workspace } from "../db/schema/index.ts";
+import { flow, monitorEnvironment, workspace } from "../db/schema/index.ts";
 import { createDraft } from "../lib/mods/drafts.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("health checks as mod files", () => {
 	let t: TestApp;
@@ -19,31 +19,18 @@ describe("health checks as mod files", () => {
 	let otherWs: string;
 	let base: string;
 	let checkout: Flow;
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 	const files = async () => json<ModLiveFiles>(mia.get(`${base}/mods/health-checks/live-files`));
 	const flowRow = async (id: string) => (await t.deps.db.select().from(flow).where(eq(flow.id, id)))[0];
 
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "mia@northport.dev", role: "member" })).json()) as { url: string };
-		mia = await t.signUp("mia@northport.dev", "Mia Chen");
-		await mia.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
-		const [ws, other] = await t.deps.db
-			.insert(workspace)
-			.values([
-				{ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id },
-				{ orgId, slug: "blog", name: "Blog", status: "ready", runnerId: host!.id, createdBy: alex.id },
-			])
-			.returning();
-		wsId = ws!.id;
-		otherWs = other!.id;
+		orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		const runnerId = await t.addRunner(orgId, { name: "northport-01", version: "0.23.0" });
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
+		otherWs = await t.addWorkspace(orgId, alex, { slug: "blog", name: "Blog", runnerId });
 		base = `/v1/workspaces/${wsId}`;
 		await t.deps.db.insert(monitorEnvironment).values({ orgId, workspaceId: wsId, name: "staging" });
 		checkout = await json<Flow>(

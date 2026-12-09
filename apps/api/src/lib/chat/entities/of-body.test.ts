@@ -13,10 +13,9 @@ describe("a request that gives its context as things", () => {
 		expect(body.context).toEqual([]);
 	});
 
-	test("docs, canvases and monitors join their lists; the rest stays given as things", () => {
+	test("docs and monitors join their lists, an extra canvas is dropped; the rest stays given as things", () => {
 		const body = placeFieldsOf({ context: [{ kind: "doc", id: "doc_abcdef" }, { kind: "doc", id: "doc_ghijkl", parts: ["Goal"] }, { kind: "canvas", id: SHEET }, { kind: "monitor", id: "flw_1" }, { kind: "project", id: "ctr_1" }] });
 		expect(body.contextDocs).toEqual([{ docId: "doc_abcdef", whole: true }, { docId: "doc_ghijkl", whole: false, sections: ["Goal"] }]);
-		expect(body.contextCanvases).toEqual([{ sheetId: SHEET }]);
 		expect(body.monitorIds).toEqual(["flw_1"]);
 		expect(body.context).toEqual([{ kind: "project", id: "ctr_1" }]);
 	});

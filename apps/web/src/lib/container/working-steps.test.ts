@@ -27,11 +27,8 @@ describe("the line a sidebar row shows", () => {
 		expect(workingCaption(project({ status: "creating", flow: "direct", activity: null }))).toBe("Setting up");
 	});
 
-	test("without a plan the live line is the caption", () => {
+	test("without a plan the live line is the caption; a command reads without its cd; a bare cd keeps the step before it, else says working", () => {
 		expect(workingCaption(project({ activity: { text: "Running bun test", steps: ["Read a.ts"], writingSpec: false } }))).toBe("Running bun test");
-	});
-
-	test("a command reads without its cd; a bare cd keeps the step before it, else says working", () => {
 		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x && bun test", steps: [], writingSpec: false } }))).toBe("Running bun test");
 		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x", steps: ["Read a.ts", "Ran cd ~/workspace/x && bun test", "Ran cd ~/workspace/y"], writingSpec: false } }))).toBe("Ran bun test");
 		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x", steps: [], writingSpec: false } }))).toBe("Working");

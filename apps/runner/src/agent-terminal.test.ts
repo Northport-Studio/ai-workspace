@@ -39,7 +39,8 @@ function attach(who: Person, terminalId: string) {
 	return view;
 }
 const type = (view: ReturnType<typeof attach>, data: string) => view.ws.send(JSON.stringify({ type: "input", data }));
-
+const turns = () => opened.filter((o) => o.method === "agent.turn");
+const terminals = () => opened.filter((o) => o.method === "agent.terminal");
 beforeAll(async () => {
 	stack = await bootStack({ YARD_ENABLE_FAKE_AGENT: "1" });
 	alex = await stack.signUp("alex@northport.dev", "Alex K");
@@ -71,8 +72,6 @@ afterAll(async () => {
 
 test("the chat's agent in a terminal: typed prompts and chat messages reach it and the chat follows; after an exit the chat carries the same session on", async () => {
 	const chat = await plainChat<Chat>(alex, wsId);
-	const turns = () => opened.filter((o) => o.method === "agent.turn");
-	const terminals = () => opened.filter((o) => o.method === "agent.terminal");
 	const digest = async () => (await stack.api.deps.sealed.copies("user", alex.id, `agent:${accountId}`))[0]!.digest;
 
 	// A headless turn first: its CLI session is the chat's from now on.
@@ -105,9 +104,8 @@ test("the chat's agent in a terminal: typed prompts and chat messages reach it a
 	expect(sessionOf(terminals().at(-1)!.params)).toBe(id);
 	// The credentials it took back on exit are compared with these, as the headless turn left them.
 	const before = await digest();
-	const live = await chatOf(alex, chat.id);
-	expect(live.status).toBe("terminal");
-	expect(live.live?.terminal).toEqual({ terminalId, busy: false });
+	expect(opened1.status).toBe("terminal");
+	expect(opened1.live?.terminal).toEqual({ terminalId, busy: false });
 	// The same terminal while it lives.
 	expect((await alex.json<{ terminalId: string }>(`/v1/chats/${chat.id}/terminal`, { json: {} })).terminalId).toBe(terminalId);
 	// Listed among the workspace's terminals as the chat's agent, for everyone who may watch.
@@ -128,8 +126,7 @@ test("the chat's agent in a terminal: typed prompts and chat messages reach it a
 
 	// A message sent from the chat is typed into the terminal and answered there and in the chat; no turn of its own.
 	const turnCount = turns().length;
-	const sent = await say(alex, chat.id, "from the chat");
-	expect(sent.status).toBe(200);
+	expect((await say(alex, chat.id, "from the chat")).status).toBe(200);
 	await until(() => view.output.includes("Echo: from the chat"), 5_000, "the chat's message answered in the terminal");
 	await until(async () => lastOf(await chatOf(alex, chat.id), "agent")?.text === "Echo: from the chat", 5_000, "and in the chat");
 	state = await chatOf(alex, chat.id);
@@ -205,7 +202,7 @@ test("opened while a turn runs, what was sent meanwhile is typed into the termin
 	await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the second turn");
 	expect((await alex.json<{ pending?: boolean }>(`/v1/chats/${chat.id}/terminal`, { json: {} })).pending).toBe(true);
 	await say(alex, chat.id, "@@say Meanwhile.");
-	const headless = opened.filter((o) => o.method === "agent.turn").length;
+	const headless = turns().length;
 	await until(async () => {
 		const c = await chatOf(alex, chat.id);
 		return c.status === "terminal" && c.queue.length === 0 && c.live?.terminal?.busy === false && lastOf(c, "agent")?.text === "Meanwhile.";
@@ -217,7 +214,7 @@ test("opened while a turn runs, what was sent meanwhile is typed into the termin
 		["user", "@@say Meanwhile."],
 		["agent", "Meanwhile."],
 	]);
-	expect(opened.filter((o) => o.method === "agent.turn")).toHaveLength(headless);
+	expect(turns()).toHaveLength(headless);
 	expect((await alex.json<{ ended: boolean }>(`/v1/chats/${chat.id}/terminal`, { method: "DELETE" })).ended).toBe(true);
 	await until(async () => (await chatOf(alex, chat.id)).status === "idle", 15_000, "the end");
 }, 60_000);

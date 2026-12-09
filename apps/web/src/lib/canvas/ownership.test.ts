@@ -32,14 +32,9 @@ describe("who made a block", () => {
 });
 
 describe("the authors of a canvas", () => {
-	test("one person plus the agent is one author: no markers", () => {
-		const blocks = [{ by: "Noor", byId: "u-noor" }, { by: "Agent" }, { by: "Noor" }];
-		expect([...authorsOf(blocks, members)]).toEqual(["u-noor"]);
-	});
-
-	test("two people, one of them only on older blocks, are two", () => {
-		const blocks = [{ by: "Noor", byId: "u-noor" }, { by: "Alex" }, { by: "Sam" }];
-		expect(authorsOf(blocks, members)).toEqual(new Set(["u-noor", "u-alex"]));
+	test("one person plus the agent is one author: no markers; two people, one of them only on older blocks, are two", () => {
+		expect([...authorsOf([{ by: "Noor", byId: "u-noor" }, { by: "Agent" }, { by: "Noor" }], members)]).toEqual(["u-noor"]);
+		expect(authorsOf([{ by: "Noor", byId: "u-noor" }, { by: "Alex" }, { by: "Sam" }], members)).toEqual(new Set(["u-noor", "u-alex"]));
 	});
 });
 

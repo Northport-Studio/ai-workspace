@@ -15,7 +15,6 @@ export interface ResourceMention extends ComposerRef {
 export const RESOURCE_FOLDERS: Record<NavItemId, { label: string; icon: IconName }> = {
 	docs: { label: "Docs", icon: "file-text" },
 	prototypes: { label: "Prototypes", icon: "monitor" },
-	canvases: { label: "Sheets", icon: "grid" },
 	repos: { label: "Repos", icon: "repo" },
 	research: { label: "Research", icon: "search" },
 };

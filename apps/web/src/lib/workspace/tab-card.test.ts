@@ -22,7 +22,7 @@ describe("tabCard", () => {
 	});
 
 	test("every page tab has a summary", () => {
-		for (const page of ["repos", "monitors", "insights", "apps", "feedback", "history", "conflicts", "projects", "uploads", "prototypes", "canvases", "files"]) {
+		for (const page of ["repos", "monitors", "insights", "apps", "feedback", "history", "conflicts", "projects", "uploads", "prototypes", "files"]) {
 			expect(tabCard(tab(`/${page}`)).summary).toBeTruthy();
 		}
 	});

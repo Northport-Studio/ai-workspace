@@ -2,26 +2,14 @@
  * Early access: with `signup.requiresApproval` on, a new account reaches only itself (`pending_approval`) until an
  * instance admin lets it in, or it accepts an organization invite. Off, signup is open as before.
  */
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { auditEvent, user } from "../db/schema/index.ts";
 import { setSignupRequiresApproval } from "../lib/early-access.ts";
-import { createTestApp, body, type TestApp, type TestUser } from "../testing/harness.ts";
+import { body, claimAdmin, createTestApp, type TestApp } from "../testing/harness.ts";
 
 let t: TestApp;
 afterEach(() => t?.close());
-
-/** The first person claims the instance with the console code, as the operator would. */
-async function claimAdmin(who: TestUser): Promise<void> {
-	const log = spyOn(console, "log").mockImplementation(() => {});
-	try {
-		expect((await who.post("/v1/admin/claim/request")).status).toBe(200);
-		const code = log.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("admin claim code for"))!.match(/(\d{4}-\d{4})/)![1]!;
-		expect((await who.post("/v1/admin/claim", { code })).status).toBe(200);
-	} finally {
-		log.mockRestore();
-	}
-}
 
 const codeOf = async (res: Response) => ((await res.json()) as { code: string }).code;
 
@@ -106,8 +94,6 @@ describe("early access", () => {
 		expect(await body(await alex.get("/v1/admin/system"))).toMatchObject({ signupRequiresApproval: true });
 		const sam = await t.signUp("sam@elsewhere.dev");
 		expect(await codeOf(await sam.post("/v1/orgs", { name: "Elsewhere" }))).toBe("pending_approval");
-		// Only admins change it.
-		expect((await sam.put("/v1/admin/settings/signup", { requiresApproval: false })).status).toBe(403);
 
 		// Turning it off opens signup again.
 		expect((await alex.put("/v1/admin/settings/signup", { requiresApproval: false })).status).toBe(200);

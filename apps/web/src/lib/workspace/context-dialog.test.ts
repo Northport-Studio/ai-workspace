@@ -25,12 +25,12 @@ describe("context catalog", () => {
 		const out = withChosen(items, [{ kind: "block", id: "c1", label: "Map" }, { kind: "doc", id: "d1", label: "Launch plan" }]);
 		expect(out).toHaveLength(4);
 	});
-	it("lists a canvas dropped in as a canvas, given whole, apart from its blocks", async () => {
+	it("lists an investigation's sheet dropped in as research, given whole, apart from its blocks", async () => {
 		const { ContextChoice } = await import("./context-dialog.svelte.ts");
-		expect(categoryOf({ kind: "canvas", id: "sht_1", label: "Moodboard" })).toBe("canvases");
-		expect(countsOf(withChosen(items, [{ kind: "canvas", id: "sht_1", label: "Moodboard" }])).canvases).toBe(1);
+		expect(categoryOf({ kind: "canvas", id: "sht_1", label: "Competitors" })).toBe("research");
+		expect(countsOf(withChosen(items, [{ kind: "canvas", id: "sht_1", label: "Competitors" }])).research).toBe(1);
 		const choice = new ContextChoice([{ kind: "block", id: "blk_1", label: "Map", sheetId: "sht_1" }]);
-		choice.toggle({ kind: "canvas", id: "sht_1", label: "Moodboard" });
+		choice.toggle({ kind: "canvas", id: "sht_1", label: "Competitors" });
 		expect(choice.has({ kind: "canvas", id: "sht_1" })).toBe(true);
 		expect(choice.chosen).toHaveLength(2);
 	});

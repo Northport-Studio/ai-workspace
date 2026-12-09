@@ -86,7 +86,7 @@ const MARKETING_LIBRARY: Mocks[number] = {
 };
 
 /** The design system's sections (`catalog/registry.ts`), each drawn whole under `?section=`. */
-const SECTIONS = ["primitives", "controls", "app", "canvas", "container", "files", "conflicts", "settings", "apps", "monitors", "status", "boards", "navigation", "specs", "stats", "review", "prototypes", "resources", "actions"];
+const SECTIONS = ["primitives", "controls", "app", "canvas", "container", "files", "conflicts", "settings", "apps", "monitors", "status", "boards", "navigation", "specs", "stats", "prototypes", "resources", "actions"];
 
 /** A signed-in page of the seeded workspace: `[id, path, waitFor]`. */
 const PAGES: [id: string, path: string, waitFor: string][] = [

@@ -12,33 +12,27 @@ describe("needs", () => {
 		expect(parseNeed("oauth: atlassian")).toMatchObject({ type: "oauth", provider: "atlassian" });
 		expect(parseNeed("mod: insights >=2")).toMatchObject({ type: "mod", id: "insights", range: ">=2" });
 		expect(parseNeed("core.project.create")).toMatchObject({ type: "action" });
-		expect(parseNeed("secret: lower")).toMatchObject({ type: "unknown" });
-		expect(parseNeed("network: https://x.com/path")).toMatchObject({ type: "unknown" });
-		expect(parseNeed("disk: all")).toMatchObject({ type: "unknown" });
+		for (const need of ["secret: lower", "network: https://x.com/path", "disk: all"]) expect(parseNeed(need)).toMatchObject({ type: "unknown" });
 	});
 
 	test("hosts: exact, subdomains, ports, schemes", () => {
 		const hosts = ["api.stripe.com", "*.atlassian.net", "localhost:8080"];
-		expect(hostAllowed("https://api.stripe.com/v1/charges", hosts)).toBe(true);
-		expect(hostAllowed("https://acme.atlassian.net/rest/api/3/issue", hosts)).toBe(true);
-		expect(hostAllowed("https://atlassian.net/", hosts)).toBe(false);
-		expect(hostAllowed("https://evil.atlassian.net.evil.com/", hosts)).toBe(false);
-		expect(hostAllowed("https://api.stripe.com:8443/", hosts)).toBe(false);
-		expect(hostAllowed("http://localhost:8080/x", hosts)).toBe(true);
-		expect(hostAllowed("https://user:pw@api.stripe.com/", hosts)).toBe(false);
-		expect(hostAllowed("file:///etc/passwd", hosts)).toBe(false);
-		expect(hostAllowed("https://example.com", hosts)).toBe(false);
+		for (const url of ["https://api.stripe.com/v1/charges", "https://acme.atlassian.net/rest/api/3/issue", "http://localhost:8080/x"]) expect(hostAllowed(url, hosts)).toBe(true);
+		const refused = ["https://atlassian.net/", "https://evil.atlassian.net.evil.com/", "https://api.stripe.com:8443/", "https://user:pw@api.stripe.com/", "file:///etc/passwd", "https://example.com"];
+		for (const url of refused) expect(hostAllowed(url, hosts)).toBe(false);
 	});
 
 	test("version ranges and missing mods", () => {
-		expect(satisfies("2.3.0", ">=2")).toBe(true);
-		expect(satisfies("1.9.9", ">=2")).toBe(false);
-		expect(satisfies("1.4.0", "^1.2")).toBe(true);
-		expect(satisfies("2.0.0", "^1.2")).toBe(false);
-		expect(satisfies("1.2.9", "~1.2.3")).toBe(true);
-		expect(satisfies("1.3.0", "~1.2.3")).toBe(false);
-		expect(satisfies("2.1.4", "2.1")).toBe(true);
-		expect(satisfies("2.2.0", "2.1")).toBe(false);
+		// Per range: a version inside it, then one just outside.
+		for (const [range, inside, outside] of [
+			[">=2", "2.3.0", "1.9.9"],
+			["^1.2", "1.4.0", "2.0.0"],
+			["~1.2.3", "1.2.9", "1.3.0"],
+			["2.1", "2.1.4", "2.2.0"],
+		] as const) {
+			expect(satisfies(inside, range)).toBe(true);
+			expect(satisfies(outside, range)).toBe(false);
+		}
 		expect(missingMods(["mod: insights >=2", "mod: checklist", "network: x.com"], new Map([["insights", "1.0.0"], ["checklist", "0.1.0"]]))).toEqual(["mod: insights >=2"]);
 	});
 
@@ -84,10 +78,7 @@ describe("checking a mod with step 2 parts", () => {
 			"jira",
 		);
 		const messages = checked.problems.map((p) => p.message).join("\n");
-		expect(messages).toContain("evil.example.org");
-		expect(messages).toContain("secrets.OTHER");
-		expect(messages).toContain("NOPE");
-		expect(messages).toContain("jira.none");
+		for (const named of ["evil.example.org", "secrets.OTHER", "NOPE", "jira.none"]) expect(messages).toContain(named);
 	});
 });
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import type { ProjectProgress } from "@yard/shared";
-import { chat, container, type StoredBackground, workspace } from "../db/schema/index.ts";
+import { chat, container, type StoredBackground } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 
 /**
@@ -39,8 +39,7 @@ beforeAll(async () => {
 	t = await createTestApp();
 	owner = await t.signUp("stop@northport.dev", "Owner");
 	userId = owner.id;
-	const org = (await (await owner.post("/v1/orgs", { name: "Northport" })).json()) as { id: string };
-	wsId = (await t.deps.db.insert(workspace).values({ orgId: org.id, slug: "studio", name: "Studio", status: "ready", createdBy: owner.id }).returning())[0]!.id;
+	wsId = await t.addWorkspace(await t.createOrg(owner, "Northport"), owner, { slug: "studio", name: "Studio" });
 }, 60_000);
 afterAll(() => t.close());
 

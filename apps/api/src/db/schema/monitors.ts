@@ -310,8 +310,8 @@ export const insightBoard = pgTable(
 		name: text("name").notNull(),
 		/**
 		 * The hidden holder of a tab's stats on this source: its cards are the tab's `stat` blocks. `sheetId` is the tab
-		 * (null: the workspace's own document). An insight board from before stats is not a holder until it was moved
-		 * to a canvas of its own (`Insights.migrateBoards`).
+		 * (null: the workspace's own document). An insight board from before stats is not a holder (it is no longer
+		 * moved to a canvas of its own: extra canvases were removed).
 		 */
 		holder: boolean("holder").notNull().default(false),
 		sheetId: text("sheet_id").references(() => canvasSheet.id, { onDelete: "cascade" }),

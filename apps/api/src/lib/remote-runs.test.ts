@@ -48,8 +48,8 @@ beforeAll(async () => {
 	bea = await t.signUp("bea@elsewhere.dev");
 	carl = await t.signUp("carl@northport.dev");
 	vic = await t.signUp("vic@northport.dev");
-	orgA = (await body(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	orgB = (await body(await bea.post("/v1/orgs", { name: "Elsewhere" }))).id;
+	orgA = await t.createOrg(alex, "Northport");
+	orgB = await t.createOrg(bea, "Elsewhere");
 	await t.deps.db.insert(orgMember).values([
 		{ orgId: orgA, userId: carl.id, role: "member" },
 		{ orgId: orgA, userId: vic.id, role: "member" },
@@ -64,11 +64,10 @@ beforeAll(async () => {
 	ids.official = (await t.deps.db.insert(runner).values({ scope: "official", name: "official-win", tokenHash: "official-remote-test" }).returning())[0]!.id;
 	for (const [key, caps] of [["home", DOCKER], ["win", WINDOWS], ["linux", DOCKER], ["other", WINDOWS], ["alexPc", WINDOWS], ["carlPc", WINDOWS], ["official", WINDOWS]] as const) connect(ids[key]!, caps);
 
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId: orgA, slug: "atlas", name: "Atlas", status: "ready", runnerId: ids.home, createdBy: alex.id }).returning();
-	await t.deps.db.insert(workspaceMember).values({ workspaceId: ws!.id, userId: vic.id, role: "viewer" });
-	const [ctr] = await t.deps.db.insert(container).values({ workspaceId: ws!.id, slug: "win-app", title: "Windows app", instructions: "Check the window", status: "draft", createdBy: alex.id }).returning();
+	wsId = await t.addWorkspace(orgA, alex, { runnerId: ids.home });
+	await t.deps.db.insert(workspaceMember).values({ workspaceId: wsId, userId: vic.id, role: "viewer" });
+	const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "win-app", title: "Windows app", instructions: "Check the window", status: "draft", createdBy: alex.id }).returning();
 	ctrId = ctr!.id;
-	wsId = ws!.id;
 });
 afterAll(() => t.close());
 
@@ -135,10 +134,6 @@ describe("connecting a runner from the Needs card", () => {
 		expect(((await body(res)) as ProjectNeeds).runners.find((r) => r.name === "official-win")).toMatchObject({ allowed: "project", state: "reported" });
 		const settings = (await body(await alex.get(`/v1/workspaces/${wsId}/runners`))) as WorkspaceRunners;
 		expect(settings.allowed.find((a) => a.runner.id === ids.official)).toMatchObject({ containerId: ctrId, source: "chat" });
-	});
-
-	test("a viewer cannot pick one", async () => {
-		expect((await vic.put(`/v1/containers/${ctrId}/remote-runner`, { runnerId: ids.win })).status).toBe(403);
 	});
 
 	test("any editor connects an org runner: it is allowed in the workspace and picked, and the chat says so", async () => {
@@ -209,10 +204,6 @@ describe("refusals before anything is packed", () => {
 		expect([res.status, out.code]).toEqual([409, "needs_runner"]);
 		expect(out.error).toContain("alex-pc");
 		expect(out.error).toContain("win-desktop");
-	});
-
-	test("a viewer cannot start one", async () => {
-		expect((await start(vic)).status).toBe(403);
 	});
 });
 

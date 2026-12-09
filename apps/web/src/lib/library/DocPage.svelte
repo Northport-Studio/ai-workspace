@@ -8,7 +8,9 @@
 	import { isPaneFrame } from "#lib/workspace/pane.svelte.ts";
 	import type { Snippet } from "svelte";
 	import { AvatarStack, Button, dragKinds, Icon, IconButton, LinkedWorkBand, Menu, MenuItem, MenuDivider, ProjectContextBar, Segmented, Spinner, type LinkedWork, type ProjectContextChip } from "@yard/shared/ui";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import type RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { pageFragment } from "@yard/shared/canvas";
 	import { fragmentToMarkdown } from "@yard/shared/doc";
@@ -280,7 +282,7 @@
 				</div>
 				{#key meta.id}
 					<div class={phone ? "" : "pl-[50px]"} bind:this={editorBox}>
-						<RichEditor
+						{#if LoadedEditor}<LoadedEditor
 							bind:this={pageEditor}
 							fragment={pageFragment(canvas.doc, meta.id)}
 							provider={canvas.provider}
@@ -293,7 +295,7 @@
 							files={docState.files}
 							{selectionActions}
 							{discussed}
-						/>
+						/>{/if}
 					</div>
 				{/key}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->

@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 /**
- * `canvas`: a free-form canvas, given to a chat or to work whole as context (its blocks are not picked singly).
+ * `canvas`: an extra canvas, from when a workspace could have several (no longer a feature: such rows are never
+ * listed or opened, and kept only until the owner drops them).
  * `investigation`: an investigation's record (one from before investigations answered in docs posted to it as a canvas).
  * `tab`: a document of docs kept apart from the workspace's own, from before boards went (or from before restrictions
  * went), still to be merged into the workspace's. Every sheet is open to everyone in the workspace.
@@ -75,16 +76,8 @@ export const Library = z
 	.meta({ id: "Library" });
 export type Library = z.infer<typeof Library>;
 
-/** A new canvas. */
-export const CreateSheetBody = z.object({ name: z.string().trim().min(1).max(60) }).meta({ id: "CreateSheetBody" });
-
-export const UpdateSheetBody = z
-	.object({
-		name: z.string().trim().min(1).max(60).optional(),
-		/** Its place among the workspace's sheets, from 0. */
-		position: z.number().int().min(0).max(1000).optional(),
-	})
-	.meta({ id: "UpdateSheetBody" });
+/** A sheet's new name. */
+export const UpdateSheetBody = z.object({ name: z.string().trim().min(1).max(60) }).meta({ id: "UpdateSheetBody" });
 
 
 /** `POST /v1/workspaces/{ws}/migrate-docs`: how many docs the workspace's canvas became (0: it was moved before). */

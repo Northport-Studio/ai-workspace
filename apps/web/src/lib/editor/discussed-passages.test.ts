@@ -14,8 +14,7 @@ describe("findPassage", () => {
 		expect(text.slice(cut!.from, cut!.to)).toBe("Old ones are kept");
 		const over = findPassage(text, "for 30 days. And the next paragraph too");
 		expect(text.slice(over!.from, over!.to)).toBe("for 30 days.");
-	});
-	test("nothing for a quote not there, or too short", () => {
+		// Nothing for a quote not there, or too short.
 		expect(findPassage(text, "weekly")).toBeNull();
 		expect(findPassage(text, "Ex")).toBeNull();
 	});

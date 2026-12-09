@@ -5,13 +5,10 @@
  * happens to children when their parent is closed or deleted.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import * as Y from "yjs";
-import { chat, chatQueue, container, org, runner, workspace } from "../db/schema/index.ts";
+import { chat, chatQueue, container } from "../db/schema/index.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
-
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 let t: TestApp;
 let alex: TestUser;
@@ -32,36 +29,17 @@ const rowOf = async (id: string) => (await t.deps.db.select().from(container).wh
 
 beforeAll(async () => {
 	t = await createTestApp();
-	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	bea = await t.signUp("bea@elsewhere.dev", "Bea Ruiz");
-	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	const runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	// Another organisation's workspace, which Alex cannot see.
-	const [otherOrg] = await db.insert(org).values({ slug: "elsewhere", name: "Elsewhere" }).returning();
-	const [other] = await db.insert(workspace).values({ orgId: otherOrg!.id, slug: "else", name: "Else", status: "ready", runnerId: r!.id, createdBy: bea.id }).returning();
-	otherWsId = other!.id;
-
-	const { links } = t.deps;
-	links.isOnline = () => true;
-	links.version = () => "0.66.0";
-	links.capabilities = () => caps;
-	links.call = (async (_runner: string, method: string) => {
+	otherWsId = await t.addWorkspace(await t.createOrg(bea, "Elsewhere"), bea, { slug: "else", name: "Else", runnerId });
+	fakeRunner(t, runnerId, (method) => {
 		calls.push(method);
 		return { ok: true };
-	}) as typeof links.call;
-	const docs = new Map<string, Y.Doc>();
-	t.deps.rooms.edit = async (docId, _runnerId, change) => {
-		const doc = docs.get(docId) ?? new Y.Doc();
-		docs.set(docId, doc);
-		let result!: ReturnType<typeof change>;
-		doc.transact(() => {
-			result = change(doc);
-		});
-		return result;
-	};
+	});
 });
 afterAll(() => t.close());
 

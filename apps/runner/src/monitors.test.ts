@@ -28,6 +28,11 @@ const target = Bun.serve({
 });
 afterAll(() => target.stop(true));
 
+type Request = Parameters<typeof runMonitor>[2];
+/** Runs steps against the target, with plain defaults for what a case does not set. */
+const run = (request: Pick<Request, "runId" | "steps"> & Partial<Request>, onStep: (s: StepResult) => void = () => {}, d = driver) =>
+	runMonitor(d, spec, { workspaceId: "ws_t", env: { HOST: `http://127.0.0.1:${target.port}`, KEY: "k" }, secretNames: [], allowPrivate: true, timeoutMs: 30_000, ...request }, onStep);
+
 const step = (id: string, path: string) => ({
 	id,
 	name: id,
@@ -52,16 +57,11 @@ describe("monitor.run", () => {
 	test("runs the flow through yard-check in the box, step by step, with secrets masked", async () => {
 		const steps: StepResult[] = [];
 		const secret = "key-0123456789";
-		const result = await runMonitor(
-			driver,
-			spec,
-			{ workspaceId: "ws_t", runId: "frn_1", steps: [step("a", "/ok"), step("b", "/down")], env: { HOST: `http://127.0.0.1:${target.port}`, KEY: secret }, secretNames: ["KEY"], allowPrivate: true, timeoutMs: 30_000 },
-			(s) => {
-				steps.push(s);
-				// while the call runs, the secret is scrubbed from the runner's log lines
-				expect(scrub(`x ${secret}`)).toBe("x [redacted]");
-			},
-		);
+		const result = await run({ runId: "frn_1", steps: [step("a", "/ok"), step("b", "/down")], env: { HOST: `http://127.0.0.1:${target.port}`, KEY: secret }, secretNames: ["KEY"] }, (s) => {
+			steps.push(s);
+			// while the call runs, the secret is scrubbed from the runner's log lines
+			expect(scrub(`x ${secret}`)).toBe("x [redacted]");
+		});
 		expect(result.status).toBe("failed");
 		expect(steps.map((s) => s.status)).toEqual(["passed", "failed"]);
 		expect(seen).toContain(`GET /ok ${secret}`);
@@ -71,23 +71,13 @@ describe("monitor.run", () => {
 
 	test("on an official runner, metadata and private addresses are blocked before any request", async () => {
 		const before = seen.length;
-		const result = await runMonitor(
-			driver,
-			spec,
-			{ workspaceId: "ws_t", runId: "frn_2", steps: [{ ...step("m", "/"), url: "http://169.254.169.254/" }, { ...step("p", "/"), url: "http://10.0.0.1/", alwaysRun: true }, { ...step("l", "/ok"), alwaysRun: true }], env: { HOST: `http://127.0.0.1:${target.port}`, KEY: "k" }, secretNames: [], allowPrivate: false, timeoutMs: 30_000 },
-			() => {},
-		);
+		const result = await run({ runId: "frn_2", steps: [{ ...step("m", "/"), url: "http://169.254.169.254/" }, { ...step("p", "/"), url: "http://10.0.0.1/", alwaysRun: true }, { ...step("l", "/ok"), alwaysRun: true }], allowPrivate: false });
 		expect(result.steps.map((s) => s.error?.slice(0, 15))).toEqual(["Blocked request", "Blocked request", "Blocked request"]);
 		expect(seen.length).toBe(before);
 	});
 
 	test("one step on its own, after the steps before it", async () => {
-		const result = await runMonitor(
-			driver,
-			spec,
-			{ workspaceId: "ws_t", runId: "frn_3", steps: [step("a", "/ok"), step("b", "/ok")], only: 1, withPrevious: true, env: { HOST: `http://127.0.0.1:${target.port}`, KEY: "k" }, secretNames: [], allowPrivate: true, timeoutMs: 30_000 },
-			() => {},
-		);
+		const result = await run({ runId: "frn_3", steps: [step("a", "/ok"), step("b", "/ok")], only: 1, withPrevious: true });
 		expect(result.status).toBe("passed");
 		expect(result.steps).toHaveLength(1);
 		expect(result.steps[0]!.index).toBe(1);
@@ -97,12 +87,6 @@ describe("monitor.run", () => {
 describe("a box built before yard-check", () => {
 	test("gets the check inline from the runner's own copy", async () => {
 		const old = new ProcessDriver(true, { toolsDir: join(base, "no-tools-here") });
-		const result = await runMonitor(
-			old,
-			spec,
-			{ workspaceId: "ws_t", runId: "frn_old", steps: [step("a", "/ok")], env: { HOST: `http://127.0.0.1:${target.port}`, KEY: "k" }, secretNames: [], allowPrivate: true, timeoutMs: 30_000 },
-			() => {},
-		);
-		expect(result.status).toBe("passed");
+		expect((await run({ runId: "frn_old", steps: [step("a", "/ok")] }, () => {}, old)).status).toBe("passed");
 	});
 });

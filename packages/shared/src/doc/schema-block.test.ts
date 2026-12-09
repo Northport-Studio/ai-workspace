@@ -76,16 +76,13 @@ describe("a schema in a doc", () => {
 		]);
 	});
 
-	test("a fence that is not a schema stays a code block, and its text is kept", () => {
+	test("a fence that is not a schema stays a code block, and its text is kept; tables someone tampered with are written back as one", () => {
 		for (const body of ["model User {\n  id Int @id\n}", "## users\na | b | c | d | e", "id | uuid\n## users", "## a | b | c"]) {
 			const markdown = `\`\`\`schema\n${body}\n\`\`\`\n`;
 			expect(readSchema(body)).toBeNull();
 			expect(types(markdown)).toEqual(["codeBlock"]);
 			expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
 		}
-	});
-
-	test("tables someone tampered with are written back as a code block of their lines", () => {
 		const node = docSchema.nodes.schemaBlock!.create({ tables: "id | uuid" });
 		expect(nodeToMarkdown(docSchema.nodes.doc!.create(null, [node]))).toBe("```text\nid | uuid\n```\n");
 	});
@@ -105,9 +102,7 @@ describe("a folded schema", () => {
 	const table = (name: string, count: number): SchemaTable => ({ name, note: "", fields: Array.from({ length: count }, (_, i) => ({ name: `f${i}`, type: "text", constraints: "", note: "" })) });
 
 	test("a single table of at most six fields is shown in full", () => {
-		expect(schemaFolds([])).toBe(false);
-		expect(schemaFolds([table("a", 1)])).toBe(false);
-		expect(schemaFolds([table("a", 6)])).toBe(false);
+		for (const tables of [[], [table("a", 1)], [table("a", 6)]]) expect(schemaFolds(tables)).toBe(false);
 		expect(tableFolds([table("a", 6)], table("a", 6))).toBe(false);
 		expect(schemaFolds([table("a", 7)])).toBe(true);
 		expect(tableFolds([table("a", 7)], table("a", 7))).toBe(true);

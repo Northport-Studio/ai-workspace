@@ -22,80 +22,23 @@ function step(overrides: Partial<ExecStep> = {}): ExecStep {
 }
 
 describe("planStepExecution", () => {
-  test("a legacy step with neither field, no prior failure -> executes, not cleanup (backward compatible)", () => {
-    const plan = planStepExecution(step(), false, emptyCtx);
-    expect(plan).toEqual({ action: "execute", isCleanup: false });
-  });
+  const execute = { action: "execute", isCleanup: false };
+  const cleanup = { action: "execute", isCleanup: true };
+  const ready: ExecutionContext = { steps: [{ status: 200, headers: {}, body: { ready: true } }], env: {} };
 
-  test("a legacy step with neither field, after a prior failure -> skipped as previous_failure (backward compatible)", () => {
-    const plan = planStepExecution(step(), true, emptyCtx);
-    expect(plan).toEqual({ action: "skip", reason: "previous_failure" });
-  });
-
-  test("a false condition skips the step even with no prior failure", () => {
-    const plan = planStepExecution(step({ runIf: "1 equals 2" }), false, emptyCtx);
-    expect(plan.action).toBe("skip");
-    if (plan.action === "skip") expect(plan.reason).toBe("condition");
-  });
-
-  test("a true condition executes the step", () => {
-    const plan = planStepExecution(step({ runIf: "1 equals 1" }), false, emptyCtx);
-    expect(plan).toEqual({ action: "execute", isCleanup: false });
-  });
-
-  test("after a failed assertion (or a timeout — both just set failedSoFar), a plain next step is skipped as previous_failure", () => {
-    // planStepExecution only cares about the boolean "did something fail
-    // earlier", not which terminal status caused it — timeout and failed
-    // both reach here identically via runJob's overallStatus tracking.
-    const plan = planStepExecution(step(), true, emptyCtx);
-    expect(plan).toEqual({ action: "skip", reason: "previous_failure" });
-  });
-
-  test("alwaysRun bypasses a prior failure and executes as cleanup", () => {
-    const plan = planStepExecution(step({ alwaysRun: true }), true, emptyCtx);
-    expect(plan).toEqual({ action: "execute", isCleanup: true });
-  });
-
-  test("alwaysRun with no prior failure executes but is NOT marked cleanup", () => {
-    const plan = planStepExecution(step({ alwaysRun: true }), false, emptyCtx);
-    expect(plan).toEqual({ action: "execute", isCleanup: false });
-  });
-
-  test("multiple cleanup steps in a row all execute after a failure", () => {
-    const cleanup1 = planStepExecution(step({ alwaysRun: true, name: "c1" }), true, emptyCtx);
-    const cleanup2 = planStepExecution(step({ alwaysRun: true, name: "c2" }), true, emptyCtx);
-    const cleanup3 = planStepExecution(step({ alwaysRun: true, name: "c3" }), true, emptyCtx);
-    expect(cleanup1).toEqual({ action: "execute", isCleanup: true });
-    expect(cleanup2).toEqual({ action: "execute", isCleanup: true });
-    expect(cleanup3).toEqual({ action: "execute", isCleanup: true });
-  });
-
-  test("a cleanup step's own failure doesn't suppress a later cleanup step (failedSoFar stays true, still alwaysRun)", () => {
-    // Simulates: step 2 fails -> failedSoFar=true. Cleanup step 3 runs and
-    // itself fails -> overallStatus stays failed (still true). Cleanup step 4
-    // must still execute.
-    const afterFirstFailure = true;
-    const cleanupStep3 = planStepExecution(step({ alwaysRun: true }), afterFirstFailure, emptyCtx);
-    expect(cleanupStep3).toEqual({ action: "execute", isCleanup: true });
-    // Step 3's own result failing doesn't change the boolean passed in for
-    // step 4 — it was already true and stays true.
-    const cleanupStep4 = planStepExecution(step({ alwaysRun: true }), true, emptyCtx);
-    expect(cleanupStep4).toEqual({ action: "execute", isCleanup: true });
-  });
-
-  test("a cleanup step's own runIf can still skip it, even though alwaysRun bypassed the failure gate", () => {
-    const plan = planStepExecution(step({ alwaysRun: true, runIf: "1 equals 2" }), true, emptyCtx);
-    expect(plan.action).toBe("skip");
-    if (plan.action === "skip") expect(plan.reason).toBe("condition");
-  });
-
-  test("condition templating resolves against prior step context", () => {
-    const ctx: ExecutionContext = {
-      steps: [{ status: 200, headers: {}, body: { ready: true } }],
-      env: {},
-    };
-    const plan = planStepExecution(step({ runIf: "{{steps.0.body.ready}}" }), false, ctx);
-    expect(plan).toEqual({ action: "execute", isCleanup: false });
+  // Only the boolean "did something fail earlier" matters: a failed assertion and a timeout reach here alike, and a
+  // cleanup step's own failure leaves it true, so every later cleanup step still runs as cleanup.
+  test.each<[string, ExecStep, boolean, ExecutionContext, object]>([
+    ["a legacy step with neither field executes, not as cleanup (backward compatible)", step(), false, emptyCtx, execute],
+    ["a legacy step after a prior failure is skipped as previous_failure", step(), true, emptyCtx, { action: "skip", reason: "previous_failure" }],
+    ["a false condition skips the step even with no prior failure", step({ runIf: "1 equals 2" }), false, emptyCtx, { action: "skip", reason: "condition" }],
+    ["a true condition executes the step", step({ runIf: "1 equals 1" }), false, emptyCtx, execute],
+    ["alwaysRun bypasses a prior failure and executes as cleanup", step({ alwaysRun: true }), true, emptyCtx, cleanup],
+    ["alwaysRun with no prior failure executes but is NOT marked cleanup", step({ alwaysRun: true }), false, emptyCtx, execute],
+    ["a cleanup step's own runIf can still skip it", step({ alwaysRun: true, runIf: "1 equals 2" }), true, emptyCtx, { action: "skip", reason: "condition" }],
+    ["condition templating resolves against prior step context", step({ runIf: "{{steps.0.body.ready}}" }), false, ready, execute],
+  ])("%s", (_, s, failedSoFar, ctx, plan) => {
+    expect(planStepExecution(s, failedSoFar, ctx)).toMatchObject(plan);
   });
 });
 
@@ -189,16 +132,9 @@ describe("runFlow", () => {
 		expect(result.steps[0]!.failureSource).toBe("runner");
 		// one extra attempt for a runner fault
 		expect(result.steps[0]!.attempts).toBe(2);
-	});
-
-	test("the same fault with working egress is the target's failure", async () => {
-		const t = target({});
-		const result = await runFlow(
-			{ steps: [step({ url: "http://x/down" })] },
-			{},
-			{ fetch: t.fetcher, sleep: noSleep, probeEgress: async () => true },
-		);
-		expect(result.status).toBe("failed");
+		// The same fault with working egress is the target's failure.
+		const egressOk = await runFlow({ steps: [step({ url: "http://x/down" })] }, {}, { fetch: t.fetcher, sleep: noSleep, probeEgress: async () => true });
+		expect(egressOk.status).toBe("failed");
 	});
 
 	test("blocks private and metadata addresses when private networks are not allowed", async () => {

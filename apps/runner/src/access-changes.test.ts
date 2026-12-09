@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { docIds } from "@yard/shared/canvas";
 import type { Chat } from "@yard/shared/contract";
 import { DocProvider, HubSocket } from "@yard/shared/realtime";
 import * as Y from "yjs";
@@ -17,7 +18,7 @@ let hannah: Person;
 let sam: Person;
 let orgId: string;
 let wsId: string;
-let secret: { id: string; docId: string };
+let docId: string;
 let chatId: string;
 let runner: { runnerId: string; test: TestRunner };
 const sockets: HubSocket[] = [];
@@ -39,11 +40,27 @@ function follow(socket: HubSocket, channel: string) {
 async function join(who: Person) {
 	const s = { ws: hub(who) };
 	const subs = { ws: follow(s.ws, `ws:${wsId}`), org: follow(s.ws, `org:${orgId}`), chat: follow(s.ws, `chat:${chatId}`) };
-	const doc = new DocProvider(s.ws, secret.docId, new Y.Doc());
+	const doc = new DocProvider(s.ws, docId, new Y.Doc());
 	await until(() => subs.ws.ready && subs.org.ready && subs.chat.ready, 8000, "subscribed");
 	await doc.whenSynced(8000);
 	return { ...subs, doc };
 }
+
+/** A terminal socket with its shell up, that remembers whether it was closed. */
+async function attachTerminal(id: string, headers: Record<string, string>) {
+	const ws = new WebSocket(`${stack.url.replace("http", "ws")}/ws/terminals/${id}?cols=80&rows=24`, { headers } as never);
+	const state = { ws, closed: false, output: "" };
+	ws.addEventListener("message", (e) => {
+		const chunk = JSON.parse(String(e.data)) as { type: string; data?: string };
+		if (chunk.type === "output" && chunk.data) state.output += Buffer.from(chunk.data, "base64").toString("utf8");
+	});
+	ws.addEventListener("close", () => (state.closed = true));
+	await until(() => ws.readyState === WebSocket.OPEN, 12_000, "terminal socket");
+	ws.send(JSON.stringify({ type: "input", data: "echo UP-$((1+1))\n" }));
+	await until(() => state.output.includes("UP-2"), 8000, "the shell");
+	return state;
+}
+const browser = (who: Person) => ({ cookie: who.cookie, origin: ORIGIN });
 
 beforeAll(async () => {
 	stack = await bootStack();
@@ -59,9 +76,9 @@ beforeAll(async () => {
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId: runner.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 	for (const who of [hannah, sam]) await alex.json(`/v1/workspaces/${wsId}/share/members/${who.id}`, { method: "PUT", json: { role: "editor" } });
-	// A tab, and a chat on it.
-	secret = await alex.json(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Secret" } });
-	chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: "stat1", sheetId: secret.id, title: "Revenue" } })).id;
+	// The workspace's document, and a block's chat on it.
+	docId = docIds.workspace(wsId);
+	chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: "stat1", sheetId: null, title: "Revenue" } })).id;
 });
 afterAll(async () => {
 	for (const s of sockets) s.stop();
@@ -69,23 +86,11 @@ afterAll(async () => {
 });
 
 describe("losing access", () => {
-
 	test("made a viewer: the terminal she opened ends and her socket on it closes", async () => {
 		const term = await hannah.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
-		const ws = new WebSocket(`${stack.url.replace("http", "ws")}/ws/terminals/${term.id}?cols=80&rows=24`, { headers: { cookie: hannah.cookie, origin: ORIGIN } } as never);
-		let output = "";
-		let closed = false;
-		ws.addEventListener("message", (e) => {
-			const chunk = JSON.parse(String(e.data)) as { type: string; data?: string };
-			if (chunk.type === "output" && chunk.data) output += Buffer.from(chunk.data, "base64").toString("utf8");
-		});
-		ws.addEventListener("close", () => (closed = true));
-		await until(() => ws.readyState === WebSocket.OPEN, 12_000, "terminal socket");
-		ws.send(JSON.stringify({ type: "input", data: "echo UP-$((1+1))\n" }));
-		await until(() => output.includes("UP-2"), 8000, "the shell");
-
+		const shell = await attachTerminal(term.id, browser(hannah));
 		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
-		await until(() => closed, 1000, "the terminal socket closed");
+		await until(() => shell.closed, 1000, "the terminal socket closed");
 		expect(stack.api.deps.terminals.get(term.id)).toBeUndefined();
 		await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
 	});
@@ -107,21 +112,6 @@ describe("losing access", () => {
 		expect(code).toBe(4401);
 	});
 
-	/** A terminal socket that remembers whether it was closed. */
-	const attachTerminal = async (id: string, headers: Record<string, string>) => {
-		const ws = new WebSocket(`${stack.url.replace("http", "ws")}/ws/terminals/${id}?cols=80&rows=24`, { headers } as never);
-		const state = { ws, closed: false, output: "" };
-		ws.addEventListener("message", (e) => {
-			const chunk = JSON.parse(String(e.data)) as { type: string; data?: string };
-			if (chunk.type === "output" && chunk.data) state.output += Buffer.from(chunk.data, "base64").toString("utf8");
-		});
-		ws.addEventListener("close", () => (state.closed = true));
-		await until(() => ws.readyState === WebSocket.OPEN, 12_000, "terminal socket");
-		ws.send(JSON.stringify({ type: "input", data: "echo UP-$((1+1))\n" }));
-		await until(() => state.output.includes("UP-2"), 8000, "the shell");
-		return state;
-	};
-
 	test("an API key revoked: the shell opened with it (yard workspace shell) ends", async () => {
 		const created = await alex.json<{ key: { id: string }; secret: string }>("/v1/me/api-keys", { json: { name: "laptop", scopes: ["read", "write"] } });
 		const bearer = { authorization: `Bearer ${created.secret}` };
@@ -140,7 +130,7 @@ describe("losing access", () => {
 		const otherWs = (await alex.json<{ id: string }>(`/v1/orgs/${otherOrg}/workspaces`, { json: { name: "Sketches", runnerId: other.runnerId } })).id;
 		await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${otherWs}`)).status === "ready", 10_000, "workspace");
 		const term = await alex.json<{ id: string }>(`/v1/workspaces/${otherWs}/terminals`, { json: {} });
-		const shell = await attachTerminal(term.id, { cookie: alex.cookie, origin: ORIGIN });
+		const shell = await attachTerminal(term.id, browser(alex));
 		expect((await alex.request(`/v1/orgs/${otherOrg}`, { method: "DELETE" })).status).toBe(200);
 		await until(() => shell.closed, 1000, "the shell's socket closed");
 		await until(() => stack.api.deps.terminals.get(term.id) === undefined, 1000, "the terminal ended");
@@ -152,21 +142,11 @@ describe("losing access", () => {
 		await dana.json(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
 		await alex.json(`/v1/workspaces/${wsId}/share/members/${dana.id}`, { method: "PUT", json: { role: "editor" } });
 		const term = await dana.json<{ id: string }>(`/v1/workspaces/${wsId}/terminals`, { json: {} });
-		const ws = new WebSocket(`${stack.url.replace("http", "ws")}/ws/terminals/${term.id}?cols=80&rows=24`, { headers: { cookie: dana.cookie, origin: ORIGIN } } as never);
-		let closed = false;
-		let output = "";
-		ws.addEventListener("message", (e) => {
-			const chunk = JSON.parse(String(e.data)) as { type: string; data?: string };
-			if (chunk.type === "output" && chunk.data) output += Buffer.from(chunk.data, "base64").toString("utf8");
-		});
-		ws.addEventListener("close", () => (closed = true));
-		await until(() => ws.readyState === WebSocket.OPEN, 12_000, "terminal socket");
-		ws.send(JSON.stringify({ type: "input", data: "echo UP-$((1+1))\n" }));
-		await until(() => output.includes("UP-2"), 8000, "the shell");
+		const shell = await attachTerminal(term.id, browser(dana));
 		// Something left running in the background, outside the shell's process group, with what the shell inherited.
 		const home = runner.test.runner.account(wsId).home;
 		const pidFile = pathJoin(home, "dana-bg.pid");
-		ws.send(JSON.stringify({ type: "input", data: `setsid sh -c 'echo $$ > ${pidFile}; exec sleep 300' &\n` }));
+		shell.ws.send(JSON.stringify({ type: "input", data: `setsid sh -c 'echo $$ > ${pidFile}; exec sleep 300' &\n` }));
 		await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() !== "", 8000, "the background process");
 		const pid = Number(readFileSync(pidFile, "utf8").trim());
 		const alive = () => {
@@ -185,7 +165,7 @@ describe("losing access", () => {
 		await stack.api.deps.db.update(user).set({ isAdmin: true }).where(eq(user.id, alex.id));
 		expect((await alex.request(`/v1/admin/users/${dana.id}`, { method: "PATCH", json: { disabled: true } })).status).toBe(200);
 
-		await until(() => closed, 1000, "the terminal socket closed");
+		await until(() => shell.closed, 1000, "the terminal socket closed");
 		await until(() => stack.api.deps.terminals.get(term.id) === undefined, 1000, "the terminal ended");
 		await until(() => !alive(), 5000, "the background process ended");
 		// The box session she had is refused, as it would be from any box (her access is gone, not only her sign-ins).

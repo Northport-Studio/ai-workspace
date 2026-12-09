@@ -10,12 +10,10 @@ describe("the project chat docked at the bottom", () => {
 		expect(dockHeight(0, null)).toBe(CHAT_BOTTOM.min);
 	});
 
-	test("a 1440×900 window's project body gives the messages room: more than its lowest", () => {
+	test("a 1440×900 window's project body gives the messages room: more than its lowest; a short pane keeps some work in view", () => {
 		expect(dockHeight(640, null)).toBeGreaterThanOrEqual(CHAT_BOTTOM.min);
 		expect(dockHeight(640, 200)).toBe(CHAT_BOTTOM.min);
-	});
-
-	test("a short pane keeps a strip of the work above the chat", () => {
+		// A short pane keeps a strip of the work above the chat.
 		expect(dockHeight(300, null)).toBe(255);
 		expect(dockHeight(300, 400)).toBe(255);
 	});

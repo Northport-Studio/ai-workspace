@@ -1,4 +1,3 @@
-import { REVIEW_EXPLAIN_MARK } from "../../review-explain.ts";
 import { DIFF_REVIEW_MARK } from "../../diff-reviewer.ts";
 import { newId, RequestError } from "@yard/shared";
 import { parseChatActions, parseChatQuestions } from "@yard/shared/chat";
@@ -116,7 +115,7 @@ export abstract class ChatEngineTerminal extends ChatEngineBackground {
 	 * an investigation's), and not a spec or an implementation, Yard's own carrying on, or another project's or chat's.
 	 */
 	protected terminalItem(row: ChatRow, item: QueueRow): boolean {
-		return item.mode === "chat" && !!row.userId && item.userId === row.userId && !item.resumesTurnId && !item.fromContainerId && !item.fromChat && !row.blockId && !isSheetChat(row) && !item.text.startsWith(REVIEW_EXPLAIN_MARK) && !item.text.startsWith(DIFF_REVIEW_MARK);
+		return item.mode === "chat" && !!row.userId && item.userId === row.userId && !item.resumesTurnId && !item.fromContainerId && !item.fromChat && !row.blockId && !isSheetChat(row) && !item.text.startsWith(DIFF_REVIEW_MARK);
 	}
 
 	/** The message starts the chat's terminal session and runs in it: one it can take, on an agent `CHAT_TERMINAL_AGENTS` names. */

@@ -9,7 +9,7 @@ import { resolveContext } from "@yard/shared/entity";
 import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { container, entityLink, repo, runner, task, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { container, entityLink, repo, task, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli } from "./box-cli.ts";
 import { workspaceHost } from "./chat/context-host.ts";
@@ -17,6 +17,7 @@ import { workspaceHost } from "./chat/context-host.ts";
 let t: TestApp;
 let alex: TestUser;
 let hannah: TestUser;
+let orgId: string;
 let wsId: string;
 let runnerId: string;
 let cli: BoxCli;
@@ -39,14 +40,10 @@ beforeAll(async () => {
 	t = await createTestApp();
 	const { db, links } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning();
-	runnerId = r!.id;
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Lee");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	expect((await alex.put(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { role: "viewer" })).status).toBe(200);
 	for (const slug of ["menu", "kitchen"]) {
 		const [row] = await db.insert(container).values({ workspaceId: wsId, slug, title: slug, instructions: slug, createdBy: alex.id, status: "ready" }).returning();
@@ -84,7 +81,7 @@ describe("yard task in a box", () => {
 		expect(moved.ok && moved.data).toMatchObject({ ref: "T-1", status: "review", comments: [{ author: "Alex Kim", text: "Ready for a look" }] });
 		const again = await call({ op: "task.comment", task: "1", text: "Screenshots attached" });
 		expect(again.ok && again.data.comments.map((c: { text: string }) => c.text)).toEqual(["Ready for a look", "Screenshots attached"]);
-		const [row] = await t.deps.db.select({ status: task.status }).from(task).where((await import("drizzle-orm")).eq(task.id, ids["Menu page"]!));
+		const [row] = await t.deps.db.select({ status: task.status }).from(task).where(eq(task.id, ids["Menu page"]!));
 		expect(row!.status).toBe("review");
 
 		const viewer = await call({ op: "task.update", task: "T-1", status: "done" }, { who: hannah });
@@ -97,8 +94,7 @@ describe("yard task in a box", () => {
 describe("a task given to an agent", () => {
 	test("is its text plus what is attached to it: an upload, a code excerpt, a repository file; not what it mentions", async () => {
 		const { db, rooms } = t.deps;
-		const [ws] = await db.select().from(workspace).where(eq(workspace.id, wsId));
-		const [rp] = await db.insert(repo).values({ orgId: ws!.orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
+		const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 		await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: rp!.id, status: "ready" });
 		// The workspace's canvas, as the runner's room would answer it: one code excerpt.
 		const doc = new Y.Doc();

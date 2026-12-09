@@ -55,12 +55,9 @@ describe("kinds and tags", () => {
 		]);
 	});
 
-	test("an unknown icon falls back to the puzzle", () => {
+	test("the icon (an unknown one falls back to the puzzle) and the line after the name", () => {
 		expect(modIcon(mod({ icon: "github" }))).toBe("github");
 		expect(modIcon(mod({ icon: "nope" }))).toBe("puzzle");
-	});
-
-	test("the line after the name", () => {
 		expect(rowSummary(mod({ description: "servers, terminals" }))).toBe("servers, terminals");
 		expect(rowSummary(mod({ home: "project", projectId: "c1", description: "payouts" }), "Invoice tool")).toBe("from the Invoice tool project · payouts");
 		expect(rowSummary(mod({ by: "you", source: "local", home: "user" }))).toBe("by you");
@@ -68,11 +65,12 @@ describe("kinds and tags", () => {
 });
 
 describe("one switch per row", () => {
-	test("By Yard's default: the workspace's switch, on", () => {
+	test("By Yard's default: the workspace's switch, on; a member who cannot change it switches it for themselves", () => {
 		const m = mod();
 		expect(modLevel(m)).toBe("workspace");
 		expect(rowSwitch(m, true)).toEqual({ scope: "workspace", checked: true });
 		expect(levelPill(m)).toBe("Workspace");
+		expect(rowSwitch(m, false)).toEqual({ scope: "user", checked: true });
 	});
 
 	test("switched for oneself: the person's switch, and the workspace's choice under it", () => {
@@ -82,15 +80,8 @@ describe("one switch per row", () => {
 		expect(levelPill(m)).toBe("Me");
 	});
 
-	test("the workspace turned it off: the switch is off for it", () => {
+	test("the workspace turned it off: the switch is off for it; an org's choice says Org", () => {
 		expect(rowSwitch(mod({ on: false, installs: [install("workspace", false)] }), true)).toEqual({ scope: "workspace", checked: false });
-	});
-
-	test("a member who cannot change the workspace switches it for themselves", () => {
-		expect(rowSwitch(mod(), false)).toEqual({ scope: "user", checked: true });
-	});
-
-	test("an org's choice says Org", () => {
 		expect(levelPill(mod({ installs: [install("org", true)] }))).toBe("Org");
 	});
 });
@@ -124,7 +115,11 @@ describe("the list's state", () => {
 	const LIST = "GET /v1/workspaces/{ws}/mods";
 	const ENABLE = "PUT /v1/workspaces/{ws}/mods/{mod}/enabled";
 
-	test("loads, cuts the built-in list after eight, and opens the rest", async () => {
+	test("a list that does not load says so; one that does is cut after eight built-in mods, and opens the rest", async () => {
+		const failed = new ModsListState("ws_1");
+		await failed.load();
+		expect(failed.error).toBeTruthy();
+
 		answers[LIST] = { mods: Array.from({ length: 11 }, (_, i) => mod({ id: `m${i}` })), pending: [] };
 		const list = new ModsListState("ws_1");
 		await list.load();
@@ -146,11 +141,5 @@ describe("the list's state", () => {
 		expect(calls.at(-1)).toEqual({ method: "PUT", path: "/v1/workspaces/{ws}/mods/{mod}/enabled", body: { scope: "workspace", enabled: false } });
 		expect(list.mods[0]!.on).toBe(false);
 		expect(list.counts).toEqual({ on: 0, off: 1 });
-	});
-
-	test("a list that does not load says so", async () => {
-		const list = new ModsListState("ws_1");
-		await list.load();
-		expect(list.error).toBeTruthy();
 	});
 });

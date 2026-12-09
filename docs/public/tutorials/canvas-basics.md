@@ -4,7 +4,7 @@ slug: tutorials/canvas-basics
 description: A five-minute tour of a canvas: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -12,9 +12,9 @@ covers:
   - apps/web/src/lib/canvas/snap.ts
   - apps/web/src/lib/docs/demos/canvas-select.svelte.ts
 ---
-> Most work is gathered in docs: start with [Docs, prototypes and canvases](../features/canvas.md). This tutorial is about canvases: the sheets listed in [Everything](../features/everything.md), and the one a project keeps.
+> Most work is gathered in docs: start with [Docs, prototypes and canvases](../features/canvas.md). This tutorial is about canvases: the workspace's own, and the one a project keeps.
 
-This tutorial covers what you do on a sheet most: put things on it and pick
+This tutorial covers what you do on a canvas most: put things on it and pick
 some of them.
 
 ## 1. Put something on the canvas
@@ -76,17 +76,13 @@ project](first-project.md). `R` opens it with nothing selected.
 
 Every key is listed on the [hotkeys](../reference/hotkeys.md) page.
 
-## 4. More sheets
+## 4. What the canvas gathers
 
-A workspace can have several canvases, each a page of its own listed in
-**Everything** under sheets; **New sheet** under **More in workspace**
-(`⋯` at the foot of the sidebar) adds one, and a canvas's row menu renames
-or deletes it. A canvas
+A workspace has one canvas, a page of its own. It
 gathers: a note, an upload or a link added to it is kept in the workspace
 and shown on the canvas, and **Add → From the workspace** shows what the
-workspace already has. The chat takes its context from the canvas that is
-open. **Show on sheet** in a block's menu puts the same block on another
-canvas at a place of its own, where it can also be turned off. More in [a
+workspace already has. The chat takes its context from the canvas when it is
+open. More in [a
 canvas is a page of its own](../features/canvas.md#canvas-page), [what a
 canvas gathers](../features/canvas.md#gathers) and [sharing and
 roles](../features/sharing-and-roles.md#canvases-and-docs).

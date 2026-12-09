@@ -4,10 +4,10 @@
  * has, and at most five per turn.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
+import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import { container, feedback, org, runner, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { container, feedback, org } from "../db/schema/index.ts";
+import { caps, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli, FEEDBACK_PER_TURN } from "./box-cli.ts";
 
 let t: TestApp;
@@ -16,7 +16,6 @@ let orgId: string;
 let wsId: string;
 let runnerId: string;
 let cli: BoxCli;
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 type Answer = { ok: true; data: { id: string } } | { ok: false; code: string; error: string };
 /** What the runner relays from a box of project `menu`, for a turn. */
@@ -33,11 +32,9 @@ function call(turn: string, request: Record<string, unknown>): Promise<Answer> {
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "menu", title: "Menu", instructions: "Menu", status: "ready", createdBy: alex.id });
 	t.deps.links.capabilities = () => caps;
 	cli = new BoxCli(t.deps);

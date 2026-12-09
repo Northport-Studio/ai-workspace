@@ -64,10 +64,9 @@ export abstract class ChatEngineBase {
 	}
 
 	/** `containerId` may be several containers' ids: their chats, all together. */
-	protected scopeWhere(workspaceId: string, containerId: string | readonly string[] | null, canvasId?: string | null) {
+	protected scopeWhere(workspaceId: string, containerId: string | readonly string[] | null) {
 		// A child thread or a second opinion is listed under its parent, not among the place's chats.
-		// A canvas's chats: the ones made for that canvas, whole canvas and all its tabs.
-		if (canvasId && !containerId) return and(eq(chat.kind, "main"), eq(chat.workspaceId, workspaceId), isNull(chat.containerId), eq(chat.sheetId, canvasId), eq(chat.scope, "canvas"), isNull(chat.blockId));
+		// A chat of an extra canvas (`scope` canvas, from before a workspace had only its main canvas) is never listed.
 		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`). Nor is an
 		// investigation's, which is bound to its record (`ofSheet`). A doc's kept in a document of its own is (`scope` doc).
 		// A conversation's agent chat is reached through its conversation (`ensureConversationChat`).

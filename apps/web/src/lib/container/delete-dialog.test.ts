@@ -25,17 +25,14 @@ describe("deleteSummary", () => {
 		expect(summary?.warnings).toEqual(["The agent is still working on it: deleting stops the agent."]);
 	});
 
-	test("shows the last action with its time once the agent stopped", () => {
+	test("shows the last action with its time once the agent stopped, or names the blocked step and turns the bar yellow", () => {
 		const summary = deleteSummary(project({ progress: progress([step("Parser", "done")]) }));
 		expect(summary?.now).toBe("Last: Wired the API");
 		expect(summary?.updated).toBe("2026-10-15T10:00:00Z");
 		expect(summary?.warnings).toEqual([]);
-	});
-
-	test("names the blocked step and turns the bar yellow", () => {
-		const summary = deleteSummary(project({ progress: progress([step("Parser", "done"), step("Migration", "blocked")], { state: "blocked" }) }));
-		expect(summary?.now).toBe("Needs input: Migration");
-		expect(summary?.plan?.warn).toBe(true);
+		const blocked = deleteSummary(project({ progress: progress([step("Parser", "done"), step("Migration", "blocked")], { state: "blocked" }) }));
+		expect(blocked?.now).toBe("Needs input: Migration");
+		expect(blocked?.plan?.warn).toBe(true);
 	});
 
 	test("counts criteria and warns of work not on GitHub", () => {

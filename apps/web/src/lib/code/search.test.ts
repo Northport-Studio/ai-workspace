@@ -5,12 +5,9 @@ import { addTab, closeTab, groupMatches, rankFiles, splitMatch } from "./search.
 describe("rankFiles", () => {
 	const files = ["apps/web/src/users/UserTable.tsx", "apps/web/src/users/BulkActionBar.tsx", "src/i_n_d_e_x.ts", "src/index.ts", "README.md"];
 
-	test("a match in the file name beats one spread across folders", () => {
+	test("a match in the file name beats one spread across folders; no match is left out; an empty query keeps the order", () => {
 		expect(rankFiles(files, "usertab")[0]).toBe("apps/web/src/users/UserTable.tsx");
 		expect(rankFiles(files, "index").slice(0, 2)).toEqual(["src/index.ts", "src/i_n_d_e_x.ts"]);
-	});
-
-	test("no match is left out; an empty query keeps the order", () => {
 		expect(rankFiles(files, "zzz")).toEqual([]);
 		expect(rankFiles(files, "  ", 2)).toEqual(files.slice(0, 2));
 	});

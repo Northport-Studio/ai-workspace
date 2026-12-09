@@ -61,10 +61,7 @@ describe("a prototype in a project's spec", () => {
 		expect(shown.screens?.map((s) => s.id)).toEqual(["grid", "bar"]);
 		expect(shown.screens?.[0]).toEqual({ id: "grid", name: "Screen grid", src: "/file?path=prototypes/bulk/round-2/shots/grid.png" });
 		expect(shown.src).toBe("/file?path=prototypes/bulk/round-2/shots/grid.png");
-	});
-
-	test("is found by the workspace id it was linked from, and as a prototype reference", () => {
-		const { refs } = setup();
+		// Found by the workspace id it was linked from too, and as a prototype reference.
 		expect(refs.show({ kind: "block", target: "blk_ws_proto", title: "" }).screens).toHaveLength(2);
 		expect(refs.show({ kind: "prototype", target: "blk_ws_proto", title: "" }).screens).toHaveLength(2);
 	});

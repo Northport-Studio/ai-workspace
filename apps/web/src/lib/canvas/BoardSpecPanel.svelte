@@ -10,7 +10,9 @@
 	 */
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { Button, Icon, SpecPanel } from "@yard/shared/ui";
-	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
+	import type { default as RichEditor, AppendKind } from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import type { EditorFiles } from "#lib/editor/attachments.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
@@ -87,7 +89,7 @@
 		<!-- Keyed by the text it shows: the draft and the project's spec are two documents, and an editor is bound to one. -->
 		{#key fragment}
 			<div class="spec-panel-doc max-w-[72ch] pl-[22px]" data-spec-editor data-spec-source={container ? "project" : "draft"}>
-				<RichEditor
+				{#if LoadedEditor}<LoadedEditor
 					bind:this={editor}
 					label="Spec"
 					{fragment}
@@ -99,7 +101,7 @@
 					placeholders={editable ? PLACEHOLDERS : null}
 					autofocus={specs.focusId === block.id}
 					placeholder={editable ? undefined : "This spec is empty."}
-				/>
+				/>{/if}
 			</div>
 		{/key}
 		{#if editable}

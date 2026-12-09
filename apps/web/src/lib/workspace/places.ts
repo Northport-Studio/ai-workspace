@@ -3,16 +3,16 @@
  * a document of its own: `?sheet=<that document>`); a canvas `<base>/canvases/<id>`, with `main` for the workspace's own
  * document (`MAIN_SHEET`); a project `<base>/c/<slug>`. The pages under More keep theirs:
  * `<base>/actions…` (an action `<base>/actions/<slug>`, its runs under it), `<base>/repos`, `/monitors…`, `/insights`, `/apps`, `/feedback`, `/mods` (a mod `/mods/<id>`), `/computers`, `/history`, `/terminal`, `/running` (what agents left running), `/accounts` (the person's AI accounts and what each has left); Resources goes to `/files`,
- * `/prototypes…`, `/canvases` (`/uploads` redirects to the `uploads/` folder of Files). `<base>/projects` lists the projects (closed ones with `?closed=1`).
+ * `/prototypes…` (`/uploads` redirects to the `uploads/` folder of Files). `<base>/projects` lists the projects (closed ones with `?closed=1`).
  */
 import { featureOfPlace, type FeatureKey } from "@yard/shared/mod";
 
-export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "search" | "inbox" | "plan" | "calendar" | "prototypes" | "canvases" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "mods" | "computers" | "project" | "history" | "terminal" | "conflicts" | "running" | "accounts" | "other";
+export type WorkspacePlace = "home" | "actions" | "sheet" | "prototype" | "files" | "search" | "inbox" | "plan" | "calendar" | "prototypes" | "repos" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "mods" | "computers" | "project" | "history" | "terminal" | "conflicts" | "running" | "accounts" | "other";
 
 /** The workspace's own document in a canvas's address. */
 export const MAIN_SHEET = "main";
 
-const NAMED = ["actions", "files", "search", "inbox", "plan", "calendar", "prototypes", "canvases", "repos", "projects", "monitors", "insights", "apps", "feedback", "mods", "computers", "history", "terminal", "conflicts", "running", "accounts"] as const;
+const NAMED = ["actions", "files", "search", "inbox", "plan", "calendar", "prototypes", "repos", "projects", "monitors", "insights", "apps", "feedback", "mods", "computers", "history", "terminal", "conflicts", "running", "accounts"] as const;
 
 /** The place an address is, in the workspace at `base` (`/<org>/w/<workspace>`). Everything under Monitors is Monitors. */
 export function placeOf(pathname: string, base: string): WorkspacePlace {
@@ -34,14 +34,13 @@ export function placeOf(pathname: string, base: string): WorkspacePlace {
 
 /**
  * Which of Yard's features (plan 05) an address is a page of, or null for the core's: the places under More, plus a
- * doc (`docs/<id>`) and a canvas other than the workspace's own document.
+ * doc (`docs/<id>`).
  */
 export function featureOfPath(pathname: string, base: string): FeatureKey | null {
 	const path = pathname.replace(/\/$/, "");
 	if (!path.startsWith(`${base}/`)) return null;
 	const [first, second] = path.slice(base.length + 1).split("/");
 	if (first === "docs" && second) return "docs";
-	if (first === "canvases") return second === MAIN_SHEET ? null : "canvas";
 	return featureOfPlace(placeOf(pathname, base));
 }
 

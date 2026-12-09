@@ -22,16 +22,13 @@ describe("chat actions", () => {
 		]);
 	});
 
-	test("a configure offer and environment feedback are kept; malformed ones are dropped", () => {
+	test("a configure offer and environment feedback are kept; malformed ones are dropped; feedback with an unknown area renders without it", () => {
 		const reply =
 			'The box has no GPU.\n\n```json chat-actions\n[{"kind":"configure","target":"workspace-runner","label":"Turn on the GPU","text":"Use the runner\'s GPU in the Runner settings."},{"kind":"feedback","area":"environment","title":"ffmpeg is missing","summary":"ffmpeg: command not found"},{"kind":"configure","target":"runner-host","label":"x","text":"y"},{"kind":"configure","target":"workspace-resources","label":"More memory"}]\n```';
 		expect(parseChatActions(reply)).toEqual([
 			{ kind: "configure", target: "workspace-runner", label: "Turn on the GPU", text: "Use the runner's GPU in the Runner settings." },
 			{ kind: "feedback", area: "environment", title: "ffmpeg is missing", summary: "ffmpeg: command not found" },
 		]);
-	});
-
-	test("feedback with an unknown area still renders, without the area", () => {
 		const one = (area: string) => '```json chat-actions\n[{"kind":"feedback","area":"' + area + '","title":"T","summary":"S"}]\n```';
 		expect(parseChatActions(one("agent"))).toEqual([{ kind: "feedback", title: "T", summary: "S" }]);
 		expect(parseChatActions(one("environment"))).toEqual([{ kind: "feedback", area: "environment", title: "T", summary: "S" }]);

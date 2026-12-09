@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
-import { redact } from "../log.ts";
+import { redact, setDebug } from "../log.ts";
 import { Git, GitError, gitOutput, lastGitLine } from "./run.ts";
 
 const stream = (text: string) => new Response(text).body as ReadableStream<Uint8Array>;
@@ -121,27 +121,32 @@ describe("time limits", () => {
 });
 
 describe("--debug", () => {
-	test("each git command is logged with its arguments, folder, duration and exit code, and git runs with its trace on", async () => {
-		const { setDebug } = await import("../log.ts");
+	/** Runs `git status` in /repo with git's debug log on or off: the lines logged and the env git ran with. */
+	async function status(debug: boolean): Promise<{ lines: string[]; env: Record<string, string> }> {
 		const lines: string[] = [];
 		const envs: Record<string, string>[] = [];
 		const original = console.log;
 		console.log = (line: string) => void lines.push(String(line));
 		const driver = {
-			...fakeDriver(() => ({ code: 0, stderr: "12:00:00.000 trace: built-in: git status\n" })),
+			...fakeDriver(() => ({ code: 0 })),
 			exec: (_s: BoxSpec, _argv: string[], options: { env?: Record<string, string> } = {}) => {
 				envs.push(options.env ?? {});
 				return { stdout: stream(""), stderr: stream("12:00:00.000 trace: built-in: git status\n"), exited: Promise.resolve(0), kill: () => {} };
 			},
 		} as unknown as BoxDriver;
 		try {
-			setDebug("git");
+			if (debug) setDebug("git");
 			await new Git(driver).run(SPEC, "/repo", ["status"]);
 		} finally {
 			setDebug(undefined);
 			console.log = original;
 		}
-		expect(envs[0]).toMatchObject({ GIT_TRACE: "1", GIT_TRACE_SETUP: "1", GIT_TRACE_PERFORMANCE: "1" });
+		return { lines, env: envs[0]! };
+	}
+
+	test("each git command is logged with its arguments, folder, duration and exit code, and git runs with its trace on", async () => {
+		const { lines, env } = await status(true);
+		expect(env).toMatchObject({ GIT_TRACE: "1", GIT_TRACE_SETUP: "1", GIT_TRACE_PERFORMANCE: "1" });
 		const entry = JSON.parse(lines.find((line) => line.includes('"tag":"git"'))!) as { args: string[]; cwd: string; code: number; durationMs: number; stderr: string };
 		expect(entry.args).toContain("status");
 		expect(entry.cwd).toBe("/repo");
@@ -151,17 +156,8 @@ describe("--debug", () => {
 	});
 
 	test("without it, nothing is logged and git runs without a trace", async () => {
-		const lines: string[] = [];
-		const envs: Record<string, string>[] = [];
-		const original = console.log;
-		console.log = (line: string) => void lines.push(String(line));
-		const driver = { ...fakeDriver(() => ({ code: 0 })), exec: (_s: BoxSpec, _a: string[], options: { env?: Record<string, string> } = {}) => (envs.push(options.env ?? {}), { stdout: stream(""), stderr: stream(""), exited: Promise.resolve(0), kill: () => {} }) } as unknown as BoxDriver;
-		try {
-			await new Git(driver).run(SPEC, "/repo", ["status"]);
-		} finally {
-			console.log = original;
-		}
-		expect(envs[0]?.GIT_TRACE).toBeUndefined();
+		const { lines, env } = await status(false);
+		expect(env.GIT_TRACE).toBeUndefined();
 		expect(lines.some((line) => line.includes('"tag":"git"'))).toBe(false);
 	});
 });

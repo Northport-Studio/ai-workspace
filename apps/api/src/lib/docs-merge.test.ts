@@ -4,7 +4,8 @@ import type { NavPin } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { canvasSheet, runner, userPreference, workspace } from "../db/schema/index.ts";
+import { canvasSheet, userPreference, workspace } from "../db/schema/index.ts";
+import { type FakeRunner, fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { copyInto, repairPins, repointedPins } from "./docs-merge.ts";
 
@@ -64,22 +65,20 @@ describe("pins follow a merged board tab", () => {
 	let otherWs: string;
 	let tab: string;
 	let gone: string;
-	const docs = new Map<string, Y.Doc>();
-	const docOf = (docId: string) => docs.get(docId) ?? docs.set(docId, new Y.Doc()).get(docId)!;
+	let docOf: FakeRunner["docOf"];
 	const ids = { doc: "", note: "", merged: "", lost: "" };
 	const pinsOf = async (ws: string) => ((await t.deps.db.select({ prefs: userPreference.prefs }).from(userPreference).where(eq(userPreference.userId, alex.id)))[0]?.prefs.pins?.[ws] ?? []) as NavPin[];
 
 	beforeAll(async () => {
 		t = await createTestApp();
-		const { db, links, rooms } = t.deps;
+		const { db, rooms } = t.deps;
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning();
+		const orgId = await t.createOrg(alex, "Northport");
+		const runnerId = await t.addRunner(orgId);
+		({ docOf } = fakeRunner(t, runnerId));
 		// Pins already moved, so only the merge and the repair touch them.
-		const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-		const [ws2] = await db.insert(workspace).values({ orgId, slug: "other", name: "Other", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
-		otherWs = ws2!.id;
+		wsId = await t.addWorkspace(orgId, alex, { slug: "asset-library", name: "Asset library", runnerId });
+		otherWs = await t.addWorkspace(orgId, alex, { slug: "other", name: "Other", runnerId });
 		const [sheet] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Old board", kind: "tab", createdBy: alex.id }).returning();
 		tab = sheet!.id;
 		// A board tab merged before pins followed (its sheet row is gone), and what it held is in the workspace's document.
@@ -105,13 +104,8 @@ describe("pins follow a merged board tab", () => {
 			},
 		});
 
-		links.isOnline = () => true;
-		links.call = (async () => ({ ok: true })) as never;
-		rooms.read = (async (docId: string, _runner: string, read: (doc: Y.Doc) => unknown) => read(docOf(docId))) as never;
-		rooms.edit = (async (docId: string, _runner: string, change: (doc: Y.Doc) => unknown) => change(docOf(docId))) as never;
 		rooms.settle = (async () => undefined) as never;
 		rooms.recheck = (async () => undefined) as never;
-		rooms.drop = (() => undefined) as never;
 	}, 60_000);
 	afterAll(() => t.close());
 

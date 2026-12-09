@@ -85,6 +85,8 @@ describe("the prototype manifest", () => {
 		expect(bad((m) => delete first(m)[1]!.page)).toContain("needs its page");
 		expect(bad((m) => first(m).push({ ...first(m)[1]! }))).toContain("listed twice");
 		expect(bad((m) => (m.rounds as unknown[]).push((m.rounds as unknown[])[0]))).toContain("round 1 is listed twice");
+		// The id comments on the whole round use is no screen's.
+		expect(bad((m) => (first(m)[1]!.id = ROUND_COMMENTS))).not.toBe("ok");
 		// Sources may be left out.
 		expect(bad((m) => delete m.sources)).toBe("ok");
 	});
@@ -303,12 +305,6 @@ describe("the change log", () => {
 		expect(manifestView(parsed.manifest, "prototypes/x").changes).toEqual(log);
 	});
 
-	test("a screen id that is not in the round is rejected, naming the field", () => {
-		const parsed = parseManifest(withLog({ changed: [{ what: "x", why: "y", screens: ["nope"] }], untouched: [] }));
-		expect(parsed.ok).toBe(false);
-		if (!parsed.ok) expect(parsed.error).toContain("rounds.0.changes.changed.0.screens.0");
-	});
-
 	test("the view has earlier rounds' logs, and an empty one where none was written", () => {
 		const parsed = parseManifest(manifest((m) => { (m.rounds as unknown[]).push({ round: 2, screens: [{ id: "bulk-bar", name: "Bulk bar", page: "round-2/bulk-bar.html", image: "round-2/shots/bulk-bar.png" }] }); (m.rounds as { changes?: unknown }[])[0]!.changes = log; }));
 		if (!parsed.ok) throw new Error(parsed.error);
@@ -336,6 +332,9 @@ describe("the change log", () => {
 		const wrong = parseManifest(withLog({ changed: [{ what: "x", why: "y", areas: [{ screen: "nope", x: 0, y: 0, w: 1, h: 1 }] }], untouched: [{ what: "z", screens: ["gone"] }] }));
 		expect(wrong.ok).toBe(false);
 		if (!wrong.ok) expect(wrong.error).toContain("rounds.0.changes.changed.0.areas.0.screen");
+		// A screen id that is not in the round is rejected, naming the field.
+		const missing = parseManifest(withLog({ changed: [{ what: "x", why: "y", screens: ["nope"] }], untouched: [] }));
+		expect(missing.ok ? "" : missing.error).toContain("rounds.0.changes.changed.0.screens.0");
 	});
 
 	test("a screen is new, changed or unchanged against the round before; round 1 only says changed; a capture says nothing", () => {
@@ -353,11 +352,6 @@ describe("comments on the whole round", () => {
 		{ screen: ROUND_COMMENTS, text: "Say entry, not item, everywhere.", author: "Henrik" },
 		{ screen: "delete", text: "Keep Cancel left.", author: "Alex" },
 	];
-
-	test("no manifest may give a screen the id they use", () => {
-		const parsed = parseManifest(manifest((m) => ((m.rounds as { screens: { id: string }[] }[])[0]!.screens[1]!.id = ROUND_COMMENTS)));
-		expect(parsed.ok).toBe(false);
-	});
 
 	test("the refine message and a project's brief list them apart from the screens, not as a removed screen", () => {
 		const refine = prototypeRefineMessage({ title: "T", dir: "prototypes/x", round: 2, screens, comments });

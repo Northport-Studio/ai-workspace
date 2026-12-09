@@ -40,3 +40,23 @@ export function makeModMessage(input: { id: string; name: string; what: string; 
 export function changeModMessage(id: string, what: string): string {
 	return [what.trim(), "", `This is about the mod \`${id}\`. Read it with \`yard mod show ${id}\`, change it in a folder \`${id}/\`, check it with \`yard mod check ${id} ./${id}\` and send it with \`yard mod draft ${id} ./${id} --summary "…"\`.`].join("\n");
 }
+
+/**
+ * A mod's files copied under a new id and name: `mod.json` gets them (and loses `feature` and `by`, which only Yard's
+ * own mod and its same-id copy may carry), and the names it owns (`<old>.thing`) are renamed `<new>.thing` in every
+ * file. Anything the rename misses shows as a problem in the editor.
+ */
+export function copyModFiles(files: Record<string, string>, from: string, to: { id: string; name: string }): Record<string, string> {
+	const owned = new RegExp(`(?<![\\w-])${from.replace(/[-.]/g, "\\$&")}\\.(?=[a-z])`, "g");
+	const out: Record<string, string> = {};
+	for (const [path, text] of Object.entries(files)) out[path] = text.replace(owned, `${to.id}.`);
+	try {
+		const manifest = JSON.parse(out["mod.json"] ?? "{}") as Record<string, unknown>;
+		delete manifest.feature;
+		delete manifest.by;
+		out["mod.json"] = `${JSON.stringify({ ...manifest, id: to.id, name: to.name }, null, 2)}\n`;
+	} catch {
+		// A mod.json that does not parse is copied as it is; the editor names the problem.
+	}
+	return out;
+}

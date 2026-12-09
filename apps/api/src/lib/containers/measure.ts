@@ -220,7 +220,7 @@ export abstract class ContainersMeasure extends ContainersPulls {
 	}
 
 	/**
-	 * Puts a report block in the document the project came from (`sourceSheetId`: a canvas, or the workspace's own) and
+	 * Puts a report block in the document the project came from (`sourceSheetId`: a tab of docs kept apart, or the workspace's own) and
 	 * on the project's own canvas. The block holds only the project: it reads the report from the API, so a later report
 	 * shows in the same block. Once per document: one that already has one for this project keeps it. There it goes
 	 * beside the project's block (its spec block, its chat log) or a block it was made from, or, in a document with

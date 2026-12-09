@@ -13,13 +13,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import type { ModRunResult, ModWebhookCreated, StoredEntityList } from "@yard/shared/contract";
 import { fillSecrets } from "@yard/shared/mod";
 import { sync, type SyncInput } from "../../../../mods/jira/scripts/sync.ts";
-import { runner, workspace } from "../db/schema/index.ts";
-import { getKv } from "../lib/mods/catalog.ts";
-import { findMod } from "../lib/mods/catalog.ts";
+import { findMod, getKv } from "../lib/mods/catalog.ts";
 import { reportBroken } from "../lib/mods/report.ts";
 import { runModAction, runModSystem } from "../lib/mods/runner.ts";
 import { processPendingWebhooks, runDueSchedules } from "../lib/mods/webhooks.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 const FIXTURES = join(import.meta.dir, "__fixtures__/jira");
 const fixture = (name: string) => Bun.file(join(FIXTURES, name)).text();
@@ -37,11 +35,7 @@ describe("the Jira mod's sync", () => {
 	const slept: number[] = [];
 	let clock = Date.parse("2026-12-07T12:00:00Z");
 
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 	const page = (name: string) => async () => new Response(await fixture(name), { status: 200, headers: { "content-type": "application/json" } });
 	type Issue = StoredEntityList["entities"][number];
 	const issues = async () => (await json<StoredEntityList>(alex.get(`${base}/entities?kind=jira.issue&limit=50`))).entities;
@@ -62,13 +56,9 @@ describe("the Jira mod's sync", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "mia@northport.dev", role: "member" })).json()) as { url: string };
-		mia = await t.signUp("mia@northport.dev", "Mia Chen");
-		await mia.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		base = `/v1/workspaces/${wsId}`;
 		// Alex turns it on for the workspace: the schedule runs as him, with his key.
 		await json(alex.put(`${base}/mods/jira/enabled`, { scope: "workspace", enabled: true }));

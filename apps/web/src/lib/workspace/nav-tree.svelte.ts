@@ -1,5 +1,5 @@
 /**
- * What the workspace's sidebar tree has folded: the folders of Resources (Recent, Docs, Prototypes, Sheets, Repos,
+ * What the workspace's sidebar tree has folded: the folders of Resources (Recent, Docs, Prototypes, Repos,
  * Research) and the sections under a canvas's outline, each folded to its header or not. Going to an item unfolds the section it is in, once; nothing the person folded opens again
  * until they go to another item of it. Remembered in this browser, per workspace (an older tree's board folds are
  * ignored). The layout owns one, for the sidebar and a narrow window's drawer.
@@ -10,16 +10,16 @@ export type NavGroup = NavKindSection["id"];
 
 /** The folds of Resources' folders; the key before them (`yard:sidebar-tree`) held the folds of the old kind sections. */
 const KEY = "yard:sidebar-folders";
-const KINDS: readonly NavGroup[] = ["docs", "prototypes", "research", "canvases", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library", "active", "messages"];
+const KINDS: readonly NavGroup[] = ["docs", "prototypes", "research", "repos", "recent", "monitors", "apps", "insights", "outline", "unread", "files", "sources", "states", "chats", "library", "active", "messages"];
 /** Folded until the person unfolds them: every folder of Resources but Recent, and the Library's rows under a canvas's outline. */
-const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "canvases", "repos", "research", "library"];
+const FOLDED_FIRST: readonly NavGroup[] = ["docs", "prototypes", "repos", "research", "library"];
 const HIDDEN_KEY = "yard:sidebar-hidden";
 const ORDER_KEY = "yard:sidebar-order";
 /** The order the person dragged Active's projects into. */
 const PROJECT_ORDER_KEY = "yard:sidebar-project-order";
 
 /** What a person can hide and order: the folders of Resources (Recent stays first). */
-export const HIDEABLE = ["docs", "prototypes", "canvases", "repos", "research"] as const;
+export const HIDEABLE = ["docs", "prototypes", "repos", "research"] as const;
 
 const PANES_KEY = "yard:sidebar-panes";
 const PINS_KEY = "yard:sidebar-pins-folded";

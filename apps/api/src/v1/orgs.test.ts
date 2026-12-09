@@ -28,22 +28,12 @@ describe("organizations", () => {
 		expect((await owner.post("/v1/orgs", { name: "X", slug: "settings" })).status).toBe(409);
 	});
 
+	// Every route by id is in authz.test.ts; here, the slug and the list.
 	test("another org's data looks like it does not exist", async () => {
-		for (const path of [`/v1/orgs/${orgId}`, `/v1/orgs/northport`, `/v1/orgs/${orgId}/members`, `/v1/orgs/${orgId}/invites`]) {
-			const res = await outsider.get(path);
-			expect(res.status).toBe(404);
-			expect((await body(res)).code).toBe("org_not_found");
-		}
-		expect((await outsider.patch(`/v1/orgs/${orgId}`, { name: "Hijacked" })).status).toBe(404);
-		expect((await outsider.post(`/v1/orgs/${orgId}/invites`, { role: "member" })).status).toBe(404);
-		expect((await outsider.delete(`/v1/orgs/${orgId}`)).status).toBe(404);
+		const res = await outsider.get("/v1/orgs/northport");
+		expect([res.status, (await body(res)).code]).toEqual([404, "org_not_found"]);
 		const mine = await body(await outsider.get("/v1/orgs"));
 		expect(mine.orgs.map((o: { name: string }) => o.name)).toEqual(["Elsewhere"]);
-	});
-
-	test("anonymous requests are refused", async () => {
-		expect((await t.request("/v1/orgs")).status).toBe(401);
-		expect((await t.request(`/v1/orgs/${orgId}`)).status).toBe(401);
 	});
 });
 
@@ -99,18 +89,13 @@ describe("invites and roles", () => {
 		}
 	});
 
-	test("members cannot invite, change roles or remove people", async () => {
+	// That a member may not invite, change roles or remove people is in authz.test.ts.
+	test("an admin cannot make an owner or remove one, the last owner cannot step down, and a member can leave", async () => {
 		const members = (await body(await owner.get(`/v1/orgs/${orgId}/members`))).members as { userId: string; email: string; role: string }[];
 		const hannahId = members.find((m) => m.email === "hannah@northport.dev")!.userId;
 		const samId = members.find((m) => m.email === "sam@northport.dev")!.userId;
 		const signIn = await t.request("/v1/auth/signin", { method: "POST", json: { email: "hannah@northport.dev", password: "correct horse battery" } });
 		const cookie = signIn.headers.get("set-cookie")!.split(";")[0]!;
-
-		expect((await t.request(`/v1/orgs/${orgId}/invites`, { method: "POST", cookie, json: { role: "member" } })).status).toBe(403);
-		expect((await t.request(`/v1/orgs/${orgId}/members/${samId}`, { method: "PATCH", cookie, json: { role: "admin" } })).status).toBe(403);
-		expect((await t.request(`/v1/orgs/${orgId}/members/${samId}`, { method: "DELETE", cookie })).status).toBe(403);
-		expect((await t.request(`/v1/orgs/${orgId}`, { method: "PATCH", cookie, json: { name: "Renamed" } })).status).toBe(403);
-
 		// An admin cannot grant ownership or remove the owner; the last owner cannot step down.
 		expect((await owner.patch(`/v1/orgs/${orgId}/members/${hannahId}`, { role: "admin" })).status).toBe(200);
 		expect((await t.request(`/v1/orgs/${orgId}/members/${samId}`, { method: "PATCH", cookie, json: { role: "owner" } })).status).toBe(403);

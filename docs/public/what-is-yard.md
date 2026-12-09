@@ -4,7 +4,7 @@ slug: what-is-yard
 description: Yard is a shared workspace for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -24,10 +24,10 @@ answers a question in a doc of its own.
 - **Organizations** hold people, settings, computers and storage. You belong
   to one or more and switch between them from the top of the sidebar.
 - **Workspaces** live inside an organization. Each one has its own docs,
-  prototypes, projects, sheets, files, history and members.
+  prototypes, projects, canvas, files, history and members.
 - **Docs** are the pages of a workspace: text with blocks placed in it,
   which gather what a piece of work needs.
-- **Blocks** are what sits in a doc or on a sheet: notes, images, files,
+- **Blocks** are what sits in a doc or on a canvas: notes, images, files,
   links, repositories and projects.
 - **Projects** are pieces of work handed to an agent. A project starts from
   a spec (a note describing the goal and its acceptance criteria), runs in
@@ -47,7 +47,7 @@ answers a question in a doc of its own.
 
 ## What makes it different
 
-- **Everything is files with history.** Docs, sheets, specs, notes and
+- **Everything is files with history.** Docs, canvases, specs, notes and
   uploads are files under git on the computer. You can see who changed what
   and revert anything.
 - **Your machines, your storage.** Register your own computers and keep files
@@ -66,11 +66,11 @@ answers a question in a doc of its own.
   computer](install/runner.md).
 - **Mods:** [what a mod is](mods/mods.md), [mods by Yard](mods/by-yard.md),
   [make one with AI](mods/make-with-ai.md) and the [mod reference](mods/reference.md).
-- **Features:** [Everything](features/everything.md), [docs, prototypes and sheets](features/canvas.md), [notes](features/notes.md),
+- **Features:** [Everything](features/everything.md), [docs, prototypes and canvases](features/canvas.md), [notes](features/notes.md),
   [files](features/files.md), [link blocks](features/link-blocks.md),
   [repositories and git](features/repositories-and-git.md), [projects and
   specs](features/projects-and-specs.md), [agents](features/agents.md),
-  [chat](features/chat.md), [terminals](features/terminals.md), [sheets and
+  [chat](features/chat.md), [terminals](features/terminals.md), [canvas and
   context](features/groups-and-contexts.md), [history](features/history.md),
   [sharing and roles](features/sharing-and-roles.md),
   [comments](features/comments.md), [API keys](features/api-keys.md),

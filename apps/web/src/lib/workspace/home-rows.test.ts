@@ -24,7 +24,9 @@ test("unfinished tabs come first, saying how they were left; then what was opene
 	]);
 });
 
-test("a tab says how it was left, and each part of the list has a limit", () => {
+test("a tab says how it was left, what is opened often says so beside its kind, and each part of the list has a limit", () => {
+	expect(kindNote("Doc", true)).toBe("Doc · opened often");
+	expect(kindNote("Doc", false)).toBe("Doc");
 	expect(leftAs({ draft: "  half a thought" })).toBe("You wrote something and did not send it");
 	expect(leftAs({ selected: "x".repeat(60) })).toBe(`You selected “${"x".repeat(39)}…”`);
 	expect(leftAs({})).toBe("Open in a tab");
@@ -33,9 +35,4 @@ test("a tab says how it was left, and each part of the list has a limit", () => 
 	const recent = Array.from({ length: 9 }, (_, i) => ({ key: `doc:r${i}`, ref: { kind: "doc" as const, id: `r${i}` }, label: `R${i}`, when: "" }));
 	expect(pickUpRows(tabs, recent, row)).toHaveLength(8);
 	expect(pickUpRows([], recent, row)).toHaveLength(5);
-});
-
-test("what is opened often says so beside its kind", () => {
-	expect(kindNote("Doc", true)).toBe("Doc · opened often");
-	expect(kindNote("Doc", false)).toBe("Doc");
 });

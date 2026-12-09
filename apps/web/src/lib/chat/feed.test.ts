@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { activeTurn, activityLines, activitySummary, chatTurns, completedAgents, mergeLiveText, shapeStep, splitCommand } from "./feed.ts";
 
 describe("mergeLiveText", () => {
-	test("skips the pieces the fresh copy already has and appends the rest", () => {
+	test("skips the pieces the fresh copy already has and appends the rest, preferring the longest overlap", () => {
 		// The socket delivered "is ", "a ", "reply" while the request was out; the server had answered after "a ".
 		expect(mergeLiveText("Here is a ", ["is ", "a ", "reply"])).toBe("Here is a reply");
 		// Everything that arrived was already in the copy.
@@ -11,9 +11,7 @@ describe("mergeLiveText", () => {
 		// Nothing of it was.
 		expect(mergeLiveText("Here ", ["is ", "a "])).toBe("Here is a ");
 		expect(mergeLiveText("", [])).toBe("");
-	});
-
-	test("prefers the longest overlap when a piece repeats", () => {
+		// A piece that repeats.
 		expect(mergeLiveText("ha ha ", ["ha ", "ha ", "ho"])).toBe("ha ha ho");
 	});
 });
@@ -42,15 +40,12 @@ describe("activityLines", () => {
 });
 
 describe("splitCommand", () => {
-	test("takes a leading cd as the folder and cuts the rest at &&", () => {
+	test("takes a leading cd as the folder and cuts the rest at &&; leaves a command without one alone", () => {
 		expect(splitCommand(`cd ~/workspace/okay/ai-workspace && git add a.svelte && git commit -m "Marquee: a && b"`)).toEqual({
 			folder: { name: "ai-workspace", path: "~/workspace/okay/ai-workspace" },
 			commands: ["git add a.svelte", `git commit -m "Marquee: a && b"`],
 		});
 		expect(splitCommand(`cd "/tmp/my dir/" && ls`)).toEqual({ folder: { name: "my dir", path: "/tmp/my dir/" }, commands: ["ls"] });
-	});
-
-	test("leaves a command without one alone", () => {
 		expect(splitCommand("bun run typecheck")).toEqual({ commands: ["bun run typecheck"] });
 		expect(splitCommand("cd apps/web")).toEqual({ commands: ["cd apps/web"] });
 		expect(splitCommand("echo $(cd a && pwd) && ls")).toEqual({ commands: ["echo $(cd a && pwd)", "ls"] });
@@ -137,10 +132,8 @@ describe("chatTurns", () => {
 
 describe("activeTurn", () => {
 	// A view 300 high starting at 1000: the reading line is at 1100.
-	test("the last turn past the reading line", () => {
+	test("the last turn past the reading line; the first when none has passed it, the last at the end, none without turns", () => {
 		expect(activeTurn([0, 500, 1100, 1101], 1000, 300, false)).toBe(2);
-	});
-	test("the first when none has passed it, the last at the end, none without turns", () => {
 		expect(activeTurn([2000, 3000], 1000, 300, false)).toBe(0);
 		expect(activeTurn([0, 500, 5000], 1000, 300, true)).toBe(2);
 		expect(activeTurn([], 0, 300, false)).toBe(-1);

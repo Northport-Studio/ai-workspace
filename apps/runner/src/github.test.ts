@@ -69,7 +69,7 @@ afterAll(async () => {
 
 describe("connecting GitHub", () => {
 	test("an admin installs the App; the installation is confirmed with GitHub and bound to this org", async () => {
-		expect((await hannah.request(`/v1/orgs/${orgId}/github/install-url`, { json: {} })).status).toBe(403);
+		// Who may call each route (outsiders, viewers, non-admins) is apps/api/src/v1/authz.test.ts's job; this file follows the happy paths.
 		const { url } = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/github/install-url`, { json: {} });
 		expect(url).toStartWith(`${gh.url}/apps/yard-dev/installations/new?state=`);
 		gh.actingAs("alexkim");
@@ -235,7 +235,6 @@ describe("repositories", () => {
 		const hers = await hannah.json<{ repos: { fullName: string }[] }>(`/v1/orgs/${orgId}/github/repos`);
 		expect(hers.repos.map((r) => r.fullName)).toEqual(["northport/design-system"]);
 		expect((await hannah.request(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/atlas" } })).status).toBe(404);
-		expect((await mallory.request(`/v1/orgs/${orgId}/github/repos`)).status).toBe(404);
 
 		const connected = await alex.json<{ id: string; slug: string; defaultBranch: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/atlas" } });
 		expect(connected).toMatchObject({ slug: "atlas", defaultBranch: "main" });
@@ -262,8 +261,6 @@ describe("repositories", () => {
 		expect((await alex.request(`/v1/workspaces/${wsId}/git/commit?${q}`, { json: { message: "x" } })).status).toBe(403);
 		expect((await alex.request(`/v1/workspaces/${wsId}/fs/file?${q}&path=../../.git/config`)).status).toBe(400);
 		expect((await alex.request(`/v1/workspaces/${wsId}/fs/files?scope=repo&repo=../..`)).status).toBe(400);
-		// Another org's repo id cannot be mounted here, and outsiders cannot read.
-		expect((await mallory.request(`/v1/workspaces/${wsId}/fs/files?${q}`)).status).toBe(404);
 	});
 
 	test("an agent's turn gets a read-only installation token for the mounted repositories, never the sender's own", async () => {
@@ -308,7 +305,7 @@ describe("repositories", () => {
 	test("files and folders are deleted from the explorer together; what Yard keeps and the reference clones are not", async () => {
 		const base = `/v1/workspaces/${wsId}`;
 		for (const path of ["uploads/old/a.txt", "uploads/old/b.txt", "uploads/keep.txt", "uploads/gone.txt"]) await alex.json(`${base}/fs/file?scope=workspace&path=${path}`, { method: "PUT", json: { content: "x" } });
-		const remove = (query: string, paths: string[], who = alex) => who.request(`${base}/fs/remove?${query}`, { json: { paths } });
+		const remove = (query: string, paths: string[]) => alex.request(`${base}/fs/remove?${query}`, { json: { paths } });
 		// A folder and a file inside it: the folder goes with everything in it.
 		expect((await remove("scope=workspace", ["uploads/old", "uploads/old/a.txt", "uploads/gone.txt"])).status).toBe(200);
 		const left = (await alex.json<{ files: string[] }>(`${base}/fs/files?scope=workspace`)).files;
@@ -318,7 +315,6 @@ describe("repositories", () => {
 		for (const path of [".yard/snapshot.json", "repos/atlas", "uploads/../.yard", "/"]) expect((await remove("scope=workspace", [path])).status).toBeOneOf([400, 403]);
 		expect((await remove("scope=repo&repo=atlas", ["README.md"])).status).toBe(403);
 		expect((await alex.json<{ files: string[] }>(`${base}/fs/files?scope=repo&repo=atlas`)).files).toContain("README.md");
-		expect((await remove("scope=workspace", ["uploads/keep.txt"], mallory)).status).toBe(404);
 	});
 
 	test("the reference clone is read-only on disk too, and can be put on another branch", async () => {
@@ -347,7 +343,6 @@ describe("repositories", () => {
 		expect(await git(clone, "branch", "--show-current")).toBe("release/2");
 		expect((await alex.request(`/v1/workspaces/${wsId}/repos/${repoId}/branch`, { method: "PUT", json: { branch: "nope" } })).status).toBeGreaterThanOrEqual(400);
 		expect((await alex.json<{ repos: { branch: string }[] }>(`/v1/workspaces/${wsId}/repos`)).repos[0]!.branch).toBe("release/2");
-		expect((await mallory.request(`/v1/workspaces/${wsId}/repos/${repoId}/branch`, { method: "PUT", json: { branch: "main" } })).status).toBe(404);
 		// Back to the default for the rest of this file.
 		expect((await alex.json<{ branch: string }>(`/v1/workspaces/${wsId}/repos/${repoId}/branch`, { method: "PUT", json: { branch: "main" } })).branch).toBe("main");
 		expect(await git(clone, "branch", "--show-current")).toBe("main");

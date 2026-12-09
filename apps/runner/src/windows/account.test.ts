@@ -42,9 +42,7 @@ describe("the hidden workspace account (direct mode on Windows)", () => {
 		expect(script).not.toMatch(/-Password ['"]/);
 		expect(removeScript(["yard-1a2b3c-01"], "C:\\f.json")).toContain("Remove-LocalUser -Name $name");
 		expect(Buffer.from(encodePowerShell("Get-Date"), "base64").toString("utf16le")).toBe("Get-Date");
-	});
-
-	test("a quote in a path cannot end the PowerShell string", () => {
+		// A quote in a path cannot end the PowerShell string.
 		expect(setupScript(["yard-1"], "C:\\it's\\f.json")).toContain("'C:\\it''s\\f.json'");
 	});
 

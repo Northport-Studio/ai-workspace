@@ -13,7 +13,6 @@
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
 	import BoardSpecPanel from "#lib/canvas/BoardSpecPanel.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { SheetActions } from "#lib/canvas/sheet-actions.svelte.ts";
 	import type { LibraryState } from "./library.svelte.ts";
 	import type { DocChatsState } from "./doc-chats.svelte.ts";
 	import type { DocPageState } from "./doc-page.svelte.ts";

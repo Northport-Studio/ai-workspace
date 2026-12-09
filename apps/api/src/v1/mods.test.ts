@@ -6,9 +6,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ActiveMod, ModDetail, ModDraftDto, ModKvList, ModRunList, ModRunResult, ModSummary, SearchResults, StoredEntityList } from "@yard/shared/contract";
 import { refOfEntityKey, resolveContext } from "@yard/shared/entity";
-import { container, runner, workspace } from "../db/schema/index.ts";
+import { container } from "../db/schema/index.ts";
 import { DocsHost } from "../lib/chat/context-host.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("mods", () => {
 	let t: TestApp;
@@ -18,11 +18,7 @@ describe("mods", () => {
 	let wsId: string;
 	let projectId: string;
 	let base: string;
-	const json = async <T>(res: Response | Promise<Response>) => {
-		const r = await res;
-		if (r.status !== 200) throw new Error(`${r.status}: ${await r.text()}`);
-		return (await r.json()) as T;
-	};
+	const json = okJson;
 	/** `approved: true` here stands for the person's yes: an approval asked for with the same inputs, then sent. */
 	const run = async (who: TestUser, action: string, body: Record<string, unknown>) => {
 		const { approved, ...rest } = body;
@@ -32,21 +28,15 @@ describe("mods", () => {
 		return who.post(`${base}/mod-actions/${action}/run`, { ...rest, approval: ((await asked.json()) as { id: string }).id });
 	};
 	const active = async (who: TestUser, project?: string) => (await json<{ mods: ActiveMod[] }>(who.get(`${base}/active-mods${project ? `?project=${project}` : ""}`))).mods;
+	// A viewer turning a mod on or off for the workspace, or deciding on a draft, is authz.test.ts's.
 
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		for (const [email, name] of [["mia@northport.dev", "Mia Chen"], ["vic@northport.dev", "Vic Viewer"]] as const) {
-			const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email, role: email.startsWith("vic") ? "viewer" : "member" })).json()) as { url: string };
-			const person = await t.signUp(email, name);
-			await person.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
-			if (email.startsWith("mia")) mia = person;
-			else vic = person;
-		}
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		vic = await t.addMember(alex, orgId, "vic@northport.dev", "Vic Viewer", "viewer");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		base = `/v1/workspaces/${wsId}`;
 		const [project] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "", status: "draft", agentState: "idle" }).returning();
 		projectId = project!.id;
@@ -97,12 +87,10 @@ describe("mods", () => {
 		const before = await count();
 
 		// No approval, and a forged `approved: true`: refused, nothing written.
-		const none = await mia.post(runAt, { with: { title: "No yes" } });
-		expect(none.status).toBe(409);
-		expect(((await none.json()) as { code: string }).code).toBe("needs_approval");
-		const forged = await mia.post(runAt, { with: { title: "Forged" }, approved: true });
-		expect(forged.status).toBe(409);
-		expect(((await forged.json()) as { code: string }).code).toBe("needs_approval");
+		for (const sent of [{ with: { title: "No yes" } }, { with: { title: "Forged" }, approved: true }]) {
+			const res = await mia.post(runAt, sent);
+			expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([409, "needs_approval"]);
+		}
 		expect(await mia.post(runAt, { with: { title: "Made up" }, approval: "mda_madeup" }).then((r) => r.status)).toBe(409);
 		expect(await count()).toBe(before);
 
@@ -113,8 +101,7 @@ describe("mods", () => {
 		const first = await json<ModRunResult>(mia.post(runAt, { with: { title: "Approved once" }, approval: ok.id }));
 		expect(first.status).toBe("done");
 		const again = await mia.post(runAt, { with: { title: "Approved once" }, approval: ok.id });
-		expect(again.status).toBe(409);
-		expect(((await again.json()) as { code: string }).code).toBe("approval_invalid");
+		expect([again.status, ((await again.json()) as { code: string }).code]).toEqual([409, "approval_invalid"]);
 		expect(await count()).toBe(before + 1);
 
 		// Only for the inputs it was given; a wrong use does not spend it.
@@ -166,7 +153,6 @@ describe("mods", () => {
 	});
 
 	test("turned off for the workspace and on for one project: only that project has it, and the data stays", async () => {
-		expect((await vic.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false })).status).toBe(403);
 		const off = await json<ModSummary>(mia.put(`${base}/mods/checklist/enabled`, { scope: "workspace", enabled: false }));
 		expect(off.on).toBe(false);
 		expect((await active(mia)).some((m) => m.id === "checklist")).toBe(false);
@@ -202,7 +188,6 @@ describe("mods", () => {
 		expect((await json<{ mods: ModSummary[] }>(mia.get(`${base}/mods`))).mods.some((m) => m.id === "standup")).toBe(false);
 
 		const decide = (who: TestUser, id: string, decision: string, feedback?: string) => who.post(`${base}/mods/standup/drafts/${id}/decision`, { decision, feedback });
-		expect((await decide(vic, draft.id, "approve")).status).toBe(403);
 		const refined = await json<ModDraftDto>(decide(mia, draft.id, "refine", "Five lines"));
 		expect(refined).toMatchObject({ status: "refining", feedback: "Five lines" });
 		const approved = await json<ModDraftDto>(decide(mia, draft.id, "approve"));
@@ -250,7 +235,7 @@ describe("mods", () => {
 		expect((await json<StoredEntityList>(mia.get(`${base}/entities?kind=peeker.note`))).entities).toEqual([]);
 	});
 
-	test("the member's key–value cache is theirs, across visits and devices", async () => {
+	test("the member's key–value cache is theirs across visits; the mod page lists what a mod keeps and clears it, and its runs with who ran them", async () => {
 		const at = `${base}/mods/checklist/kv/ui.filters`;
 		await json(vic.put(at, { value: { show: ["todo"] } }));
 		expect((await json<{ value: unknown }>(vic.get(at))).value).toEqual({ show: ["todo"] });
@@ -259,9 +244,7 @@ describe("mods", () => {
 		expect((await mia.put(`${at}?scope=project`, { value: 1, project: projectId })).status).toBe(200);
 		expect((await vic.get(`${at}?scope=project&project=${projectId}`)).status).toBe(200);
 		expect((await vic.put(at, { value: "x".repeat(70_000) })).status).toBe(413);
-	});
 
-	test("the mod page lists what a mod keeps and clears it, and lists its runs with who ran them", async () => {
 		const kv = `${base}/mods/checklist/kv`;
 		await json(vic.put(`${kv}/ui.sort`, { value: "newest" }));
 		const mine = await json<ModKvList>(vic.get(kv));

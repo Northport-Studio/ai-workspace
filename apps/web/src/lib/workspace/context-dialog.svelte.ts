@@ -15,13 +15,12 @@ const refKey = (ref: Pick<WorkRef, "kind" | "id" | "ref">): string => `${ref.kin
 /** One key per chosen thing: a block is its id whether it was picked as a block or as a prototype. */
 export const choiceKey = (ref: Pick<WorkRef, "kind" | "id" | "ref">): string => (ref.kind === "block" || ref.kind === "prototype" ? ref.id : refKey(ref));
 
-export type CatalogCategory = "docs" | "canvases" | "prototypes" | "projects" | "research" | "repositories" | "blocks" | "files";
+export type CatalogCategory = "docs" | "prototypes" | "projects" | "research" | "repositories" | "blocks" | "files";
 
 /** The kind each category lists: its label and icon are the kind's own, from the registry. */
-const CATEGORY_KIND: Record<CatalogCategory, Parameters<typeof kindOf>[0]> = { docs: "doc", canvases: "canvas", prototypes: "prototype", projects: "project", research: "research", repositories: "repo", blocks: "block", files: "file" };
+const CATEGORY_KIND: Record<CatalogCategory, Parameters<typeof kindOf>[0]> = { docs: "doc", prototypes: "prototype", projects: "project", research: "research", repositories: "repo", blocks: "block", files: "file" };
 const CATEGORY_TEXT: Record<CatalogCategory, { label?: string; icon?: IconName; empty: string }> = {
 	docs: { label: "Docs", empty: "No docs yet." },
-	canvases: { label: "Canvases", empty: "No canvases yet." },
 	prototypes: { label: "Prototypes", empty: "No prototypes yet." },
 	projects: { label: "Projects", empty: "No projects yet." },
 	research: { label: "Research projects", empty: "No research projects yet." },
@@ -50,12 +49,12 @@ export function categoryOf(ref: WorkRef): CatalogCategory {
 	switch (ref.kind) {
 		case "doc":
 			return "docs";
-		case "canvas":
-			return "canvases";
 		case "prototype":
 			return "prototypes";
 		case "project":
 			return "projects";
+		// A sheet given whole is an investigation's.
+		case "canvas":
 		case "research":
 			return "research";
 		case "repo":

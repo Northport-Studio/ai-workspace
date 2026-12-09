@@ -1,11 +1,11 @@
 ---
 title: Tips
 slug: tips
-description: Get better results from Yard's agents and keep a canvas easy to work with: selecting context, sheets, the design system, short specs and more.
+description: Get better results from Yard's agents and keep a canvas easy to work with: selecting context, the design system, short specs and more.
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-12-07
+updated: 2026-12-09
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -14,12 +14,12 @@ covers:
 
 ## Give the agent the design system
 
-An agent builds UI the way you show it. Keep the design system on a
-sheet: a note listing the components and when to use them,
+An agent builds UI the way you show it. Keep the design system in a
+doc: a note listing the components and when to use them,
 a screenshot of the colour and spacing tokens, and a link to the live
-component catalogue (Yard's own is at `/design-system`). Drag the sheet in
+component catalogue (Yard's own is at `/design-system`). Drag the doc in
 when you start UI work, and say "use the components in the design system
-sheet" in the prompt.
+doc" in the prompt.
 
 ## Point at the exact thing
 
@@ -55,7 +55,7 @@ the Pinned page until you unpin it.
 In a chat, each context chip says how many tokens it adds, and a bar under
 the box shows the total against the model's budget: amber from 80 %, red
 past it. Something the agent would not get (personal data you did not
-allow, for example) counts 0. Drop the biggest chip, or a sheet you only
+allow, for example) counts 0. Drop the biggest chip, or a doc you only
 need part of, before you send. See [Context size](features/chat.md#context-size).
 
 ## Frame by piece of work
@@ -82,7 +82,7 @@ the chat.
 
 ## A project or a chat beside a doc?
 
-- Ask in the **chat beside a doc or sheet** to explain or summarise it.
+- Ask in the **chat beside a doc** to explain or summarise it.
 - Start a **project** for anything else: it gets its own directory, and when it builds something,
   its own container and branches, ending in pull requests or files.
 

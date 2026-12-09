@@ -58,17 +58,15 @@ const releases: (() => void)[] = [];
 /** Every `tests.run` the API asked the runner for. */
 const runs: { checkout?: { sha: string; mergeBranch?: string } }[] = [];
 
-/** `yard …` in the project's box, as an agent runs it. */
-async function yard(...args: string[]): Promise<{ code: number; out: string; err: string }> {
-	return yardIn(undefined, ...args);
-}
-
-/** `yard …` in a directory of the box, as an agent runs it there. */
+/** `yard …` in a directory of the box (by default the project's), as an agent runs it there. */
 async function yardIn(cwd: string | undefined, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
 	const proc = Bun.spawn([BUN, YARD, ...args], { cwd, env: { ...process.env, YARD_BOX_SESSION: session, YARD_RUN_DIR: box.runDir }, stdout: "pipe", stderr: "pipe" });
 	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 	return { code, out, err };
 }
+const yard = (...args: string[]) => yardIn(undefined, ...args);
+const setConfig = (config: unknown) => alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: config });
+const NOTES_TEST = 'import { expect, test } from "bun:test";\ntest("keeps a title", () => { expect("a").toBe("b"); });\n';
 
 /** A commit on GitHub's `main`, then the workspace fetches it as a push webhook would make it. */
 async function pushMain(files: Record<string, string | null>, options: { sync?: boolean } = {}): Promise<string> {
@@ -159,7 +157,7 @@ describe("test baselines", () => {
 	}, 60_000);
 
 	test("a worktree that adds a failing test has 1 new failure and 2 that also fail on main; fixed, 0 new", async () => {
-		writeFileSync(join(worktree(), "tests", "notes.test.ts"), 'import { expect, test } from "bun:test";\ntest("keeps a title", () => { expect("a").toBe("b"); });\n');
+		writeFileSync(join(worktree(), "tests", "notes.test.ts"), NOTES_TEST);
 		const broken = await yard("tests", "compare", "atlas");
 		expect(broken.code).toBe(1);
 		expect(broken.out).toMatch(/atlas · base main@[0-9a-f]{7} \(baseline .+, 2 failing\)/);
@@ -191,7 +189,7 @@ describe("test baselines", () => {
 		expect(before.code).not.toBe(0);
 		expect(before.err).toContain("There is no failing run in atlas of");
 		// In a subdirectory, with a command that is not in the test config: one failure the base has, one of the project's.
-		writeFileSync(join(worktree(), "tests", "notes.test.ts"), 'import { expect, test } from "bun:test";\ntest("keeps a title", () => { expect("a").toBe("b"); });\n');
+		writeFileSync(join(worktree(), "tests", "notes.test.ts"), NOTES_TEST);
 		const ran = await yardIn(join(worktree(), "tests"), "run", "--", `${BUN} test ./math.test.ts ./notes.test.ts`);
 		expect(ran.code).toBe(1);
 		await until(async () => (await container()).testRuns.some((r) => r.origin === "agent" && r.state === "failed"), 10_000, "the agent's run");
@@ -226,17 +224,14 @@ describe("test baselines", () => {
 		const refused = await checkOnMain(kept!.id);
 		expect(refused.status).toBe(409);
 		expect(((await refused.json()) as { code: string }).code).toBe("no_setup");
-		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { ...CONFIG, setup: "true" } });
+		await setConfig({ ...CONFIG, setup: "true" });
 		const started = await checkOnMain(kept!.id);
 		expect(started.status).toBe(200);
 		expect(((await started.json()) as TestRun).base).toMatchObject({ branch: "main", state: "checking" });
-		const checkedAt = kept!.base!.checkedAt;
-		await until(async () => {
-			const base = (await container()).testRuns.find((r) => r.id === kept!.id)?.base;
-			return base?.state === "checked" && base.checkedAt !== checkedAt;
-		}, 30_000, "the check on main");
-		expect((await container()).testRuns.find((r) => r.id === kept!.id)!.base).toMatchObject({ new: [{ file: "notes.test.ts", name: "keeps a title" }], alsoOnBase: [{ file: "math.test.ts", name: "broken on main" }] });
-		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: CONFIG });
+		const base = async () => (await container()).testRuns.find((r) => r.id === kept!.id)?.base;
+		await until(async () => (await base())?.state === "checked" && (await base())?.checkedAt !== kept!.base!.checkedAt, 30_000, "the check on main");
+		expect(await base()).toMatchObject({ new: [{ file: "notes.test.ts", name: "keeps a title" }], alsoOnBase: [{ file: "math.test.ts", name: "broken on main" }] });
+		await setConfig(CONFIG);
 		rmSync(join(worktree(), "tests", "notes.test.ts"));
 	}, 90_000);
 
@@ -252,7 +247,7 @@ describe("test baselines", () => {
 		expect(open[1]).toMatchObject({ text: "Docs", reason: "later", blocked: null });
 	}, 60_000);
 
-	test("after main moves the baseline is stale, and the new one is taken once for two concurrent triggers", async () => {
+	test("after main moves the baseline is stale, the new one is taken once for two concurrent triggers, and a criterion still failing on it stays blocked", async () => {
 		const hooks = stack.api.deps.repos.headChanged.splice(0);
 		const sha = await pushMain({ "src/bad.ts": "export const n: number = 1;\n" });
 		stack.api.deps.repos.headChanged.push(...hooks);
@@ -272,15 +267,14 @@ describe("test baselines", () => {
 		await until(async () => (await baselineView()).baseline?.status === "ready", 30_000, "the new baseline");
 		expect(runs.filter((r) => r.checkout?.sha === sha && !r.checkout.mergeBranch)).toHaveLength(1);
 		expect((await baselineView()).baseline).toMatchObject({ sha, stale: false, failures: [{ kind: "test", name: "broken on main" }] });
-	}, 90_000);
 
-	test("a criterion whose failures remain on the new base stays blocked with the updated list", async () => {
+		// A criterion whose failures remain on the new base stays blocked with the updated list.
 		await until(async () => (await container()).criteria.open[0]?.blocked?.count === 1, 30_000, "the re-check");
 		const blocked = (await container()).criteria.open[0]!.blocked!;
 		expect(blocked.failures.map((f) => f.name)).toEqual(["broken on main"]);
 		expect(blocked.baseSha).toBe((await baselineView()).baseline!.sha);
 		expect((await specText())).toContain(`- [ ] ${CRITERION}`);
-	}, 60_000);
+	}, 120_000);
 
 	test("once main is fixed the criterion is re-checked on the new base and ticked, once", async () => {
 		const sha = await pushMain({ "tests/math.test.ts": 'import { expect, test } from "bun:test";\ntest("adds", () => { expect(1 + 1).toBe(2); });\n' });
@@ -295,7 +289,7 @@ describe("test baselines", () => {
 	}, 90_000);
 
 	test("a run killed at the memory limit says out of memory and is no baseline, never nothing fails", async () => {
-		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { setup: null, commands: [{ name: "big", run: OOM_RUN, format: "bun-test", timeoutMin: 5 }] } });
+		await setConfig({ setup: null, commands: [{ name: "big", run: OOM_RUN, format: "bun-test", timeoutMin: 5 }] });
 		await pushMain({ "README.md": "# atlas, again\n" });
 		await until(async () => (await baselineView()).baseline?.status === "failed", 30_000, "the failed baseline");
 		const { baseline } = await baselineView();
@@ -312,7 +306,7 @@ describe("test baselines", () => {
 	test("a baseline that takes long says how far each command is while it runs, in the command's output and in the API", async () => {
 		// A suite in a tool's own words (TAP here), slow enough for the `yard` command to be told to wait.
 		const slow = 'echo "TAP version 13"; echo "1..3"; echo "ok 1 - one"; echo "not ok 2 - two"; sleep 24; echo "ok 3 - three"';
-		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { setup: null, commands: [{ name: "e2e", run: slow, format: "bun-test", timeoutMin: 5 }] } });
+		await setConfig({ setup: null, commands: [{ name: "e2e", run: slow, format: "bun-test", timeoutMin: 5 }] });
 		const events: { repo: string; progress?: { label: string; passed: number }[] }[] = [];
 		stack.api.deps.broker.subscribe(`ws:${wsId}`, {
 			send: (text: string) => {

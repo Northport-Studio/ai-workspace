@@ -46,7 +46,7 @@ workspace home mounted at `/home/<workspace user>`.
   canvas/                           block files: notes (.md), link (.json)
   uploads/                          uploaded files and images
   .yard/                           block metadata, Yjs state, attachments
-  sheets/<sheet-id>/                another sheet of the workspace canvas, laid out like ~
+  sheets/<sheet-id>/                a tab kept apart (investigation, docs tab), laid out like ~
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
   goals/<slug>/                     legacy: a removed goal agent's files, kept unread
@@ -105,17 +105,21 @@ last change, or on Save.
 
 Canvas, notes and specs are Yjs documents. Each has an id, which is also its
 realtime channel (`doc:<id>`): `ws:<workspaceId>` for the workspace canvas
-(its first sheet), `sheet:<workspaceId>:<sheetId>` for another sheet of it,
+(its main canvas), `sheet:<workspaceId>:<sheetId>` for a tab kept apart,
 and `ctr:<workspaceId>:<slug>` for a project's canvas (`docIds` and
 `parseDocId` in `packages/shared/src/canvas/model.ts`).
 
 **Sheets.** The workspace's own document (`ws:<workspaceId>`, no row) holds
 its docs and library. Every other sheet is a `canvas_sheet` row and a
-document of its own, kept by the runner under `~/sheets/<id>/`: a canvas
-(`kind = canvas`), a document of docs kept apart from the workspace's
+document of its own, kept by the runner under `~/sheets/<id>/`: a document
+of docs kept apart from the workspace's
 (`kind = tab`: a board's from before boards went, or one that was restricted
 before restrictions went in #435, still to be merged by `lib/docs-merge.ts`)
-or an investigation from before investigations answered in a doc. A document
+or an investigation (`kind = investigation`). Extra canvases
+(`kind = canvas`, still the column's default) are removed: every workspace has
+its one main canvas, and old canvas rows, their chats and files are ignored
+(`sheetAccess` and `visibleSheets` skip them, so they read as not found). The
+table and its rows stay until a migration drops them. A document
 is synced to its subscribers whole, and each sheet is a separate document.
 Every sheet is open to everyone with access to the workspace, with their
 workspace role (`sheetAccess` in `apps/api/src/lib/workspace-scope.ts`;
@@ -350,18 +354,15 @@ Deleting the tab closes its chat.
 
 Goals were removed. Migration `0140` dropped `goal_change`, `goal_iteration`, `goal_stage` and `container.goal_stage_id`; the `goal` table and `container.goal_id` stay, since a goal's title, slug, state and chat are still read.
 
-A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
-document, listed under Canvases in the sidebar and opened as a page of its own
-(`CanvasHead`; the tab strip `CanvasTabs` is left only for the docs' old
-canvas, `?canvas=1`). A canvas the whole workspace may open **gathers**: a
-note, upload or link added to it is made in the workspace's own document (the
-library, so uploads are in Uploads) and the canvas holds a `mirror` of it
-(`host.gathersInto`, `#gather` in `apps/web/src/lib/canvas/canvas.svelte.ts`);
-"From the workspace" mirrors library items that exist. Removing a mirror or
-deleting the canvas leaves the item. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
-in older requests): the resolver follows each of its top-level blocks, mirrors
-as their sources as far as the sender may open them, archived blocks left out
-(see Kinds and context); `contextBlocks` into a canvas is refused.
+**Extra canvases (sheets) are removed.** They were `canvas_sheet` rows of kind
+`canvas`, each its own Yjs document. A workspace now has one canvas, its own
+document (`ws:<workspaceId>`), opened as a page (`CanvasHead`). Old canvas rows
+stay in the table (and `chat.context_canvases` stays as a column) until a drop
+migration the owner approves; the API skips them everywhere (`sheetAccess`,
+`visibleSheets`), so they, their chats and files read as not found, and a
+`[[canvas:<id>]]` reference or `canvas` thing in a stored doc resolves to
+nothing. Monitor drafts, `yard insight add` and confirmed monitor proposals
+land in the workspace's (or the project's) own document.
 
 **What a model may read of a stat.** Each column of an insight source has an
 access, `ai` or `people` (`insight_source.table_structure`; columns that

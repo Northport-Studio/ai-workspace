@@ -10,34 +10,15 @@ function canvas(blocks: Record<string, { type: string; containerId?: string }>, 
 }
 
 describe("prototypeProjects", () => {
-	test("through a spec linked to it, made into a project", () => {
-		const c = canvas({ proto: { type: "prototype" }, spec: { type: "spec", containerId: "a" } }, [["spec", "proto"]], [project("a"), project("b")]);
-		expect(prototypeProjects(c, "proto").map((p) => p.id)).toEqual(["a"]);
-	});
-
-	test("through a project block linked to it", () => {
-		const c = canvas({ proto: { type: "prototype" }, box: { type: "container", containerId: "b" } }, [["proto", "box"]], [project("a"), project("b")]);
-		expect(prototypeProjects(c, "proto").map((p) => p.id)).toEqual(["b"]);
-	});
-
-	test("through the project's own links", () => {
-		const c = canvas({ proto: { type: "prototype" } }, [], [project("a", { links: ["proto"] }), project("b", { links: ["other"] })]);
-		expect(prototypeProjects(c, "proto").map((p) => p.id)).toEqual(["a"]);
-	});
-
-	test("a project linked both ways is listed once", () => {
-		const c = canvas({ proto: { type: "prototype" }, spec: { type: "spec", containerId: "a" }, box: { type: "container", containerId: "a" } }, [["spec", "proto"], ["box", "proto"]], [project("a", { links: ["proto"] })]);
-		expect(prototypeProjects(c, "proto").map((p) => p.id)).toEqual(["a"]);
-	});
-
-	test("a spec not made into a project, and an unlinked block, count for nothing", () => {
-		const c = canvas({ proto: { type: "prototype" }, spec: { type: "spec" }, note: { type: "note" } }, [["spec", "proto"], ["note", "proto"]], [project("a")]);
-		expect(prototypeProjects(c, "proto")).toEqual([]);
-	});
-
-	test("open projects come before done ones, each in canvas order", () => {
-		const c = canvas({ proto: { type: "prototype" } }, [], [project("old", { state: "done", links: ["proto"] }), project("a", { links: ["proto"] }), project("b", { links: ["proto"] })]);
-		expect(prototypeProjects(c, "proto").map((p) => p.id)).toEqual(["a", "b", "old"]);
+	test.each([
+		["through a spec linked to it, made into a project", canvas({ proto: { type: "prototype" }, spec: { type: "spec", containerId: "a" } }, [["spec", "proto"]], [project("a"), project("b")]), ["a"]],
+		["through a project block linked to it", canvas({ proto: { type: "prototype" }, box: { type: "container", containerId: "b" } }, [["proto", "box"]], [project("a"), project("b")]), ["b"]],
+		["through the project's own links", canvas({ proto: { type: "prototype" } }, [], [project("a", { links: ["proto"] }), project("b", { links: ["other"] })]), ["a"]],
+		["a project linked both ways is listed once", canvas({ proto: { type: "prototype" }, spec: { type: "spec", containerId: "a" }, box: { type: "container", containerId: "a" } }, [["spec", "proto"], ["box", "proto"]], [project("a", { links: ["proto"] })]), ["a"]],
+		["a spec not made into a project, and an unlinked block, count for nothing", canvas({ proto: { type: "prototype" }, spec: { type: "spec" }, note: { type: "note" } }, [["spec", "proto"], ["note", "proto"]], [project("a")]), []],
+		["open projects come before done ones, each in canvas order", canvas({ proto: { type: "prototype" } }, [], [project("old", { state: "done", links: ["proto"] }), project("a", { links: ["proto"] }), project("b", { links: ["proto"] })]), ["a", "b", "old"]],
+	])("%s", (_: string, c: ProjectsCanvas, ids: string[]) => {
+		expect(prototypeProjects(c, "proto").map((p) => p.id)).toEqual(ids);
 	});
 });
 

@@ -3,9 +3,9 @@
  * while an unknown, forged or other-workspace session keeps "Yard does not know this box's session".
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
-import { container, runner, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { BoxCliOp } from "@yard/shared/protocol";
+import { container } from "../db/schema/index.ts";
+import { caps, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli } from "./box-cli.ts";
 
 let t: TestApp;
@@ -14,7 +14,6 @@ let wsId: string;
 let otherWsId: string;
 let runnerId: string;
 let cli: BoxCli;
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 type Answer = { ok: true } | { ok: false; code: string; error: string };
 /** What the runner relays as found in the box of project `foundIn`, with a session issued for `issuedFor`. */
@@ -31,13 +30,10 @@ function call(issuedFor: { workspaceId: string; container: string | null }, foun
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
-	const [other] = await t.deps.db.insert(workspace).values({ orgId, slug: "borealis", name: "Borealis", status: "ready", runnerId, createdBy: alex.id }).returning();
-	otherWsId = other!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
+	otherWsId = await t.addWorkspace(orgId, alex, { slug: "borealis", name: "Borealis", runnerId });
 	for (const slug of ["menu", "orders"]) await t.deps.db.insert(container).values({ workspaceId: wsId, slug, title: slug, instructions: slug, status: "ready", createdBy: alex.id });
 	t.deps.links.capabilities = () => caps;
 	t.deps.links.version = () => "0.66.0";

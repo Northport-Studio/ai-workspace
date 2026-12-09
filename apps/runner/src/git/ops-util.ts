@@ -165,7 +165,7 @@ export function removeEmptyParents(dir: string): void {
  *  - `range:<A>..<B>` the commits from `A` to `B` together: from before `A` (the empty tree when `A` is the
  *    first commit) to `B`
  *  - `committed:<ref>` everything committed on this branch since it left `<ref>`, nothing uncommitted
- *  - `between:<A>..<B>` exactly `git diff A B`: the review digest's merge base and head, nothing uncommitted
+ *  - `between:<A>..<B>` exactly `git diff A B`: between two commits, nothing uncommitted
  */
 export function diffArgs(target: string): { args: string[]; untracked: boolean } {
 	if (target === "uncommitted") return { args: ["HEAD"], untracked: true };

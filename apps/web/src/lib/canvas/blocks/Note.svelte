@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { NoteBlock } from "@yard/shared/ui";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import { relativeTime } from "#lib/code/roots.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 
@@ -33,7 +34,7 @@
 	<NoteBlock author={block.by ?? "You"} {time} preview={canvas.noteLines(block.id)} placeholders={canvas.readOnly ? null : NOTE_PLACEHOLDERS} />
 {:else}
 	<NoteBlock author={block.by ?? "You"} {time}>
-		<RichEditor
+		{#if LoadedEditor}<LoadedEditor
 			label="Note"
 			{fragment}
 			provider={canvas.provider}
@@ -46,6 +47,6 @@
 			compact
 			placeholders={canvas.readOnly ? null : NOTE_PLACEHOLDERS}
 			onfilesover={() => (canvas.filesOver = false)}
-		/>
+		/>{/if}
 	</NoteBlock>
 {/if}

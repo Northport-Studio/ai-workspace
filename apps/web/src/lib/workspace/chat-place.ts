@@ -41,7 +41,6 @@ const PLACE: Record<WorkspacePlace, string> = {
 	projects: "what you select",
 	repos: "what you select",
 	prototypes: "what you select",
-	canvases: "what you select",
 	insights: "the stats on this page",
 	apps: "what you select",
 	feedback: "what you select",
@@ -64,7 +63,6 @@ const WHOLE: Partial<Record<WorkspacePlace, string>> = {
 	home: "the whole workspace",
 	projects: "the whole workspace",
 	prototypes: "the whole workspace",
-	canvases: "the whole workspace",
 	apps: "the whole workspace",
 	other: "the whole workspace",
 };
@@ -95,7 +93,7 @@ export function chatLocationOf(input: {
 		: place === "prototype" ? { page: "prototype", ...(block ? { id: block } : {}) }
 		: place === "sheet" && docId ? { page: "doc", id: docId, sheetId }
 		: place === "sheet" && sheet?.kind === "investigation" ? { page: "investigation", id: sheetId ?? undefined, sheetId, ...(sheet.name ? { title: sheet.name } : {}) }
-		: place === "sheet" ? { page: "canvas", sheetId, ...(sheet?.name ? { tab: sheet.name } : {}), ...(sheet?.kind === "canvas" && sheet.name ? { title: sheet.name } : {}) }
+		: place === "sheet" ? { page: "canvas", sheetId, ...(sheet?.name ? { tab: sheet.name } : {}) }
 		: place === "prototypes" ? { page: "prototypes" }
 		: place === "projects" ? { page: "projects" }
 		: place === "monitors" ? { page: "monitors" }

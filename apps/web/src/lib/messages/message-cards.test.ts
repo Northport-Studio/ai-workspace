@@ -11,18 +11,12 @@ describe("cardTargetsOf", () => {
 		expect(targets[2]).toMatchObject({ repo: "atlas", number: 445, url: "https://github.com/acme/atlas/pull/445" });
 	});
 
-	test("a pull request named twice, as a reference and as an address, is one card", () => {
+	test("a pull request named twice, as a reference and as an address, is one card; at most four; plain text and other references make none", () => {
 		const targets = cardTargetsOf("[[pr:atlas::445]](#445 Menu) https://github.com/acme/atlas/pull/445");
 		expect(targets).toHaveLength(1);
 		expect(targets[0]).toMatchObject({ kind: "pr", number: 445 });
-	});
-
-	test("at most four", () => {
 		const body = [1, 2, 3, 4, 5, 6].map((n) => `https://github.com/acme/atlas/pull/${n}`).join(" ");
 		expect(cardTargetsOf(body)).toHaveLength(4);
-	});
-
-	test("plain text and other references make no cards", () => {
 		expect(cardTargetsOf("hello [[person:usr_1]](Mia) https://example.com")).toEqual([]);
 	});
 });
@@ -37,10 +31,8 @@ describe("docSectionOf", () => {
 
 describe("sectionLines", () => {
 	const doc = "# Launch plan\n\nIntro line.\n\n## Pricing\n\n- The new prices go live on the **16th**.\n- Checkout shows them.\n- Third.\n\n### Detail\n\nnested\n\n## Later\n\nnot this";
-	test("the first lines under a heading", () => {
+	test("the first lines under a heading, up to the next heading of its level", () => {
 		expect(sectionLines(doc, "Pricing")).toEqual(["The new prices go live on the 16th.", "Checkout shows them."]);
-	});
-	test("stops at the next heading of its level", () => {
 		expect(sectionLines("## A\n\none\n\n## B\n\ntwo", "A", 5)).toEqual(["one"]);
 	});
 	test("a missing heading has no lines; no heading reads from the top", () => {

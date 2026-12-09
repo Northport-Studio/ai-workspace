@@ -13,12 +13,7 @@ import type * as SetupModule from "../mod-setup.svelte.ts";
  * broken, inline), and setup's "2 of 4". The API is faked: each call is kept, and answered from `answers` by its path.
  */
 
-interface Call {
-	method: string;
-	path: string;
-	body?: unknown;
-}
-const calls: Call[] = [];
+const calls: { method: string; path: string; body?: unknown }[] = [];
 let answers: Record<string, unknown> = {};
 const answer = (method: string) => (path: string, init?: { body?: unknown }) => {
 	calls.push({ method, path, body: init?.body });
@@ -115,7 +110,12 @@ describe("the mod page's system", () => {
 	const RUNS = "GET /v1/workspaces/{ws}/mods/{mod}/runs";
 	const REPORT = "POST /v1/workspaces/{ws}/mods/{mod}/report";
 
-	test("the newest failed run is picked and Yard reads it; a run that worked is shown without a report", async () => {
+	test("no runs answer as none; then the newest failed run is picked and Yard reads it; a run that worked is shown without a report", async () => {
+		const empty = new ModPageState("ws_1", "jira");
+		await empty.loadRuns();
+		expect(empty.runs).toEqual({ runs: [], failedToday: 0 });
+		expect(empty.selectedRun).toBeNull();
+
 		answers[RUNS] = { runs: [run("r3", "done"), run("r2", "failed", { error: "401" }), run("r1", "failed")], failedToday: 2 };
 		answers[REPORT] = { reportId: "rep_1", diagnosis: { cause: "expired_key", title: "Priya's token stopped working", detail: "", fixes: [] }, context: "", prompt: "" };
 		const model = new ModPageState("ws_1", "jira");
@@ -129,13 +129,6 @@ describe("the mod page's system", () => {
 		model.selectRun("r3");
 		expect(model.report).toBeNull();
 		expect(model.run?.status).toBe("done");
-	});
-
-	test("no runs answer as none, and nothing is picked", async () => {
-		const model = new ModPageState("ws_1", "jira");
-		await model.loadRuns();
-		expect(model.runs).toEqual({ runs: [], failedToday: 0 });
-		expect(model.selectedRun).toBeNull();
 	});
 
 	test("Clear cache asks for one owner's values and shows what is left", async () => {

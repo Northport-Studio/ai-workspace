@@ -7,14 +7,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AppConfig, ChatMessage } from "@yard/shared/contract";
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import { appConfig, appEnv, chat, chatMessage, container, containerRepo, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { appConfig, appEnv, chat, chatMessage, container, containerRepo, repo, workspaceRepo } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
 let alex: TestUser;
-let vic: TestUser;
-let eve: TestUser;
 let wsId: string;
 let ctrId: string;
 let chatId: string;
@@ -31,19 +29,10 @@ const message = async () => ((await (await alex.get(`/v1/chats/${chatId}`)).json
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "vic@northport.dev", role: "member" })).json()) as { url: string };
-	vic = await t.signUp("vic@northport.dev", "Vic");
-	await vic.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	eve = await t.signUp("eve@elsewhere.dev", "Eve");
-	await eve.post("/v1/orgs", { name: "Elsewhere" });
-
+	const orgId = await t.createOrg(alex, "Northport");
 	const d = t.deps.db;
-	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: {} as RunnerCapabilities }).returning();
-	runnerId = r!.id;
-	const [ws] = await d.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
-	await d.insert(workspaceMember).values({ workspaceId: wsId, userId: vic.id, role: "viewer" });
+	runnerId = await t.addRunner(orgId, { capabilities: {} as RunnerCapabilities });
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	const [rp] = await d.insert(repo).values({ orgId, slug: "shop", fullName: "northport/shop", cloneUrl: "https://github.com/northport/shop.git" }).returning();
 	await d.insert(workspaceRepo).values({ workspaceId: wsId, repoId: rp!.id, status: "ready" });
 	const [ctr] = await d.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "x", status: "ready", createdBy: alex.id }).returning();
@@ -66,22 +55,9 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 describe("app proposals", () => {
-	test("nothing is saved before a person confirms", async () => {
+	test("nothing is saved before a person confirms, and an index that is not an app proposal is not found", async () => {
 		expect(await t.deps.db.select().from(appConfig)).toHaveLength(0);
 		expect((await message()).appsSaved).toEqual([]);
-	});
-
-	test("a viewer is refused, another organization does not see the chat", async () => {
-		const bodyOf = { layer: "workspace", name: "web", spec: web };
-		expect((await vic.post(confirmPath(0), bodyOf)).status).toBe(403);
-		expect((await vic.post(`${confirmPath(0)}/skip`)).status).toBe(403);
-		const outside = await eve.post(confirmPath(0), bodyOf);
-		expect(outside.status).toBe(404);
-		expect(((await outside.json()) as { code: string }).code).toBe("chat_not_found");
-		expect(await t.deps.db.select().from(appConfig)).toHaveLength(0);
-	});
-
-	test("an index that is not an app proposal is not found", async () => {
 		for (const index of [2, 7]) {
 			const res = await alex.post(confirmPath(index), { layer: "workspace", name: "web", spec: web });
 			expect(res.status).toBe(404);

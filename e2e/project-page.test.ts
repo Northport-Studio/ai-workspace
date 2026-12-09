@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { nextButton, boardRequest, byId, gotoProject, journey, keepShot, openCanvas, openProjectSpec, closeProjectSpec, requestFromBoard, selectionOf, specTab, toast, TOP } from "./helpers.ts";
+import { nextButton, boardRequest, byId, gotoProject, journey, keepShot, openCanvas, requestFromBoard, selectionOf, specTab, toast, TOP } from "./helpers.ts";
 
 /**
  * A project's two pages, each with its chat as a fixed column at the right.
@@ -455,75 +455,53 @@ describe("the project page", () => {
 	);
 
 	test(
-		"the chat's Attach › Blocks shows a canvas as itself, its name and how many items it holds, and a box dragged there adds its block",
-		journey("project-add-from-canvas", () => [alex], async () => {
-			const canvas = (await e2e.api<{ id: string }>("alex", `/v1/workspaces/${ws()}/sheets`, { json: { name: "Research" } })).id;
-			const doc = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `sheet:${ws()}:${canvas}` });
-			const note = doc.add({ type: "note", x: 120, y: 120, title: "" }, "# Survey results\n\nMost want undo.\n");
-			// Written to the runner before the socket goes.
-			await new Promise((r) => setTimeout(r, 1500));
-			doc.close();
+		"Changes: Uncommitted, the commit box, All changes without what is uncommitted; Changed and All files; a highlighted diff; discard and revert",
+		journey("project-changes", () => [alex], async () => {
+			const seeded = e2e.seeded.container!;
+			const put = (path: string, content: string) =>
+				e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=worktree&container=${seeded.slug}&repo=atlas&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
+			const tree = alex.locator("[data-worktree='atlas']");
+			await put("apps/web/src/new-file.ts", "export const one: number = 1;\n");
+			await put("notes-to-throw-away.md", "away\n");
+			await gotoProject(e2e, alex, seeded.slug, "?tab=changes");
+			const toggle = alex.locator("[data-changes-list-toggle] button");
+			await toggle.waitFor(T);
+			if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+			const picker = tree.locator("[data-commit-picker]");
+			await picker.locator("[data-commit-row='uncommitted']").waitFor(T);
+			await tree.and(alex.locator("[data-git-selected='uncommitted']")).waitFor(T);
+			await tree.locator("[data-file-path='apps/web/src/new-file.ts']").waitFor(T);
+			await until("highlighted diff", () => tree.locator("[data-git-diff] .hljs-keyword").count(), (n) => n > 0, 15_000);
 
-			await chat().locator("[data-composer-attach]").click();
-			await alex.locator("[role='menu'][aria-label='Attach'] [data-attach-from='blocks']").click();
-			const picker = alex.locator("[data-dialog='context-picker']");
-			await picker.waitFor(T);
-			await picker.locator(`[data-picker-canvas='${canvas}']`).click();
-			const head = picker.locator("[data-picker-head='canvas']");
-			await head.waitFor(T);
-			expect(await head.innerText()).toContain("Research");
-			await until("it says how many items it holds", () => head.locator("[data-canvas-count]").innerText(), (text) => text.trim() === "1 item", 20_000);
-			const block = picker.locator(`[data-mini-board] [data-pick-block='${note}']`);
-			await block.waitFor(T);
-			// The small view settles on its blocks before it is dragged on.
-			let last = "";
-			await until("the canvas is laid out", async () => JSON.stringify(await block.boundingBox()), (now) => (now === last ? true : ((last = now), false)), 10_000);
-			const at = (await block.boundingBox())!;
-			await alex.mouse.move(at.x - 12, at.y - 12);
-			await alex.mouse.down();
-			await alex.mouse.move(at.x + 20, at.y + 20, { steps: 3 });
-			await alex.mouse.move(at.x + at.width + 12, at.y + at.height + 12, { steps: 10 });
-			await picker.locator("[data-picker-box]").waitFor({ timeout: 5000 });
-			await alex.mouse.up();
-			await picker.locator(`[data-pick-block='${note}'][data-picked]`).waitFor(T);
-			expect((await picker.locator(`[data-picker-canvas='${canvas}']`).innerText()).replace(/\s+/g, " ")).toContain("1 selected");
-			await keepShot(alex, "project-add-from-canvas");
-			expect((await picker.locator("[data-picker-confirm] button").innerText()).trim()).toBe("Add 1 block");
-			await picker.locator("[data-picker-confirm] button").click();
-			await toast(alex, "Added 1 block to the project").waitFor(T);
-			await until("it is linked to the project", () => containerOf(project.id), (c) => c.links.includes(note));
-		}),
-		120_000,
-	);
-});
+			await tree.locator("[data-file-path='notes-to-throw-away.md']").getByRole("button", { name: /Discard/ }).click();
+			await alex.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
+			await tree.locator("[data-file-path='notes-to-throw-away.md']").waitFor({ state: "detached", ...T });
 
-describe("a project whose agent account is signed out", () => {
-	test(
-		"Sign in again in the next step signs in on the project page, not on the dashboard, and then offers Try again",
-		journey("project-sign-in-again", () => [alex], async () => {
-			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/containers`, { json: { instructions: "Signed out\n@@authfail", flow: "direct" } });
-			await until("the run is refused", () => containerOf(made.id), (c) => c.agentState === "error", 40_000);
-			await gotoProject(e2e, alex, made.slug);
-			await alex.locator("[data-next-state='signed-out']").waitFor(T);
-			const path = new URL(alex.url()).pathname;
-			await nextButton(alex, "Sign in again").click();
-			// The agent's own sign-in opens over this page: the address keeps the project's path.
-			await alex.waitForSelector("[role='dialog'] [data-login-phase='awaiting_code']", T);
-			expect(new URL(alex.url()).pathname).toBe(path);
-			await alex.fill("input[name='agent-login-code']", "letmein");
-			await alex.click("[role='dialog'] >> text=Submit");
-			await alex.waitForSelector("[role='dialog'] [data-login-phase='authorized']", T);
-			await alex.click("[role='dialog'] >> text=Done");
-			await alex.waitForSelector("[role='dialog']", { state: "detached", ...T });
-			await alex.locator("[data-next-state='signed-in-again']").waitFor(T);
-			expect(new URL(alex.url()).pathname).toBe(path);
-			expect(await nextButton(alex, "Try again").count()).toBe(1);
-			// The account the scripted failure signed out goes, so the runs after this one go as before.
-			const { accounts } = await e2e.api<{ accounts: { id: string }[] }>("alex", "/v1/agent-accounts");
-			for (const account of accounts) await e2e.api("alex", `/v1/agent-accounts/${account.id}`, { method: "DELETE" });
-			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+			await tree.locator("textarea").fill("Add a new file");
+			await tree.getByRole("button", { name: /^Commit/ }).click();
+			await picker.locator("[data-commit-row]", { hasText: "Add a new file" }).waitFor(T);
+			await picker.locator("[data-commit-row='uncommitted']").waitFor({ state: "detached", ...T });
+
+			// All changes holds what is committed, and leaves out what is written after it.
+			await put("still-uncommitted.md", "not yet\n");
+			await picker.locator("[data-commit-row='uncommitted']").waitFor(T);
+			await picker.locator("[data-commit-row='all']").click();
+			await tree.locator("[data-file-path='apps/web/src/new-file.ts']").waitFor(T);
+			expect(await tree.locator("[data-git-diff] [data-file-path='still-uncommitted.md']").count()).toBe(0);
+
+			const head = tree.locator("[data-changes-files-head]");
+			await head.getByRole("tab", { name: "All files" }).click();
+			await alex.locator("[data-changed-files='all']").getByText("README.md").waitFor(T);
+			await head.getByRole("tab", { name: "Changed" }).click();
+			await alex.locator("[data-changed-files='changed']").waitFor(T);
+			expect(await tree.locator("[data-changed-files]").getByText("README.md").count()).toBe(0);
+
+			await picker.locator("[data-commit-row]", { hasText: "Add a new file" }).click();
+			await alex.locator("[data-commit-revert] button").click();
+			await alex.getByRole("dialog").getByRole("button", { name: "Revert commit" }).click();
+			await picker.locator("[data-commit-row]", { hasText: /Revert/ }).waitFor(T);
 		}),
-		90_000,
+		180_000,
 	);
 });
 

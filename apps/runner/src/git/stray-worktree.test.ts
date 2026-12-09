@@ -13,12 +13,9 @@ import { Git } from "./run.ts";
  * `<base>/c/…`, through the `strayPath` option.
  */
 describe("the mis-mapped path of a Windows checkout", () => {
-	test("C:\\… read as /c/… by native git is C:\\c\\…", () => {
+	test("C:\\… read as /c/… by native git is C:\\c\\…; anything but a drive path has none", () => {
 		expect(misMappedPath("C:\\Users\\hen\\ws\\p\\repo")).toBe("C:\\c\\Users\\hen\\ws\\p\\repo");
 		expect(misMappedPath("D:/yard/ws/p/repo/")).toBe("D:\\d\\yard\\ws\\p\\repo");
-	});
-
-	test("anything but a drive path has none", () => {
 		expect(misMappedPath("/home/u/ws/p/repo")).toBeNull();
 		expect(misMappedPath("repo")).toBeNull();
 	});

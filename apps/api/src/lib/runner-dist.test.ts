@@ -26,15 +26,22 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 describe("runner downloads", () => {
-	test("the newest build is offered with absolute download URLs and the install scripts", async () => {
+	test("the newest build is offered with absolute download URLs and the install scripts, which point back at the API", async () => {
 		const body = (await (await t.request("/v1/runner/releases")).json()) as { latest: { version: string; files: { url: string }[] }; installScript: { sh: string }; composeVersion: number };
 		expect(body.latest.version).toBe("0.2.0");
 		expect(body.composeVersion).toBe(RUNNER_COMPOSE_VERSION);
 		expect(body.latest.files[0]!.url).toBe("https://api.example.com/v1/runner/releases/0.2.0/yard-runner-darwin-arm64.tar.gz");
 		expect(body.installScript.sh).toBe("https://api.example.com/install.sh");
+		// The install scripts come from the API origin and point back at it.
+		const sh = await t.request("/install.sh");
+		expect(sh.status).toBe(200);
+		expect(await sh.text()).toContain('API="${YARD_SERVER:-https://api.example.com}"');
+		const ps1 = await (await t.request("/install.ps1")).text();
+		expect(ps1).toContain('"https://api.example.com"');
+		expect(ps1).toContain("yard-windows-$Arch.zip");
 	});
 
-	test("archives download as attachments, `latest` resolves, and the checksum sidecar matches the manifest", async () => {
+	test("archives download as attachments, `latest` resolves, the checksum sidecar matches, and nothing else is served", async () => {
 		const latest = await t.request("/v1/runner/releases/latest/yard-runner-darwin-arm64.tar.gz");
 		expect(latest.status).toBe(200);
 		expect(latest.headers.get("content-disposition")).toContain("yard-runner-darwin-arm64.tar.gz");
@@ -44,9 +51,7 @@ describe("runner downloads", () => {
 		expect(pinned.headers.get("cache-control")).toContain("immutable");
 		const sum = await t.request("/v1/runner/releases/latest/yard-runner-darwin-arm64.tar.gz.sha256");
 		expect(await sum.text()).toBe(`${sha}  yard-runner-darwin-arm64.tar.gz\n`);
-	});
-
-	test("only files named in a manifest are served; anything else under or beside the directory is not found", async () => {
+		// Only files named in a manifest are served; anything else under or beside the directory is not found.
 		for (const path of [
 			"/v1/runner/releases/latest/manifest.json",
 			"/v1/runner/releases/latest/yard-runner-linux-x64.tar.gz",
@@ -59,13 +64,23 @@ describe("runner downloads", () => {
 		}
 	});
 
-	test("the install scripts come from the API origin and point back at it", async () => {
-		const sh = await t.request("/install.sh");
-		expect(sh.status).toBe(200);
-		expect(await sh.text()).toContain('API="${YARD_SERVER:-https://api.example.com}"');
-		const ps1 = await (await t.request("/install.ps1")).text();
-		expect(ps1).toContain('"https://api.example.com"');
-		expect(ps1).toContain("yard-windows-$Arch.zip");
+	test("install.ps1 moves a running yard.exe aside, restarts the runners' tasks, passes YARD_DATA_DIR on, and asks for no token", () => {
+		const script = installPs1("https://api.example.com");
+		const rename = script.indexOf("Rename-Item -Path $Target");
+		expect(rename).toBeGreaterThan(0);
+		expect(script.indexOf('Copy-Item (Join-Path $Tmp "yard.exe") $Target')).toBeGreaterThan(rename);
+		expect(script).not.toContain('Copy-Item (Join-Path $Tmp "yard.exe") (Join-Path $Dir "yard.exe")');
+		// Without a token it restarts the runners' scheduled tasks on the new build.
+		const restart = script.slice(script.indexOf("if (-not $Token)"));
+		expect(restart).toContain('Get-ScheduledTask -TaskPath "\\Yard\\"');
+		expect(restart.indexOf("Stop-ScheduledTask")).toBeLessThan(restart.indexOf("Stop-Process"));
+		expect(restart.indexOf("Stop-Process")).toBeLessThan(restart.indexOf("Start-ScheduledTask"));
+		expect(script).toContain("$DataDir = $env:YARD_DATA_DIR");
+		expect(script).toContain("runner up --server $Api --token $Token @DataDirArgs");
+		expect(script).toContain("irm https://api.example.com/install.ps1 | iex");
+		expect(script).not.toContain("$env:YARD_TOKEN = ");
+		expect(script).toContain("$env:YARD_SERVER");
+		expect(script).toContain('Write-Host "Next: yard connect$ServerArgs$DataDirText');
 	});
 
 	test("the install one-liners carry no token; only the compose variables of a Runners page's registration do", () => {
@@ -150,33 +165,6 @@ describe("runner downloads", () => {
 	});
 });
 
-describe("install.ps1", () => {
-	const script = installPs1("https://api.example.com");
-	test("moves a running yard.exe aside before copying the new one over it", () => {
-		const rename = script.indexOf("Rename-Item -Path $Target");
-		const copy = script.indexOf('Copy-Item (Join-Path $Tmp "yard.exe") $Target');
-		expect(rename).toBeGreaterThan(0);
-		expect(copy).toBeGreaterThan(rename);
-		expect(script).not.toContain('Copy-Item (Join-Path $Tmp "yard.exe") (Join-Path $Dir "yard.exe")');
-	});
-	test("without a token it restarts the runners' scheduled tasks on the new build", () => {
-		const restart = script.slice(script.indexOf("if (-not $Token)"));
-		expect(restart).toContain('Get-ScheduledTask -TaskPath "\\Yard\\"');
-		expect(restart.indexOf("Stop-ScheduledTask")).toBeLessThan(restart.indexOf("Stop-Process"));
-		expect(restart.indexOf("Stop-Process")).toBeLessThan(restart.indexOf("Start-ScheduledTask"));
-	});
-	test("passes YARD_DATA_DIR on to the guided setup", () => {
-		expect(script).toContain("$DataDir = $env:YARD_DATA_DIR");
-		expect(script).toContain("runner up --server $Api --token $Token @DataDirArgs");
-	});
-	test("asks for no token, reads YARD_SERVER, and ends a new install with Next: yard connect", () => {
-		expect(script).toContain("irm https://api.example.com/install.ps1 | iex");
-		expect(script).not.toContain("$env:YARD_TOKEN = ");
-		expect(script).toContain("$env:YARD_SERVER");
-		expect(script).toContain('Write-Host "Next: yard connect$ServerArgs$DataDirText');
-	});
-});
-
 describe("install.sh", () => {
 	/**
 	 * Runs the script against a stand-in for the API that serves a `yard` which records how it was called: what the
@@ -198,18 +186,9 @@ describe("install.sh", () => {
 		try {
 			const proc = Bun.spawn(["sh", "-s", "--", "--dir", join(work, "bin"), ...args], { stdin: new Blob([installSh(`http://127.0.0.1:${server.port}`)]), stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH!, HOME: work, SHELL: "/bin/bash", ...env } });
 			const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-			const file = Bun.file(join(work, "args"));
-			const installer = Bun.file(join(work, "installer"));
-			const bashrc = Bun.file(join(work, ".bashrc"));
-			return {
-				code,
-				stdout,
-				stderr,
-				work,
-				args: (await file.exists()) ? (await file.text()).trim().split("\n") : null,
-				installer: (await installer.exists()) ? (await installer.text()).trim() : null,
-				bashrc: (await bashrc.exists()) ? await bashrc.text() : null,
-			};
+			const read = async (name: string) => ((await Bun.file(join(work, name)).exists()) ? Bun.file(join(work, name)).text() : null);
+			const handed = (await read("args"))?.trim().split("\n") ?? null;
+			return { code, stdout, stderr, work, args: handed, installer: (await read("installer"))?.trim() ?? null, bashrc: await read(".bashrc") };
 		} finally {
 			server.stop(true);
 		}
@@ -221,11 +200,9 @@ describe("install.sh", () => {
 		expect(run.args).toEqual(["runner", "up", "--server", expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), "--token", "yrn_test", "--data-dir", "/srv/yard a", "--service", "--install-docker", "--wait", "30"]);
 		// Handed over: no "Next:" hint after it.
 		expect(run.stdout).not.toContain("Next:");
-	});
-
-	test("YARD_DATA_DIR, --no-service and --no-install-docker are passed on too; without a token it only installs", async () => {
-		const run = await install(["--token", "yrn_test", "--no-service", "--no-install-docker", "--replace"], { YARD_DATA_DIR: "/srv/yard-b" });
-		expect(run.args).toEqual(["runner", "up", "--server", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
+		// YARD_DATA_DIR, --no-service and --no-install-docker are passed on too; a bad --wait is refused.
+		const other = await install(["--token", "yrn_test", "--no-service", "--no-install-docker", "--replace"], { YARD_DATA_DIR: "/srv/yard-b" });
+		expect(other.args).toEqual(["runner", "up", "--server", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
 		expect((await install(["--wait", "soon"])).code).toBe(1);
 	});
 
@@ -242,7 +219,7 @@ describe("install.sh", () => {
 		expect(script).toContain('*) API="https://$API" ;;');
 	});
 
-	test("two lines before the hand-over, the PATH notice at most once, and the setup told not to repeat it", async () => {
+	test("two lines before the hand-over, the PATH notice at most once (none with --yes), and the setup told not to repeat it", async () => {
 		const run = await install(["--token", "yrn_test"]);
 		const out = run.stdout + run.stderr;
 		expect(out.split("is not on your PATH")).toHaveLength(2);
@@ -250,28 +227,28 @@ describe("install.sh", () => {
 		expect(run.installer).toBe("1");
 		// Without a terminal and without --yes, no profile is edited.
 		expect(run.bashrc).toBeNull();
+		// Another yard earlier on PATH is named once, with its version and the rm.
+		const shadowed = await install(["--token", "yrn_test"], { SHADOW: "/usr/local/bin/yard" });
+		expect(shadowed.stdout.split("Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard")).toHaveLength(2);
+		// --yes adds the folder to the shell's profile, once: run again in the same home, the line is not added twice.
+		const yes = await install(["--token", "yrn_test", "--yes"]);
+		expect(yes.bashrc).toContain(`export PATH="${yes.work}/bin:$PATH"`);
+		expect(yes.stdout).not.toContain("is not on your PATH");
+		expect(yes.stdout).toContain("Added to ~/.bashrc");
+		expect((await install(["--token", "yrn_test", "--yes"], {}, yes.work)).bashrc).toBe(yes.bashrc);
 	});
 
-	test("--yes adds the folder to the shell's profile, once", async () => {
-		const run = await install(["--token", "yrn_test", "--yes"]);
-		expect(run.bashrc).toContain(`export PATH="${run.work}/bin:$PATH"`);
-		expect(run.stdout).not.toContain("is not on your PATH");
-		expect(run.stdout).toContain("Added to ~/.bashrc");
-		// Run again in the same home: the line is not added twice.
-		const again = await install(["--token", "yrn_test", "--yes"], {}, run.work);
-		expect(again.bashrc).toBe(run.bashrc);
-	});
-
-	test("another yard earlier on PATH is named once, with its version and the rm", async () => {
-		const run = await install(["--token", "yrn_test"], { SHADOW: "/usr/local/bin/yard" });
-		expect(run.stdout.split("Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard")).toHaveLength(2);
-	});
-
-	test("in Git Bash (MINGW64) it hands over to PowerShell's installer with the token, and never says unsupported", async () => {
+	test("in Git Bash (MINGW64) it hands over to PowerShell's installer with the token, or prints its command; never unsupported", async () => {
 		const work = tempDir("yard-mingw-");
 		const fake = join(work, "fakebin");
 		mkdirSync(fake);
 		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });
+		// A PATH with the fake uname and the tools sh needs, but no powershell.exe: it prints the command and exits 1.
+		const without = await install([], { PATH: `${fake}:/usr/bin:/bin` }, work);
+		expect(without.code).toBe(1);
+		expect(without.stderr).not.toContain("unsupported operating system");
+		expect(without.stderr).toMatch(/irm http:\/\/127\.0\.0\.1:\d+\/install\.ps1 \| iex/);
+
 		writeFileSync(join(fake, "powershell.exe"), `#!/bin/sh\necho "$YARD_TOKEN|$YARD_SERVER|$YARD_DATA_DIR" > "${work}/ps-env"\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${work}/ps-args"\nexit 4\n`, { mode: 0o755 });
 		const run = await install(["--token", "yrn_test", "--data-dir", "C:/yard-data"], { PATH: `${fake}:${process.env.PATH}` }, work);
 		expect(run.code).toBe(4);
@@ -282,25 +259,11 @@ describe("install.sh", () => {
 		expect(args[4]).toMatch(/^irm http:\/\/127\.0\.0\.1:\d+\/install\.ps1 \| iex$/);
 	});
 
-	test("in Git Bash without powershell.exe it prints the PowerShell command and exits 1", async () => {
-		const work = tempDir("yard-mingw-");
-		const fake = join(work, "fakebin");
-		mkdirSync(fake);
-		writeFileSync(join(fake, "uname"), `#!/bin/sh\nif [ "$1" = -s ]; then echo MINGW64_NT-10.0-26200; else echo x86_64; fi\n`, { mode: 0o755 });
-		// A PATH with the fake uname and the tools sh needs, but no powershell.exe.
-		const run = await install([], { PATH: `${fake}:/usr/bin:/bin` }, work);
-		expect(run.code).toBe(1);
-		expect(run.stderr).not.toContain("unsupported operating system");
-		expect(run.stderr).toMatch(/irm http:\/\/127\.0\.0\.1:\d+\/install\.ps1 \| iex/);
-	});
-
-	test("no variable runs into a non-ASCII character: macOS's bash 3.2 would read its bytes as part of the name", () => {
-		// `$ARCH…` failed there with "ARCH?: unbound variable" (set -u).
-		expect(installSh("https://api.example.com").match(/\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/g)).toBeNull();
-	});
-
-	test("no apostrophe inside a ${...} expansion: bash 3.2 reads it as an opening quote", () => {
+	test("nothing macOS's bash 3.2 misreads: a variable running into a non-ASCII character, or an apostrophe inside ${...}", () => {
+		const script = installSh("https://api.example.com");
+		// `$ARCH…` failed there with "ARCH?: unbound variable" (set -u): it read the bytes as part of the name.
+		expect(script.match(/\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/g)).toBeNull();
 		// `${PROFILE:-your shell's config}` failed there with "unexpected EOF while looking for matching `''".
-		expect(installSh("https://api.example.com").match(/\$\{[^}\n]*'[^}\n]*\}/g)).toBeNull();
+		expect(script.match(/\$\{[^}\n]*'[^}\n]*\}/g)).toBeNull();
 	});
 });

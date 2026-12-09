@@ -10,8 +10,12 @@
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
+	import { api, unwrap } from "#lib/api.ts";
+	import AskModAi from "#lib/mods/AskModAi.svelte";
 	import MakeModDialog from "#lib/mods/MakeModDialog.svelte";
-	import { MakeModState, type MakeFor } from "#lib/mods/make-mod-dialog.svelte.ts";
+	import { MakeModState, type CopySource, type MakeFor, type MakeHow } from "#lib/mods/make-mod-dialog.svelte.ts";
+	import { changeModMessage } from "#lib/mods/make-mod.ts";
+	import { startModProject } from "#lib/mods/mod-project.ts";
 	import ModRow from "#lib/mods/list/ModRow.svelte";
 	import ModPanel from "#lib/mods/list/ModPanel.svelte";
 	import ModSwitchAskDialog from "#lib/mods/ModSwitchAskDialog.svelte";
@@ -57,18 +61,37 @@
 
 	/** The Make a mod dialog while it is open. `?make=` opens it with that text (a chat's "This could be a mod"). */
 	let making = $state<MakeModState | null>(null); // ui-state: the dialog is open
-	function startMaking(what = "", name = "", forWhom: MakeFor = "workspace"): void {
+	function startMaking(what = "", name = "", forWhom: MakeFor = "workspace", how: MakeHow = "chat", copyOf: CopySource | null = null): void {
 		const model = new MakeModState(
 			{
 				workspaceId: workspace.id,
 				startChat: (text, title) => session.askNewProject(text, { title, open: false }),
+				startProject: (id, instructions) => startModProject(session, id, instructions),
 				open: (id) => goto(`${base}/mods/${id}/edit`),
 			},
 			what,
 		);
 		model.name = name;
 		model.forWhom = forWhom;
+		model.how = how;
+		model.copyOf = copyOf;
 		making = model;
+	}
+
+	/** "Change it with AI" on a mod: its editor with the question asked there, or a project for it. */
+	async function changeWithAi(mod: ModSummary, text: string, how: MakeHow): Promise<unknown> {
+		if (how === "project") return startModProject(session, mod.id, changeModMessage(mod.id, text));
+		return goto(`${base}/mods/${mod.id}/edit?ask=${encodeURIComponent(text)}`);
+	}
+
+	/** "Copy as a new mod": the dialog, starting from the mod's files. */
+	async function copy(mod: ModSummary): Promise<void> {
+		try {
+			const detail = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}", { params: { path: { ws: workspace.id, mod: mod.id } } }));
+			startMaking("", "", "workspace", "chat", { id: mod.id, name: mod.name, files: detail.files });
+		} catch (err) {
+			session.toast((err as Error).message || "The mod's files could not be read.", "error");
+		}
 	}
 	/** `?make=<what>&name=&for=user`: a chat's "This could be a mod" card. */
 	$effect(() => {
@@ -114,6 +137,10 @@
 					<p class="m-0 flex-1 text-small text-fg-muted"><b class="text-fg">Everything in Yard is a mod</b>, even the sidebar and the composer. All are on unless you switch them off. Switch them off one by one to get back to a plain chat; your data stays.</p>
 					<Button variant="secondary" size="sm" onclick={() => (list.offOnly = !list.offOnly)} data-mods-off>{list.offOnly ? "Show all" : "Show what's off"}</Button>
 				</div>
+
+				{#if session.canEdit}
+					<AskModAi label="Make a mod with AI" placeholder="Say what it should do: a card for Stripe payouts in chats, a Linear sync, a checklist before every release…" onchat={(text) => startMaking(text)} onproject={(text) => startMaking(text, "", "workspace", "project")} />
+				{/if}
 
 				{#if projectName}
 					<p class="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted" data-mods-project>
@@ -188,7 +215,7 @@
 				aria-label={`${selected.name}`}
 				data-mods-panel
 			>
-				<ModPanel {mod} {base} canEdit={session.canEdit} workspaceName={workspace.name} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => select(null)} />
+				<ModPanel {mod} {base} canEdit={session.canEdit} workspaceName={workspace.name} onturn={(scope, on) => turn(mod, scope, on)} onclose={() => select(null)} onask={(text, how) => changeWithAi(mod, text, how)} oncopy={() => void copy(mod)} />
 			</aside>
 		{/if}
 	</div>

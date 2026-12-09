@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { dock, journey, keepShot, libraryOf, navSection, openDock, openDoc, openFilesPage, newDocFromSidebar, recentRows } from "./helpers.ts";
+import { journey, keepShot, libraryOf, navSection, openDoc, openFilesPage, newDocFromSidebar, recentRows } from "./helpers.ts";
 
 /**
  * The workspace's docs: opened once, the workspace's own canvas becomes a doc (a group becomes a heading and a Cards
@@ -352,6 +353,8 @@ describe("docs", () => {
 			await alone.waitFor(T);
 			const id = (await alone.getAttribute("data-embed"))!;
 			expect(before).not.toContain(id);
+			// What is dropped on a doc lands in the workspace's uploads folder first.
+			expect([...new Glob("**/uploads/*into-cards*.md").scanSync({ cwd: e2e.stack.dataDir, dot: true })].length).toBe(1);
 			await alone.scrollIntoViewIfNeeded();
 			// Carried with the pointer onto the first card's left half, scrolling up to it with the wheel when it is above the window.
 			const from = (await alone.boundingBox())!;
@@ -391,7 +394,6 @@ describe("docs", () => {
 			const pinned = await recentRows(e2e, alex, library.filter((doc) => doc.title === "Main" || doc.id === second.id).map((doc) => ({ kind: "doc" as const, id: doc.id, label: doc.title })));
 			const docRow = (title: string) => pinned.locator("[data-nav-doc]").filter({ hasText: title }).first();
 			const tickOf = (title: string) => docRow(title).getAttribute("data-tick");
-			const idOf = async (title: string) => (await docRow(title).getAttribute("data-nav-doc"))?.replace(/^recent:/, "");
 			// Opened from those rows, so the doc page (and what it has picked) stays.
 			const openNavDoc = async (title: string) => {
 				await docRow(title).locator("a").first().click();
@@ -422,7 +424,6 @@ describe("docs", () => {
 			await dialog.waitFor({ state: "detached", ...T });
 			expect(await alex.locator("[data-picked-count]").count()).toBe(0);
 			// The doc row's ⋯ menu ticks it by hand: the whole doc is picked, and it is in the composer's context.
-			const mainId = await idOf("Main");
 			await docRow("Main").hover();
 			await docRow("Main").locator("[data-doc-menu]").click();
 			await alex.locator("[data-doc-command='tick']").click();
@@ -452,6 +453,82 @@ describe("docs", () => {
 			await e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=workspace&path=${encodeURIComponent(main)}`, { method: "PUT", json: { content: content.replace(/\n\n/, "\n\nWritten in the file.\n\n") } });
 			await alex.locator(`${DOC_READY} p:has-text('Written in the file.')`).waitFor({ timeout: 30_000 });
 		}),
+	);
+
+	test(
+		"a chat started from the doc is stored with the doc and listed under it; a question the agent wrote into the doc is answered there and posted to that chat",
+		journey("docs-chat-question", () => [alex], async () => {
+			type Chat = { id: string; docId: string | null; messages: number; blockId: string | null };
+			const chats = () => e2e.api<{ chats: Chat[] }>("alex", `/v1/workspaces/${ws()}/chats`).then((r) => r.chats.filter((c) => !c.blockId && c.messages > 0));
+			await openNavDoc("Main");
+			await alex.waitForSelector(DOC_READY, T);
+			await alex.locator("[data-doc-chats] [data-composer-text]").click();
+			await alex.locator("[data-doc-chats] [data-composer-text]").fill("@@say Let me ask in the doc.");
+			await alex.locator("[data-doc-chats] [data-composer-send]").click();
+			const chat = (await until("a chat on the doc", chats, (list) => list.some((c) => !!c.docId), 30_000)).find((c) => !!c.docId)!;
+			const docId = await alex.locator("[data-doc-page]").getAttribute("data-doc-page");
+			expect(chat.docId).toBe(docId);
+			await alex.locator("[aria-label='All chats by doc']").click();
+			await alex.locator(`[data-chat-history] [data-history-doc='${docId}']`).waitFor(T);
+			expect(await alex.locator(`[data-chat-history] [data-history-chat='${chat.id}']`).count()).toBe(1);
+			await alex.keyboard.press("Escape");
+
+			// A question fence in the doc's file is a card; a pick waits for Send answers, which posts it to the chat.
+			const main = await mainFile();
+			const { content } = await file(main);
+			const question = ["```question", "id: q-who", `chat: ${chat.id}`, "of: 1 of 1", "Who may see it?", "- Everyone in the workspace", "- Only its members", "```"].join("\n");
+			await put(main, `${content.trimEnd()}\n\n${question}\n`);
+			const card = alex.locator(`${DOC_READY} [data-doc-question]`);
+			await card.first().waitFor({ timeout: 30_000 });
+			expect(await card.first().innerText()).toContain("Who may see it?");
+			await card.first().getByRole("radio", { name: /Only its members/ }).click();
+			await alex.locator(`${DOC_READY} [data-doc-answered]`).waitFor(T);
+			const unsent = alex.locator("[data-doc-unsent-answers]");
+			await unsent.getByRole("button", { name: /^Send answers?$/ }).click();
+			const posted = alex.locator("[data-doc-chats]", { hasText: "You answered in the doc" });
+			await posted.waitFor({ timeout: 30_000 });
+			expect(await posted.innerText()).toContain("“Only its members”");
+		}),
+	);
+
+	test(
+		"reloading restores the open tabs with their unsent text; tabs close and reorder",
+		journey("docs-tabs", () => [alex], async () => {
+			const page = alex;
+			const strip = page.locator("[data-tab-strip]");
+			const tabKeys = () => strip.locator("[data-tab]:not([data-tab='home'])").evaluateAll((els) => els.map((el) => el.getAttribute("data-tab")!));
+			await openNavDoc("Main");
+			const docKey = (await strip.locator("[data-tab^='doc:'][data-tab-active]").getAttribute("data-tab", T))!;
+			// Pressed while on screen it stays when the project opens; the project stays because it is written in.
+			await strip.locator(`[data-tab='${docKey}'][data-tab-active] [role='tab']`).click();
+			await strip.locator(`[data-tab='${docKey}']:not([data-tab-preview])`).waitFor(T);
+			const project = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Tab project", instructions: "Say hello", blocks: [] } });
+			const list = await navSection(page, "projects");
+			await list.locator(`[data-nav-doc='${project.id}'] a`).click();
+			await strip.locator(`[data-tab='project:${project.slug}'][data-tab-active]`).waitFor(T);
+			const field = page.locator("[data-chat-window] [data-composer-text]").first();
+			await field.waitFor(T);
+			await field.fill("Not sent yet");
+			await strip.locator(`[data-tab='${docKey}'] [role='tab']`).click();
+			await until("it is kept", () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith("yard:tabs:")).map(([, value]) => value).join()), (now) => now.includes("Not sent yet"));
+
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await strip.locator(`[data-tab='${docKey}'][data-tab-active]`).waitFor(T);
+			await strip.locator(`[data-tab='project:${project.slug}'] [role='tab']`).click();
+			await until("the unsent text is back", () => field.inputValue(), (now) => now === "Not sent yet", 15_000);
+
+			// Reorder by dragging, then close: the neighbour comes forward, and it stays closed after a reload.
+			const before = await tabKeys();
+			await strip.locator(`[data-tab='${before[1]}']`).dragTo(strip.locator(`[data-tab='${before[0]}']`));
+			await until("the order changes", tabKeys, (now) => now[0] === before[1]);
+			await strip.locator(`[data-tab='project:${project.slug}']`).hover();
+			await strip.locator(`[data-tab='project:${project.slug}'] button[aria-label^='Close']`).click();
+			await strip.locator(`[data-tab='project:${project.slug}']`).waitFor({ state: "detached", ...T });
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await strip.locator(`[data-tab='${docKey}'][data-tab-active]`).waitFor(T);
+			expect(await strip.locator(`[data-tab='project:${project.slug}']`).count()).toBe(0);
+		}),
+		120_000,
 	);
 
 	test(

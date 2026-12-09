@@ -46,10 +46,10 @@
 	]);
 	const listed = $derived(repos.map((repo) => ({ ...repo, has: kindCounts(existing.filter((m) => m.sources.some((source) => source.repoId === repo.id))) })));
 
-	// The documents this person may change: the workspace's own ("Docs") and its canvases.
+	// The documents this person may change: the workspace's own ("Docs").
 	const tabs = $derived(
 		(session.sheets?.items ?? [])
-			.filter((sheet) => sheet.role !== "viewer" && (sheet.id === null || sheet.kind === "canvas"))
+			.filter((sheet) => sheet.role !== "viewer" && sheet.id === null)
 			.map((sheet) => ({ value: sheet.id ?? FIRST, label: sheet.id ? sheet.name : "Docs" })),
 	);
 	// The one asked for, else the canvas on screen, else the workspace's own.

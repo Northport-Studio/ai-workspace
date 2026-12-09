@@ -143,6 +143,8 @@
 			shareOpen = false;
 			const user = auth.user!;
 			const next = new WorkspaceSession(wantedOrg, wanted, { id: user.id, name: user.name, email: user.email });
+			// What its composers offer follows the mods on here: read when they ask, so it stays current.
+			next.featuresOff = () => featuresOff;
 			session = next;
 			void next.init();
 		});
@@ -320,10 +322,10 @@
 	/** A doc's page and its kin have their chats as a column of their own: no other chat beside them. */
 	const libraryOn = $derived((place === "sheet" || place === "prototype") && !!session?.library);
 	/**
-	 * A sheet keeps its chat beside it; a page that pins one (a project, an investigation, Insights) has that. The
-	 * workspace's own canvas has none: the workspace has no chat of its own any more.
+	 * A page that pins a chat (a project, an investigation, Insights) has that. The workspace's own canvas has none: the
+	 * workspace has no chat of its own any more.
 	 */
-	const pageHasChat = $derived(place === "sheet" && !libraryOn && !!session?.chatCanvasId);
+	const pageHasChat = false;
 	/** The row the page shares with the sidebar and the docked chat. */
 	let rowWidth = $state(0);
 	/**
@@ -372,17 +374,13 @@
 			if (current.work === draft) current.work = null;
 		};
 	});
-	/** What ⌘J starts from: the doc, the canvas or the monitor on screen. */
+	/** What ⌘J starts from: the doc or the monitor on screen. */
 	function seed(): WorkRef[] {
 		if (!session) return [];
 		const openDoc = session.library?.library.docId;
 		if (place === "sheet" && openDoc) {
 			const doc = session.library?.library.docs.find((d) => d.id === openDoc);
 			return [{ kind: "doc", id: openDoc, label: doc?.title || "Doc" }];
-		}
-		if (place === "sheet") {
-			const sheet = session.sheet;
-			if (sheet?.id && sheet.kind === "canvas") return [{ kind: "canvas", id: sheet.id, label: sheet.name }];
 		}
 		const monitor = page.url.pathname.slice(viewBase.length).match(/^\/monitors\/(flows|cron)\/([^/]+)/);
 		if (monitor) return [{ kind: "monitor", id: decodeURIComponent(monitor[2]!), label: document.title.split(" · ")[0] || "Monitor" }];

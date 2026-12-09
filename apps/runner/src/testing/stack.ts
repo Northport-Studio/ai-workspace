@@ -135,29 +135,22 @@ export async function until(check: () => boolean | Promise<boolean>, ms = 8000, 
 	}
 }
 
-const testCanvases = new Map<string, Promise<string>>();
+/** The doc the tests' plain chats are started from: the workspace has no chat of its own, so a test that only needs a chat in its box uses a doc's. */
+const TEST_DOC = "doc_testchats01";
 
-/** A canvas of the workspace for tests that only need a chat in its box: the workspace has no chat of its own. */
-export function testCanvas(who: Person, wsId: string): Promise<string> {
-	let made = testCanvases.get(wsId);
-	if (!made) {
-		made = who.json<{ id: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Chats" } }).then((r) => r.id);
-		testCanvases.set(wsId, made);
-	}
-	return made;
-}
-
-/** This person's chat on that canvas, made when they have none. */
+/** This person's newest open chat on that doc, made when they have none. */
 export async function plainChat<T = { id: string }>(who: Person, wsId: string): Promise<T> {
-	return who.json<T>(`/v1/workspaces/${wsId}/chat?canvas=${await testCanvas(who, wsId)}`);
+	const { chats } = await plainChats<{ chats: { id: string; owner: { id: string } | null; createdAt: string }[] }>(who, wsId);
+	const [newest] = chats.filter((c) => c.owner?.id === who.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	return newest ? who.json<T>(`/v1/chats/${newest.id}`) : newPlainChat<T>(who, wsId);
 }
 
-/** Another chat of theirs on that canvas. */
+/** Another chat of theirs on that doc. */
 export async function newPlainChat<T = { id: string }>(who: Person, wsId: string): Promise<T> {
-	return who.json<T>(`/v1/workspaces/${wsId}/chats`, { json: { canvasId: await testCanvas(who, wsId) } });
+	return who.json<T>(`/v1/workspaces/${wsId}/chats`, { json: { docId: TEST_DOC } });
 }
 
-/** Their chats listed on that canvas. */
+/** Their chats listed on that doc. */
 export async function plainChats<T = { chats: { id: string }[] }>(who: Person, wsId: string): Promise<T> {
-	return who.json<T>(`/v1/workspaces/${wsId}/chats?canvas=${await testCanvas(who, wsId)}`);
+	return who.json<T>(`/v1/workspaces/${wsId}/chats?doc=${TEST_DOC}`);
 }

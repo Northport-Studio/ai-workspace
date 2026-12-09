@@ -190,7 +190,6 @@ export class FilesList {
 		};
 		add("doc", "docs", kinds?.docs, (nav) => ({ at: library.find((doc) => doc.id === nav.id)?.createdAt ?? undefined }));
 		add("prototype", "prototypes", kinds?.prototypes);
-		add("sheet", "canvases", kinds?.canvases, (nav) => ({ by: session.sheets?.byId(nav.id)?.createdBy?.name.split(" ")[0] }));
 		add("repo", "repos", kinds?.repos);
 		add("research", "research", kinds?.research, (nav) => ({ by: session.sheets?.byId(nav.id)?.createdBy?.name.split(" ")[0] }));
 		const tree = this.#files?.tree(WORKSPACE);
@@ -230,7 +229,7 @@ export class FilesList {
 
 	/** The chips: Everything's kinds when it lists more than files (with each mod's kind), else the file kinds. */
 	readonly filters = $derived.by<{ id: FileFilter; label: string }[]>(() => {
-		if (!this.entities) return [{ id: "all", label: "All" }, { id: "doc", label: "Docs" }, { id: "prototype", label: "Prototypes" }, { id: "sheet", label: "Sheets" }, { id: "repo", label: "Repositories" }, { id: "upload", label: "Uploads" }, { id: "message", label: "Messages" }];
+		if (!this.entities) return [{ id: "all", label: "All" }, { id: "doc", label: "Docs" }, { id: "prototype", label: "Prototypes" }, { id: "repo", label: "Repositories" }, { id: "upload", label: "Uploads" }, { id: "message", label: "Messages" }];
 		const mods = [...new Set(this.rows.map((row) => row.entityKind).filter((kind): kind is string => !!kind))].sort();
 		const tags = (this.tags?.list ?? []).map((tag) => ({ id: `tag:${tag.id}` as FileFilter, label: `# ${tag.title}` }));
 		return [...FILTERS.slice(0, -1), ...mods.map((kind) => ({ id: `mod:${kind}` as FileFilter, label: modKindLabel(kind) })), FILTERS[FILTERS.length - 1]!, ...tags];

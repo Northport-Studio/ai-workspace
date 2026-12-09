@@ -38,7 +38,6 @@ const WHILE_FROZEN = new Set([
 	"git.show",
 	"git.files",
 	"git.diff",
-	"review.digest",
 	"history.status",
 	"conflict.list",
 	"conflict.read",

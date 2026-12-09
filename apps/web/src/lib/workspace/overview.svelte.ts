@@ -181,13 +181,11 @@ export class OverviewState {
 		};
 		const docs = live(kinds.docs);
 		const prototypes = live(kinds.prototypes);
-		const sheets = live(kinds.canvases);
 		const repos = live(kinds.repos);
 		const research = live(kinds.research);
 		const cards: ResourceCard[] = [
 			{ id: "docs", label: "Docs", icon: "file-text", count: docs.length, rows: docs.slice(0, ROWS).map((row) => rowOf(row, fact(row, "Created") ? `Created ${fact(row, "Created")}` : undefined)), all: { onselect: showDocs }, empty: "No docs yet" },
 			{ id: "prototypes", label: "Prototypes", icon: "square-dashed", count: prototypes.length, rows: prototypes.slice(0, ROWS).map((row) => rowOf(row, fact(row, "Round") ? `Round ${fact(row, "Round")}` : undefined)), all: { href: `${base}/prototypes` }, empty: "No prototypes yet" },
-			{ id: "sheets", label: "Sheets", icon: "grid", count: sheets.length, rows: sheets.slice(0, ROWS).map((row) => rowOf(row, row.detail)), all: { href: `${base}/canvases` }, empty: "No sheets yet" },
 			{
 				id: "repos",
 				label: "Repositories",

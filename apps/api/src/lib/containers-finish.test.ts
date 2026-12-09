@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import type { ProjectProgress } from "@yard/shared";
 import { CARRY_ON_MARK, type ChatRow } from "./chat/engine.ts";
 import { MAX_CARRY_ONS } from "./containers.ts";
-import { chat, chatMessage, chatQueue, container, containerRepo, repo, runner, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, chatQueue, container, containerRepo, repo, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -17,9 +17,7 @@ let wsId: string;
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	wsId = await t.addWorkspace(await t.createOrg(alex, "Northport"), alex);
 });
 afterAll(() => t.close());
 
@@ -54,15 +52,14 @@ async function endTurn(filed: ProjectProgress | null): Promise<string> {
 	return row!.status;
 }
 
-describe("an implement turn that ends well", () => {
-	test("with a to-do open but a finished progress file, is done", async () => {
-		expect(await endTurn(progress("done", ["done", "done"]))).toBe("done");
-	});
-
-	test("with a to-do open and the progress file not finished, stays working", async () => {
-		expect(await endTurn(progress("done", ["done", "pending"]))).toBe("ready");
-		expect(await endTurn(progress("working", ["done", "done"]))).toBe("ready");
-		expect(await endTurn(null)).toBe("ready");
+describe("an implement turn that ends well, with a to-do open", () => {
+	test.each([
+		["a finished progress file, is done", progress("done", ["done", "done"]), "done"],
+		["a step still pending, stays working", progress("done", ["done", "pending"]), "ready"],
+		["the file still working, stays working", progress("working", ["done", "done"]), "ready"],
+		["no progress file, stays working", null, "ready"],
+	])("with %s", async (_, filed, stage) => {
+		expect(await endTurn(filed)).toBe(stage);
 	});
 });
 
@@ -118,8 +115,7 @@ describe("an implement turn that stops early", () => {
 
 	test("nothing is committed or pushed while background work runs or after a stop", async () => {
 		const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
-		const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId: ws!.orgId, name: `box-${crypto.randomUUID().slice(0, 8)}`, tokenHash: crypto.randomUUID(), version: "0.66.0" }).returning();
-		await t.deps.db.update(workspace).set({ runnerId: r!.id, autoPush: true }).where(eq(workspace.id, wsId));
+		await t.deps.db.update(workspace).set({ runnerId: await t.addRunner(ws!.orgId), autoPush: true }).where(eq(workspace.id, wsId));
 		const links = t.deps.links as unknown as { isOnline: (id: string) => boolean; call: (...args: unknown[]) => Promise<unknown> };
 		const { isOnline, call } = links;
 		const calls: string[] = [];

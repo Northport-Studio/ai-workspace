@@ -13,44 +13,31 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, docFilePrefix, docIds, noteFragmentName, pageFragment, readBlocks, readDocs, settingsMap } from "@yard/shared/canvas";
 import { type Chat, type Container, type ContinueInvestigationResult, DEFAULT_ALERT_SETTINGS, FlowStep, type Investigation, type Sheet } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { canvasSheet, chat, chatMessage, flow, flowRun, repo, runner, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, chatMessage, flow, flowRun, repo, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { fakeRunner, until, type FakeRunner } from "../testing/fake-runner.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 const QUESTION = "Why are thumbnails regenerated on every deploy?";
 
 let t: TestApp;
 let alex: TestUser;
-let viewer: TestUser;
-let outsider: TestUser;
 let wsId: string;
 let runnerId: string;
 let repoId: string;
 let devSheet: string;
 let flowId: string;
-const docs = new Map<string, Y.Doc>();
-const docOf = (docId: string) => docs.get(docId) ?? docs.set(docId, new Y.Doc()).get(docId)!;
-const prompts: string[] = [];
-/** What ends each turn, in order: the runner's `done` event with the agent's exit code. */
-const ends: ((info: { code?: number }) => void)[] = [];
+let docOf: FakeRunner["docOf"];
+let prompts: string[];
+let ends: FakeRunner["ends"];
 const calls: { method: string; params: Record<string, unknown> }[] = [];
 const published: { name: string; payload: unknown }[] = [];
 /** Blocks of the two tabs the tests pick from. */
 const blk = { first: "", pinned: "", left: "", dev: "" };
 let made: Investigation;
 
-const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
-const until = async (ok: () => boolean | Promise<boolean>, what: string) => {
-	for (let i = 0; i < 600; i++) {
-		if (await ok()) return;
-		await Bun.sleep(10);
-	}
-	throw new Error(`timed out waiting for ${what}`);
-};
 /** The prompt of the turn that starts next. */
 const nextPrompt = async (n: number) => {
 	await until(() => prompts.length > n && ends.length >= prompts.length, "a turn to start");
@@ -76,20 +63,16 @@ const note = (doc: Y.Doc, title: string, extra: Record<string, unknown> = {}) =>
 
 beforeAll(async () => {
 	t = await createTestApp();
-	const { db, links, agents, rooms } = t.deps;
+	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email: "viewer@northport.dev", role: "member" }));
-	viewer = await t.signUp("viewer@northport.dev", "Vera Viewer");
-	await viewer.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	outsider = await t.signUp("outsider@elsewhere.dev", "Otto");
-	await outsider.post("/v1/orgs", { name: "Elsewhere" });
-
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.66.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "asset-library", name: "Asset library", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
-	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: viewer.id, role: "viewer" });
+	const orgId = await t.createOrg(alex, "Northport");
+	runnerId = await t.addRunner(orgId);
+	// The runner: documents in memory, turns that keep their prompt and end when the test says so.
+	({ docOf, prompts, ends } = fakeRunner(t, runnerId, (method, params: Record<string, unknown>) => {
+		calls.push({ method, params });
+		return method === "container.copyBlocks" ? { copied: (params.blockIds as string[]).length, merged: 0, conflicts: [] } : { ok: true };
+	}));
+	wsId = await t.addWorkspace(orgId, alex, { slug: "asset-library", name: "Asset library", runnerId });
 	const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git" }).returning();
 	repoId = rp!.id;
 	await db.insert(workspaceRepo).values({ workspaceId: wsId, repoId, status: "ready", head: "1111111" });
@@ -108,30 +91,6 @@ beforeAll(async () => {
 	blk.dev = note(docOf(docIds.sheet(wsId, devSheet)), "Thumbnail worker");
 	settingsMap(docOf(docIds.sheet(wsId, devSheet))).set("docsVersion", 1);
 
-	// The runner: documents in memory, turns that keep their prompt and end when the test says so.
-	links.isOnline = () => true;
-	links.version = () => "0.66.0";
-	links.capabilities = () => caps;
-	links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
-		calls.push({ method, params });
-		return method === "container.copyBlocks" ? { copied: (params.blockIds as string[]).length, merged: 0, conflicts: [] } : { ok: true };
-	}) as never;
-	links.openStream = (async (_runner: string, _method: string, params: { prompt: string }) => {
-		prompts.push(params.prompt);
-		return { sid: `s${prompts.length}`, runnerId, write() {}, close() {}, onData: (listener: (event: unknown) => void) => void ends.push((info) => listener({ type: "done", code: info.code ?? 0 })), onEnd() {} };
-	}) as never;
-	agents.resolve = (async () => ({ provider: "fake", model: null, effort: null })) as never;
-	agents.beginTurn = (async (_turn: string, _user: string, agent: unknown) => agent) as never;
-	rooms.read = (async (docId: string, _runner: string, read: (doc: Y.Doc) => unknown) => read(docOf(docId))) as never;
-	rooms.edit = (async (docId: string, _runner: string, change: (doc: Y.Doc) => unknown) => {
-		const doc = docOf(docId);
-		let result: unknown;
-		doc.transact(() => {
-			result = change(doc);
-		});
-		return result;
-	}) as never;
-	rooms.drop = () => {};
 	const publish = t.deps.broker.publish.bind(t.deps.broker);
 	t.deps.broker.publish = (channel, name, payload, except) => {
 		published.push({ name, payload });
@@ -141,10 +100,8 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 describe("an investigation", () => {
-	test("a viewer and a member of another organization cannot start one", async () => {
-		expect((await viewer.post(`/v1/workspaces/${wsId}/investigations`, { question: QUESTION })).status).toBe(403);
-		expect((await outsider.post(`/v1/workspaces/${wsId}/investigations`, { question: QUESTION })).status).toBe(404);
-		// A block on a tab that does not exist, a repository that is not mounted and a monitor of nobody's are refused before anything is made.
+	test("one that names what does not exist is refused before anything is made", async () => {
+		// Who may start one is authz.test.ts's. A block on a tab that does not exist, a repository that is not mounted and a monitor of nobody's are refused before anything is made.
 		expect((await alex.post(`/v1/workspaces/${wsId}/investigations`, { question: QUESTION, blocks: [{ sheetId: "sht_nope", blockId: "blk_x" }] })).status).toBe(404);
 		expect((await alex.post(`/v1/workspaces/${wsId}/investigations`, { question: QUESTION, repos: [{ repoId: "rpo_nope" }] })).status).toBe(404);
 		expect((await alex.post(`/v1/workspaces/${wsId}/investigations`, { question: QUESTION, monitorIds: ["flw_nope"] })).status).toBe(404);
@@ -176,6 +133,9 @@ describe("an investigation", () => {
 		// It waited for the runner to write the doc's file before sending the question.
 		expect(calls.some((c) => c.method === "fs.read" && c.params.path === `docs/${docFilePrefix(made.docId!)}-investigate-why-are-thumbnails-regenerated-on-every-deploy.md`)).toBe(true);
 
+		// The question is sent before Dev is hidden below, so its block is given as context.
+		const prompt = await nextPrompt(n);
+
 		// The record is a sheet of kind `investigation` with the doc; it holds no blocks: the repositories are on the row.
 		// Dev stays apart for the tests below: reading the sheets would merge a document of docs into the workspace's.
 		await t.deps.db.update(canvasSheet).set({ kind: "canvas" }).where(eq(canvasSheet.id, devSheet));
@@ -193,11 +153,10 @@ describe("an investigation", () => {
 		expect(listed.find((c) => c.id === made.chatId)).toMatchObject({ docId: made.docId });
 		expect(await json<Chat>(await alex.get(`/v1/chats/${made.chatId}`))).toMatchObject({ sheetId: made.sheetId, blockId: null });
 
-		const prompt = await nextPrompt(n);
 		expect(prompt).toStartWith("<!-- yard:mode=investigate -->");
 		expect(prompt).toContain(`The answer goes into a doc of its own, “Investigate: Why are thumbnails regenerated on every deploy?”, the file \`docs/${docFilePrefix(made.docId!)}-investigate-why-are-thumbnails-regenerated-on-every-deploy.md\``);
 		expect(prompt).toContain("The repository to read: `repos/atlas`.");
-		expect(prompt).toContain(`yard canvas create "<title>" --doc ${made.docId} --after "What it found"`);
+		expect(prompt).not.toContain("yard canvas create");
 		expect(prompt).toContain("Do not write notes into a `canvas/` folder");
 		expect(prompt).not.toContain(`cd sheets/${made.sheetId}`);
 		// Each block is read from its own tab's document.
@@ -223,22 +182,19 @@ describe("an investigation", () => {
 	});
 
 	test("the list gives the ones a person may see, newest first, with their state", async () => {
-		const list = (await json<{ investigations: Investigation[] }>(await viewer.get(`/v1/workspaces/${wsId}/investigations`))).investigations;
+		const list = (await json<{ investigations: Investigation[] }>(await alex.get(`/v1/workspaces/${wsId}/investigations`))).investigations;
 		expect(list.map((i) => i.sheetId)).toEqual([made.sheetId]);
 		expect(list[0]).toMatchObject({ state: "running", createdBy: { id: alex.id, name: "Alex Kim" } });
-		expect((await outsider.get(`/v1/workspaces/${wsId}/investigations`)).status).toBe(404);
 	});
 
-	test("the turn's end sets the state: finished when the doc's Answer has text, with the blocks of an embedded canvas, and everyone's tabs are told", async () => {
-		// The agent wrote the answer into the doc, and made a canvas for its excerpts, embedded in the doc.
-		const [canvas] = await t.deps.db.insert(canvasSheet).values({ workspaceId: wsId, name: "Deploy evidence", kind: "canvas", createdBy: alex.id }).returning();
-		for (const title of ["Worker", "Deploy hook"]) note(docOf(docIds.sheet(wsId, canvas!.id)), title);
-		write(made.docId!, `> ${QUESTION}\n\n## Answer\n\nThe deploy hook clears the **thumbnail cache** before the worker starts.\n\n## What it found\n\n- The hook: [[code:atlas/deploy/hook.ts#L4-L9]](clears the cache)\n\n[[canvas:${canvas!.id}]](Deploy evidence)\n\n## Open questions\n\n- [ ] Keep the cache across deploys?\n`);
+	test("the turn's end sets the state: finished when the doc's Answer has text, and everyone's tabs are told", async () => {
+		// The agent wrote the answer into the doc.
+		write(made.docId!, `> ${QUESTION}\n\n## Answer\n\nThe deploy hook clears the **thumbnail cache** before the worker starts.\n\n## What it found\n\n- The hook: [[code:atlas/deploy/hook.ts#L4-L9]](clears the cache)\n\n## Open questions\n\n- [ ] Keep the cache across deploys?\n`);
 		const told = published.length;
 		await endTurn(made.chatId!);
 		await until(async () => (await investigation(made.sheetId)).state !== "running", "the investigation to finish");
 		const done = await investigation(made.sheetId);
-		expect(done).toMatchObject({ state: "finished", error: null, blocksPosted: 2, answer: "The deploy hook clears the thumbnail cache before the worker starts." });
+		expect(done).toMatchObject({ state: "finished", error: null, blocksPosted: null, answer: "The deploy hook clears the thumbnail cache before the worker starts." });
 		expect(done.finishedAt).not.toBeNull();
 		expect(published.slice(told).some((p) => p.name === "sheets.changed")).toBe(true);
 	});
@@ -259,10 +215,8 @@ describe("an investigation", () => {
 		expect(await json<{ code: string }>(await alex.delete(`/v1/chats/${made.chatId}`))).toMatchObject({ code: "investigation_chat" });
 	});
 
-	test("going on makes a project (work, spec) with the doc and its canvas as context, or a prototype placed in the doc", async () => {
+	test("going on makes a project (work, spec) with the doc as context, or a prototype placed in the doc", async () => {
 		const library = docOf(docIds.workspace(wsId));
-		expect((await viewer.post(`/v1/investigations/${made.sheetId}/continue`, { as: "work" })).status).toBe(403);
-		expect((await outsider.post(`/v1/investigations/${made.sheetId}/continue`, { as: "work" })).status).toBe(404);
 		// A tab that is no investigation is not one.
 		expect(await json<{ code: string }>(await alex.post(`/v1/investigations/${devSheet}/continue`, { as: "work" }))).toMatchObject({ code: "investigation_not_found" });
 
@@ -275,11 +229,8 @@ describe("an investigation", () => {
 		expect(work.container.instructions).toContain("Cache the thumbnails");
 		expect(work.container.instructions).toContain("Keep the cache key per asset.");
 		expect(work.container.instructions).toContain(`This follows the investigation “${QUESTION}”`);
-		// The doc goes with it, and so do the blocks of the canvas embedded in it.
+		// The doc goes with it.
 		expect(work.container.linkedItems).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "doc", id: made.docId })]));
-		const canvas = (await t.deps.db.select().from(canvasSheet).where(eq(canvasSheet.kind, "canvas"))).find((c) => c.name === "Deploy evidence")!;
-		const onCanvas = readBlocks(docOf(docIds.sheet(wsId, canvas.id))).map((b) => b.id);
-		expect(work.container.links).toEqual(expect.arrayContaining(onCanvas));
 		// The repository it read is checked out in the project.
 		expect(work.container.repos.map((r) => r.slug)).toEqual(["atlas"]);
 		// The card it was started from says a project was made.
@@ -306,7 +257,6 @@ describe("an investigation", () => {
 	});
 
 	test("deleting the tab closes its chat", async () => {
-		expect((await viewer.delete(`/v1/sheets/${made.sheetId}`)).status).toBe(403);
 		expect((await alex.delete(`/v1/sheets/${made.sheetId}`)).status).toBe(200);
 		const [row] = await t.deps.db.select().from(chat).where(eq(chat.id, made.chatId!));
 		expect(row!.closedAt).not.toBeNull();

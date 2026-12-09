@@ -24,7 +24,7 @@
 	const store = $derived(host.store);
 	const workspace = $derived(host.workspace);
 	const moreAnchor = $derived(host.moreAnchor);
-	const SELECTABLE = ["project", "pinned", "docs", "prototypes", "repos", "canvases"] as const;
+	const SELECTABLE = ["project", "pinned", "docs", "prototypes", "repos"] as const;
 	const selectableHere = (kind: string | undefined, section: string | null) => (SELECTABLE as readonly string[]).includes(kind ?? "doc") || (!!section && (SELECTABLE as readonly string[]).includes(section));
 	/** A row held on a touch screen: its action sheet. */
 	const hold = new HoldSheet(() => props.sidebar.items, {

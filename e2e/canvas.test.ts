@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
-import { PREVIEW_FIXTURE, servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
-import { type E2E, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, drag as dragOver, grip, idOf, journey, layout, openCanvas, posOf, rememberCanvas, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
+import { type E2E, startE2E, until, addOnCanvas, blockActionNames } from "./harness.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, drag as dragOver, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, sidebarView, toast, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The workspace canvas with two people on it. The tests are one journey:
@@ -50,8 +50,6 @@ const requestChips = (page: Page) => page.locator("[data-board-request] [data-co
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
 const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
-/** The blocks drawn in a frame (directly in it). */
-const members = (page: Page, frameId: string) => page.locator(`${TOP}[data-frame-member="${frameId}"]`);
 /** The size a block's frame is held at, as written on it: `auto` while its content decides the height. */
 const frameOf = (page: Page, id: string) => byId(page, id).evaluate((el) => ({ w: (el as HTMLElement).style.width, h: (el as HTMLElement).style.height }));
 const gripOf = async (page: Page, id: string, where: string) => {
@@ -82,9 +80,24 @@ async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 	if (!spot) throw new Error("no empty spot on the canvas");
 	return spot;
 }
-/** Where a point on one person's screen is on the canvas, and where that is on another's screen. */
-const toCanvas = (at: { x: number; y: number }, view: { x: number; y: number; zoom: number }) => ({ x: (at.x - area.x - view.x) / view.zoom, y: (at.y - area.y - view.y) / view.zoom });
-const toScreen = (at: { x: number; y: number }, view: { x: number; y: number; zoom: number }) => ({ x: area.x + view.x + at.x * view.zoom, y: area.y + view.y + at.y * view.zoom });
+/** Undo or Redo as the canvas menu has it: its words ("Undo move") and whether it can be pressed. */
+async function historyEntry(page: Page, which: "undo" | "redo"): Promise<{ words: string; disabled: boolean }> {
+	const spot = await emptySpot(page);
+	await page.mouse.click(spot.x, spot.y, { button: "right" });
+	const menu = page.getByRole("menu", { name: "Canvas" });
+	await menu.waitFor({ timeout: 5000 });
+	const entry = menu.getByRole("menuitem").filter({ has: page.locator(`[data-canvas-command='${which}']`) });
+	const found = { words: await entry.innerText(), disabled: await entry.isDisabled() };
+	await page.keyboard.press("Escape");
+	await menu.waitFor({ state: "detached", timeout: 5000 });
+	return found;
+}
+const historyWords = async (page: Page, which: "undo" | "redo") => (await historyEntry(page, which)).words;
+/** Keys pressed on the canvas itself. */
+async function keys(page: Page, combo: string) {
+	await page.locator("[data-canvas]").focus();
+	await page.keyboard.press(combo);
+}
 
 /** Natural width of an image block's picture: above zero once it has loaded. */
 const decoded = (page: Page, name: string) => page.locator(`${TOP} img[alt="${name}"]`).evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
@@ -491,103 +504,6 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"a block is grabbed by its text, its buttons and its placeholder state, in one gesture; a selected note is never edited on the canvas and still moves by its text",
-		journey("canvas-grab-anywhere", both, async () => {
-			await alex.keyboard.press("Escape");
-			// By the text of a note that is not selected and not being edited.
-			const brief = await posOf(alex, ids.brief);
-			const text = await boxOf(byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
-			await drag(alex, { x: text.x + 60, y: text.y + 10 }, { x: text.x + 60, y: text.y + 50 });
-			expect(await posOf(alex, ids.brief)).toEqual({ x: brief.x, y: brief.y + 40 });
-			await until("hannah sees the note moved by its text", () => posOf(hannah, ids.brief), (p) => p.y === brief.y + 40);
-			expect(await editable(alex, ids.brief)).toBe("false");
-			expect(await alex.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
-
-			// By a button: the block moves and the button is not pressed.
-			const repo = await posOf(alex, ids.repo);
-			const explore = await boxOf(byId(alex, ids.repo).getByRole("button", { name: /Explore/ }));
-			// Alt held: the block moves by exactly what the pointer did, not to the edge of a neighbour in line.
-			await alex.keyboard.down("Alt");
-			await drag(alex, { x: explore.x + 30, y: explore.y + 10 }, { x: explore.x + 30, y: explore.y - 20 });
-			await alex.keyboard.up("Alt");
-			expect(await posOf(alex, ids.repo)).toEqual({ x: repo.x, y: repo.y - 30 });
-			expect(await alex.locator("[data-repo-explorer]").count()).toBe(0);
-
-			// Nothing ever asked for the groups of other workspaces.
-			expect(libraryRequests).toEqual([]);
-
-			// A selected note clicked again stays as it is: it is written in the pane beside the canvas, never on it.
-			// Its text is still a handle: dragged by it, the note moves and no text is selected.
-			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
-			expect(await editable(alex, ids.brief)).toBe("false");
-			await alex.waitForTimeout(700);
-			await byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }).click();
-			expect(await editable(alex, ids.brief)).toBe("false");
-			expect(await pane(alex).count()).toBe(0);
-			const resting = await posOf(alex, ids.brief);
-			const line = await boxOf(byId(alex, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
-			await drag(alex, { x: line.x + 4, y: line.y + 10 }, { x: line.x + 4, y: line.y - 30 });
-			expect(await posOf(alex, ids.brief)).toEqual({ x: resting.x, y: resting.y - 40 });
-			expect(await editable(alex, ids.brief)).toBe("false");
-			expect(await alex.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
-			await until("hannah sees the note back where it started", () => posOf(hannah, ids.brief), (p) => p.x === brief.x && p.y === brief.y);
-			await alex.keyboard.press("Escape");
-		}),
-		60_000,
-	);
-
-	test(
-		"a finger pans the board from a block, and drags the selected block by its text too",
-		journey("canvas-touch-drag", both, async () => {
-			// A touch screen: the browser would take a finger on scrolling text for itself unless every part of a block says it may not.
-			const context = await e2e.browser.newContext({ viewport: WIDE, deviceScaleFactor: 1, hasTouch: true });
-			try {
-				const [name, value] = e2e.seeded.cookies.alex.split("=");
-				await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
-				// The board's old canvas, as the harness's own pages have it.
-				await context.addInitScript(() => {
-					try {
-						localStorage.setItem("yard:library-canvas", "1");
-					} catch {}
-				});
-				await rememberCanvas(e2e, context, "alex");
-				const phone = await context.newPage();
-				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/canvases/main")}`, { waitUntil: "domcontentloaded" });
-				await phone.waitForSelector(CANVAS_READY, { state: "attached", timeout: 20_000 });
-				if (((phone.viewportSize()?.width ?? 1440)) < 900) await phone.locator("[data-view-row] [data-board-view='canvas']").click();
-				await phone.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-				const cdp = await context.newCDPSession(phone);
-				// With Alt held (modifier 1) the note moves by exactly what the finger did: no snapping to a neighbour in line.
-				const finger = async (from: { x: number; y: number }, by: { x: number; y: number }) => {
-					await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from], modifiers: 1 });
-					for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + (by.x * i) / 8, y: from.y + (by.y * i) / 8 }], modifiers: 1 });
-					await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], modifiers: 1 });
-				};
-				const start = await posOf(phone, ids.brief);
-				const text = await boxOf(byId(phone, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
-				// A finger on a block that is not selected pans the board; a tap selects it, and then a drag moves it.
-				const view = await viewOf(phone);
-				await finger({ x: text.x + 80, y: text.y + 10 }, { x: 40, y: 80 });
-				await until("the board panned", () => viewOf(phone), (v) => Math.round(v.x - view.x) === 40 && Math.round(v.y - view.y) === 80);
-				expect(await posOf(phone, ids.brief)).toEqual(start);
-				const moved = await boxOf(byId(phone, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
-				await phone.touchscreen.tap(moved.x + 80, moved.y + 10);
-				await until("selected", () => selectionOf(phone), (ids) => ids.length === 1);
-				await finger({ x: moved.x + 80, y: moved.y + 10 }, { x: 40, y: 80 });
-				await until("the note followed the finger", () => posOf(phone, ids.brief), (p) => p.x === start.x + 40 && p.y === start.y + 80);
-				await until("alex sees it moved", () => posOf(alex, ids.brief), (p) => p.x === start.x + 40 && p.y === start.y + 80);
-				// And back, by its label row.
-				const label = await grip(byId(phone, ids.brief));
-				await finger(label, { x: -40, y: -80 });
-				await until("alex sees it back", () => posOf(alex, ids.brief), (p) => p.x === start.x && p.y === start.y);
-			} finally {
-				await context.close();
-			}
-		}),
-		60_000,
-	);
-
-	test(
 		"a block resizes from its corners and edges, never below its minimum, for both; a double-click on a grip gives the height back to the content",
 		journey("canvas-resize", both, async () => {
 			// Alt held: a frame goes exactly where its grip is let go, not to the edge of a neighbour in line.
@@ -748,70 +664,6 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"a link block picks up its page's preview: a typed title stays, one Undo takes a new link away, and it can be read again",
-		journey("canvas-link-preview", both, async () => {
-			const card = (page: Page, text: string) => {
-				const block = blockWith(page, text);
-				return Promise.all([block.locator("[data-link-site]").innerText(), block.locator("[data-link-title]").innerText(), block.locator("[data-link-description]").innerText()]).catch(() => null);
-			};
-			// The link made with a title of its own keeps it; the pasted address had none and takes the page's.
-			for (const page of both()) {
-				await until("the titled link shows its page", () => card(page, shown("/article?design")), (v) => JSON.stringify(v) === JSON.stringify([PREVIEW_FIXTURE.site, "Design doc", PREVIEW_FIXTURE.description]));
-				await until("the pasted link shows its page", () => card(page, shown("/article?pasted")), (v) => JSON.stringify(v) === JSON.stringify([PREVIEW_FIXTURE.site, PREVIEW_FIXTURE.title, PREVIEW_FIXTURE.description]));
-			}
-			// The picture comes from the page's own server: asked for late, without a referrer. At the default size the card stays compact and shows none.
-			const cover = blockWith(alex, shown("/article?pasted")).locator("[data-link-cover] img");
-			expect(await cover.evaluate((img) => [img.getAttribute("src"), img.getAttribute("referrerpolicy"), img.getAttribute("loading")])).toEqual([`${site.url}/cover.png`, "no-referrer", "lazy"]);
-			expect(await cover.isVisible()).toBe(false);
-			// Made wider, the block has room for it.
-			const pasted = await idOf(alex, shown("/article?pasted"));
-			const east = await gripOf(alex, pasted, "right edge");
-			await drag(alex, east, { x: east.x + 140, y: east.y });
-			for (const page of both()) await until("the cover shows", () => byId(page, pasted).locator("[data-link-cover] img").evaluate((img) => (img as HTMLImageElement).naturalWidth > 0 && img.getBoundingClientRect().height > 60), Boolean, 10_000);
-			// Back to the size it had (the taller card would lie over its neighbour for the rest of the journey).
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("the card is compact again", () => byId(page, pasted).locator("[data-link-cover] img").isVisible(), (visible) => !visible);
-
-			// An address dragged in from another window becomes a link block where it is let go, and reads its page too.
-			// Both see the whole canvas (a block far from someone's view is not in their page), so both can read it.
-			for (const page of both()) await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
-			const free = await emptySpot(alex);
-			await alex.evaluate(
-				({ url, x, y }) => {
-					const data = new DataTransfer();
-					data.setData("text/uri-list", `# dragged from elsewhere\r\n${url}`);
-					data.setData("text/plain", url);
-					const root = document.querySelector("[data-canvas]")!;
-					const init = { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true };
-					if (root.dispatchEvent(new DragEvent("dragover", init))) throw new Error("the canvas does not take a dragged address");
-					root.dispatchEvent(new DragEvent("drop", init));
-				},
-				{ url: `${site.url}/article?undone`, ...free },
-			);
-			for (const page of both()) await until("the dropped link shows its page", () => card(page, shown("/article?undone")), (v) => v?.[1] === PREVIEW_FIXTURE.title);
-			const dropped = await boxOf(blockWith(alex, shown("/article?undone")));
-			expect(Math.abs(dropped.x - free.x)).toBeLessThan(40);
-			expect(Math.abs(dropped.y - free.y)).toBeLessThan(40);
-			// A new link and its preview are one step: Undo once and the block is gone, for both.
-			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("the third link is gone", () => page.locator(TOP, { hasText: shown("/article?undone") }).count(), (n) => n === 0);
-
-			// The page changed: "Refresh preview" reads it again. The title that was typed still stays.
-			site.page.description = "Rewritten after launch: what changed and why.";
-			try {
-				const design = await idOf(alex, "Design doc");
-				await byId(alex, design).click({ position: { x: 100, y: 12 } });
-				await blockAction(byId(alex, design).getByRole("toolbar", { name: "Block actions" }), "Refresh preview");
-				for (const page of both()) await until("the refreshed link", () => card(page, shown("/article?design")), (v) => JSON.stringify(v) === JSON.stringify([PREVIEW_FIXTURE.site, "Design doc", "Rewritten after launch: what changed and why."]));
-			} finally {
-				site.page.description = PREVIEW_FIXTURE.description;
-			}
-			expect(await topCount(alex)).toBe(onCanvas);
-		}),
-		90_000,
-	);
-
-	test(
 		"a file chosen with the Upload tool becomes an image block for both",
 		journey("canvas-upload-picker", both, async () => {
 			await alex.locator("[data-canvas-upload]").setInputFiles({ name: "chosen.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
@@ -846,71 +698,6 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(Math.abs(dropped.x - point.x)).toBeLessThan(40);
 			expect(Math.abs(dropped.y - point.y)).toBeLessThan(40);
 			expect(await alex.locator("[data-canvas] [role='status']", { hasText: "Drop to add" }).count()).toBe(0);
-		}),
-		60_000,
-	);
-
-	test(
-		"each sees the other's cursor where it is",
-		journey("canvas-presence", both, async () => {
-			// Each is drawn at the same place on the canvas, whatever the other's pan and zoom.
-			const shown = async (from: Page, to: Page, at: { x: number; y: number }) => toScreen(toCanvas(at, await viewOf(from)), await viewOf(to));
-			const at = { x: area.x + 820, y: area.y + 240 };
-			await alex.mouse.move(at.x - 40, at.y - 40);
-			await alex.mouse.move(at.x, at.y, { steps: 5 });
-			const cursor = hannah.locator("[data-presence-cursor='Alex']");
-			await cursor.waitFor({ state: "attached", timeout: 5000 });
-			const his = await shown(alex, hannah, at);
-			await until("alex's cursor on hannah's screen", () => cursor.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - his.x) < 4 && Math.abs(b.y - his.y) < 4);
-			expect(await cursor.innerText()).toContain("Alex");
-
-			const hers = { x: area.x + 500, y: area.y + 600 };
-			await hannah.mouse.move(hers.x, hers.y, { steps: 3 });
-			const other = alex.locator("[data-presence-cursor='Hannah']");
-			await other.waitFor({ state: "attached", timeout: 5000 });
-			const seen = await shown(hannah, alex, hers);
-			await until("hannah's cursor on alex's screen", () => other.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - seen.x) < 4 && Math.abs(b.y - seen.y) < 4);
-			expect(await other.innerText()).toContain("Hannah");
-
-			// A jump glides over several frames instead of stepping, and comes to rest exactly where the pointer stopped.
-			const frames = hannah.evaluate(
-				() =>
-					new Promise<{ x: number; y: number }[]>((resolve) => {
-						const seen: { x: number; y: number }[] = [];
-						const sample = () => {
-							const box = document.querySelector("[data-presence-cursor='Alex'] svg")?.getBoundingClientRect();
-							if (box) seen.push({ x: box.x, y: box.y });
-							if (seen.length < 60) requestAnimationFrame(sample);
-							else resolve(seen);
-						};
-						requestAnimationFrame(sample);
-					}),
-			);
-			const target = { x: at.x - 260, y: at.y + 140 };
-			await alex.mouse.move(target.x, target.y);
-			const path = await frames;
-			const end = await shown(alex, hannah, target);
-			const start = path[0]!;
-			const between = path.filter((p) => Math.abs(p.x - start.x) > 2 && Math.abs(p.x - end.x) > 2);
-			expect(between.length).toBeGreaterThan(2);
-			await until("alex's cursor at rest", () => cursor.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - end.x) < 1 && Math.abs(b.y - end.y) < 1);
-
-			// Panning here moves the remote cursor along with the canvas in the same frame, with no easing.
-			const before = await viewOf(hannah);
-			await hannah.mouse.wheel(0, 120);
-			const panned = await until("hannah panned", () => viewOf(hannah), (v) => v.x !== before.x || v.y !== before.y);
-			const now = await hannah.evaluate(
-				() =>
-					new Promise<{ x: number; y: number }>((resolve) =>
-						requestAnimationFrame(() => {
-							const box = document.querySelector("[data-presence-cursor='Alex'] svg")!.getBoundingClientRect();
-							resolve({ x: box.x, y: box.y });
-						}),
-					),
-			);
-			const expected = toScreen(toCanvas(target, await viewOf(alex)), panned);
-			expect(Math.abs(now.x - expected.x)).toBeLessThan(1);
-			expect(Math.abs(now.y - expected.y)).toBeLessThan(1);
 		}),
 		60_000,
 	);
@@ -1166,6 +953,96 @@ describe("the workspace canvas, shared by two people", () => {
 		}),
 		60_000,
 	);
+
+	test(
+		"Undo and Redo are named in the canvas menu; Redo by its keys; an undone upload leaves its file, and Redo brings the picture back",
+		journey("canvas-undo-redo", both, async () => {
+			await alex.keyboard.press("Escape");
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			const start = await posOf(alex, ids.thread);
+			const handle = await grip(byId(alex, ids.thread));
+			await drag(alex, handle, { x: handle.x + 60, y: handle.y + 30 });
+			const moved = await until("moved", () => posOf(alex, ids.thread), (p) => p.x > start.x && p.y > start.y);
+			expect(await historyWords(alex, "undo")).toStartWith("Undo move");
+			await keys(alex, "Control+z");
+			for (const page of both()) await until("undone", () => posOf(page, ids.thread), (p) => p.x === start.x && p.y === start.y);
+			expect(await historyWords(alex, "redo")).toStartWith("Redo move");
+			await keys(alex, "Control+y");
+			for (const page of both()) await until("redone", () => posOf(page, ids.thread), (p) => p.x === moved.x && p.y === moved.y);
+			expect((await historyEntry(alex, "redo")).disabled).toBe(true);
+			await keys(alex, "Control+z");
+			await keys(alex, "Control+Shift+z");
+			for (const page of both()) await until("Ctrl+Shift+Z", () => posOf(page, ids.thread), (p) => p.x === moved.x && p.y === moved.y);
+
+			const chooser = alex.waitForEvent("filechooser");
+			await addOnCanvas(tools(alex), "Upload");
+			await (await chooser).setFiles({ name: "undone.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
+			for (const page of both()) await until("the picture shows", () => decoded(page, "undone.png"), (w) => w > 0, 20_000);
+			expect(await historyWords(alex, "undo")).toStartWith("Undo upload");
+			await keys(alex, "Control+z");
+			for (const page of both()) await until("the upload undone", () => page.locator(`${TOP} img[alt="undone.png"]`).count(), (n) => n === 0);
+			expect([...new Glob("**/uploads/*undone*.png").scanSync({ cwd: e2e.stack.dataDir, dot: true })].length).toBe(1);
+			await keys(alex, "Control+y");
+			for (const page of both()) await until("the upload redone", () => decoded(page, "undone.png"), (w) => w > 0, 20_000);
+			await keys(alex, "Control+z");
+			for (const page of both()) await until("and undone again", () => page.locator(`${TOP} img[alt="undone.png"]`).count(), (n) => n === 0);
+		}),
+		120_000,
+	);
+
+	test(
+		"a dragged block snaps to another block's edge and shows a guide; with Alt held it goes where the pointer puts it",
+		journey("canvas-snap", both, async () => {
+			await alex.keyboard.press("Escape");
+			const { zoom } = await viewOf(alex);
+			const other = await posOf(alex, ids.questions);
+			// A place for the thread with its left edge 3px (on screen) left of the questions note's, clear of every other block.
+			const plan = await alex.evaluate(
+				({ moving, target }) => {
+					const area = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
+					const box = (el: Element) => el.getBoundingClientRect();
+					const self = box(document.querySelector(`[data-canvas-layer] > [data-bid="${moving}"]`)!);
+					const left = box(document.querySelector(`[data-canvas-layer] > [data-bid="${target}"]`)!).left - 3;
+					const others = [...document.querySelectorAll(`[data-canvas-layer] > [data-bid]:not([data-bid="${moving}"]), [data-canvas-toolbar], [data-canvas-zoom], [data-chat-window], [data-sidebar='left']`)].map(box);
+					for (let top = area.top + 60; top + self.height < area.bottom - 20; top += 10) {
+						if (others.every((r) => left + self.width + 16 < r.left || left - 16 > r.right || top + self.height + 16 < r.top || top - 16 > r.bottom)) return { from: { x: self.right - 30, y: self.top + 14 }, to: { x: left + self.width - 30, y: top + 14 } };
+					}
+					return null;
+				},
+				{ moving: ids.thread, target: ids.questions },
+			);
+			if (!plan) throw new Error("no room for the thread beside the questions note");
+			const start = await posOf(alex, ids.thread);
+			const guide = alex.locator("[data-snap-guide='x']");
+			const move = async () => {
+				await alex.mouse.move(plan.from.x, plan.from.y);
+				await alex.mouse.down();
+				await alex.mouse.move(plan.from.x + 8, plan.from.y + 8, { steps: 2 });
+				await alex.mouse.move(plan.to.x, plan.to.y, { steps: 12 });
+			};
+			await move();
+			await until("a guide at the questions note's left edge", () => guide.count(), (n) => n >= 1);
+			await alex.mouse.up();
+			await until("the guide is gone", () => guide.count(), (n) => n === 0);
+			for (const page of both()) await until("lined up", () => posOf(page, ids.thread), (p) => p.x === other.x);
+			await keys(alex, "Control+z");
+			await until("undone", () => posOf(alex, ids.thread), (p) => p.x === start.x && p.y === start.y);
+			await alex.keyboard.down("Alt");
+			try {
+				await move();
+				await alex.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+				expect(await guide.count()).toBe(0);
+				await alex.mouse.up();
+			} finally {
+				await alex.keyboard.up("Alt");
+			}
+			const free = await until("moved", () => posOf(alex, ids.thread), (p) => p.x !== start.x || p.y !== start.y);
+			expect(Math.abs(free.x - (other.x - 3 / zoom))).toBeLessThanOrEqual(1);
+			await keys(alex, "Control+z");
+			await until("undone again", () => posOf(alex, ids.thread), (p) => p.x === start.x && p.y === start.y);
+		}),
+		90_000,
+	);
 });
 
 test("no page asked for groups of other workspaces", () => {
@@ -1175,3 +1052,47 @@ test("no page asked for groups of other workspaces", () => {
 test("the canvas logged no errors", () => {
 	expect(e2e.errors).toEqual([]);
 });
+
+test(
+	"a block moved after the runner froze stays where it was put; Save says why it waits; the runner back applies it, and Undo in the toast puts it back",
+	journey("canvas-offline", () => [alex], async () => {
+		const stored = async (id: string) => (await runnerBlocks()).find((block) => block.id === id);
+		const unsaved = alex.locator("[data-footer-unsaved]");
+		const id = ids.questions;
+		const first = await grip(byId(alex, id));
+		await drag(alex, first, { x: first.x - 40, y: first.y + 30 });
+		const start = await until("moved once", () => posOf(alex, id), (at) => !!at);
+		await until("the runner has it", () => stored(id), (b) => !!b && b.x === start.x && b.y === start.y, 15_000);
+		await sidebarView(alex, "projects");
+		await until("the footer counts it", () => unsaved.innerText(), (t) => /\d+ unsaved/.test(t));
+
+		// The runner stops answering but its connection stays.
+		e2e.stack.runner.freeze();
+		const from = await grip(byId(alex, id));
+		await drag(alex, from, { x: from.x + 140, y: from.y + 90 });
+		const moved = await until("moved", () => posOf(alex, id), (at) => at.x !== start.x || at.y !== start.y);
+		await alex.locator("[data-canvas][data-canvas-offline]").waitFor({ timeout: 40_000 });
+		expect(await posOf(alex, id)).toEqual(moved);
+		await until("the footer says the changes wait", () => unsaved.innerText(), (t) => /\d+ (changes? )?waiting/.test(t));
+		await unsaved.click();
+		const blocked = alex.locator("[data-save-blocked]");
+		await blocked.waitFor({ timeout: 15_000 });
+		expect(await blocked.innerText()).toContain("The computer is offline");
+		expect(await blocked.locator("xpath=..").getByRole("button", { name: "Save" }).isDisabled()).toBe(true);
+		await alex.keyboard.press("Escape");
+
+		await e2e.stack.runner.stop();
+		await e2e.stack.runner.start();
+		const applied = toast(alex, /Applied \d+ changes? made while the computer was away/);
+		await applied.waitFor({ timeout: 40_000 });
+		await alex.waitForSelector(CANVAS_READY, { timeout: 15_000 });
+		expect(await alex.locator("[data-canvas][data-canvas-offline]").count()).toBe(0);
+		expect(await posOf(alex, id)).toEqual(moved);
+		await until("the runner has the move", () => stored(id), (b) => !!b && b.x === moved.x && b.y === moved.y, 20_000);
+		await applied.getByRole("button", { name: "Undo" }).click();
+		await toast(alex, /Undone/).waitFor({ timeout: 20_000 });
+		await until("back where it was", () => posOf(alex, id), (at) => at.x === start.x && at.y === start.y, 20_000);
+		await until("for the runner too", () => stored(id), (b) => !!b && b.x === start.x && b.y === start.y, 20_000);
+	}),
+	180_000,
+);

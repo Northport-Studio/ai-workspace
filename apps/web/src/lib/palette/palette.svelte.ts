@@ -12,8 +12,7 @@ import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/format/settings-sectio
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { openOrgSettings } from "#lib/org-settings/tabs.ts";
 import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
-import { tabName } from "#lib/state/sheets.svelte.ts";
-import { libraryHref, mainCanvasHref, prototypeHref, tabHref } from "#lib/workspace/places.ts";
+import { libraryHref, mainCanvasHref, prototypeHref } from "#lib/workspace/places.ts";
 import { projectNeed } from "#lib/workspace/home-lists.ts";
 import { projectStatus } from "#lib/workspace/project-groups.ts";
 import { filesOnScreen } from "#lib/files/files-list.svelte.ts";
@@ -82,15 +81,13 @@ export interface PaletteContext {
 
 /** The feature (plan 05) each workspace command belongs to. */
 const COMMAND_FEATURE: Partial<Record<string, FeatureKey>> = {
-	"action:canvas": "canvas",
 	"action:insights": "insights",
 	"action:apps": "hosting",
 	"action:monitors": "health",
 	"action:feedback-inbox": "feedback",
-	"action:new-note": "canvas",
 };
-/** Rows of one kind that are a feature's: its docs, prototypes and canvases. */
-const KIND_FEATURE: Partial<Record<string, FeatureKey>> = { doc: "docs", prototype: "prototypes", canvas: "canvas" };
+/** Rows of one kind that are a feature's: its docs and prototypes. */
+const KIND_FEATURE: Partial<Record<string, FeatureKey>> = { doc: "docs", prototype: "prototypes" };
 const commandFeature = (id: string): FeatureKey | undefined => COMMAND_FEATURE[id] ?? KIND_FEATURE[id.slice(0, id.indexOf(":"))];
 
 /** At most this many files by name while searching (workspace files, uploads, project folders). */
@@ -374,9 +371,6 @@ export class CommandPalette {
 			if (row.archived) continue;
 			const href = prototypeHref(base, row.sheetId, row.id);
 			commands.push({ id: `prototype:${row.id}`, section: "Prototypes", title: row.title, hint: "Prototype", keywords: "prototype screens design", href, ref: { kind: "prototype", id: row.id, label: row.title }, run: () => void goto(href) });
-		}
-		for (const canvas of session.sheets?.canvases ?? []) {
-			if (canvas.id) commands.push({ id: `canvas:${canvas.id}`, section: "Sheets", title: tabName(canvas), hint: "Sheet", keywords: "canvas sheet", run: () => void goto(tabHref(base, canvas.id)) });
 		}
 
 		// ── The chats of the project on screen ─────────────────────────

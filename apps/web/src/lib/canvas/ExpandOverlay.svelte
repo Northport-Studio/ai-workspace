@@ -2,7 +2,9 @@
 	import { noteFragmentName, type Block } from "@yard/shared/canvas";
 	import { Button, ExpandShell, Icon, ImageViewer, Status, Tag, WebFrame, ZoomButtons } from "@yard/shared/ui";
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
-	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
+	import type { default as RichEditor, AppendKind } from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import { repoBlocksOf } from "./repo-blocks.svelte.ts";
 	import FilePreviewPane from "#lib/library/FilePreviewPane.svelte";
@@ -65,7 +67,7 @@
 				<!-- The left padding is the margin the block handles (and the "+") sit in. -->
 				<div class="expand-note mx-auto box-content flex max-w-[680px] flex-col gap-2 py-[30px] pl-[48px] pr-5 sm:pr-[48px]">
 					{#if fragment}
-						<RichEditor
+						{#if LoadedEditor}<LoadedEditor
 							label="Note"
 							bind:this={editor}
 							{fragment}
@@ -77,7 +79,7 @@
 							plus
 							placeholders={item?.editable ? NOTE_PLACEHOLDERS : null}
 							autofocus={canvas.focusTitle === shownId}
-						/>
+						/>{/if}
 					{/if}
 					{#if item?.editable}
 						<div class="mt-2 flex flex-wrap gap-1.5">

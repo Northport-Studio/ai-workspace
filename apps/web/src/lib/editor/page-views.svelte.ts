@@ -20,7 +20,8 @@ import CanvasEmbedView from "./CanvasEmbedView.svelte";
 import CardsView from "./CardsView.svelte";
 import RefGroupView from "./RefGroupView.svelte";
 import EmbedView from "./EmbedView.svelte";
-import { ReferenceNodeView, type EditorReferences } from "./references.svelte.ts";
+import { ReferenceNodeView } from "./references.svelte.ts";
+import type { EditorReferences } from "./reference-shown.ts";
 
 /** What a top-level node of a page is, for its tick box. */
 export interface PageNodeInfo {

@@ -5,8 +5,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import type { Socket } from "bun";
 import { DockerDriver } from "./docker.ts";
-import type { BoxSpec, ExecHandle } from "./driver.ts";
-import { runInBox } from "./driver.ts";
+import { type BoxSpec, type ExecHandle, runInBox } from "./driver.ts";
 import { Demuxer, DockerEngine, dockerSocket, type EngineStats, planFromExecArgs, statsRow } from "./engine.ts";
 
 /** A multiplexed frame: 8-byte header (stream, 0, 0, 0, big-endian length), then the payload. */
@@ -131,22 +130,13 @@ const noCli = () => {
 };
 
 describe("exec over the Engine API", () => {
-	test("stdout and stderr are split from the multiplexed stream, frames cut anywhere, and the exit code read after", async () => {
-		const engine = new DockerEngine(socketPath);
-		const res = await collect(engine.exec({ container: "yard-ws-ws_1", cmd: ["print", "out", "err", "3"], env: [] }, undefined, noCli));
-		expect(res).toEqual({ stdout: "out!", stderr: "err", code: 3 });
-	});
-
-	test("stdin is written and its end reaches the command", async () => {
-		const engine = new DockerEngine(socketPath);
-		const text = "héllo\n".repeat(20_000);
-		const res = await collect(engine.exec({ container: "yard-ws-ws_1", cmd: ["cat"], env: [] }, text, noCli));
-		expect(res).toEqual({ stdout: text, stderr: "", code: 0 });
-	});
-
-	test("a container that is not running fails as `docker exec` does", async () => {
-		const res = await collect(new DockerEngine(socketPath).exec({ container: "yard-stopped", cmd: ["true"], env: [] }, undefined, noCli));
-		expect(res).toEqual({ stdout: "", stderr: "Error response from daemon: container yard-stopped is not running\n", code: 1 });
+	const text = "héllo\n".repeat(20_000);
+	test.each([
+		{ what: "stdout and stderr are split from the multiplexed stream, frames cut anywhere, and the exit code read after", container: "yard-ws-ws_1", cmd: ["print", "out", "err", "3"], stdin: undefined, out: { stdout: "out!", stderr: "err", code: 3 } },
+		{ what: "stdin is written and its end reaches the command", container: "yard-ws-ws_1", cmd: ["cat"], stdin: text, out: { stdout: text, stderr: "", code: 0 } },
+		{ what: "a container that is not running fails as `docker exec` does", container: "yard-stopped", cmd: ["true"], stdin: undefined, out: { stdout: "", stderr: "Error response from daemon: container yard-stopped is not running\n", code: 1 } },
+	])("$what", async ({ container, cmd, stdin, out }) => {
+		expect(await collect(new DockerEngine(socketPath).exec({ container, cmd: [...cmd], env: [] }, stdin, noCli))).toEqual(out);
 	});
 
 	test("kill drops the connection and reports the signal", async () => {

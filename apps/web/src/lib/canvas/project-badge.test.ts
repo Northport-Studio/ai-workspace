@@ -6,11 +6,8 @@ const active = (title: string, links: string[]) => ({ title, links, state: "acti
 const done = (title: string, links: string[], statusLabel = "PR #12 merged") => ({ title, links, state: "done" as const, statusLabel });
 
 describe("projectBadge", () => {
-	test("no project links the block: no badge", () => {
+	test("active projects are counted; no project links the block: no badge", () => {
 		expect(projectBadge("b1", [active("Billing", ["b2"])])).toBeUndefined();
-	});
-
-	test("active projects are counted", () => {
 		expect(projectBadge("b1", [active("Billing", ["b1"])])).toEqual({ text: "In 1 project", tone: "accent", title: 'Linked into "Billing"' });
 		expect(projectBadge("b1", [active("Billing", ["b1"]), active("Bulk select", ["b1", "b2"])])?.text).toBe("In 2 projects");
 	});

@@ -23,11 +23,8 @@ describe("projectSteps", () => {
 });
 
 describe("projectChecks", () => {
-	test("says Not run when nothing ran", () => {
+	test("says Not run when nothing ran; a run going with failures is failing", () => {
 		expect(projectChecks({ testRuns: [], criteria: criteria(null) })).toEqual({ label: "Not run", tone: "neutral" });
-	});
-
-	test("a run going with failures is failing", () => {
 		expect(projectChecks({ testRuns: [run("running", 2, null)], criteria: criteria(null) })).toEqual({ label: "2 failing", tone: "danger" });
 	});
 

@@ -7,16 +7,15 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addDoc, blocksMap, docIds, docsMap, pageFragment } from "@yard/shared/canvas";
 import type { DocShareState } from "@yard/shared/contract";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { auditEvent, canvasSheet, docShare, runner, secret, workspace, workspaceMember } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { auditEvent, canvasSheet, docShare, secret, workspace, workspaceMember } from "../db/schema/index.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
 let alex: TestUser;
 let vic: TestUser;
 let vera: TestUser;
-let eve: TestUser;
 let orgId: string;
 let wsId: string;
 let docId: string;
@@ -29,7 +28,6 @@ const docOf = (id: string) => {
 	if (!docs.has(id)) docs.set(id, new Y.Doc());
 	return docs.get(id)!;
 };
-const json = async <T>(res: Response) => (await res.json()) as T;
 const PNG = Buffer.from("89504e470d0a1a0a", "hex");
 const IMAGE_BLOCK = "blk_0123456789abcdefghjkmnpqrs";
 const PROTO_BLOCK = "blk_1123456789abcdefghjkmnpqrs";
@@ -72,20 +70,10 @@ beforeAll(async () => {
 	t = await createTestApp();
 	const { db, links, rooms } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const join = async (email: string, name: string) => {
-		const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email, role: "member" }));
-		const who = await t.signUp(email, name);
-		await who.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-		return who;
-	};
-	vic = await join("vic@northport.dev", "Vic Editor");
-	vera = await join("vera@northport.dev", "Vera Viewer");
-	eve = await t.signUp("eve@elsewhere.dev", "Eve");
-	await eve.post("/v1/orgs", { name: "Elsewhere" });
-	const [host] = await db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.66.0" }).returning();
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	vic = await t.addMember(alex, orgId, "vic@northport.dev", "Vic Editor");
+	vera = await t.addMember(alex, orgId, "vera@northport.dev", "Vera Viewer");
+	wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId) });
 	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: vera.id, role: "viewer" });
 
 	links.isOnline = () => online;
@@ -150,20 +138,9 @@ describe("making and managing a link", () => {
 		expect(audited.every((a) => a.actorId === vic.id)).toBe(true);
 	});
 
-	test("a workspace viewer cannot make, reset or stop a link; another organization does not see the doc", async () => {
-		expect((await vera.put(share(vera))).status).toBe(403);
-		expect((await vera.post(`${share(vera)}/reset`)).status).toBe(403);
-		expect((await vera.delete(share(vera))).status).toBe(403);
-		for (const res of [await eve.get(share(eve)), await eve.put(share(eve))]) expect(res.status).toBe(404);
-	});
-
+	// A workspace viewer making, resetting or stopping one, and another organization, are authz.test.ts's.
 	test("on a doc kept apart, only whoever made it and workspace owners manage the link", async () => {
-		const hannah = await (async () => {
-			const invite = await json<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" }));
-			const who = await t.signUp("hannah@northport.dev", "Hannah");
-			await who.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-			return who;
-		})();
+		const hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah");
 		// Hannah may edit the workspace but did not make it: she reads it, and does not manage its link.
 		expect((await json<DocShareState>(await hannah.get(share(hannah, restrictedDoc)))).canManage).toBe(false);
 		expect((await hannah.put(share(hannah, restrictedDoc))).status).toBe(403);
@@ -182,26 +159,22 @@ describe("making and managing a link", () => {
 	test("an API key cannot open a doc to the public", async () => {
 		const made = await json<{ secret: string }>(await alex.post("/v1/me/api-keys", { name: "script", scopes: ["read", "write"] }));
 		const res = await t.request(share(alex), { method: "PUT", origin: null, headers: { authorization: `Bearer ${made.secret}` } });
-		expect(res.status).toBe(403);
-		expect((await json<{ code: string }>(res)).code).toBe("key_not_allowed");
+		expect([res.status, (await json<{ code: string }>(res)).code]).toEqual([403, "key_not_allowed"]);
 	});
 
-	test("deleting the doc ends its link", async () => {
+	test.each([
+		["deleting the doc", (id: string) => docsMap(docOf(docIds.workspace(wsId))).delete(id)],
+		["archiving the workspace", async () => {
+			const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
+			await t.deps.workspaces.archive(ws!);
+		}],
+	])("%s ends its link", async (_, end: (id: string) => unknown) => {
 		const id = placeDoc(docIds.workspace(wsId), "Short-lived", "Soon gone.");
 		const url = (await json<DocShareState>(await alex.put(share(alex, id)))).share!.url!;
-		docsMap(docOf(docIds.workspace(wsId))).delete(id);
+		await end(id);
 		expect((await page(url)).status).toBe(404);
 		const [row] = await t.deps.db.select().from(docShare).where(eq(docShare.docId, id));
 		expect(row!.revokedAt).not.toBeNull();
-	});
-
-	test("archiving the workspace ends its links", async () => {
-		const id = placeDoc(docIds.workspace(wsId), "Archived later", "Text.");
-		const url = (await json<DocShareState>(await alex.put(share(alex, id)))).share!.url!;
-		const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
-		await t.deps.workspaces.archive(ws!);
-		expect((await page(url)).status).toBe(404);
-		expect((await t.deps.db.select().from(docShare).where(and(eq(docShare.docId, id))))[0]!.revokedAt).not.toBeNull();
 		await t.deps.db.update(workspace).set({ status: "ready", archivedAt: null }).where(eq(workspace.id, wsId));
 	});
 
@@ -214,8 +187,7 @@ describe("making and managing a link", () => {
 		const off = await json<DocShareState>(await alex.get(share(alex)));
 		expect(off).toEqual({ share: null, canManage: true, allowed: false });
 		const refused = await alex.put(share(alex));
-		expect(refused.status).toBe(403);
-		expect((await json<{ code: string }>(refused)).code).toBe("public_links_disabled");
+		expect([refused.status, (await json<{ code: string }>(refused)).code]).toEqual([403, "public_links_disabled"]);
 		await alex.patch(`/v1/orgs/${orgId}`, { allowPublicDocLinks: true });
 	});
 });
@@ -246,17 +218,7 @@ describe("the page a link opens", () => {
 		expect(html).not.toContain("cht_secretchat");
 		// Nobody is named: not who made the doc or the link, nor anyone's address.
 		for (const leak of ["Alex Kim", "Vic Editor", "@northport.dev", "<script", "<form", "<input", "/v1/"]) expect(html).not.toContain(leak);
-	});
-
-	test("an edit in Yard shows on the next load", async () => {
-		const doc = docOf(docIds.workspace(wsId));
-		applyMarkdownToFragment(pageFragment(doc, docId), `${PAGE}\nAdded after sharing.\n`);
-		expect(await (await page(url)).text()).toContain("Added after sharing.");
-		applyMarkdownToFragment(pageFragment(doc, docId), PAGE);
-	});
-
-	test("carries headers that keep it out of search, frames, caches and referrers, with no script allowed", async () => {
-		const res = await page(url);
+		// Its headers keep it out of search, frames, caches and referrers, with no script allowed.
 		expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
 		expect(res.headers.get("referrer-policy")).toBe("no-referrer");
 		expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -265,6 +227,11 @@ describe("the page a link opens", () => {
 		expect(csp).toContain("frame-ancestors 'none'");
 		expect(csp).not.toContain("script-src");
 		expect(res.headers.get("set-cookie")).toBeNull();
+		// An edit in Yard shows on the next load.
+		const doc = docOf(docIds.workspace(wsId));
+		applyMarkdownToFragment(pageFragment(doc, docId), `${PAGE}\nAdded after sharing.\n`);
+		expect(await (await page(url)).text()).toContain("Added after sharing.");
+		applyMarkdownToFragment(pageFragment(doc, docId), PAGE);
 	});
 
 	test("serves the doc's pictures and no other file", async () => {

@@ -18,12 +18,13 @@
 # that sets the project directory to the checkout (Coolify: Docker Compose Location /compose.yml, and
 # COMPOSE_PROFILES=server in its environment).
 #
-# The server profile publishes the API on 127.0.0.1:8787 and the web app on 127.0.0.1:8080 for a TLS proxy on the
-# same host (YARD_API_PORT and YARD_WEB_PORT change that). Put the proxy in front and route:
-#   https://app.example.com  → web:8080
-#   https://api.example.com  → api:8787   (WebSockets on /ws and /ws/*)
-# On Coolify set the domains on the services instead (web → https://app.example.com:8080, api →
-# https://api.example.com:8787), and move the host ports off Coolify's 8080 (YARD_WEB_PORT=127.0.0.1:18080).
+# The server profile exposes the API on 8787 and the web app on 8080 to a proxy on compose's network, and binds no
+# host port. On Coolify set the domains on the services (web → https://app.example.com:8080, api →
+# https://api.example.com:8787); its proxy routes to those container ports.
+# For a TLS proxy of your own on the same host, deploy/compose.ports.yml publishes them on 127.0.0.1:8787 and
+# 127.0.0.1:8080 (deploy/.env.example turns it on with COMPOSE_FILE). Route:
+#   https://app.example.com  → 127.0.0.1:8080
+#   https://api.example.com  → 127.0.0.1:8787   (WebSockets on /ws and /ws/*)
 services:
   db:
     profiles: [server]
@@ -88,8 +89,6 @@ services:
       DESKTOP_RELEASES_REPO: ${DESKTOP_RELEASES_REPO:-}
     expose:
       - "8787"
-    ports:
-      - "${YARD_API_PORT:-127.0.0.1:8787}:8787"
 
   web:
     profiles: [server]
@@ -102,8 +101,6 @@ services:
       PUBLIC_API_WS_URL: ${PUBLIC_API_WS_URL:?set PUBLIC_API_WS_URL (wss://…)}
     expose:
       - "8080"
-    ports:
-      - "${YARD_WEB_PORT:-127.0.0.1:8080}:8080"
 
   runner:
     profiles: [runner]

@@ -3,10 +3,10 @@
  * Seeded turns sit on either side of the boundary, so a number that lands in
  * the wrong period, bucket or group shows.
  */
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { agentUsage, user, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp } from "../testing/harness.ts";
+import { claimAdmin, createTestApp, type TestApp } from "../testing/harness.ts";
 import { insightWindow } from "./admin-insights.ts";
 
 let t: TestApp;
@@ -17,11 +17,7 @@ const DAY = 86_400_000;
 async function adminApp() {
 	t = await createTestApp();
 	const alex = await t.signUp("alex@northport.dev");
-	const log = spyOn(console, "log").mockImplementation(() => {});
-	await alex.post("/v1/admin/claim/request");
-	const code = log.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("admin claim code for"))!.match(/(\d{4}-\d{4})/)![1]!;
-	log.mockRestore();
-	expect((await alex.post("/v1/admin/claim", { code })).status).toBe(200);
+	await claimAdmin(alex);
 	return alex;
 }
 
@@ -132,10 +128,4 @@ test("overview, usage, compare, organizations and people count this period again
 	expect(p.cohorts).toHaveLength(7);
 	expect(p.cohorts.at(-1).active).toHaveLength(1);
 	expect(p.weeklyActive.current).toBe(2);
-});
-
-test("insights are for instance admins only", async () => {
-	t = await createTestApp();
-	const sam = await t.signUp("sam@northport.dev");
-	for (const path of ["overview", "usage", "orgs", "people"]) expect((await sam.get(`/v1/admin/insights/${path}`)).status).toBe(403);
 });

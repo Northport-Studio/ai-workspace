@@ -6,7 +6,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import type { EditorReferences } from "./references.svelte.ts";
+import type { EditorReferences } from "./reference-shown.ts";
 
 const RAW = /\[block (blk_[a-z0-9]+)\]/g;
 const key = new PluginKey<DecorationSet>("blockIds");

@@ -1,8 +1,10 @@
 /** Unified diff text (`git diff`) → the rows `DiffLines` draws, with syntax highlighting inside the lines. */
 import type { DiffLine } from "@yard/shared/ui";
-import { GENERATED } from "@yard/shared/review";
 import { escapeHtml } from "@yard/shared";
 import { highlightLines } from "./highlight.ts";
+
+/** Lockfiles, minified bundles and source maps: written by tools, rarely read in a diff. */
+const GENERATED = /(^|\/)(bun\.lockb?|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|Gemfile\.lock|poetry\.lock|uv\.lock|composer\.lock|go\.sum|flake\.lock|deno\.lock|[^/]+\.min\.(js|css)|[^/]+\.map)$/;
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/;
 

@@ -102,10 +102,11 @@ const entries = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
 const inline = (key: string, after: string | null = null) => ({ list: "feedback:ws:inbox", key, after, index: 0, icon: "trash" as const });
 
 describe("Countdown", () => {
-	test("ends after its time, and a pause keeps the time left", () => {
+	test("ends after its time, a pause keeps the time left, and cancelled it never ends", () => {
 		const { clock, advance } = fakeClock();
 		let ended = 0;
 		const timer = new Countdown(10_000, () => ended++, clock);
+		new Countdown(100, () => ended++, clock).cancel();
 		advance(4_000);
 		timer.pause();
 		advance(60_000);
@@ -117,15 +118,6 @@ describe("Countdown", () => {
 		advance(1);
 		expect(ended).toBe(1);
 		expect(timer.done).toBe(true);
-	});
-
-	test("cancelled, it never ends", () => {
-		const { clock, advance } = fakeClock();
-		let ended = 0;
-		const timer = new Countdown(100, () => ended++, clock);
-		timer.cancel();
-		advance(1_000);
-		expect(ended).toBe(0);
 	});
 });
 
@@ -196,18 +188,6 @@ describe("Undo after a bulk delete", () => {
 		expect(committed).toBe(1);
 	});
 
-	test("Undo of a held-back delete only brings it back into the lists: nothing was deleted", async () => {
-		const { undos, toasts, advance } = setup();
-		let committed = 0;
-		const id = undos.offer({ text: "1 file deleted", noun: files, parts: [{ count: 1, hides: ["sheet:s1"], commit: async () => (committed++, []) }] })!;
-		toasts.act(id);
-		advance(UNDO_MS * 2);
-		await settle();
-		expect(committed).toBe(0);
-		expect(undos.isHidden("sheet:s1")).toBe(false);
-		expect(toasts.shown.at(-1)?.text).toBe("Restored 1 file");
-	});
-
 	test("dismissing the toast commits at once", async () => {
 		const { undos, toasts } = setup();
 		let committed = 0;
@@ -217,42 +197,12 @@ describe("Undo after a bulk delete", () => {
 		expect(committed).toBe(1);
 	});
 
-	test("closing the tab commits every waiting delete, with keepalive", async () => {
-		const { undos } = setup();
-		const committed: boolean[] = [];
-		undos.offer({ text: "1 file deleted", noun: files, parts: [{ count: 1, commit: async ({ keepalive }) => (committed.push(keepalive), []) }] });
-		undos.offer({ text: "2 files deleted", noun: files, parts: [{ count: 2, commit: async ({ keepalive }) => (committed.push(keepalive), []) }] });
-		undos.flush(true);
-		await settle();
-		expect(committed).toEqual([true, true]);
-		expect(undos.waiting).toBe(0);
-	});
-
-	test("leaving the workspace commits its deletes; moving inside it does not", async () => {
-		const { undos } = setup();
-		let committed = 0;
-		undos.offer({ text: "1 file deleted", noun: files, scope: "/acme/w/main", parts: [{ count: 1, commit: async () => (committed++, []) }] });
-		undos.leave("/acme/w/main/files");
-		undos.leave("/acme/w/main");
-		await settle();
-		expect(committed).toBe(0);
-		undos.leave("/acme/w/mainline");
-		await settle();
-		expect(committed).toBe(1);
-	});
-
-	test("what cannot be restored, and what cannot be deleted, is said in the error tone", async () => {
-		const { undos, toasts, advance } = setup();
+	test("what cannot be restored is said in the error tone", async () => {
+		const { undos, toasts } = setup();
 		const id = undos.offer({ text: "3 files deleted", noun: files, parts: [{ count: 2, undo: () => true }, { count: 1, undo: () => false, lostWhy: "its canvas is closed" }] })!;
 		toasts.act(id);
 		await settle();
 		expect(toasts.shown.at(-1)).toMatchObject({ text: "Restored 2 files. 1 file could not be restored: its canvas is closed", tone: "error" });
-		undos.offer({ text: "1 file deleted", noun: files, parts: [{ count: 1, hides: ["sheet:x"], commit: async () => [{ title: "Plan", reason: "the runner is offline" }] }] });
-		advance(UNDO_MS);
-		await settle();
-		expect(toasts.shown.at(-1)).toMatchObject({ text: `"Plan" could not be deleted: the runner is offline`, tone: "error" });
-		// It comes back into the lists: it is still there.
-		expect(undos.isHidden("sheet:x")).toBe(false);
 	});
 
 	test("nothing deleted, no toast", () => {
@@ -272,20 +222,6 @@ describe("Undo in the removed row (inline)", () => {
 		expect(undos.isHidden("feedback:e1")).toBe(true);
 		expect(keys.rows.length).toBe(1);
 		expect(undos.undoKeys).toEqual({ keys: "⌘Z", ariaKeys: "Meta+Z" });
-	});
-
-	test("Undo brings the entry back without deleting it, says nothing, and the row leaves", async () => {
-		const { undos, toasts, keys, advance } = setup();
-		let committed = 0;
-		const id = undos.offer({ text: `"Plan" deleted`, noun: entries, inline: inline("e1"), parts: [{ count: 1, hides: ["feedback:e1"], commit: async () => (committed++, []) }] })!;
-		undos.undo(id);
-		advance(UNDO_MS * 2);
-		await settle();
-		expect(committed).toBe(0);
-		expect(undos.isHidden("feedback:e1")).toBe(false);
-		expect(undos.inline).toEqual([]);
-		expect(toasts.shown).toEqual([]);
-		expect(keys.rows.length).toBe(0);
 	});
 
 	test("the delete runs when the 10 s are over, held while the row is pointed at or focused", async () => {
@@ -331,28 +267,52 @@ describe("Undo in the removed row (inline)", () => {
 		expect(undos.waiting).toBe(0);
 		expect(toasts.shown.map((t) => t.text)).toEqual(["2 files deleted", "Restored 2 files"]);
 	});
+});
 
-	test("leaving the workspace commits it; closing the tab commits with keepalive", async () => {
+describe.each(["toast", "inline"] as const)("a held-back delete offered as %s", (mode: "toast" | "inline") => {
+	/** One entry, hidden from the lists until `commit` runs. */
+	const offer = (undos: Module.UndoDeletes, commit: Module.DeletePart["commit"], scope?: string) =>
+		undos.offer({ text: `"Plan" deleted`, noun: entries, scope, ...(mode === "inline" && { inline: inline("e1") }), parts: [{ count: 1, hides: ["feedback:e1"], commit }] })!;
+
+	test("Undo only brings it back into the lists: nothing was deleted, and only the toast says so", async () => {
+		const { undos, toasts, keys, advance } = setup();
+		let committed = 0;
+		const id = offer(undos, async () => (committed++, []));
+		if (mode === "toast") toasts.act(id);
+		else undos.undo(id);
+		advance(UNDO_MS * 2);
+		await settle();
+		expect(committed).toBe(0);
+		expect(undos.isHidden("feedback:e1")).toBe(false);
+		expect(undos.inline).toEqual([]);
+		expect(keys.rows.length).toBe(0);
+		expect(toasts.shown.at(-1)?.text).toBe(mode === "toast" ? "Restored 1 entry" : undefined);
+	});
+
+	test("leaving the workspace commits it, moving inside it does not; closing the tab commits every waiting one with keepalive", async () => {
 		const { undos } = setup();
 		const committed: boolean[] = [];
-		const part = () => ({ count: 1, commit: async ({ keepalive }: { keepalive: boolean }) => (committed.push(keepalive), []) });
-		undos.offer({ text: `"A" deleted`, noun: entries, scope: "/acme/w/main", inline: inline("a"), parts: [part()] });
-		undos.leave("/acme/w/main/feedback");
+		const commit = async ({ keepalive }: { keepalive: boolean }) => (committed.push(keepalive), []);
+		offer(undos, commit, "/acme/w/main");
+		undos.leave("/acme/w/main/files");
+		undos.leave("/acme/w/main");
 		await settle();
 		expect(committed).toEqual([]);
-		undos.leave("/acme/w/other");
+		undos.leave("/acme/w/mainline");
 		await settle();
 		expect(committed).toEqual([false]);
-		undos.offer({ text: `"B" deleted`, noun: entries, inline: inline("b"), parts: [part()] });
+		offer(undos, commit);
+		offer(undos, commit);
 		undos.flush(true);
 		await settle();
-		expect(committed).toEqual([false, true]);
+		expect(committed).toEqual([false, true, true]);
+		expect(undos.waiting).toBe(0);
 		expect(undos.inline).toEqual([]);
 	});
 
-	test("a delete that fails names the entry, and it comes back into the list", async () => {
+	test("a delete that fails names it in the error tone, and it comes back into the lists", async () => {
 		const { undos, toasts, advance } = setup();
-		undos.offer({ text: `"Plan" deleted`, noun: entries, inline: inline("e1"), parts: [{ count: 1, hides: ["feedback:e1"], commit: async () => [{ title: "Plan", reason: "you are offline" }] }] });
+		offer(undos, async () => [{ title: "Plan", reason: "you are offline" }]);
 		advance(UNDO_MS);
 		await settle();
 		expect(toasts.shown.at(-1)).toMatchObject({ text: `"Plan" could not be deleted: you are offline`, tone: "error" });

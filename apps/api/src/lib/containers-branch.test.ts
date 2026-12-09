@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { container, containerRepo, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { container, containerRepo, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 
 /**
@@ -29,10 +29,10 @@ beforeAll(async () => {
 	const { db } = t.deps;
 	const owner = await t.signUp("branches@northport.dev", "Owner");
 	userId = owner.id;
-	const org = (await (await owner.post("/v1/orgs", { name: "Northport" })).json()) as { id: string };
-	const [run] = await db.insert(runner).values({ scope: "org", orgId: org.id, name: "box-01", tokenHash: "h-box-01", version: "0.66.0" }).returning();
-	ws = (await db.insert(workspace).values({ orgId: org.id, slug: "studio", name: "Studio", status: "ready", runnerId: run!.id, createdBy: owner.id }).returning())[0]!;
-	r = (await db.insert(repo).values({ orgId: org.id, slug: "app", fullName: "northport/app", cloneUrl: "https://github.com/northport/app.git" }).returning())[0]!;
+	const orgId = await t.createOrg(owner, "Northport");
+	const wsId = await t.addWorkspace(orgId, owner, { slug: "studio", name: "Studio", runnerId: await t.addRunner(orgId) });
+	ws = (await db.select().from(workspace).where(eq(workspace.id, wsId)))[0]!;
+	r = (await db.insert(repo).values({ orgId, slug: "app", fullName: "northport/app", cloneUrl: "https://github.com/northport/app.git" }).returning())[0]!;
 	await db.insert(workspaceRepo).values({ workspaceId: ws.id, repoId: r.id, status: "ready", head: "1111111" });
 	t.deps.repos.readToken = async () => null;
 	t.deps.repos.sync = async () => {};

@@ -15,7 +15,6 @@
 import type { StateCore, StateInline } from "markdown-it";
 import { createMarkdown } from "@yard/shared/markdown";
 import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
-import { stripReviewExplanations } from "@yard/shared/review";
 import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
@@ -451,7 +450,7 @@ withImages.core.ruler.push("galleries", galleries);
 withImages.inline.ruler.before("link", "yard_reference", references);
 
 /** The reply without the fences the chat draws as a form or as cards. */
-const prose = (text: string) => stripChatSteps(stripReviewExplanations(stripChatActions(stripChatQuestions(text))));
+const prose = (text: string) => stripChatSteps(stripChatActions(stripChatQuestions(text)));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {

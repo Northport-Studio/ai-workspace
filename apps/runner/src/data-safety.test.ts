@@ -10,7 +10,6 @@ import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 import { StateFile } from "./state.ts";
 
-
 describe("state files", () => {
 	test("two writers of one state file keep each other's entries and never hand an id out twice", () => {
 		const file = join(tempDir("yard-state-"), "posix.json");

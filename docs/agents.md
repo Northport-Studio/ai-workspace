@@ -319,11 +319,13 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
 - the selected blocks (with note text inlined) or, with nothing selected,
   none (every block, when the sender's account reads the whole workspace);
   repository highlights as "pay particular attention to".
-  A workspace message takes its context from the sheet that was open
-  (`sheetId` on `POST /v1/chats/{id}/messages`): its selected blocks, its notes'
-  paths under `sheets/<id>/`, and the sheet named in the prompt. A mirror on
-  it is listed as its source block, read from the source's sheet, and only
-  when the sender may open that sheet; otherwise it is left out;
+  A workspace message takes its context from the tab that was open
+  (`sheetId` on `POST /v1/chats/{id}/messages`; null for the workspace's own
+  document, the main canvas): its selected blocks, its notes' paths (under
+  `sheets/<id>/` for a tab kept apart), and the tab named in the prompt. Old
+  extra canvases (`kind = canvas`) are ignored. A mirror on
+  it is listed as its source block, read from the source's tab, and only
+  when the sender may open that tab; otherwise it is left out;
 - the question contract below;
 - the recent conversation, quoted, and the new message.
 

@@ -4,12 +4,11 @@ import type { Chat } from "@yard/shared/contract";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
 
-/* Restrictions went: everything on a sheet (its chats, its files, a document of docs) is open to every member of the workspace. What a workspace's channel carries of a chat's text does not change. */
+/* Restrictions went: everything in a workspace (its chats, its files, a document of docs) is open to every member of the workspace. What a workspace's channel carries of a chat's text does not change. */
 let stack: TestStack;
 let alex: Person;
 let hannah: Person;
 let wsId: string;
-let sheet: { id: string; docId: string };
 let blockChat: string;
 let runnerId: string;
 const sockets: HubSocket[] = [];
@@ -35,9 +34,8 @@ beforeAll(async () => {
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 	await alex.json(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { method: "PUT", json: { role: "editor" } });
-	sheet = await alex.json(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Plans" } });
-	blockChat = (await alex.json<Chat>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: "stat1", sheetId: sheet.id, title: "Revenue" } })).id;
-	await alex.json(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=${encodeURIComponent(`sheets/${sheet.id}/canvas/plan.md`)}`, { method: "PUT", json: { content: "# Plan\n" } });
+	blockChat = (await alex.json<Chat>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: "stat1", sheetId: null, title: "Revenue" } })).id;
+	await alex.json(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=${encodeURIComponent("canvas/plan.md")}`, { method: "PUT", json: { content: "# Plan\n" } });
 });
 afterAll(async () => {
 	for (const s of sockets) s.stop();
@@ -45,10 +43,10 @@ afterAll(async () => {
 });
 
 describe("nothing is restricted within a workspace", () => {
-	test("every member reads a sheet's chats and files", async () => {
+	test("every member reads a block's chats and files", async () => {
 		expect((await hannah.request(`/v1/chats/${blockChat}`)).status).toBe(200);
 		expect((await hannah.json<{ chats: { chatId: string }[] }>(`/v1/workspaces/${wsId}/block-chats`)).chats.map((c) => c.chatId)).toContain(blockChat);
-		const path = `sheets/${sheet.id}/canvas/plan.md`;
+		const path = "canvas/plan.md";
 		expect((await hannah.json<{ content: string }>(`/v1/workspaces/${wsId}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`)).content).toBe("# Plan\n");
 		expect((await hannah.json<{ files: string[] }>(`/v1/workspaces/${wsId}/fs/files?scope=workspace`)).files).toContain(path);
 	});
@@ -62,12 +60,7 @@ describe("nothing is restricted within a workspace", () => {
 		expect(library.docs.find((d) => d.id === docId)).toMatchObject({ sheetId: null });
 	});
 
-	test("a person outside the workspace still finds nothing", async () => {
-		const eve = await stack.signUp("eve@elsewhere.dev", "Eve");
-		expect((await eve.request(`/v1/chats/${blockChat}`)).status).toBe(404);
-		expect((await eve.request(`/v1/workspaces/${wsId}/sheets`)).status).toBe(404);
-	});
-
+	// A person outside the workspace still finds nothing: apps/api/src/v1/authz.test.ts checks every route for that.
 	test("the workspace channel carries none of a chat's text", async () => {
 		const mine = hub(alex);
 		const onWorkspace: HubEvent[] = [];

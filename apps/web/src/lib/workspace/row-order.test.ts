@@ -6,10 +6,8 @@ const id = (row: { id: string }) => row.id;
 const rows = (...ids: string[]) => ids.map((value) => ({ id: value }));
 
 describe("sortByOrder", () => {
-	test("placed rows first, in the person's order; the others after, as given", () => {
+	test("placed rows first, in the person's order; the others after, as given; no order keeps the default", () => {
 		expect(sortByOrder(rows("a", "b", "c", "d"), id, ["c", "a"]).map(id)).toEqual(["c", "a", "b", "d"]);
-	});
-	test("no order keeps the default", () => {
 		expect(sortByOrder(rows("a", "b"), id, []).map(id)).toEqual(["a", "b"]);
 	});
 });

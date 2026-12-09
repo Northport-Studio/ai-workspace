@@ -103,13 +103,10 @@ describe("isTyping", () => {
 });
 
 describe("a sequence of two keys", () => {
-	test("is split into its keys and written with \"then\"", () => {
+	test("is split into its keys and written with \"then\", and does not match as one key press", () => {
 		expect(sequenceOf(KEYS.settingsMenu)).toEqual(["G", "S"]);
 		expect(sequenceOf("Mod+Shift+Z")).toBeNull();
 		expect(formatKeys("G S", false)).toBe("G then S");
-	});
-
-	test("does not match as one key press", () => {
 		expect(matches("G S", press("g"), false)).toBe(false);
 	});
 });

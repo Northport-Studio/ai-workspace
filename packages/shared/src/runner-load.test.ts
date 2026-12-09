@@ -7,7 +7,7 @@ const idle: HostStats = { cpuPercent: 10, load1: 0.5, memUsedBytes: 4 * GB, memT
 const box = (over: Partial<BoxStats> = {}): BoxStats => ({ container: null, cpuPercent: 20, cpuLimit: 2, memBytes: 0.5 * GB, memLimitBytes: 2 * GB, ...over });
 
 describe("hostLoad", () => {
-	test("each resource at its thresholds", () => {
+	test("each resource at its thresholds; the load average counts only with the core count; missing numbers never warn", () => {
 		expect(hostLoad(idle, 8)).toEqual({ level: "normal", reasons: [] });
 		expect(hostLoad({ ...idle, cpuPercent: 89.9 }, 8).level).toBe("normal");
 		expect(hostLoad({ ...idle, cpuPercent: 90 }, 8)).toEqual({ level: "high", reasons: ["cpu"] });
@@ -16,30 +16,21 @@ describe("hostLoad", () => {
 		expect(hostLoad({ ...idle, memUsedBytes: 15.6 * GB }, 8).level).toBe("critical");
 		expect(hostLoad({ ...idle, diskUsedBytes: 450 * GB }, 8)).toEqual({ level: "high", reasons: ["disk"] });
 		expect(hostLoad({ ...idle, diskUsedBytes: 490 * GB }, 8).level).toBe("critical");
-	});
-
-	test("the load average counts only with the core count", () => {
 		expect(hostLoad({ ...idle, load1: 12 }, 8)).toEqual({ level: "high", reasons: ["cpu"] });
 		expect(hostLoad({ ...idle, load1: 11.9 }, 8).level).toBe("normal");
 		expect(hostLoad({ ...idle, load1: 12 }, null).level).toBe("normal");
-	});
-
-	test("missing numbers never warn", () => {
 		expect(hostLoad(undefined, 8).level).toBe("normal");
 		expect(hostLoad({ cpuPercent: null, load1: null, memUsedBytes: null, memTotalBytes: null, diskUsedBytes: 99, diskTotalBytes: null }, 8).level).toBe("normal");
 	});
 });
 
 describe("boxLoad", () => {
-	test("CPU and memory against the workspace's limits", () => {
+	test("CPU and memory against the workspace's limits; a workspace without limits is never flagged by its boxes", () => {
 		expect(boxLoad([box()]).level).toBe("normal");
 		expect(boxLoad([box({ cpuPercent: 180 })])).toEqual({ level: "high", reasons: ["cpu-limit"], box: null });
 		expect(boxLoad([box({ cpuPercent: 195 })]).level).toBe("critical");
 		expect(boxLoad([box({ memBytes: 1.8 * GB })])).toEqual({ level: "high", reasons: ["memory-limit"], box: null });
 		expect(boxLoad([box({ memBytes: 1.95 * GB })]).level).toBe("critical");
-	});
-
-	test("a workspace without limits is never flagged by its boxes", () => {
 		expect(boxLoad([box({ cpuPercent: 800, cpuLimit: null, memBytes: 15 * GB, memLimitBytes: null })]).level).toBe("normal");
 		expect(boxLoad([]).level).toBe("normal");
 		expect(boxLoad(undefined).level).toBe("normal");

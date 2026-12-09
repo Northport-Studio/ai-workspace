@@ -1,16 +1,17 @@
 import type { TestUser } from "./harness.ts";
 
-const canvases = new Map<string, Promise<string>>();
+/** The doc the tests' plain chats are started from: the workspace has no chat of its own, so a test that only needs a chat in its box uses a doc's. */
+const TEST_DOC = "doc_testchats01";
+const made = new WeakMap<TestUser, Map<string, Promise<string>>>();
 
-/** A canvas of the workspace for tests that only need a chat in its box: the workspace has no chat of its own. */
-export function testCanvas(who: TestUser, wsId: string): Promise<string> {
-	let made = canvases.get(wsId);
-	if (!made) {
-		made = who.post(`/v1/workspaces/${wsId}/sheets`, { name: "Chats" }).then(async (res) => ((await res.json()) as { id: string }).id);
-		canvases.set(wsId, made);
+/** Where that person's chat on that doc is read (`GET`), made the first time it is asked for. */
+export const plainChatPath = async (who: TestUser, wsId: string): Promise<string> => {
+	let mine = made.get(who);
+	if (!mine) made.set(who, (mine = new Map()));
+	let id = mine.get(wsId);
+	if (!id) {
+		id = who.post(`/v1/workspaces/${wsId}/chats`, { docId: TEST_DOC }).then(async (res) => ((await res.json()) as { id: string }).id);
+		mine.set(wsId, id);
 	}
-	return made;
-}
-
-/** Where that person's chat on that canvas is read (`GET`), made when they have none. */
-export const plainChatPath = async (who: TestUser, wsId: string): Promise<string> => `/v1/workspaces/${wsId}/chat?canvas=${await testCanvas(who, wsId)}`;
+	return `/v1/chats/${await id}`;
+};

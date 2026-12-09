@@ -1,7 +1,7 @@
 import { memoryKillText, RequestError } from "@yard/shared";
 import { keepsDocs, DEFAULT_FILING_RULES, docSlugs, folderCounts, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import type { ChatQuestion } from "@yard/shared/chat";
-import type { AgentChoice, AgentLimitWindow, AgentTodo, BackgroundProcess, ChatBackgroundProcess, ChatActivity, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatSummary, ChatContextCanvas, ChatContextDoc, ChatContextLink, ContextEntity, ChatFromChat, ChatPlace, ChatScopeKind, PrototypePrefs, QueueReason } from "@yard/shared/contract";
+import type { AgentChoice, AgentLimitWindow, AgentTodo, BackgroundProcess, ChatBackgroundProcess, ChatActivity, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatSummary, ChatContextDoc, ChatContextLink, ContextEntity, ChatFromChat, ChatPlace, ChatScopeKind, PrototypePrefs, QueueReason } from "@yard/shared/contract";
 import type { AgentTerminalParams, AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import type { chat, chatMessage, chatQueue, DraftMonitorsChoice, runner, StoredBackground, TurnMode } from "../../../db/schema/index.ts";
@@ -311,16 +311,12 @@ export interface SendInput extends AgentChoice {
 	/** Stats given as context (Insights): their card ids, or every stat the sender may open. Each is described through `forAgent`. */
 	statIds?: string[];
 	allStats?: boolean;
-	/** Changes of the project's review digest asked about: described to the agent from the digest. Only in a project. */
-	reviewChanges?: { repo: string; changeId: string }[];
 	/** Context blocks of any tab, beside `contextBlockIds`: each is read from its own tab's document, when the sender may open it. */
 	contextBlocks?: TabBlock[];
 	/** The doc the message was written in: a chat with no doc yet is stored with it, in the document `sheetId` when that keeps docs (the caller checked it). */
 	docId?: string;
 	/** Docs given as context, whole or by section. */
 	contextDocs?: ChatContextDoc[];
-	/** Canvases given whole as context. */
-	contextCanvases?: ChatContextCanvas[];
 	/** Things attached from outside the chat's place, as links: told to the agent as references. */
 	contextLinks?: ChatContextLink[];
 	/** Things and files given as context: resolved, with what they depend on, into the files the agent reads. */

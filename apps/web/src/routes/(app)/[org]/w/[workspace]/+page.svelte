@@ -25,7 +25,7 @@
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
-	import { MAIN_SHEET, tabHref } from "#lib/workspace/places.ts";
+	import { MAIN_SHEET } from "#lib/workspace/places.ts";
 	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
 	import { kindNote, pickUpRows } from "#lib/workspace/home-rows.ts";
 
@@ -135,7 +135,6 @@
 		const newest = [...library.docs.filter((doc) => !doc.archived)].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 		for (const doc of newest) push("doc", { kind: "doc", id: doc.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: doc.id }), relativeTime(doc.createdAt));
 		for (const proto of library.prototypes.filter((p) => !p.archived)) push("prototype", { kind: "prototype", id: proto.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, proto.id), "");
-		for (const sheet of sheets.canvases ?? []) if (sheet.id) push("canvas", { kind: "canvas", id: sheet.id, label: sheet.name || "Sheet" }, sheet.name || "Sheet", tabHref(base, sheet.id), relativeTime((sheet as { updatedAt?: string }).updatedAt));
 		for (const repo of sidebar()?.repoRows ?? []) push("repo", { kind: "repo", id: repo.id, label: repo.title }, repo.title, repo.href ?? `${base}/repos`, "");
 		// The open tabs left unfinished lead (unsent text, a selection), each saying how it was left; then 5 of the rest.
 		const tabs = (session.openTabs?.tabs ?? []).map((tab) => ({ key: tab.key, ref: tab.ref, label: tab.label, href: `${base}${tab.href}`, selected: tab.selection?.text, draft: tab.draft }));

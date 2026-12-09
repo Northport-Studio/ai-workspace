@@ -9,7 +9,7 @@ import { baseName, parseCodeTarget, type Reference } from "@yard/shared/doc";
 import { api, unwrap } from "#lib/api.ts";
 import { rankFiles } from "#lib/code/search.ts";
 import { sourcesOf, type WorkspaceSources } from "#lib/code/sources.svelte.ts";
-import type { ReferenceOption, ReferencePrompt, ReferenceScope } from "#lib/editor/references.svelte.ts";
+import type { ReferenceOption, ReferencePrompt, ReferenceScope } from "#lib/editor/reference-shown.ts";
 import { fileView } from "#lib/files/view-options.svelte.ts";
 
 /** At most this many files of a repository are listed for a search. */

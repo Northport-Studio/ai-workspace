@@ -10,14 +10,13 @@
  *   yard project create --title "<title>" [--instructions <file>|-] [--repo <repo>[@<branch>]]… [--base <branch>] [--attach <path>]…
  *   yard project message <project> (--file <path> | -) [--no-wake]
  *   yard chat list
- *   yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
+ *   yard chat message <chat|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
  *   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
  *   yard crew run <rule> "<task>"|--file <path>|- [--agent <name>] [--role <role>] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard crew status [<child>] | cancel <child>
  *   yard agent list
  *   yard agent call <agent> --task <file>|- [--computer <name>|any] [--wait [--timeout <seconds>]] [--key <key>]
  *   yard project note <project> --title "<title>" (--file <path> | -)
- *   yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
  *   yard worktree list [--project <name>]
  *   yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
@@ -40,9 +39,9 @@
  *   yard needs set desktop [--os windows|macos|linux] [--real-screen] [--gpu] [--kvm] --why "<text>" | show
  *   yard remote runners | run [--timeout <minutes>] -- <command…> | status [<run>] | cancel <run>
  *   yard computers (= yard remote runners; yard remote computers too)
- *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
- *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
- *   yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]
+ *   yard flow list | show <id> | create <file.json> [--draft] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
+ *   yard cron list | show <id> | create <file.json> [--draft] [--source <repo>:<path>]…
+ *   yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft] [--source <repo>:<path>]…]
  *   yard insight list | add "<question>" [--source <name>] [--viz …] | ask --sql "<query>" --title "<title>" [--viz …]
  *   yard incident list | show <inc_…> | update <inc_…> <status> "<text>" | postmortem <inc_…> [--brief]
  *
@@ -107,9 +106,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  (else at the end). Says which it was
   yard worktree order <repo>… [--project <name>]  the order they deploy and merge in, first first
   yard chat list                                 the chats you may write to: id, what each is about, status
-  yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
-                                                 a message to another chat of the workspace (a doc's, a canvas's,
-                                                 a project's), shown there as from this chat. It
+  yard chat message <chat|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]
+                                                 a message to another chat of the workspace (a doc's or a
+                                                 project's), shown there as from this chat. It
                                                  starts that chat's agent on it; --no-wake only delivers it
   yard chat message agent:<name> (--file <path> | -) [--attach <path>]…
                                                  from an agent's turn: a message to another of the workspace's agents, in
@@ -136,12 +135,6 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard project note <project> --title "<title>" (--file <path> | -)
                                                  a Markdown note on another project's canvas, for material it should
                                                  keep (findings, a hand-over). Prints its file there
-  yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]
-                                                 a canvas of the workspace (in the workspace's box), for spatial
-                                                 material: code excerpts, diagrams, groups. With --doc it is placed in
-                                                 that doc as [[canvas:<id>]](title), after the section --after heads or
-                                                 at the end. Prints its id and directory, ~/workspace/sheets/<id>, where
-                                                 the yard-canvas commands work as for any sheet
   yard worktree list [--project <name>]          checkouts of a project
   yard worktree add <repo> [--base <branch>] [--readonly] [--project <name>]
                                                  check a repository out in a project (or make a read-only one writable);
@@ -307,8 +300,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  "assertions": [{ "type": "status_code", "expected": 200 }], "captures" }],
                                                  "schedule": "5m", "active": true, "environmentId": "<name or id>" }
                                                  URLs and values may use {{env.HOST}}, {{steps.0.body.id}}, {{captures.x}}
-                                                 --draft: made as a draft with its block in the document this turn was
-                                                 sent from (or the canvas --sheet <sht_…>), connected to its repositories; a person
+                                                 --draft: made as a draft with its block in the workspace's own
+                                                 document, connected to its repositories; a person
                                                  turns it on. In a project it is always a draft of the project, merged
                                                  into the workspace by a person. --source <repo>:<path> (repeatable):
                                                  a file it was written from; give one for every such file
@@ -320,18 +313,18 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard cron list                                 cron monitors: status, schedule, last ping
   yard cron show <cmon_…>                        one, with its ping URL and recent executions
   yard cron create <file.json>                   { "name", "schedule": "0 3 * * *", "graceSeconds": 300, "maxRuntimeSeconds": 600 }
-                                                 takes --draft, --sheet and --source like yard flow create
+                                                 takes --draft and --source like yard flow create
   yard env list                                  monitor environments and their variables (secret values never shown)
   yard env set <environment> <NAME> [<value>|-] [--secret] [--create]
                                                  set a variable (- reads the value from stdin); --create makes the environment
-                                                 (with --draft, --sheet and --source like yard flow create). Without a
+                                                 (with --draft and --source like yard flow create). Without a
                                                  value the variable is only named, for a person to fill in; a secret
                                                  of a draft is always only named: never write a secret's value
   yard insight list                              the connected databases and the stats of the workspace (not in a project)
   yard insight tables [--source <name>] [--refresh]
                                                  a connected database's tables and columns (names and types, never a
                                                  value); read from the database when they never were, or with --refresh
-  yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar] [--sheet <sht_…>]
+  yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar]
                                                  put a stat in the workspace: its own agent writes the query, and a
                                                  person approves it before it runs
   yard insight ask --sql "<query>"|- --title "<title>" [--viz stat|table|line|bar] [--value <col>] [--x <col>] [--y <col>[,<col>…]]
@@ -356,7 +349,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer"]);
+const VALUED = new Set(["--os", "--why", "--parent", "--batch", "--param", "--from", "--from-run", "--summary", "--version", "--describe", "--kind", "--action", "--plan", "--doc", "--after", "--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--goal", "--health", "--text", "--branch", "--tag", "--setup", "-o", "--sdk", "--agent", "--role", "--key", "--timeout", "--label", "--domain", "--until", "--before", "--thread", "--ref", "--mod", "--path", "--changelog", "--task", "--computer"]);
 
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
@@ -1296,7 +1289,7 @@ if (group === "repo" || group === "repos") {
 
 if (group === "chat" || group === "chats") {
 	if (command === "message") {
-		const usage = "usage: yard chat message <chat id|canvas:<id>|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
+		const usage = "usage: yard chat message <chat id|doc:<id>|project:<slug>> (--file <path> | -) [--no-wake]   (yard chat list shows the chats)";
 		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
 		if (!target || target === "-" || !from) fail(usage);
 		let text = "";
@@ -1312,7 +1305,7 @@ if (group === "chat" || group === "chats") {
 			if (d.note) console.log(d.note);
 		});
 	}
-	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|canvas:<id>|doc:<id>|project:<slug>> --file <path>|-");
+	if ((command ?? "list") !== "list") fail("usage: yard chat list | message <chat|doc:<id>|project:<slug>> --file <path>|-");
 	done(await ask({ op: "chat.list" }), (d) => {
 		if (!d.chats.length) return console.log("No chats of yours in this workspace yet.");
 		table([["CHAT", "ABOUT", "ITEM", "STATUS", "TITLE"], ...d.chats.map((c) => [c.chat, c.scope, c.item ?? "", c.status, c.title])]);
@@ -1649,20 +1642,6 @@ if (group === "proposal" || group === "proposals") {
 	if (command === "project" || command === "change") done(await ask({ op: "proposal.create", kind: command, payload }), shown);
 	if (command === "update" && target && target !== file) done(await ask({ op: "proposal.update", id: target, payload }), shown);
 	fail(usage);
-}
-
-if (group === "canvas" || group === "canvases") {
-	const usage = 'usage: yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]';
-	if (command !== "create" || !target || positional.length > 3) fail(usage);
-	const doc = flag("--doc");
-	const after = flag("--after");
-	if (after && !doc) fail(`--after places the canvas in a doc: give --doc too. ${usage}`);
-	done(await ask({ op: "canvases.create", title: target, ...(doc ? { doc } : {}), ...(after ? { after } : {}) }, 60_000), (d) => {
-		console.log(`Created the canvas ${d.title} (${d.canvas})`);
-		console.log(`Its directory: ${d.dir} (the yard-canvas commands work there)`);
-		if (d.doc) console.log(`Placed in the doc ${d.doc.title} as [[canvas:${d.canvas}]](${d.title})`);
-		console.log(d.url);
-	});
 }
 
 if (group === "git") {
@@ -2287,12 +2266,8 @@ const sourceRefs = () =>
 		if (at < 1 || at === ref.length - 1) fail(`--source ${ref}: write it as <repo>:<path>, e.g. --source api:src/routes/checkout.ts (yard repo list shows the repositories)`);
 		return { repo: ref.slice(0, at), path: ref.slice(at + 1).replace(/^\.?\/+/, "") };
 	});
-/** `--draft [--sheet <sht_…>]` and `--source` for the commands that make a monitor. */
-const draftOptions = () => {
-	const sheet = flag("--sheet");
-	if (sheet !== undefined && !own.includes("--draft")) fail("--sheet goes with --draft");
-	return { ...(own.includes("--draft") ? { draft: true, ...(sheet ? { sheet } : {}) } : {}), ...(sourceRefs().length ? { sources: sourceRefs() } : {}) };
-};
+/** `--draft` and `--source` for the commands that make a monitor. */
+const draftOptions = () => ({ ...(own.includes("--draft") ? { draft: true } : {}), ...(sourceRefs().length ? { sources: sourceRefs() } : {}) });
 const toldNote = (d) => (d.note ? `\n${d.note}` : "");
 
 if (group === "flow" || group === "flows") {
@@ -2316,7 +2291,7 @@ if (group === "flow" || group === "flows") {
 		});
 	}
 	if (command === "create") {
-		const body = jsonFile(target, "usage: yard flow create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…");
+		const body = jsonFile(target, "usage: yard flow create <file.json> [--draft] [--source <repo>:<path>]…");
 		done(await ask({ op: "monitors.flows.create", flow: body, ...draftOptions() }), (d) => {
 			const steps = `${d.flow.steps.length} step${d.flow.steps.length === 1 ? "" : "s"}`;
 			if (!d.draft) return console.log(`Created ${d.flow.name} (${d.flow.id}) with ${steps}.\n${d.url}\nRun it: yard flow run ${d.flow.id}\nPut it on the canvas: yard-canvas monitor ${d.flow.id}${toldNote(d)}`);
@@ -2351,7 +2326,7 @@ if (group === "flow" || group === "flows") {
 			table([["RUN", "STATUS", "BY", "TOOK", "WHEN"], ...d.runs.map((r) => [r.id, `${r.status}${r.failedStep != null ? ` at step ${r.failedStep + 1}` : ""}${r.reason ? ` (${r.reason})` : ""}`, r.triggeredBy, ms(r.durationMs), ago(r.startedAt)])]);
 		});
 	}
-	fail("usage: yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>");
+	fail("usage: yard flow list | show <id> | create <file.json> [--draft] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>");
 }
 
 if (group === "action" || group === "actions") {
@@ -2493,13 +2468,13 @@ if (group === "cron") {
 		});
 	}
 	if (command === "create") {
-		const body = jsonFile(target, "usage: yard cron create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…");
+		const body = jsonFile(target, "usage: yard cron create <file.json> [--draft] [--source <repo>:<path>]…");
 		done(await ask({ op: "monitors.cron.create", monitor: body, ...draftOptions() }), (d) => {
 			if (!d.draft) return console.log(`Created ${d.monitor.name} (${d.monitor.id}).\nPing it from the job: curl -fsS -m 10 --retry 3 ${d.monitor.pingUrl}\nPut it on the canvas: yard-canvas monitor ${d.monitor.id}${toldNote(d)}`);
 			console.log(`Drafted ${d.monitor.name} (${d.monitor.id}): ${d.where}. It gets its ping URL when it is turned on.${toldNote(d)}`);
 		});
 	}
-	fail("usage: yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…");
+	fail("usage: yard cron list | show <id> | create <file.json> [--draft] [--source <repo>:<path>]…");
 }
 
 if (group === "env") {
@@ -2514,13 +2489,13 @@ if (group === "env") {
 	}
 	if (command === "set") {
 		const [, , environment, name, value] = positional;
-		if (!environment || !name) fail("usage: yard env set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]");
+		if (!environment || !name) fail("usage: yard env set <environment> <NAME> [<value>|-] [--secret] [--create [--draft] [--source <repo>:<path>]…]");
 		const text = value === undefined ? null : value === "-" ? readFileSync(0, "utf8").replace(/\n$/, "") : value;
 		done(await ask({ op: "monitors.env.set", environment, name, value: text, secret: own.includes("--secret"), create: own.includes("--create"), ...draftOptions() }), (d) =>
 			console.log(`${d.empty ? `Named ${d.name} in ${d.environment} without a value: a person gives it${d.secret ? " (a secret is never written by an agent)" : ""}` : `Set ${d.name} in ${d.environment}${d.secret ? " (secret: it is never shown again)" : ""}`}.${d.where ? ` ${d.environment} is ${d.where}.` : ""}${toldNote(d)}`),
 		);
 	}
-	fail("usage: yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]");
+	fail("usage: yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft] [--source <repo>:<path>]…]");
 }
 
 if (group === "insight" || group === "insights") {
@@ -2551,10 +2526,9 @@ if (group === "insight" || group === "insights") {
 	}
 	if (command === "add") {
 		const question = positional[2];
-		if (!question) fail('usage: yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar] [--sheet <sht_…>]');
+		if (!question) fail('usage: yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar]');
 		const source = flag("--source");
-		const sheet = flag("--sheet");
-		const result = await followJob({ op: "insights.add", question, ...(source ? { source } : {}), ...(viz ? { viz } : {}), ...(sheet ? { sheet } : {}) }, "Reading the database's tables");
+		const result = await followJob({ op: "insights.add", question, ...(source ? { source } : {}), ...(viz ? { viz } : {}) }, "Reading the database's tables");
 		done(result, (d) => console.log(`${d.tablesRead !== undefined ? `Read ${d.tablesRead} tables of ${d.source}. ` : ""}Added the stat “${d.card.title}” on ${d.source} (block ${d.blockId}). ${d.note}`));
 	}
 	if (command === "ask") {
