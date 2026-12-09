@@ -108,6 +108,22 @@ export interface PromptInput {
 	askBefore?: { kind: string; label: string }[];
 	/** Yard's features whose mod is off here (plan 05): what the prompt says of them goes. */
 	featuresOff?: readonly string[];
+	/** Topics the sender turned "This could be a mod" down for: Never, and Not now while it lasts (`modSuggestSection`). */
+	modSuggest?: PromptModSuggest;
+}
+
+export interface PromptModSuggest {
+	never: string[];
+	later: string[];
+}
+
+/** What the sender said to earlier "This could be a mod" cards: those topics are not offered again. Empty when none. */
+export function modSuggestSection(input: PromptModSuggest | undefined): string {
+	if (!input || (!input.never.length && !input.later.length)) return "";
+	const lines = ["The person who sent this turned some \"mod\" cards down; do not offer a \"mod\" card about these topics, or anything close to them:"];
+	if (input.never.length) lines.push(`- Never: ${input.never.join(", ")}.`);
+	if (input.later.length) lines.push(`- Not now (this week): ${input.later.join(", ")}.`);
+	return lines.join("\n");
 }
 
 export interface PromptActionTools {
@@ -469,7 +485,7 @@ const QUESTIONS = `If you cannot continue without information only a person can 
 
 When the choice is between things to look at (design directions, mockups, charts), give each option a picture so the person chooses by looking: an option can be \`{ "value": "Bold", "image": "uploads/bold.png" }\` (PNG, JPEG, GIF, WebP or SVG) or \`{ "value": "Calm", "preview": "prototypes/home/round-1/calm.html" }\` (a small HTML page, up to 256 KB). The path is a file in your working directory, written relative to it. The options are then shown as cards with the picture over the value, and the answer is the value. An HTML preview is shown without scripts and loads nothing from the network: only its relative stylesheets and images, put inline. For a page that needs scripts, render it to a PNG first and give that as \`image\`.`;
 
-const ACTIONS = `If you are asked for something you cannot do here — a capability Yard or this workspace does not have (for example generating video, or a service that is not connected) — say so in one or two sentences, do not pretend, and end your reply with a fenced block the chat turns into buttons:
+const ACTIONS_TEXT = `If you are asked for something you cannot do here — a capability Yard or this workspace does not have (for example generating video, or a service that is not connected) — say so in one or two sentences, do not pretend, and end your reply with a fenced block the chat turns into buttons:
 
 \`\`\`json chat-actions
 [{ "kind": "feedback", "title": "…", "summary": "…" }]
@@ -478,6 +494,7 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 - "feedback" lets the person send the request to the people who build Yard: a short "title" naming the capability and a "summary" of what they wanted and why.
 - When the person asks you to send something to Yard as feedback (an idea, a bug, a request, "send this as feedback to Yard"), always end your reply with a "feedback" card for it, written from what they said and the conversation. Never answer that you cannot send feedback or that they should suggest it themselves: the card is how it is sent.
 - "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
+- "mod" says "This could be a mod": { "kind": "mod", "name": "Stripe payouts", "topic": "payouts", "count": 3, "what": "You've asked about payouts in 3 chats. A mod would show a payout card whenever an invoice number comes up, in any chat, without asking me.", "parts": ["chat card", "/payout command", "listens: chat.message", "uses: stripe CLI"], "for": "org", "key": { "name": "Stripe key", "owner": "org" } }. Offer it when the person asks for the same kind of thing again (the third time, or they say they often need it) and a mod would do it without asking: a card, a view, a command, a tool for agents. "topic" is what it is about in a word or two (the person can say Never for it); "count" how many times they asked this week; "for" who would get it (\`org\`, \`workspace\` or \`user\`); "key" the secret it would use and whose it stays (it is never shown to anyone). The person decides; never start writing the mod yourself from this card.
 Offer at most two actions, and only when they help.`;
 
 /** Drafting a view in a reply: the chat draws it with the renderer mods use (docs/public/mods/views.md, "Views in a chat"). */
@@ -1564,6 +1581,8 @@ export function buildPrompt(input: PromptInput): string {
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? on("docs", filingSection(input.where.library)) : on("canvas", CANVAS);
 	const monitors = on("health", MONITORS_ACTION);
+	const declined = modSuggestSection(input.modSuggest);
+	const ACTIONS = declined ? `${ACTIONS_TEXT}\n\n${declined}` : ACTIONS_TEXT;
 	const parts: string[] = input.container
 		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), environment, ...crew]
 		: [head, layout, tools(false), ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, environment, SPEC_ACTION, ...on("hosting", APPS_ACTION), ...monitors, ...crew];

@@ -116,7 +116,7 @@ Yard is beta software, provided as is, without warranty.
 Settings and details: https://github.com/Northport-Studio/ai-workspace (docs/runner.md, docs/self-hosting.md).
 `;
 
-/** `yard server`'s files: the built web app and the migrations, one gzipped JSON the executable finds in `Bun.embeddedFiles` by its name (apps/runner/src/cli/server.ts). */
+/** `yard server`'s files: the built web app, the migrations and Yard's own mods, one gzipped JSON the executable finds in `Bun.embeddedFiles` by its name (apps/runner/src/cli/server.ts). */
 function serverAssets(web: string, path: string): void {
 	const filesUnder = (base: string): Record<string, string> => {
 		const out: Record<string, string> = {};
@@ -130,7 +130,7 @@ function serverAssets(web: string, path: string): void {
 		walk(base);
 		return out;
 	};
-	writeFileSync(path, gzipSync(JSON.stringify({ web: filesUnder(web), drizzle: filesUnder(join(root, "apps", "api", "drizzle")) }), { level: 9 }));
+	writeFileSync(path, gzipSync(JSON.stringify({ web: filesUnder(web), drizzle: filesUnder(join(root, "apps", "api", "drizzle")), mods: filesUnder(join(root, "mods")) }), { level: 9 }));
 	console.log(`server assets: ${(statSync(path).size / 2 ** 20).toFixed(1)} MB`);
 }
 

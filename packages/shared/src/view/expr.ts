@@ -188,6 +188,8 @@ const FUNCTIONS: Record<string, (...args: unknown[]) => unknown> = {
 	upper: (v) => String(v ?? "").toUpperCase(),
 	lower: (v) => String(v ?? "").toLowerCase(),
 	default: (v, fallback) => (v === undefined || v === null || v === "" ? fallback : v),
+	// A value by a key that is data, not a name (a mapping's Jira status "In Review" → its Yard status).
+	get: (v, key) => (v !== null && typeof v === "object" && !Array.isArray(v) && Object.hasOwn(v, String(key)) ? (v as Record<string, unknown>)[String(key)] : undefined),
 	round: (v, digits) => {
 		const f = 10 ** (num(digits) || 0);
 		return Math.round(num(v) * f) / f;

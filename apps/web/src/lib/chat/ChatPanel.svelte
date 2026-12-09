@@ -13,7 +13,7 @@
 	import { page } from "$app/state";
 	import { openAccount } from "#lib/account/tabs.ts";
 	import { projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
+	import { ChatList, ChatOwnerNote, ChatRail, ChatHead, EditProposalCard, Composer, ConfirmDialog, FiledCard, FilingRulesDialog, Icon, IconButton, PersonalDataPopover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { agentName, workspaceAgent } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentPickerPopover from "#lib/chat/AgentPickerPopover.svelte";
 	import { chatCommands } from "#lib/chat/composer-commands.ts";
@@ -50,6 +50,7 @@
 	import { attachables } from "#lib/chat/attachables.ts";
 	import { resourceMentions, type ResourceMention } from "#lib/chat/mentionables.ts";
 	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
+	import { useShell } from "#lib/workspace/shell.ts";
 	import { chatComposerModel } from "#lib/chat/chat-composer.svelte.ts";
 	import { DocEdits, placeBatches, type DocEdit as DocEditDto, type DocEditBatch } from "#lib/chat/doc-edits.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -191,7 +192,8 @@
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
 	// Shared by every chat panel of the workspace: the cards, the crew, agents working together and the agent accounts.
-	const { actions: actionsState, crew, together: togetherState, accounts } = untrack(() => chatPanelStatesOf(session));
+	const org = getOrgState();
+	const { actions: actionsState, crew, together: togetherState, accounts } = untrack(() => chatPanelStatesOf(session, { name: () => org.org?.name ?? null, isAdmin: () => org.isAdmin }));
 	const agent = untrack(() => workspaceAgent(session, accounts));
 	let pickerAnchor = $state<HTMLElement | null>(null); // ui-state: the picker is open, hanging from this element
 
@@ -212,7 +214,6 @@
 		return () => (session.agentSignIn = null);
 	});
 	const canAct = $derived(workspace.role !== "viewer");
-	const org = getOrgState();
 	/** Whose room the panel shows: the band, the room switch and the composer's words. */
 	const docTitle = $derived(doc ? (doc.library.current ? doc.library.current.title || "Untitled" : "this library") : "");
 	/** The tab shown is not on the open doc: the notice over the reply box says where it is. */
@@ -288,7 +289,10 @@
 	// directory: the container's (with its worktrees), or the workspace home.
 	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
 	/** A project's ports, read while the agent has work running in its box: what listens gets an Open button. */
-	const previews = $derived(scope ? projectPreviews(scope.containerId) : null);
+	// The whole app as mods: Composer off reads the chat only (with the way to turn it on); Preview off drops its cards.
+	const shell = useShell();
+	const composerOff = $derived(!!shell?.featuresOff?.has("composer"));
+	const previews = $derived(scope && !shell?.featuresOff?.has("preview") ? projectPreviews(scope.containerId) : null);
 	const backgroundRunning = $derived(!!chat?.background.some((p) => p.state === "running"));
 	/** Where the publish dialog sends someone: the runner's hosting settings, and the project's apps. */
 	const publishHrefs = $derived({
@@ -387,7 +391,7 @@
 	const othersChat = $derived(!!chat?.othersChat && canAct);
 
 	/** Why nothing can be sent, or null when it can. */
-	const blocked = $derived(blockedReason({ readOnlyDoc: !!doc?.library.readOnly, doc: doc ? { waiting: doc.chats.waiting } : null, chat, unplaced: room.id === null, role: workspace.role, ready: workspace.status === "ready", runnerOnline: session.runnerOnline }));
+	const blocked = $derived(blockedReason({ composerOff, readOnlyDoc: !!doc?.library.readOnly, doc: doc ? { waiting: doc.chats.waiting } : null, chat, unplaced: room.id === null, role: workspace.role, ready: workspace.status === "ready", runnerOnline: session.runnerOnline }));
 
 	// A project's conversation can be put on the workspace canvas as a chat-log block. Nothing does that by itself.
 	// The text box grows to 40% of the window at most, and never so far that the feed gets less than 96px or Send is hidden.
@@ -737,11 +741,11 @@
 	{#if (chat || doc || room.id === null) && !listing}
 	<!-- Shrinks before the feed does: notes and context scroll in what is left, the box and its Send button always show. -->
 	<div class="flex min-h-0 flex-col gap-[8px] border-t border-line p-[12px]" data-chat-composer-area data-chat-reply={doc ? "" : undefined} bind:this={composerArea}>
-		<ChatComposerNotices {chat} {vaultHref} {blocked} {canAct} {detached} {docTitle} onshowdocchats={doc ? () => doc.chats.showDocChats() : undefined} onshowterminal={showTerminal} oneditcontext={!othersChat && !blocked && !contextRow ? pin?.oneditcontext : undefined} />
+		<ChatComposerNotices {chat} {vaultHref} {blocked} {canAct} {detached} {docTitle} onshowdocchats={doc ? () => doc.chats.showDocChats() : undefined} onshowterminal={showTerminal} oneditcontext={!othersChat && !blocked && !contextRow ? pin?.oneditcontext : undefined} turnOnComposerHref={composerOff ? `${filesBase}/mods/composer` : undefined} />
 		{#if othersChat}
 		<!-- While "Start my chat" is asked (over this area), it is the one question: the note waits underneath. -->
 		{#if chat && !chat.forkAsk}<ChatOwnerNote owner={chat.owner?.name ?? null} busy={chat.continuing} disabled={blocked !== null || chat.forking} oncontinue={() => void chat.continueInNew(agent.choice)} />{/if}
-		{:else}
+		{:else if !composerOff}
 		<Composer
 			room={shownRoom}
 			roomShown={contextRow}
@@ -771,6 +775,7 @@
 			files={files?.paths ?? []}
 			{usage}
 		/>
+		{#if composer.personal}<PersonalDataPopover {...composer.personal} />{/if}
 		{/if}
 	</div>
 	{/if}

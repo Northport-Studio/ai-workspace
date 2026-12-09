@@ -27,6 +27,9 @@ RUN bun install --frozen-lockfile --ignore-scripts --production
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
 COPY apps/api apps/api
+# Yard's own mods (catalog.ts reads /app/mods). Without them the Mods list is
+# empty and every By Yard feature page says `No mod "<id>"`.
+COPY mods mods
 # .dockerignore lets dist/runner (and dist/web) through and keeps the rest of dist out.
 COPY dist/runner /app/dist/runner
 

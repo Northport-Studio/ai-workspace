@@ -1,14 +1,16 @@
 /**
  * A mod's `needs`, read (plan 04): the secrets it asks for and for whom, the hosts it may call, the sign-ins it
- * reuses, the mods it builds on and the actions of others it calls. Pure, for the API, the runner, the web and the CLI.
+ * reuses, the command-line tools its scripts run, the mods it builds on and the actions of others it calls. Pure, for
+ * the API, the runner, the web and the CLI.
  */
-import type { ModSecretScope } from "../contract/mod.ts";
+import type { ModManifest, ModSecretScope } from "../contract/mod.ts";
 import { compareVersions } from "../version.ts";
 
 export type ModNeed =
 	| { type: "secret"; name: string; scope: ModSecretScope; raw: string }
 	| { type: "network"; host: string; raw: string }
 	| { type: "oauth"; provider: string; raw: string }
+	| { type: "cli"; name: string; raw: string }
 	| { type: "mod"; id: string; range: string | null; raw: string }
 	| { type: "action"; action: string; raw: string }
 	| { type: "unknown"; raw: string; message: string };
@@ -16,6 +18,8 @@ export type ModNeed =
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 /** A host, or `*.` and a domain for any of its subdomains; a port is allowed. */
 const HOST = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d{1,5})?$|^localhost(:\d{1,5})?$/;
+/** A command's name as it is on PATH: `stripe`, `gh`, `aws`, `gcloud`. No path, no flags. */
+const CLI_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const RANGE = /^(\*|[~^]?\d+(\.\d+){0,2}|(>=|>|<=|<|=)\s*\d+(\.\d+){0,2})$/;
 
 export function parseNeed(raw: string): ModNeed {
@@ -40,6 +44,9 @@ export function parseNeed(raw: string): ModNeed {
 			case "oauth":
 				if (words.length > 1 || !/^[a-z][a-z0-9-]{1,39}$/.test(words[0]!)) return { type: "unknown", raw, message: "a provider: `oauth: atlassian`" };
 				return { type: "oauth", provider: words[0]!, raw };
+			case "cli":
+				if (words.length > 1 || !CLI_NAME.test(words[0]!) || /^\.+$/.test(words[0]!)) return { type: "unknown", raw, message: "a command's name: `cli: stripe`" };
+				return { type: "cli", name: words[0]!, raw };
 			case "mod": {
 				const [id, ...range] = words;
 				const r = range.join(" ") || null;
@@ -51,13 +58,69 @@ export function parseNeed(raw: string): ModNeed {
 		}
 	}
 	if (/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-.]*$/.test(text)) return { type: "action", action: text, raw };
-	return { type: "unknown", raw, message: "not a need: secret:, network:, oauth:, mod:, or an action" };
+	return { type: "unknown", raw, message: "not a need: secret:, network:, oauth:, cli:, mod:, or an action" };
 }
 
 export const parseNeeds = (needs: readonly string[]): ModNeed[] => needs.map(parseNeed);
 
 export const secretNeeds = (needs: readonly string[]) => parseNeeds(needs).filter((n): n is Extract<ModNeed, { type: "secret" }> => n.type === "secret");
 export const networkHosts = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "network" ? [n.host] : []));
+/** The command-line tools a mod's scripts may run (`cli: stripe`): only these are on a script's PATH. */
+export const cliNeeds = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "cli" ? [n.name] : []));
+
+/** A need in a sentence, for setup and Add a mod: `Runs the stripe CLI`, `Calls api.stripe.com`. */
+export function needLabel(raw: string): string {
+	const need = parseNeed(raw);
+	switch (need.type) {
+		case "secret":
+			return `Key ${need.name}${need.scope === "org" ? ", the org's" : need.scope === "person" ? ", each member's own" : ", each member's or the org's"}`;
+		case "network":
+			return `Calls ${need.host}`;
+		case "oauth":
+			return `Signs in to ${need.provider}`;
+		case "cli":
+			return `Runs the ${need.name} CLI`;
+		case "mod":
+			return `Builds on ${need.id}${need.range ? ` ${need.range}` : ""}`;
+		case "action":
+			return `Uses ${need.action}`;
+		default:
+			return raw;
+	}
+}
+
+/** What members give again after a change: a key of their own the mod did not ask for before, or a sign-in asking for more. */
+export interface ReauthAsk {
+	/** The secret (`STRIPE_KEY`) or the provider (`atlassian`). */
+	name: string;
+	kind: "secret" | "oauth";
+	/** The new OAuth scopes (`write:jira-work`); empty for a new key or a new sign-in. */
+	scopes: string[];
+}
+
+/**
+ * What a change of a mod asks each member to authorise again: their own keys (person or member-optional) it did not
+ * list before, their own sign-ins it did not have, and their sign-ins whose scopes grew. Org keys are set once by an
+ * admin, so they are not here. Nothing for a new mod: its members set up for the first time.
+ */
+export function reauthAsks(before: Pick<ModManifest, "needs" | "oauth"> | null, after: Pick<ModManifest, "needs" | "oauth"> | null): ReauthAsk[] {
+	if (!before || !after) return [];
+	const out: ReauthAsk[] = [];
+	const had = new Set(secretNeeds(before.needs).map((n) => n.name));
+	for (const n of secretNeeds(after.needs)) if (n.scope !== "org" && !had.has(n.name)) out.push({ name: n.name, kind: "secret", scopes: [] });
+	for (const [provider, def] of Object.entries(after.oauth ?? {})) {
+		if ((def.scope ?? "person") !== "person") continue;
+		const old = before.oauth?.[provider];
+		if (!old || (old.scope ?? "person") !== "person") {
+			out.push({ name: provider, kind: "oauth", scopes: [] });
+			continue;
+		}
+		const grew = (def.scopes ?? []).filter((s) => !(old.scopes ?? []).includes(s));
+		if (grew.length) out.push({ name: provider, kind: "oauth", scopes: grew });
+	}
+	return out;
+}
+
 /** Whether the mod lists an action under needs. The old `secrets: NAME` forms are not actions. */
 export const needsAction = (needs: readonly string[], action: string) => parseNeeds(needs).some((n) => n.type === "action" && n.action === action);
 

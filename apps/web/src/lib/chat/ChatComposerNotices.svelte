@@ -16,9 +16,11 @@
 		onshowterminal: () => Promise<void>;
 		/** "Edit context" of a pinned chat, when it is offered. */
 		oneditcontext?: () => void;
+		/** Composer is turned off here (the whole app as mods): where to turn it on, after the blocked line. */
+		turnOnComposerHref?: string;
 	}
 
-	let { chat, vaultHref, blocked, canAct, detached, docTitle, onshowdocchats, onshowterminal, oneditcontext }: Props = $props();
+	let { chat, vaultHref, blocked, canAct, detached, docTitle, onshowdocchats, onshowterminal, oneditcontext, turnOnComposerHref }: Props = $props();
 </script>
 
 <div class="flex min-h-0 shrink flex-col gap-[8px] overflow-y-auto empty:hidden">
@@ -39,7 +41,7 @@
 		<ChatTerminalBanner onshow={chat.terminalId ? () => void onshowterminal() : undefined} onend={chat.mine && canAct ? () => void chat.endTerminal() : undefined} ending={chat.endingTerminal} pending={!chat.inTerminal && chat.terminalPending} />
 	{/if}
 	{#if blocked}
-		<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
+		<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}{#if turnOnComposerHref}{" "}<a class="font-medium text-accent-text" href={turnOnComposerHref} data-turn-on-composer>Turn on Composer</a>{/if}</p>
 	{/if}
 	<!-- The tab shown is not on the open doc: said where the reply is written, with the way back to the doc's chats. -->
 	{#if detached && onshowdocchats}

@@ -1,7 +1,7 @@
 import { CrewState } from "#lib/crew/crew.svelte.ts";
 import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 import { ChatActionsState } from "./chat-actions.svelte.ts";
-import { chatActionsHost } from "./chat-panel.ts";
+import { chatActionsHost, type PanelOrg } from "./chat-panel.ts";
 import type { WorkspaceSession } from "./panel-env.ts";
 import { Together } from "./together.svelte.ts";
 
@@ -21,13 +21,13 @@ export interface ChatPanelStates {
 const made = new WeakMap<WorkspaceSession, { workspaceId: string; states: ChatPanelStates }>();
 
 /** The chat panels' states of the session's workspace: one set per session and workspace, whichever panel draws them. */
-export function chatPanelStatesOf(session: WorkspaceSession): ChatPanelStates {
+export function chatPanelStatesOf(session: WorkspaceSession, org?: PanelOrg): ChatPanelStates {
 	const workspaceId = session.workspace!.id;
 	const found = made.get(session);
 	if (found?.workspaceId === workspaceId) return found.states;
 	const toast = (text: string, tone?: "default" | "error") => session.toast(text, tone);
 	const accounts = new AgentAccountsState();
-	const states = { actions: new ChatActionsState(chatActionsHost(session, accounts)), crew: new CrewState({ workspaceId, toast }), together: new Together(toast), accounts };
+	const states = { actions: new ChatActionsState(chatActionsHost(session, accounts, org)), crew: new CrewState({ workspaceId, toast }), together: new Together(toast), accounts };
 	made.set(session, { workspaceId, states });
 	return states;
 }

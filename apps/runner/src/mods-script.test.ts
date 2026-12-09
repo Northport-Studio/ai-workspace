@@ -45,6 +45,30 @@ describe("mods.script", () => {
 		expect(res.stderr).not.toContain("s3cr3t-value");
 	});
 
+	test("only the CLIs the mod lists are on the script's PATH", async () => {
+		const deps = { open: async () => "", driver: {} as BoxDriver, box: async () => spec, run: runHere };
+		// `ls` is on every box; the script reports what it finds on its own PATH.
+		const probe = "console.log(JSON.stringify({ ls: !!Bun.which('ls'), sh: !!Bun.which('sh'), path: process.env.PATH }));";
+		const listed = await modsScript(deps, { ...base, files: { "s.ts": probe }, run: "s.ts", input: "{}", clis: ["ls"] });
+		expect(listed.code).toBe(0);
+		const seen = JSON.parse(listed.stdout) as { ls: boolean; sh: boolean; path: string };
+		expect(seen).toMatchObject({ ls: true, sh: false });
+		expect(seen.path).toContain("mod-bin-");
+		const none = await modsScript(deps, { ...base, files: { "s.ts": probe }, run: "s.ts", input: "{}" });
+		expect(JSON.parse(none.stdout)).toMatchObject({ ls: false, sh: false });
+		// Running one that is not listed fails as not found.
+		const refused = await modsScript(deps, { ...base, files: { "s.ts": "Bun.spawnSync(['ls']);" }, run: "s.ts", input: "{}" });
+		expect(refused.code).not.toBe(0);
+		expect(refused.stderr).toMatch(/not found|ENOENT/i);
+	});
+
+	test("a listed CLI the box does not have stops the job before the script starts", async () => {
+		const res = await modsScript({ open: async () => "", driver: {} as BoxDriver, box: async () => spec, run: runHere }, { ...base, files: { "s.ts": "console.log('ran')" }, run: "s.ts", input: "{}", clis: ["no-such-tool-yard"] });
+		expect(res.code).toBe(127);
+		expect(res.stdout).not.toContain("ran");
+		expect(res.stderr).toContain("needs the no-such-tool-yard CLI");
+	});
+
 	test("a failing script gives its exit code and stderr; the job is sandboxed with no network unless allowed", async () => {
 		const seen: { network: boolean }[] = [];
 		const res = await modsScript(

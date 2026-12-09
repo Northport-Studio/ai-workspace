@@ -14,8 +14,11 @@ type Containers = NonNullable<WorkspaceSession["containerState"]>;
 export type ScopeContainer = NonNullable<ReturnType<Containers["byId"]>>;
 
 /** The cards under agent replies (suggest it, connect what is missing, create a project), and connecting an agent right here. */
-export function chatActionsHost(session: WorkspaceSession, accounts: ChatActionsHost["accounts"]): ChatActionsHost {
+export function chatActionsHost(session: WorkspaceSession, accounts: ChatActionsHost["accounts"], org?: PanelOrg): ChatActionsHost {
 	return {
+		orgName: () => org?.name() ?? null,
+		canOrgMods: () => org?.isAdmin() ?? false,
+		startProject: (text, title) => session.askNewProject(text, { title, open: false }),
 		workspaceId: () => session.workspace?.id ?? "",
 		orgId: () => session.workspace?.orgId ?? null,
 		orgSlug: () => session.orgSlug,
@@ -58,6 +61,12 @@ export function chatActionsHost(session: WorkspaceSession, accounts: ChatActions
 
 type Accounts = ChatActionsHost["accounts"];
 
+/** The org a chat panel is under: its name and whether the person is its admin (org-wide mods). */
+export interface PanelOrg {
+	name(): string | null;
+	isAdmin(): boolean;
+}
+
 /**
  * The account the usage popover names: the one the plan limits were read for, else the one this chat's agent runs
  * with here (pinned to the workspace, or the one in use).
@@ -95,9 +104,11 @@ export function limitHrefOf(runner: { id: string; kind: string } | null | undefi
 }
 
 /** Why nothing can be sent, or null when it can. */
-export function blockedReason(place: { readOnlyDoc: boolean; doc: { waiting: boolean } | null; chat: ChatController | null; unplaced: boolean; role: string; ready: boolean; runnerOnline: boolean }): string | null {
+export function blockedReason(place: { composerOff?: boolean; readOnlyDoc: boolean; doc: { waiting: boolean } | null; chat: ChatController | null; unplaced: boolean; role: string; ready: boolean; runnerOnline: boolean }): string | null {
 	const { doc, chat } = place;
-	return place.readOnlyDoc
+	return place.composerOff
+		? "Composer is turned off here, so this chat is read-only. Agents still post; nothing was removed."
+		: place.readOnlyDoc
 		? "This doc is read-only here."
 		: !chat
 			? doc && !doc.waiting ? null : place.unplaced && !doc ? (place.role === "viewer" ? "Viewers can read the chat but not send messages." : null) : "Loading the chat…"

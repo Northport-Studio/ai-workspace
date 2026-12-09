@@ -9,7 +9,7 @@ export type RowKind = "doc" | "prototype" | "sheet" | "repo" | "research" | "upl
  * Everything's kind filters. `files`: what is a file (uploads, sheets, prototypes, repositories, research), drawn as a
  * tree; `message`: files sent in my conversations, listed under Messages; `mod:<kind>`: a mod's kind.
  */
-export type KindFilter = "all" | "project" | "doc" | "files" | "prototype" | "sheet" | "repo" | "upload" | "chat" | "monitor" | "chart" | "task" | "folder" | "message" | `mod:${string}`;
+export type KindFilter = "all" | "project" | "doc" | "files" | "prototype" | "sheet" | "repo" | "upload" | "chat" | "monitor" | "chart" | "task" | "folder" | "message" | `mod:${string}` | `tag:${string}`;
 export type DateFilter = "any" | "today" | "week" | "month";
 
 /** The kinds the Files filter shows. */
@@ -20,6 +20,8 @@ export function kindPasses(row: { kind: RowKind; entityKind?: string }, filter: 
 	if (filter === "all") return true;
 	if (filter === "files") return FILE_KINDS.includes(row.kind);
 	if (filter.startsWith("mod:")) return row.entityKind === filter.slice(4);
+	// A tag's chip passes any kind; the list keeps what the tag marks.
+	if (filter.startsWith("tag:")) return true;
 	return row.kind === filter;
 }
 

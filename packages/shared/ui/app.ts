@@ -96,6 +96,7 @@ export { default as RunnerUpdateDialog } from "./app/RunnerUpdateDialog.svelte";
 export type { FileReference } from "./app/FilePeek.svelte";
 export { default as FileDialog, type FileDialogFacts, type FileDialogMenuItem, type FileDialogUse } from "./app/FileDialog.svelte";
 export { default as AskBeforeField, spendLabel, type AskBeforeItem } from "./app/composer/AskBeforeField.svelte";
+export { default as PersonalDataPopover, PERSONAL_CHOICES, type PersonalChoice } from "./app/composer/PersonalDataPopover.svelte";
 export { default as PlanChangeCard } from "./app/PlanChangeCard.svelte";
 export { default as AppConfigDiff, type AppConfigDiffItem, type AppConfigDiffLine } from "./app/AppConfigDiff.svelte";
 export { default as AgentMessageCard } from "./app/AgentMessageCard.svelte";

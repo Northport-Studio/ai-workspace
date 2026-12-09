@@ -142,6 +142,17 @@ export const ModSystemDef = z.object({
 });
 export type ModSystemDef = z.infer<typeof ModSystemDef>;
 
+/** The cache key a field or mapping step keeps its answer under. */
+const SetupKey = z.string().regex(/^[a-z][a-zA-Z0-9_.-]{0,63}$/, "a cache key: a lowercase letter, then letters, digits, _ . -");
+/** One box of a field step. */
+const SetupInput = z.object({
+	name: z.string().regex(/^[a-z][a-zA-Z0-9_]{0,39}$/),
+	label: z.string().max(80),
+	placeholder: z.string().max(120).optional(),
+	help: z.string().max(300).optional(),
+	required: z.boolean().default(false),
+});
+
 /** One step of a mod's setup page (`setup.yaml`). */
 export const ModSetupStep = z.discriminatedUnion("type", [
 	/** Markdown, with pictures from the mod's files. */
@@ -154,8 +165,31 @@ export const ModSetupStep = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("test"), action: z.string().max(200), label: z.string().max(80).optional() }),
 	/** The webhook address of a system, to copy into the service, with its signing secret. */
 	z.object({ type: z.literal("webhook"), system: z.string().max(120), label: z.string().max(80).optional(), help: z.string().max(500).optional() }),
+	/**
+	 * Values an admin types (the Jira site, the projects to read), kept as one object of strings under `key` in the
+	 * mod's org cache (`kv`, declared in the manifest with `scope: org`), where its steps read them (`kv get`).
+	 */
+	z.object({ type: z.literal("field"), key: SetupKey, label: z.string().max(80), help: z.string().max(500).optional(), inputs: z.array(SetupInput).min(1).max(8) }),
+	/**
+	 * A mapping from the service's values to Yard's (Jira status → Yard status), kept as `{ from: to }` under `key` in
+	 * the mod's org cache. `from.options` are the rows it starts with; an admin may add more.
+	 */
+	z.object({
+		type: z.literal("mapping"),
+		key: SetupKey,
+		label: z.string().max(80),
+		help: z.string().max(500).optional(),
+		from: z.object({ label: z.string().max(80), options: z.array(z.string().min(1).max(80)).max(40).default([]) }),
+		to: z.object({ label: z.string().max(80), options: z.array(z.string().min(1).max(80)).min(1).max(20) }),
+	}),
 ]);
 export type ModSetupStep = z.infer<typeof ModSetupStep>;
+export type ModSetupFieldStep = Extract<ModSetupStep, { type: "field" }>;
+export type ModSetupMappingStep = Extract<ModSetupStep, { type: "mapping" }>;
+/** What a field or mapping step keeps: strings by input name, or `to` by `from`. */
+export const ModSetupAnswer = z.record(z.string().min(1).max(80), z.string().max(500));
+export type ModSetupAnswer = z.infer<typeof ModSetupAnswer>;
+export const PutModSetupAnswer = z.object({ value: ModSetupAnswer });
 export const ModSetupFile = z.object({ steps: z.array(ModSetupStep).min(1).max(30) });
 
 export const OAUTH_PROVIDER = /^[a-z][a-z0-9-]{1,39}$/;
@@ -234,6 +268,18 @@ const ModSource = z.enum(["byyard", "local", "github", "project"]);
 export const ModInstallDto = z.object({ scope: z.enum(MOD_SCOPES), scopeId: z.string(), enabled: z.boolean(), version: z.string(), settings: z.record(z.string(), z.unknown()).nullable() });
 export type ModInstallDto = z.infer<typeof ModInstallDto>;
 
+/** Another mod in a `mod: <id>` need, one way or the other: its name and whether it is on where the caller stands. */
+export const ModLink = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		on: z.boolean(),
+		/** Not here at all (a need nobody installed): it cannot be turned on from this page. */
+		missing: z.boolean().optional(),
+	})
+	.meta({ id: "ModLink" });
+export type ModLink = z.infer<typeof ModLink>;
+
 export const ModSummary = z
 	.object({
 		id: z.string(),
@@ -261,6 +307,10 @@ export const ModSummary = z
 		origin: z.object({ repo: z.string(), path: z.string(), ref: z.string(), sha: z.string() }).nullable(),
 		openDrafts: z.number().int(),
 		problems: z.array(ModProblem),
+		/** The mods it lists under `needs` (`mod: <id>`). */
+		needsMods: z.array(ModLink).optional(),
+		/** The mods here that list it under `needs`: turning it off asks first while one of them is on. */
+		neededBy: z.array(ModLink).optional(),
 	})
 	.meta({ id: "ModSummary" });
 export type ModSummary = z.infer<typeof ModSummary>;
@@ -302,10 +352,18 @@ export const ModDetail = ModSummary.extend({
 	/** The caller may change it (drafts, approve, turn on for the org). */
 	canEdit: z.boolean(),
 	canAdmin: z.boolean(),
+	/** Still being made: no folder yet, only its draft (`files` is empty until someone approves it). */
+	pending: z.boolean().optional(),
 }).meta({ id: "ModDetail" });
 export type ModDetail = z.infer<typeof ModDetail>;
 
-export const ModList = z.object({ mods: z.array(ModSummary) }).meta({ id: "ModList" });
+/** A mod being made: its newest open draft. */
+export const PendingMod = z
+	.object({ id: z.string(), name: z.string(), summary: z.string(), draftId: z.string(), status: z.enum(["open", "refining"]), by: z.string().nullable(), problems: z.number().int(), createdAt: z.string() })
+	.meta({ id: "PendingMod" });
+export type PendingMod = z.infer<typeof PendingMod>;
+
+export const ModList = z.object({ mods: z.array(ModSummary), pending: z.array(PendingMod).optional() }).meta({ id: "ModList" });
 
 /** What a page loads to draw the mods that are on: their views, actions and kinds, parsed and checked. */
 export const ActiveMod = z
@@ -333,13 +391,29 @@ export const ActiveModList = z
 	})
 	.meta({ id: "ActiveModList" });
 
-export const SetModEnabled = z.object({ scope: z.enum(MOD_SCOPES), scopeId: z.string().optional(), enabled: z.boolean() });
+export const SetModEnabled = z.object({
+	scope: z.enum(MOD_SCOPES),
+	scopeId: z.string().optional(),
+	enabled: z.boolean(),
+	/** Turn it off although mods that need it are on (without it: 409 `mod_needed_by`, listing them as `mods`). */
+	confirm: z.boolean().optional(),
+	/**
+	 * Turning it on while a mod it needs is off: `true` turns those on too (at the same scope), `false` turns on only
+	 * this one. Left out: 409 `mod_needs_off`, listing them as `mods`.
+	 */
+	withNeeded: z.boolean().optional(),
+});
+/** The body of a 409 `mod_needed_by` or `mod_needs_off`: the mods the switch would leave without what they need. */
+export const ModSwitchConflict = z.object({ error: z.string(), code: z.enum(["mod_needed_by", "mod_needs_off"]), mods: z.array(ModLink) }).meta({ id: "ModSwitchConflict" });
+export type ModSwitchConflict = z.infer<typeof ModSwitchConflict>;
 export const CreateModDraft = z.object({
 	summary: z.string().min(1).max(300),
 	/** Files to write; null deletes. */
 	files: z.record(ModPath, z.string().max(256_000).nullable()),
 	/** The rev it was made from: a draft from an older one still applies when the files it changes did not move. */
 	baseRev: z.number().int().optional(),
+	/** The draft this one was edited from: it is set aside ("Replaced by a newer draft"). */
+	replaces: z.string().max(64).optional(),
 });
 export const NewMod = z.object({ id: ModId, name: z.string().min(1).max(60), home: z.enum(["workspace", "org", "user"]).default("workspace"), files: z.record(ModPath, z.string().max(256_000)).optional(), summary: z.string().max(300).optional() });
 export const DecideModDraft = z.object({ decision: z.enum(["approve", "reject", "refine"]), feedback: z.string().max(4000).optional() });
@@ -433,6 +507,8 @@ export const ModSetupDto = z
 		problems: z.array(ModProblem),
 		/** Its OAuth providers and whether the caller's runs have a token. */
 		oauth: z.array(ModOAuthStatus).default([]),
+		/** What the field and mapping steps keep, by their `key` (absent when not answered yet). */
+		answers: z.record(z.string(), ModSetupAnswer).optional(),
 	})
 	.meta({ id: "ModSetup" });
 export type ModSetupDto = z.infer<typeof ModSetupDto>;
@@ -524,6 +600,43 @@ export const ModReportDto = z
 	})
 	.meta({ id: "ModReport" });
 export type ModReportDto = z.infer<typeof ModReportDto>;
+
+// The mod page: its runs, and what it keeps in its cache
+
+/** One kept run of a mod's action or system (a `mod.run` entity), for the mod page's Runs tab. */
+export const ModRunEntry = z
+	.object({
+		/** The `mod.run` entity: what Report broken is given as `run`. */
+		id: z.string(),
+		/** The action (`jira.move`) or system that ran. */
+		name: z.string(),
+		status: z.enum(["done", "failed", "waiting"]),
+		/** What started it: `webhook`, `manual`, `project.ready`, …; null for a person or an agent running it. */
+		trigger: z.string().nullable(),
+		/** Who it ran as: a user id, null for an agent. */
+		by: z.string().nullable(),
+		byName: z.string().nullable(),
+		createdAt: z.string(),
+		/** The steps' time together. */
+		ms: z.number().int(),
+		tokens: z.number().int(),
+		error: z.string().nullable(),
+		steps: z.array(z.object({ type: z.string(), id: z.string().nullable(), ms: z.number(), ok: z.boolean(), note: z.string().nullable() })),
+	})
+	.meta({ id: "ModRunEntry" });
+export type ModRunEntry = z.infer<typeof ModRunEntry>;
+
+/** A mod's runs here, newest first (at most 100), and how many failed since midnight (UTC). */
+export const ModRunList = z.object({ runs: z.array(ModRunEntry), failedToday: z.number().int() }).meta({ id: "ModRunList" });
+export type ModRunList = z.infer<typeof ModRunList>;
+
+/** One value a mod keeps that the caller can see: their own, the project's, the org's. Its value is not sent. */
+export const ModKvEntry = z
+	.object({ scope: z.enum(KV_SCOPES), key: z.string(), bytes: z.number().int(), updatedAt: z.string(), expiresAt: z.string().nullable() })
+	.meta({ id: "ModKvEntry" });
+export type ModKvEntry = z.infer<typeof ModKvEntry>;
+export const ModKvList = z.object({ entries: z.array(ModKvEntry), bytes: z.number().int() }).meta({ id: "ModKvList" });
+export type ModKvList = z.infer<typeof ModKvList>;
 
 // GitHub
 

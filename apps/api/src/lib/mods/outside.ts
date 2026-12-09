@@ -15,6 +15,7 @@ import { RunnerCallError } from "../link-registry.ts";
 import { customerSecretForRunner, deleteCustomerSecret, hasCustomerSecret, putCustomerSecret, requireOpener, type SecretInput } from "../vault.ts";
 import { getKv, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
 import { freshenOAuth } from "./oauth.ts";
+import { reauthGiven } from "./reauth.ts";
 
 const MAX_BODY = 1_000_000;
 export const RATE_LIMIT_KEY = "$rate_limited_until";
@@ -44,13 +45,15 @@ function needOf(entry: ModEntry, name: string) {
 }
 
 /** Sets a mod's secret for the org or for the caller. An org value is for admins; a person's own is their own. */
-export async function putModSecret(deps: VaultDeps, place: Pick<ModPlace, "orgId" | "userId">, entry: ModEntry, name: string, scope: "org" | "person", input: SecretInput): Promise<void> {
+export async function putModSecret(deps: VaultDeps & Pick<AppDeps, "db">, place: Pick<ModPlace, "orgId" | "userId">, entry: ModEntry, name: string, scope: "org" | "person", input: SecretInput): Promise<void> {
 	const need = needOf(entry, name);
 	if (scope === "org" && need.scope === "person") throw new RequestError(400, "secret_is_personal", `${name} is each person's own: set it for yourself`);
 	if (scope === "person" && need.scope === "org") throw new RequestError(400, "secret_is_org", `${name} is the org's: an admin sets it once`);
 	const key = modSecretName(place.orgId, entry.id, name);
 	const stored = scope === "org" ? await putCustomerSecret(deps, "org", place.orgId, key, place.orgId, input) : await putCustomerSecret(deps, "user", place.userId, key, place.orgId, input);
 	if (!stored) throw new RequestError(400, "secret_required", "Enter a value");
+	// A member's own key, given after a change asked for it (reauth.ts).
+	if (scope === "person") await reauthGiven(deps.db, place.orgId, entry.id, place.userId, { kind: "secret", name });
 }
 
 export async function deleteModSecret(deps: Pick<AppDeps, "sealed" | "secrets">, place: Pick<ModPlace, "orgId" | "userId">, entry: ModEntry, name: string, scope: "org" | "person"): Promise<void> {

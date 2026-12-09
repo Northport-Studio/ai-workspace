@@ -17,8 +17,11 @@ import {
 	PublishMod,
 	ModDetail,
 	ModDraftDto,
+	ModKvList,
 	ModKvValue,
 	ModList,
+	ModRunList,
+	PendingMod,
 	ModReportDto,
 	ModRunResult,
 	ModSetupDto,
@@ -28,6 +31,7 @@ import {
 	ModWebhookList,
 	NewMod,
 	PutModSecret,
+	PutModSetupAnswer,
 	ReportModBroken,
 	RotateModWebhook,
 	ModApproval,
@@ -39,7 +43,7 @@ import {
 	ModOAuthStart,
 	StartModOAuth,
 } from "@yard/shared/contract";
-import { networkHosts } from "@yard/shared/mod";
+import { checkSetupAnswer, isAnswerStep, networkHosts } from "@yard/shared/mod";
 import { and, eq } from "drizzle-orm";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Context } from "hono";
@@ -50,8 +54,9 @@ import { disconnectOAuth, finishOAuth, MOD_OAUTH_CALLBACK, modOAuthStates, oauth
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, setKv, summarize, visibleMods, type ModPlace } from "../lib/mods/catalog.ts";
-import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
+import { activeDto, activeMods, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
+import { modRuns } from "../lib/mods/runs.ts";
+import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
 import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
 import { startProjectEvents } from "../lib/mods/project-events.ts";
@@ -105,6 +110,7 @@ const removeRoute = createRoute({ method: "delete", path: "/workspaces/{ws}/mods
 const publishPlanRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish/plan", tags, summary: "The version, changelog and checks a publish would use; nothing is sent", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublishPlan), ...errorResponses } });
 const publishRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish", tags, summary: "Publish a mod to GitHub: commit its folder, tag <id>-v<version> and make a release", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublished), ...errorResponses } });
 const setupGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/setup", tags, summary: "A mod's setup page: its steps, which secrets are set (never their values), its hosts and whether it is waiting out a rate limit", request: { params: ModParam, query: PlaceQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const setupAnswerPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/setup/{key}", tags, summary: "Keep an org admin's answer to a field or mapping step of a mod's setup (the Jira site, its status mapping) in the mod's org cache", request: { params: ModParam.extend({ key: z.string().min(1).max(64) }), query: PlaceQuery, body: jsonBody(PutModSetupAnswer) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Set a secret the mod lists, for the org (admins) or for me; sealed to the org's vault when it has one", request: { params: SecretParam, query: PlaceQuery, body: jsonBody(PutModSecret) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Remove a mod's secret, for the org (admins) or for me", request: { params: SecretParam, query: SecretScopeQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const hookList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/webhooks", tags, summary: "A mod's webhooks: addresses, how each is checked, and refusals since the last good call", request: { params: ModParam }, responses: { 200: jsonRes(ModWebhookList), ...errorResponses } });
@@ -122,6 +128,9 @@ const oauthDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods
 const OAUTH_COOKIE = "yard_mod_oauth";
 const stateHash = (state: string) => createHash("sha256").update(state).digest("base64url");
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const kvList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/kv", tags, summary: "What a mod keeps that I can see (mine, the project's, the org's): keys and sizes, not values", request: { params: ModParam, query: PlaceQuery }, responses: { 200: jsonRes(ModKvList), ...errorResponses } });
+const kvClear = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/kv", tags, summary: "Clear cache: every value a mod keeps for me, the project or (admins) the org", request: { params: ModParam, query: KvQuery }, responses: { 200: jsonRes(ModKvList), ...errorResponses } });
+const runsList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/runs", tags, summary: "A mod's runs here, newest first, with who ran each, its steps and how it ended", request: { params: ModParam }, responses: { 200: jsonRes(ModRunList), ...errorResponses } });
 const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv/{key}", tags, summary: "Keep a value in a mod's key–value cache (null removes it)", request: { params: KvParam, query: KvQuery, body: jsonBody(SetModKv) }, responses: { 200: jsonRes(ModKvValue), ...errorResponses } });
 
 /**
@@ -155,8 +164,64 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 
 	const changed = (place: ModPlace, modId: string) => deps.broker.publish(`ws:${place.workspaceId}`, "mods.changed", { modId });
 
+	/** What a mod being made calls itself: its draft's `mod.json`, or its id. */
+	function draftManifest(row: { modId: string; changes: Record<string, string | null> }): { name: string; description: string; icon: string | null; version: string } {
+		let manifest: Record<string, unknown> = {};
+		try {
+			manifest = JSON.parse(row.changes["mod.json"] ?? "{}") as Record<string, unknown>;
+		} catch {
+			// Not JSON yet: its draft shows the problem.
+		}
+		const text = (key: string) => (typeof manifest[key] === "string" ? (manifest[key] as string) : null);
+		return { name: text("name") ?? row.modId, description: text("description") ?? "", icon: text("icon"), version: text("version") ?? "0.0.0" };
+	}
+
+	async function pendingList(actor: ModActor, mods: { id: string }[]): Promise<z.infer<typeof PendingMod>[]> {
+		const rows = await pendingDrafts(db, actor, new Set(mods.map((m) => m.id)));
+		return Promise.all(
+			rows.map(async (row) => {
+				const dto = await draftDto(db, actor, row, null);
+				return { id: row.modId, name: draftManifest(row).name, summary: row.summary, draftId: row.id, status: row.status as "open" | "refining", by: dto.byName, problems: dto.problems.length, createdAt: dto.createdAt };
+			}),
+		);
+	}
+
 	async function detail(actor: ModActor, modId: string): Promise<z.infer<typeof ModDetail>> {
-		const entry = await findMod(db, actor, modId);
+		const entry = await findMod(db, actor, modId).catch(async (error: unknown) => {
+			const row = await pendingDraft(db, actor, modId);
+			if (!row) throw error;
+			return row;
+		});
+		if ("modId" in entry) {
+			// Being made: only its draft so far.
+			const named = draftManifest(entry);
+			const home = (entry.home ?? "workspace") as "org" | "workspace" | "user";
+			const drafts = await draftsOf(db, actor, modId);
+			return {
+				id: modId,
+				...named,
+				by: "you",
+				source: "local",
+				home,
+				projectId: null,
+				on: false,
+				installs: [],
+				surfaces: [],
+				copiedTo: null,
+				copiedFrom: null,
+				origin: null,
+				openDrafts: drafts.filter((d) => d.status === "open" || d.status === "refining").length,
+				problems: [],
+				manifest: null,
+				files: {},
+				rev: 0,
+				history: [],
+				drafts: await Promise.all(drafts.map((row) => draftDto(db, actor, row, null))),
+				canEdit: actor.canEditWorkspace,
+				canAdmin: mayChange(actor, home, entry.homeId),
+				pending: true,
+			};
+		}
 		const [summary] = await summarize(db, actor, [entry]);
 		const drafts = await draftsOf(db, actor, modId);
 		return {
@@ -181,12 +246,14 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		else forgetWorkspaceProjectMods(scope.workspace.id);
 		const actor = await actorFor(c, ws, "view", project);
 		deps.broker.publish(`ws:${actor.workspaceId}`, "mods.changed", { modId: null, projectId });
-		return c.json({ mods: await summarize(db, actor, await visibleMods(db, actor)) }, 200);
+		const mods = await visibleMods(db, actor);
+		return c.json({ mods: await summarize(db, actor, mods, undefined, mods), pending: await pendingList(actor, mods) }, 200);
 	});
 
 	v1.openapi(list, async (c) => {
 		const actor = await actorFor(c, c.req.valid("param").ws, "view", c.req.valid("query").project);
-		return c.json({ mods: await summarize(db, actor, await visibleMods(db, actor)) }, 200);
+		const mods = await visibleMods(db, actor);
+		return c.json({ mods: await summarize(db, actor, mods, undefined, mods), pending: await pendingList(actor, mods) }, 200);
 	});
 
 	v1.openapi(active, async (c) => {
@@ -209,6 +276,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			() => false,
 		);
 		if (exists) throw new RequestError(409, "mod_exists", `There is already a mod "${body.id}"; change it with a draft`);
+		if (await pendingDraft(db, actor, body.id)) throw new RequestError(409, "mod_exists", `A mod "${body.id}" is already being made; open it to change its draft`);
 		const files = body.files ?? {
 			"mod.json": `${JSON.stringify({ id: body.id, name: body.name, version: "0.1.0", by: "you", description: "", rules: "rules.md" }, null, 2)}\n`,
 			"rules.md": `What agents should know when ${body.name} is on.\n`,
@@ -233,25 +301,49 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			if (!isOrgAdmin(actor.orgRole)) throw new RequestError(403, "forbidden", "Only org admins can turn a mod on or off for the org.");
 			scopeId = actor.orgId;
 		}
-		const version = entry.checked.manifest?.version ?? "0.0.0";
-		await db
-			.insert(modInstall)
-			// A project's own mod (its repo's `.yard/mods`) is kept as a local one.
-			.values({ orgId: actor.orgId, modId: entry.id, scope: body.scope, scopeId, source: entry.source === "project" ? "local" : entry.source, version, enabled: body.enabled, installedBy: actor.userId })
-			.onConflictDoUpdate({ target: [modInstall.orgId, modInstall.modId, modInstall.scope, modInstall.scopeId], set: { enabled: body.enabled, version, updatedAt: new Date() } });
-		changed(actor, entry.id);
-		const [summary] = await summarize(db, actor, [entry], await installsOf(db, actor.orgId));
+		// Dependencies (`mod: <id>` needs): turning off a mod others need, or on one whose needs are off, asks first.
+		const visible = await visibleMods(db, actor);
+		const before = await installsOf(db, actor.orgId);
+		const alsoOn: ModEntry[] = [];
+		if (!body.enabled) {
+			const dependents = neededByLinks(entry, visible, before, actor).filter((m) => m.on);
+			if (dependents.length && !body.confirm) {
+				const names = dependents.map((m) => m.name).join(", ");
+				throw new RequestError(409, "mod_needed_by", `${names} ${dependents.length === 1 ? "needs" : "need"} ${entry.checked.manifest?.name ?? entry.id}. Turn it off anyway?`, { mods: dependents });
+			}
+		} else {
+			const off = needsLinks(entry, visible, before, actor).filter((m) => !m.on && !m.missing);
+			if (off.length && body.withNeeded === undefined) {
+				const names = off.map((m) => m.name).join(", ");
+				throw new RequestError(409, "mod_needs_off", `${entry.checked.manifest?.name ?? entry.id} needs ${names}, which ${off.length === 1 ? "is" : "are"} off. Turn ${off.length === 1 ? "it" : "them"} on too?`, { mods: off });
+			}
+			if (body.withNeeded) alsoOn.push(...off.flatMap((m) => visible.filter((e) => e.id === m.id && !e.checked.problems.length)));
+		}
+		for (const target of [entry, ...alsoOn]) {
+			const version = target.checked.manifest?.version ?? "0.0.0";
+			await db
+				.insert(modInstall)
+				// A project's own mod (its repo's `.yard/mods`) is kept as a local one.
+				.values({ orgId: actor.orgId, modId: target.id, scope: body.scope, scopeId, source: target.source === "project" ? "local" : target.source, version, enabled: body.enabled, installedBy: actor.userId })
+				.onConflictDoUpdate({ target: [modInstall.orgId, modInstall.modId, modInstall.scope, modInstall.scopeId], set: { enabled: body.enabled, version, updatedAt: new Date() } });
+			changed(actor, target.id);
+		}
+		const [summary] = await summarize(db, actor, [entry], await installsOf(db, actor.orgId), visible);
 		return c.json(summary!, 200);
 	});
 
 	v1.openapi(draft, async (c) => {
 		const params = c.req.valid("param");
 		const actor = await actorFor(c, params.ws, "edit");
-		const entry = await findMod(db, actor, params.mod);
-		if (entry.source === "project") throw new RequestError(409, "project_mod", `${entry.id} lives in the project's repo (.yard/mods/${entry.id}); change it there`);
 		const body = c.req.valid("json");
-		const row = await createDraft(db, actor, { modId: entry.id, summary: body.summary, changes: body.files, by: actor.userId, baseRev: body.baseRev });
-		changed(actor, entry.id);
+		const entry = await findMod(db, actor, params.mod).catch(async (error: unknown) => {
+			// A mod being made: the new draft builds on its open one.
+			if (!(await pendingDraft(db, actor, params.mod))) throw error;
+			return null;
+		});
+		if (entry?.source === "project") throw new RequestError(409, "project_mod", `${entry.id} lives in the project's repo (.yard/mods/${entry.id}); change it there`);
+		const row = await createDraft(db, actor, { modId: params.mod, summary: body.summary, changes: body.files, by: actor.userId, baseRev: body.baseRev, ...(body.replaces ? { replaces: body.replaces } : {}) });
+		changed(actor, params.mod);
 		return c.json(await draftDto(db, actor, row, entry), 200);
 	});
 
@@ -323,6 +415,31 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ key: params.key, value: found?.value ?? null, updatedAt: found?.updatedAt.toISOString() ?? null }, 200);
 	});
 
+	const kvListOf = async (place: { orgId: string; modId: string; userId: string; projectId?: string | null }) => {
+		const entries = await listKv(db, place);
+		return { entries: entries.map((e) => ({ ...e, updatedAt: e.updatedAt.toISOString(), expiresAt: e.expiresAt?.toISOString() ?? null })), bytes: entries.reduce((sum, e) => sum + e.bytes, 0) };
+	};
+
+	v1.openapi(kvList, async (c) => {
+		const params = c.req.valid("param");
+		const place = await kvPlace(c, params, { scope: "member", project: c.req.valid("query").project }, false);
+		return c.json(await kvListOf(place), 200);
+	});
+
+	v1.openapi(kvClear, async (c) => {
+		const place = await kvPlace(c, c.req.valid("param"), c.req.valid("query"), true);
+		await clearKv(db, place);
+		kvChanged(deps.broker, place, "*");
+		return c.json(await kvListOf(place), 200);
+	});
+
+	v1.openapi(runsList, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view");
+		const entry = await findMod(db, actor, params.mod);
+		return c.json(await modRuns(db, actor.workspaceId, entry.id), 200);
+	});
+
 	v1.openapi(kvSet, async (c) => {
 		const params = c.req.valid("param");
 		const query = c.req.valid("query");
@@ -339,6 +456,12 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const entry = await findMod(db, actor, modId);
 		const waiting = await getKv(db, { orgId: actor.orgId, modId: entry.id, scope: "org", userId: actor.userId }, RATE_LIMIT_KEY);
 		const until = typeof waiting?.value === "string" && new Date(waiting.value) > new Date() ? waiting.value : null;
+		const answers: Record<string, Record<string, string>> = {};
+		for (const step of entry.checked.setup.filter(isAnswerStep)) {
+			const kept = await getKv(db, { orgId: actor.orgId, modId: entry.id, scope: "org", userId: actor.userId }, step.key);
+			const value = kept?.value;
+			if (value && typeof value === "object" && !Array.isArray(value)) answers[step.key] = Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === "string"));
+		}
 		return {
 			steps: entry.checked.setup,
 			secrets: await secretStatus(deps, actor, entry),
@@ -346,6 +469,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			rateLimitedUntil: until,
 			problems: entry.checked.problems,
 			oauth: await oauthStatus(deps, actor, entry, isOrgAdmin(actor.orgRole)),
+			answers,
 		};
 	}
 
@@ -357,6 +481,22 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(setupGet, async (c) => {
 		const params = c.req.valid("param");
 		const actor = await actorFor(c, params.ws, "view", c.req.valid("query").project);
+		return c.json(await setupOf(actor, params.mod), 200);
+	});
+
+	v1.openapi(setupAnswerPut, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "edit", c.req.valid("query").project);
+		mustAdmin(actor, "a mod's setup");
+		const entry = await findMod(db, actor, params.mod);
+		const step = entry.checked.setup.filter(isAnswerStep).find((s) => s.key === params.key);
+		if (!step) throw new RequestError(404, "not_found", `${params.key} is not a field or mapping step of this mod's setup.`);
+		const checked = checkSetupAnswer(step, c.req.valid("json").value);
+		if ("error" in checked) throw new RequestError(400, "invalid_answer", checked.error);
+		const place = { orgId: actor.orgId, workspaceId: actor.workspaceId, modId: entry.id, scope: "org" as const, userId: actor.userId, projectId: actor.projectId };
+		await setKv(db, place, step.key, checked.value);
+		kvChanged(deps.broker, place, step.key);
+		changed(actor, entry.id);
 		return c.json(await setupOf(actor, params.mod), 200);
 	});
 

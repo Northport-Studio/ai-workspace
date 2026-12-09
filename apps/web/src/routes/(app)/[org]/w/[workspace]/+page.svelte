@@ -20,6 +20,7 @@
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { needsYouRows } from "#lib/workspace/home-lists.ts";
+	import { ModReauthListState } from "#lib/mods/reauth.svelte.ts";
 	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
@@ -70,12 +71,15 @@
 	const bindCrew = new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) });
 	const people = new PeopleCount();
 	$effect(() => untrack(() => void people.load(workspace.id)));
+	const reauth = new ModReauthListState();
+	$effect(() => untrack(() => void reauth.load(workspace.id)));
 	const loading = $derived(!session.containerState?.loaded);
 	const open = (href: string) => void goto(href);
 
 	// ── Needs you ───────────────────────────────────────────────────
-	// Projects, and the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active).
-	const needsYou = $derived(needsYouRows(session.containers, { project: (slug) => `${base}/c/${slug}` }, open, sidebar()?.asking ?? []));
+	// Projects, the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active), and mods
+	// a change asked the person to sign in to again.
+	const needsYou = $derived(needsYouRows(session.containers, { project: (slug) => `${base}/c/${slug}`, mod: (id) => `${base}/mods/${id}` }, open, sidebar()?.asking ?? [], reauth.items));
 
 	// ── Recent files ────────────────────────────────────────────────
 	const KIND: Record<string, { word: string; icon: IconName }> = {
@@ -152,16 +156,12 @@
 		current.choose(mode);
 		current.inline[0]?.focus();
 	}
-	const starters = $derived.by((): HomeListRow[] => {
-		const agent = draft?.agent.provider ? (draft.agent.agents.find((entry) => entry.id === draft!.agent.provider)?.label ?? "The agent") : "The agent";
-		return [
-			...(hasRepo ? [] : [{ key: "repo", label: "Connect a repository", detail: "Agents work on its code, each in its own container. Ask, Project and Prototype need one.", action: { label: "Connect GitHub", primary: true, onclick: () => void openConnectRepos() }, data: { "data-home-start": "repo" } }]),
-			{ key: "ask", label: "Ask about your code", detail: `${agent} reads it and answers. Nothing is changed.`, action: { label: "Ask a question", onclick: () => startIn("ask") }, data: { "data-home-start": "ask" } },
-			{ key: "work", label: "Change your code", detail: "A project works on a new branch. You review the diff and merge.", action: { label: "Start a project", onclick: () => startIn("work") }, data: { "data-home-start": "work" } },
-			{ key: "prototype", label: "Mock up a screen", detail: "It draws screens on your product's own pages for people to comment on.", action: { label: "Make a prototype", onclick: () => startIn("prototype") }, data: { "data-home-start": "prototype" } },
-
-		];
-	});
+	// What a new workspace still lacks, not kinds of work: the composer above says what to build (R3: "change my code /
+	// build a tool / ask a question" were irrelevant there).
+	const starters = $derived.by((): HomeListRow[] => [
+		...(hasRepo ? [] : [{ key: "repo", label: "Connect a repository", detail: "Agents work on its code, each in its own container. Ask, Project and Prototype need one.", action: { label: "Connect GitHub", primary: true, onclick: () => void openConnectRepos() }, data: { "data-home-start": "repo" } }]),
+		{ key: "prototype", label: "Mock up a screen", detail: "It draws screens on your product's own pages for people to comment on.", action: { label: "Make a prototype", onclick: () => startIn("prototype") }, data: { "data-home-start": "prototype" } },
+	]);
 	let uploadPicker = $state<HTMLInputElement>();
 	let filesOver = $state(false);
 
@@ -203,7 +203,13 @@
 		{:else}
 			{#if draft}
 				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} crew={bindCrew} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
-				<div class="-mt-2" data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
+				<section class="flex flex-col gap-3" aria-labelledby="home-build" data-home-section="build">
+					<div class="flex flex-col gap-1">
+						<h2 id="home-build" class="m-0 text-h2 font-bold max-sm:text-h3">What should we build?</h2>
+						<p class="m-0 text-body text-fg-muted">Say it in a sentence. Drag in anything as context: a doc, a canvas, a running app, a file from your computer.</p>
+					</div>
+					<div data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
+				</section>
 			{/if}
 
 		{/if}
@@ -211,7 +217,7 @@
 		{#if empty && !firstRun}
 			<section class="flex flex-col gap-3" aria-labelledby="home-start" data-home-section="start">
 				<h2 id="home-start" class="m-0 text-h3 font-bold">Start here</h2>
-				<p class="m-0 text-body text-fg-muted">Yard runs agents on your repositories, each in its own container. Pick one to see how it works, or type above.</p>
+				<p class="m-0 text-body text-fg-muted">Yard runs agents on your repositories, each in its own container. Say what to build above, or start with one of these.</p>
 				<HomeList rows={starters} label="Start here" />
 			</section>
 		{/if}
