@@ -97,6 +97,16 @@ describe("Yard's features as mods", () => {
 		expect(await off()).toEqual([]);
 	});
 
+	test("Prototypes is a mod: on, the agent is told how to make one; off, that goes, and on brings it back", async () => {
+		expect(prompt(await off())).toContain("# Prototypes");
+		await turn("prototypes", false);
+		expect(await off()).toContain("prototypes");
+		expect(prompt(await off())).not.toContain("# Prototypes");
+		await turn("prototypes", true);
+		expect(await off()).not.toContain("prototypes");
+		expect(prompt(await off())).toContain("# Prototypes");
+	});
+
 	test("each feature's rules leave the prompt with it", () => {
 		expect(prompt(["hosting"])).not.toContain("# Setting up apps");
 		expect(prompt(["feedback"])).not.toContain("# Connecting an app to this workspace's feedback");

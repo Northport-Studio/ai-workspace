@@ -621,10 +621,10 @@ export class WorkDraft {
 	}
 
 	get modes(): WorkMode[] {
-		if (this.#options.modes) return this.#options.modes;
 		// Research is an Ask: the mode menu has no Research of its own, though `/investigate` still opens an investigation.
-
-		return this.place?.refine ? ["ask", "work", "prototype", "investigate", "refine"] : ["ask", "work", "prototype", "investigate"];
+		const all: WorkMode[] = this.#options.modes ?? (this.place?.refine ? ["ask", "work", "prototype", "investigate", "refine"] : ["ask", "work", "prototype", "investigate"]);
+		// Prototype is the Prototypes mod's: with it off here, the menu and `/prototype` leave it out.
+		return this.session.featuresOff?.().has("prototypes") ? all.filter((mode) => mode !== "prototype") : all;
 	}
 
 	get placeholder(): string {

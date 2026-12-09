@@ -143,6 +143,8 @@
 			shareOpen = false;
 			const user = auth.user!;
 			const next = new WorkspaceSession(wantedOrg, wanted, { id: user.id, name: user.name, email: user.email });
+			// What its composers offer follows the mods on here: read when they ask, so it stays current.
+			next.featuresOff = () => featuresOff;
 			session = next;
 			void next.init();
 		});

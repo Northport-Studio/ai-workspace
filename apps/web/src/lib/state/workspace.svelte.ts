@@ -1,5 +1,6 @@
 import { blockTitle, contextual, noteFilePath, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { buildConflictPrompt } from "@yard/shared/chat";
+import type { FeatureKey } from "@yard/shared/mod";
 import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
 import { api, unwrap } from "#lib/api.ts";
@@ -24,6 +25,7 @@ export type { CanvasBinding, CanvasEntry, ContainerDto, SpecSource, WorkspaceDto
 export type { ContainerFlow, OpenTab, PresentPerson, SessionUser, SpecRequest } from "./workspace-types.ts";
 export { handOver } from "./workspace-core.svelte.ts";
 
+const NO_FEATURES: ReadonlySet<FeatureKey> = new Set();
 const entries = (canvas: CanvasBinding): CanvasEntry[] => canvas.blocks().map((block) => ({ block, title: canvas.titleOf(block) }));
 /** A note's first line of text, without its Markdown marks. */
 const firstLine = (markdown: string): string =>
@@ -39,6 +41,8 @@ const firstLine = (markdown: string): string =>
 export class WorkspaceSession extends WorkspaceSessionCore {
 	/** What the file trees do with a file: put it on a canvas, copy or move it between a project and the workspace. */
 	readonly files = new WorkspaceFiles(this);
+	/** Yard's features whose mod is off here (plan 05), as the layout's mod loader last read them: what a composer leaves out. */
+	featuresOff: () => ReadonlySet<FeatureKey> = () => NO_FEATURES;
 	/** Who wants to know that a project was created from a chat's spec card (the chat's cards). */
 	#specListeners = new Set<(source: SpecSource, container: ContainerDto) => void>();
 	/** The blocks of the first sheet of the workspace canvas, as it last showed them: what the command palette finds from another view. */

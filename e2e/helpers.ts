@@ -199,6 +199,25 @@ export async function startFrom(composer: Locator, kind: WorkKind, text: string)
 	await composer.locator("[data-composer-submit]").click();
 }
 
+/** A new prototype's agent asks before its first round: the answers, in the chat beside its page. */
+export async function answerPrototypeQuestions(page: Page): Promise<void> {
+	const card = page.locator("[data-chat-questions='open']").first();
+	await card.waitFor({ timeout: 60_000 });
+	await card.locator("textarea").first().fill("The asset library, for the people who keep it tidy.");
+	await card.locator("[role='radio']", { hasText: "Web" }).click();
+	await card.locator("[role='radio']", { hasText: "No references, just start" }).click();
+	await card.getByRole("button", { name: "Submit", exact: true }).click();
+	await card.waitFor({ state: "detached", timeout: 30_000 });
+}
+
+/** New project with ⌘J (Control+J off a Mac): Home's start box opens with the draft, and takes the focus. */
+export async function openDock(page: Page): Promise<Locator> {
+	await page.keyboard.press("ControlOrMeta+j");
+	const composer = dock(page);
+	await composer.waitFor({ timeout: 15_000 });
+	return composer;
+}
+
 
 /**
  * Asks for something from the board's bar with what is selected as its context: picks the mode (a spec is Work with
