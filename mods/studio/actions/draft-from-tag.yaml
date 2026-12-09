@@ -1,0 +1,19 @@
+# Runs on project.done. The draft is made only when the Showcase setting drafts a devlog on each tag:
+# `each` is one item when it does and none when it does not, as steps have no if.
+steps:
+  - type: kv
+    id: setting
+    op: get
+    key: showcase
+    scope: org
+  - type: create
+    id: drafts
+    kind: studio.video
+    each: "{{ $setting.devlog && $setting.level != 'off' ? union('devlog') : union() }}"
+    components:
+      Title: { text: "{{ 'Devlog: ' + $project.title }}" }
+      Status: { state: drafting, label: Drafting, tone: info }
+      Text: { markdown: "{{ '## Changelog\n\nWhat ' + $project.title + ' changed, for the devlog script. Check it against the tag before recording.' }}" }
+      Tags: { tags: "{{ union('devlog', 'project:' + $project.id) }}" }
+  - type: return
+    value: $drafts

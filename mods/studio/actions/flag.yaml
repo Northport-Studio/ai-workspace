@@ -1,0 +1,21 @@
+steps:
+  - type: kv
+    id: setting
+    op: get
+    key: showcase
+    scope: org
+  - type: fail
+    if: "{{ $setting.level == 'off' }}"
+    text: Showcase is off for this studio, so nothing is flagged. A member can turn it on in Studio › Pipeline.
+  - type: create
+    id: item
+    kind: studio.showcase
+    components:
+      Title: { text: "{{ title }}" }
+      Status: { state: new, label: New, tone: info }
+      Text: { markdown: "{{ pitch }}" }
+      Tags: { tags: "{{ union('kind:' + kind, default(project, $project.id) ? 'project:' + default(project, $project.id) : null) }}" }
+      Files: { paths: "{{ union(clip) }}" }
+      Source: { project_id: "{{ default(project, $project.id) }}", commit: "{{ commit }}", build: "{{ build }}", captured_by: "{{ $me.id }}", captured_at: "{{ $now }}" }
+  - type: return
+    value: { id: $item.id, title: $title }

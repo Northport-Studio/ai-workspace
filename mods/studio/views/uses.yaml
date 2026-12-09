@@ -1,0 +1,20 @@
+title: Uses from Studio
+slot: [project.tab]
+data:
+  clips:
+    query: { kind: studio.clip, where: { Tags.tags: "{{ 'project:' + $project.id }}" } }
+  phrases:
+    query: { kind: studio.phrase, where: { Tags.tags: "{{ 'project:' + $project.id }}" } }
+  templates:
+    query: { kind: studio.template, where: { Tags.tags: "{{ 'project:' + $project.id }}" } }
+  videos:
+    query: { kind: studio.video, where: { Tags.tags: "{{ 'project:' + $project.id }}" } }
+body:
+  - text: { text: "Linked from Studio, never copied: a change there shows here.", style: muted }
+  - table:
+      rows: "{{ union(clips, phrases, templates, videos) }}"
+      empty: Nothing from Studio yet. Mention @Studio in the project chat to use a clip, a voice line or a template.
+      columns:
+        - { field: Title.text, label: Asset, link: entity }
+        - { field: kind, label: Kind }
+        - { field: Source.build, label: Build }

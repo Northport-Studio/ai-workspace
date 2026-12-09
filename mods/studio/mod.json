@@ -1,0 +1,99 @@
+{
+  "id": "studio",
+  "name": "Studio",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "clapperboard",
+  "feature": "studio",
+  "description": "Videos for the studio's games in one workspace page: work projects flag as worth showing, videos with their outputs, templates, and a library of clips and voice lines that knows which build each came from.",
+  "entities": {
+    "studio.video": ["Title", "Status", "Text", "Tags", "Files"],
+    "studio.output": ["Title", "Status", "Text", "Tags", "Files", "Link"],
+    "studio.template": ["Title", "Text", "Tags"],
+    "studio.clip": ["Title", "Files", "Source", "Tags", "UsedIn"],
+    "studio.phrase": ["Title", "Text", "Files", "Tags", "Due", "UsedIn"],
+    "studio.showcase": ["Title", "Status", "Text", "Files", "Source", "Tags"]
+  },
+  "kv": { "showcase": { "scope": "org" } },
+  "actions": {
+    "studio.flag": {
+      "label": "Flag as worth showing",
+      "description": "Puts something the project made on Studio's Worth showing list, with a short pitch. Refused when the studio's Showcase setting is off.",
+      "params": {
+        "title": { "type": "text", "required": true, "description": "What to show: \"Boss phase 2 intro\"" },
+        "kind": { "type": "choice", "required": true, "options": ["feature", "funny", "visual", "release"] },
+        "pitch": { "type": "text", "required": true, "description": "Why it is worth showing, in a sentence or two" },
+        "clip": { "type": "text", "description": "A captured clip's path, if there is one" },
+        "commit": { "type": "text", "description": "The commit it was made at" },
+        "build": { "type": "text", "description": "The game's version or tag at capture" },
+        "project": { "type": "text", "description": "The project id; the current project when left out" }
+      },
+      "steps": "actions/flag.yaml",
+      "write": true,
+      "asks": false
+    },
+    "studio.link": {
+      "label": "Use a Studio asset",
+      "description": "Links a Studio clip, phrase, template or video into the project, so the project lists it under Uses from Studio. Linked, never copied.",
+      "params": {
+        "asset": { "type": "entity", "required": true, "description": "The Studio entity, as studio.clip:ent_…" },
+        "project": { "type": "text", "description": "The project id; the current project when left out" }
+      },
+      "steps": "actions/link.yaml",
+      "write": true,
+      "asks": false
+    },
+    "studio.add-clip": {
+      "label": "Add a clip",
+      "description": "Adds footage to the Studio library with where it came from: project, repo, commit, build and capture recipe.",
+      "params": {
+        "title": { "type": "text", "required": true },
+        "path": { "type": "text", "required": true, "description": "The file, in studio/clips/" },
+        "build": { "type": "text", "description": "The game's version or tag at capture: v0.8.2" },
+        "commit": { "type": "text" },
+        "repo": { "type": "text", "description": "owner/name" },
+        "recipe": { "type": "text", "description": "studio/capture/<name>.ts plus seed" },
+        "project": { "type": "text", "description": "The project id; the current project when left out" }
+      },
+      "steps": "actions/add-clip.yaml",
+      "write": true,
+      "asks": false
+    },
+    "studio.save-phrase": {
+      "label": "Save a voice phrase",
+      "description": "Keeps a voice line and its takes, so short outros reuse it instead of a new recording.",
+      "params": {
+        "text": { "type": "text", "required": true, "description": "The line: \"Wishlist it now on Steam.\"" },
+        "takes": { "type": "text", "required": true, "description": "The take files in studio/voice/, comma separated" },
+        "tags": { "type": "text", "description": "call to action, opener, name; comma separated" },
+        "until": { "type": "text", "description": "Stop using after this date (YYYY-MM-DD)" }
+      },
+      "steps": "actions/save-phrase.yaml",
+      "write": true,
+      "asks": false
+    },
+    "studio.save-template": {
+      "label": "Save as template",
+      "description": "Keeps a video's shape (sections, lengths, music, graphics, voice; no footage) to make the next one like it.",
+      "params": {
+        "video": { "type": "entity", "required": true },
+        "title": { "type": "text", "required": true },
+        "sections": { "type": "text", "required": true, "description": "The template's sections as Markdown" }
+      },
+      "steps": "actions/save-template.yaml",
+      "write": true,
+      "asks": false
+    },
+    "studio.draft-from-tag": {
+      "label": "Draft a devlog",
+      "description": "When a project is done and the Showcase setting drafts a devlog on each tag, adds a Devlog draft for it.",
+      "on": ["project.done"],
+      "steps": "actions/draft-from-tag.yaml",
+      "write": true,
+      "asks": false,
+      "tool": false
+    }
+  },
+  "views": ["views/page.json", "views/uses.yaml"],
+  "rules": "rules.md"
+}

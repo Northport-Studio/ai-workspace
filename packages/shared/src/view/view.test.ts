@@ -25,6 +25,12 @@ describe("expressions", () => {
 		expect(interpolate("Hi {{ name }}, {{ len(issues) }} open", scope)).toBe("Hi Mia, 3 open");
 	});
 
+	test("union adds items once, and skips nothing given", () => {
+		expect(run('union(tags, "project:p1")', { tags: ["clip", "project:p1"] })).toEqual(["clip", "project:p1"]);
+		expect(run('union(missing, "outdated")', {})).toEqual(["outdated"]);
+		expect(run("split(takes)", { takes: "a.wav, b.wav," })).toEqual(["a.wav", "b.wav"]);
+	});
+
 	test("cannot reach outside the scope", () => {
 		for (const expression of ["constructor", "x.__proto__", "toString()", "x.constructor.constructor", "1 +", "a; b"]) expect(run(expression, { x: {} })).toBeUndefined();
 	});
