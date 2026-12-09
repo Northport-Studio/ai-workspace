@@ -80,4 +80,18 @@ describe("Mods", () => {
 		}),
 		60_000,
 	);
+
+	test(
+		"the Prototypes mod's page opens, not a missing mod nor an error (the Docs page is e2e/docs.test.ts)",
+		journey("mods-prototypes-page", () => [alex], async () => {
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/prototypes`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-sidebar='left']").first().waitFor(T);
+			await alex.getByRole("heading", { name: "Prototypes" }).first().waitFor(T);
+			expect(await alex.getByText('No mod "prototypes"').count()).toBe(0);
+			expect(await alex.locator("[data-error-page]").count()).toBe(0);
+			expect(await alex.getByRole("heading", { name: /not found|404/i }).count()).toBe(0);
+			await keepShot(alex, "mods-prototypes-page");
+		}),
+		60_000,
+	);
 });

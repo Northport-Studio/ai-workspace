@@ -484,7 +484,7 @@ describe("docs", () => {
 			await card.first().getByRole("radio", { name: /Only its members/ }).click();
 			await alex.locator(`${DOC_READY} [data-doc-answered]`).waitFor(T);
 			const unsent = alex.locator("[data-doc-unsent-answers]");
-			await unsent.getByRole("button", { name: "Send answers" }).click();
+			await unsent.getByRole("button", { name: /^Send answers?$/ }).click();
 			const posted = alex.locator("[data-doc-chats]", { hasText: "You answered in the doc" });
 			await posted.waitFor({ timeout: 30_000 });
 			expect(await posted.innerText()).toContain("“Only its members”");
@@ -498,9 +498,9 @@ describe("docs", () => {
 			const strip = page.locator("[data-tab-strip]");
 			const tabKeys = () => strip.locator("[data-tab]:not([data-tab='home'])").evaluateAll((els) => els.map((el) => el.getAttribute("data-tab")!));
 			await openNavDoc("Main");
-			const docKey = (await tabKeys()).find((key) => key.startsWith("doc:"))!;
+			const docKey = (await strip.locator("[data-tab^='doc:'][data-tab-active]").getAttribute("data-tab", T))!;
 			// Pressed while on screen it stays when the project opens; the project stays because it is written in.
-			await strip.locator(`[data-tab='${docKey}'][data-tab-active] a`).click();
+			await strip.locator(`[data-tab='${docKey}'][data-tab-active] [role='tab']`).click();
 			await strip.locator(`[data-tab='${docKey}']:not([data-tab-preview])`).waitFor(T);
 			const project = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Tab project", instructions: "Say hello", blocks: [] } });
 			const list = await navSection(page, "projects");
@@ -509,12 +509,12 @@ describe("docs", () => {
 			const field = page.locator("[data-chat-window] [data-composer-text]").first();
 			await field.waitFor(T);
 			await field.fill("Not sent yet");
-			await strip.locator(`[data-tab='${docKey}'] a`).click();
+			await strip.locator(`[data-tab='${docKey}'] [role='tab']`).click();
 			await until("it is kept", () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith("yard:tabs:")).map(([, value]) => value).join()), (now) => now.includes("Not sent yet"));
 
 			await page.reload({ waitUntil: "domcontentloaded" });
 			await strip.locator(`[data-tab='${docKey}'][data-tab-active]`).waitFor(T);
-			await strip.locator(`[data-tab='project:${project.slug}'] a`).click();
+			await strip.locator(`[data-tab='project:${project.slug}'] [role='tab']`).click();
 			await until("the unsent text is back", () => field.inputValue(), (now) => now === "Not sent yet", 15_000);
 
 			// Reorder by dragging, then close: the neighbour comes forward, and it stays closed after a reload.
