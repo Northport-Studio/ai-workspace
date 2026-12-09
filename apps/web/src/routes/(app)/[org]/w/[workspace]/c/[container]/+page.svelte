@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
-	 * One project: its header over everything (what it is, where it stands, Open app and the next step), the context row,
-	 * then its chat at the left and its work at the right (`ProjectWork`). Below 900px the chat opens over the work from
+	 * One project: at the left its header (what it is, where it stands, Open app and the next step), the context row and
+	 * its work (`ProjectWork`); at the right, apart from them, its chat as a full-height column, resized by its left edge
+	 * and folded to a slim rail. Below 900px the chat opens over the work from
 	 * the header's Chat, and a question the agent waits on shows as a banner. The logic is `ProjectPage`; a finished
 	 * project shows read-only as `ClosedProject`.
 	 */
@@ -14,8 +15,8 @@
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import { ScreenshotState } from "#lib/container/screenshot.svelte.ts";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
-	import { CHAT_BOTTOM } from "#lib/project/chat-dock.ts";
-	import { ProjectPage } from "#lib/project/project.svelte.ts";
+	import { CHAT_RAIL } from "#lib/project/chat-dock.ts";
+	import { CHAT_COLUMN, ProjectPage } from "#lib/project/project.svelte.ts";
 	import ProjectMenu from "#lib/project/ProjectMenu.svelte";
 	import ProjectNextStep from "#lib/project/ProjectNextStep.svelte";
 	import ProjectWork from "#lib/project/ProjectWork.svelte";
@@ -50,11 +51,10 @@
 	const placeholder = $derived(project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the computer is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
 	const place = $derived(chatPlaceLabel({ place: "project", project: true, focus: session.chatFocus }));
 
-	// The chat, docked at the bottom of the pane and dragged by its top edge.
+	// The chat, a column at the right of the page beside the header and the work, dragged by its left edge.
 	let rowWidth = $state(0);
-	let bodyHeight = $state(0);
 	let origin = 0;
-	const chatHeight = $derived(project.chatHeightIn(bodyHeight));
+	const chatWidth = $derived(project.columnWidth(rowWidth));
 	// Dropped on the context row: files from the device are attached.
 	let dropping = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
@@ -99,6 +99,11 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={project.width} data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
 	{#if container}
 		<PageWithChat {session} project inline pane={project.chatPane} head={chatHead} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
+			{@const column = !project.narrow && !project.big}
+			{@const folded = project.chatDock.folded}
+			<!-- From 900px the chat is a column of its own at the right, beside the header, the context row and the work, not under them. -->
+			<div class={column ? "flex min-h-0 min-w-0 flex-1" : "contents"} bind:clientWidth={rowWidth} data-project-row>
+			<div class={column ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"} data-project-main>
 			<ProjectHeader parents={project.parents} title={container.title} status={project.headStatus} people={project.faces} agents={project.agents} chat={project.narrow ? { open: project.pane === "chat", waiting: !!project.question, ontoggle: () => (project.pane = project.pane === "chat" ? "work" : "chat") } : undefined} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} {actions} {menu} />
 			<ProjectContextBar
 				chips={project.contextChips}
@@ -131,29 +136,13 @@
 					<Button variant="secondary" onclick={() => (project.pane = "chat")}>Answer</Button>
 				</div>
 			{/if}
-			<div class={["relative flex min-h-0 min-w-0 flex-1", !project.narrow && !project.big && "flex-col"]} bind:clientWidth={rowWidth} bind:clientHeight={bodyHeight} data-project-body>
+			<div class="relative flex min-h-0 min-w-0 flex-1" data-project-body>
 				{#if !project.narrow && project.big}
-					<section aria-label="Chat" class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="bottom" data-chat-big>
+					<section aria-label="Chat" class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="right" data-chat-big>
 						{@render chat()}
 					</section>
 				{:else if !project.narrow}
-					<!-- The work on top, the project's chat docked at the bottom of the pane: it goes when the pane goes. -->
 					<ProjectWork {project} registry={viewRegistry} register={(rows) => hotkeys.register(rows)} {inspect} />
-					{@const folded = project.chatDock.folded}
-					<section aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-t border-line bg-bg" style={folded ? undefined : `height:${chatHeight}px`} data-chat-window={folded ? "folded" : "open"} data-chat-docked data-chat-pinned data-chat-side="bottom">
-						{#if !folded}
-							<ResizeHandle direction="vertical" overlay class="absolute inset-x-0 -top-[3px] z-10 h-[5px]" label="Resize chat and work" value={chatHeight} min={CHAT_BOTTOM.min} max={Math.round(bodyHeight * CHAT_BOTTOM.max)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "top" }} ondragstart={() => (origin = chatHeight)} ondrag={(dy) => project.setChatHeight(origin - dy)} onreset={() => project.setChatHeight(null)} />
-						{/if}
-						<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-small" data-project-chat-bar>
-							<button type="button" class="flex min-w-0 flex-1 items-center gap-2 border-none bg-transparent p-0 text-left text-fg" aria-expanded={!folded} onclick={() => project.toggleChatFold()} data-project-chat-fold>
-								<Icon name="chat" size={14} class="flex-none text-fg-muted" />
-								<span class="font-semibold">Chat</span>
-								<span class="min-w-0 truncate text-fg-muted">{project.agentLabel}{project.question ? " asks a question" : ""}</span>
-							</button>
-							<IconButton label={folded ? "Open the chat" : "Fold the chat to one line"} size={28} variant="bare" onclick={() => project.toggleChatFold()}><Icon name={folded ? "chevron-up" : "chevron-down"} size={14} /></IconButton>
-						</div>
-						<div class={["min-h-0 flex-1 flex-col", folded ? "hidden" : "flex"]}>{@render chat()}</div>
-					</section>
 				{:else}
 					<ProjectWork {project} registry={viewRegistry} register={(rows) => hotkeys.register(rows)} {inspect} />
 					{#if project.pane === "chat"}
@@ -165,6 +154,29 @@
 						<ChatPanel {session} headless onminimise={() => {}} />
 					{/if}
 				{/if}
+			</div>
+			</div>
+			{#if column}
+				<section aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-bg" style={`width:${folded ? CHAT_RAIL : chatWidth}px`} data-chat-window={folded ? "folded" : "open"} data-chat-docked data-chat-pinned data-chat-side="right">
+					{#if folded}
+						<!-- Folded to a rail: the chat stays mounted (its draft is kept), and the rail opens it again. -->
+						<button type="button" class="flex min-h-0 flex-1 flex-col items-center gap-3 border-none bg-transparent pt-3 text-fg-muted hover:bg-surface hover:text-fg" aria-expanded="false" aria-label="Open the chat" data-tip="Open the chat" onclick={() => project.toggleChatFold(false)} data-project-chat-fold>
+							<Icon name="chevron-left" size={14} />
+							<Icon name="chat" size={16} />
+							{#if project.question}<span class="size-2 rounded-full bg-warn" aria-label={`${project.agentLabel} asks a question`}></span>{/if}
+						</button>
+					{:else}
+						<ResizeHandle direction="horizontal" overlay class="absolute inset-y-0 -left-[3px] z-10 w-[5px]" label="Resize chat and work" value={chatWidth} min={CHAT_COLUMN.min} max={Math.round(rowWidth * CHAT_COLUMN.max)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "left" }} ondragstart={() => (origin = chatWidth)} ondrag={(dx) => project.setChatWidth(origin - dx)} onreset={() => project.setChatWidth(null)} />
+						<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-small" data-project-chat-bar>
+							<Icon name="chat" size={14} class="flex-none text-fg-muted" />
+							<span class="font-semibold">Chat</span>
+							<span class="min-w-0 flex-1 truncate text-fg-muted">{project.agentLabel}{project.question ? " asks a question" : ""}</span>
+							<IconButton label="Fold the chat to the side" size={28} variant="bare" expanded={true} onclick={() => project.toggleChatFold(true)} data-project-chat-fold><Icon name="chevron-right" size={14} /></IconButton>
+						</div>
+					{/if}
+					<div class={["min-h-0 flex-1 flex-col", folded ? "hidden" : "flex"]}>{@render chat()}</div>
+				</section>
+			{/if}
 			</div>
 		</PageWithChat>
 	{:else if closed}

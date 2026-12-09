@@ -162,7 +162,7 @@ describe("every feature has a place in the new frame", () => {
 			await p.locator("[data-code-editor], [data-workbench-md-preview]").first().waitFor(T);
 			// Chat, docked at the bottom of the project: the list of chats, new chat, fork from another's chat lives in
 			// `chat-people`, and the menu that holds it.
-			const chat = p.locator("[data-chat-side='bottom'][data-chat-docked]").first();
+			const chat = p.locator("[data-chat-side='right'][data-chat-docked]").first();
 			await chat.locator("[aria-label='New chat']").waitFor(T);
 			await chat.locator("[data-chat-more] button").click();
 			await p.getByRole("menu").first().waitFor(T);

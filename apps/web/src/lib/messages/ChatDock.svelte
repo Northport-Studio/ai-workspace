@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The floating chat button at the bottom right (plan 8) with how many messages are unread, its list, and the chat
-	 * boxes docked beside it. The list has the projects open in a pane (a project's chat is at the bottom of its pane:
+	 * boxes docked beside it. The list has the projects open in a pane (a project's chat is a column in its pane:
 	 * pressing one focuses that pane, or opens the project as a pane), then people and groups, which open as boxes.
 	 * Boxes sit side by side from the right; with no room, or minimised, they are tabs over the button. Any row, box or
 	 * tab drags into a pane to keep that chat open there (the box then leaves the dock).

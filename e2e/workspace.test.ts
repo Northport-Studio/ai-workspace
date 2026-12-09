@@ -232,7 +232,7 @@ describe("the workspace frame", () => {
 			await alex.locator("[data-chat-over]").waitFor({ state: "detached", ...T });
 			await alex.keyboard.press("Control+Backslash");
 			await sidebar.waitFor({ state: "detached", ...T });
-			await alex.locator("[data-chat-side='bottom'][data-chat-docked]").waitFor(T);
+			await alex.locator("[data-chat-side='right'][data-chat-docked]").waitFor(T);
 			await alex.locator("[data-project-work]").waitFor(T);
 
 			// Back to how a new browser has them, for the tests that follow.

@@ -66,7 +66,7 @@ stays beside it.
 If the agent is missing something it asks: the project shows **Needs
 input** and the questions appear in its chat as a short form.
 
-The project's chat is docked at the bottom of its pane. When you add
+The project's chat is a column at the right of its pane. When you add
 context to a message there, each chip says its size and a bar under the
 box shows the total against the model's budget
 ([Context size](../features/chat.md#context-size)).

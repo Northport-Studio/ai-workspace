@@ -7,7 +7,7 @@
 
 <script lang="ts">
 	/*
-	 * The head of a project's page, over its chat and its work: the title, "Project" and where it stands (an icon and a
+	 * The head of a project's page, over its work (the chat is a column beside it): the title, "Project" and where it stands (an icon and a
 	 * word), who else is here, then what moves it on (the caller's `actions`: Open app, the next step) and its menu. Below
 	 * 900px a Chat button opens the chat over the work, with a dot while the agent waits for an answer.
 	 */
@@ -44,11 +44,12 @@
 
 <!--
 	Out of room on a wide screen, the title gives up width first (it shrinks a hundred times faster), then the actions wrap.
-	Below 1280px (a tablet, a phone, a narrow window) the title has a row of its own, written out, and what follows
+	Under 1000px of its own width (a tablet, a phone, a narrow window, beside a wide chat) the title has a row of its own, written out, and what follows
 	shares the row under it. In a narrow or short pane (`pane-compact:`, measured on the pane) it is one line: the title
 	cut short, where it stands and the Chat button their icons, the next step and the menu; the rest steps aside.
 -->
 <!-- A sub-project's parents: a line of its own over the head, so the title keeps its room. -->
+<div class="@container flex min-w-0 flex-none flex-col">
 {#if parents.length}
 	<nav class="flex min-w-0 flex-none items-center gap-1 bg-bg px-6 pt-2 text-small text-fg-muted max-sm:px-4 pane-compact:hidden" aria-label="Parent projects" data-project-parents>
 		<Icon name="layers" size={14} class="flex-none" />
@@ -60,9 +61,9 @@
 		<span class="min-w-0 truncate" aria-current="page">{title}</span>
 	</nav>
 {/if}
-<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 xl:flex-nowrap gap-y-2 border-b border-line bg-bg px-6 py-2.5 max-sm:gap-y-1 max-sm:px-4 pane-compact:flex-nowrap pane-compact:gap-x-2 pane-compact:px-3! pane-compact:py-1.5" data-project-header data-no-clip="project header">
+<header class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 @min-[1000px]:flex-nowrap gap-y-2 border-b border-line bg-bg px-6 py-2.5 max-sm:gap-y-1 max-sm:px-4 pane-compact:flex-nowrap pane-compact:gap-x-2 pane-compact:px-3! pane-compact:py-1.5" data-project-header data-no-clip="project header">
 	{#if titleSlot}{@render titleSlot()}{:else}
-		<h1 class="m-0 min-w-0 max-w-full flex-[0_100_auto] truncate text-h2 font-bold text-fg max-xl:basis-full xl:min-w-40 pane-compact:min-w-12! pane-compact:flex-[1_1_0%]! pane-compact:text-body" {title} data-project-title>
+		<h1 class="m-0 min-w-0 max-w-full flex-[0_100_auto] truncate text-h2 font-bold text-fg @max-[1000px]:basis-full @min-[1000px]:min-w-40 pane-compact:min-w-12! pane-compact:flex-[1_1_0%]! pane-compact:text-body" {title} data-project-title>
 			{#if onrename}<button type="button" class="block max-w-full cursor-text truncate rounded-control border-none bg-transparent p-0 text-left font-bold text-fg hover:underline hover:decoration-line-strong hover:underline-offset-2" aria-label="Rename {title}" data-tip="Rename" onclick={onrename}>{title}</button>{:else}{title}{/if}
 		</h1>
 	{/if}
@@ -89,3 +90,4 @@
 		{#if menu}{@render menu()}{/if}
 	</div>
 </header>
+</div>
