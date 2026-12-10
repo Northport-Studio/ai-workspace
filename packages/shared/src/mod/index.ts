@@ -111,6 +111,10 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 		if (system.on.includes("webhook") && !system.webhook) system.webhook = { verify: "hmac-sha256" };
 		if (system.webhook && !system.on.includes("webhook")) problems.push({ path: `mod.json#systems.${name}.webhook`, message: "a system with a webhook needs `on: [webhook]`" });
 	}
+	manifest.nav.forEach((row, i) => {
+		// A row's count reads the mod's own data only.
+		if (row.badge && !manifest.entities[`${manifest.id}.${row.badge.kind}`]) problems.push({ path: `mod.json#nav.${i}.badge.kind`, message: `${manifest.id}.${row.badge.kind} is not one of the mod's kinds (entities)` });
+	});
 	for (const [name, path] of Object.entries(manifest.ui)) {
 		const raw = read(files, path, parse, problems);
 		if (raw === undefined) continue;

@@ -13,9 +13,10 @@ describe("tabCard", () => {
 		expect(card.summary).toContain("cron monitors");
 	});
 
-	test("the Feedback tab counts the new entries when they are known", () => {
-		expect(tabCard(tab("/feedback"), { feedbackNew: () => 3 }).facts).toEqual([{ label: "New", value: "3" }]);
-		expect(tabCard(tab("/feedback"), { feedbackNew: () => 0 }).facts).toEqual([{ label: "New", value: "0" }]);
+	test("a page tab says what its mod's nav hook says, when it says something", () => {
+		expect(tabCard(tab("/feedback"), { navBadge: (page) => (page === "feedback" ? { count: 3 } : undefined) }).facts).toEqual([{ label: "Now", value: "3" }]);
+		expect(tabCard(tab("/monitors"), { navBadge: () => ({ note: "healthy", tone: "ok" }) }).facts).toEqual([{ label: "Now", value: "healthy" }]);
+		expect(tabCard(tab("/feedback"), { navBadge: () => ({ count: 0 }) }).facts).toBeUndefined();
 		const unknown = tabCard(tab("/feedback"));
 		expect(unknown.summary).toContain("feedback form");
 		expect(unknown.facts).toBeUndefined();

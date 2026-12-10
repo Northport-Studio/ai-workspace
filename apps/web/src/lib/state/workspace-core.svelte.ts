@@ -1,5 +1,6 @@
 import type { ChatPlace } from "@yard/shared/contract";
 import type { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
+import type { NavBadge } from "#lib/workspace/mod-nav.ts";
 import { blockTitle, contextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
 import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
@@ -163,12 +164,15 @@ export abstract class WorkspaceSessionCore {
 	get quotePassage(): ((quote: DockQuote) => void) | undefined {
 		return conversationDock.docked ? (quote) => conversationDock.quotePassage(quote) : undefined;
 	}
-	/** What the sidebar's Monitors row says at its right: how many there are, or a few words ("6 to merge"). */
-	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
-	/** How many entries of the Feedback inbox are new, for the sidebar's Feedback row; undefined until read. */
-	feedbackNew = $state<number | undefined>(undefined);
-	/** How many Worth showing items are new, for the sidebar's Studio row; undefined until read. */
-	studioNew = $state<number | undefined>(undefined);
+	/** What each mod's nav row says beside it (`<mod>/<row>`: a count, or a few words), as the mod said it (`mod-nav.ts`). */
+	navBadges = $state.raw<Record<string, NavBadge>>({});
+	/** How many of the workspace's own apps run now (the layout follows them). */
+	appsRunning = $state(0);
+	/** A mod's row says this beside it now; null says nothing. */
+	setNavBadge(key: string, badge: NavBadge | null): void {
+		const { [key]: _, ...rest } = this.navBadges;
+		this.navBadges = badge ? { ...rest, [key]: badge } : rest;
+	}
 	/** The Studio's clips, phrases, templates and videos, for `@` in chat (group "Studio"); empty with Studio off. */
 	studioAssets = $state.raw<{ id: string; kind: string; title: string }[]>([]);
 	/** The Feedback page's source and state, with how many entries each holds, while it is open: the sidebar's Feedback list. */

@@ -324,6 +324,8 @@ export function activeDto(entry: ModEntry): ActiveMod {
 		views: entry.checked.views.map(({ path, view }) => ({ path, view })),
 		ui: entry.checked.ui.map(({ name, component }) => ({ name, component })),
 		elements: Object.keys(entry.files).filter((path) => path.startsWith("elements/") && path.endsWith(".js")),
+		icon: manifest.icon ?? null,
+		nav: manifest.nav,
 	};
 }
 

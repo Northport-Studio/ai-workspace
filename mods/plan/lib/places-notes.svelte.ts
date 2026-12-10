@@ -1,5 +1,5 @@
-import { api, unwrap } from "#lib/api.ts";
-import { currentCycle, today } from "#lib/plan/plan.svelte.ts";
+import { api, unwrap } from "@yard/web/lib/api.ts";
+import { currentCycle, today } from "@yard/web/lib/plan/plan.svelte.ts";
 
 /** The quiet notes beside Calendar ("2 today") and Plan (the current cycle's name), loaded once per workspace. */
 export class PlacesNotes {

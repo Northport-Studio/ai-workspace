@@ -106,7 +106,7 @@
 				onclick={(event) => (host.moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}
 			>
 				<Icon name="dots" size={16} />
-				{#if session.feedbackNew}<Dot tone="info" class="absolute right-1 top-1" />{/if}
+				{#if host.moreNew}<Dot tone="info" class="absolute right-1 top-1" />{/if}
 			</button>
 		</span>
 	</div>

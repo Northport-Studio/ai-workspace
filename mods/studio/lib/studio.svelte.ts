@@ -12,6 +12,7 @@ import { errorText } from "@yard/web/lib/format/nav.ts";
 import { runModWithApproval } from "@yard/web/lib/mods/run-action.ts";
 import { toasts } from "@yard/web/lib/state/toasts.svelte.ts";
 import type { WorkspaceSession } from "@yard/web/lib/state/workspace.svelte.ts";
+import { navKey } from "@yard/web/lib/workspace/mod-nav.ts";
 import {
 	clipRows,
 	DEFAULT_SHOWCASE,
@@ -132,7 +133,8 @@ export class StudioState {
 			this.showcase = showcaseSetting(setting!.value);
 			this.builds = Array.isArray(builds!.value) ? builds!.value.filter((b): b is string => typeof b === "string") : [];
 			this.brief = this.briefSaved = typeof brief!.value === "string" ? brief!.value : "";
-			this.session.studioNew = this.worthShowing.length;
+			// Its row's count (`badge` in mod.json), said again at once instead of at the next move between places.
+			this.session.setNavBadge(navKey(this.mod, "studio"), this.worthShowing.length ? { count: this.worthShowing.length } : null);
 			this.error = null;
 		} catch (err) {
 			this.error = errorText(err);

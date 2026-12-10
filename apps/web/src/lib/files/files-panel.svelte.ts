@@ -1,7 +1,7 @@
 /**
  * The workspace's Files panel beside the sidebar: the workspace home and its repositories as one tree. The folder of
  * the workspace's docs holds them (`docs/<slug>.md`), its `prototypes/` and its research (the investigations'
- * directories), and a document of docs kept apart has a folder of its own (`sheets/<id>/`); then `uploads`, the repositories (read-only), monitors and `sources` (the
+ * directories), and a document of docs kept apart has a folder of its own (`sheets/<id>/`); then `uploads`, the repositories (read-only) and `sources` (the
  * workspace's `contexts/`). Folders are folded and unfolded here; what a row opens is `FileSubject`. One per workspace
  * layout; `start()` follows the runner until its teardown runs.
  */
@@ -29,9 +29,7 @@ const HOME = "docs:";
 const RESEARCH = "research:";
 const REPO = "repo:";
 const REPOS = "repos:";
-const MONITORS = "monitors:";
-/** The row under monitors that goes to the Monitors page: monitors are not files. */
-export const MONITORS_PAGE = "nav:monitors";
+
 const UPLOADS = "uploads";
 const SOURCES = "contexts";
 
@@ -212,11 +210,6 @@ export class FilesPanelState {
 			}
 		}
 
-		if (!q) {
-			const count = this.session.monitorsNav?.count;
-			rows.push(this.#folder(MONITORS, "monitors", 0, { meta: count ? String(count) : undefined }));
-			if (this.isOpen(MONITORS)) rows.push({ path: MONITORS_PAGE, name: "Open Monitors", depth: 1, dir: false, icon: "activity" });
-		}
 
 		const sources = this.#under(`${SOURCES}/`, 1);
 		if (!q || sources.length) {

@@ -1,12 +1,13 @@
 /** What the card of an open tab says, by the kind of thing it shows. Plain logic, so it can be tested without a page. */
 import type { IconName, StatusTone, TabCardView } from "@yard/shared/ui";
 import type { OpenTab } from "./tabs.svelte.ts";
+import { badgeText, type NavBadge } from "./mod-nav.ts";
 
 export interface TabCardFacts {
 	project?: (slug: string) => { status: { label: string; tone: StatusTone }; repos: { name: string; branch?: string | null }[] } | null;
 	doc?: (id: string) => { path?: string | null; created?: string } | null;
-	/** Entries in the Feedback inbox nobody has looked at yet. */
-	feedbackNew?: () => number | undefined;
+	/** What a mod's nav hook says about the page a tab shows ("3", "healthy"), by the page's first segment. */
+	navBadge?: (page: string) => NavBadge | undefined;
 }
 
 /** What each page tab holds: its name alone ("Feedback") says little, and "Page" says less. */
@@ -63,10 +64,8 @@ export function tabCard(tab: OpenTab, facts: TabCardFacts = {}): TabCardView {
 		card.facts = [{ label: "Path", value: id, mono: true }];
 	} else if (kind === "page") {
 		card.summary = PAGE_SUMMARY[id];
-		if (id === "feedback") {
-			const fresh = facts.feedbackNew?.();
-			if (fresh !== undefined) card.facts = [{ label: "New", value: String(fresh) }];
-		}
+		const now = badgeText(facts.navBadge?.(id.split("/")[0] ?? id));
+		if (now) card.facts = [{ label: "Now", value: now }];
 	}
 	return card;
 }

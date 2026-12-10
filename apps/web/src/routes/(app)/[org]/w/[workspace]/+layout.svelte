@@ -63,7 +63,8 @@
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
 	import PhoneTabBar from "#lib/workspace/PhoneTabBar.svelte";
-	import { runningCount } from "#lib/running/running.ts";
+	import ModNavHooks from "#lib/workspace/ModNavHooks.svelte";
+	import { navRows } from "#lib/workspace/mod-nav.ts";
 	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
@@ -306,23 +307,10 @@
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
 	/** A doc's page has its chats as a column of its own (`ChatPanel`): no chat button or panel over it. */
-	// The sidebar's Feedback row: how many inbox entries are new. Read again on every move between places.
-	$effect(() => {
-		void place;
-		const id = workspaceId;
-		const current = session;
-		if (!id || !current) return;
-		let stale = false;
-		api.GET("/v1/workspaces/{ws}/feedback", { params: { path: { ws: id }, query: { archived: "false" } } })
-			.then((res) => {
-				if (stale || !res.data) return;
-				current.feedbackNew = res.data.entries.filter((entry) => entry.status === "new").length;
-			})
-			.catch(() => {});
-		return () => (stale = true);
-	});
+	// The rows the mods on here add to the sidebar, ⌘K and the phone's bar, with what each mod says beside them.
+	const navList = $derived(navRows(mods?.mods ?? [], viewBase, page.url.pathname.startsWith(viewBase) ? page.url.pathname.slice(viewBase.length).replace(/\/$/, "") || "/" : null, session?.navBadges));
 
-	// The sidebar's Studio row: how many Worth showing items are new. Read again on every move between places.
+	// What `@Studio` offers in chat: the assets an agent can link to a project. Read again on every move between places.
 	$effect(() => {
 		void place;
 		const id = workspaceId;
@@ -330,13 +318,6 @@
 		const mod = studioMod;
 		if (!id || !current || !mod || featuresOff.has("studio")) return;
 		let stale = false;
-		api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind: `${mod}.showcase`, where: "Status.state:new", limit: 200 } } })
-			.then((res) => {
-				if (stale || !res.data) return;
-				current.studioNew = res.data.entities.length;
-			})
-			.catch(() => {});
-		// What `@Studio` offers in chat: the assets an agent can link to a project.
 		Promise.all(STUDIO_ASSET_KINDS.map((kind) => api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind: `${mod}.${kind}`, limit: 200 } } })))
 			.then((lists) => {
 				if (stale) return;
@@ -460,6 +441,9 @@
 		const id = workspace?.status === "ready" ? workspace.id : null;
 		if (id) return untrack(() => runningApps.follow(id));
 	});
+	$effect(() => {
+		if (session) session.appsRunning = runningApps.count;
+	});
 	// "People" in the sidebar says how many can open the workspace.
 	const people = new PeopleCount();
 	$effect(() => {
@@ -484,6 +468,7 @@
 		newWorkspace: () => nav.openNew(),
 		share: () => (shareOpen = true),
 		mods: () => mods?.mods ?? [],
+		nav: () => navList,
 		featuresOff: () => featuresOff,
 		inspect: () => inspect,
 		signOut: async () => {
@@ -745,6 +730,7 @@
 					base={viewBase}
 					{place}
 					{featuresOff}
+					navRows={navList}
 					registry={viewRegistry}
 					{variant}
 					width={variant === "beside" ? navSidebarWidth(rowWidth, layout!.sidebarWidth) : undefined}
@@ -849,7 +835,7 @@
 						{/if}
 						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} chats={{ unread: chats.unread, open: chatBoxes.listOpen, toggle: () => (chatBoxes.listOpen = !chatBoxes.listOpen) }} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
 						{#if viewport.phone}
-							<PhoneTabBar base={viewBase} {place} {parts} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} running={session ? runningCount(session.containers, runningApps.count) : 0} />
+							<PhoneTabBar base={viewBase} {place} rows={navList.filter((row) => row.phone)} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} />
 						{/if}
 					{/if}
 				</div>
@@ -883,6 +869,7 @@
 			/>
 
 			<MonitorHost {session} {monitorUi} />
+			<ModNavHooks {session} mods={mods?.mods ?? []} {place} />
 			{#if connectReposOpen && org.org && session.workspace}
 				<ConnectReposDialog
 					orgId={org.org.id}

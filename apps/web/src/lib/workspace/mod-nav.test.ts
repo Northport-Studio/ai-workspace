@@ -1,0 +1,46 @@
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
+import { describe, expect, test } from "bun:test";
+import { ActiveMod, ModNavRow } from "@yard/shared/contract";
+import { atPage, badgeText, modulesUsed, navKey, navRows } from "./mod-nav.ts";
+
+const row = (fields: Record<string, unknown>) => ModNavRow.parse({ label: "Row", page: "/row", ...fields });
+const mod = (id: string, nav: ModNavRow[], extra: Record<string, unknown> = {}) => ActiveMod.parse({ id, name: id, version: "1.0.0", needs: [], kinds: [], actions: [], views: [], elements: [], nav, ...extra });
+
+describe("navRows", () => {
+	test("rows come in order, then by label, with their address under the workspace", () => {
+		const rows = navRows([mod("plan", [row({ id: "plan", label: "Plan", order: 20 }), row({ id: "calendar", label: "Calendar", order: 10 })]), mod("a", [row({ id: "b", label: "B", order: 20 })])], "/o/w/ws", null);
+		expect(rows.map((one) => one.key)).toEqual(["plan/calendar", "a/b", "plan/plan"]);
+		expect(rows[0]!.href).toBe("/o/w/ws/row");
+	});
+
+	test("a copy beside its original keeps its rows, under keys of its own", () => {
+		const rows = navRows([mod("studio", [row({ id: "studio" })]), mod("my-studio", [row({ id: "studio" })])], "", null);
+		expect(rows.map((one) => one.id)).toEqual(["studio", "my-studio/studio"]);
+	});
+
+	test("the row of the page the person is at, or under, is current", () => {
+		const [at] = navRows([mod("m", [row({ id: "r", page: "/apps?tab=all" })])], "", "/apps/123");
+		expect(at!.current).toBe(true);
+		expect(atPage("/apps", "/apps-old")).toBe(false);
+		expect(atPage("/apps", null)).toBe(false);
+	});
+
+	test("an icon Yard does not know falls back to the mod's, then a puzzle", () => {
+		const [own, ofMod, none] = navRows([mod("x", [row({ id: "a", icon: "calendar", order: 1 }), row({ id: "b", icon: "nope", order: 2 })], { icon: "activity" }), mod("y", [row({ id: "c", order: 3 })])], "", null);
+		expect([own!.icon, ofMod!.icon, none!.icon]).toEqual(["calendar", "activity", "puzzle"]);
+	});
+
+	test("a row has the badge its mod set for it", () => {
+		const [one] = navRows([mod("feedback", [row({ id: "feedback" })])], "", null, { [navKey("feedback", "feedback")]: { count: 2 } });
+		expect(badgeText(one!.badge)).toBe("2");
+		expect(badgeText({ count: 0, note: "healthy" })).toBe("healthy");
+		expect(badgeText(undefined)).toBeUndefined();
+	});
+});
+
+describe("modulesUsed", () => {
+	test("the modules a mod's views draw", () => {
+		const views = [{ id: "v", view: { body: [{ type: "module", src: "yard:studio" }] } }];
+		expect(modulesUsed({ views } as unknown as ActiveMod)).toEqual(["yard:studio"]);
+	});
+});

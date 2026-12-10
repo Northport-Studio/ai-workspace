@@ -33,11 +33,10 @@ import { messagesFor } from "#lib/messages/messages.svelte.ts";
 import { messagesSection, newConversationHref } from "./messages-section.ts";
 import { withUnread } from "./unread-section.ts";
 import { unreadFor } from "./unread.svelte.ts";
-import { PlacesNotes } from "./places-notes.svelte.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
 import { relativeTime } from "./time.ts";
-import { runningCount } from "#lib/running/running.ts";
 import { usageBadge } from "#lib/accounts/usage-badge.svelte.ts";
+import { badgeText, type NavRow } from "./mod-nav.ts";
 
 export interface SidebarHostProps {
 	session: WorkspaceSession;
@@ -63,29 +62,14 @@ export interface SidebarHostProps {
 	onnavigate: (href: string) => void;
 	/** Something is being dragged in the workspace: the context box takes drops. */
 	dragging?: boolean;
-	/** Yard's features whose mod is off here (plan 05): their rows go. */
+	/** Yard's features whose mod is off here (plan 05): Messages, and the ways of making a doc or a prototype, go. */
 	featuresOff?: ReadonlySet<FeatureKey>;
+	/** The rows the mods on here add (`mod-nav.ts`): places at the top, rows of More. */
+	navRows?: readonly NavRow[];
 	/** The views the app knows (`viewRegistry`): a mod's `sidebar.section` views are sections. */
 	registry: ViewRegistry;
 }
 
-/** The feature (plan 05) each row of More, and each way of making something, belongs to. */
-const ROW_FEATURE: Partial<Record<string, FeatureKey>> = {
-	calendar: "plan",
-	plan: "plan",
-	actions: "actions",
-	prototypes: "prototypes",
-	monitors: "health",
-	insights: "insights",
-	apps: "hosting",
-	feedback: "feedback",
-	"new-doc": "docs",
-	"new-prototype": "prototypes",
-	// The places at the top of the sidebar that are a feature of their own.
-	running: "running",
-	studio: "studio",
-	everything: "everything",
-};
 
 /** Call while the component starts: the effects run for as long as it is there. */
 export function sidebarHost(props: () => SidebarHostProps) {
@@ -99,7 +83,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	const place = $derived(props().place);
 	const isOff = (feature: FeatureKey | undefined): boolean => !!feature && !!props().featuresOff?.has(feature);
 	const variant = $derived(props().variant);
-	const appsRunning = $derived(props().appsRunning);
+	const navRows = $derived(props().navRows ?? []);
 	const peopleCount = $derived(props().peopleCount);
 	const onpeople = () => props().onpeople();
 	const onclose = () => props().onclose?.();
@@ -174,36 +158,30 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	}
 
 	// ── More in workspace ───────────────────────────────────────────────
-	// Every place the old Workspace, Projects and Resources tree and its More menu reached: repositories, monitors,
-	// insights, apps (Monitors and Apps are rows of Runs too), feedback, history, people, settings, and making a doc or a sheet.
+	// Every place the old Workspace, Projects and Resources tree and its More menu reached: the mods' rows (Calendar,
+	// Plan, Actions, Monitors, Apps…) in their group, Yard's own (Pinned, repositories, history), people, settings, and
+	// making a doc or a prototype.
 	let moreAnchor = $state<HTMLElement | null>(null);
-	type MoreRow = { id: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean };
+	type MoreRow = { id: string; label: string; icon: IconName; href?: string; run?: () => void; aside?: string; current?: boolean; order?: number };
+	/** A mod's rows of More's group `group`, among Yard's own there (each at its `order`). */
+	const grouped = (group: number, own: MoreRow[]): MoreRow[] =>
+		[...own, ...navRows.filter((row) => row.where === "more" && row.group === group).map((row) => ({ id: own.some((mine) => mine.id === row.id) ? row.key : row.id, label: row.label, icon: row.icon, href: row.href, aside: badgeText(row.badge), current: row.current, order: row.order }))].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
 	const moreRows = $derived.by<MoreRow[][]>(() => (<MoreRow[][]>[
-		[
-			{ id: "calendar", label: "Calendar", icon: "calendar", href: `${base}/calendar`, aside: notes?.todayCount ? `${notes.todayCount} today` : undefined, current: place === "calendar" },
-			{ id: "plan", label: "Plan", icon: "sliders", href: `${base}/plan`, aside: notes?.cycleName ?? undefined, current: place === "plan" },
-			{ id: "pinned", label: "Pinned", icon: "pin", href: `${base}/pinned`, aside: sidebar.pinnedRows.length ? String(sidebar.pinnedRows.length) : undefined },
-			{ id: "actions", label: "Actions", icon: "zap", href: `${base}/actions`, current: place === "actions" },
-			{ id: "prototypes", label: "Prototypes", icon: "square-dashed", href: `${base}/prototypes`, current: place === "prototypes" },
-		],
-		[
-			{ id: "repositories", label: "Manage repositories", icon: "repo", href: `${base}/repos`, aside: workspace.repoCount ? String(workspace.repoCount) : undefined, current: place === "repos" },
-			{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, aside: session.monitorsNav?.note?.label, current: place === "monitors" },
-			{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
-			{ id: "apps", label: "Apps", icon: "grid", href: `${base}/apps`, aside: appsRunning ? String(appsRunning) : undefined, current: place === "apps" },
-			{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, aside: session.feedbackNew ? String(session.feedbackNew) : undefined, current: place === "feedback" },
-			{ id: "history", label: "History", icon: "history", href: `${base}/history`, current: place === "history" },
-			...(session.conflicts?.count ? [{ id: "conflicts", label: "Conflicts", icon: "alert" as const, href: session.conflictsHref(), aside: String(session.conflicts.count), current: place === "conflicts" }] : []),
-		],
-		sidebar.newResource.map((entry) => ({ id: `new-${entry.id}`, label: entry.label, icon: entry.icon, run: entry.onselect })),
+		grouped(1, [{ id: "pinned", label: "Pinned", icon: "pin", href: `${base}/pinned`, aside: sidebar.pinnedRows.length ? String(sidebar.pinnedRows.length) : undefined, order: 30 }]),
+		grouped(2, [
+			{ id: "repositories", label: "Manage repositories", icon: "repo", href: `${base}/repos`, aside: workspace.repoCount ? String(workspace.repoCount) : undefined, current: place === "repos", order: 10 },
+			{ id: "history", label: "History", icon: "history", href: `${base}/history`, current: place === "history", order: 60 },
+			...(session.conflicts?.count ? [{ id: "conflicts", label: "Conflicts", icon: "alert" as const, href: session.conflictsHref(), aside: String(session.conflicts.count), current: place === "conflicts", order: 70 }] : []),
+		]),
+		sidebar.newResource.filter((entry) => !isOff(entry.feature)).map((entry) => ({ id: `new-${entry.id}`, label: entry.label, icon: entry.icon, run: entry.onselect })),
 		[
 			{ id: "customize", label: "Customize sidebar", icon: "sliders", run: () => (customizing = true) },
 			{ id: "people", label: "People", icon: "users", run: onpeople, aside: peopleCount ? String(peopleCount) : undefined },
 			{ id: "settings", label: "Settings", icon: "gear", run: () => void openSettings("general") },
 		],
-	])
-		.map((group) => group.filter((row) => !isOff(ROW_FEATURE[row.id])))
-		.filter((group) => group.length > 0));
+	]).filter((group) => group.length > 0));
+	/** Something under More is new (a row with a count): a dot on its button. */
+	const moreNew = $derived(navRows.some((row) => row.where === "more" && !!row.badge?.count));
 	function moreRow(row: MoreRow) {
 		moreAnchor = null;
 		onclose();
@@ -222,24 +200,20 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	// Inbox counts unread messages live, from the person's own channel.
 	const messages = $derived(workspace && auth.user ? messagesFor(workspace.id, auth.user.id) : null);
 	$effect(() => messages?.start());
-	// Calendar's "2 today" and Plan's current cycle, read once per workspace.
-	const notes = $derived(workspace ? new PlacesNotes(workspace.id) : null);
-	$effect(() => void notes?.load());
+
 	// What is new in the docs, tasks, cycles and projects the person follows: bold rows with a dot, and an Unread section.
 	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
 	$effect(() => unread?.start());
 	const messagesList = $derived(messages?.loaded && !isOff("messages") ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null, (kind) => void goto(newConversationHref(`${base}/inbox`, kind))) : null);
-	// Plan 6: the ⌘K field, then Home, Inbox and Everything. Projects is a section (its heading opens the list); Files and
-	// Search are Everything and ⌘K; Calendar, Plan, Pinned and the rest are under More.
-	const places = $derived<NavPlace[]>(([
+	// Plan 6: the ⌘K field, then Home, Inbox, the mods' places (Running, Studio, Everything) and AI accounts. Projects
+	// is a section (its heading opens the list); Files and Search are Everything and ⌘K; the rest is under More.
+	const places = $derived<NavPlace[]>([
 		{ id: "search", label: "Search", icon: "search", onselect: () => props().onsearch(), keys: formatKeys(KEYS.palette), data: { "data-sidebar-search": "", "data-top-search": "" } },
 		{ id: "home", label: "Home", icon: "home", href: base, current: place === "home" },
 		{ id: "inbox", label: "Inbox", icon: "inbox", href: `${base}/inbox`, count: messages?.unread || undefined, current: place === "inbox", data: { "data-sidebar-inbox": "" } },
-		{ id: "running", label: "Running", icon: "play", href: `${base}/running`, count: runningCount(session.containers, appsRunning) || undefined, current: place === "running", data: { "data-sidebar-running": "" } },
-		{ id: "studio", label: "Studio", icon: "film", href: `${base}/studio`, count: session.studioNew || undefined, current: place === "studio", data: { "data-sidebar-studio": "" } },
-		{ id: "everything", label: "Everything", icon: "folder", href: `${base}/everything`, current: place === "files" || place === "search", data: { "data-sidebar-everything": "" } },
+		...navRows.filter((row) => row.where === "top").map((row): NavPlace => ({ id: ["search", "home", "inbox", "accounts"].includes(row.id) ? row.key : row.id, label: row.label, icon: row.icon, href: row.href, count: row.badge?.count || undefined, current: row.current, data: { [`data-sidebar-${row.id}`]: "" } })),
 		{ id: "accounts", label: "AI accounts", icon: "key", href: `${base}/accounts`, count: usageBadge.text(workspace?.id), current: place === "accounts", data: { "data-sidebar-accounts": "" } },
-	] satisfies NavPlace[]).filter((row) => !isOff(ROW_FEATURE[row.id])));
+	]);
 
 	// ── The sections, in the person's order ─────────────────────────────
 	const sidebarPrefs = $derived(preferences.value.sidebar ?? {});
@@ -264,7 +238,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		preferences.update({ sidebar: { order: [], hidden: [] } });
 	}
 	$effect(() => {
-		sidebar.appsRunning = appsRunning;
+		sidebar.appsRunning = props().appsRunning;
 	});
 
 	$effect(() => sidebar.use());
@@ -301,6 +275,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 		get moreAnchor() { return moreAnchor; },
 		set moreAnchor(value) { moreAnchor = value; },
 		get moreRows() { return moreRows; },
+		get moreNew() { return moreNew; },
 		get customizing() { return customizing; },
 		set customizing(value) { customizing = value; },
 		customizable,

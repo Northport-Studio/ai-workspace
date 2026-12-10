@@ -6,5 +6,6 @@
   "icon": "zap",
   "feature": "actions",
   "views": ["views/page.json"],
+  "nav": [{ "id": "actions", "label": "Actions", "page": "/actions", "group": 1, "order": 40, "keywords": ["scripts", "forms", "workflows", "run"] }],
   "description": "Repeatable scripts, forms and workflows that run on a computer, as buttons, in ⌘K and as tools for agents."
 }
