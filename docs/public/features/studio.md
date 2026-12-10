@@ -9,7 +9,7 @@ updated: 2026-12-09
 covers:
   - mods/studio/**
   - apps/web/src/lib/studio/**
-  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/studio/**
+  - apps/web/src/lib/mods/pages/studio/**
 ---
 
 The **Studio** is where a workspace makes content about what it builds:

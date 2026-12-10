@@ -1,1 +1,1 @@
-{ "id": "page", "title": "Docs", "slot": "pane.tab", "body": [] }
+{"id":"page","title":"Docs","slot":"pane.tab","body":[{"module":{"src":"yard:docs"}}]}

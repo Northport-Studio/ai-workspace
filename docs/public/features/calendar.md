@@ -5,9 +5,9 @@ description: Keep your own entries, share some with the workspace, and see cycle
 section: How-to
 group: Plan in docs
 order: 16
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
-  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/calendar/**
+  - apps/web/src/lib/mods/pages/plan/Calendar.svelte
   - apps/web/src/lib/calendar/**
   - apps/api/src/v1/calendar.ts
   - apps/api/src/lib/calendar.ts

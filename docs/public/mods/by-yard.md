@@ -5,7 +5,7 @@ description: The mods that ship with Yard, what each one does, and what happens 
 section: Reference
 group: Mods
 order: 2
-updated: 2026-12-09
+updated: 2026-12-10
 covers:
   - mods/*/mod.json
   - mods/*/views/page.json
@@ -13,6 +13,7 @@ covers:
   - apps/api/src/lib/features.ts
   - apps/web/src/lib/mods/FeatureOff.svelte
   - apps/web/src/lib/views/PageSlot.svelte
+  - apps/web/src/lib/mods/modules.ts
 ---
 
 # Mods by Yard
@@ -80,7 +81,11 @@ An agent that runs one of its commands is told the same. Turn the mod on again a
 
 ### Its pages are the mod's view {#page-view}
 
-A feature's page is a view of its mod: `views/page.json`, in the `pane.tab` slot, with the id `page`. Every mod in the table above declares one, Docs and Messages too. Yard draws its own page in that view. When the mod is off, the view is gone and the page says the feature is off, with **Open the … mod** to turn it on again. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here; its other parts still work.
+A feature's page is a view of its mod: `views/page.json`, in the `pane.tab` slot, with the id `page`. Every mod in the table above that has a page declares one; Messages and Canvas live in the sidebar and a project, so they have none. The view's body draws Yard's page as a [module](views.md#modules), `{ "module": { "src": "yard:plan" } }`, and its code is loaded only then. The address itself draws nothing else: the page you see is the view.
+
+A copy of the mod can change that body. It can put its own elements around the module, such as a stat row over the Plan board, or drop the module and draw the page from elements and [frames](views.md#custom-elements) alone. A body must draw something, so the manifest check refuses an empty one.
+
+When the mod is off, the view is gone and the page says the feature is off, with **Open the … mod** to turn it on again. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here; its other parts still work.
 
 ### Its API answers 404 {#feature-off}
 

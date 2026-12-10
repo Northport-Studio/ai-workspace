@@ -73,7 +73,8 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 		routes: ["/workspaces/{ws}/apps", "/workspaces/{ws}/app-environments", "/containers/{id}/apps", "/containers/{id}/previews", "/orgs/{org}/repos/{repo}/apps", "/chats/{id}/messages/{messageId}/apps"],
 	},
 	plan: { mod: "plan", name: "Plan", ops: ["task."], places: ["plan", "calendar"], routes: ["/workspaces/{ws}/tasks", "/tasks", "/workspaces/{ws}/cycles", "/cycles", "/cycle-goals", "/workspaces/{ws}/calendar", "/calendar-entries"] },
-	messages: { mod: "messages", name: "Messages", ops: ["conversation."], places: [], routes: ["/workspaces/{ws}/conversations", "/conversations", "/conversation-messages", "/workspaces/{ws}/message-files", "/containers/{id}/conversation"] },
+	// Its parts are the sidebar's rows and the conversations' chats: no page of its own.
+	messages: { mod: "messages", name: "Messages", ops: ["conversation."], places: [], noPage: true, routes: ["/workspaces/{ws}/conversations", "/conversations", "/conversation-messages", "/workspaces/{ws}/message-files", "/containers/{id}/conversation"] },
 	docs: {
 		mod: "docs",
 		name: "Docs",
@@ -160,3 +161,19 @@ export function featureOfMod(modId: string, feature: string | undefined): Featur
 
 /** What a page or a refused command says when its feature is off. */
 export const featureOffMessage = (key: FeatureKey): string => `${FEATURE_DEFS[key].name} is turned off here. Turn the ${FEATURE_DEFS[key].name} mod on in Mods to use it again; nothing it kept was removed.`;
+
+/**
+ * Yard's own modules a view may draw (`module: { src: "yard:<mod>" }`): each feature's page, named by its mod. A By
+ * Yard mod's `views/page.json` draws its page this way, so the page is the mod's view: a copy may draw it elsewhere,
+ * next to its own elements, or replace it.
+ */
+export const yardModules = (): string[] => FEATURES.filter((key) => !FEATURE_DEFS[key].noPage).map((key) => `yard:${FEATURE_DEFS[key].mod}`);
+
+export const isYardModule = (src: string): boolean => yardModules().includes(src);
+
+/** The feature whose page a module is (`yard:health-checks` → `health`), or null. */
+export function featureOfModule(src: string): FeatureKey | null {
+	if (!src.startsWith("yard:")) return null;
+	const mod = src.slice("yard:".length);
+	return FEATURES.find((key) => FEATURE_DEFS[key].mod === mod && !FEATURE_DEFS[key].noPage) ?? null;
+}

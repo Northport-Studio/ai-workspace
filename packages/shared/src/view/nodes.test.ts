@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { canvasOps, chatViewScope, checkSvg, checkView, componentRefs, componentScope, frameCsp, frameData, frameDocument, normalizeComponent, normalizeView, parseSvg, readFrameMessage, renderSvg, run, sparkPoints, splitViewFences, SvgError, viewDraftFiles } from "./index.ts";
+import { canvasOps, chatViewScope, checkSvg, checkView, componentRefs, componentScope, frameCsp, frameData, frameDocument, moduleRefs, normalizeComponent, normalizeView, parseSvg, readFrameMessage, renderSvg, run, sparkPoints, splitViewFences, SvgError, viewDraftFiles } from "./index.ts";
 
 const view = (body: unknown[], extra: Record<string, unknown> = {}) => ({ title: "T", slot: "home.card", body, ...extra });
 
@@ -112,6 +112,15 @@ describe("frame", () => {
 		expect(readFrameMessage({ yard: 1, type: "resize", height: "big" })).toBeNull();
 		expect(readFrameMessage({ yard: 1, type: "ready" })).toEqual({ type: "ready" });
 		expect(readFrameMessage({ yard: 1, type: "navigate", to: "https://x" })).toBeNull();
+	});
+});
+
+describe("modules", () => {
+	test("a module is one of Yard's by name, found wherever the view draws it", () => {
+		const view = normalizeView({ title: "Plan", slot: "pane.tab", body: [{ text: "Above" }, { tabs: { tabs: [{ label: "Plan", body: [{ module: { src: "yard:plan", with: { mode: "board" } } }] }] } }] });
+		expect(moduleRefs(view.body)).toEqual(["yard:plan"]);
+		expect(() => normalizeView({ title: "x", slot: "pane.tab", body: [{ module: { src: "./page.js" } }] })).toThrow("runs in a frame");
+		expect(() => normalizeView({ title: "x", slot: "pane.tab", body: [{ module: { src: "yard:plan", code: "alert(1)" } }] })).toThrow();
 	});
 });
 

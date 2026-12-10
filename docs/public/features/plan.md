@@ -5,9 +5,9 @@ description: Plan a cycle of weeks or an event with its key dates and goals per 
 section: How-to
 group: Plan in docs
 order: 15
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
-  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/plan/**
+  - apps/web/src/lib/mods/pages/plan/Plan.svelte
   - apps/web/src/lib/plan/**
   - apps/api/src/v1/cycles.ts
   - apps/api/src/v1/tasks.ts

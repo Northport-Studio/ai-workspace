@@ -5,7 +5,7 @@ description: Upload files, preview them on a canvas, browse and edit the workspa
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
@@ -18,7 +18,7 @@ covers:
   - apps/web/src/lib/canvas/blocks/File.svelte
   - packages/shared/ui/canvas/FilePreview.svelte
   - apps/web/src/lib/chat/MarkdownPictures.svelte
-  - apps/web/src/routes/**/everything/+page.svelte
+  - apps/web/src/lib/mods/pages/everything/Everything.svelte
   - packages/shared/ui/app/FileDialog.svelte
   - packages/shared/ui/app/FilePeek.svelte
   - packages/shared/ui/canvas/FilePreview.svelte

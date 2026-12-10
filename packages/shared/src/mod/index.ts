@@ -3,8 +3,8 @@
  * that what the manifest names exists. Pure: the caller parses YAML (Bun on the server and the CLI).
  */
 import { ModManifest, ModSetupFile, ModStepsFile, oauthSecretName, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
-import { checkView, componentRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
-import { FEATURE_DEFS } from "./features.ts";
+import { checkView, componentRefs, MODULE_PREFIX, moduleRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
+import { FEATURE_DEFS, isYardModule, yardModules } from "./features.ts";
 import { hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
 
 export * from "./diagnose.ts";
@@ -116,7 +116,14 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 	const ownComponents = (nodes: ViewNode[], path: string) => {
 		for (const ref of componentRefs(nodes)) if (!ref.includes("/") && !manifest.ui[ref]) problems.push({ path, message: `uses component ${ref}, which mod.json does not list under ui` });
 	};
-	for (const { name, component } of out.ui) ownComponents(component.body, manifest.ui[name]!);
+	/** A `module` names one of Yard's own (`yardModules`); anything else would draw "no such module". */
+	const knownModules = (nodes: ViewNode[], path: string) => {
+		for (const src of moduleRefs(nodes)) if (!isYardModule(src)) problems.push({ path, message: `uses ${src}, which is not one of Yard's modules (${yardModules().join(", ")}); a mod's own code runs in a frame` });
+	};
+	for (const { name, component } of out.ui) {
+		ownComponents(component.body, manifest.ui[name]!);
+		knownModules(component.body, manifest.ui[name]!);
+	}
 	for (const path of manifest.views) {
 		const view = read(files, path, parse, problems);
 		if (view === undefined) continue;
@@ -124,11 +131,17 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 		if (checked.ok) {
 			out.views.push({ path, view: { ...checked.view, id: checked.view.id ?? path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, "") } });
 			ownComponents(checked.view.body, path);
+			knownModules(checked.view.body, path);
 		} else problems.push({ path: `${path}${checked.path ? `#${checked.path}` : ""}`, message: checked.message });
 	}
 	// A feature's page is its mod's `page` view: a copy without it would leave the feature on with "no page here".
 	if (manifest.feature && !FEATURE_DEFS[manifest.feature].noPage && !out.views.some((v) => v.view.id === "page" && v.view.slots.includes("pane.tab")))
 		problems.push({ path: "views/page.json", message: `${FEATURE_DEFS[manifest.feature].name} is a page of Yard: keep views/page.json (id page, slot pane.tab) and list it under views, or its page is gone` });
+	// The page view is what the page is: an empty body would draw an empty page.
+	for (const { path, view } of out.views) {
+		if (view.id === "page" && view.slots.includes("pane.tab") && manifest.feature && view.body.length === 0)
+			problems.push({ path, message: `the page draws nothing: put Yard's page in its body (module: { src: "${MODULE_PREFIX}${FEATURE_DEFS[manifest.feature].mod}" }) or elements of your own` });
+	}
 
 	const stepFiles = new Set([...Object.values(manifest.actions).map((a) => a.steps), ...Object.values(manifest.systems).map((s) => s.steps)]);
 	/** The step files of actions that write without asking: they may only keep to the store. */

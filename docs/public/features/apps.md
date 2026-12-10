@@ -5,7 +5,7 @@ description: Run a project's web front end, API or database on one of your compu
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/lib/hosting.ts
@@ -19,7 +19,7 @@ covers:
   - apps/api/src/v1/public-hosting.ts
   - apps/runner/src/hosting/**
   - apps/web/src/lib/apps/**
-  - apps/web/src/routes/(app)/*/w/*/apps/**
+  - apps/web/src/lib/mods/pages/hosting/**
   - packages/shared/src/contract/apps.ts
   - packages/shared/src/protocol/hosting.ts
   - docker/box/yard.ts

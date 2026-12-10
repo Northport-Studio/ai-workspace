@@ -1,1 +1,1 @@
-{ "id": "page", "title": "Studio", "slot": "pane.tab", "body": [] }
+{"id":"page","title":"Studio","slot":"pane.tab","body":[{"module":{"src":"yard:studio"}}]}

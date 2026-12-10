@@ -802,9 +802,11 @@
 							{#if setup}
 								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
-								<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase} views={viewRegistry.forSlot("pane.tab")} active={mods?.mods ?? []}>
-									{#key panes?.reloads[paneId] ?? 0}{@render children()}{/key}
-								</PageSlot>
+								{#key panes?.reloads[paneId] ?? 0}
+									<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase} registry={viewRegistry} workspaceId={workspace!.id} context={{ project: session!.openContainerDto, me: session!.user }} active={mods?.mods ?? []} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)}>
+										{@render children()}
+									</PageSlot>
+								{/key}
 							{/if}
 						</div>
 						<!-- A split pane's frame keeps its page's chat: a project opened in a pane has its chat there. -->

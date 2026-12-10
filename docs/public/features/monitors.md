@@ -5,7 +5,7 @@ description: Health checks for any address, flows that check your APIs step by s
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
@@ -16,7 +16,7 @@ covers:
   - apps/api/src/v1/monitor-proposals.ts
   - apps/runner/src/monitors.ts
   - docker/box/yard-check.ts
-  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/monitors/**
+  - apps/web/src/lib/mods/pages/health-checks/**
   - apps/web/src/lib/monitors/**
   - apps/web/src/lib/canvas/monitor-blocks.svelte.ts
   - apps/web/src/lib/canvas/blocks/Flow.svelte

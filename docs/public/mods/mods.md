@@ -5,7 +5,7 @@ description: A mod is a folder of files that adds kinds of things, views, action
 section: Reference
 group: Mods
 order: 1
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - mods/**
   - packages/shared/src/contract/mod.ts
