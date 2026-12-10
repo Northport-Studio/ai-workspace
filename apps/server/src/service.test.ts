@@ -76,7 +76,7 @@ const installed = (t: ServiceTarget) => {
 	writeFileSync(serviceFile(t), "");
 };
 /** What installService is given, less the data directory each test picks. */
-const installEnv = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "runner"], extra: {} };
+const installEnv = { mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/usr/local/bin/yard", "server"], extra: {} };
 
 describe("reading the service manager", () => {
 	test("launchctl print: a running job, its pid and runs; nested blocks are not read as the job's own keys", () => {
@@ -155,7 +155,7 @@ describe("controlling the service", () => {
 });
 
 describe("what gets installed", () => {
-	const env = { dataDir: "/Users/alex/.yard", mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/Users/alex/.yard/bin/yard", "runner"], extra: {} };
+	const env = { dataDir: "/Users/alex/.yard", mode: "docker", posixMode: "off", boxImage: "yard-box:latest", argv: ["/Users/alex/.yard/bin/yard", "server"], extra: {} };
 
 	test("launchd keeps the job alive after a crash or an update, not after a clean stop or a refused token", () => {
 		const plist = launchdPlist(env, macUser());

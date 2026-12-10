@@ -150,7 +150,7 @@ export class ProcessDriver implements BoxDriver {
 	exec(spec: BoxSpec, argv: string[], options: ExecOptions = {}): ExecHandle {
 		if (this.windows) return this.execWindows(this.windows, spec, argv, options);
 		// The POSIX path wraps every command in `sh -c`, which Windows does not have (PowerShell has no `sh` on Path).
-		if (this.platform === "win32") throw new Error("this runner has no Windows tools (Git Bash, Python, tar) set up: run \"yard runner up\" again");
+		if (this.platform === "win32") throw new Error("this runner has no Windows tools (Git Bash, Python, tar) set up: run \"yard server up\" again");
 		const interactive = !!options.interactive;
 		// A member's command drops to their uid (with the workspace group) and gets their own `$HOME`.
 		const who = spec.member ? { uid: spec.member.uid, HOME: join(spec.member.dir, "home"), USER: spec.member.user, ...memberGitEnv() } : { uid: spec.uid, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user };

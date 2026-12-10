@@ -1,5 +1,5 @@
 /**
- * The runner of a self-hosted instance on one machine (`yard server --runner`, docs/self-hosting.md): an official
+ * The runner of a self-hosted instance on one machine (`yard server instance --runner`, docs/self-hosting.md): an official
  * runner, so every organization on the instance can place workspaces on it, registered by the server itself instead
  * of an admin in Admin → Runners. Answers the setup token the runner on the same machine connects with once.
  */

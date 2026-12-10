@@ -4,7 +4,7 @@
  * `<data>/hoster/hoster.json`; on the first start after the update they move:
  *
  * - `listen`, `cert`, `key` and `webUrl` into the runner's own config
- *   (`hosting`), where `yard runner hosting set` changes them;
+ *   (`hosting`), where `yard server hosting set` changes them;
  * - the API URL and token too, when this machine had no runner of its own:
  *   the hoster's token is a runner token since the API's migration, so the
  *   same machine reconnects as the same (hosting-only) runner; and its device

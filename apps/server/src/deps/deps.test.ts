@@ -24,7 +24,7 @@ function probe(platform: NodeJS.Platform, answers: Record<string, ReturnType<typ
 const byId = (checks: CheckResult[]) => Object.fromEntries(checks.map((c) => [c.id, c]));
 const opts = { dataDir: "C:\\Users\\alex\\yard", mode: "docker" as const, boxImage: "yard-box:latest" };
 
-describe("yard runner check", () => {
+describe("yard server check", () => {
 	test("a clean Windows PC: Docker Desktop and WSL missing, both installable, each with its code", async () => {
 		const checks = byId(
 			await runChecks(
@@ -108,7 +108,7 @@ describe("yard runner check", () => {
 	});
 });
 
-describe("yard runner install", () => {
+describe("yard server install", () => {
 	const base = { arch: "arm64", root: false, tmpDir: "/tmp/yard-install-x" };
 
 	test("Windows uses winget, silently, and treats already installed as done", () => {

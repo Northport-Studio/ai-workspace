@@ -1,6 +1,6 @@
 /**
  * Several orgs in one runner process. The first org's `Runner` is the process's own; every org added with
- * `yard runner add-org` gets a `Runner` of its own as well (an org session): its token and link, its vault, its
+ * `yard server add-org` gets a `Runner` of its own as well (an org session): its token and link, its vault, its
  * directory under `orgs/<id>`, its posix accounts, boxes and hosted apps, its quota ledger and its Docker labels.
  * What is shared is the machine: the Docker daemon, and one proxy container on one listen address, which the
  * sessions' hosting reach through `SharedProxy` (routes and forward-auth are namespaced per org there).
@@ -47,11 +47,11 @@ export interface OrgSessionsOptions {
 	runner?: (id: string) => RunnerOptions;
 	/** A session whose token the API refused for good is closed; the process goes on. */
 	onFatal?: (id: string, reason: string) => void;
-	/** A session connected, disconnected, opened or closed: what `yard runner status` reads is written again. */
+	/** A session connected, disconnected, opened or closed: what `yard server status` reads is written again. */
 	onChange?: () => void;
 }
 
-/** One extra org as `yard runner status` shows it. */
+/** One extra org as `yard server status` shows it. */
 export interface OrgSessionStatus {
 	id: string;
 	connected: boolean;
@@ -171,7 +171,7 @@ export class OrgSessions {
 		updatePersistedConfig(this.base.dataDir, { orgs: orgs.map((e) => (e.id === id ? { ...e, failed: undefined } : e)) });
 	}
 
-	/** The open sessions' links, for `yard runner status`. */
+	/** The open sessions' links, for `yard server status`. */
 	status(): OrgSessionStatus[] {
 		return [...this.links.values()];
 	}

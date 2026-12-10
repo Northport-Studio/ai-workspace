@@ -1,5 +1,5 @@
 /**
- * `yard runner hosting …` (docs/hosting.md): hosting is a runner feature turned
+ * `yard server hosting …` (docs/hosting.md): hosting is a runner feature turned
  * on in the runner's settings in Yard; here are only the parts that stay on
  * this machine, what the runner last reported, and a doctor.
  */
@@ -20,10 +20,10 @@ import type { HostingDoctorReport } from "@yard/shared/protocol";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { arg, fail, has, say } from "./util.ts";
 
-export const HOSTING_USAGE = `yard runner hosting — this computer's hosting (turned on and configured in its settings in Yard)
+export const HOSTING_USAGE = `yard server hosting — this computer's hosting (turned on and configured in its settings in Yard)
 
-  yard runner hosting status          What this computer last reported: domain, TLS, proxy, ports, tunnel
-  yard runner hosting doctor [--json] [--apply]
+  yard server hosting status          What this computer last reported: domain, TLS, proxy, ports, tunnel
+  yard server hosting doctor [--json] [--apply]
   yard hosting doctor [--json] [--apply]
                                       First the deployment mode found (who holds 80/443, host or container, which
                                       proxy), then a checklist (✓ ok, ! warn, ✗ fail, - skipped) and a proposed fix as
@@ -32,7 +32,7 @@ export const HOSTING_USAGE = `yard runner hosting — this computer's hosting (t
                                       does not answer), what Yard itself last saw while running, the proxy image,
                                       ports 80/443 and the container that holds them, a clash with a direct address,
                                       the edge tunnel
-  yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>]
+  yard server hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>]
                           [--dns-token-file <file>] [--web <url>] [--tunnel-port <port>]
                                       The parts that stay on this machine. Restart Yard to apply them.
                                       The listen address can also be set in the computer's Hosting settings in Yard;
@@ -80,7 +80,7 @@ const hostOf = (listen: string) => listen.slice(0, listen.lastIndexOf(":")) || "
 export function hostingClash(config: Pick<RunnerConfig, "directListen" | "hosting">): string | null {
 	if (!config.directListen) return null;
 	if (portOf(config.directListen) !== portOf(config.hosting.listen)) return null;
-	return `the direct address (${config.directListen}) and hosting (${config.hosting.listen}) both want port ${portOf(config.hosting.listen)}: move one (yard runner direct set --listen …, or yard runner hosting set --listen …)`;
+	return `the direct address (${config.directListen}) and hosting (${config.hosting.listen}) both want port ${portOf(config.hosting.listen)}: move one (yard server direct set --listen …, or yard server hosting set --listen …)`;
 }
 
 const MARK = { ok: "✓", warn: "!", fail: "✗", skipped: "-" } as const;
@@ -98,7 +98,7 @@ export function formatDoctorReport(report: HostingDoctorReport): string[] {
 }
 
 export async function hostingCommand(config: RunnerConfig): Promise<number> {
-	// `yard runner hosting <sub>` arrives here as `hosting <sub>` (main() takes `runner` out).
+	// `yard server hosting <sub>` arrives here as `hosting <sub>` (main() takes `runner` out).
 	const sub = process.argv[3];
 	if (!sub || sub === "help" || sub === "--help") {
 		say(HOSTING_USAGE);
@@ -158,7 +158,7 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 			},
 		});
 		say(`saved: ${JSON.stringify({ ...saved.hosting, dnsTokenFile: saved.hosting?.dnsTokenFile ? "(set)" : undefined })}`);
-		say("Restart Yard (yard runner service restart) to apply it.");
+		say("Restart Yard (yard server service restart) to apply it.");
 		const clash = listen === "yard" ? null : hostingClash({ ...config, hosting: { ...config.hosting, listen: listen ?? config.hosting.listen } });
 		if (clash) say(`! ${clash}`);
 		return 0;
@@ -196,7 +196,7 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 							listen = l;
 						},
 					});
-					out.push(...done.applied.map((a) => `applied: ${a}`), "Restart Yard (yard runner service restart) so it listens there, then run the doctor again to test the route.");
+					out.push(...done.applied.map((a) => `applied: ${a}`), "Restart Yard (yard server service restart) so it listens there, then run the doctor again to test the route.");
 					doctor = done.report;
 				} catch (err) {
 					if (!(err instanceof StaleProposalError)) throw err;
@@ -237,7 +237,7 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		const seen = snapshot?.state ?? null;
 		if (seen && settings?.enabled) {
 			say2(`${mark(seen.docker && seen.proxy !== "down", seen.proxy === "starting")} Yard last saw (${snapshot!.at}): docker ${seen.docker ? "answers" : `not available${seen.dockerReason ? ` (${seen.dockerReason})` : ""}`}, proxy ${seen.proxy}`);
-			if (hasDocker && !seen.docker) say2("! Yard last saw no Docker, and it answers here now: Yard retries by itself within 5 minutes (or restart it: yard runner service restart)");
+			if (hasDocker && !seen.docker) say2("! Yard last saw no Docker, and it answers here now: Yard retries by itself within 5 minutes (or restart it: yard server service restart)");
 			if (!hasDocker && seen.docker) say2("! Docker answered for Yard's service and does not answer here: is this shell's user in the docker group, and is it the same Docker?");
 			if (!settings.edge) ok &&= seen.docker && seen.proxy !== "down";
 		}
@@ -273,9 +273,9 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 			say2(`✗ ${clash}`);
 			ok = false;
 		}
-		say2(settings?.tls === "off" ? "! tls off: put an https proxy (or tunnel) in front of this port" : settings ? `✓ tls ${settings.tls}${settings.tls === "manual" ? ` with ${config.hosting.cert ?? "no certificate file (yard runner hosting set --cert … --key …)"}` : ""}` : "");
+		say2(settings?.tls === "off" ? "! tls off: put an https proxy (or tunnel) in front of this port" : settings ? `✓ tls ${settings.tls}${settings.tls === "manual" ? ` with ${config.hosting.cert ?? "no certificate file (yard server hosting set --cert … --key …)"}` : ""}` : "");
 		if (settings?.tls === "dns01" && !config.hosting.dnsTokenFile) {
-			say2("✗ dns-01 needs a Cloudflare token file: yard runner hosting set --dns-token-file <file>");
+			say2("✗ dns-01 needs a Cloudflare token file: yard server hosting set --dns-token-file <file>");
 			ok = false;
 		}
 		if (settings?.public) {
@@ -289,7 +289,7 @@ export async function hostingCommand(config: RunnerConfig): Promise<number> {
 		if (!json) for (const l of lines.filter(Boolean)) say(l);
 		return ok ? 0 : 1;
 	}
-	fail(`unknown: yard runner hosting ${sub}`);
+	fail(`unknown: yard server hosting ${sub}`);
 	say(HOSTING_USAGE);
 	return 1;
 }

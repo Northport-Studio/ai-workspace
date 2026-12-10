@@ -34,7 +34,7 @@ export async function signedEncryptionKey(key: EncryptionKey, signMessage: (mess
 	return { publicKey: key.publicKey, signature: await signMessage(encryptionKeyMessage(key.publicKey)) };
 }
 
-/** The fingerprint of this data directory's encryption key (`yard runner status`), or null before the runner made one. */
+/** The fingerprint of this data directory's encryption key (`yard server status`), or null before the runner made one. */
 export async function encryptionKeyFingerprint(dataDir: string): Promise<string | null> {
 	try {
 		const saved = JSON.parse(readFileSync(vaultKeyPath(dataDir), "utf8")) as { publicKey: string };

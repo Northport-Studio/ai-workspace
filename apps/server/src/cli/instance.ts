@@ -1,12 +1,12 @@
 /**
- * `yard server`: a whole Yard instance from this one executable (docs/self-hosting.md). It serves the API, with its
+ * `yard server instance`: a whole Yard instance from this one executable (docs/self-hosting.md). It serves the API, with its
  * database in-process (PGlite in the data folder) unless DATABASE_URL names a Postgres server, and the web app; with
  * `--runner` it also runs a runner on this machine, registered with the instance as an official runner, so every
  * organization on it can put workspaces there.
  *
- *   yard server                          http://localhost:8080, data in ~/.yard-server
- *   yard server --runner                 and a runner on this machine (Docker, or --runner-mode direct)
- *   yard server --host 0.0.0.0 --public-url https://yard.example.com --api-url https://api.yard.example.com
+ *   yard server instance                          http://localhost:8080, data in ~/.yard-server
+ *   yard server instance --runner                 and a runner on this machine (Docker, or --runner-mode direct)
+ *   yard server instance --host 0.0.0.0 --public-url https://yard.example.com --api-url https://api.yard.example.com
  *
  * A compiled `yard` carries the web app and the database migrations inside itself (`yard-server-assets`, packed by
  * scripts/release/runner.ts); a checkout serves apps/web/build and apps/api/drizzle.
@@ -21,9 +21,9 @@ import { loadPersistedConfig } from "../persist.ts";
 import { RUNNER_VERSION } from "../version.ts";
 import { arg, fail, has, say } from "./util.ts";
 
-export const SERVER_USAGE = `yard server: run a Yard instance (API, web app and database) on this machine
+export const INSTANCE_USAGE = `yard server instance: run a whole Yard (API, web app and database) on this machine
 
-  yard server [--data-dir <dir>] [--port 8080] [--api-port 8787] [--host 127.0.0.1]
+  yard server instance [--data-dir <dir>] [--port 8080] [--api-port 8787] [--host 127.0.0.1]
               [--public-url <web address>] [--api-url <api address>]
               [--runner] [--runner-mode docker|direct]
 
@@ -36,7 +36,7 @@ export const SERVER_USAGE = `yard server: run a Yard instance (API, web app and 
                  or --runner-mode direct to run agents as this user without containers)
 
 Environment variables of the API (DATABASE_URL, EMAIL_TRANSPORT, GITHUB_APP_*, S3_*, …) are passed through;
-docs/self-hosting.md lists them. Point the desktop app or the CLI at it with: yard connect --server <api-url>`;
+docs/self-hosting.md lists them. Point the desktop app or the CLI at it with: yard server connect --server <api-url>`;
 
 /** Web app files and migrations, from the executable or from the checkout. */
 interface ServerAssets {
@@ -125,9 +125,9 @@ export const defaultServerDataDir = () => (process.platform === "linux" && isRoo
 
 const LOCAL_RUNNER_FILE = "local-runner.json";
 
-export async function serverCommand(selfArgv: () => string[]): Promise<number> {
+export async function instanceCommand(selfArgv: () => string[]): Promise<number> {
 	if (has("help") || process.argv[3] === "help") {
-		say(SERVER_USAGE);
+		say(INSTANCE_USAGE);
 		return 0;
 	}
 	const dataDir = resolve(arg("data-dir") ?? process.env.YARD_SERVER_DATA_DIR ?? defaultServerDataDir());

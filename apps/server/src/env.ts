@@ -27,10 +27,10 @@ const oneOf = (values: [string, ...string[]], meta: EnvMeta) => z.enum(values).o
 const flag = (meta: EnvMeta) => z.string().optional().meta(meta);
 
 export const RunnerEnvSchema = z.object({
-	YARD_SERVER: text({ description: "The Yard this machine talks to (its API address). Unset: the one saved at `yard connect`, else https://api.useyard.app." }),
+	YARD_SERVER: text({ description: "The Yard this machine talks to (its API address). Unset: the one saved at `yard server connect`, else https://api.useyard.app." }),
 	RUNNER_API_URL: text({ description: "The older name of YARD_SERVER, still read after it for one release (runner-compose.yml before version 5 set it).", internal: true }),
 	RUNNER_TOKEN: text({ description: "The runner's token, for a runner configured only by its environment (a compose install); it overrides the saved one." }),
-	RUNNER_ORG_TOKEN: text({ description: "`yard runner add-org <org-id>` without a token argument: the token to add the organization with." }),
+	RUNNER_ORG_TOKEN: text({ description: "`yard server add-org <org-id>` without a token argument: the token to add the organization with." }),
 	RUNNER_DATA_DIR: text({ description: "Everything the runner owns. Default: /var/lib/yard as root on Linux, else ~/.yard. `--data-dir` sets it.", example: "/var/lib/yard", set: true }),
 	RUNNER_MODE: oneOf(["docker", "direct"], { description: "`docker`: one container per workspace. `direct`: no containers (no isolation between agents and this machine). Default: the choice saved at install, else docker." }),
 	RUNNER_DRIVER: oneOf(["docker", "process"], {
@@ -54,8 +54,8 @@ export const RunnerEnvSchema = z.object({
 	RUNNER_BACKGROUND_POLL_MS: number({ description: "How often the processes finished turns left behind are looked at.", example: "2000" }),
 	RUNNER_BACKGROUND_STOP_GRACE_MS: number({ description: "How long such a process gets to stop before SIGKILL.", example: "5000" }),
 	RUNNER_SHARE_HOST_DISPLAY: flag({ description: "Desktop runners only: boxes open windows on the machine's own screen (weakens isolation; see docs/runner.md).", set: true }),
-	RUNNER_GPU: text({ description: "The GPU this runner reports: `auto` (detected), `off`, or a GPU's name (direct mode). Wins over `yard runner config set gpu`." }),
-	RUNNER_DISPLAY: text({ description: "Whether this runner reports a desktop session: auto (detected), on or off. Wins over `yard runner config set display`." }),
+	RUNNER_GPU: text({ description: "The GPU this runner reports: `auto` (detected), `off`, or a GPU's name (direct mode). Wins over `yard server config set gpu`." }),
+	RUNNER_DISPLAY: text({ description: "Whether this runner reports a desktop session: auto (detected), on or off. Wins over `yard server config set display`." }),
 	RUNNER_TRASH_HOURS: number({ description: "Hours a deleted container's directory stays in trash/ (0 = keep).", example: "24", set: true }),
 	RUNNER_ARCHIVE_DAYS: number({ description: "Days an archived workspace's local copy stays in archive/ (0 = keep).", example: "30", set: true }),
 	RUNNER_HOUSEKEEPING_PING_URL: text({ description: "The ping URL of a cron monitor: POSTed after each hourly housekeeping run, <url>/fail when it threw." }),
@@ -85,7 +85,7 @@ export const RunnerEnvSchema = z.object({
 	RUNNER_HOSTING_DNS_TOKEN_FILE: text({ description: "Hosting with dns01: a 0600 file with a Cloudflare API token that may edit the zone's DNS." }),
 	RUNNER_HOSTING_WEB_URL: text({ description: "Where visitors of team apps sign in. Default: the web app's, from the API." }),
 	RUNNER_HOSTING_TUNNEL_PORT: number({ description: "The proxy's tunnel entrypoint on 127.0.0.1, for the edge tunnel.", example: "7481" }),
-	YARD_DEBUG: text({ description: "What is logged in more detail: `git` logs every git command with its timing. Wins over `yard runner config set debug`." }),
+	YARD_DEBUG: text({ description: "What is logged in more detail: `git` logs every git command with its timing. Wins over `yard server config set debug`." }),
 });
 
 /** The environment checked against the schema: an error names every variable that can never work, and why. */

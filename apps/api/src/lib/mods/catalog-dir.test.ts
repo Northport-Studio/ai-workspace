@@ -30,10 +30,10 @@ describe("Yard's own mods", () => {
 		expect(run.stderr.toString()).toContain("[mods] no Yard mods at");
 	});
 
-	test("every build ships the folder: the API image, and the compiled yard server", () => {
+	test("every build ships the folder: the API image, and the compiled yard server instance", () => {
 		expect(read("apps/api/Dockerfile")).toMatch(/^COPY mods mods$/m);
 		expect(read(".dockerignore")).not.toMatch(/^\/?mods\/?$/m);
 		expect(read("scripts/release/runner.ts")).toContain(`mods: filesUnder(join(root, "mods"))`);
-		expect(read("apps/server/src/cli/server.ts")).toContain("process.env.YARD_MODS_DIR ??= assets.modsDir");
+		expect(read("apps/server/src/cli/instance.ts")).toContain("process.env.YARD_MODS_DIR ??= assets.modsDir");
 	});
 });

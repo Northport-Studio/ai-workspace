@@ -90,7 +90,7 @@ export class RunnersState {
 			const runner = this.runners.find((r) => r.id === id);
 			if (!runner || runner.version === pending.to) continue;
 			if (Date.now() - pending.since > UPDATE_GRACE_MS) {
-				this.stuck = `${runner.name} did not come back on ${pending.to}. Check its logs: yard runner service logs`;
+				this.stuck = `${runner.name} did not come back on ${pending.to}. Check its logs: yard server service logs`;
 				continue;
 			}
 			next[id] = pending;

@@ -53,7 +53,7 @@ services:
       RUNNER_AUTO_UPDATE: "1"
       # The version of this file. Yard shows "New compose file" on the Runners page once a newer one is out: redeploy
       # with the newest runner-compose.yml then. Leave it as it is.
-      RUNNER_COMPOSE_VERSION: "5"
+      RUNNER_COMPOSE_VERSION: "6"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # The same for every runner on this server: same path on both sides, and fixed (Coolify refuses a variable here).
@@ -76,13 +76,13 @@ services:
         fi
         curl -fsSL "$$YARD_SERVER/install.sh" | sh -s -- --dir /usr/local/bin
         # Runners only, no CLI key: nothing in this container would use one. Kept in /var/lib/yard, started by "up".
-        CONNECT="yard connect --runner-only --no-start --no-browser"
+        CONNECT="yard server connect --runner-only --no-start --no-browser"
         case "$${1:-up}" in
           connect) shift; exec $$CONNECT "$$@" ;;
           up)
-            if [ -z "$${RUNNER_TOKEN:-}" ] && ! yard runner status 2>/dev/null | grep -q '"enrolled": true'; then $$CONNECT; fi
-            exec yard runner up ;;
-          *) exec yard runner "$$@" ;;
+            if [ -z "$${RUNNER_TOKEN:-}" ] && ! yard server status 2>/dev/null | grep -q '"enrolled": true'; then $$CONNECT; fi
+            exec yard server up ;;
+          *) exec yard server "$$@" ;;
         esac
       - runner
     command: ["up"]

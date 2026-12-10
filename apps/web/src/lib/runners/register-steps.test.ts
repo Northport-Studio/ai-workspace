@@ -5,7 +5,7 @@ import { desktopDownloads, MACHINE_MODES, registerSteps, setupAgain, STALE_AFTER
 
 const created = {
 	token: "yrn_t",
-	command: "yard runner up --server https://api.example.com --token yrn_t",
+	command: "yard server up --server https://api.example.com --token yrn_t",
 	installCommand: "curl -fsSL https://api.example.com/install.sh | sh -s -- --token yrn_t",
 	installCommandWindows: '$env:YARD_TOKEN = "yrn_t"; irm https://api.example.com/install.ps1 | iex',
 	compose: { url: "https://api.example.com/runner-compose.yml", file: "services: {}", env: "YARD_SERVER=https://api.example.com\nRUNNER_TOKEN=yrn_t" },
@@ -51,14 +51,14 @@ describe("the register dialog's steps", () => {
 		for (const platform of ["unix", "windows", "installed"] as const) {
 			const steps = registerSteps("multi", platform, created, "org_42");
 			expect(steps.map((s) => s.id)).toEqual(["add-org", "add-org-again", "check", "wait"]);
-			expect(steps[0]!.code).toMatchObject({ text: "yard runner add-org org_42 yrn_t", kind: "command", copyLabel: "Copy command" });
-			expect(steps[2]!.code!.text).toBe("yard runner status");
+			expect(steps[0]!.code).toMatchObject({ text: "yard server add-org org_42 yrn_t", kind: "command", copyLabel: "Copy command" });
+			expect(steps[2]!.code!.text).toBe("yard server status");
 			expect(JSON.stringify(steps)).not.toContain(created.installCommand);
 		}
 		const compose = registerSteps("multi", "compose", created, "org_42");
 		expect(compose[0]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm yard-runner add-org org_42 yrn_t");
 		expect(compose[2]!.code!.text).toBe("docker compose -f runner-compose.yml run --rm yard-runner status");
-		expect(registerSteps("multi", "unix", created)[0]!.code!.text).toBe("yard runner add-org <org-id> yrn_t");
+		expect(registerSteps("multi", "unix", created)[0]!.code!.text).toBe("yard server add-org <org-id> yrn_t");
 		expect(registerSteps("multi", "unix", created, "org_42")[1]!.body).toContain("replaces it");
 	});
 
@@ -79,7 +79,7 @@ describe("the register dialog's steps", () => {
 	test("an offline runner that never got going says how to set it up again", () => {
 		expect(setupAgain(runner({ online: true, setupPending: true }), "waiting")).toBeNull();
 		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "holder")).toBeNull();
-		expect(setupAgain(runner({ setupPending: true }))).toMatchObject({ tab: undefined, notice: expect.stringContaining("yard connect") });
+		expect(setupAgain(runner({ setupPending: true }))).toMatchObject({ tab: undefined, notice: expect.stringContaining("yard server connect") });
 		expect(setupAgain(runner({ lastSeenAt: "2026-10-05T10:00:00.000Z", setupPending: false }), "waiting")).toEqual({
 			notice: expect.stringContaining("Not connected"),
 			vaultLabel: "Vault · waiting for a key (computer offline)",

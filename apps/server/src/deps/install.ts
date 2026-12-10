@@ -1,5 +1,5 @@
 /**
- * `yard runner install <docker|git|python|wsl> [--json] [--yes]`: installs what `yard runner check` found missing,
+ * `yard server install <docker|git|python|wsl> [--json] [--yes]`: installs what `yard server check` found missing,
  * the way a person would on this platform, then checks again. The desktop app asks the person first and passes
  * `--yes`; in a terminal without `--yes` the command asks, and with no terminal it refuses. Elevation, where the OS
  * needs it, is the OS's own prompt (winget's UAC, macOS's password sheet, pkexec), never a stored password.

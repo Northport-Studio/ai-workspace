@@ -1,4 +1,4 @@
-/** What the `yard runner …` commands share: how they print, ask and wait, and the little state `main` sets for them. */
+/** What the `yard server …` commands share: how they print, ask and wait, and the little state `main` sets for them. */
 import { accessSync, closeSync, constants, openSync, readSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,7 +10,7 @@ import { detailLine, emitSetup, nextLine, type SetupStep, setSetupSink, stepErro
 import { has } from "./util.ts";
 
 /** What a service should run to get this same program. */
-export const selfArgv = () => [...(compiled ? [process.execPath] : [process.execPath, join(import.meta.dir, "..", "cli.ts")]), "runner"];
+export const selfArgv = () => [...(compiled ? [process.execPath] : [process.execPath, join(import.meta.dir, "..", "cli.ts")]), "server"];
 
 /** State a command run sets as it goes. */
 export const cliState = {
@@ -18,8 +18,8 @@ export const cliState = {
 	structured: false,
 	/** `--data-dir` named the data directory (main() moves it into RUNNER_DATA_DIR). */
 	dataDirGiven: false,
-	/** What runs the setup again: `yard runner up`, with `--data-dir` for a runner outside the default data directory. */
-	upCommand: "yard runner up",
+	/** What runs the setup again: `yard server up`, with `--data-dir` for a runner outside the default data directory. */
+	upCommand: "yard server up",
 	/** The working directory the setup started in, when this account could not enter it (the setup then moved out of it). */
 	startCwd: null as string | null,
 };

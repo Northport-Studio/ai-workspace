@@ -1,5 +1,5 @@
 /**
- * What a "Test route" and `yard runner hosting doctor` conclude from one probe of a sample host
+ * What a "Test route" and `yard server hosting doctor` conclude from one probe of a sample host
  * (`doctor-xxxxxx.<domain>`) through the proxy in front of a runner. One place decides the plain words, so the
  * settings page, the API and the doctor say the same thing: the cause, and one fix.
  */

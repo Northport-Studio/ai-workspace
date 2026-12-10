@@ -136,7 +136,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 			if (args[0] === "isolate" && args[1] === "deny") shared = shared.filter((f) => !(f.path === args[2] && f.workspace === ws));
 			// `stopped`: Start does not bring it up, so the window shows why.
 			if (name === "stopped" && args[0] === "service" && args[1] === "start") {
-				onEvent({ type: "detail", text: "the service did not come up (ready, last exit code 1). Look at: yard runner service logs" });
+				onEvent({ type: "detail", text: "the service did not come up (ready, last exit code 1). Look at: yard server service logs" });
 				return 1;
 			}
 			return 0;

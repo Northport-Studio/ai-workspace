@@ -96,7 +96,7 @@ try {
 } catch {
 	$msg = $_.Exception.Message
 	if ($msg -match 'handle is invalid|desktop' -or [System.Windows.Forms.SystemInformation]::VirtualScreen.Width -eq 0) {
-		[Console]::Error.WriteLine("there is no desktop to capture: the runner is not running in a signed-in Windows session (a service, or over SSH). Start it at logon instead: yard runner up (it registers a logon task), or run 'yard runner start' in a terminal on the PC.")
+		[Console]::Error.WriteLine("there is no desktop to capture: the runner is not running in a signed-in Windows session (a service, or over SSH). Start it at logon instead: yard server up (it registers a logon task), or run 'yard server start' in a terminal on the PC.")
 		exit 6
 	}
 	[Console]::Error.WriteLine("could not capture the screen: $msg")

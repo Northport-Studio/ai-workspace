@@ -69,7 +69,7 @@ export function registerApiKeyRoutes(v1: App, deps: AppDeps): void {
 			.returning();
 		return { row: row!, secret };
 	};
-	// Keys the CLI signs in with expire after 90 days: `yard login` again then (Eye of Horus's CLI tokens last a day at most).
+	// Keys the CLI signs in with expire after 90 days: `yard server connect` again then (Eye of Horus's CLI tokens last a day at most).
 	deps.mintApiKey = async (input) => {
 		const { row, secret } = await mint({ kind: "user", orgId: null, role: null, expiresAt: new Date(Date.now() + 90 * 86_400_000), ...input });
 		return { id: row.id, secret };

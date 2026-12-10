@@ -124,7 +124,7 @@ export interface RunnerConfig {
 	homeRoot: string;
 	/** Windows direct mode: Git Bash, its Unix tools, Python and tar, found at setup. Null elsewhere. */
 	windowsTools: import("./windows/tools.ts").WindowsTools | null;
-	/** GPU and display as the owner set them (`yard runner config set gpu|display`, RUNNER_GPU, RUNNER_DISPLAY); `auto` detects. */
+	/** GPU and display as the owner set them (`yard server config set gpu|display`, RUNNER_GPU, RUNNER_DISPLAY); `auto` detects. */
 	declared: DeclaredCapabilities;
 	driver: z.infer<typeof Driver>;
 	/** `direct`: no containers, chosen (and confirmed) at install. The driver is then `process`. */
@@ -278,7 +278,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
 		throw new Error(
-			"RUNNER_DRIVER=process runs agents and code with no isolation. It is for tests only; set RUNNER_UNSAFE_NO_ISOLATION=1 to allow it (to run without containers on purpose, install with `yard-runner up --mode direct`).",
+			"RUNNER_DRIVER=process runs agents and code with no isolation. It is for tests only; set RUNNER_UNSAFE_NO_ISOLATION=1 to allow it (to run without containers on purpose, install with `yard server up --mode direct`).",
 		);
 	}
 	return config;
@@ -306,7 +306,7 @@ export const DEFAULT_HOSTING_LISTEN = "0.0.0.0:443";
 
 /**
  * The address hosting's proxy listens on: the machine's own (`RUNNER_HOSTING_LISTEN`, or config.json from
- * `yard runner hosting set --listen`) wins, then the one set in Yard's Hosting settings, then `0.0.0.0:443`.
+ * `yard server hosting set --listen`) wins, then the one set in Yard's Hosting settings, then `0.0.0.0:443`.
  */
 export function hostingListen(local: Pick<HostingLocal, "listen" | "listenFrom">, fromYard: string | null | undefined): { listen: string; from: "env" | "machine" | "yard" | "default" } {
 	const from = local.listenFrom ?? "machine";

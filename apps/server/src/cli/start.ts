@@ -1,4 +1,4 @@
-/** `yard runner start`: the daemon, one per data directory, and what it says when another one holds it. */
+/** `yard server start`: the daemon, one per data directory, and what it says when another one holds it. */
 import { existsSync } from "node:fs";
 import { RELEASE_PUBLIC_KEYS, verifyRelease } from "@yard/shared/release-signing";
 import { checkoutRoot, compiled } from "../compiled.ts";
@@ -82,11 +82,11 @@ export function alreadyRunning(holder: number, service: ServiceManager | null, s
 	say(`Yard is already running on this data directory (pid ${holder}, ${service ? `the background service, ${service}` : "started in a terminal"}). Not starting a second one.`);
 	if (status) say(`  link:    ${linkLine(status)}`);
 	if (service) {
-		say("  status:  yard runner service status");
-		say("  logs:    yard runner service logs -f");
-		say("  stop:    yard runner service stop");
+		say("  status:  yard server service status");
+		say("  logs:    yard server service logs -f");
+		say("  stop:    yard server service stop");
 	} else {
-		say("  status:  yard runner status");
+		say("  status:  yard server status");
 		say(`  stop:    Ctrl-C in its terminal, or: kill ${holder}`);
 	}
 }
@@ -108,7 +108,7 @@ function startUpdateGuard(dataDir: string, target: string, update: AvailableUpda
 	const plan: GuardPlan = { dataDir, target, previous, from: update.current, to: update.latest, deadline: new Date(Date.now() + UPDATE_POLICY.onlineWithinMs + 30_000).toISOString() };
 	writeFileAtomic(guardPlanPath(dataDir), `${JSON.stringify(plan)}\n`, 0o600);
 	try {
-		Bun.spawn([previous, "runner", "update-guard", "--data-dir", dataDir], { stdin: "ignore", stdout: "ignore", stderr: "ignore", env: { ...process.env, BUN_BE_BUN: undefined } }).unref();
+		Bun.spawn([previous, "server", "update-guard", "--data-dir", dataDir], { stdin: "ignore", stdout: "ignore", stderr: "ignore", env: { ...process.env, BUN_BE_BUN: undefined } }).unref();
 		log.info("update_guard_started", { from: update.current, to: update.latest });
 	} catch (err) {
 		log.warn("update_guard_failed", { error: String(err instanceof Error ? err.message : err) });
@@ -119,7 +119,7 @@ function startUpdateGuard(dataDir: string, target: string, update: AvailableUpda
 export async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: string) => void } = {}): Promise<number> {
 	const by = startedBy();
 	if (!config.apiUrl || !config.token) {
-		fail("this computer is not enrolled. Run: yard runner up --token <token> [--server <url>]");
+		fail("this computer is not enrolled. Run: yard server up --token <token> [--server <url>]");
 		return configExit();
 	}
 	redact(config.token);
@@ -162,9 +162,9 @@ export async function start(config: RunnerConfig, hooks: { onConnected?: (runner
 		}
 	}
 	// A runner in a terminal has no service writing its output to a file: it keeps the same log file itself, so
-	// `yard runner service logs` and a person looking for what went wrong find one there too.
+	// `yard server service logs` and a person looking for what went wrong find one there too.
 	if (by === null && process.pid !== 1) logToFile(logFile(config.dataDir));
-	// `--debug`, YARD_DEBUG=git or `yard runner config set debug git`: every git command logged with git's own trace.
+	// `--debug`, YARD_DEBUG=git or `yard server config set debug git`: every git command logged with git's own trace.
 	const debug = has("debug") ? "git" : process.env.YARD_DEBUG || loadPersistedConfig(config.dataDir)?.debug;
 	setDebug(debug);
 	// Local control: one per machine, shared by every org session; changed only through its socket on this machine.
@@ -192,7 +192,7 @@ export async function start(config: RunnerConfig, hooks: { onConnected?: (runner
 		}
 	}
 
-	// Orgs added with `yard runner add-org` are served by this process too, each in a session of its own.
+	// Orgs added with `yard server add-org` are served by this process too, each in a session of its own.
 	const sessions: OrgSessions = new OrgSessions(runner, config, {
 		apiUrl: config.apiUrl,
 		runner: () => ({ control }),
@@ -258,7 +258,7 @@ export async function start(config: RunnerConfig, hooks: { onConnected?: (runner
 			log.info("updated", { from: update.current, to: update.latest, restart: restartBy });
 			state.outcome = "updated";
 		};
-		// "Update when idle" from the app: `yard runner service status` says so while it waits.
+		// "Update when idle" from the app: `yard server service status` says so while it waits.
 		runner.onUpdatePending = (pending) => {
 			runtime.updatePending = pending;
 			writeRuntimeStatus(config.dataDir, runtime);

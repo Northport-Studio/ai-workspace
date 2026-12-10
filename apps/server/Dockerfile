@@ -30,4 +30,4 @@ COPY docker/box docker/box
 
 ENV RUNNER_POSIX_MODE=numeric
 ENTRYPOINT ["bun", "apps/server/src/cli.ts"]
-CMD ["start"]
+CMD ["server", "start"]

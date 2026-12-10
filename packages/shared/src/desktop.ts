@@ -5,10 +5,10 @@
 import type { ControlLevel, RequestedBy, RunnerControlState } from "./protocol/control.ts";
 import type { RunnerErrorReport } from "./runner-errors.ts";
 
-/** `yard runner check`: what this computer has and lacks for a runner. */
+/** `yard server check`: what this computer has and lacks for a runner. */
 export type CheckId = "resources" | "disk" | "git" | "python" | "engine" | "wsl" | "virtualization" | "image";
 export type CheckState = "ready" | "missing" | "warn" | "failed" | "skipped";
-/** What `yard runner install <dep>` can install. */
+/** What `yard server install <dep>` can install. */
 export type Dep = "docker" | "git" | "python" | "wsl";
 
 export interface CheckResult {
@@ -17,7 +17,7 @@ export interface CheckResult {
 	state: CheckState;
 	detail: string;
 	error: RunnerErrorReport | null;
-	/** Installable with `yard runner install <dep>` on this platform. */
+	/** Installable with `yard server install <dep>` on this platform. */
 	install: Dep | null;
 }
 
@@ -34,12 +34,12 @@ export type SetupEvent<Step extends string = string> =
 	| { type: "progress"; step: Step; done: number; total: number | null; unit: string }
 	| { type: "next"; text: string; error: RunnerErrorReport | null }
 	| { type: "done"; ok: boolean; exitCode: number }
-	/** `yard runner check`: one per check. */
+	/** `yard server check`: one per check. */
 	| { type: "check"; result: CheckResult }
-	/** `yard runner connect`: the code and link to confirm in the browser, then who the machine now runs for. */
+	/** `yard server connect`: the code and link to confirm in the browser, then who the machine now runs for. */
 	| { type: "connect"; code: string; verifyUrl: string; expiresAt: string }
 	| { type: "connected"; runners: { name: string; scope: "personal" | "org"; orgName: string | null }[] }
-	/** `yard runner install`: each step of the plan as it starts and ends. */
+	/** `yard server install`: each step of the plan as it starts and ends. */
 	| { type: "install"; dep: string; label: string; state: "running" | "done" | "failed"; error: RunnerErrorReport | null };
 
 /** What a connected machine shows about each runner it is (`connections.json`, Organizations): never the tokens. */
@@ -80,7 +80,7 @@ export interface Isolation {
 
 /**
  * Which Yard this computer works with (the window's Help & logs → Server): the hosted Yard (the default), another
- * Yard server someone runs, or a Yard server on this computer itself (`yard server`, started by the desktop app).
+ * Yard server someone runs, or a Yard server on this computer itself (`yard server instance`, started by the desktop app).
  */
 export type ServerKind = "official" | "custom" | "local";
 

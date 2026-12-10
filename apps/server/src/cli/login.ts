@@ -1,6 +1,6 @@
 /**
  * `yard login --with-key`, `yard logout`, `yard whoami`: the CLI's API key. `yard login` without a key is
- * `yard connect` (connect.ts), which brings the key along with the confirmed code.
+ * `yard server connect` (connect.ts), which brings the key along with the confirmed code.
  */
 import { createApiClient } from "@yard/shared/client";
 import { hostExec } from "../exec.ts";

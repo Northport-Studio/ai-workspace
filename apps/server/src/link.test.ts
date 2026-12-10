@@ -118,7 +118,7 @@ describe("runner link", () => {
 		const links = stack.api.deps.links;
 		const before = links.capabilities(runnerId)!.hostname;
 
-		// Another process (the background service beside a terminal's `yard runner start`): refused, and the first keeps the link.
+		// Another process (the background service beside a terminal's `yard server start`): refused, and the first keeps the link.
 		const second = dial(token, { instance: "another-process", device }).link;
 		await new Promise((resolve) => setTimeout(resolve, 1500));
 		expect(second.connected).toBe(false);

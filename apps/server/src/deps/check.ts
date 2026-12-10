@@ -1,6 +1,6 @@
 /**
- * `yard runner check [--json]`: what this computer has and lacks for a runner, as the desktop app's *Get this
- * computer ready* list shows it. Each check says ready, missing (with what `yard runner install` can put there),
+ * `yard server check [--json]`: what this computer has and lacks for a runner, as the desktop app's *Get this
+ * computer ready* list shows it. Each check says ready, missing (with what `yard server install` can put there),
  * a warning, or failed, with a catalog error (`packages/shared/src/runner-errors.ts`) when it is not ready.
  *
  * Everything the machine is asked goes through `Probe`, so every platform's answers are tested here on one.
@@ -115,7 +115,7 @@ export async function runChecks(probe: Probe, options: CheckOptions): Promise<Ch
 
 	if (!code) {
 		const image = await probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", options.boxImage], 15_000);
-		out.push(image.code === 0 ? result("image", "Workspace image", "ready", `${options.boxImage} present`) : result("image", "Workspace image", "missing", `${options.boxImage} is made by yard runner setup (about 5 GB)`));
+		out.push(image.code === 0 ? result("image", "Workspace image", "ready", `${options.boxImage} present`) : result("image", "Workspace image", "missing", `${options.boxImage} is made by yard server setup (about 5 GB)`));
 	} else out.push(result("image", "Workspace image", "skipped", "made once the container engine runs"));
 	return out;
 }
@@ -127,6 +127,6 @@ export const checksReady = (checks: CheckResult[]) => checks.every((c) => c.stat
 export function checkLine(c: CheckResult): string {
 	const mark = { ready: "✓", missing: "✗", warn: "!", failed: "✗", skipped: "-" }[c.state];
 	const tail = c.error ? `  (${c.error.code} · ${c.error.guide})` : "";
-	const fix = c.install ? `  → yard runner install ${c.install}` : "";
+	const fix = c.install ? `  → yard server install ${c.install}` : "";
 	return `  ${mark} ${c.title.padEnd(32)}${c.detail}${fix}${tail}`;
 }

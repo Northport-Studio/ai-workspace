@@ -4,9 +4,9 @@
  * window there and `yard-shot screen` would have nothing to capture.
  *
  * The task runs a small `.cmd` launcher in `%LOCALAPPDATA%\Yard\tasks`, which sets the runner's environment, starts
- * `yard runner start` and starts it again when it exits, except on a clean stop (0) or a refused token (78). On Windows
+ * `yard server start` and starts it again when it exits, except on a clean stop (0) or a refused token (78). On Windows
  * 10 1809 and later it runs under `conhost --headless`: no console window at all (the runner's output goes to
- * `<dataDir>\logs\runner.log`, `yard runner service logs` follows it). Older builds get a console window, and closing
+ * `<dataDir>\logs\runner.log`, `yard server service logs` follows it). Older builds get a console window, and closing
  * it stops the runner. Stopping ends the task and then the launcher's whole process tree (`stopLauncherArgv`), since
  * `schtasks /End` ends only the task's own process.
  */
@@ -31,7 +31,7 @@ export function taskLauncher(argv: string[], vars: Record<string, string>, log: 
 	const run = argv.map((a) => `"${cmdValue(a)}"`).join(" ");
 	return [
 		"@echo off",
-		"rem Yard runner, started at logon by Task Scheduler. Written by yard runner up; changes are overwritten.",
+		"rem Yard runner, started at logon by Task Scheduler. Written by yard server up; changes are overwritten.",
 		"setlocal",
 		...sets,
 		":run",

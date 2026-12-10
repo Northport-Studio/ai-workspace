@@ -16,7 +16,7 @@ import { RpcError } from "../rpc.ts";
 
 /** The runtime that makes the sidecar possible; `docker info` lists it when Sysbox is installed. */
 export const SYSBOX_RUNTIME = "sysbox-runc";
-/** The sidecar's image, built from `docker/box/Dockerfile.docker` by `yard runner setup`. */
+/** The sidecar's image, built from `docker/box/Dockerfile.docker` by `yard server setup`. */
 export const DOCKER_SIDECAR_IMAGE = "yard-docker:latest";
 /** Where the socket directory is mounted, in the sidecar and in every box of the workspace. */
 export const DOCKER_SOCKET_DIR = "/run/yard/docker";

@@ -1,4 +1,4 @@
-/** `yard runner setup` and the setup steps of `yard runner up`: mode, Docker, the box image, direct mode's tools. */
+/** `yard server setup` and the setup steps of `yard server up`: mode, Docker, the box image, direct mode's tools. */
 import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -389,7 +389,7 @@ export async function setup(config: RunnerConfig, force: boolean): Promise<boole
 		}
 		return true;
 	} catch (err) {
-		failStep("Box image", err instanceof Error ? err.message : String(err), [], `fix that, then run "${cliState.upCommand}" (yard runner setup --rebuild builds the image again)`);
+		failStep("Box image", err instanceof Error ? err.message : String(err), [], `fix that, then run "${cliState.upCommand}" (yard server setup --rebuild builds the image again)`);
 		return false;
 	}
 }
@@ -397,7 +397,7 @@ export async function setup(config: RunnerConfig, force: boolean): Promise<boole
 /**
  * After an update the executable carries a newer box context than the image on this machine was built from (a tool
  * agents are told to use may be missing from it). Builds it again in the background; boxes started afterwards use it.
- * A registry image is left as published, and a GPU image is rebuilt only by `yard runner setup --rebuild`.
+ * A registry image is left as published, and a GPU image is rebuilt only by `yard server setup --rebuild`.
  */
 export async function refreshBoxImage(config: RunnerConfig): Promise<void> {
 	if (looksRemote(config.boxImage) || config.boxImage.endsWith(":gpu")) return;

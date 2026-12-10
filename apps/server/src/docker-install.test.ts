@@ -6,7 +6,7 @@ const failed = (plan: DockerPlan) => {
 	return plan;
 };
 
-/** What `yard runner up` does about a missing, stopped or unusable Docker, per platform, account and flag. */
+/** What `yard server up` does about a missing, stopped or unusable Docker, per platform, account and flag. */
 describe("diagnosing Docker", () => {
 	test("docker version tells the missing CLI, the stopped daemon and a socket this account may not use apart", () => {
 		expect(dockerProblem({ code: 0, stdout: "29.0.1\n", stderr: "" })).toBe("ok");
@@ -81,7 +81,7 @@ describe("what to run about it", () => {
 		const noSudo = failed(dockerPlan(linux({ root: false, problem: "no-permission", user: "runner-nps", sudo: false })));
 		expect(noSudo.lines).toContain("As root:");
 		expect(noSudo.lines).toContain("  usermod -aG docker runner-nps");
-		expect(noSudo.next).toBe('run "usermod -aG docker runner-nps" as root, log in again, then run "yard runner up"');
+		expect(noSudo.next).toBe('run "usermod -aG docker runner-nps" as root, log in again, then run "yard server up"');
 		expect([...noSudo.lines, noSudo.next].join("\n")).not.toMatch(/sudo|\$USER/);
 
 		const withSudo = failed(dockerPlan(linux({ root: false, problem: "no-permission", user: "alex", sudo: true })));

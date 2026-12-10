@@ -1,4 +1,4 @@
-/** `yard runner service …` and `yard runner list`: the background service that keeps a computer serving Yard. */
+/** `yard server service …` and `yard server list`: the background service that keeps a computer serving Yard. */
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { loadConfig, type RunnerConfig } from "../config.ts";
 import { hostCwd, hostExec, resolveProgram } from "../exec.ts";
@@ -33,9 +33,9 @@ import { arg, has } from "./util.ts";
 /** The commands to look after a runner's service, with `--data-dir` when it is not the default one. */
 function manageLines(config: RunnerConfig): string[] {
 	const d = dataDirFlag(config.dataDir);
-	const lines = [`  status: yard runner service status${d} · logs: yard runner service logs -f${d} · settings: yard runner config show${d}`];
+	const lines = [`  status: yard server service status${d} · logs: yard server service logs -f${d} · settings: yard server config show${d}`];
 	const all = installedServices();
-	if (all.length > 1) lines.push(`  this machine runs ${all.length} computers: ${all.map((s) => s.instance.dataDir).join(", ")} (yard runner list)`);
+	if (all.length > 1) lines.push(`  this machine runs ${all.length} computers: ${all.map((s) => s.instance.dataDir).join(", ")} (yard server list)`);
 	return lines;
 }
 
@@ -46,10 +46,10 @@ function manageLines(config: RunnerConfig): string[] {
 export async function service(config: RunnerConfig, options: { guided?: boolean } = {}): Promise<number> {
 	const d = dataDirFlag(config.dataDir);
 	if (!config.apiUrl || !config.token) {
-		if (options.guided) failStep("Service", "not enrolled", [], `yard runner up --token <token>${d}`);
+		if (options.guided) failStep("Service", "not enrolled", [], `yard server up --token <token>${d}`);
 		else {
 			fail("not enrolled yet: the service would only stop again at once.");
-			fail(`Run: yard runner up --token <token>${d}`);
+			fail(`Run: yard server up --token <token>${d}`);
 		}
 		return 1;
 	}
@@ -64,7 +64,7 @@ export async function service(config: RunnerConfig, options: { guided?: boolean 
 		if (err instanceof NoUserSessionError) {
 			// A shell from `su`: no user manager, and linger could not be turned on from here. Root can.
 			const details = [...noUserSessionLines(err.user), ...(verbose() && err.raw ? [`(${err.raw})`] : [])];
-			if (options.guided) failStep("Service", err.message, details, `run "loginctl enable-linger ${err.user}" as root, then "yard runner up${d}"`);
+			if (options.guided) failStep("Service", err.message, details, `run "loginctl enable-linger ${err.user}" as root, then "yard server up${d}"`);
 			else {
 				fail(err.message);
 				for (const line of details) fail(`  ${line}`);
@@ -72,7 +72,7 @@ export async function service(config: RunnerConfig, options: { guided?: boolean 
 			return 1;
 		}
 		const message = err instanceof Error ? err.message : String(err);
-		if (options.guided) failStep("Service", message, [], `fix that, then run "yard runner up${d}" (or add --no-service to run it in this terminal)`);
+		if (options.guided) failStep("Service", message, [], `fix that, then run "yard server up${d}" (or add --no-service to run it in this terminal)`);
 		else fail(message);
 		return 1;
 	}
@@ -80,7 +80,7 @@ export async function service(config: RunnerConfig, options: { guided?: boolean 
 	if (options.guided) say(stepLine("Service", "done", `${name} installed, enabled at ${t.root || t.platform === "linux" ? "boot" : "login"}, started`));
 	else say(`service ${name} installed (${serviceFile(t, inst)}), enabled at ${t.root || t.platform === "linux" ? "boot" : "login"}, started.`);
 	if (has("no-wait")) {
-		say(`It starts now and after every reboot. Check on it with: yard runner service status${d}`);
+		say(`It starts now and after every reboot. Check on it with: yard server service status${d}`);
 		return 0;
 	}
 	const code = await followService(config, inst, { since, logOffset });
@@ -200,7 +200,7 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 	if (outcome === "interrupted") {
 		say("");
 		say("Stopped following. The service keeps running in the background.");
-		say(`  status: yard runner service status${d} · logs: yard runner service logs -f${d}`);
+		say(`  status: yard server service status${d} · logs: yard server service logs -f${d}`);
 		return 130;
 	}
 	const logs = await recentLogs(hostExec, config.dataDir, t, 30, inst);
@@ -217,7 +217,7 @@ async function followService(config: RunnerConfig, inst: ServiceInstance, from: 
 	return 1;
 }
 
-/** `yard runner list`: every runner service on this machine, its data directory and state. */
+/** `yard server list`: every runner service on this machine, its data directory and state. */
 export async function listCommand(): Promise<number> {
 	const t = currentTarget();
 	if (!serviceManager(t)) {
@@ -245,14 +245,14 @@ export async function listCommand(): Promise<number> {
 		return 0;
 	}
 	if (!rows.length) {
-		say(`No Yard service is installed on this machine (${serviceKind(t)}). Set one up with: yard runner up --token <token>`);
+		say(`No Yard service is installed on this machine (${serviceKind(t)}). Set one up with: yard server up --token <token>`);
 		return 0;
 	}
 	say(`${rows.length} computer${rows.length === 1 ? "" : "s"} on this machine (${serviceKind(t)}):`);
 	for (const r of rows) {
 		say(`  ${r.dataDir}`);
 		say(`    service ${r.service} · ${r.state}${r.enabled ? " · enabled" : ""}${r.link ? ` · ${r.link}` : ""}${r.enrolled ? "" : " · not enrolled"}`);
-		say(`    manage: yard runner service status|logs|restart${dataDirFlag(r.dataDir)}`);
+		say(`    manage: yard server service status|logs|restart${dataDirFlag(r.dataDir)}`);
 	}
 	return 0;
 }
@@ -266,7 +266,7 @@ async function processStart(pid: number): Promise<string | null> {
 	return Number.isFinite(t) ? new Date(t).toISOString() : text;
 }
 
-/** `yard runner service status`: the service manager's view, the runner's own (its link), and its last log lines. */
+/** `yard server service status`: the service manager's view, the runner's own (its link), and its last log lines. */
 async function serviceStatusCommand(config: RunnerConfig): Promise<number> {
 	const t = currentTarget();
 	const inst = findInstance(config.dataDir, t);
@@ -309,13 +309,13 @@ async function serviceStatusCommand(config: RunnerConfig): Promise<number> {
 		return report.running ? 0 : 3;
 	}
 	if (!manager) {
-		say(`There is no background service on ${process.platform}: run Yard in a terminal with: yard runner start`);
+		say(`There is no background service on ${process.platform}: run Yard in a terminal with: yard server start`);
 		if (holder !== null) say(`Yard is running on this machine (pid ${holder}).`);
 		return 3;
 	}
 	say(`Background service ${serviceName(inst, t)} (${serviceKind(t)}) for ${config.dataDir}`);
 	if (!installed) {
-		say(`  installed  no. Install it with: yard runner service install${d}`);
+		say(`  installed  no. Install it with: yard server service install${d}`);
 		if (holder !== null) say(`  Yard is running in a terminal (pid ${holder})${runtime ? `, ${linkLine(runtime)}` : ""}`);
 		return 3;
 	}
@@ -326,7 +326,7 @@ async function serviceStatusCommand(config: RunnerConfig): Promise<number> {
 	else if (!state?.running && holder !== null) say(`  note       Yard is running in a terminal (pid ${holder})`);
 	if (runtime) say(`  link       ${runtime.pid === state?.pid || !state?.running ? "" : `(the one in a terminal) `}${linkLine(runtime)}`);
 	else if (state?.running && !waiting) say("  link       unknown (this version writes no status)");
-	say(`  log        ${manager === "launchd" ? logTarget : `the journal (${logsCommand(config.dataDir, t, { follow: true }, inst).slice(0, 4).join(" ")})`} · follow: yard runner service logs -f${d}`);
+	say(`  log        ${manager === "launchd" ? logTarget : `the journal (${logsCommand(config.dataDir, t, { follow: true }, inst).slice(0, 4).join(" ")})`} · follow: yard server service logs -f${d}`);
 	if (logs.length) {
 		say("");
 		say("Recent log lines:");
@@ -335,22 +335,22 @@ async function serviceStatusCommand(config: RunnerConfig): Promise<number> {
 	return state?.running ? 0 : 3;
 }
 
-/** `yard runner service start | stop | restart`. */
+/** `yard server service start | stop | restart`. */
 export async function serviceControlCommand(config: RunnerConfig, action: ServiceAction): Promise<number> {
 	const t = currentTarget();
 	const inst = findInstance(config.dataDir, t);
 	const d = dataDirFlag(config.dataDir);
 	const manager = serviceManager(t);
 	if (!manager) {
-		fail(`there is no background service on ${process.platform}: run Yard in a terminal with: yard runner start`);
+		fail(`there is no background service on ${process.platform}: run Yard in a terminal with: yard server start`);
 		return 1;
 	}
 	if (!existsSync(serviceFile(t, inst))) {
-		fail(`no background service is installed for ${config.dataDir}. Install one with: yard runner service install${d} (or: yard runner up${d})`);
+		fail(`no background service is installed for ${config.dataDir}. Install one with: yard server service install${d} (or: yard server up${d})`);
 		return 1;
 	}
 	if (action !== "stop" && (!config.apiUrl || !config.token)) {
-		fail(`not enrolled yet: the service would only stop again at once. Run: yard runner up --token <token>${d}`);
+		fail(`not enrolled yet: the service would only stop again at once. Run: yard server up --token <token>${d}`);
 		return 1;
 	}
 	const before = await serviceState(hostExec, t, inst);
@@ -359,7 +359,7 @@ export async function serviceControlCommand(config: RunnerConfig, action: Servic
 	// one left waiting on a lock): Start then restarts it rather than saying it runs and doing nothing.
 	if (action === "start" && before.running && holder === null && manager === "schtasks") action = "restart";
 	if (action === "start" && before.running) {
-		say(`the background service is already running (pid ${before.pid}). Restart it with: yard runner service restart${d}`);
+		say(`the background service is already running (pid ${before.pid}). Restart it with: yard server service restart${d}`);
 		return 0;
 	}
 	if (action === "stop" && !before.running) {
@@ -369,7 +369,7 @@ export async function serviceControlCommand(config: RunnerConfig, action: Servic
 	if (action !== "stop" && holder !== null && holder !== before.pid) {
 		// The service would start, find this machine taken and wait: say so instead of looking like it started.
 		alreadyRunning(holder, null, readRuntimeStatus(config.dataDir));
-		say(`The background service would only wait for it. Stop that one first, then: yard runner service start${d}`);
+		say(`The background service would only wait for it. Stop that one first, then: yard server service start${d}`);
 		return 0;
 	}
 	const since = new Date();
@@ -383,11 +383,11 @@ export async function serviceControlCommand(config: RunnerConfig, action: Servic
 	if (action === "stop") {
 		const gone = await waitFor(async () => !(await serviceState(hostExec, t, inst)).running && runningInstance(config.dataDir) !== before.pid, 20_000);
 		if (!gone) {
-			fail(`asked the service to stop, but pid ${before.pid} is still running. Look at: yard runner service status${d}`);
+			fail(`asked the service to stop, but pid ${before.pid} is still running. Look at: yard server service status${d}`);
 			return 1;
 		}
 		say(`stopped the background service (pid ${before.pid}).`);
-		say(manager === "launchd" ? `It starts again at the next ${t.root ? "boot" : "login"}, or with: yard runner service start${d}. To remove it: yard runner service uninstall${d}` : `It starts again at boot, or with: yard runner service start${d}. To remove it: yard runner service uninstall${d}`);
+		say(manager === "launchd" ? `It starts again at the next ${t.root ? "boot" : "login"}, or with: yard server service start${d}. To remove it: yard server service uninstall${d}` : `It starts again at boot, or with: yard server service start${d}. To remove it: yard server service uninstall${d}`);
 		return 0;
 	}
 	let now = before;
@@ -397,12 +397,12 @@ export async function serviceControlCommand(config: RunnerConfig, action: Servic
 		return now.running && (action === "start" || now.pid === null || now.pid !== before.pid);
 	}, 20_000);
 	if (!up) {
-		fail(`the service did not come up (${now.state}${now.lastExitCode ? `, last exit code ${now.lastExitCode}` : ""}). Look at: yard runner service logs${d}`);
+		fail(`the service did not come up (${now.state}${now.lastExitCode ? `, last exit code ${now.lastExitCode}` : ""}). Look at: yard server service logs${d}`);
 		return 1;
 	}
 	say(`${action === "start" ? "started" : "restarted"} the background service (pid ${now.pid}).`);
 	if (has("no-wait")) {
-		say(`Status: yard runner service status${d}`);
+		say(`Status: yard server service status${d}`);
 		return 0;
 	}
 	const code = await followService(config, inst, { since, logOffset });
@@ -435,7 +435,7 @@ async function printLogFile(file: string, lines: number, follow: boolean): Promi
 	}
 }
 
-/** `yard runner service logs [-f] [-n <lines>]`: the log, in this terminal. */
+/** `yard server service logs [-f] [-n <lines>]`: the log, in this terminal. */
 async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	const t = currentTarget();
 	const inst = findInstance(config.dataDir, t);
@@ -445,7 +445,7 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	if (!serviceManager(t) || !existsSync(serviceFile(t, inst))) {
 		if (existsSync(logFile(config.dataDir))) return printLogFile(logFile(config.dataDir), Number.isFinite(lines) ? lines : 50, follow);
 		if (serviceManager(t)) {
-			say(`no service is installed and no log yet at ${logFile(config.dataDir)}. Yard started with yard runner start writes it.`);
+			say(`no service is installed and no log yet at ${logFile(config.dataDir)}. Yard started with yard server start writes it.`);
 			return 0;
 		}
 	}
@@ -473,7 +473,7 @@ async function serviceLogsCommand(config: RunnerConfig): Promise<number> {
 	}
 }
 
-/** `yard runner service install | uninstall | status | start | stop | restart | logs`. */
+/** `yard server service install | uninstall | status | start | stop | restart | logs`. */
 export async function serviceCommand(): Promise<number> {
 	const sub = process.argv[3];
 	if (sub === "install") return service(loadConfig());
@@ -486,6 +486,6 @@ export async function serviceCommand(): Promise<number> {
 	if (sub === "status") return serviceStatusCommand(loadConfig());
 	if (sub === "start" || sub === "stop" || sub === "restart") return serviceControlCommand(loadConfig(), sub);
 	if (sub === "logs") return serviceLogsCommand(loadConfig());
-	fail("usage: yard runner service install | uninstall | status | start | stop | restart | logs [-f]");
+	fail("usage: yard server service install | uninstall | status | start | stop | restart | logs [-f]");
 	return 1;
 }

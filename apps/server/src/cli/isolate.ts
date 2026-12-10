@@ -10,7 +10,7 @@ import { serviceControlCommand } from "./service-cmd.ts";
 import { arg, has } from "./util.ts";
 
 /**
- * `yard runner isolate on|more|off|status`, `allow <folder> --workspace <id> [--write]`, `deny <folder> --workspace <id>`:
+ * `yard server isolate on|more|off|status`, `allow <folder> --workspace <id> [--write]`, `deny <folder> --workspace <id>`:
  * direct mode on Windows, each workspace runs as a hidden account of its own, without access to your files or other
  * workspaces' (`windows/account.ts`). `on`, `more` and `off` ask Windows for administrator rights once (UAC) and restart
  * the background service; `allow` and `deny` change which folders outside it one workspace may use, at once.
@@ -46,11 +46,11 @@ export async function isolateCommand(): Promise<number> {
 	};
 	if (sub === "on" || sub === "more") {
 		if (config.mode !== "direct") {
-			fail(`this computer runs workspaces in containers already; workspace accounts are for direct mode. Switch with: yard runner config set mode direct${d}`);
+			fail(`this computer runs workspaces in containers already; workspace accounts are for direct mode. Switch with: yard server config set mode direct${d}`);
 			return 1;
 		}
 		if (sub === "on" && saved) {
-			say(`Workspaces run as their own accounts already (${names.length}). More with: yard runner isolate more${d}`);
+			say(`Workspaces run as their own accounts already (${names.length}). More with: yard server isolate more${d}`);
 			return 0;
 		}
 		const add = Math.max(1, Math.min(32, Number.parseInt(arg("accounts") ?? String(POOL_SIZE), 10) || POOL_SIZE));
@@ -83,7 +83,7 @@ export async function isolateCommand(): Promise<number> {
 		const folder = process.argv[4];
 		const workspace = arg("workspace");
 		if (!folder || folder.startsWith("--") || !workspace) {
-			fail(`usage: yard runner isolate ${sub} <folder> --workspace <id>${sub === "allow" ? " [--write]" : ""}${d}`);
+			fail(`usage: yard server isolate ${sub} <folder> --workspace <id>${sub === "allow" ? " [--write]" : ""}${d}`);
 			return 1;
 		}
 		const target = { path: resolve(folder), write: has("write"), workspace };
@@ -107,6 +107,6 @@ export async function isolateCommand(): Promise<number> {
 		say(sub === "allow" ? `${workspace} may ${target.write ? "read and change" : "read"} ${target.path}.` : `${workspace} may no longer use ${target.path}.`);
 		return 0;
 	}
-	fail(`usage: yard runner isolate on|more|off|status|allow <folder> --workspace <id> [--write]|deny <folder> --workspace <id>${d}`);
+	fail(`usage: yard server isolate on|more|off|status|allow <folder> --workspace <id> [--write]|deny <folder> --workspace <id>${d}`);
 	return 1;
 }

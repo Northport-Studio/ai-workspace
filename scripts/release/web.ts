@@ -1,5 +1,5 @@
 /**
- * The web app, built once per release into dist/web: the runner embeds it (`yard server`) and the web image serves
+ * The web app, built once per release into dist/web: the runner embeds it (`yard server instance`) and the web image serves
  * it. `bun run build:web` still builds apps/web/build for the e2e tests and the demo.
  */
 import { cpSync, existsSync, rmSync } from "node:fs";

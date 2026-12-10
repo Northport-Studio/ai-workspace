@@ -18,7 +18,7 @@ import { hostExec } from "../exec.ts";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { installedServices, recentLogs } from "../service.ts";
 import type { SetupEvent } from "../setup-steps.ts";
-import { defaultServerDataDir } from "../cli/server.ts";
+import { defaultServerDataDir } from "../cli/instance.ts";
 import { loadConnections } from "../cli/connect.ts";
 import { DEFAULT_API_URL } from "../cli/util.ts";
 import type { Account, DesktopDeps, ExistingRunner } from "./backend.ts";
@@ -26,7 +26,7 @@ import type { Account, DesktopDeps, ExistingRunner } from "./backend.ts";
 /** The web app's address for an API address when the API does not say (`/v1/health`): `api.useyard.app` → `useyard.app`. */
 export const webOrigin = (api: string) => api.replace(/\/\/api\./, "//").replace(/\/$/, "");
 
-/** The server on this computer (`yard server`, started by the desktop app): loopback only, fixed ports. */
+/** The server on this computer (`yard server instance`, started by the desktop app): loopback only, fixed ports. */
 export const LOCAL_API_URL = "http://127.0.0.1:8787";
 export const LOCAL_WEB_URL = "http://127.0.0.1:8080";
 
@@ -67,7 +67,7 @@ async function account(url: string, key: string): Promise<Account | null> {
 }
 
 /**
- * Starts `yard server` on this computer in the background (its own process, so closing the window or quitting the app
+ * Starts `yard server instance` on this computer in the background (its own process, so closing the window or quitting the app
  * leaves it running, like the runner), logging to `server.log` in its data folder, and waits up to a minute for it.
  */
 let starting: Promise<void> | null = null;
@@ -109,8 +109,7 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 		hostname: () => hostname().split(".")[0] || "This computer",
 		spec: () => ({ cpus: cpus().length, memBytes: totalmem() }),
 		defaultDataDir: input.defaultDataDir,
-		// `yard connect` is a command of `yard` itself: the argv of `yard runner` without its last word.
-		yardCli: input.yardArgv.at(-1) === "runner" ? input.yardArgv.slice(0, -1) : input.yardArgv,
+
 		installYard(dataDir) {
 			// A checkout (tests, development) runs as it is.
 			if (!input.compiled) return null;
@@ -118,9 +117,9 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			mkdirSync(dirname(bin), { recursive: true });
 			copyFileSync(process.execPath, bin);
 			if (process.platform !== "win32") chmodSync(bin, 0o755);
-			return [bin, "runner"];
+			return [bin, "server"];
 		},
-		installedYard: (dataDir) => (input.compiled && existsSync(yardCopy(dataDir)) ? [yardCopy(dataDir), "runner"] : null),
+		installedYard: (dataDir) => (input.compiled && existsSync(yardCopy(dataDir)) ? [yardCopy(dataDir), "server"] : null),
 		isolation(dataDir) {
 			if (process.platform !== "win32") return null;
 			const saved = loadSavedAccounts(dataDir);

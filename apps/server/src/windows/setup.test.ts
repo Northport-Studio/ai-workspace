@@ -48,7 +48,7 @@ describe("finding the tools on a Windows PC", () => {
 	test("nothing installed: Git and Python are named, each with where to get it", async () => {
 		const found = await findWindowsTools(probe(["C:\\Windows\\System32\\tar.exe"], {}));
 		expect(found.missing.map((m) => m.tool)).toEqual(["Git for Windows", "Python 3"]);
-		const block = missingToolsBlock(found.missing, "yard runner up");
+		const block = missingToolsBlock(found.missing, "yard server up");
 		expect(block).toContain("ACTION NEEDED: install Git for Windows and Python 3");
 		expect(block).toContain("https://git-scm.com/download/win");
 		expect(block).toContain("winget install --id Git.Git -e");

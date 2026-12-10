@@ -34,8 +34,8 @@ test("needKey and needLabel are stable", () => {
 
 test("runnerMissingFix: a direct-mode runner's owner is told how to report a GPU or desktop session detection missed", () => {
 	const fix = runnerMissingFix({ driver: "process" }, ["no display", "no GPU"])!;
-	expect(fix).toContain("yard runner config set display on");
-	expect(fix).toContain('yard runner config set gpu "<GPU name>"');
+	expect(fix).toContain("yard server config set display on");
+	expect(fix).toContain('yard server config set gpu "<GPU name>"');
 	expect(fix).toContain("yard update");
 	expect(runnerMissingFix({ driver: "process" }, ["no GPU"])).not.toContain("display");
 	// Nothing the owner can set: Docker mode, the wrong OS, KVM.

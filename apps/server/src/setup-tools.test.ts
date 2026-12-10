@@ -7,12 +7,12 @@ describe("the setup's tools check", () => {
 	for (const platform of ["win32", "linux", "darwin"] as const) {
 		test(`${platform}: an agent CLI that was found never asks to install one`, () => {
 			const checks = toolChecks(all, platform);
-			expect(missingToolsAction(checks, "yard runner up")).toBeNull();
+			expect(missingToolsAction(checks, "yard server up")).toBeNull();
 			expect(toolLines(checks).join("\n")).not.toContain("ACTION NEEDED");
 		});
 
 		test(`${platform}: no agent CLI found: ACTION NEEDED: install an agent CLI, with the commands`, () => {
-			const block = missingToolsAction(toolChecks({ ...all, agents: [] }, platform), "yard runner up")!;
+			const block = missingToolsAction(toolChecks({ ...all, agents: [] }, platform), "yard server up")!;
 			expect(block).toContain("ACTION NEEDED: install an agent CLI");
 			expect(block).toContain(platform === "win32" ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash");
 			expect(block).toContain("npm install -g @openai/codex");
@@ -32,7 +32,7 @@ describe("the setup's tools check", () => {
 		expect(win.install[0]!.command).toContain("winget install --id GitHub.GitLFS");
 		const linux = toolChecks({ ...all, gitLfs: null }, "linux").find((c) => c.id === "git-lfs")!;
 		expect(linux.install[0]).toMatchObject({ runnable: false });
-		const block = missingToolsAction(toolChecks({ ...all, gitLfs: null }, "linux"), "yard runner up")!;
+		const block = missingToolsAction(toolChecks({ ...all, gitLfs: null }, "linux"), "yard server up")!;
 		expect(block).toContain("ACTION NEEDED: install git-lfs");
 		expect(block).not.toContain("agent CLI");
 	});

@@ -13,7 +13,7 @@ const input = (over: Partial<ConfigInput> = {}): ConfigInput => ({
 	...over,
 });
 
-describe("yard runner config show", () => {
+describe("yard server config show", () => {
 	test("the token is only ever shown masked, and each value says where it comes from", () => {
 		expect(maskToken("yrn_0123456789abcdef9f2c")).toBe("yrn_…9f2c");
 		expect(maskToken("yrn_short")).toBe("yrn_…");
@@ -67,7 +67,7 @@ describe("yard runner config show", () => {
 	});
 });
 
-describe("yard runner config set token", () => {
+describe("yard server config set token", () => {
 	test("a refused token is not saved: the old one stays", async () => {
 		let saved: PersistedConfig = { apiUrl: "https://api.useyard.app", token: "yrn_old" };
 		const save = (patch: Partial<PersistedConfig>) => {

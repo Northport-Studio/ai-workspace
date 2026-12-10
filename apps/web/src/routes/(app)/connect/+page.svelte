@@ -34,7 +34,7 @@
 	{#if !connect.loaded}
 		<div class="flex flex-col gap-2" aria-busy="true" aria-label="Loading"><Skeleton width={160} /><Skeleton width={240} /></div>
 	{:else if !connect.request}
-		<Banner tone="red">{connect.error ?? "No machine is waiting for this code. Run yard connect again on the machine."}</Banner>
+		<Banner tone="red">{connect.error ?? "No machine is waiting for this code. Run yard server connect again on the machine."}</Banner>
 	{:else}
 		{@const request = connect.request}
 		<div class="flex flex-col rounded-panel border border-line bg-surface">
@@ -114,7 +114,7 @@
 		{:else if request.status === "denied"}
 			<Banner tone="info">Refused. The machine is told so; nothing was connected.</Banner>
 		{:else}
-			<Banner tone="info">This code has expired. Run yard connect again on the machine.</Banner>
+			<Banner tone="info">This code has expired. Run yard server connect again on the machine.</Banner>
 		{/if}
 	{/if}
 </AuthShell>

@@ -209,7 +209,7 @@ export function registerRunnerHostingRoutes(
 			addresses = [];
 		}
 		// The API never makes a request to an internal address, whatever a domain's record says.
-		if (addresses.some((a) => isPrivateHost(a))) return { ok: false, cause: "private", host, message: `${host} resolves to a private address (${addresses.join(", ")}), which Yard cannot reach from the internet.`, fix: "Run `yard runner hosting doctor` on the machine to test it from there." };
+		if (addresses.some((a) => isPrivateHost(a))) return { ok: false, cause: "private", host, message: `${host} resolves to a private address (${addresses.join(", ")}), which Yard cannot reach from the internet.`, fix: "Run `yard server hosting doctor` on the machine to test it from there." };
 		let response: { status: number; body: string } | { error: string };
 		if (addresses.length === 0) response = { error: "no address" };
 		else {

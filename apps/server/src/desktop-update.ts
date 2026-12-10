@@ -8,7 +8,7 @@
  * for the desktop app's Help & logs and its "Updated to …" note. With updates off, a newer signed build is only noted
  * (`available`): the desktop app offers "Update now", which sets `installNow` and asks the runner to check at once.
  *
- * The decisions are pure and tested; cli.ts (the daemon's `start`) and `yard runner update-guard` do the work.
+ * The decisions are pure and tested; cli.ts (the daemon's `start`) and `yard server update-guard` do the work.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

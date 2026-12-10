@@ -1,4 +1,4 @@
-/** `yard runner config show | set <key> <value>`: this computer's settings. */
+/** `yard server config show | set <key> <value>`: this computer's settings. */
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { detectCapabilities } from "../capabilities.ts";
@@ -33,7 +33,7 @@ async function runningWorkspaces(config: RunnerConfig): Promise<string[]> {
 	return [...new Set(res.stdout.split("\n").map((l) => l.trim()).filter(Boolean))];
 }
 
-/** `yard runner config show | set <key> <value>`. */
+/** `yard server config show | set <key> <value>`. */
 export async function configCommand(): Promise<number> {
 	const sub = process.argv[3];
 	const config = loadConfig();
@@ -41,7 +41,7 @@ export async function configCommand(): Promise<number> {
 	const inst = findInstance(config.dataDir, t);
 	const d = dataDirFlag(config.dataDir);
 	const installed = !!serviceManager(t) && existsSync(serviceFile(t, inst));
-	const usage = `usage: yard runner config show [--json] | yard runner config set ${CONFIG_KEYS.join("|")} <value> [--no-restart]${d}`;
+	const usage = `usage: yard server config show [--json] | yard server config set ${CONFIG_KEYS.join("|")} <value> [--no-restart]${d}`;
 	if (!sub || sub === "show") {
 		const state = installed ? await serviceState(hostExec, t, inst) : null;
 		const view = configView({
@@ -77,7 +77,7 @@ export async function configCommand(): Promise<number> {
 	// Desktop runners' automatic updates. Read at every update check: no restart.
 	if (key === "auto-update") {
 		if (value !== "on" && value !== "off") {
-			fail(`usage: yard runner config set auto-update on|off${d}`);
+			fail(`usage: yard server config set auto-update on|off${d}`);
 			return 1;
 		}
 		if (loadPersistedConfig(config.dataDir)?.desktop !== true) {
@@ -101,11 +101,11 @@ export async function configCommand(): Promise<number> {
 	/** After a change: the service is installed again with it (its unit carries the mode) and followed until online. */
 	const apply = async (): Promise<number> => {
 		if (!installed) {
-			say("saved. It applies at the next yard runner start.");
+			say("saved. It applies at the next yard server start.");
 			return 0;
 		}
 		if (has("no-restart")) {
-			say(`saved. It applies when the service restarts: yard runner service restart${d}`);
+			say(`saved. It applies when the service restarts: yard server service restart${d}`);
 			return 0;
 		}
 		return service(loadConfig());
@@ -115,7 +115,7 @@ export async function configCommand(): Promise<number> {
 		const result = await checkToken(config, apiUrl, token);
 		const owner = readOwner(config.dataDir);
 		if (result.ok && owner?.runnerId && owner.runnerId !== result.runnerId)
-			return { ok: false, refused: true, reason: `that token is computer ${result.runnerId}'s, and ${config.dataDir} belongs to computer ${owner.runnerId}. Set up a second computer instead: yard runner up --token <token>` };
+			return { ok: false, refused: true, reason: `that token is computer ${result.runnerId}'s, and ${config.dataDir} belongs to computer ${owner.runnerId}. Set up a second computer instead: yard server up --token <token>` };
 		return result;
 	};
 	const save = (patch: Parameters<typeof updatePersistedConfig>[1]) => updatePersistedConfig(config.dataDir, patch);
@@ -123,13 +123,13 @@ export async function configCommand(): Promise<number> {
 	if (key === "token" || key === "api") {
 		const token = key === "token" ? (value ?? (hasTerminal() ? askSecret("New computer token: ") : null)) : config.token;
 		if (!token) {
-			fail(key === "token" ? `usage: yard runner config set token <token>${d}` : `not enrolled yet: yard runner up --token <token>${d}`);
+			fail(key === "token" ? `usage: yard server config set token <token>${d}` : `not enrolled yet: yard server up --token <token>${d}`);
 			return 1;
 		}
 		const apiUrl = key === "api" ? (value ?? "").replace(/\/$/, "") : (config.apiUrl ?? DEFAULT_API_URL);
 		const problem = apiUrlProblem(apiUrl);
 		if (problem) {
-			fail(key === "api" && !value ? `usage: yard runner config set api <url>${d}` : problem);
+			fail(key === "api" && !value ? `usage: yard server config set api <url>${d}` : problem);
 			return 1;
 		}
 		const result = await setToken({ token, apiUrl, check, save });
@@ -144,7 +144,7 @@ export async function configCommand(): Promise<number> {
 	if (key === "mode") {
 		const parsed = RunnerMode.safeParse(value);
 		if (!parsed.success) {
-			fail(`usage: yard runner config set mode docker|direct${d}`);
+			fail(`usage: yard server config set mode docker|direct${d}`);
 			return 1;
 		}
 		const mode = parsed.data;
@@ -155,7 +155,7 @@ export async function configCommand(): Promise<number> {
 		const busy = await runningWorkspaces(config);
 		if (busy.length) {
 			fail(`workspaces are running on this computer: ${busy.join(", ")}.`);
-			fail(`Stop them first (in Yard, or: yard runner service stop${d}). Their data stays where it is.`);
+			fail(`Stop them first (in Yard, or: yard server service stop${d}). Their data stays where it is.`);
 			return 1;
 		}
 		const next = loadConfig({ ...process.env, RUNNER_MODE: mode });
@@ -182,7 +182,7 @@ export async function configCommand(): Promise<number> {
 	if (key === "debug") {
 		const wanted = value?.toLowerCase();
 		if (wanted !== "git" && wanted !== "off") {
-			fail(`usage: yard runner config set debug git|off${d}`);
+			fail(`usage: yard server config set debug git|off${d}`);
 			return 1;
 		}
 		save({ debug: wanted === "off" ? undefined : wanted });
@@ -194,7 +194,7 @@ export async function configCommand(): Promise<number> {
 	if (key === "gpu" || key === "display") {
 		const wanted = key === "gpu" ? (value ? parseGpu(value) : null) : value && ["auto", "on", "off"].includes(value.toLowerCase()) ? value.toLowerCase() : null;
 		if (!wanted) {
-			fail(`usage: yard runner config set ${key === "gpu" ? 'gpu auto|off|"<GPU name>"' : "display auto|on|off"}${d}`);
+			fail(`usage: yard server config set ${key === "gpu" ? 'gpu auto|off|"<GPU name>"' : "display auto|on|off"}${d}`);
 			return 1;
 		}
 		if (key === "gpu" && wanted !== "auto" && wanted !== "off" && config.driver !== "process") {
@@ -211,7 +211,7 @@ export async function configCommand(): Promise<number> {
 
 	if (key === "home-root") {
 		if (!value) {
-			fail(`usage: yard runner config set home-root <folder>${d}`);
+			fail(`usage: yard server config set home-root <folder>${d}`);
 			return 1;
 		}
 		const problem = homeRootProblem(value);
@@ -226,7 +226,7 @@ export async function configCommand(): Promise<number> {
 		}
 		const busy = await runningWorkspaces(config);
 		if (busy.length) {
-			fail(`workspaces are running on this computer: ${busy.join(", ")}. Stop them first (in Yard, or: yard runner service stop${d}).`);
+			fail(`workspaces are running on this computer: ${busy.join(", ")}. Stop them first (in Yard, or: yard server service stop${d}).`);
 			return 1;
 		}
 		save({ homeRoot: target });
@@ -236,7 +236,7 @@ export async function configCommand(): Promise<number> {
 
 	// data-dir: points the service at another data directory. Nothing is moved.
 	if (!value) {
-		fail(`usage: yard runner config set data-dir <path>${d}`);
+		fail(`usage: yard server config set data-dir <path>${d}`);
 		return 1;
 	}
 	const checked = validateDataDir(value);
@@ -255,8 +255,8 @@ export async function configCommand(): Promise<number> {
 	}
 	if (!isYardDataDir(target) || !loadPersistedConfig(target)?.token) {
 		say(`${target} has no computer set up yet: a service there would start as a new computer that is not enrolled. ${config.dataDir} is left as it is (nothing is moved).`);
-		say(`Set one up there with: yard runner up --data-dir ${target}`);
-		if (installed) say(`and remove this one's service afterwards if it should stop: yard runner service uninstall${d}`);
+		say(`Set one up there with: yard server up --data-dir ${target}`);
+		if (installed) say(`and remove this one's service afterwards if it should stop: yard server service uninstall${d}`);
 		return 1;
 	}
 	say(`Pointing the service at ${target}. ${config.dataDir} is left as it is: no data is moved.`);

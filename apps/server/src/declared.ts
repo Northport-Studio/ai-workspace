@@ -1,5 +1,5 @@
 /**
- * What the machine's owner says about it, over what the runner detects: `yard runner config set gpu|display`, or
+ * What the machine's owner says about it, over what the runner detects: `yard server config set gpu|display`, or
  * RUNNER_GPU / RUNNER_DISPLAY in its environment (which win). For a machine whose GPU or desktop session detection
  * misses (docs/runner.md, GPU and desktop machines). Only someone who can change the runner's own settings on the
  * machine can set it; Yard shows the value as set by hand (`capabilities.declared`).

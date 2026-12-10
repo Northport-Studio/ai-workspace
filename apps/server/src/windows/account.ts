@@ -212,13 +212,13 @@ export class WorkspaceAccounts {
 	forWorkspace(workspace: string): WindowsAccount {
 		const live = this.live();
 		const got = assignAccount(loadAssignments(this.dataDir), this.accounts.map((a) => a.name), workspace, live ? new Set(live) : null);
-		if (!got) throw new Error(`all ${this.accounts.length} workspace accounts are in use by other workspaces: add more in Yard for desktop (Settings → Your files), or run: yard runner isolate more`);
+		if (!got) throw new Error(`all ${this.accounts.length} workspace accounts are in use by other workspaces: add more in Yard for desktop (Settings → Your files), or run: yard server isolate more`);
 		writeFileAtomic(join(this.dataDir, ASSIGN_FILE), `${JSON.stringify(got.assignments, null, 2)}\n`, 0o600);
 		return this.accounts.find((a) => a.name === got.name)!;
 	}
 }
 
-/** The folders outside their workspaces the owner approved (`yard runner isolate allow`). */
+/** The folders outside their workspaces the owner approved (`yard server isolate allow`). */
 export function loadSharedFolders(dataDir: string): SharedFolder[] {
 	const file = join(dataDir, SHARED_FILE);
 	if (!existsSync(file)) return [];

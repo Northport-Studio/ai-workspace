@@ -1,5 +1,5 @@
 /**
- * PGlite's WebAssembly modules and data bundle, imported as files so a compiled `yard server` carries them inside the
+ * PGlite's WebAssembly modules and data bundle, imported as files so a compiled `yard server instance` carries them inside the
  * executable (Bun gives back a path into its embedded file system; from a checkout, the path in node_modules). PGlite
  * looks for them next to its own module otherwise, which a compiled executable does not have.
  */

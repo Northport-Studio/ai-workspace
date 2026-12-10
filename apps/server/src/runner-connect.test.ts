@@ -1,5 +1,5 @@
 /**
- * `yard runner connect` against a real API: the machine shows a code, the person confirms it in the browser and picks
+ * `yard server connect` against a real API: the machine shows a code, the person confirms it in the browser and picks
  * who may use the machine, and the machine gets its setup tokens, which then connect a real runner. What the machine
  * keeps about its connections (Yard for desktop's list of organizations) holds no token.
  */

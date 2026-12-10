@@ -6,7 +6,7 @@ import { tokenHash, writeFileAtomic } from "./persist.ts";
 /**
  * One runner per data directory. Two processes with the same token take turns
  * on the link (each one's connection replaces the other's) and neither stays
- * reachable: typically the background service and a `yard runner start` typed
+ * reachable: typically the background service and a `yard server start` typed
  * in a terminal. The second one is refused before it connects.
  */
 export const lockPath = (dataDir: string) => join(dataDir, "runner.pid");
@@ -165,7 +165,7 @@ function readLock(file: string): string {
 }
 
 /**
- * What the running runner says about itself, for `yard runner service status` and `yard runner start` in another
+ * What the running runner says about itself, for `yard server service status` and `yard server start` in another
  * terminal: how it was started and whether its link to the API is up. Written by the process that holds the lock;
  * holds no secret.
  */
@@ -182,7 +182,7 @@ export interface RuntimeStatus {
 	changedAt: string;
 	/** An update asked for "when idle" waits for the runner's work to end (0.30.0+). */
 	updatePending?: boolean;
-	/** The orgs added with `yard runner add-org` that have a session open, and their links. */
+	/** The orgs added with `yard server add-org` that have a session open, and their links. */
 	orgs?: { id: string; connected: boolean; runnerId: string | null; changedAt: string }[];
 }
 

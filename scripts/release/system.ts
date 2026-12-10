@@ -5,7 +5,7 @@
  *
  * 1. The tests of local control, the desktop backend, dependency checks and updates.
  * 2. `yard desktop --fixture computer` answers only a request that carries its key.
- * 3. `yard runner check --json` runs to its `done` line. GitHub's hosted machines lack things a person's computer
+ * 3. `yard server check --json` runs to its `done` line. GitHub's hosted machines lack things a person's computer
  *    would have (macOS ones have no container engine), so a check that finds something missing (exit 1, with its
  *    `done` line) passes; one that stops without finishing, or ends otherwise, fails.
  */
@@ -48,7 +48,7 @@ async function desktopKey(): Promise<void> {
 }
 
 async function runnerCheck(): Promise<void> {
-	const proc = Bun.spawn(["bun", CLI, "runner", "check", "--json"], { cwd: root, stdout: "pipe", stderr: "inherit" });
+	const proc = Bun.spawn(["bun", CLI, "server", "check", "--json"], { cwd: root, stdout: "pipe", stderr: "inherit" });
 	const out = await new Response(proc.stdout).text();
 	const code = await proc.exited;
 	process.stdout.write(out);
@@ -56,9 +56,9 @@ async function runnerCheck(): Promise<void> {
 		.split("\n")
 		.filter((line) => line.includes('"type":"done"'))
 		.at(-1);
-	if (!done) throw new ReleaseError(`yard runner check stopped before its done line (exit ${code})`);
+	if (!done) throw new ReleaseError(`yard server check stopped before its done line (exit ${code})`);
 	const reported = (JSON.parse(done) as { exitCode?: number }).exitCode;
-	if (reported !== code) throw new ReleaseError(`yard runner check said exit ${reported} but exited ${code}`);
-	if (code > 1) throw new ReleaseError(`yard runner check exited ${code}`);
-	if (code === 1) console.log(`::notice::yard runner check found something missing on this ${process.platform} machine (see above); expected on GitHub's hosted machines.`);
+	if (reported !== code) throw new ReleaseError(`yard server check said exit ${reported} but exited ${code}`);
+	if (code > 1) throw new ReleaseError(`yard server check exited ${code}`);
+	if (code === 1) console.log(`::notice::yard server check found something missing on this ${process.platform} machine (see above); expected on GitHub's hosted machines.`);
 }

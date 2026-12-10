@@ -1,5 +1,5 @@
 /**
- * `yard runner config show | set`: an installed runner's settings (token, mode, data directory, API) and where each
+ * `yard server config show | set`: an installed runner's settings (token, mode, data directory, API) and where each
  * one comes from, changed without going through the whole setup. The parts that decide (masking, sources, what wins,
  * keeping the old token when a new one is refused) are here and tested; cli.ts brings the handshake, the Docker step
  * and following the service.
@@ -78,11 +78,11 @@ export function configView(input: ConfigInput): ConfigView {
 	};
 }
 
-/** The table `yard runner config show` prints. */
+/** The table `yard server config show` prints. */
 export function formatConfigView(view: ConfigView): string[] {
 	const row = (label: string, value: string, source?: Source | null) => `${label.padEnd(16)}${source ? `${value.padEnd(38)} (${source})` : value}`;
-	const token = view.token.value ? `${view.token.value}, ${view.token.source === "environment" ? "from the environment" : view.token.confirmedAt ? `confirmed ${view.token.confirmedAt.slice(0, 10)}` : "not confirmed yet"}` : "none: not enrolled (yard runner up --token <token>)";
-	const service = view.service ? `${view.service.name} (${view.service.state}${view.service.enabled ? ", enabled at boot" : ""})` : "none (runs in a terminal: yard runner start)";
+	const token = view.token.value ? `${view.token.value}, ${view.token.source === "environment" ? "from the environment" : view.token.confirmedAt ? `confirmed ${view.token.confirmedAt.slice(0, 10)}` : "not confirmed yet"}` : "none: not enrolled (yard server up --token <token>)";
+	const service = view.service ? `${view.service.name} (${view.service.state}${view.service.enabled ? ", enabled at boot" : ""})` : "none (runs in a terminal: yard server start)";
 	return [
 		row("data directory", view.dataDir.value, view.dataDir.source),
 		row("api", view.api.value, view.api.source),

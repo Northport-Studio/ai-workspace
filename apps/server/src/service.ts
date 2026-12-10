@@ -8,7 +8,7 @@ import { launcherDataDir, parseSchtasksQuery, stopLauncherArgv, supportsHeadless
 
 /**
  * Keeps the runner running across logins and reboots: a launchd job on
- * macOS, a systemd unit on Linux, a Scheduled Task at logon on Windows (`windows/task.ts`). Both start `yard runner start` with the
+ * macOS, a systemd unit on Linux, a Scheduled Task at logon on Windows (`windows/task.ts`). Both start `yard server start` with the
  * same data directory and settings the installing shell had. As root it is
  * a system-wide LaunchDaemon / system unit; otherwise the person's own
  * LaunchAgent / user unit.
@@ -19,13 +19,13 @@ export interface ServiceEnv {
 	mode: string;
 	posixMode: string;
 	boxImage: string;
-	/** The program to run, without the trailing `start`: `yard runner` (the compiled binary), or `bun …/cli.ts runner` in development. */
+	/** The program to run, without the trailing `start`: `yard server` (the compiled binary), or `bun …/cli.ts server` in development. */
 	argv: string[];
 	/** Extra `RUNNER_*` settings to carry over, e.g. RUNNER_SHARE_HOST_DISPLAY. */
 	extra: Record<string, string>;
 }
 
-/** The `RUNNER_*` settings `yard runner up` carries from the installing shell into the service. One not listed here is lost there. */
+/** The `RUNNER_*` settings `yard server up` carries from the installing shell into the service. One not listed here is lost there. */
 export const SERVICE_EXTRA_KEYS = [
 	"RUNNER_HOME_ROOT",
 	"RUNNER_SHARE_HOST_DISPLAY",
@@ -445,7 +445,7 @@ export async function installService(env: ServiceEnv, exec: HostExec, t: Service
 		if (run.code !== 0) throw new Error(`schtasks /Run failed: ${run.stderr.trim() || run.stdout.trim()}`);
 		return { file, logs };
 	}
-	throw new Error(`installing a service is not supported on ${t.platform} yet; run "yard runner start" in a terminal`);
+	throw new Error(`installing a service is not supported on ${t.platform} yet; run "yard server start" in a terminal`);
 }
 
 export async function uninstallService(exec: HostExec, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): Promise<string | null> {
@@ -581,7 +581,7 @@ export function controlCommands(action: ServiceAction, loaded: boolean, t: Servi
 /** Starts, stops or restarts the installed service. Throws with what the service manager said when it refuses. */
 export async function controlService(action: ServiceAction, exec: HostExec, t: ServiceTarget = currentTarget(), inst: ServiceInstance = defaultInstance(t)): Promise<void> {
 	if (!serviceManager(t)) throw new Error(`no service manager on ${t.platform}`);
-	if (!existsSync(serviceFile(t, inst))) throw new Error("no service is installed. Install one with: yard runner service install");
+	if (!existsSync(serviceFile(t, inst))) throw new Error("no service is installed. Install one with: yard server service install");
 	const { loaded } = await serviceState(exec, t, inst);
 	for (const argv of controlCommands(action, loaded, t, inst)) {
 		const res = await exec(argv, { timeoutMs: 30_000, ...managerEnv(t) });

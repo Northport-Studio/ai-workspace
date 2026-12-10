@@ -40,7 +40,7 @@ export const apiKey = pgTable(
 );
 
 /**
- * `yard login`: a device-code sign-in. The CLI holds the device token and
+ * `yard server connect`: a device-code sign-in. The CLI holds the device token and
  * polls; the person confirms the short code in the browser; the API mints a
  * personal key and keeps it sealed (in `secret`, under this row's id) until
  * the CLI picks it up, once.

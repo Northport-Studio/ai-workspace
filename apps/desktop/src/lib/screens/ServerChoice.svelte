@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The three Yard servers a computer can work with, each a card: the hosted one (the default), your own (its address
-	 * typed in the card), or one started on this computer (`yard server`). "Use this server" appears once the choice
+	 * typed in the card), or one started on this computer (`yard server instance`). "Use this server" appears once the choice
 	 * differs from the one in use. Opened from the server row (ServerRow).
 	 */
 	import { Button, Tag, TextField } from "@yard/shared/ui";
@@ -48,7 +48,7 @@
 			</label>
 			{#if o.kind === "custom" && checked}
 				<div class="pl-7">
-					<TextField label="Address of its API" placeholder="https://yard.example.com" type="url" mono value={address || (server?.kind === "custom" ? server.apiUrl : "")} oninput={(v: string) => (address = v)} hint="The API's address, as yard server prints it." />
+					<TextField label="Address of its API" placeholder="https://yard.example.com" type="url" mono value={address || (server?.kind === "custom" ? server.apiUrl : "")} oninput={(v: string) => (address = v)} hint="The API's address, as yard server instance prints it." />
 				</div>
 			{/if}
 		</div>

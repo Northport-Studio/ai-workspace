@@ -1,7 +1,7 @@
 import { win32 } from "node:path";
 import type { WindowsToolsMissing } from "./tools.ts";
 
-/** What `yard runner up --mode direct` says on Windows before the person types `direct`. */
+/** What `yard server up --mode direct` says on Windows before the person types `direct`. */
 export const windowsDirectWarning = (account: string) => `
   Direct mode on Windows is NOT containerized.
 

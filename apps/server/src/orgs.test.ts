@@ -96,8 +96,8 @@ describe("data directory", () => {
 		ensureOwner(orgDir);
 		verifyOwner(orgDir, "rnr_old", "tok-old", "b");
 		const reason = verifyOwner(orgDir, "rnr_new", "tok-new", "b")!;
-		expect(reason).toContain("yard runner adopt-data-dir --org b --yes");
-		expect(reason).toContain("yard runner add-org b <token>");
+		expect(reason).toContain("yard server adopt-data-dir --org b --yes");
+		expect(reason).toContain("yard server add-org b <token>");
 		expect(reason).not.toContain("RUNNER_DATA_DIR");
 		verifyOwner(dir, "rnr_first", "tok-a");
 		expect(verifyOwner(dir, "rnr_other", "tok-x")).toContain("RUNNER_DATA_DIR");

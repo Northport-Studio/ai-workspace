@@ -12,7 +12,7 @@ in isolated containers on **runners** you start on any machine, and the work end
 | --- | --- |
 | `apps/api` | The API: accounts, organizations, workspaces, chat, projects, GitHub, realtime relay. Runs no files, git or containers |
 | `apps/web` | The web app: a static SvelteKit app that calls the API directly |
-| `apps/server` | The `yard` executable: the runner daemon (files, containers, worktrees, terminals, agents), the CLI, and `yard server`, which serves the API and web app too |
+| `apps/server` | The `yard` executable: the runner daemon (files, containers, worktrees, terminals, agents), the CLI, and `yard server instance`, which serves the API and web app too |
 | `apps/desktop` | Yard for desktop: a Tauri shell around `yard desktop` |
 | `packages/shared` | API contract and generated types, wire protocols, canvas model, UI components |
 | `packages/monitors` | Flows, cron monitors and insights |
@@ -21,7 +21,7 @@ in isolated containers on **runners** you start on any machine, and the work end
 ## Run it
 
 ```sh
-./yard server --runner              # a release's yard executable: everything on this machine, at http://localhost:8080
+./yard server instance --runner              # a release's yard executable: everything on this machine, at http://localhost:8080
 bun install && bun run dev          # from a checkout: API on :8787, web app on :5173
 ```
 

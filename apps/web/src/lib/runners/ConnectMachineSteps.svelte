@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The two steps of connecting a machine, in the Connect a machine dialog and the setup wizard: install Yard (the
-	 * desktop app, or one command per system; no token, nothing to keep secret), then connect it (`yard connect`, or
+	 * desktop app, or one command per system; no token, nothing to keep secret), then connect it (`yard server connect`, or
 	 * Connect in the app, shows a code; typed here it opens the confirmation page).
 	 */
 	import { Banner, Button, Icon, Segmented, TextField } from "@yard/shared/ui";

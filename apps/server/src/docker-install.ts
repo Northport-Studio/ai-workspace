@@ -1,5 +1,5 @@
 /**
- * What `yard runner up` does when Docker is missing or cannot be used: the decisions only, so they can be tested. On
+ * What `yard server up` does when Docker is missing or cannot be used: the decisions only, so they can be tested. On
  * Linux it offers to install Docker Engine with Docker's own script (get.docker.com) when it runs as root; otherwise
  * it says what to run, and who runs it. Docker Desktop (macOS, Windows) is never installed for the person: it cannot be
  * done unattended in a sensible way.
@@ -76,7 +76,7 @@ export interface DockerSituation {
 	cwdEnterable?: boolean;
 	/** The first line of what docker (or the spawn) said. */
 	error?: string;
-	/** What runs the setup again (`yard runner up --data-dir …` for a runner outside the default data directory). */
+	/** What runs the setup again (`yard server up --data-dir …` for a runner outside the default data directory). */
 	upCommand?: string;
 }
 
@@ -105,13 +105,13 @@ export function startDockerDesktop(platform: NodeJS.Platform): string[] | null {
 }
 
 /** Shown once, as the last line under a failed Docker step. */
-export const DIRECT_HINT = "(A machine that cannot run Docker can host workspaces without containers: yard runner up --mode direct. Read what that gives up first.)";
+export const DIRECT_HINT = "(A machine that cannot run Docker can host workspaces without containers: yard server up --mode direct. Read what that gives up first.)";
 const GET_DOCKER = "https://docs.docker.com/get-docker/";
 
 /** What to do about a Docker that is missing, not running, or not usable by this account. */
 export function dockerPlan(s: DockerSituation): DockerPlan {
 	const user = s.user || "this account";
-	const UP = `"${s.upCommand ?? "yard runner up"}"`;
+	const UP = `"${s.upCommand ?? "yard server up"}"`;
 	const fail = (headline: string, lines: string[], next: string): DockerPlan => ({ action: "fail", headline, lines: [...lines, DIRECT_HINT], next });
 
 	if (s.problem === "cannot-exec") {
@@ -119,7 +119,7 @@ export function dockerPlan(s: DockerSituation): DockerPlan {
 		const lines = [`${user} may not run it: check its permissions with: ls -l ${where}`];
 		if (s.cwdEnterable === false && s.cwd) lines.unshift(`you are in ${s.cwd}, which ${user} cannot enter: run "cd ~", or log in with "su - ${user}"`);
 		if (s.error) lines.push(`(${s.error})`);
-		return fail(`could not start docker at ${where}`, lines, s.cwdEnterable === false ? `cd ~ && ${s.upCommand ?? "yard runner up"}` : `fix the permissions of ${where}, then run ${UP}`);
+		return fail(`could not start docker at ${where}`, lines, s.cwdEnterable === false ? `cd ~ && ${s.upCommand ?? "yard server up"}` : `fix the permissions of ${where}, then run ${UP}`);
 	}
 	if (s.problem === "unknown") return fail("docker version failed", [s.error ? `docker said: ${s.error}` : "docker said nothing", "Run docker version to see the whole message."], `fix what docker says (docker version), then run ${UP}`);
 	if (s.problem === "group-not-active") return fail(`${user} is in the docker group, but this shell started before that`, groupNotActiveLines(user).slice(1).map((l) => l.trim()), `log in again (su - ${user}), then run ${UP}`);

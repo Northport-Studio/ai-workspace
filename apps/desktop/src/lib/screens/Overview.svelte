@@ -30,7 +30,7 @@
 		onstart: () => void;
 		onstop: () => void;
 		ontest: () => void;
-		/** "Run workspaces on this computer": `yard connect` again, choosing to run workspaces this time. */
+		/** "Run workspaces on this computer": `yard server connect` again, choosing to run workspaces this time. */
 		onconnect: () => void;
 		onadopt: (dataDir: string) => void;
 		oncopy: (text: string) => void;

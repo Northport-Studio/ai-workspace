@@ -1,5 +1,5 @@
 /**
- * `yard runner config set control <ask|approved|org>`: the control level, changed on this machine. A running runner
+ * `yard server config set control <ask|approved|org>`: the control level, changed on this machine. A running runner
  * takes it through its control socket at once; a stopped one reads it from config.json at its next start. There is
  * no other way to change it: the API cannot.
  */

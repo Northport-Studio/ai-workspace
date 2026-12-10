@@ -9,21 +9,21 @@ describe("the setup as data (--json)", () => {
 		setSetupSink((e) => events.push(e));
 		stepLine("Docker", "failed", "Docker Desktop is not running");
 		detailLine("open Docker Desktop and wait until it says Engine running");
-		const line = nextLine('start Docker Desktop, then run "yard runner up"', "YRD-DOCKER-002");
-		expect(line).toBe('Next: start Docker Desktop, then run "yard runner up" (Error YRD-DOCKER-002 · guide: https://useyard.app/docs/troubleshooting/docker-not-running)');
+		const line = nextLine('start Docker Desktop, then run "yard server up"', "YRD-DOCKER-002");
+		expect(line).toBe('Next: start Docker Desktop, then run "yard server up" (Error YRD-DOCKER-002 · guide: https://useyard.app/docs/troubleshooting/docker-not-running)');
 		expect(events).toEqual([
 			{ type: "step", step: "Docker", n: 4, mark: "failed", detail: "Docker Desktop is not running" },
 			{ type: "detail", text: "open Docker Desktop and wait until it says Engine running" },
 			{
 				type: "next",
-				text: 'start Docker Desktop, then run "yard runner up"',
+				text: 'start Docker Desktop, then run "yard server up"',
 				error: { code: "YRD-DOCKER-002", title: "The container engine is not running", explain: expect.any(String), fix: "start-docker", guide: "https://useyard.app/docs/troubleshooting/docker-not-running", detail: null },
 			},
 		]);
 	});
 
 	test("a Next line without a catalog error stays as it was", () => {
-		expect(nextLine("yard runner up --token <token>")).toBe("Next: yard runner up --token <token>");
+		expect(nextLine("yard server up --token <token>")).toBe("Next: yard server up --token <token>");
 	});
 
 	test("failed steps and a service that did not come online carry a code", () => {

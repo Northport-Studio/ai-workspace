@@ -167,10 +167,8 @@ export async function installUpdate(
 		// bsdtar (macOS, Windows 10+) and GNU tar both unpack these; bsdtar reads zip as well.
 		const unpack = await exec(["tar", "-xf", archivePath, "-C", work]);
 		if (unpack.code !== 0) throw new Error(`could not unpack the download: ${unpack.stderr.trim()}`);
-		// Builds since the rename carry `yard`; older ones `yard-runner`.
-		const exe = (name: string) => join(work, process.platform === "win32" ? `${name}.exe` : name);
-		const fresh = [exe("yard"), exe("yard-runner")].find((path) => existsSync(path));
-		if (!fresh) throw new Error("the download does not contain the yard executable");
+		const fresh = join(work, process.platform === "win32" ? "yard.exe" : "yard");
+		if (!existsSync(fresh)) throw new Error("the download does not contain the yard executable");
 
 		// Stage next to the target so the final rename stays on one filesystem.
 		const staged = join(dirname(target), `.yard-${update.latest}.new`);

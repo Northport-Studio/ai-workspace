@@ -1,6 +1,6 @@
 /**
  * `yard computer …`: the computers (runners) an organization and you can use, as Computers in Yard shows them: what
- * each has and what runs on it now. This machine's own computer is `yard status` and `yard runner …`.
+ * each has and what runs on it now. This machine's own computer is `yard status` and `yard server …`.
  */
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { explain, type Session, session, unwrap } from "./api.ts";
@@ -11,7 +11,7 @@ const VALUE_FLAGS = ["server", "api", "org", "workspace"];
 const USAGE = `usage:
   yard computer list [--json]               The organization's computers and your own, online or not
   yard computer show <name|id> [--json]     What it has (OS, CPUs, memory, Docker, GPU, agent CLIs) and what runs on it now
-Computers need an API key with the "runners" scope (yard connect makes one).`;
+Computers need an API key with the "runners" scope (yard server connect makes one).`;
 
 const GB = 1024 ** 3;
 
@@ -52,7 +52,7 @@ export function computerCommand(): Promise<number> {
 		const all = await listComputers(s);
 		if (!action || action === "list" || action === "ls") {
 			if (has("json")) say(JSON.stringify(all, null, 2));
-			else if (!all.length) say("no computers yet. Add this one: yard connect");
+			else if (!all.length) say("no computers yet. Add this one: yard server connect");
 			else for (const r of all) say(`${r.online ? "online " : "offline"}  ${r.name.padEnd(24)} ${whose(r).padEnd(14)} ${String(r.workspaceCount).padStart(3)} workspace${r.workspaceCount === 1 ? " " : "s"}  ${capabilityLine(r.capabilities)}`);
 			return 0;
 		}

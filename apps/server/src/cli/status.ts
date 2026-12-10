@@ -1,4 +1,4 @@
-/** `yard status`, `yard runner status` and `yard runner doctor`: what this machine is, and what it can do. */
+/** `yard status`, `yard server status` and `yard server doctor`: what this machine is, and what it can do. */
 import { existsSync } from "node:fs";
 import { detectCapabilities } from "../capabilities.ts";
 import { checkoutRoot, compiled } from "../compiled.ts";
@@ -17,16 +17,16 @@ import { dataDirFlag, say, when } from "./runner-shared.ts";
 import { toolsStep } from "./setup.ts";
 import { DEFAULT_API_URL, has, serverLabel } from "./util.ts";
 
-/** The orgs added with `add-org` as `yard runner status` lists them: saved, and what the running service says of each. */
+/** The orgs added with `add-org` as `yard server status` lists them: saved, and what the running service says of each. */
 function orgsStatus(orgs: NonNullable<ReturnType<typeof loadPersistedConfig>>["orgs"] & {}, runtime: RuntimeStatus | null) {
 	return orgs.map((o) => {
 		const live = runtime?.orgs?.find((l) => l.id === o.id);
 		const state = live ? (live.connected ? "connected" : "connecting") : o.failed ? "failed" : runtime ? "not open" : "Yard not running";
-		return { id: o.id, state, runnerId: live?.runnerId ?? null, since: live?.changedAt ?? o.failed?.at ?? null, ...(o.failed && !live ? { reason: o.failed.reason, fix: `yard runner add-org ${o.id} <token>   (a new token from Yard → Computers; it replaces the old one)` } : {}) };
+		return { id: o.id, state, runnerId: live?.runnerId ?? null, since: live?.changedAt ?? o.failed?.at ?? null, ...(o.failed && !live ? { reason: o.failed.reason, fix: `yard server add-org ${o.id} <token>   (a new token from Yard → Computers; it replaces the old one)` } : {}) };
 	});
 }
 
-/** What `yard runner status` prints: the saved configuration, the running runner, its organizations. */
+/** What `yard server status` prints: the saved configuration, the running runner, its organizations. */
 async function runnerStatus(config: RunnerConfig) {
 	const available = await checkForUpdate(config.apiUrl ?? DEFAULT_API_URL, { timeoutMs: 4_000 }).catch(() => null);
 	const runtime = readRuntimeStatus(config.dataDir);
@@ -77,7 +77,7 @@ async function overviewCommand(config: RunnerConfig): Promise<number> {
 		? `not set up on this machine (${connectHint(server)}, and choose to run workspaces on it)`
 		: running
 			? `${running.connected ? `connected as ${running.runnerId}` : "running, not connected"} since ${when(running.since)} · ${running.by}${runner.apiUrl && runner.apiUrl !== server ? ` · to ${serverLabel(runner.apiUrl)}` : ""}`
-			: `set up, not running (yard runner service start${dataDirFlag(config.dataDir)})`;
+			: `set up, not running (yard server service start${dataDirFlag(config.dataDir)})`;
 	say(`${"Server".padEnd(9)}${serverLabel(server)} (${official ? "official" : "self-hosted"})`);
 	say(`${"You".padEnd(9)}${user ? `${user.name} <${user.email}>` : signedOut}`);
 	say(`${"Computer".padEnd(9)}${runnerLine}`);
@@ -85,7 +85,7 @@ async function overviewCommand(config: RunnerConfig): Promise<number> {
 	return 0;
 }
 
-/** `yard status` (the overview, `overview`) and `yard runner status` (the runner's JSON). */
+/** `yard status` (the overview, `overview`) and `yard server status` (the runner's JSON). */
 export async function statusCommand(overview: boolean): Promise<number> {
 	const config = loadConfig();
 	if (overview) return overviewCommand(config);
@@ -95,16 +95,16 @@ export async function statusCommand(overview: boolean): Promise<number> {
 	return 0;
 }
 
-/** `yard runner doctor [--fix]`: what this machine reports, or (`--fix`) the setup's tools check. */
+/** `yard server doctor [--fix]`: what this machine reports, or (`--fix`) the setup's tools check. */
 export async function doctorCommand(): Promise<number> {
 	const config = loadConfig();
 	// `--fix`: the tools check of the setup, with its offers to install what is missing, on a runner set up already.
 	if (has("fix")) {
 		if (config.mode !== "direct") {
-			say("Docker mode: the box image brings git, git-lfs and the agent CLIs. Rebuild it with: yard runner up --rebuild");
+			say("Docker mode: the box image brings git, git-lfs and the agent CLIs. Rebuild it with: yard server up --rebuild");
 			return 0;
 		}
-		const ok = await toolsStep(`restart Yard so it uses them: yard runner service restart${dataDirFlag(config.dataDir)}`);
+		const ok = await toolsStep(`restart Yard so it uses them: yard server service restart${dataDirFlag(config.dataDir)}`);
 		return ok ? 0 : 1;
 	}
 	const image = config.driver === "docker" ? await hostExec(["docker", "image", "inspect", "--format", "{{.Id}}", config.boxImage]) : null;
@@ -125,7 +125,7 @@ export async function doctorCommand(): Promise<number> {
 				enrolled: !!(config.apiUrl && config.token),
 				service: serviceFile(currentTarget(), findInstance(config.dataDir)),
 				direct: config.directListen ? { listen: config.directListen, tls: !!(config.directCert && config.directKey) ? "certificate files" : "none here (a proxy or tunnel in front must terminate https)" } : null,
-				hosting: { listen: config.hosting.listen, clash: hostingClash(config), doctor: "yard runner hosting doctor" },
+				hosting: { listen: config.hosting.listen, clash: hostingClash(config), doctor: "yard server hosting doctor" },
 				capabilities: await detectCapabilities(config),
 			},
 			null,

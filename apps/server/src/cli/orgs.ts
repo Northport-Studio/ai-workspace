@@ -1,4 +1,4 @@
-/** `yard runner add-org | remove-org | adopt-data-dir | org-layout`: the organizations one computer serves, and who owns its data. */
+/** `yard server add-org | remove-org | adopt-data-dir | org-layout`: the organizations one computer serves, and who owns its data. */
 import { loadConfig } from "../config.ts";
 import type { TokenCheck } from "../config-command.ts";
 import { readOwner, releaseOwner } from "../data-dir-owner.ts";
@@ -15,7 +15,7 @@ import { arg, has, serverFor } from "./util.ts";
 const toOrgCheck = (check: TokenCheck): OrgTokenCheck => (check.ok ? { ok: true, runnerId: check.runnerId } : check);
 
 /**
- * `yard runner add-org <id> <token>`, and option 1 of `yard runner up` on a machine that has a runner: checks the new
+ * `yard server add-org <id> <token>`, and option 1 of `yard server up` on a machine that has a runner: checks the new
  * token, and the saved one when the org is listed already, then adds, updates or refuses (`planAddOrg`). A live runner
  * is replaced only with `replace` or a yes on the terminal. Throws with what to do when nothing was changed.
  */
@@ -33,7 +33,7 @@ export async function addOrgCommand(dataDir: string, apiUrl: string, id: string,
 	let plan = planAddOrg(saved, id, token, checks);
 	if (plan.action === "confirm") {
 		const answer = hasTerminal() ? ask(yesNoPrompt(plan.question)) : null;
-		if (answer === null) throw new Error(`${plan.question} Nothing was changed. To replace it: yard runner add-org ${id} <token> --replace${dataDirFlag(dataDir)}`);
+		if (answer === null) throw new Error(`${plan.question} Nothing was changed. To replace it: yard server add-org ${id} <token> --replace${dataDirFlag(dataDir)}`);
 		if (!yes(answer)) throw new Error("nothing was changed");
 		plan = planAddOrg(saved, id, token, { ...checks, replace: true });
 	}
@@ -45,20 +45,20 @@ export async function addOrgCommand(dataDir: string, apiUrl: string, id: string,
 	return `Org ${id} added (${listOrgs(dataDir).length} extra).${released} ${session}`;
 }
 
-/** `yard runner add-org <org-id> <token> [--replace]` and `yard runner remove-org <org-id>`. */
+/** `yard server add-org <org-id> <token> [--replace]` and `yard server remove-org <org-id>`. */
 export async function addRemoveOrgCommand(command: "add-org" | "remove-org"): Promise<number> {
 	const config = loadConfig();
 	const [id, token] = process.argv.slice(3).filter((a, i, all) => !a.startsWith("-") && !["--server", "--data-dir"].includes(all[i - 1] ?? ""));
 	try {
 		if (command === "remove-org") {
-			if (!id) throw new Error("usage: yard runner remove-org <org-id>");
+			if (!id) throw new Error("usage: yard server remove-org <org-id>");
 			removeOrg(config.dataDir, id);
 			forgetConnection(config.dataDir, id);
 			const running = otherInstance(config.dataDir);
 			say(`Org ${id} removed from this computer${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
 		} else {
 			const t = token ?? process.env.RUNNER_ORG_TOKEN;
-			if (!id || !t) throw new Error("usage: yard runner add-org <org-id> <token> [--replace]   (or RUNNER_ORG_TOKEN)");
+			if (!id || !t) throw new Error("usage: yard server add-org <org-id> <token> [--replace]   (or RUNNER_ORG_TOKEN)");
 			const api = serverFor(config.apiUrl);
 			say(await addOrgCommand(config.dataDir, api, id, t, has("replace")));
 		}
@@ -69,14 +69,14 @@ export async function addRemoveOrgCommand(command: "add-org" | "remove-org"): Pr
 	}
 }
 
-/** `yard runner adopt-data-dir [--org <id>] --yes`: lets the next computer to connect claim a data directory. */
+/** `yard server adopt-data-dir [--org <id>] --yes`: lets the next computer to connect claim a data directory. */
 export function adoptDataDirCommand(): number {
 	const config = loadConfig();
 	const org = arg("org");
 	if (org) {
 		// An org added with `add-org`: its own directory. The running service opens its session again by itself.
 		if (!listOrgs(config.dataDir).some((o) => o.id === org)) {
-			fail(`org ${org} is not added to this computer (yard runner status lists the orgs)`);
+			fail(`org ${org} is not added to this computer (yard server status lists the orgs)`);
 			return 1;
 		}
 		const dir = orgNamespace(config.dataDir, org).dir;
@@ -117,11 +117,11 @@ export function adoptDataDirCommand(): number {
 	return 0;
 }
 
-/** `yard runner org-layout rollback`: the single-org layout back from its backup. */
+/** `yard server org-layout rollback`: the single-org layout back from its backup. */
 export function orgLayoutCommand(): number {
 	const config = loadConfig();
 	if (process.argv[3] !== "rollback") {
-		fail("usage: yard runner org-layout rollback   (restores the state taken before the per-org layout; stop Yard first, then start the previous version)");
+		fail("usage: yard server org-layout rollback   (restores the state taken before the per-org layout; stop Yard first, then start the previous version)");
 		return 1;
 	}
 	const running = otherInstance(config.dataDir);

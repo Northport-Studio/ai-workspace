@@ -2,7 +2,7 @@
  * Local control on this machine (docs/runner.md → Trust model): the owner's control level, the workspaces they
  * allowed, Pause, the approvals waiting for them, and the activity log. One per runner process (the data directory),
  * shared by every org session in it. It is changed only from this machine: the control socket (`socket.ts`, the
- * desktop app) and `yard runner config set control`. No RPC method reaches it.
+ * desktop app) and `yard server config set control`. No RPC method reaches it.
  */
 import { randomBytes } from "node:crypto";
 import type { ActivityOutcome, AskKind, ControlDetails, PendingApproval } from "@yard/shared/desktop";

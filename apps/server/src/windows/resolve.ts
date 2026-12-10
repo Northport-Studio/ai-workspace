@@ -22,7 +22,7 @@ const stillThere = (tools: WindowsTools, exists: (path: string) => boolean) => [
 
 /**
  * The Git Bash, Python and tar a direct-mode runner on Windows runs its commands with: the ones saved at setup while
- * they are still there, else found again (and saved, and set on `config`). `yard runner up` and every start call this,
+ * they are still there, else found again (and saved, and set on `config`). `yard server up` and every start call this,
  * so a runner started without them (a config from before, a failed setup step, a service) never falls back to running
  * a bare `sh` that PowerShell does not have. Not Windows, or not direct mode: nothing to find.
  */
@@ -47,7 +47,7 @@ export function windowsDriverContext(
 	opts: { toolsDir: string; runner: string | null; host: Record<string, string | undefined>; platform?: NodeJS.Platform; dataDir?: string; live?: () => string[] | null },
 ): WindowsBoxContext | undefined {
 	if ((opts.platform ?? process.platform) !== "win32" || config.mode !== "direct") return undefined;
-	if (!config.windowsTools) throw new Error('direct mode on Windows needs Git for Windows, Python 3 and tar, and they were not found. Install them, then run "yard runner up" in a new PowerShell window.');
+	if (!config.windowsTools) throw new Error('direct mode on Windows needs Git for Windows, Python 3 and tar, and they were not found. Install them, then run "yard server up" in a new PowerShell window.');
 	// The hidden workspace accounts, when the owner set them up: started through the compiled runner (`yard __runas`).
 	const pool = opts.dataDir ? loadWindowsAccounts(opts.dataDir) : null;
 	if (pool && !opts.runner) throw new Error("the workspace accounts need the installed runner (yard.exe), not a checkout");

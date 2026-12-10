@@ -246,7 +246,7 @@ export class Hosting {
 	private update(patch: Partial<HostingState>): void {
 		this.current = { ...this.current, ...patch };
 		this.emit("hosting.state", this.state);
-		// For `yard runner hosting status | doctor`, which run in another process: the settings (never the edge key) and the state.
+		// For `yard server hosting status | doctor`, which run in another process: the settings (never the edge key) and the state.
 		try {
 			mkdirSync(this.o.dataDir, { recursive: true, mode: 0o700 });
 			const s = this.settings;
@@ -431,7 +431,7 @@ export class Hosting {
 				if (s.edge) this.startEdge(s, this.listenHost(), this.listenPort(), false);
 				else this.stopEdge();
 				this.stopTunnel();
-				this.update({ proxy: "off", ports: s.edge && this.edge ? [`${this.listenHost()}:${this.edge.port}`] : [], certificate: s.edge && this.o.local.cert ? "manual" : "none", lastError: s.edge ? null : `Docker is not available on this machine (${probe.reason}): apps cannot run (yard runner hosting doctor).` });
+				this.update({ proxy: "off", ports: s.edge && this.edge ? [`${this.listenHost()}:${this.edge.port}`] : [], certificate: s.edge && this.o.local.cert ? "manual" : "none", lastError: s.edge ? null : `Docker is not available on this machine (${probe.reason}): apps cannot run (yard server hosting doctor).` });
 				// The daemon may only be late (a reboot, a busy host).
 				if (!s.edge) this.scheduleRetry(requested);
 				return;
@@ -798,15 +798,15 @@ export class Hosting {
 		const probe = await dockerAvailable(this.docker);
 		if (!probe.ok) {
 			this.hasDocker = false;
-			throw new RpcError("no_docker", `this computer cannot run apps: Docker is not available on its machine: ${probe.reason} (yard runner hosting doctor)`);
+			throw new RpcError("no_docker", `this computer cannot run apps: Docker is not available on its machine: ${probe.reason} (yard server hosting doctor)`);
 		}
 		if (!this.hasDocker) {
 			// The last configure saw no Docker and it answers now: what that configure could not do is done here.
 			await Promise.race([this.reapply().catch(() => {}), Bun.sleep(wait)]);
 			if (this.hasDocker && this.apps) return this.apps;
 		}
-		if (this.pending > 0) throw new RpcError("proxy_down", "hosting is still starting on this computer: try again in a moment (yard runner hosting doctor)");
-		throw new RpcError("proxy_down", `hosting could not start its proxy on this computer: ${this.current.lastError ?? "the proxy did not come up"} (yard runner hosting doctor)`);
+		if (this.pending > 0) throw new RpcError("proxy_down", "hosting is still starting on this computer: try again in a moment (yard server hosting doctor)");
+		throw new RpcError("proxy_down", `hosting could not start its proxy on this computer: ${this.current.lastError ?? "the proxy did not come up"} (yard server hosting doctor)`);
 	}
 
 	private async openSealed(value: SealedValue): Promise<string> {

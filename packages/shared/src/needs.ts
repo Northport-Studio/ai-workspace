@@ -88,8 +88,8 @@ export function runnerMissingFix(caps: Pick<NeedCapabilities, "driver">, missing
 	const display = missing.includes("no display") || missing.includes("no signed-in screen");
 	const gpu = missing.includes("no GPU");
 	if (!display && !gpu) return null;
-	const set = [display ? "`yard runner config set display on`" : null, gpu ? '`yard runner config set gpu "<GPU name>"`' : null].filter(Boolean).join(" and ");
-	return `If the machine has it, its owner updates the runner (yard update) so it detects it, or runs ${set} on it${display ? "; the runner must run in their signed-in session (yard runner up), not as a service" : ""}`;
+	const set = [display ? "`yard server config set display on`" : null, gpu ? '`yard server config set gpu "<GPU name>"`' : null].filter(Boolean).join(" and ");
+	return `If the machine has it, its owner updates the runner (yard update) so it detects it, or runs ${set} on it${display ? "; the runner must run in their signed-in session (yard server up), not as a service" : ""}`;
 }
 
 /** Where a runner stands for a need, as the picker shows it. */

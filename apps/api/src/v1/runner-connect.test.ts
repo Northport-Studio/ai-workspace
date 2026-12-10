@@ -84,7 +84,7 @@ describe("connecting a runner", () => {
 	});
 });
 
-describe("yard connect: one code for the CLI and, if chosen, a runner", () => {
+describe("yard server connect: one code for the CLI and, if chosen, a runner", () => {
 	const start = async () => {
 		const res = await t.request("/v1/connect/start", { method: "POST", json: { machine, purpose: "connect" }, origin: null });
 		expect(res.status).toBe(200);

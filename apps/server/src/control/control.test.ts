@@ -137,7 +137,7 @@ describe("local control", () => {
 		expect(names.filter((n) => /control|pause|resume|approv|allowlist|owner/i.test(n))).toEqual([]);
 	});
 
-	test("`yard runner config set control` saves the level for a stopped runner and refuses an unknown one", async () => {
+	test("`yard server config set control` saves the level for a stopped runner and refuses an unknown one", async () => {
 		const dir = tmp();
 		expect(await setControlLevel(dir, "approved", async () => null)).toEqual({ ok: true, level: "approved", live: false });
 		expect(loadPersistedConfig(dir)?.control?.level).toBe("approved");

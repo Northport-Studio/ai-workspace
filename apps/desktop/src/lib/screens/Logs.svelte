@@ -65,5 +65,5 @@
 			<p class="m-0 text-fg-muted">{lines.length ? "No warnings or errors in the last lines." : "Nothing logged yet. Yard writes here once it has started on this computer."}</p>
 		{/each}
 	</div>
-	<p class="m-0 text-small text-fg-muted">The same log as <code class="font-mono">yard runner service logs -f</code> in a terminal. Keys and tokens are taken out.</p>
+	<p class="m-0 text-small text-fg-muted">The same log as <code class="font-mono">yard server service logs -f</code> in a terminal. Keys and tokens are taken out.</p>
 </section>

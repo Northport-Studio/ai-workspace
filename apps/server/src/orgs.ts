@@ -62,7 +62,7 @@ export interface AddOrgChecks {
 }
 
 /**
- * Decides what `yard runner add-org <id> <token>` does, from the saved config and what the API said about the new and
+ * Decides what `yard server add-org <id> <token>` does, from the saved config and what the API said about the new and
  * the saved token. Nothing is written here; `applyAddOrg` does that. An org already listed is updated when its token
  * is a newer one of the same runner, or when its runner is gone; a runner that still works is only replaced on purpose.
  */
@@ -192,6 +192,6 @@ export async function adoptOrgLayout(config: RunnerConfig, exec: HostExec): Prom
 			log.warn("org_layout_boxes_not_removed", { error: String(err) });
 		}
 	}
-	if (result.migrated) log.info("org_layout_migrated", { org: PRIMARY_ORG, backup: result.backup, rollback: "stop Yard, run `yard runner org-layout rollback`, start the previous version" });
+	if (result.migrated) log.info("org_layout_migrated", { org: PRIMARY_ORG, backup: result.backup, rollback: "stop Yard, run `yard server org-layout rollback`, start the previous version" });
 	return result;
 }

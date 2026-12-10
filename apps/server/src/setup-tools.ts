@@ -1,5 +1,5 @@
 /**
- * The tools a direct-mode runner needs from its machine, as `yard runner up` and `yard runner doctor --fix` check them:
+ * The tools a direct-mode runner needs from its machine, as `yard server up` and `yard server doctor --fix` check them:
  * git (required), git-lfs (recommended: repositories that use LFS get only pointer files without it) and an agent CLI
  * (needed to run agents). Each check says what it is for and, when it is missing, the command that installs it on this
  * platform, which the setup offers to run. Pure, so it can be tested; cli.ts runs the commands and prints these lines.

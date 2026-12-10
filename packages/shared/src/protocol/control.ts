@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * Local control (docs/runner.md → Trust model): what the owner of a runner's machine lets the API do there. The level
- * is set on the machine only (`yard runner config set control`, the desktop app); no RPC method or API route changes
+ * is set on the machine only (`yard server config set control`, the desktop app); no RPC method or API route changes
  * it. The runner says which level it is at and whether it is paused, so the web app can explain a refused call.
  *
  * - `org`: everything the API sends runs (how runners worked before local control; the CLI's default).

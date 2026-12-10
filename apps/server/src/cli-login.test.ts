@@ -50,8 +50,8 @@ beforeAll(async () => {
 afterAll(() => stack.stop());
 
 describe("the yard CLI", () => {
-	test("yard login is yard connect: the code is confirmed in the browser (terminal only) and the key is kept in a file only its user can read", async () => {
-		const login = yard(["login", "--server", stack.url, "--no-browser"]);
+	test("yard server connect: the code is confirmed in the browser (terminal only) and the key is kept in a file only its user can read", async () => {
+		const login = yard(["server", "connect", "--server", stack.url, "--no-browser"]);
 		await until(() => /Code\s+([A-Z0-9]{4}-[A-Z0-9]{4})/.test(login.out()), 10_000, "the code");
 		const code = login.out().match(/Code\s+([A-Z0-9]{4}-[A-Z0-9]{4})/)![1]!;
 		expect((await alex.request(`/v1/connect/${code}/approve`, { method: "POST", json: { runner: false } })).status).toBe(200);

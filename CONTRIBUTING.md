@@ -19,7 +19,7 @@ sent. Copy `.env.example` to `.env` to change ports or origins, or to use a real
 Other ways to run it:
 
 - `bun run build:web && bun run demo`: the whole product with seeded data, a stand-in GitHub and a scripted agent.
-- `./yard server --runner`: the self-hosted server with a runner on this machine ([docs/self-hosting.md](docs/self-hosting.md)).
+- `./yard server instance --runner`: the self-hosted server with a runner on this machine ([docs/self-hosting.md](docs/self-hosting.md)).
 - A runner of your own, with or without Docker: [docs/development.md](docs/development.md#running-a-runner-locally).
 
 ## Test

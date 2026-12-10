@@ -1,5 +1,5 @@
 /**
- * The local control socket: how the desktop app (and `yard runner config set control`) talk to the running runner on
+ * The local control socket: how the desktop app (and `yard server config set control`) talk to the running runner on
  * this machine. It is the only way to answer an approval, pause, or change the control level; the API's link has no
  * method for any of it.
  *

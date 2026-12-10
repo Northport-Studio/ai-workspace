@@ -22,11 +22,11 @@ describe("why a service did not come online", () => {
 	test("exit code 78 from a refused token, or from a runner that was never enrolled", () => {
 		expect(failureCause({ exitCode: 78, logs: journal({ level: "error", tag: "link_fatal", code: 4001, reason: "token rejected" }, { level: "error", tag: "x", error: "the API rejected this runner's token" }), timedOut: false, waitSeconds: 90 })).toMatchObject({
 			cause: expect.stringContaining("refused this computer's token"),
-			fix: expect.stringContaining("yard runner config set token"),
+			fix: expect.stringContaining("yard server config set token"),
 		});
-		expect(failureCause({ exitCode: 78, logs: ["this computer is not enrolled. Run: yard runner up --token <token> [--server <url>]"], timedOut: false, waitSeconds: 90, dataDirFlag: " --data-dir /srv/b" })).toEqual({
+		expect(failureCause({ exitCode: 78, logs: ["this computer is not enrolled. Run: yard server up --token <token> [--server <url>]"], timedOut: false, waitSeconds: 90, dataDirFlag: " --data-dir /srv/b" })).toEqual({
 			cause: "this computer is not enrolled: no token is saved for it",
-			fix: "yard runner up --token <token> --data-dir /srv/b",
+			fix: "yard server up --token <token> --data-dir /srv/b",
 			code: "YRD-TOKEN-001",
 		});
 		expect(failureCause({ exitCode: 78, logs: [], timedOut: false, waitSeconds: 90 }).cause).toContain("exit code 78");
@@ -42,7 +42,7 @@ describe("why a service did not come online", () => {
 	test("no connection in time names the wait and the last error", () => {
 		const late = failureCause({ exitCode: null, logs: journal({ level: "warn", tag: "link_closed", reason: "Failed to connect" }), timedOut: true, waitSeconds: 90 });
 		expect(late.cause).toBe("it did not connect within 90 s");
-		expect(late.fix).toContain("yard runner service logs -f");
+		expect(late.fix).toContain("yard server service logs -f");
 	});
 });
 
@@ -97,9 +97,9 @@ describe("the pre-flight, before the token is asked for", () => {
 
 describe("commands to run in a row", () => {
 	test("joined with && for sh, and with ; for PowerShell 5, which does not know &&", () => {
-		const steps = ["yard runner service stop", "yard runner adopt-data-dir --yes", "yard runner up --token <token> --replace"];
-		expect(commandChain(steps, "linux")).toBe("yard runner service stop && yard runner adopt-data-dir --yes && yard runner up --token <token> --replace");
-		expect(commandChain(steps, "win32")).toBe("yard runner service stop; yard runner adopt-data-dir --yes; yard runner up --token <token> --replace");
+		const steps = ["yard server service stop", "yard server adopt-data-dir --yes", "yard server up --token <token> --replace"];
+		expect(commandChain(steps, "linux")).toBe("yard server service stop && yard server adopt-data-dir --yes && yard server up --token <token> --replace");
+		expect(commandChain(steps, "win32")).toBe("yard server service stop; yard server adopt-data-dir --yes; yard server up --token <token> --replace");
 		expect(commandChain(steps, "win32")).not.toContain("&&");
 	});
 });

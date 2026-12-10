@@ -1,5 +1,5 @@
 /**
- * The guided setup (`yard runner up`) as numbered steps, each marked done or failed, and how a service that did not
+ * The guided setup (`yard server up`) as numbered steps, each marked done or failed, and how a service that did not
  * come online is explained. Pure, so it can be tested; cli.ts does the work and prints these lines.
  */
 
@@ -71,7 +71,7 @@ export const detailLine = (line: string) => {
 
 /**
  * The last line of every failed run: the one thing to do next, and when the failure is in the error catalog its code
- * and guide (`Next: start Docker Desktop, then run "yard runner up" (Error YRD-DOCKER-002 · guide: https://…)`).
+ * and guide (`Next: start Docker Desktop, then run "yard server up" (Error YRD-DOCKER-002 · guide: https://…)`).
  */
 export const nextLine = (what: string, code: RunnerErrorCode | null = null) => {
 	sink?.({ type: "next", text: what, error: code ? runnerError(code) : null });
@@ -124,7 +124,7 @@ export type PreflightNotes = string[][];
 export const groupNotActiveLines = (user: string) => [`${user} is in the docker group, but this shell started before that. Open a new login:`, `  su - ${user}   (or a new SSH session, or: newgrp docker)`];
 
 /** No systemd user session (a shell from `su`): what to run as root, for the pre-flight and the Service step. */
-export const noUserSessionLines = (user: string) => [`As root:  loginctl enable-linger ${user}`, `Then:     yard runner up   (or log in over SSH / machinectl shell ${user}@)`];
+export const noUserSessionLines = (user: string) => [`As root:  loginctl enable-linger ${user}`, `Then:     yard server up   (or log in over SSH / machinectl shell ${user}@)`];
 
 /** The warnings shown before any question, from what would otherwise fail later. Pure; cli.ts gathers the input. */
 export function preflight(input: PreflightInput): PreflightNotes {
@@ -140,7 +140,7 @@ export function preflight(input: PreflightInput): PreflightNotes {
 	return notes;
 }
 
-/** What is already saved for a data directory when `yard runner up` runs again. */
+/** What is already saved for a data directory when `yard server up` runs again. */
 export interface SavedSetup {
 	/** A token is saved (or set in the environment). */
 	token: boolean;
@@ -195,24 +195,24 @@ export function failureCause(input: { exitCode: number | null; logs: string[]; t
 	const text = input.logs.join("\n");
 	const d = input.dataDirFlag ?? "";
 	if (/rejected this runner's token|token_rejected|token was refused/i.test(text))
-		return { cause: "the API refused this computer's token (it was deleted, or replaced in Yard → Computers)", fix: `create a new token in Yard → Computers, then: yard runner config set token <token>${d}`, code: "YRD-TOKEN-001" };
-	if (/not enrolled/i.test(text)) return { cause: "this computer is not enrolled: no token is saved for it", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
+		return { cause: "the API refused this computer's token (it was deleted, or replaced in Yard → Computers)", fix: `create a new token in Yard → Computers, then: yard server config set token <token>${d}`, code: "YRD-TOKEN-001" };
+	if (/not enrolled/i.test(text)) return { cause: "this computer is not enrolled: no token is saved for it", fix: `yard server up --token <token>${d}`, code: "YRD-TOKEN-001" };
 	if (/belongs to (runner|computer)|data_dir_owned_by_other_runner/i.test(text))
-		return { cause: "its data directory belongs to another computer", fix: `give this computer its own data directory (yard runner up --data-dir <path>), or, if that computer is gone for good: yard runner adopt-data-dir --yes${d}`, code: "YRD-DATADIR-001" };
+		return { cause: "its data directory belongs to another computer", fix: `give this computer its own data directory (yard server up --data-dir <path>), or, if that computer is gone for good: yard server adopt-data-dir --yes${d}`, code: "YRD-DATADIR-001" };
 	if (/an admin refused this machine|link_pending_approval/i.test(text))
-		return { cause: "this computer was registered from another machine: an admin has to approve this one in Yard → Computers", fix: `approve it in Yard → Computers, then: yard runner service status${d}` };
+		return { cause: "this computer was registered from another machine: an admin has to approve this one in Yard → Computers", fix: `approve it in Yard → Computers, then: yard server service status${d}` };
 	if (/too old for the API|versionMismatch|runner_outdated|protocol/i.test(text)) return { cause: "this computer is too old for the API", fix: "yard update" };
-	if (input.exitCode === 78) return { cause: "the token was refused, or this computer is not enrolled (exit code 78)", fix: `yard runner up --token <token>${d}`, code: "YRD-TOKEN-001" };
+	if (input.exitCode === 78) return { cause: "the token was refused, or this computer is not enrolled (exit code 78)", fix: `yard server up --token <token>${d}`, code: "YRD-TOKEN-001" };
 	const last = lastErrorLine(input.logs);
 	if (input.timedOut)
 		return {
 			cause: `it did not connect within ${input.waitSeconds} s${last ? ` (last error: ${last})` : ""}`,
-			fix: `check that this machine can reach the API, then: yard runner service logs -f${d}   (it keeps trying in the background)`,
+			fix: `check that this machine can reach the API, then: yard server service logs -f${d}   (it keeps trying in the background)`,
 			code: "YRD-ONLINE-001",
 		};
 	return {
 		cause: `the computer stopped${input.exitCode !== null ? ` with exit code ${input.exitCode}` : ""}${last ? `: ${last}` : ""}`,
-		fix: `yard runner service logs -n 100${d}, fix what it says, then: yard runner up${d}`,
+		fix: `yard server service logs -n 100${d}, fix what it says, then: yard server up${d}`,
 		code: "YRD-SERVICE-001",
 	};
 }

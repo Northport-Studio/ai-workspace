@@ -3,7 +3,7 @@
 
 Bytes from our stdin go to the console, what the console shows goes to our stdout. Window sizes arrive as a
 "COLS ROWS" line in the file named by YARD_PTY_RESIZE_FIFO (a plain file here: Windows has no FIFOs), which is
-read whenever it changes. ConPTY comes from the pywinpty package, which `yard runner up` installs into
+read whenever it changes. ConPTY comes from the pywinpty package, which `yard server up` installs into
 <data dir>/pylib; without it the terminal says so and ends, and agents still run.
 """
 import codecs

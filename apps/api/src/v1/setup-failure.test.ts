@@ -160,7 +160,7 @@ describe("setupErrorText and the stored detail", () => {
 	});
 
 	test("known causes read as sentences with what to do", () => {
-		expect(setupErrorText("Starting the agent", Object.assign(new Error("x"), { code: "agent_not_connected" }))).toBe("Starting the agent: no agent CLI is installed on the computer. Install Claude Code or Codex there (yard runner doctor --fix), then retry.");
+		expect(setupErrorText("Starting the agent", Object.assign(new Error("x"), { code: "agent_not_connected" }))).toBe("Starting the agent: no agent CLI is installed on the computer. Install Claude Code or Codex there (yard server doctor --fix), then retry.");
 		expect(setupErrorText("Creating the worktree for northport/game", Object.assign(new Error("missing"), { code: "home_missing" }))).toContain("Reset workspace files");
 		// An LFS failure that is not a missing git-lfs no longer reads "Install git-lfs": git's own words are shown.
 		expect(setupErrorText("Creating the worktree for northport/game", new Error("fatal: smudge filter lfs failed"))).toBe("Creating the worktree for northport/game: fatal: smudge filter lfs failed");

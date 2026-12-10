@@ -137,7 +137,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	/** What a person runs on the machine to (re)connect it with `token`. */
 	const instructions = async (row: RunnerRow, token: string, viewerId: string | null = null) => {
 		const install = installCommands(env.PUBLIC_API_URL, token);
-		return { runner: await toRunner(row, true, viewerId), token, command: `yard runner up --server ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
+		return { runner: await toRunner(row, true, viewerId), token, command: `yard server up --server ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
 	};
 
 	async function register(values: { scope: "official" | "org" | "personal"; orgId: string | null; ownerId?: string; name: string; tier: "standard" | "pro"; createdBy: string }) {

@@ -1,4 +1,4 @@
-/** `yard connect` and `yard runner up`: connecting this machine, and the guided setup that follows. */
+/** `yard server connect` and `yard server up`: connecting this machine, and the guided setup that follows. */
 import { accessSync, constants, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
@@ -27,7 +27,7 @@ import { sayPathNotice, shadowedBy } from "./update-cmd.ts";
 import { arg, DEFAULT_API_URL, has, serverArg, serverFor, serverLabel } from "./util.ts";
 
 /**
- * `yard connect` (also `yard login` and `yard runner connect`): connects this machine with one code confirmed in the
+ * `yard server connect`: connects this machine with one code confirmed in the
  * browser, no token to copy. The terminal always gets an API key (kept as `yard login --with-key` keeps one); when
  * the person chose to run workspaces on it, a new machine is enrolled with the first runner it became (`up`, which
  * carries on with Docker, the image and the service as always) and serves the others as more organizations. On a
@@ -40,7 +40,7 @@ export async function connectCommand(): Promise<number> {
 	const saved = loadPersistedConfig(config.dataDir);
 	const adding = has("add");
 	if (adding && !saved?.token) {
-		fail("This computer does not run workspaces yet, so no organizations can be added. Connect it first: yard connect");
+		fail("This computer does not run workspaces yet, so no organizations can be added. Connect it first: yard server connect");
 		return 1;
 	}
 	const hasRunner = !!saved?.token && !has("yes");
@@ -49,7 +49,7 @@ export async function connectCommand(): Promise<number> {
 	const flagged = arg("mode");
 	const mode = flagged === "direct" || flagged === "docker" ? flagged : (saved?.mode ?? config.mode ?? "docker");
 	const official = api === DEFAULT_API_URL;
-	say(`${"Server".padEnd(9)}${serverLabel(api)} (${official ? "official · another: yard connect --server yard.example.com" : "self-hosted · the official one: yard connect --server useyard.app"})`);
+	say(`${"Server".padEnd(9)}${serverLabel(api)} (${official ? "official · another: yard server connect --server yard.example.com" : "self-hosted · the official one: yard server connect --server useyard.app"})`);
 	const result = await connectRunner(api, mode, purpose, {
 		onCode: async (code, verifyUrl, expiresAt) => {
 			emitSetup({ type: "connect", code, verifyUrl, expiresAt });
@@ -81,7 +81,7 @@ export async function connectCommand(): Promise<number> {
 	// Written by hand rather than through emitSetup: `cliKey` is this command's own field (where the CLI key was kept, null when none was).
 	if (jsonMode()) process.stdout.write(`${JSON.stringify({ type: "connected", runners: regs.map((r) => ({ name: r.name, scope: r.scope, orgName: r.orgName })), cliKey, server: api })}\n`);
 	if (!regs.length) {
-		say(`  ${"Computer".padEnd(11)}not chosen: this machine does not run workspaces (yard connect again to change that)`);
+		say(`  ${"Computer".padEnd(11)}not chosen: this machine does not run workspaces (yard server connect again to change that)`);
 		return 0;
 	}
 	say(`✓ ${"Computer".padEnd(11)}runs workspaces for ${regs.map((r) => (r.scope === "personal" ? "you" : r.orgName)).join(", ")}`);
@@ -208,18 +208,18 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 	const runnerId = owner?.runnerId ?? readRuntimeStatus(current)?.runnerId;
 	say(`This machine is already set up as a computer, in ${current}`);
 	say(`  ${[runnerId ? `computer ${runnerId}` : "a computer", saved?.apiUrl ? `connected to ${saved.apiUrl}` : null, state ? `service ${serviceName(inst, t)} (${state.running ? "running" : state.state})` : "no service"].filter(Boolean).join("  ·  ")}`);
-	const replaceSteps = owner?.runnerId ? commandChain(["yard runner service stop", "yard runner adopt-data-dir --yes", "yard runner up --token <token> --replace"]) : "yard runner up --token <token> --replace";
-	const secondCommand = `yard runner up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`;
+	const replaceSteps = owner?.runnerId ? commandChain(["yard server service stop", "yard server adopt-data-dir --yes", "yard server up --token <token> --replace"]) : "yard server up --token <token> --replace";
+	const secondCommand = `yard server up --token <token> --data-dir ${second.dir}   (the install script takes --data-dir too)`;
 	// The org the token belongs to: what `add-org` needs. Asked without the device key, so nothing is pinned by asking.
 	const api = serverFor(saved?.apiUrl);
 	let who = await checkToken(loadConfig(), api, token, { device: false });
 	if (!who.ok && who.refused && /refused this machine/.test(who.reason)) who = await checkToken(loadConfig(), api, token);
 	const orgId = who.ok ? who.org : null;
 	if (!orgId) {
-		failStep("Data directory", `this token's organization could not be resolved${who.ok ? " (a personal or official computer has none)" : `: ${who.reason}`}`, [`to add a second computer:  ${secondCommand}`, `to replace that computer:  ${replaceSteps}`], "to add an organization to the existing computer: yard runner add-org <org-id> <token>");
+		failStep("Data directory", `this token's organization could not be resolved${who.ok ? " (a personal or official computer has none)" : `: ${who.reason}`}`, [`to add a second computer:  ${secondCommand}`, `to replace that computer:  ${replaceSteps}`], "to add an organization to the existing computer: yard server add-org <org-id> <token>");
 		return 1;
 	}
-	const addCommand = `yard runner add-org ${orgId} <token>${dataDirFlag(current)}`;
+	const addCommand = `yard server add-org ${orgId} <token>${dataDirFlag(current)}`;
 	say("What should this token do?");
 	say(`  1) Add this org (${orgId}) to the existing computer: no new service, no restart (recommended)`);
 	say(`  2) Add a second computer next to it, in ${second.dir} (advanced)`);
@@ -271,20 +271,20 @@ async function chooseDataDir(token: string | undefined, tty: boolean): Promise<D
 }
 
 /**
- * `yard runner up`: the guided setup. Data directory, token, mode, Docker, box image, service, online: each step is
+ * `yard server up`: the guided setup. Data directory, token, mode, Docker, box image, service, online: each step is
  * printed done or failed, questions are asked only for what is missing (each has a flag), and running it again
  * carries on from what was saved. "Setup complete" only once the runner is connected.
  */
 export async function up(given?: string): Promise<number> {
 	leaveUnenterableCwd();
-	// `given`: from `yard runner connect`. `--token-stdin`: the desktop app hands the token over on stdin, never on a
+	// `given`: from `yard server connect`. `--token-stdin`: the desktop app hands the token over on stdin, never on a
 	// command line other accounts can list.
 	const tokenArg = given ?? (has("token-stdin") ? (await new Response(Bun.stdin.stream()).text()).trim() || undefined : arg("token"));
 	const tty = hasTerminal();
 	let before = loadConfig();
 	if (serverArg() && !tokenArg && before.token) {
-		fail("--server goes with a token: yard runner up --token <token> --server <url>");
-		fail(nextLine("yard runner config set api <url>   (to change only the API)"));
+		fail("--server goes with a token: yard server up --token <token> --server <url>");
+		fail(nextLine("yard server config set api <url>   (to change only the API)"));
 		return 1;
 	}
 	let holder = otherInstance(before.dataDir);
@@ -311,7 +311,7 @@ export async function up(given?: string): Promise<number> {
 	process.env.RUNNER_DATA_DIR = chosen.dir;
 	before = loadConfig();
 	const d = dataDirFlag(before.dataDir);
-	cliState.upCommand = `yard runner up${d}`;
+	cliState.upCommand = `yard server up${d}`;
 	say(stepLine("Data directory", "done", `${tildePath(before.dataDir, homedir())}${chosen.note ? ` (${chosen.note})` : ""}`));
 
 	const t = currentTarget();
@@ -356,9 +356,9 @@ export async function up(given?: string): Promise<number> {
 	// 2. Token: checked and saved before anything that can fail, so it is never asked for twice.
 	let token = tokenArg ? currentToken(before.dataDir, tokenArg) : null;
 	if (!token && !before.token) {
-		token = tty ? askSecret(prompt("Computer token", "from Yard → Computers → Register computer; typing is hidden; Enter without one: connect with a code instead (yard connect)")) : null;
+		token = tty ? askSecret(prompt("Computer token", "from Yard → Computers → Register computer; typing is hidden; Enter without one: connect with a code instead (yard server connect)")) : null;
 		if (!token) {
-			failStep("Token", "not connected yet", ["Connect this machine with a code confirmed in the browser, no token to copy."], `yard connect${d}`);
+			failStep("Token", "not connected yet", ["Connect this machine with a code confirmed in the browser, no token to copy."], `yard server connect${d}`);
 			return 1;
 		}
 	}
@@ -368,14 +368,14 @@ export async function up(given?: string): Promise<number> {
 		else {
 			const enrolled = await enroll(before, apiUrl, token);
 			if (!enrolled.ok) {
-				failStep("Token", enrolled.reason, ["Nothing else was changed."], `check the token in Yard → Computers (Register computer makes a new one), then: yard runner up --token <token>${d}`);
+				failStep("Token", enrolled.reason, ["Nothing else was changed."], `check the token in Yard → Computers (Register computer makes a new one), then: yard server up --token <token>${d}`);
 				return 1;
 			}
 			say(stepLine("Token", "done", enrolled.confirmed ? `checked and saved (computer ${enrolled.runnerId})` : `saved, not confirmed yet: ${enrolled.reason}. It is confirmed when this computer connects.`));
 		}
 	} else say(stepLine("Token", "done", before.tokenFromEnv ? "from the environment (RUNNER_TOKEN)" : `saved earlier${saved?.enrolledAt ? "" : ", not confirmed yet"}`));
 	if (!loadConfig().apiUrl) {
-		failStep("Token", "no server", ["(or set YARD_SERVER and RUNNER_TOKEN)"], `yard connect${d}`);
+		failStep("Token", "no server", ["(or set YARD_SERVER and RUNNER_TOKEN)"], `yard server connect${d}`);
 		return 1;
 	}
 

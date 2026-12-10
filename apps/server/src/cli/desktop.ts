@@ -29,7 +29,7 @@ export async function desktopCommand(): Promise<number> {
 					compiled,
 					defaultDataDir: config.dataDir,
 					yardArgv: selfArgv(),
-					serverArgv: [...selfArgv().slice(0, -1), "server"],
+					serverArgv: [...selfArgv(), "instance"],
 					probe: hostProbe,
 					boxImage: () => loadConfig().boxImage,
 				}),

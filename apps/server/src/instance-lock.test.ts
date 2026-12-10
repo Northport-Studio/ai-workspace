@@ -143,7 +143,7 @@ describe("a data directory shared by containers", () => {
 
 describe("starting a runner where one already runs", () => {
 	const cli = join(import.meta.dir, "cli.ts");
-	/** `yard runner start` on a data directory whose lock a live process holds, enrolled with an API nobody answers on. */
+	/** `yard server start` on a data directory whose lock a live process holds, enrolled with an API nobody answers on. */
 	const setup = () => {
 		const dir = fresh();
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ apiUrl: "http://127.0.0.1:9", token: "yrn_test_token_not_real_000", mode: "direct" }));
@@ -152,8 +152,8 @@ describe("starting a runner where one already runs", () => {
 		const env = { ...process.env, RUNNER_DATA_DIR: dir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", YARD_SERVICE: "" };
 		return { dir, holder, env };
 	};
-	/** `yard runner <verb>`, and what it printed and its exit code once it ends. */
-	const spawn = (verb: string, env: Record<string, string | undefined>) => Bun.spawn(["bun", cli, "runner", verb], { env, stdout: "pipe", stderr: "pipe" });
+	/** `yard server <verb>`, and what it printed and its exit code once it ends. */
+	const spawn = (verb: string, env: Record<string, string | undefined>) => Bun.spawn(["bun", cli, "server", verb], { env, stdout: "pipe", stderr: "pipe" });
 	const output = (proc: ReturnType<typeof spawn>) => Promise.all([new Response(proc.stdout).text(), proc.exited]);
 	const run = (verb: string, env: Record<string, string | undefined>) => output(spawn(verb, env));
 	const stop = async (proc: ReturnType<typeof spawn>) => {
@@ -170,7 +170,7 @@ describe("starting a runner where one already runs", () => {
 			const [out, code] = await run("start", env);
 			expect(code).toBe(0);
 			expect(out).toContain(`already running on this data directory (pid ${holder.pid}, the background service, systemd)`);
-			expect(out).toContain("yard runner service stop");
+			expect(out).toContain("yard server service stop");
 			expect(out).toContain("connected to https://api.example as rnr_x");
 			// It left the other one's lock alone.
 			expect(runningInstance(dir)).toBe(holder.pid);

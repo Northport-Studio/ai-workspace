@@ -17,17 +17,17 @@ const PersistedConfig = z.object({
 	boxImage: z.string().optional(),
 	/** Chosen at install. `direct` was confirmed by a person who read that it is not containerized. */
 	mode: RunnerMode.optional(),
-	/** Folder that holds the workspace homes (`yard runner up --home-root`, `yard runner config set home-root`). RUNNER_HOME_ROOT wins. */
+	/** Folder that holds the workspace homes (`yard server up --home-root`, `yard server config set home-root`). RUNNER_HOME_ROOT wins. */
 	homeRoot: z.string().optional(),
-	/** `yard runner config set debug git`: what the runner logs in more detail (`setDebug`); YARD_DEBUG wins. */
+	/** `yard server config set debug git`: what the runner logs in more detail (`setDebug`); YARD_DEBUG wins. */
 	debug: z.string().max(100).optional(),
-	/** `yard runner config set gpu <name>|off`: the GPU reported instead of what is detected (a name: direct mode only); RUNNER_GPU wins. */
+	/** `yard server config set gpu <name>|off`: the GPU reported instead of what is detected (a name: direct mode only); RUNNER_GPU wins. */
 	gpu: z.string().max(200).optional(),
-	/** `yard runner config set display on|off`: a desktop session reported instead of what is detected; RUNNER_DISPLAY wins. */
+	/** `yard server config set display on|off`: a desktop session reported instead of what is detected; RUNNER_DISPLAY wins. */
 	display: z.enum(["on", "off"]).optional(),
 	/** Windows direct mode: where setup found Git Bash, its Unix tools, Python 3 and tar (`apps/server/src/windows/tools.ts`). */
 	windowsTools: z.object({ bash: z.string(), sh: z.string(), coreutils: z.string(), python: z.string(), tar: z.string() }).optional(),
-	/** The setup's answer to "run as a background service", so `yard runner up` run again does not ask it again. */
+	/** The setup's answer to "run as a background service", so `yard server up` run again does not ask it again. */
 	service: z.boolean().optional(),
 	/**
 	 * sha256 of tokens this runner was given a replacement for over the link. A runner configured with RUNNER_TOKEN
@@ -35,7 +35,7 @@ const PersistedConfig = z.object({
 	 * the saved `token` is the one to use. Hashes only, never the tokens.
 	 */
 	replacedTokens: z.array(z.string()).optional(),
-	/** Further orgs served by this process (`yard runner add-org`); the top-level token is the first org. */
+	/** Further orgs served by this process (`yard server add-org`); the top-level token is the first org. */
 	orgs: z
 		.array(
 			z.object({
@@ -59,12 +59,12 @@ const PersistedConfig = z.object({
 	 */
 	desktop: z.boolean().optional(),
 	/**
-	 * Desktop runners: false when the person turned automatic updates off (the desktop app's Help & logs, or `yard runner
+	 * Desktop runners: false when the person turned automatic updates off (the desktop app's Help & logs, or `yard server
 	 * config set auto-update off`). Absent: on. The runner reads it at every check, so a change needs no restart.
 	 */
 	autoUpdate: z.boolean().optional(),
 	/**
-	 * Local control (docs/runner.md → Trust model): set on this machine only, by the desktop app or `yard runner config
+	 * Local control (docs/runner.md → Trust model): set on this machine only, by the desktop app or `yard server config
 	 * set control`. Absent: `org`, everything the API sends runs, as before local control.
 	 */
 	control: z
@@ -76,10 +76,10 @@ const PersistedConfig = z.object({
 			owner: RequestedBy.optional(),
 		})
 		.optional(),
-	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
+	/** Direct runner domain: where this runner listens for browsers (`yard server direct set`). */
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),
 	/**
-	 * Hosting's machine-local parts (`yard runner hosting set`); everything else comes from the API. They never leave
+	 * Hosting's machine-local parts (`yard server hosting set`); everything else comes from the API. They never leave
 	 * this machine: the listen address, certificate files, the ACME email, the DNS provider's token file.
 	 */
 	hosting: z

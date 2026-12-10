@@ -2,7 +2,7 @@
 	/*
 	 * The steps that get a runner registered with a setup token online (an official runner an instance admin made, a
 	 * rotated token), per way of running it, and how far it got: a runner's settings until a machine has connected.
-	 * Machines are otherwise connected with Connect a machine and `yard connect`, with no token to copy.
+	 * Machines are otherwise connected with Connect a machine and `yard server connect`, with no token to copy.
 	 */
 	import { Button, Icon, Segmented } from "@yard/shared/ui";
 	import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
@@ -62,7 +62,7 @@
 						</div>
 						{#if stuck}
 							<div class="flex flex-col gap-[7px] text-small text-fg-muted" data-runner-stuck>
-								<span>Still not online? On the machine run <code class="font-mono text-fg-muted">yard runner up</code> to carry on, or <code class="font-mono text-fg-muted">yard runner service logs</code> to see why.</span>
+								<span>Still not online? On the machine run <code class="font-mono text-fg-muted">yard server up</code> to carry on, or <code class="font-mono text-fg-muted">yard server service logs</code> to see why.</span>
 								<div class="flex flex-wrap gap-[8px]">
 									{#each STUCK_COMMANDS as line (line)}
 										<Button variant="secondary" size="sm" onclick={() => copyLine(line)}>Copy {line}</Button>

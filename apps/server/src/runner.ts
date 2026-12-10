@@ -184,7 +184,7 @@ export class Runner {
 	api: ApiChannel = nullChannel;
 	/** Set by the daemon: restarts into the build already installed. Null in tests and checkouts. */
 	selfRestart: ((force?: boolean) => Promise<{ restart: "service" | "container" | "self" }>) | null = null;
-	/** Set by the daemon (`yard runner start`): installs the newest build and schedules the restart. Null in tests and checkouts. */
+	/** Set by the daemon (`yard server start`): installs the newest build and schedules the restart. Null in tests and checkouts. */
 	selfUpdate: ((force?: boolean) => Promise<{ from: string; to: string; restart: "service" | "container" | "self" }>) | null = null;
 	/** An update asked for "when idle" (`runner.update` with `whenIdle`): installed once nothing holds a box. Kept in memory only. */
 	updatePending = false;
@@ -377,7 +377,7 @@ export class Runner {
 			if (isInternalWorkspace(workspaceId)) continue;
 			const account = this.accounts.lookup(workspaceId);
 			if (account && !existsSync(account.home)) {
-				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
+				// A home under another folder than the configured one: the home root changed (a new `yard server up` answer),
 				// and the files may well still be in the old one.
 				const movedFrom = resolve(dirname(account.home)) !== resolve(config.homeRoot) ? dirname(account.home) : null;
 				log.error("workspace_home_missing", {
@@ -385,7 +385,7 @@ export class Runner {
 					home: account.home,
 					...(movedFrom ? { oldHomeRoot: movedFrom, homeRoot: config.homeRoot } : {}),
 					note: movedFrom
-						? `the account is mapped to a home under ${movedFrom}, but this runner's home root is now ${config.homeRoot}; set it back (yard runner config) or move the files, before resetting the workspace's files in the app`
+						? `the account is mapped to a home under ${movedFrom}, but this runner's home root is now ${config.homeRoot}; set it back (yard server config) or move the files, before resetting the workspace's files in the app`
 						: "the account is mapped but its files are gone; check <dataDir>/archive and <dataDir>/trash, or reset the workspace's files from its setup page in the app",
 				});
 			}

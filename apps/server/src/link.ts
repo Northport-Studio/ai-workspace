@@ -225,7 +225,7 @@ export class Link implements ApiChannel {
 			if (code === LinkCloseCode.duplicate) {
 				this.duplicate = true;
 				// Another process with this token holds the link and answers: wait for it to go, never push it off.
-				log.error("link_duplicate", { reason, retryInMs: DUPLICATE_RETRY_MS, note: "another runner uses this token; stop one of them (yard runner status shows this machine's)" });
+				log.error("link_duplicate", { reason, retryInMs: DUPLICATE_RETRY_MS, note: "another runner uses this token; stop one of them (yard server status shows this machine's)" });
 				this.reconnectTimer = setTimeout(() => this.connect(), DUPLICATE_RETRY_MS);
 				return;
 			}

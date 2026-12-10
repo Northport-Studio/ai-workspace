@@ -54,7 +54,7 @@
 			<p class="m-0 text-small font-medium text-fg">Missing on this machine</p>
 			{#each toolProblems as problem (problem.text)}
 				<div class="flex min-w-0 flex-col gap-[6px]" data-runner-tool-problem>
-					<p class="m-0 text-small text-fg-muted">{problem.text}. On the machine, run (then yard runner service restart):</p>
+					<p class="m-0 text-small text-fg-muted">{problem.text}. On the machine, run (then yard server service restart):</p>
 					<div class="flex min-w-0 items-center gap-[8px]">
 						<code class="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-control bg-surface-hover px-[10px] py-[6px] font-mono text-small text-fg">{problem.command}</code>
 						{#if oncopy}<Button variant="secondary" size="sm" onclick={() => oncopy(problem.command)}>Copy</Button>{/if}

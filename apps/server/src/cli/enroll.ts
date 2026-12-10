@@ -1,4 +1,4 @@
-/** Checking a computer token with the API, and `yard runner enroll`. */
+/** Checking a computer token with the API, and `yard server enroll`. */
 import { detectCapabilities } from "../capabilities.ts";
 import { loadConfig, type RunnerConfig } from "../config.ts";
 import type { TokenCheck } from "../config-command.ts";
@@ -76,20 +76,20 @@ export async function enroll(config: RunnerConfig, apiUrl: string, token: string
 		if (owner?.runnerId && owner.runnerId !== result.runnerId)
 			return {
 				ok: false,
-				reason: `${config.dataDir} belongs to computer ${owner.runnerId}, not to this token's computer ${result.runnerId}. Give this computer its own data directory (--data-dir <path>), or, when ${owner.runnerId} is gone for good: yard runner adopt-data-dir --yes${dataDirFlag(config.dataDir)}`,
+				reason: `${config.dataDir} belongs to computer ${owner.runnerId}, not to this token's computer ${result.runnerId}. Give this computer its own data directory (--data-dir <path>), or, when ${owner.runnerId} is gone for good: yard server adopt-data-dir --yes${dataDirFlag(config.dataDir)}`,
 			};
 	}
 	updatePersistedConfig(config.dataDir, { apiUrl, token, enrolledAt: result.ok ? new Date().toISOString() : undefined });
 	return result.ok ? { ok: true, runnerId: result.runnerId, confirmed: true } : { ok: true, confirmed: false, reason: result.reason };
 }
 
-/** `yard runner enroll --token <token> [--server <url>]`. */
+/** `yard server enroll --token <token> [--server <url>]`. */
 export async function enrollCommand(): Promise<number> {
 	const given = arg("token");
 	const token = given ? currentToken(loadConfig().dataDir, given) : undefined;
 	const apiUrl = serverFor(loadPersistedConfig(loadConfig().dataDir)?.apiUrl);
 	if (!token) {
-		fail("usage: yard runner enroll --token <token> [--server <url>]");
+		fail("usage: yard server enroll --token <token> [--server <url>]");
 		return 1;
 	}
 	const current = loadConfig();
@@ -97,7 +97,7 @@ export async function enrollCommand(): Promise<number> {
 	if (running !== null) {
 		// Its handshake would be refused while the running one holds the link on this token, and a new token would not reach it.
 		if (token === current.token && apiUrl === current.apiUrl) say(`already enrolled with this token, and running (pid ${running}).`);
-		else fail(`Yard is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard runner up --token <token> [--server <url>] --service`);
+		else fail(`Yard is running on this data directory (pid ${running}). Stop it first, or move the service to the new token with: yard server up --token <token> [--server <url>] --service`);
 		return token === current.token && apiUrl === current.apiUrl ? 0 : 1;
 	}
 	const enrolled = await enroll(current, apiUrl, token);
@@ -106,6 +106,6 @@ export async function enrollCommand(): Promise<number> {
 		return 1;
 	}
 	say(enrolled.confirmed ? `enrolled as ${enrolled.runnerId}` : `token saved, not confirmed yet (${enrolled.reason}); the first start confirms it`);
-	say(`start it with: yard runner start${dataDirFlag(current.dataDir)}`);
+	say(`start it with: yard server start${dataDirFlag(current.dataDir)}`);
 	return 0;
 }

@@ -558,7 +558,7 @@ export async function createContainer(
 /**
  * One step of setting a project up. A failure is logged as `container_setup_failed` with everything it left behind (a
  * git failure's detail: the command, its output, the PATH it had) where the runner's log is read, the terminal of
- * `yard runner start` included, and the error's detail names the step and repository for the API.
+ * `yard server start` included, and the error's detail names the step and repository for the API.
  */
 async function setupStep<T>(slug: string, repo: string | null, step: string, run: () => Promise<T>): Promise<T> {
 	try {

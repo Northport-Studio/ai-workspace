@@ -82,7 +82,7 @@ describe("runner tokens", () => {
 		expect((await rowOf(created.runner.id)).setupTokenHash).toBe(await sha256Hex(rotated.token));
 		expect(rotated.runner.setupPending).toBe(true);
 		expect(fake.closed.map((c) => c.code)).toEqual([4003]);
-		expect(rotated.command).toBe(`yard runner up --server ${t.deps.env.PUBLIC_API_URL} --token ${rotated.token}`);
+		expect(rotated.command).toBe(`yard server up --server ${t.deps.env.PUBLIC_API_URL} --token ${rotated.token}`);
 	});
 
 	test("a new runner gets a setup token, shown again until its first connection swaps it for the runner token", async () => {

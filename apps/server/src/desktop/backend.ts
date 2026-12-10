@@ -1,9 +1,9 @@
 /**
  * Yard for desktop's backend: everything its window does, served on 127.0.0.1 by `yard desktop` (`server.ts`) and
- * nothing in the window itself but showing it. Connecting the computer (`yard connect --json --no-browser --service`:
+ * nothing in the window itself but showing it. Connecting the computer (`yard server connect --json --no-browser --service`:
  * one code confirmed in the browser gives the `yard` command its key and, when the person chose to run workspaces
- * here, the runner its registrations), checking and installing what the computer lacks (`yard runner check|install
- * --json`), finishing a runner's setup (`yard runner up --service`, from the token the connection saved), its status,
+ * here, the runner its registrations), checking and installing what the computer lacks (`yard server check|install
+ * --json`), finishing a runner's setup (`yard server up --service`, from the token the connection saved), its status,
  * local control and support details all go through here. No key or token passes through the window, and every side
  * effect comes in through `DesktopDeps` so it is tested without a machine.
  */
@@ -34,12 +34,10 @@ export interface DesktopDeps {
 	spec?: () => { cpus: number; memBytes: number };
 	defaultDataDir: string;
 	/**
-	 * Runs `yard runner <args>` with `--json`, giving each event as it comes; `stdin` is written and closed. `argv`: the
-	 * `yard` to run instead of this one (the copy the service runs from, `installYard`), or `yardCli` for `yard <args>`.
+	 * Runs `yard server <args>` with `--json`, giving each event as it comes; `stdin` is written and closed. `argv`: the
+	 * `yard server` to run instead of this one (the copy the service runs from, `installYard`).
 	 */
 	yard(args: string[], onEvent: (e: SetupEvent) => void, stdin?: string, argv?: string[]): Promise<number>;
-	/** How to run `yard` itself rather than `yard runner` (`yard connect`), when there is no copy in the data folder. */
-	yardCli?: string[];
 	/**
 	 * Copies this `yard` into the data folder and answers how to run that copy. The background service runs it from
 	 * there, not from inside the app (a runner updates its own executable, which must never be a signed app's file).
@@ -56,7 +54,7 @@ export interface DesktopDeps {
 	checks(dataDir: string, mode: RunMode): Promise<CheckResult[]>;
 	/** The mode saved in the folder's `config.json` (or set by RUNNER_MODE); null before a runner was set up there. */
 	savedMode(dataDir: string): RunMode | null;
-	/** The account of the key `yard connect` saved in the CLI's key store (the one `yard login` uses), or null. */
+	/** The account of the key `yard server connect` saved in the CLI's key store (the one every `yard` command uses), or null. */
 	account(): Promise<Account | null>;
 	openUrl(url: string): Promise<void>;
 	/** Starts Docker Desktop (or the engine the computer has), as the person would. */
@@ -73,7 +71,7 @@ export interface DesktopDeps {
 	existingRunners(): ExistingRunner[];
 	/** The runner's last `lines` log lines (its service log, or the file a terminal runner writes). */
 	recentLogs(dataDir: string, lines?: number): Promise<string[]>;
-	/** Who this computer runs for (`connections.json`, written by `yard runner connect`): never tokens. */
+	/** Who this computer runs for (`connections.json`, written by `yard server connect`): never tokens. */
 	connections(dataDir: string): Connection[];
 	updates(dataDir: string): DesktopUpdates;
 	/** Saves the "Automatic updates" switch (config.json; the runner reads it at every check). */
@@ -330,7 +328,7 @@ export class DesktopBackend {
 		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
 		const task: Task = { kind, label, running: true, ok: null, events: [], error: null };
 		this.task = task;
-		this.note(`${label}: ${kind === "connect" ? "yard" : "yard runner"} ${args.join(" ")}`);
+		this.note(`${label}: yard server ${args.join(" ")}`);
 		const code = await this.d.yard(
 			args,
 			(e) => {
@@ -401,8 +399,8 @@ export class DesktopBackend {
 	}
 
 	/**
-	 * Connects this computer (`yard connect`): the browser opens on the confirmation page, where the person checks the
-	 * code and chooses what the computer may do. The `yard` command gets its key (saved where `yard login` saves it) and,
+	 * Connects this computer (`yard server connect`): the browser opens on the confirmation page, where the person checks the
+	 * code and chooses what the computer may do. The `yard` command gets its key (saved in the CLI key store) and,
 	 * when they chose to run workspaces here, the runner its registrations, which the CLI sets up and starts as a
 	 * background service at once. Keys and tokens go from the API to the CLI, never through the window. Also "Run
 	 * workspaces on this computer" later, and "Connect again" when the key no longer works.
@@ -411,9 +409,8 @@ export class DesktopBackend {
 		this.d.prepareDataDir(this.dataDir, this.owner());
 		const mode = this.mode;
 		this.chosenMode = mode;
-		// The service runs from a copy in the data folder: `yard connect` from that copy (its argv without `runner`).
-		const copy = this.d.installYard?.(this.dataDir) ?? null;
-		const argv = copy ? copy.slice(0, copy.at(-1) === "runner" ? -1 : undefined) : this.d.yardCli;
+		// The service runs from a copy in the data folder: `yard server connect` from that copy.
+		const argv = this.d.installYard?.(this.dataDir) ?? undefined;
 		const server = this.server?.apiUrl;
 		const ok = await this.run("connect", "Connecting this computer", ["connect", ...(server ? ["--server", server] : []), "--service", "--mode", mode, ...(mode === "direct" ? ["--yes"] : []), "--no-install-docker", "--no-browser", "--data-dir", this.dataDir], undefined, argv);
 		await this.afterSetup(ok);
@@ -422,7 +419,7 @@ export class DesktopBackend {
 
 	/**
 	 * Finishes the runner's setup after a connection whose setup stopped (a dependency was missing, or the person chose
-	 * to run without containers): `yard runner up --service` carries on from the token the connection saved.
+	 * to run without containers): `yard server up --service` carries on from the token the connection saved.
 	 */
 	async finishSetup(input: { mode?: RunMode } = {}): Promise<boolean> {
 		if (!this.account) throw new Error("connect this computer first");
@@ -448,14 +445,14 @@ export class DesktopBackend {
 		await this.check().catch(() => null);
 	}
 
-	/** More organizations for the runner here (`yard runner connect --add`): picked in the browser, like the first time. */
+	/** More organizations for the runner here (`yard server connect --add`): picked in the browser, like the first time. */
 	async addOrganizations(): Promise<boolean> {
 		if (!this.account) throw new Error("connect this computer first");
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
 		return this.run("orgs", "Adding organizations", ["connect", "--add", "--server", this.account.apiUrl, "--no-browser", "--data-dir", this.dataDir], undefined, argv);
 	}
 
-	/** Stops serving one organization (`yard runner remove-org`); its files stay in the data folder. */
+	/** Stops serving one organization (`yard server remove-org`); its files stay in the data folder. */
 	async removeOrganization(local: string): Promise<boolean> {
 		if (!this.d.connections(this.dataDir).some((c) => c.local === local && local !== "default")) throw new Error("this computer does not serve that organization as an extra one");
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
@@ -488,7 +485,7 @@ export class DesktopBackend {
 	}
 
 	/**
-	 * Keeps workspaces out of the owner's files, or lets them run as the owner again (`yard runner isolate on|off`):
+	 * Keeps workspaces out of the owner's files, or lets them run as the owner again (`yard server isolate on|off`):
 	 * Windows asks for administrator rights once, then the runner restarts. The window explained both before this.
 	 */
 	async setIsolation(on: boolean): Promise<boolean> {
@@ -496,13 +493,13 @@ export class DesktopBackend {
 		return this.run("isolation", on ? "Keeping workspaces out of your files" : "Letting workspaces run as you", ["isolate", on ? "on" : "off", "--data-dir", this.dataDir], undefined, argv);
 	}
 
-	/** Makes more workspace accounts (`yard runner isolate more`): when every account belongs to a workspace. */
+	/** Makes more workspace accounts (`yard server isolate more`): when every account belongs to a workspace. */
 	async moreAccounts(): Promise<boolean> {
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
 		return this.run("isolation", "Making more workspace accounts", ["isolate", "more", "--data-dir", this.dataDir], undefined, argv);
 	}
 
-	/** A folder outside one workspace that it may use (`write`: change too), or no longer (`yard runner isolate allow|deny`). */
+	/** A folder outside one workspace that it may use (`write`: change too), or no longer (`yard server isolate allow|deny`). */
 	async shareFolder(workspace: string, path: string, allow: boolean, write = false): Promise<boolean> {
 		if (!path.trim()) throw new Error("enter a folder");
 		if (!workspace) throw new Error("pick a workspace");
@@ -538,12 +535,12 @@ export class DesktopBackend {
 		return Object.fromEntries(ids.filter((id) => this.names.has(id)).map((id) => [id, this.names.get(id)!]));
 	}
 
-	/** Start or Stop: the background service that runs the runner (`yard runner service start|stop`). */
+	/** Start or Stop: the background service that runs the runner (`yard server service start|stop`). */
 	async service(action: "start" | "stop"): Promise<boolean> {
 		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
 		// Start runs this app's build: a copy left from before an update would only do what it did before.
 		if (action === "start") await this.d.refreshYard?.(this.dataDir).catch(() => false);
-		// A runner set up in a terminal (`yard runner up` without a service) has no background service yet: Start installs
+		// A runner set up in a terminal (`yard server up` without a service) has no background service yet: Start installs
 		// one, run from a copy of yard in the data folder (never the app's own file, which an update replaces).
 		if (action === "start" && this.d.serviceInstalled?.(this.dataDir) === false) {
 			this.note("No background service is installed yet: installing it");
@@ -573,7 +570,7 @@ export class DesktopBackend {
 	}
 
 	/**
-	 * Switches the runner set up here to `mode` (`yard runner config set mode`, which checks what the mode needs, saves
+	 * Switches the runner set up here to `mode` (`yard server config set mode`, which checks what the mode needs, saves
 	 * it and starts the background service again). The window showed what running without containers gives up and the
 	 * person confirmed: that is the `--yes`. Refused by the runner while workspaces run.
 	 */

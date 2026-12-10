@@ -1,4 +1,4 @@
-/** `yard runner check` and `yard runner install`: what this computer has and lacks, and installing what is missing. */
+/** `yard server check` and `yard server install`: what this computer has and lacks, and installing what is missing. */
 import { mkdtempSync, statfsSync } from "node:fs";
 import { cpus, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -12,7 +12,7 @@ import { detailLine, emitSetup, nextLine, yesNoPrompt } from "../setup-steps.ts"
 import { ask, fail, say, streamCommand } from "./runner-shared.ts";
 import { arg, has } from "./util.ts";
 
-/** What `yard runner check` and `install` ask this machine. */
+/** What `yard server check` and `install` ask this machine. */
 export function hostProbe(): Probe {
 	return {
 		platform: process.platform,
@@ -34,7 +34,7 @@ export function hostProbe(): Probe {
 	};
 }
 
-/** `yard runner check [--json]`: what this computer has and lacks (`deps/check.ts`). Exits 0 when it can host workspaces. */
+/** `yard server check [--json]`: what this computer has and lacks (`deps/check.ts`). Exits 0 when it can host workspaces. */
 export async function checkCommand(): Promise<number> {
 	const config = loadConfig();
 	const checks = await runChecks(hostProbe(), { dataDir: config.dataDir, mode: (arg("mode") as "docker" | "direct" | undefined) ?? config.mode, boxImage: config.boxImage });
@@ -45,16 +45,16 @@ export async function checkCommand(): Promise<number> {
 	const ready = checksReady(checks);
 	if (!ready) {
 		const first = checks.find((c) => c.install) ?? checks.find((c) => c.error);
-		if (first) fail(nextLine(first.install ? `yard runner install ${first.install}` : "follow the guide, then run: yard runner check", first.error?.code ?? null));
+		if (first) fail(nextLine(first.install ? `yard server install ${first.install}` : "follow the guide, then run: yard server check", first.error?.code ?? null));
 	}
 	return ready ? 0 : 1;
 }
 
-/** `yard runner install <docker|git|python|wsl> [--yes]`: installs one missing dependency, then checks again. */
+/** `yard server install <docker|git|python|wsl> [--yes]`: installs one missing dependency, then checks again. */
 export async function installCommand(): Promise<number> {
 	const dep = process.argv[4];
 	if (!isDep(dep)) {
-		fail(`usage: yard runner install ${DEPS.join("|")} [--yes] [--json]`);
+		fail(`usage: yard server install ${DEPS.join("|")} [--yes] [--json]`);
 		return 1;
 	}
 	const probe = hostProbe();

@@ -1,5 +1,5 @@
 /**
- * The runner's error catalog: every failure the setup (`yard runner up`, `check`, `install`) and a running runner
+ * The runner's error catalog: every failure the setup (`yard server up`, `check`, `install`) and a running runner
  * report has a stable code, a title and plain explanation for people who are not technical, an optional fix the
  * desktop app can run with one press, and a guide page under `docs/public/troubleshooting/<slug>.md`
  * (`bun run check:docs` fails when a code has no page).
@@ -7,7 +7,7 @@
  * Codes never change meaning and are never reused; a retired one stays here with `retired: true`.
  */
 
-/** What the desktop app's "Fix it" button does (`yard runner install <dep>` or a service action). */
+/** What the desktop app's "Fix it" button does (`yard server install <dep>` or a service action). */
 export type RunnerFix = "install-docker" | "start-docker" | "install-git" | "install-python" | "wsl-update" | "restart-runner" | "sign-in" | "rebuild-image" | "update";
 
 export interface RunnerErrorDef {

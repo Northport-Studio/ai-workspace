@@ -1,5 +1,5 @@
 /**
- * `yard connect` (also `yard login`, `yard runner connect`, and Yard for desktop's "Connect this computer"): the
+ * `yard server connect` (and Yard Desktop's "Connect this computer"): the
  * machine's side of the connect flow (apps/api/src/v1/runner-connect.ts). It asks the API for a code and a link, waits
  * while the person confirms in the browser and chooses what the machine may do, and gets the CLI's API key and one
  * setup token per runner it now is. Nothing is copied by hand. `cli.ts` keeps the key (as `yard login --with-key`
@@ -67,7 +67,7 @@ export type ConnectResult = { ok: true; registrations: Registration[]; key?: str
 
 /**
  * Starts a connection and waits for the browser: until it is confirmed, refused, or expires. `connect`: the CLI key
- * and, when the person chose it, runners; `setup` / `add`: runners only (what `yard runner connect` asked for before).
+ * and, when the person chose it, runners; `setup` / `add`: runners only (what `yard server connect` asked for before).
  */
 export async function connectRunner(apiUrl: string, mode: "docker" | "direct", purpose: "connect" | "setup" | "add", hooks: ConnectHooks): Promise<ConnectResult> {
 	const client = createApiClient({ baseUrl: apiUrl });

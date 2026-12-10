@@ -1,4 +1,4 @@
-/** `yard update` and `yard runner update-guard`: installing the newest build, and putting the previous one back. */
+/** `yard update` and `yard server update-guard`: installing the newest build, and putting the previous one back. */
 import { chmodSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { checkoutRoot, compiled } from "../compiled.ts";
@@ -69,8 +69,8 @@ export async function update(config: RunnerConfig): Promise<number> {
 	// Every runner service on this machine runs this same executable.
 	const t = currentTarget();
 	const restarted = await restartAllServices(hostExec, t);
-	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard runner service status${dataDirFlag(r.instance.dataDir)}`);
-	if (!restarted.length) say("restart Yard to use it (stop the running one, then: yard runner start)");
+	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard server service status${dataDirFlag(r.instance.dataDir)}`);
+	if (!restarted.length) say("restart Yard to use it (stop the running one, then: yard server start)");
 	sayPathNotice();
 	return 0;
 }
@@ -114,12 +114,12 @@ async function updateCheckout(available: AvailableUpdate, same: boolean): Promis
 	}
 	const t = currentTarget();
 	const restarted = await restartAllServices(hostExec, t);
-	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard runner service status${dataDirFlag(r.instance.dataDir)}`);
+	for (const r of restarted) say(r.restarted ? `service ${serviceName(r.instance, t)} restarted (${r.instance.dataDir}) ✓` : `could not restart ${serviceName(r.instance, t)} (${r.instance.dataDir}): yard server service status${dataDirFlag(r.instance.dataDir)}`);
 	if (!restarted.length) say("updated; restart Yard to use it (stop the running one, then start it again)");
 	return 0;
 }
 
-/** `yard runner update-guard`: started by `startUpdateGuard` from the previous build; waits, then keeps or puts back. */
+/** `yard server update-guard`: started by `startUpdateGuard` from the previous build; waits, then keeps or puts back. */
 export async function updateGuardCommand(): Promise<number> {
 	const config = loadConfig();
 	const plan = readGuardPlan(config.dataDir);

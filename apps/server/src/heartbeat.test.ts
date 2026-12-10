@@ -109,7 +109,7 @@ describe("housekeeping run", () => {
 	});
 });
 
-test("yard runner up carries the ping URL into the service", () => {
+test("yard server up carries the ping URL into the service", () => {
 	expect(serviceExtraEnv({ RUNNER_HOUSEKEEPING_PING_URL: URL, RUNNER_TRASH_HOURS: "48", RUNNER_TOKEN: "yrn_x", RUNNER_ARCHIVE_DAYS: "" })).toEqual({
 		RUNNER_HOUSEKEEPING_PING_URL: URL,
 		RUNNER_TRASH_HOURS: "48",

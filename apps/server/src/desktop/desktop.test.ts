@@ -8,14 +8,14 @@ import { join } from "node:path";
 import { hostDesktopDeps, LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
 
 describe("Yard for desktop's backend", () => {
-	test("Connect runs `yard connect` with one code for the browser: no key or token passes through the window, and the account is read from the saved key", async () => {
+	test("Connect runs `yard server connect` with one code for the browser: no key or token passes through the window, and the account is read from the saved key", async () => {
 		const calls: { args: string[]; stdin?: string; argv?: string[] }[] = [];
 		const prepared: unknown[] = [];
 		const opened: string[] = [];
 		let saved = false;
 		const deps = {
 			...fixtureDeps("welcome"),
-			yardCli: ["yard"],
+
 			account: async () => (saved ? { apiUrl: "https://api.useyard.app", user: { id: "usr_alex", name: "Alex Rivera", email: "alex@example.com" }, orgs: [] } : null),
 			openUrl: async (url: string) => void opened.push(url),
 			yard: async (args: string[], on: (e: never) => void, stdin?: string, argv?: string[]) => {
@@ -31,7 +31,7 @@ describe("Yard for desktop's backend", () => {
 		await backend.refreshAccount();
 		expect(backend.account).toBeNull();
 		expect(await backend.connect()).toBe(true);
-		expect(calls).toEqual([{ args: ["connect", "--server", "https://api.useyard.app", "--service", "--mode", "docker", "--no-install-docker", "--no-browser", "--data-dir", "C:\\Users\\alex\\yard"], stdin: undefined, argv: ["yard"] }]);
+		expect(calls).toEqual([{ args: ["connect", "--server", "https://api.useyard.app", "--service", "--mode", "docker", "--no-install-docker", "--no-browser", "--data-dir", "C:\\Users\\alex\\yard"], stdin: undefined, argv: undefined }]);
 		expect(opened).toEqual(["https://useyard.app/connect?code=HQ4M-7TZC"]);
 		// The desktop's control level is saved before the runner first starts; the owner once the key names them.
 		expect(prepared).toEqual([
@@ -44,7 +44,7 @@ describe("Yard for desktop's backend", () => {
 		expect(state.finishing).toBe(false);
 	});
 
-	test("a connection whose runner setup stopped leads with the setup screen, and Finish setting up carries on with `yard runner up`", async () => {
+	test("a connection whose runner setup stopped leads with the setup screen, and Finish setting up carries on with `yard server up`", async () => {
 		const calls: string[][] = [];
 		const deps = {
 			...fixtureDeps("setup"),
@@ -256,20 +256,20 @@ describe("the Automatic updates switch", () => {
 		const deps = {
 			...fixtureDeps("stopped"),
 			serviceInstalled: () => false,
-			installYard: (dir: string) => [`${dir}\\bin\\yard.exe`, "runner"],
+			installYard: (dir: string) => [`${dir}\\bin\\yard.exe`, "server"],
 			yard: async (args: string[], _on: unknown, _stdin?: string, argv?: string[]) => (calls.push({ args, argv }), 0),
 		};
 		const backend = new DesktopBackend(deps);
 		expect((await backend.state()).serviceInstalled).toBe(false);
 		await backend.service("start");
-		expect(calls).toEqual([{ args: ["service", "install", "--data-dir", "C:\\Users\\alex\\yard"], argv: ["C:\\Users\\alex\\yard\\bin\\yard.exe", "runner"] }]);
+		expect(calls).toEqual([{ args: ["service", "install", "--data-dir", "C:\\Users\\alex\\yard"], argv: ["C:\\Users\\alex\\yard\\bin\\yard.exe", "server"] }]);
 		// With a service, Start starts it.
 		calls.length = 0;
 		await new DesktopBackend({ ...deps, serviceInstalled: () => true }).service("start");
 		expect(calls[0]!.args.slice(0, 2)).toEqual(["service", "start"]);
 	});
 
-	test("direct mode: each workspace gets its own account through yard runner isolate, and its own folders", async () => {
+	test("direct mode: each workspace gets its own account through yard server isolate, and its own folders", async () => {
 		const calls: string[][] = [];
 		const base = fixtureDeps("direct");
 		const backend = new DesktopBackend({ ...base, yard: async (args: string[], on: (e: never) => void) => (calls.push(args), base.yard(args, on as never)) });
