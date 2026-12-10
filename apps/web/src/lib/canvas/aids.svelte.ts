@@ -22,11 +22,6 @@ export function canvasSettings(): CanvasSettingsValue {
 	return { ...CANVAS_DEFAULTS, ...preferences.value.canvas };
 }
 
-/** Changes canvas settings here at once and on the account shortly after. */
-export function setCanvasSettings(change: Partial<CanvasSettingsValue>): void {
-	preferences.update({ canvas: change });
-}
-
 /** The guides one canvas draws while a block is dragged or resized, in canvas px. */
 export class SnapGuides {
 	guides = $state.raw<SnapGuide[]>([]);

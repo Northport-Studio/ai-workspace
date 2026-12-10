@@ -20,11 +20,21 @@
 	# frame-src allows any https page: a link block can show its page live ("Show page"), sandboxed and without a
 	# referrer. blob: is for PDF previews. Plain http pages stay blocked (the app is served over https).
 	# Only the app may frame itself: a pane shows doc, sheet, prototype, goal and monitor pages in a frame of the app.
-	header {
+	@app not path /view-frame.html
+	header @app {
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "SAMEORIGIN"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$PUBLIC_API_URL} https:; font-src 'self' data:; connect-src 'self' {$PUBLIC_API_URL} {$PUBLIC_API_WS_URL} https: wss:; worker-src 'self' blob:; frame-src 'self' blob: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
+	}
+	# The shell of a view's frame (packages/shared/src/view/frame.ts) runs a mod's inline code and its files, so it
+	# gets a policy of its own instead of the app's: always sandboxed (an opaque origin, even opened on its own), only
+	# the app may frame it, and the frame document written into it narrows scripts and network further.
+	header /view-frame.html {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Cache-Control "no-cache"
+		Content-Security-Policy "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src https:; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; frame-ancestors 'self'"
 	}
 	@immutable path /_app/immutable/*
 	header @immutable Cache-Control "public, max-age=31536000, immutable"

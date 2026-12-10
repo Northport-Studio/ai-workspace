@@ -134,7 +134,7 @@ export class Cluster {
 	/** Calls a runner method on the process that holds the runner. */
 	async forward(instanceId: string, runnerId: string, method: string, params: unknown, timeoutMs: number): Promise<unknown> {
 		const [target] = await this.db.select().from(apiInstance).where(eq(apiInstance.id, instanceId));
-		if (!target) throw Object.assign(new Error("The API process that holds this runner is gone."), { code: "runner_offline" });
+		if (!target) throw Object.assign(new Error("The API process that holds this computer is gone."), { code: "runner_offline" });
 		const body = JSON.stringify({ runnerId, method, params, timeoutMs, at: Date.now() });
 		let res: Response;
 		try {
@@ -142,10 +142,10 @@ export class Cluster {
 		} catch (err) {
 			// The process is unreachable: until it says otherwise, it holds nothing.
 			if (this.remoteRunners.get(runnerId) === instanceId) this.remoteRunners.delete(runnerId);
-			throw Object.assign(new Error("The API process that holds this runner did not answer."), { code: "runner_offline", cause: err });
+			throw Object.assign(new Error("The API process that holds this computer did not answer."), { code: "runner_offline", cause: err });
 		}
 		const answer = (await res.json()) as { ok: boolean; result?: unknown; code?: string; message?: string };
-		if (!answer.ok) throw Object.assign(new Error(answer.message ?? "The runner call failed."), { code: answer.code ?? "runner_error" });
+		if (!answer.ok) throw Object.assign(new Error(answer.message ?? "The call to the computer failed."), { code: answer.code ?? "runner_error" });
 		return answer.result;
 	}
 

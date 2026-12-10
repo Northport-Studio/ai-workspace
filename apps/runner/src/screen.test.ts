@@ -112,12 +112,11 @@ describe("through the API", () => {
 	afterAll(() => stack?.stop());
 
 	test.skipIf(!canCapture)(
-		"an editor captures a URL and the picture lands on the canvas; others cannot",
+		"an editor captures a URL and the picture lands on the canvas",
 		async () => {
 			stack = await bootStack();
 			const alex = await stack.signUp("alex@northport.dev", "Alex K");
 			const orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
-			const mallory = await stack.signUp("mallory@elsewhere.dev");
 			const { runnerId } = await stack.startRunner(alex, orgId);
 			const wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId } })).id;
 			await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
@@ -130,9 +129,9 @@ describe("through the API", () => {
 			const raw = await alex.request(`/v1/workspaces/${wsId}/file?path=${encodeURIComponent(shot.path)}`);
 			expect([raw.status, raw.headers.get("content-type")]).toEqual([200, "image/png"]);
 
+			// Outsiders are refused by the authz matrix (apps/api/src/v1/authz.test.ts).
 			expect((await alex.request(`/v1/workspaces/${wsId}/screenshots`, { json: { mode: "url", url: "javascript:alert(1)" } })).status).toBe(400);
 			expect((await alex.request(`/v1/workspaces/${wsId}/screenshots`, { json: { mode: "url", url: "http://x", container: "../etc" } })).status).toBe(400);
-			expect((await mallory.request(`/v1/workspaces/${wsId}/screenshots`, { json: { mode: "url", url: "http://example.com" } })).status).toBe(404);
 
 			// This machine has no GPU, so the setting cannot be switched on.
 			const gpu = await alex.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { useGpu: true } });

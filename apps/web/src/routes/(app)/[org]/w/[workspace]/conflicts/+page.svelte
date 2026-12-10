@@ -82,7 +82,7 @@
 	</div>
 
 	{#if !shell.runnerOnline}
-		<div class="px-[16px] pt-[12px]"><Banner tone="amber">The runner is offline. Conflicts can be reviewed again when it is back.</Banner></div>
+		<div class="px-[16px] pt-[12px]"><Banner tone="amber">The computer is offline. Conflicts can be reviewed again when it is back.</Banner></div>
 	{/if}
 
 	<div class="flex min-h-0 flex-1">

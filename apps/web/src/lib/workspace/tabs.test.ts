@@ -14,6 +14,8 @@ describe("tabs", () => {
 		expect(tabOf("/docs/new")).toBeNull();
 		expect(tabOf("/files?path=src/a.ts")?.key).toBe("file:src/a.ts");
 		expect(tabOf("/monitors/flows/1")?.key).toBe("page:monitors");
+		// Everything is a tab, so a store entity dropped on a pane (Everything searched to it) has somewhere to go.
+		expect(tabOf("/everything?q=Revenue")?.key).toBe("page:everything");
 	});
 
 	test("a conversation is a tab of its own, apart from the Inbox", () => {
@@ -22,10 +24,11 @@ describe("tabs", () => {
 		expect(tabOf("/inbox?c=cnv_2")?.key).not.toBe(tabOf("/inbox?c=cnv_1")?.key);
 	});
 
-	test("what is stored is read safely", () => {
+	test("what is stored is read safely, and tabs stored before previews existed stay", () => {
 		for (const raw of [null, "nonsense", "1", "{}", '{"tabs":3}']) expect(readTabs(raw).tabs).toEqual([]);
 		const { tabs } = readTabs(JSON.stringify({ tabs: [{ key: "a", label: "A", href: "/c/a" }, { key: "b", label: "B", href: "//evil.example" }, { key: 3 }] }));
 		expect(tabs.map((tab) => tab.key)).toEqual(["a"]);
+		expect(tabs[0]?.preview).toBeUndefined();
 	});
 
 	describe("preview tabs", () => {
@@ -70,10 +73,6 @@ describe("tabs", () => {
 			list.visit("/c/b");
 			list.move("project:b", "project:a");
 			expect(opened(list)).toEqual(["project:b", "project:a"]);
-		});
-
-		test("tabs stored before previews existed stay", () => {
-			expect(readTabs(JSON.stringify({ tabs: [{ key: "a", label: "A", href: "/c/a" }] })).tabs[0]?.preview).toBeUndefined();
 		});
 	});
 

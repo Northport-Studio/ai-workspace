@@ -25,34 +25,25 @@ or move them to a folder.
 `;
 
 describe("spec summaries", () => {
-	test("counts checklist items and pictures, leaving out fenced code and web pictures", () => {
+	test("counts checklist items and pictures, leaving out fenced code, web pictures and paths that leave the workspace", () => {
 		expect(specCounts(SPEC)).toEqual({ criteria: 3, done: 1, images: 1 });
 		expect(specImages(SPEC)).toEqual([{ path: "uploads/asset grid.png", title: "asset-grid-sketch.png" }]);
+		expect(specImages("![x](../../etc/passwd)\n![y](/abs.png)")).toEqual([]);
 	});
 
-	test("the title is the first heading and the paragraph the first text under it", () => {
+	test("the title is the first heading and the paragraph the first text under it, with references read by their label", () => {
 		const summary = specSummary(SPEC);
 		expect(summary.title).toBe("Add bulk select to the asset library");
 		expect(summary.paragraph).toBe("People select a batch of assets, then delete them or move them to a folder.");
 		expect(summary.image?.path).toBe("uploads/asset grid.png");
+		expect(specSummary("# Spec\n\nUse [[block:blk_1]](Design rules) and `BulkBar`.").paragraph).toBe("Use Design rules and BulkBar.");
 	});
 
-	test("a spec whose title is not written yet is untitled, not called by its first section", () => {
+	test("a spec whose title is not written yet is untitled, not called by its first section; an empty one has no title, paragraph, picture or counts", () => {
 		expect(specSummary("# \n\n## Goal\n\n## Acceptance criteria\n\n- [ ]\n")).toEqual({ title: "", paragraph: "", image: null });
 		expect(specCounts("# \n\n- [ ]\n- [ ] \n")).toEqual({ criteria: 0, done: 0, images: 0 });
-	});
-
-	test("an empty spec has no title, paragraph, picture or counts", () => {
 		expect(specSummary("# \n")).toEqual({ title: "", paragraph: "", image: null });
 		expect(specCounts("")).toEqual({ criteria: 0, done: 0, images: 0 });
-	});
-
-	test("a path that leaves the workspace is not a picture of it", () => {
-		expect(specImages("![x](../../etc/passwd)\n![y](/abs.png)")).toEqual([]);
-	});
-
-	test("references are read by their label", () => {
-		expect(specSummary("# Spec\n\nUse [[block:blk_1]](Design rules) and `BulkBar`.").paragraph).toBe("Use Design rules and BulkBar.");
 	});
 
 	test("the count line names only what there is", () => {

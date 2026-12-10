@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { sweepDirectory } from "./trash.ts";
 
 test("only entries past the grace period are removed", () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-trash-"));
+	const dir = tempDir("yard-trash-");
 	const now = Date.now();
 	const old = `yws-1-bulk-select-${now - 30 * 3600_000}`;
 	const fresh = `yws-1-upload-flow-${now - 2 * 3600_000}`;

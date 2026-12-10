@@ -5,7 +5,7 @@ description: Direct messages and channels with the people in your workspace, unr
 section: How-to
 group: Plan in docs
 order: 14
-updated: 2026-12-04
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/inbox/**
   - apps/web/src/lib/messages/**
@@ -62,6 +62,26 @@ A project's **Chat** tab is the one conversation everyone on the project writes 
 their own session; only the owner's agent changes the project. **Share a summary…** there shares an editable summary
 of your agent session, which the other people's agents read as context.
 
+## The chat button {#chat-button}
+
+The round button at the bottom right of every workspace page counts your unread messages (muted conversations
+don't count). It opens a list of:
+
+- **Open projects**: the projects you have open as tabs. With the work split into panes, each one says which pane
+  it is in. A project's chat is a column in its pane, so clicking a project focuses that pane, or opens the
+  project.
+- **People**: your direct messages, the unread ones first.
+- **Groups**: your channels.
+
+A person or a group opens as a chat box docked at the bottom right. Several sit side by side, with the newest
+next to the button. Up to four fit on a wide screen. The ones with no room, and any you minimise, become small
+tabs above the button. A box's header can minimise it, close it, or open the conversation as a tab in Inbox. This
+browser remembers which boxes were open, so they come back after a reload. `Esc` closes the list.
+
+A phone has no chat button or boxes. A bar along the bottom of the screen has **Home**, **Inbox**,
+**Everything**, **Chats** and **Search**, one tap from any page. **Chats** lists your conversations in Inbox, and
+one opens full screen.
+
 ## The Inbox list
 
 Open **Inbox** with no conversation selected to see what is for you, newest first:
@@ -75,6 +95,12 @@ Open **Inbox** with no conversation selected to see what is for you, newest firs
 
 ## Files from messages
 
-**Files** lists the files sent in your conversations under **Messages**, with the conversation, who sent each
-file and when. Nobody else sees them there. **Search** also finds messages by their text, but only in
-conversations you are in.
+[Everything](everything.md) with the **Files** chip on lists the files sent in your conversations under
+**Messages**, with the conversation, who sent each file and when. Nobody else sees them there. ⌘K and Everything's
+search also find messages by their text, but only in conversations you are in.
+
+## When Messages is off
+
+Direct messages and channels are the **Messages** [mod by Yard](../mods/by-yard.md). With it turned off, the
+conversations leave the sidebar, `yard conversation` stops and their API answers `404`; nothing is deleted. Inbox
+itself stays: it is part of Yard's core.

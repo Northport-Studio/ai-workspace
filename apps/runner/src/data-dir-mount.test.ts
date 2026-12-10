@@ -12,13 +12,10 @@ const mountinfo = [
 ].join("\n");
 
 describe("whether the data directory is on a volume the host shares", () => {
-	test("mount points are read from mountinfo, escapes undone", () => {
-		expect(mountPoints(mountinfo)).toContain("/var/lib/yard");
-		expect(mountPoints(mountinfo)).toContain("/srv/with space");
-	});
-
-	test("a path belongs to the longest mount point containing it, never to a sibling with the same prefix", () => {
+	test("mount points are read from mountinfo, escapes undone; a path belongs to the longest one containing it, never to a sibling with the same prefix", () => {
 		const points = mountPoints(mountinfo);
+		expect(points).toContain("/var/lib/yard");
+		expect(points).toContain("/srv/with space");
 		expect(mountOf("/var/lib/yard", points)).toBe("/var/lib/yard");
 		expect(mountOf("/var/lib/yard/runner-2", points)).toBe("/var/lib/yard");
 		expect(mountOf("/var/lib/yard-overiit", points)).toBe("/");
@@ -44,7 +41,7 @@ describe("whether the host's Docker sees the data directory at the same path", (
 	test("RUNNER_DATA_DIR beside the volume names the value, the mounted folder and the fix", () => {
 		const problem = dataDirNotSharedOnHost("/var/lib/yard-130p", compose);
 		expect(problem).toBe(
-			"RUNNER_DATA_DIR is /var/lib/yard-130p, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2.",
+			"RUNNER_DATA_DIR is /var/lib/yard-130p, but this container only shares /var/lib/yard with the host, so Docker cannot see this computer's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2.",
 		);
 	});
 

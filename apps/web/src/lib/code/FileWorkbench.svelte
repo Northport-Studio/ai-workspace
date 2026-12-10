@@ -10,7 +10,6 @@
 	 * tree a heading, puts the repositories under it (`aside`) and shows a
 	 * repository file in place of the editor (`pane`).
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
 	import { untrack, type Snippet } from "svelte";
 	import { Tabs, Button, ConfirmDialog, cx, ExportMenu, FilePathBar, FilesViewMenu, FileTree, FileTreeSection, Icon, PaperPane, setItemDrag, Spinner, Segmented, fileViewItems, type FileTreeNode, type FileView, type IconName } from "@yard/shared/ui";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
@@ -19,32 +18,26 @@
 	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import { fileIcon } from "#lib/files/repo-nodes.ts";
-	import { fileView } from "#lib/files/view-options.svelte.ts";
 	import FileEditor from "./FileEditor.svelte";
 	import QuickOpen from "./QuickOpen.svelte";
 	import SearchPanel from "./SearchPanel.svelte";
 	import { rawFileUrl, rootKey, rootLabel, type CodeRoot } from "./roots.ts";
-	import { isMarkdownPath, markdownViews, WorkbenchState } from "./workbench.svelte.ts";
+	import { isMarkdownPath, type WorkbenchState } from "./workbench.svelte.ts";
 
 	interface Props {
 		workspaceId: string;
-		/** Which directory this is. One workbench per root: mount it under `{#key}` when the root can change. */
-		root: CodeRoot;
+		/** The files of one root, made by whoever shows it (`WorkbenchState`): one per root, so mount it under `{#key}` when the root can change. */
+		bench: WorkbenchState;
 		/** View-only: a viewer, an offline runner, or a reference clone. */
 		readOnly: boolean;
 		/** Why it is read-only, in a sentence. Reference clones explain themselves. */
 		readOnlyReason?: string;
 		/** A line above the files, e.g. the container's name. */
 		title?: string;
-		/** File to open first. */
-		initialPath?: string | null;
 		/** A file the address asks for (a link in the chat was followed), with the line to show; or, with `dir`, a folder to unfold. A new object opens it again. */
 		target?: { path: string; line?: number; dir?: boolean } | null;
-		toast?: (text: string, tone?: "default" | "error") => void;
 		/** The open file gained or lost unsaved changes: whoever can take the workbench away should ask first. */
 		ondirtychange?: (dirty: boolean) => void;
-		/** A save clashed with someone else's change and both versions were kept: open that conflict's review. */
-		onconflict?: (id: string) => void;
 		/** A heading over this root's tree ("Workspace files"), where the column lists more than this root. */
 		heading?: string;
 		/** A wider column whose rows carry icons, and how many files a top folder holds: the Files page. */
@@ -59,9 +52,11 @@
 		compact?: boolean;
 	}
 
-	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange, onconflict, heading, roomy = false, aside, pane = null, onpick, compact = false }: Props = $props();
+	let { workspaceId, bench, readOnly, readOnlyReason, title, target = null, ondirtychange, heading, roomy = false, aside, pane = null, onpick, compact = false }: Props = $props();
 
-	const bench = untrack(() => new WorkbenchState({ workspaceId, root, toast, initialPath, onconflict, conflicted: (path) => files?.conflicted(root, path) ?? false }));
+	const root = $derived(bench.root);
+	const fileView = $derived(bench.view);
+	const markdownViews = $derived(bench.markdownViews);
 	// Before `start`, so the file that was asked for is the first one opened.
 	$effect(() => {
 		const wanted = target;
@@ -83,8 +78,8 @@
 
 	/** Below this width the tree is a drawer over the editor (above Monaco's own layers) instead of a column beside it. */
 	const NARROW = 560;
-	let width = $state(0);
-	let treeOpen = $state(false);
+	let width = $state(0); // ui-state: measured width
+	let treeOpen = $state(false); // ui-state: the file tree is open on a narrow screen
 	const narrow = $derived(compact || (width > 0 && width < NARROW));
 	// The narrow bar has room for the state only.
 	const note = $derived.by(() => {
@@ -100,7 +95,7 @@
 	}
 
 	/** Bumped to put the caret in the search box again. */
-	let searchFocus = $state(0);
+	let searchFocus = $state(0); // ui-state: bumped to focus the search box
 	function openSearch(selected = "") {
 		bench.openSearch(selected);
 		treeOpen = true;
@@ -131,7 +126,7 @@
 		return true;
 	}
 
-	let shell = $state<HTMLElement>();
+	let shell = $state<HTMLElement>(); // ui-state: the shell's element
 	function keydown(event: KeyboardEvent) {
 		shortcut(event);
 	}
@@ -188,7 +183,7 @@
 		const prefix = files?.busyKey(root, "") ?? "";
 		return key?.startsWith(prefix) ? key.slice(prefix.length) : null;
 	});
-	let menu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ node: FileTreeNode; anchor: HTMLElement } | null>(null); // ui-state: the tree menu that is open
 	/** What a row's "Delete…" asks about, when it is a row of this root. */
 	const removing = $derived.by(() => {
 		const asked = files?.pendingRemove;
@@ -352,5 +347,5 @@
 {/if}
 
 {#if bench.pending}
-	<DiscardChangesDialog file={bench.path?.split("/").pop() ?? "This file"} action={bench.pending.close ? "close" : "open"} onconfirm={() => bench.confirmSwitch()} oncancel={() => bench.cancelSwitch()} />
+	<ConfirmDialog title="Discard unsaved changes?" body={`${(bench.path?.split("/").pop() ?? "This file") || "The open file"} has changes that are not saved. ${bench.pending.close ? "Closing it" : "Opening another file"} drops them.`} confirmLabel="Discard changes" tone="danger" onconfirm={() => bench.confirmSwitch()} oncancel={() => bench.cancelSwitch()} />
 {/if}

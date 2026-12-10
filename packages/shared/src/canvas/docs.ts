@@ -10,6 +10,7 @@
  */
 import * as Y from "yjs";
 import { newId } from "../ids.ts";
+import { foldAccents, slugify } from "../slug.ts";
 import { blockTitle, DocMeta, FolderPath, pageFragmentName, type Block } from "./model.ts";
 import { blocksMap, getBlock, readBlocks, readSettings } from "./ops.ts";
 
@@ -169,23 +170,6 @@ export function placeInDoc(doc: Y.Doc, docId: string, blockIds: readonly string[
 	return blocks.map((b) => b.id);
 }
 
-/**
- * Places a canvas (a sheet of kind `canvas`) in a doc as `[[canvas:<sheet id>]](title)`: a row of its own, folded,
- * that people expand into its quick view. False when the doc is not on this board.
- */
-export function placeCanvasInDoc(doc: Y.Doc, docId: string, canvas: { id: string; title: string }, at: PlaceAt = "end", origin?: unknown): boolean {
-	if (!getDoc(doc, docId)) return false;
-	const page = pageFragment(doc, docId);
-	doc.transact(() => {
-		const el = new Y.XmlElement("reference");
-		el.setAttribute("kind", "canvas");
-		el.setAttribute("target", canvas.id);
-		el.setAttribute("title", canvas.title);
-		page.insert(indexFor(page, at), [el]);
-	}, origin);
-	return true;
-}
-
 /** A doc of the board by its id, else by its title (the newest of that title, ignoring case and archived docs last). */
 export function findDoc(doc: Y.Doc, idOrTitle: string): DocMeta | null {
 	const docs = readDocs(doc);
@@ -293,16 +277,8 @@ export function uploadsOf(doc: Y.Doc): Block[] {
 }
 
 /** Lowercase words joined by dashes: a doc's file name (`docs/<id prefix>-<slug>.md`) and a folder name the agent makes. */
-export function slugify(title: string, fallback = "untitled"): string {
-	const slug = title
-		.normalize("NFKD")
-		.replace(/[̀-ͯ]/g, "")
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.slice(0, 60)
-		.replace(/-+$/, "");
-	return slug || fallback;
+export function docFileSlug(title: string, fallback = "untitled"): string {
+	return slugify(foldAccents(title), 60) || fallback;
 }
 
 /** The start of a doc's file name: the first 8 characters of its id, which no rename changes. */
@@ -317,7 +293,7 @@ export function docSlugs(docs: readonly DocMeta[]): Map<string, string> {
 	const out = new Map<string, string>();
 	const used = new Set<string>();
 	for (const meta of docs) {
-		const base = `${docFilePrefix(meta.id)}-${slugify(meta.title || "untitled")}`;
+		const base = `${docFilePrefix(meta.id)}-${docFileSlug(meta.title || "untitled")}`;
 		let slug = base;
 		for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
 		used.add(slug);

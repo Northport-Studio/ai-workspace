@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { type CheckResult, checksReady, engineName, type Probe, runChecks } from "./check.ts";
+import type { CheckResult } from "@yard/shared/desktop";
+import { checksReady, engineName, type Probe, runChecks } from "./check.ts";
 import { dockerDmgUrl, installPlan, WINGET_ALREADY } from "./install.ts";
 
 const GB = 1e9;
@@ -102,10 +103,8 @@ describe("yard runner check", () => {
 	});
 
 	test("engines are named from their docker context", () => {
-		expect(engineName("desktop-linux")).toBe("Docker Desktop");
-		expect(engineName("colima")).toBe("Colima");
-		expect(engineName("rancher-desktop")).toBe("Rancher Desktop");
-		expect(engineName("default")).toBe("Docker");
+		const names = { "desktop-linux": "Docker Desktop", colima: "Colima", "rancher-desktop": "Rancher Desktop", default: "Docker" };
+		for (const [context, name] of Object.entries(names)) expect(engineName(context)).toBe(name);
 	});
 });
 

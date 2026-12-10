@@ -34,11 +34,11 @@ describe("repoNodes", () => {
 	});
 
 	test("while the files are listed, or when they cannot be, a line says so and nothing can be picked", () => {
-		const states: Record<string, RepoListing | undefined> = { atlas: undefined, "design-system": { status: "error", files: [], truncated: false, error: "The runner is offline." } };
+		const states: Record<string, RepoListing | undefined> = { atlas: undefined, "design-system": { status: "error", files: [], truncated: false, error: "The computer is offline." } };
 		const nodes = repoNodes(repos, (slug) => states[slug], () => true);
 		expect(nodes.filter((node) => node.note).map((node) => [node.name, node.note])).toEqual([
 			["Listing files…", "plain"],
-			["The runner is offline.", "error"],
+			["The computer is offline.", "error"],
 		]);
 		// Keys stay unique, whatever a repository holds.
 		expect(new Set(nodes.map((node) => node.path)).size).toBe(nodes.length);

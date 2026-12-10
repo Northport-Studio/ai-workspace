@@ -64,7 +64,7 @@ export function dataDirProblemMessage(dataDir: string, shared: string | null, ho
 	const fix = shared
 		? `Remove RUNNER_DATA_DIR to use ${shared}, or set it to a folder inside it such as ${shared === "/" ? "" : shared}/runner-2.`
 		: "Mount a folder at the same path on both sides (with the compose file: /var/lib/yard:/var/lib/yard) and set RUNNER_DATA_DIR to it or a folder inside it.";
-	return `${why}, so Docker cannot see this runner's files and no workspace can start. ${fix}`;
+	return `${why}, so Docker cannot see this computer's files and no workspace can start. ${fix}`;
 }
 
 /**
@@ -102,7 +102,7 @@ export function ownContainerId(mountinfo: string, hostname = process.env.HOSTNAM
 	return hostname?.trim() || null;
 }
 
-/** This process runs in a Docker container (the runner image, `docker-compose.runner.yml`). */
+/** This process runs in a Docker container (runner-compose.yml, or the runner image from compose.yml's `runner` profile). */
 export const inContainer = (): boolean => existsSync("/.dockerenv");
 
 /** This container's id as Docker knows it, or null when `/proc/self/mountinfo` cannot be read and there is no `HOSTNAME`. */

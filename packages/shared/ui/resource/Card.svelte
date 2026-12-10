@@ -7,6 +7,7 @@
 	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import { TONE_CHIP } from "../tone.ts";
 	import type { IconName } from "../icons.ts";
 	import type { EntityRef } from "../../src/entity/index.ts";
 	import DragIcon from "./DragIcon.svelte";
@@ -71,7 +72,8 @@
 	const view = $derived(ref ? resourceView(ref, title) : null);
 	const canDrag = $derived(draggable && !!view?.draggable);
 	const hasHead = $derived(!!(title || head || actions || canDrag));
-	const TONE = { neutral: "bg-bg-subtle text-fg", ok: "bg-ok-bg text-ok-text", warn: "bg-warn-bg text-warn-text", danger: "bg-danger-bg text-danger-text", info: "bg-info-bg text-info-text" };
+	/** The head in its tone's chip colours; a neutral head is the subtle panel colour, not a chip's grey. */
+	const TONE = { ...TONE_CHIP, neutral: "bg-bg-subtle text-fg" };
 
 	function dragstart(event: DragEvent) {
 		if (!ref || !canDrag) return;

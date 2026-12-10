@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button, PageHeader, Segmented } from "@yard/shared/ui";
 	import { APPROVAL_TEXT, LEVELS } from "../levels.ts";
-	import type { ControlDetails } from "../types.ts";
+	import type { ControlDetails } from "@yard/shared/desktop";
 
 	interface Props {
 		control: ControlDetails | null;

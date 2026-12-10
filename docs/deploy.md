@@ -1,8 +1,15 @@
 # Deploying Yard
 
-For one machine, `yard server` runs all of it from the `yard` executable:
-[self-hosting.md](self-hosting.md). This page is the team setup with Docker
-Compose, a domain and TLS.
+There is one deploy path, in two sizes:
+
+- **Small install:** `yard server`, one executable with the API, the web app
+  and an embedded database (PGlite) on one machine:
+  [self-hosting.md](self-hosting.md).
+- **Team install:** `compose.yml` at the repository root with the `server`
+  profile (Postgres, the API and the web app as containers), a domain and
+  TLS. This page.
+
+Both run the same API and web app from the same release.
 
 Three things run in production:
 
@@ -24,22 +31,46 @@ cp deploy/.env.example deploy/.env    # fill in the URLs, a database password an
 docker compose --env-file deploy/.env up -d --build
 ```
 
-The compose file is `docker-compose.yml` at the repository root. On Coolify
-(or another platform that deploys a compose file from the repository), point
-it at `/docker-compose.yml` and set the variables from `deploy/.env.example`
-in its environment settings, `MASTER_KEY` included; nothing has to exist on
-the server beforehand. Values containing `$` must be marked literal there
-(Coolify's "Is Literal?"), or compose reads `$NAME` inside them as a variable.
-Coolify publishes no host ports for this stack (its own proxy uses 8080): in
-the service settings give `web` the domain `https://app.example.com:8080` and
-`api` the domain `https://api.example.com:8787`. The `:port` tells Coolify's
-proxy which container port to route to; WebSockets pass through it as is.
+`compose.yml` has three profiles, and a service runs only when its profile is
+on:
 
-Run by hand, this starts Postgres, the API on `127.0.0.1:8787` and the web app
-on `127.0.0.1:8080`. Those bindings come from `docker-compose.override.yml`,
-which compose loads automatically when no `-f` is given (if you pass
-`-f docker-compose.yml`, add `-f docker-compose.override.yml` too). Put your
-TLS proxy in front:
+| Profile | Services | For |
+| --- | --- | --- |
+| `server` | `db` (Postgres), `api`, `web` (Caddy serving the static build, `deploy/Caddyfile.web`) | the team install |
+| `runner` | `runner` | a runner on a compose host ([runner.md](runner.md)) |
+| `dev` | `postgres` on `127.0.0.1:5432` | tests against Postgres in development ([development.md](development.md)) |
+
+`deploy/.env.example` sets `COMPOSE_PROFILES=server`, so the command above
+starts the server; `--profile server` on the command line does the same.
+Every variable compose reads is in that file with what it means. It is
+generated from the env schemas (`apps/api/src/env.ts`,
+`apps/runner/src/env.ts`) with `bun run release:env`, and `bun run check`
+fails when it is out of date.
+
+This starts Postgres, the API and the web app. `compose.yml` itself binds no
+host port: it exposes the API on 8787 and the web app on 8080 to a proxy on
+compose's network. `deploy/.env.example` also sets
+`COMPOSE_FILE=compose.yml:deploy/compose.ports.yml`, and that override
+publishes them on `127.0.0.1:8787` and `127.0.0.1:8080` for a TLS proxy on the
+same host. `YARD_API_PORT` and `YARD_WEB_PORT` move them (a host address and
+port, e.g. `127.0.0.1:18080`, or `8080` for every interface).
+
+On Coolify (or another platform that deploys a compose file from the
+repository), set Docker Compose Location to `/compose.yml` (not the old
+`/docker-compose.yml`, which is gone) and set the variables from
+`deploy/.env.example` in its environment settings, `COMPOSE_PROFILES=server`
+and `MASTER_KEY` included; nothing has to exist on the server beforehand.
+Without `COMPOSE_PROFILES=server` compose starts no service at all.
+Leave out `COMPOSE_FILE`, `YARD_API_PORT` and `YARD_WEB_PORT`: Coolify's proxy
+reaches the containers on its own network, so nothing is bound on the host
+and nothing clashes with Coolify's own 8080. Values
+containing `$` must be marked literal there (Coolify's "Is Literal?"), or
+compose reads `$NAME` inside them as a variable. In the service settings
+give `web` the domain `https://app.example.com:8080` and `api` the domain
+`https://api.example.com:8787`. The `:port` tells Coolify's proxy which
+container port to route to; WebSockets pass through it as is.
+
+Run by hand, put your TLS proxy in front:
 
 - `https://app.example.com` → `127.0.0.1:8080`
 - `https://api.example.com` → `127.0.0.1:8787`, with WebSocket upgrades
@@ -92,6 +123,9 @@ window.__YARD_CONFIG__ = { apiUrl: "https://api.example.com" };
 security policy. A host with its own headers must let the app frame itself
 (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`): with `DENY` or
 `'none'`, the browser refuses docs and other pages opened in a pane.
+`/view-frame.html` (the page a mod's view `frame` loads) gets a policy of
+its own, not the app's: copy its `header /view-frame.html` block, and keep
+the app's policy off that path, or custom elements in views draw blank.
 
 ## Passkeys and two-factor sign-in
 
@@ -128,6 +162,12 @@ a secret environment variable. It wins over the file.
   new key was just made.
 
 ## Environment
+
+Every variable, with its default and meaning, is in `.env.example`
+(development) and `deploy/.env.example` (compose), both generated from the
+schemas in `apps/api/src/env.ts` and `apps/runner/src/env.ts`; the API and
+the runner check their environment against them when they start. The ones
+that matter most:
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
@@ -236,12 +276,12 @@ Buckets are a registry. Instance admins add the host's buckets on
 the default for new workspaces. A workspace is pinned to the bucket it was
 made in (the New workspace dialog offers a choice when there are several)
 and stays there: adding or changing buckets never moves existing
-workspaces. At the first boot after this change every existing workspace is
-pinned to the bucket that holds its files.
+workspaces. A workspace not yet pinned is pinned to its org's default bucket
+before any bucket is added, changed or removed.
 
 **Upgrading.** A bucket that an earlier version imported from `S3_*` is removed
-from the registry at boot. Its workspaces are re-pinned to the admin default
-bucket and re-synced from their runner; the old objects stay in the `S3_*`
+from the registry by migration `0140`. Its workspaces are re-pinned to the
+default bucket and re-synced from their runner; the old objects stay in the `S3_*`
 bucket and are not migrated. To keep using that bucket for workspaces, add it
 on `/admin/storage` before upgrading and move the workspaces to it.
 
@@ -276,7 +316,7 @@ from your web origin, because browsers upload straight to it.
 
 ## Runners
 
-Connect one from the app (the Runners pill → Connect a machine): install Yard
+Connect one from the app (**Computers** in the sidebar → **Connect a machine**): install Yard
 on the machine (the desktop app, the one-line installer, or the compose file
 `GET /runner-compose.yml` for Coolify and other compose hosts; none of them
 carries a token), then run `yard connect` there and confirm its code in the
@@ -285,40 +325,46 @@ runners, shared by every organization, are registered by an instance admin.
 
 The API hands out the runner builds itself, so the repository can stay
 private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and
-`/v1/runner/releases` are public and serve what `RUNNER_DIST_DIR` holds (`bun run build:runner`
-output). The API image builds them for every platform, which adds about
-150 MB and a few minutes to `docker build`; pass
-`--build-arg RUNNER_TARGETS=linux-x64,darwin-arm64` to build fewer.
+`/v1/runner/releases` are public and serve what `RUNNER_DIST_DIR` holds
+(`bun run release build runner --sign` output), or the release store
+`RELEASE_STORE` names (see Yard for desktop below). By default the images
+build from the checkout: the web image builds the web app, and the API image
+builds the runner archives for every platform, unsigned (the archives add
+about 150 MB to the API image). The build argument
+`RUNNER_TARGETS=linux-x64,darwin-arm64` builds fewer platforms.
+`bun run release build images` builds them once outside, signed when
+`YARD_RELEASE_SIGNING_KEY` is set, and passes `DIST=prebuilt` so the images
+copy `dist/runner` and `dist/web` instead.
 
 ### Yard for desktop
 
 Connect a machine offers the desktop app's installers once there are
-some to offer. The API serves them itself when `DESKTOP_RELEASES_REPO` is set
-to the repository the desktop workflow (`.github/workflows/desktop.yml`)
-publishes to, for example `Northport-Studio/ai-workspace`; it may be private,
-since the API reads it with its GitHub App (installed on that repository,
-`contents: read`). A release:
+some to offer. The API serves them itself from its release store:
+`RELEASE_STORE` (`dir:<path>`, `s3://<bucket>/<prefix>` or
+`github:<owner>/<repo>`, for the runner's archives too), or else
+`DESKTOP_RELEASES_REPO`, the repository the release workflow
+(`.github/workflows/release.yml`) publishes to, for example
+`Northport-Studio/ai-workspace`. A GitHub repository may be private, since
+the API reads it with its GitHub App (installed on that repository,
+`contents: read`). Without GitHub, `bun run release publish --to dir <path>`
+or `--to s3 s3://<bucket>/<prefix>` puts a release where `RELEASE_STORE`
+points. A release:
 
-1. Merge into `main`. A push to `main` builds nothing: the app is tested and
-   built once per release, when one is asked for.
-2. In GitHub's Actions tab, run the `desktop` workflow on `main` (or the
-   branch to release) with a version, for example `0.1.5`. Pushing a
-   `desktop-v0.1.5` tag on a commit does the same. The run tests and builds
-   that commit with that version, so `version` in
-   `apps/desktop/src-tauri/tauri.conf.json` does not need a bump. The version
-   must be `<MAJOR>.<MINOR>.<PATCH>`, since the Windows MSI takes nothing
-   else. The run leaves a draft release `desktop-v0.1.5` holding
-   `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`, `Yard-windows-x64.exe`,
-   `Yard-linux-x64.AppImage`, the updater's files and its `latest.json`.
-   When a test or build fails, no release is made: fix it and run it again.
-   Running it again for a version whose draft exists rebuilds the draft's
-   files; a version already published is refused. Run without a version, it
-   only builds (installers kept with the run, nothing published).
-3. Publish the draft on GitHub. Publishing creates the tag, whose push starts
-   the workflow again; it stops in its first job, since the release already
-   holds its build, so nothing is built twice. Within five minutes the dialog links to
+1. Bump the root `VERSION` (`bun run release version set 0.67.0`; one
+   `<MAJOR>.<MINOR>.<PATCH>` version for the runner and the desktop app) and
+   merge into `main`. A push to `main` builds nothing.
+2. Push the tag `v0.67.0` on that commit, or run the `release` workflow by
+   hand on it with "publish" ticked. The run tests and builds that commit and
+   leaves a draft release `v0.67.0` holding the runner's archives and
+   `manifest.json`, `Yard-macos-arm64.dmg`, `Yard-macos-x64.dmg`,
+   `Yard-windows-x64.exe`, `Yard-linux-x64.AppImage`, the updater's files and
+   its `latest.json`. When a test or build fails, no release is made: fix it
+   and run it again (a draft's files are replaced; a version already
+   published is refused). Run by hand without "publish", it only builds.
+3. Publish the draft on GitHub. Within five minutes the dialog links to
    `/v1/desktop/latest/<installer>`, a redirect to GitHub's signed download
    link, and the app's updater reads `/v1/desktop/latest/latest.json`.
+   Releases tagged `desktop-v…` before the one tag scheme are still read.
 
 The workflow needs the secrets listed at its top, and the repository variable
 `DESKTOP_DOWNLOAD_URL` when the API is not `https://api.useyard.app`

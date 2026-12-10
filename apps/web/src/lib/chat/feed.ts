@@ -1,13 +1,12 @@
 /** Pure helpers for the chat feed. */
 
 import { askedInEdit } from "@yard/shared/doc";
+import { plural } from "@yard/shared";
 import type { ChatLogTone } from "@yard/shared/ui";
 import type { ChatGitEvent } from "@yard/shared/contract";
 import { previewKind } from "#lib/files/preview-kind.ts";
 
 export type StepKind = "read" | "edit" | "run" | "search" | "other";
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What the tests the turn ran came to: the last run's counts. */
 export interface TurnTests {
@@ -299,4 +298,14 @@ export function linkSteps<T extends { kind: string; label: string; detail?: stri
 		const image = step.kind === "read" && previewKind(step.detail) === "image" ? (fileSrc?.(step.detail) ?? undefined) : undefined;
 		return href || image ? { ...step, href, image } : step;
 	});
+}
+
+/** The main agent's own steps, linked: a subagent's are shown in its thread, and its `Delegated:` step opens that thread. */
+export function mainSteps<T extends { id: string; kind: string; label: string; detail?: string; input?: string; done?: boolean; parent?: string | null }>(
+	steps: T[],
+	subagents: { id: string; description: string; agentType?: string }[] | undefined,
+	fileHref?: (text: string) => string | null,
+	fileSrc?: (path: string) => string | null,
+): (T & Partial<ShapedStep> & { href?: string; image?: string; opens?: boolean })[] {
+	return linkSteps(steps.filter((step) => !step.parent), fileHref, fileSrc, subagents).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
 }

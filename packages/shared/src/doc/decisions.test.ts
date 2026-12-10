@@ -40,13 +40,15 @@ describe("decisions in a doc", () => {
 		expect(decisionsOf(markdownToNode(markdown).child(0).attrs)).toEqual(rows);
 	});
 
-	test("a fence that does not read stays a code block, unchanged", () => {
+	test("a fence that does not read stays a code block, unchanged; rows someone tampered with are written as one", () => {
 		for (const body of ["Users | Many | maybe |", "Users | Many", "a | b | you | c | d", "Users | Many | you |\nNot a row at all"]) {
 			const markdown = `## Scale\n\n\`\`\`decisions\n${body}\n\`\`\`\n`;
 			expect(readDecisions(body)).toBeNull();
 			expect(types(markdown)).toEqual(["heading", "codeBlock"]);
 			expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
 		}
+		const node = docSchema.nodes.decisions!.create({ rows: "not | a row" });
+		expect(nodeToMarkdown(docSchema.nodes.doc!.create(null, [node]))).toBe("```text\nnot | a row\n```\n");
 	});
 
 	test("a table the way agents write one reads as rows, and is written back in the fence's own form", () => {
@@ -73,12 +75,6 @@ describe("decisions in a doc", () => {
 		expect(decisionsInMarkdown(markdown)[0]!.rows).toHaveLength(4);
 	});
 
-	test("rows someone tampered with are kept as a code block", () => {
-		const node = docSchema.nodes.decisions!.create({ rows: "not | a row" });
-		const markdown = nodeToMarkdown(docSchema.nodes.doc!.create(null, [node]));
-		expect(markdown).toBe("```text\nnot | a row\n```\n");
-	});
-
 	test("decisionsInMarkdown finds every fence with the heading above it", () => {
 		const found = decisionsInMarkdown(`Before any heading\n\n\`\`\`decisions\nA | B | you |\n\`\`\`\n\n${PAGE}\n\`\`\`md\n## Not a heading\n\`\`\`decisions\nX | Y | you |\n\`\`\`\n\n~~~decisions\nbad\n~~~\n`);
 		expect(found.map((f) => [f.section, f.rows.length])).toEqual([
@@ -94,11 +90,8 @@ describe("decisions in a doc", () => {
 describe("keepLimits", () => {
 	const kubernetes: LimitRow = { section: "Scale", key: "Kubernetes", value: "No, not below 10k concurrent", state: "limit", why: "Cost limit" };
 
-	test("a page whose Limits are as they were is left as it is", () => {
+	test("a page whose Limits are as they were is left as it is; a Limit an agent decided or changed is written back, the other rows of its fence stay", () => {
 		expect(keepLimits(PAGE, [kubernetes])).toEqual({ text: PAGE, restored: [] });
-	});
-
-	test("a Limit an agent decided or changed is written back; the other rows of its fence stay", () => {
 		const crossed = PAGE.replace("Kubernetes | No, not below 10k concurrent | limit | Cost limit", "Kubernetes | Yes, from day one | assumed | Easier to scale");
 		const { text, restored } = keepLimits(crossed, [kubernetes]);
 		expect(restored).toEqual(["Kubernetes"]);

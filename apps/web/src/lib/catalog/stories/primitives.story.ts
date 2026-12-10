@@ -2,6 +2,7 @@ import { Avatar, Icon, Logo, Spinner, Status } from "@yard/shared/ui";
 import { ICON_NAMES } from "@yard/shared/ui";
 import { defineStory } from "../story.ts";
 import ButtonStory from "./ButtonStory.svelte";
+import DotStory from "./DotStory.svelte";
 import FieldStory from "./FieldStory.svelte";
 import IconButtonStory from "./IconButtonStory.svelte";
 import ModalStory from "./ModalStory.svelte";
@@ -165,6 +166,20 @@ export default [
 			Draft: { label: "Draft", tone: "neutral" },
 			"Plain done": { label: "Done", tone: "ok", variant: "plain" },
 		},
+	}),
+	defineStory({
+		component: "Dot",
+		title: "Dot",
+		section,
+		note: "a status in a dot, in its tone's fill (neutral is the muted grey); always beside its word or inside a button that says it. 8px in rows, 10px on an avatar with a ring, 6px beside small text",
+		render: DotStory,
+		argTypes: {
+			tone: { control: "select", options: ["ok", "warn", "danger", "info", "neutral"] },
+			size: { control: "range", min: 6, max: 10, step: 2 },
+			word: { control: "text", label: "Word beside it" },
+		},
+		args: { tone: "ok", size: 8, word: "Ready" },
+		presets: { Ready: {}, "Needs you": { tone: "warn", word: "Needs you" }, Failed: { tone: "danger", word: "Failed" }, Working: { tone: "info", word: "Working" }, Stopped: { tone: "neutral", word: "Stopped" }, Small: { size: 6, word: "Unsaved", tone: "warn" }, Avatar: { size: 10 } },
 	}),
 	defineStory({
 		component: "Avatar",

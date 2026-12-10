@@ -33,7 +33,6 @@ function read(workspaceId: string): AgentChoice {
  * account the person used last.
  */
 export class AgentChoiceState {
-	readonly accounts = new AgentAccountsState();
 	choice = $state.raw<AgentChoice>({});
 	/** The model pill the picker hangs from while it is open. */
 	anchor = $state<HTMLElement | null>(null);
@@ -42,6 +41,8 @@ export class AgentChoiceState {
 		private readonly workspaceId: string,
 		/** The workspace's default agent. */
 		private readonly defaults: () => Defaults,
+		/** The person's agent accounts: shared with whatever else reads them in the same place. */
+		readonly accounts = new AgentAccountsState(),
 	) {
 		this.choice = read(workspaceId);
 	}
@@ -149,6 +150,6 @@ export class AgentChoiceState {
 }
 
 /** The pick of a workspace, falling back on its default agent, model and effort: what every composer of it starts from. */
-export function workspaceAgent(session: { workspace: { id: string; defaultAgent?: string | null; defaultModel?: string | null; defaultEffort?: string | null } | null }): AgentChoiceState {
-	return new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null }));
+export function workspaceAgent(session: { workspace: { id: string; defaultAgent?: string | null; defaultModel?: string | null; defaultEffort?: string | null } | null }, accounts?: AgentAccountsState): AgentChoiceState {
+	return new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null }), accounts);
 }

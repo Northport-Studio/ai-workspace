@@ -1,5 +1,5 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
-import { hub } from "#lib/realtime/hub.ts";
+import { live } from "#lib/realtime/live.ts";
 import type { components } from "@yard/shared/client";
 import { errorText } from "#lib/format/nav.ts";
 import type { QueueScope, RunnerLoadSettings } from "#lib/runners/load.svelte.ts";
@@ -8,7 +8,6 @@ export type Runner = components["schemas"]["Runner"];
 export type CreatedRunner = components["schemas"]["CreatedRunner"];
 export type RotatedRunnerToken = components["schemas"]["RotatedRunnerToken"];
 export type RunnerReleases = components["schemas"]["RunnerReleases"];
-export type RunnerUpdateStarted = components["schemas"]["RunnerUpdateStarted"];
 export type RunnerUpdateResult = components["schemas"]["RunnerUpdateResult"];
 export type RunnerBusy = components["schemas"]["RunnerBusy"];
 
@@ -35,7 +34,7 @@ const UPDATE_GRACE_MS = 5 * 60_000;
 export function runnerComposeNotice(runner: Runner, latest: number | null | undefined): string | null {
 	const deployed = runner.capabilities?.composeFile;
 	if (deployed == null || !latest || deployed >= latest) return null;
-	return `New Docker Compose file: version ${latest}, this runner was deployed from version ${deployed}. Redeploy it with the new runner-compose.yml (Update only replaces the runner inside the container)`;
+	return `New Docker Compose file: version ${latest}, this computer was deployed from version ${deployed}. Redeploy it with the new runner-compose.yml (Update only replaces the computer's software inside the container)`;
 }
 
 /** The runners an organization can use: its own, the official ones, and the signed-in person's personal ones. */
@@ -49,7 +48,6 @@ export class RunnersState {
 	updating = $state<Record<string, { to: string; since: number }>>({});
 	/** Set when a runner did not come back on its new build in time; the page shows it once and clears it. */
 	stuck = $state<string | null>(null);
-	#timer: ReturnType<typeof setInterval> | null = null;
 	#reload: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 
@@ -110,25 +108,25 @@ export class RunnersState {
 
 	/**
 	 * Keeps the list fresh while a page is open: a runner that connects or drops flips at once (the org channel's
-	 * `runner.status`), and a reading follows for what came with it (version, last seen, hardware). The poll stays
-	 * as the fallback for a socket that is down. Returns the stop function.
+	 * `runner.status`), and a reading follows for what came with it (version, last seen, hardware). It is read again
+	 * after a reconnect, and once a minute only while the socket is down. Returns the stop function.
 	 */
-	watch(everyMs = 5000): () => void {
+	watch(): () => void {
 		const org = this.orgId();
-		void this.load();
-		this.#timer = setInterval(() => void this.load(), everyMs);
-		let off = () => {};
-		if (org) {
-			hub.start();
-			off = hub.subscribe(`org:${org}`, (event) => {
-				if (event.name !== "runner.status") return;
-				this.apply(event.payload as { runnerId?: string; online?: boolean });
-			});
+		if (!org) {
+			void this.load();
+			return () => {};
 		}
+		const off = live({
+			channels: [`org:${org}`],
+			matches: (event) => {
+				if (event.name === "runner.status") this.apply(event.payload as { runnerId?: string; online?: boolean });
+				return false;
+			},
+			load: () => void this.load(),
+		});
 		return () => {
 			off();
-			if (this.#timer) clearInterval(this.#timer);
-			this.#timer = null;
 			if (this.#reload) clearTimeout(this.#reload);
 			this.#reload = null;
 		};
@@ -254,7 +252,7 @@ export class RunnersState {
 				this.confirmUpdate = { id, busy: busy.work.length || busy.hidden ? busy : ((await this.busy(id)) ?? busy) };
 				return "confirm";
 			}
-			this.error = err instanceof ApiRequestError && err.code === "runner_update_unsupported" ? "This runner predates updates from the app. Run yard update on its machine once." : errorText(err);
+			this.error = err instanceof ApiRequestError && err.code === "runner_update_unsupported" ? "This computer predates updates from the app. Run yard update on its machine once." : errorText(err);
 			// runner_update_manual's message carries the command to run on the machine; the dialog shows it with Copy too.
 			return null;
 		}
@@ -277,7 +275,7 @@ export class RunnersState {
 			else await unwrap(api.POST("/v1/orgs/{org}/runners/{id}/restart", { params: { path: { org, id } }, body }));
 			return true;
 		} catch (err) {
-			this.error = err instanceof ApiRequestError && err.code === "runner_restart_unsupported" ? "This runner cannot be restarted from the app yet. Update it once first." : errorText(err);
+			this.error = err instanceof ApiRequestError && err.code === "runner_restart_unsupported" ? "This computer cannot be restarted from the app yet. Update it once first." : errorText(err);
 			return false;
 		}
 	}

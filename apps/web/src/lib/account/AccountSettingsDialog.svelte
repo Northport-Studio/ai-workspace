@@ -23,9 +23,12 @@
 		tab: AccountSection;
 		ontab: (tab: AccountSection) => void;
 		onclose: () => void;
+		/** The Send feedback dialog is open, and what opens it: the app's one dialog (`feedback.svelte.ts`). */
+		feedbackOpen: boolean;
+		onfeedback: () => void;
 	}
 
-	let { user, appearance, tab, ontab, onclose }: Props = $props();
+	let { user, appearance, tab, ontab, onclose, feedbackOpen, onfeedback }: Props = $props();
 
 	const items = ACCOUNT_SECTIONS.map((section) => ({ value: section.id, label: section.label }));
 	const title = $derived(ACCOUNT_SECTIONS.find((section) => section.id === tab)?.label ?? "Account");
@@ -66,5 +69,5 @@
 			</div>
 		{/snippet}
 	</svelte:boundary>
-	{#snippet headerTools()}<FeedbackButton where={{}} />{/snippet}
+	{#snippet headerTools()}<FeedbackButton open={feedbackOpen} onshow={onfeedback} />{/snippet}
 </SettingsDialogShell>

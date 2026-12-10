@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { BlockId, BlockPath, SheetId } from "../canvas/model.ts";
 import { RANGE_MAX } from "../entity/conversation-range.ts";
-import { ENTITY_KINDS, type EntityRef } from "../entity/ref.ts";
+import { MOD_KIND_PATTERN } from "../entity/mod-kinds.ts";
+import { CORE_STORE_KINDS, ENTITY_KINDS, type EntityKind, type EntityRef } from "../entity/ref.ts";
 
 /** A path under the workspace home given as context ("this file"): a note, a doc, an upload, a prototype's page, a repository file under `repos/`. */
 export const ContextPath = BlockPath.refine((p) => p !== "", "a path is required").meta({ id: "ContextPath" });
@@ -22,6 +23,9 @@ export const ConversationRangeSchema = z
 	])
 	.meta({ id: "ConversationRange" });
 
+/** A kind given as context: one of the registry's, a store kind of the core's (`chart`) or a mod's (`jira.issue`), which the API looks up in the store. */
+const ContextKind = z.union([z.enum(ENTITY_KINDS), z.enum(CORE_STORE_KINDS), z.string().regex(MOD_KIND_PATTERN)]) as unknown as z.ZodType<EntityKind>;
+
 /**
  * A thing given as context (`EntityRef`): a doc, a block of a sheet, a canvas, a file, a repository and a ref in it,
  * a monitor, a stat. The API resolves it, with everything it depends on, into the files the agent reads. Ids are
@@ -29,7 +33,7 @@ export const ConversationRangeSchema = z
  */
 export const ContextEntity = z
 	.object({
-		kind: z.enum(ENTITY_KINDS),
+		kind: ContextKind,
 		id: z.string().min(1).max(600),
 		label: z.string().max(300).optional(),
 		blockType: z.string().regex(/^[a-z]{1,40}$/).optional(),
@@ -85,3 +89,50 @@ export function contextEntityOf(ref: EntityRef): ContextEntity {
 
 /** What a request may give as context: things, and files by their paths. */
 export const CONTEXT_LIMIT = 100;
+
+/**
+ * What the composer's chips would give, sized before sending (`POST /v1/workspaces/{ws}/context/preview`): the same
+ * fields a message sends (`context`, `contextPaths`), the model it would go to, and the chat it is written in (personal
+ * fields allowed there are counted, the rest are not).
+ */
+export const ContextPreviewBody = z
+	.object({
+		context: z.array(ContextEntity).max(CONTEXT_LIMIT).default([]),
+		contextPaths: z.array(ContextPath).max(CONTEXT_LIMIT).default([]),
+		provider: z.string().max(40).optional(),
+		model: z.string().max(80).optional(),
+		chatId: z.string().max(64).optional(),
+	})
+	.meta({ id: "ContextPreviewBody" });
+export type ContextPreviewBody = z.infer<typeof ContextPreviewBody>;
+
+/** One thing asked about: what the agent would get of it, in tokens, with what it depends on. */
+export const ContextPreviewItem = z
+	.object({
+		/** `context[i]` for the i-th thing, `path:<path>` for a file given by its path: the caller's chip is found by it. */
+		key: z.string().max(700),
+		title: z.string().max(300),
+		/** Estimated tokens of its files and those it pulls in. 0 when it is hidden. */
+		tokens: z.number().int().min(0),
+		files: z.number().int().min(0),
+		/** Some files could not be sized (the computer is offline, or a repository file): the estimate is low. */
+		partial: z.boolean(),
+		/** The agent would get none of it: not the sender's to open, gone, or not context. Counted as 0. */
+		hidden: z.enum(["no access", "missing", "not context"]).nullable(),
+		/** Personal fields the AI would not read in this chat (`PersonalData`); they are not counted. */
+		hiddenFields: z.number().int().min(0),
+	})
+	.meta({ id: "ContextPreviewItem" });
+export type ContextPreviewItem = z.infer<typeof ContextPreviewItem>;
+
+/** The chips' sizes and their total (each file once) against the model's budget. */
+export const ContextPreview = z
+	.object({
+		items: z.array(ContextPreviewItem),
+		/** Every file once, even when two chips share it. */
+		total: z.number().int().min(0),
+		budget: z.number().int().min(1),
+		partial: z.boolean(),
+	})
+	.meta({ id: "ContextPreview" });
+export type ContextPreview = z.infer<typeof ContextPreview>;

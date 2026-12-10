@@ -25,7 +25,7 @@
 		<Icon name="globe" size={16} class="mt-0.5 flex-none text-fg-muted" />
 		<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 			<span class="text-small font-semibold text-fg">Port {port} is listening in the box</span>
-			<span class="text-small text-fg-muted">It opens privately for people of this project. Publish it to give it an address of its own on a hosting runner, for your team or for anyone.</span>
+			<span class="text-small text-fg-muted">It opens privately for people of this project. Publish it to give it an address of its own on a hosting computer, for your team or for anyone.</span>
 		</div>
 		<button type="button" class="flex size-7 flex-none cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Dismiss" data-port-notice-dismiss onclick={ondismiss}><Icon name="close" size={14} /></button>
 	</div>

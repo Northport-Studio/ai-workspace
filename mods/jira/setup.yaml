@@ -1,0 +1,47 @@
+steps:
+  - type: field
+    key: site
+    label: Your Jira site
+    help: "Yard reads your Jira issues two ways: Jira's webhook, as they change, and a sync every 5 minutes that asks Jira for the issues changed since the last one. Both keep one thing per issue. An org admin sets this once for everyone."
+    inputs:
+      - name: host
+        label: Site
+        placeholder: acme.atlassian.net
+        required: true
+      - name: projects
+        label: Projects to sync
+        placeholder: ENG, OPS
+        help: Every project the key can see when empty.
+      - name: transition
+        label: Transition when a project is ready
+        placeholder: "31"
+        help: The id of the transition that moves an issue on when the project started from it is ready.
+  - type: link
+    url: https://id.atlassian.com/manage-profile/security/api-tokens
+    label: Make an API token
+  - type: secret
+    name: JIRA_EMAIL
+    label: Your Atlassian email
+  - type: secret
+    name: JIRA_TOKEN
+    label: The API token
+    help: Create a token named "Yard", copy it and paste it here. Each member adds their own, so changes in Jira show who made them; it is never shown to agents.
+  - type: test
+    action: jira.me
+    label: Test the key
+  - type: text
+    text: "The sync runs with the key of the person who turned Jira on for the workspace (the **Workspace** switch on the Mods page), and starts with the issues changed in the last 30 days. **Sync Jira now** (⌘K) runs it at once with your own key."
+  - type: webhook
+    system: jira.inbound
+    label: A webhook, so changes arrive at once
+    help: "Optional with the sync, but quicker. In Jira: Settings → System → WebHooks → Create. Paste the address and the secret, and tick Issue created, updated, deleted and Comment created."
+  - type: mapping
+    key: statuses
+    label: Which statuses mean what
+    help: Each Jira status your workflow uses, and the Yard status it stands for. Add the ones your workflow names differently.
+    from:
+      label: Jira status
+      options: [To Do, In Progress, In Review, Done]
+    to:
+      label: Yard status
+      options: [Ready to start, Working, Ready to push, Done]

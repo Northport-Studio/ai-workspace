@@ -9,19 +9,19 @@
 	import { AGENT_CATALOG, capabilitiesOf } from "@yard/shared/contract";
 	import { AgentLogo, Button, AskBeforeField, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
 	import { reviewerChoices, ASK_BEFORE_OFFER } from "#lib/crew/reviewer.ts";
-	import { CrewState, type WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
+	import type { CrewState, WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
 	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		form: SettingsForm;
+		/** The workspace's agents, made by the workspace layout while this tab is open. */
+		crew: CrewState;
 	}
 
-	let { session, form }: Props = $props();
+	let { session, form, crew }: Props = $props();
 
-	// svelte-ignore state_referenced_locally
-	const crew = new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) });
 	$effect(() => void crew.load());
 
 	const canEdit = $derived(session.isOwner || session.canEdit);
@@ -40,8 +40,13 @@
 	const modelsOf = (provider: string) => [{ value: "", label: "The provider's default" }, ...(AGENT_CATALOG.find((one) => one.provider === provider)?.models ?? []).map((model) => ({ value: model.id, label: model.name }))];
 	const effortsOf = (provider: string) => [{ value: "", label: "Default effort" }, ...(AGENT_CATALOG.find((one) => one.provider === provider)?.efforts ?? []).map((effort) => ({ value: effort, label: effort }))];
 
+	/** First tasks, one per line. */
+	const lines = (value: string) => value.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 20);
+	/** Tags as `yard agent list` shows them: lowercase words, no repeats. */
+	const tagList = (value: string) => [...new Set(value.split(",").map((tag) => tag.trim().toLowerCase()).filter(Boolean))].slice(0, 20);
+
 	const providers = $derived(form.accounts.catalog.map((agent) => ({ value: agent.provider, label: agent.name })));
-	let adding = $state("");
+	let adding = $state(""); // ui-state: the agent picked, before Add
 
 	/** Your accounts that can run here, as plain text with a tick (a warning when signed out). */
 	const signedIn = $derived(form.accounts.accounts.filter((account) => account.status !== "pending"));
@@ -117,7 +122,7 @@
 	</div>
 </SettingsSection>
 
-<SettingsSection layout="field" title="Agents" description="Everyone here sees these, so instructions must not hold secrets. The accounts under each are yours alone.">
+<SettingsSection layout="field" title="Agents" description="Everyone here sees these, so specs must not hold secrets. The lead calls the others by name for what they get first; the list is not exclusive. The accounts under each are yours alone.">
 	<ViewState viewState={crew.error ? "error" : !crew.loaded ? "loading" : crew.agents.length ? "ready" : "empty"} errorText={crew.error ?? undefined} onretry={() => void crew.load()} emptyText="No agents yet. Add one below." size="sm">
 		{#snippet children()}
 	<ul class="m-0 flex list-none flex-col gap-3 p-0" data-workspace-agents>
@@ -138,7 +143,14 @@
 					<span data-agent-model><Select label="Model of {agent.name}" hideLabel full value={agent.model ?? ""} options={modelsOf(agent.provider)} disabled={!canEdit || crew.busy} onchange={(value) => void crew.updateAgent(agent.id, { model: value || null })} /></span>
 					{#if capable.effort}<span data-agent-effort><Select label="Effort of {agent.name}" hideLabel full value={agent.effort ?? ""} options={effortsOf(agent.provider)} disabled={!canEdit || crew.busy} onchange={(value) => void crew.updateAgent(agent.id, { effort: value || null })} /></span>{/if}
 				</div>
-				<span data-agent-instructions><TextArea label="Instructions for {agent.name}" rows={2} placeholder="Added to the prompt of every turn of this agent" value={edits[`instructions:${agent.id}`] ?? agent.instructions ?? ""} disabled={!canEdit} oninput={(value) => (edits[`instructions:${agent.id}`] = value)} onblur={() => commit(`instructions:${agent.id}`, (value) => value !== (agent.instructions ?? "") && void crew.updateAgent(agent.id, { instructions: value || null }))} /></span>
+				<span data-agent-instructions><TextArea label="Spec of {agent.name}" rows={2} placeholder="How it works and what it is good at. Added to the prompt of every turn of this agent" value={edits[`instructions:${agent.id}`] ?? agent.instructions ?? ""} disabled={!canEdit} oninput={(value) => (edits[`instructions:${agent.id}`] = value)} onblur={() => commit(`instructions:${agent.id}`, (value) => value !== (agent.instructions ?? "") && void crew.updateAgent(agent.id, { instructions: value || null }))} /></span>
+				<span data-agent-first-for><TextArea label="Give {agent.name} first" rows={2} placeholder="One task per line: 3D models, Windows builds. Not only these: the lead still picks by the task" value={edits[`firstFor:${agent.id}`] ?? agent.firstFor.join("\n")} disabled={!canEdit} oninput={(value) => (edits[`firstFor:${agent.id}`] = value)} onblur={() => commit(`firstFor:${agent.id}`, (value) => { const next = lines(value); if (next.join("\n") !== agent.firstFor.join("\n")) void crew.updateAgent(agent.id, { firstFor: next }); })} /></span>
+				<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
+					<span data-agent-tags><TextField size="sm" label="Tags" placeholder="3d, windows, review" value={edits[`tags:${agent.id}`] ?? agent.tags.join(", ")} disabled={!canEdit} oninput={(value) => (edits[`tags:${agent.id}`] = value)} onblur={() => commit(`tags:${agent.id}`, (value) => { const next = tagList(value); if (next.join(",") !== agent.tags.join(",")) void crew.updateAgent(agent.id, { tags: next }); })} /></span>
+					<span data-agent-computer><TextField size="sm" label="Runs on" placeholder="This workspace's computer" value={edits[`computer:${agent.id}`] ?? agent.computer ?? ""} disabled={!canEdit} oninput={(value) => (edits[`computer:${agent.id}`] = value)} onblur={() => commit(`computer:${agent.id}`, (value) => value.trim() !== (agent.computer ?? "") && void crew.updateAgent(agent.id, { computer: value.trim() || null }))} /></span>
+				</div>
+				<span data-agent-notes><TextArea label="Notes on {agent.name}" rows={1} placeholder="For people only, never sent to an agent" value={edits[`notes:${agent.id}`] ?? agent.notes ?? ""} disabled={!canEdit} oninput={(value) => (edits[`notes:${agent.id}`] = value)} onblur={() => commit(`notes:${agent.id}`, (value) => value !== (agent.notes ?? "") && void crew.updateAgent(agent.id, { notes: value || null }))} /></span>
+				<SettingRow label="The lead" description="Hands work on to the others in a project. One per workspace."><span data-agent-lead><Toggle label="{agent.name} is the lead" checked={agent.lead} disabled={!canEdit || crew.busy} onchange={(on) => void crew.updateAgent(agent.id, { lead: on })} /></span></SettingRow>
 				{#if !capable.noAccount}
 					<div class="flex flex-col gap-1.5" data-agent-accounts={agent.provider}>
 						<span class="text-small font-medium text-fg">Your accounts, tried in order</span>

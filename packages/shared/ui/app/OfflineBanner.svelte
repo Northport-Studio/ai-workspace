@@ -17,10 +17,10 @@
 </script>
 
 <Banner tone="amber" strip>
-	Runner <span class="font-mono">{runnerName}</span> is offline, so this workspace is read-only.{#if lastSynced}&nbsp;Last synced {lastSynced}.{/if}
+	Computer <span class="font-mono">{runnerName}</span> is offline, so this workspace is read-only.{#if lastSynced}&nbsp;Last synced {lastSynced}.{/if}
 	{#if storage === true}
 		Images and files come from that copy.
 	{:else if storage === false}
-		No storage is connected, so images and files cannot be shown, and the workspace cannot be moved, until the runner is back.
+		No storage is connected, so images and files cannot be shown, and the workspace cannot be moved, until the computer is back.
 	{/if}
 </Banner>

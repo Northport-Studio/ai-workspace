@@ -6,7 +6,7 @@
  * crew children (`yard crew run`), which live inside one project's turn.
  */
 import { RequestError } from "@yard/shared";
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { container } from "../db/schema/index.ts";
 
@@ -69,20 +69,20 @@ export async function checkParent(db: Db, workspaceId: string, parentId: string,
 	return parent;
 }
 
-/** A project's children: how many are open (not closed), and how many in all (deleted ones are not counted). */
-export async function childCountOf(db: Db, id: string): Promise<{ open: number; total: number }> {
+/**
+ * Each project's children: how many are open (not closed), and how many in all (deleted ones are not counted). One
+ * query for all of them; a project with no sub-projects is left out.
+ */
+export async function childCountsOf(db: Db, ids: readonly string[]): Promise<Map<string, { open: number; total: number }>> {
+	const counts = new Map<string, { open: number; total: number }>();
+	if (!ids.length) return counts;
 	const rows = await db
-		.select({ closed: container.closedAt, n: count() })
+		.select({ parentId: container.parentId, open: sql<number>`count(*) filter (where ${container.closedAt} is null)::int`, n: count() })
 		.from(container)
-		.where(and(eq(container.parentId, id), isNull(container.deletedAt)))
-		.groupBy(container.closedAt);
-	let open = 0;
-	let total = 0;
-	for (const r of rows) {
-		total += r.n;
-		if (!r.closed) open += r.n;
-	}
-	return { open, total };
+		.where(and(inArray(container.parentId, [...ids]), isNull(container.deletedAt)))
+		.groupBy(container.parentId);
+	for (const r of rows) if (r.parentId) counts.set(r.parentId, { open: r.open, total: r.n });
+	return counts;
 }
 
 /**

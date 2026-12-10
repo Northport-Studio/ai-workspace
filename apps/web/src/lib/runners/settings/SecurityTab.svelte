@@ -31,7 +31,7 @@
 			? "None"
 			: runner.device.state === "unpinned"
 				? runner.version && runner.online
-					? "Not pinned yet. Runners from 0.7 on pin themselves to their machine when they connect; update this one to pin it."
+					? "Not pinned yet. Computers on Yard 0.7 or later pin themselves to their machine when they connect; update this one to pin it."
 					: "Not pinned: the next machine that connects with its token is pinned."
 				: [runner.device.hostname ?? "Unknown machine", runner.device.os].filter(Boolean).join(", "),
 	);
@@ -39,7 +39,7 @@
 	const rotatedBy = $derived(rotated?.runner.token?.rotatedBy?.name ?? null);
 </script>
 
-<SettingsSection title="Machine" description="The runner is pinned to the machine it first connected from: a copied token does not work anywhere else.">
+<SettingsSection title="Machine" description="The computer is pinned to the machine it first connected from: a copied token does not work anywhere else.">
 	<SettingRow label="Machine" description={deviceLine} value={runner.device ? DEVICE_STATE[runner.device.state] : undefined}>
 		{#if runner.device?.state === "pinned"}
 			<Button variant="secondary" size="sm" onclick={onresetdevice}>Reset device</Button>
@@ -53,11 +53,11 @@
 			<Banner>{runner.name} saved the new token and stays connected. Nothing to do on the machine.</Banner>
 			{#if rotated.fromEnv}
 				<p class="m-0 text-small text-fg-muted">
-					This runner reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value where it is configured when convenient. It is shown only now.
+					This computer reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value where it is configured when convenient. It is shown only now.
 				</p>
 				<div class="flex min-w-0 flex-col gap-[6px]" data-runner-machine={mode}>
 					<div class="max-w-full overflow-x-auto"><Segmented items={MODES} value={mode} onchange={(v) => ((mode = v as MachineMode), saveMachineMode(mode))} label="Which machine" /></div>
-					<span class="text-small text-fg-muted">{mode === "multi" ? "Moving it to a machine that already runs a Yard runner for another organization: run this there instead of setting RUNNER_TOKEN." : "Set this in the runner's compose file or environment."}</span>
+					<span class="text-small text-fg-muted">{mode === "multi" ? "Moving it to a machine that is already a Yard computer for another organization: run this there instead of setting RUNNER_TOKEN." : "Set this in the computer's compose file or environment."}</span>
 				</div>
 				<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotatedText}</code>
 			{/if}

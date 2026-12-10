@@ -1,0 +1,32 @@
+# Polls Jira for the issues changed since the last sync and saves them the way the webhook does. The cursor (the
+# newest `updated` seen) is kept per workspace in the org's `sync` value.
+steps:
+  - { type: kv, id: site, op: get, scope: org, key: site }
+  - { type: kv, id: state, op: get, scope: org, key: "sync:{{ $workspace.id }}" }
+  # Checks the key first (a 401 here points Report broken at it) and reads the time zone JQL dates are in.
+  - type: http
+    id: me
+    url: "https://{{ $site.host }}/rest/api/3/myself"
+    auth: { basic: { user: "{{ secrets.JIRA_EMAIL }}", password: "{{ secrets.JIRA_TOKEN }}" } }
+  - type: script
+    id: found
+    run: scripts/sync.ts
+    timeout: 120
+    with:
+      site: $site.host
+      projects: $site.projects
+      state: $state
+      timeZone: $me.body.timeZone
+      email: "{{ secrets.JIRA_EMAIL }}"
+      token: "{{ secrets.JIRA_TOKEN }}"
+  - type: call
+    id: saved
+    action: jira.upsert
+    with: { issues: $found.issues }
+  - type: kv
+    op: set
+    scope: org
+    key: "sync:{{ $workspace.id }}"
+    value: $found.state
+  - type: return
+    value: { fetched: $found.fetched, pages: $found.pages, more: $found.more, made: $saved.made, set: $saved.set, skipped: $saved.skipped, cursor: $found.state.cursor, waitUntil: $found.state.waitUntil, jql: $found.jql }

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
+	import { CONTINUE, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	/*
 	 * The cards under an agent's reply: a suggestion for the Yard team (a small form, then "Sent"), or a way to
 	 * connect what is missing (a button to where it is set up, "Connected ✓" once it is there). An integration
@@ -14,9 +14,12 @@
 	import ActionCard, { type ChatActionButton } from "./ActionCard.svelte";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import AppProposalsDialog from "./AppProposalsDialog.svelte";
+	import ModSuggestCard from "./ModSuggestCard.svelte";
+	import MakeModDialog from "#lib/mods/MakeModDialog.svelte";
 	import { NeedsCard } from "@yard/shared/ui";
 	import { page } from "$app/state";
-	import { needLabel } from "@yard/shared";
+
+	import { needLabel, plural } from "@yard/shared";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
 
@@ -32,6 +35,7 @@
 	let { message, state, canAct, skip = [] }: Props = $props();
 
 	const apps = $derived(state.apps);
+	const investigationUi = $derived(state.investigation);
 	// A Needs card reads the project's runners and runs, and follows them while it shows.
 	const hasNeeds = $derived(message.actions.some((action) => action.kind === "needs"));
 	$effect(() => {
@@ -61,20 +65,22 @@
 	const TEXT: Record<Exclude<ConnectAction["target"], "integration">, string> = {
 		agent: "Chats and projects run with your own agent account: sign in once, or use an API key.",
 		github: "Private repositories, pushes and pull requests then work as your GitHub account.",
-		storage: "The organization's bucket keeps workspaces backed up, and readable while a runner is offline.",
-		runner: "Workspaces and agents run on a runner: a machine of yours with Docker.",
+		storage: "The organization's bucket keeps workspaces backed up, and readable while a computer is offline.",
+		runner: "Workspaces and agents run on a computer: a machine of yours with Docker.",
 	};
 
+	/** "This could be a mod": Make a mod opens over the chat; Not now and Never are kept per member (`state.mods`). */
+	const mods = $derived(state.mods);
+	const modKeys = $derived(message.actions.map((_, index) => actionKey(message.id, index)));
+
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" | "needs" }>>): { title: string; summary: string; area?: "environment" } =>
+	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction | Extract<ChatAction, { kind: "next" | "needs" | "mod" }>>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
 			? { ...action, area: action.area ?? undefined }
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
 
 	/** Actions that can become a suggestion, in order: the message counts what was sent from it the same way. */
 	const suggestable = (action: ChatAction) => action.kind === "feedback" || (action.kind === "connect" && action.target === "integration");
-
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 	/** A spec card's text: the start of the instructions, then what the project gets. */
 	function specText(action: SpecAction): string {
@@ -224,6 +230,18 @@
 						onaction={(id) => void investigationUi.continueAs(id as ContinueAs, action.title)}
 					/>
 				</div>
+			{:else if action.kind === "mod"}
+				{#if !mods.hidden(action)}
+					<ModSuggestCard
+						{action}
+						orgName={state.orgName}
+						{canAct}
+						onmake={() => state.makeMod(action, action.for, key)}
+						onme={() => state.makeMod(action, "user", key)}
+						onlater={() => mods.notNow(action)}
+						onnever={() => mods.never(action)}
+					/>
+				{/if}
 			{:else if asSuggestion}
 				{@const source = suggestion(action)}
 				{@const environment = action.kind === "feedback" && action.area === "environment"}
@@ -233,7 +251,7 @@
 					state={sent ? "sent" : canAct ? "form" : "offer"}
 					eyebrow={environment ? "Missing in the environment" : sent ? "Suggested to the Yard team" : "Feedback"}
 					title={sent ? draft.title : environment ? "Tell the Yard team what is missing" : "Suggest this to the Yard team"}
-					text={!canAct ? "Someone who can write in this chat can send it." : environment ? "It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." : "It goes to the people who build Yard, with your name and email. Add anything that helps."}
+					text={!canAct ? "Someone who can write in this chat can send it." : environment ? "It goes to the people who build Yard, with your name, your email and the details of this workspace's computer, so they can add it. Add anything that helps." : "It goes to the people who build Yard, with your name and email. Add anything that helps."}
 					formTitle={draft.title}
 					formBody={draft.body}
 					sending={state.sending === key}
@@ -269,6 +287,10 @@
 		{/if}
 	{/each}
 </div>
+
+{#if mods.making && mods.from && modKeys.includes(mods.from)}
+	<MakeModDialog model={mods.making} canOrg={mods.canOrg} onclose={() => mods.close()} />
+{/if}
 
 {#if apps.reviewing?.messageId === message.id}
 	<AppProposalsDialog {apps} {message} index={apps.reviewing.index} {canAct} />

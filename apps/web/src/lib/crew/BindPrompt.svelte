@@ -2,37 +2,27 @@
 	/* The one prompt a member with no account bound here sees: an account of theirs to bind, or where to sign one in. */
 	import { Banner, Button, Icon, IconButton, Select } from "@yard/shared/ui";
 	import type { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
-	import { CrewState } from "./crew.svelte.ts";
+	import { bindPromptClosed, closeBindPrompt } from "./bind-prompt.ts";
+	import type { CrewState } from "./crew.svelte.ts";
 
 	interface Props {
 		workspaceId: string;
+		/** The workspace's crew, made by the page: whether an account of mine is bound here. */
+		crew: CrewState;
 		agent: AgentChoiceState;
 		toast: (text: string, tone?: "default" | "error") => void;
 	}
 
-	let { workspaceId, agent, toast }: Props = $props();
-	// svelte-ignore state_referenced_locally
-	const crew = new CrewState({ workspaceId, toast });
+	let { workspaceId, crew, agent, toast }: Props = $props();
 	$effect(() => void crew.load());
-	const KEY = "yard:bind-prompt-closed";
-	const read = () => {
-		try {
-			return !!localStorage.getItem(`${KEY}:${workspaceId}`);
-		} catch {
-			return false;
-		}
-	};
-	let closed = $state(read());
+	// svelte-ignore state_referenced_locally
+	let closed = $state(bindPromptClosed(workspaceId)); // ui-state: "Not now" pressed, here or before in this browser
 	const options = $derived(agent.accounts.accounts.filter((account) => account.status === "active").map((account) => ({ value: account.id, label: account.label })));
-	let picked = $state("");
+	let picked = $state(""); // ui-state: the choice picked, before it is bound
 	const shown = $derived(!closed && crew.loaded && agent.accounts.loaded && crew.accounts.length === 0);
 	function close() {
 		closed = true;
-		try {
-			localStorage.setItem(`${KEY}:${workspaceId}`, "1");
-		} catch {
-			// It asks again in this browser.
-		}
+		closeBindPrompt(workspaceId);
 	}
 </script>
 

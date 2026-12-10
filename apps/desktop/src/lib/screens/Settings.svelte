@@ -5,7 +5,7 @@
 	 * the server, updates, and help.
 	 */
 	import { Button, PageHeader, SettingsSection, Status, Toggle } from "@yard/shared/ui";
-	import type { Connection, DesktopState, RunMode, ServerKind } from "../types.ts";
+	import type { Connection, DesktopState, RunMode, ServerKind } from "@yard/shared/desktop";
 	import ModeCard from "./ModeCard.svelte";
 	import ServerRow from "./ServerRow.svelte";
 

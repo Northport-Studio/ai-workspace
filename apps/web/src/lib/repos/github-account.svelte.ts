@@ -1,5 +1,6 @@
 /** The person's GitHub connection: connecting, a pasted token, and disconnecting with what goes with it. What `GithubAccount` draws. */
 import type { GithubState } from "#lib/state/github.svelte.ts";
+import { plural } from "@yard/shared";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
 export interface GithubAccountProps {
@@ -8,8 +9,6 @@ export interface GithubAccountProps {
 	onleave?: () => void;
 	onstay?: () => void;
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function githubAccount(props: () => GithubAccountProps) {
 	const github = $derived(props().github);

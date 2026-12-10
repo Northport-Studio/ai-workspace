@@ -3,24 +3,31 @@
 	import { afterNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { slugify } from "@yard/shared/canvas";
-	import type { ChatPlace } from "@yard/shared/contract";
-	import { Button, ConfirmDialog, Drawer, Icon, Menu, MenuItem, OfflineBanner, PaneGrid, PaneTabs, PresenceStack, RunnersPill, Spinner, Tabs, TabCard, contextMenuAt, type MenuPoint, type PresencePerson, type TabsItem, type WorkRef } from "@yard/shared/ui";
-	import { isSplitFrame, PaneLayout, postSplitAt, SPLIT_FRAME, splitMessage } from "#lib/workspace/layout.svelte.ts";
-	import { paneOfTab, type PaneNode } from "#lib/workspace/layout.ts";
+	import { Button, Dot, Drawer, Icon, OfflineBanner, PresenceStack, RunnersPill, Spinner, type PresencePerson, type WorkRef } from "@yard/shared/ui";
+	import { isSplitFrame, PaneLayout, postSplitAt } from "#lib/workspace/layout.svelte.ts";
+	import { paneOfTab, panesOf } from "#lib/workspace/layout.ts";
+	import WorkspaceTabs from "#lib/workspace/WorkspaceTabs.svelte";
+	import { cardOf, renameTabs } from "#lib/workspace/tab-names.ts";
+	import ChatDock from "#lib/messages/ChatDock.svelte";
+	import { chatBoxes } from "#lib/messages/chat-boxes.svelte.ts";
+	import { viewBlockHost } from "#lib/editor/view-block-host.svelte.ts";
+	import { chatList, type ChatListProject } from "#lib/messages/chat-list.ts";
 	import { RUNNERS_PARAM, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 	import { runnersPillOf } from "#lib/workspace/top-bar.ts";
 	import { api } from "#lib/api.ts";
 	import { hub } from "#lib/realtime/hub.ts";
-	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { DeleteConfirms } from "#lib/library/delete-confirm.svelte.ts";
 	import MonitorHost from "#lib/monitors/MonitorHost.svelte";
+	import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import InspectLayer from "#lib/inspect/InspectLayer.svelte";
+	import { inspect } from "#lib/inspect/inspect.svelte.ts";
+	import TrayDock from "#lib/everything/TrayDock.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { BOTTOM_PANEL, CHAT_FLOAT, chatDocks, chatFloatWidth, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import { fileDialog } from "#lib/files/file-dialog.svelte.ts";
@@ -37,31 +44,37 @@
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
-	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
-	import { homeHref, placeOf } from "#lib/workspace/places.ts";
+	import { chatLocationOf, chatPlaceLabel } from "#lib/workspace/chat-place.ts";
+	import { featureOfPath, homeHref, placeOf } from "#lib/workspace/places.ts";
+	import { shellParts, type FeatureKey } from "@yard/shared/mod";
+	import PageSlot from "#lib/views/PageSlot.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
 	import { RunningApps } from "#lib/apps/running.svelte.ts";
 	import { getOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import PageChat from "#lib/workspace/PageChat.svelte";
-	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
-	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
+	import { CrewState } from "#lib/crew/crew.svelte.ts";
+	import { FieldAccessState } from "#lib/insights/field-access.svelte.ts";
+	import { TakeFilesState } from "#lib/container/take-files.svelte.ts";
+	import WorkspaceDialogs from "#lib/workspace/WorkspaceDialogs.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
+	import PhoneTabBar from "#lib/workspace/PhoneTabBar.svelte";
+	import { runningCount } from "#lib/running/running.ts";
 	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
+	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
+	import { tray } from "#lib/everything/tray.svelte.ts";
 	import DragLayer from "#lib/workspace/DragLayer.svelte";
 	import { provideDrag } from "#lib/workspace/drag-context.ts";
 	import { DragSystem } from "#lib/workspace/drag.svelte.ts";
 	import { SidebarState, provideSidebar } from "#lib/workspace/sidebar.svelte.ts";
-	import { tabCard } from "#lib/workspace/tab-card.ts";
-	import { relativeTime } from "#lib/workspace/time.ts";
 	import { OpenTabs } from "#lib/workspace/tabs.svelte.ts";
 	import { followPaneFrame, isPaneFrame } from "#lib/workspace/pane.svelte.ts";
-	import { projectStatus } from "#lib/workspace/project-groups.ts";
 	import { presenceWhere } from "#lib/workspace/top-bar.ts";
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
@@ -71,6 +84,8 @@
 	import { conversationDock } from "#lib/messages/dock.svelte.ts";
 	import DockedConversation from "#lib/messages/DockedConversation.svelte";
 	import { followable, unreadFor } from "#lib/workspace/unread.svelte.ts";
+	import { ModLoader } from "#lib/views/mods.svelte.ts";
+	import { STUDIO_ASSET_KINDS } from "#lib/studio/studio.ts";
 
 	let { children } = $props();
 
@@ -84,6 +99,27 @@
 	let shareOpen = $state(false);
 	// The settings dialog is open when the address says so (`?settings=resources`), on the tab it names.
 	const settingsTab = $derived(parseSettingsTab(page.url.searchParams.get(SETTINGS_PARAM)));
+	/** The Agents and Field access tabs' models: one each time the tab is opened, as the tab is drawn again. */
+	const settingsWorkspaceId = $derived(session?.workspace?.id ?? null);
+	const settingsCrew = $derived.by(() => {
+		const current = session;
+		const id = settingsWorkspaceId;
+		if (settingsTab !== "agents" || !current || !id) return null;
+		return untrack(() => new CrewState({ workspaceId: id, toast: (text, tone) => current.toast(text, tone) }));
+	});
+	/** "Take files into the workspace…": one model per request, as the dialog is drawn again for each. */
+	const takeFilesId = $derived(session?.takeFilesRequest?.id ?? null);
+	const takeFiles = $derived.by(() => {
+		const current = session;
+		if (!current || !takeFilesId) return null;
+		return untrack(() => new TakeFilesState(current.workspace!.id, current.takeFilesRequest!.slug));
+	});
+	const settingsFieldAccess = $derived.by(() => {
+		const current = session;
+		const id = settingsWorkspaceId;
+		if (settingsTab !== "field-access" || !current || !id) return null;
+		return untrack(() => new FieldAccessState(id, (text, tone) => current.toast(text, tone)));
+	});
 	// So is "Connect a repository" (`?connect-repos=1`): GitHub sends the browser back into it after installing or connecting.
 	const connectReposOpen = $derived(page.url.searchParams.has(CONNECT_REPOS_PARAM));
 
@@ -108,6 +144,8 @@
 			shareOpen = false;
 			const user = auth.user!;
 			const next = new WorkspaceSession(wantedOrg, wanted, { id: user.id, name: user.name, email: user.email });
+			// What its composers offer follows the mods on here: read when they ask, so it stays current.
+			next.featuresOff = () => featuresOff;
 			session = next;
 			void next.init();
 		});
@@ -131,6 +169,9 @@
 		},
 		get runnerOnline() {
 			return session?.runnerOnline ?? false;
+		},
+		get featuresOff() {
+			return featuresOff;
 		},
 		socket: hub,
 		fileUrl: (path, container) => session!.fileUrl(path, container),
@@ -186,6 +227,13 @@
 		const panel = filesPanel;
 		if (panel && fileDialog.subject && workspace?.status === "ready") return untrack(() => panel.start());
 	});
+	/** The editor of the file open in the file dialog: one per file opened, as the dialog is drawn again for each. */
+	const fileBench = $derived.by(() => {
+		const subject = fileDialog.subject;
+		const current = session;
+		if (!subject || !current) return null;
+		return untrack(() => new WorkbenchState({ workspaceId: current.workspace!.id, root: subject.root, toast: (text, tone) => current.toast(text, tone), onconflict: (id) => current.openConflict(id) }));
+	});
 	// The account's settings (pins, what was opened lately) follow the person to this browser.
 	$effect(() => {
 		void preferences.load();
@@ -219,6 +267,39 @@
 		void current.runnerOnline;
 		untrack(() => current.blockIndex.sync());
 	});
+	// The mods on here fill the view slots (sidebar, project tab, doc block): one loader per workspace, read again for the open project.
+	let mods = $state.raw<ModLoader | null>(null);
+	$effect(() => {
+		const id = workspace?.id;
+		if (!id) return;
+		const current = session;
+		const loader = untrack(() => new ModLoader(id, () => current?.openContainerDto?.id ?? null));
+		mods = loader;
+		return () => {
+			loader.destroy();
+			if (mods === loader) mods = null;
+		};
+	});
+	$effect(() => {
+		void session?.openContainerDto?.id;
+		untrack(() => void mods?.load());
+	});
+	// Inspect mode (⌥I): the slots of this workspace's pages, the mods in them, and the open project's.
+	$effect(() => {
+		const id = workspace?.id;
+		if (!id) return;
+		const base = viewBase;
+		return untrack(() => inspect.setPlace({ workspaceId: id, base, projectId: () => session?.openContainerDto?.id ?? null, canEdit: () => session?.canEdit ?? false, active: () => mods?.mods ?? [] }));
+	});
+	$effect(() => {
+		void session?.openContainerDto?.id;
+		if (untrack(() => inspect.on)) untrack(() => void inspect.load());
+	});
+	// A page of one of Yard's features is its mod's page view; with the mod off here it says so instead (plan 17).
+	const featuresOff = $derived(mods?.featuresOff ?? new Set<FeatureKey>());
+	// The whole app as mods: which parts of this frame show. With the Sidebar off, a compact switcher at the top.
+	const parts = $derived(shellParts(featuresOff));
+	const pageFeature = $derived(featureOfPath(page.url.pathname, viewBase));
 	let frameEl = $state<HTMLElement>();
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
@@ -239,13 +320,36 @@
 		return () => (stale = true);
 	});
 
+	// The sidebar's Studio row: how many Worth showing items are new. Read again on every move between places.
+	$effect(() => {
+		void place;
+		const id = workspaceId;
+		const current = session;
+		if (!id || !current || featuresOff.has("studio")) return;
+		let stale = false;
+		api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind: "studio.showcase", where: "Status.state:new", limit: 200 } } })
+			.then((res) => {
+				if (stale || !res.data) return;
+				current.studioNew = res.data.entities.length;
+			})
+			.catch(() => {});
+		// What `@Studio` offers in chat: the assets an agent can link to a project.
+		Promise.all(STUDIO_ASSET_KINDS.map((kind) => api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind, limit: 200 } } })))
+			.then((lists) => {
+				if (stale) return;
+				current.studioAssets = lists.flatMap((res) => res.data?.entities ?? []).map((e) => ({ id: e.id, kind: e.kind, title: (e.components.Title?.data as { text?: string } | undefined)?.text ?? e.id }));
+			})
+			.catch(() => {});
+		return () => (stale = true);
+	});
+
 	/** A doc's page and its kin have their chats as a column of their own: no other chat beside them. */
 	const libraryOn = $derived((place === "sheet" || place === "prototype") && !!session?.library);
 	/**
-	 * A sheet keeps its chat beside it; a page that pins one (a project, an investigation, Insights) has that. The
-	 * workspace's own canvas has none: the workspace has no chat of its own any more.
+	 * A page that pins a chat (a project, an investigation, Insights) has that. The workspace's own canvas has none: the
+	 * workspace has no chat of its own any more.
 	 */
-	const pageHasChat = $derived(place === "sheet" && !libraryOn && !!session?.chatCanvasId);
+	const pageHasChat = false;
 	/** The row the page shares with the sidebar and the docked chat. */
 	let rowWidth = $state(0);
 	/**
@@ -270,22 +374,8 @@
 	$effect(() => {
 		const current = session;
 		if (!current) return;
-		const sheet = current.sheet;
-		const docId = page.params.doc ?? null;
 		const project = place === "project" && containerSlug ? current.containerState?.bySlug(containerSlug) : null;
-		const where: ChatPlace =
-			place === "project" ? { page: "project", ...(containerSlug ? { id: containerSlug } : {}), ...(project?.title ? { title: project.title } : {}) }
-			: place === "prototype" ? { page: "prototype", ...(page.params.block ? { id: page.params.block } : {}) }
-			: place === "sheet" && docId ? { page: "doc", id: docId, sheetId: current.sheetId }
-			: place === "sheet" && sheet?.kind === "investigation" ? { page: "investigation", id: current.sheetId ?? undefined, sheetId: current.sheetId, ...(sheet.name ? { title: sheet.name } : {}) }
-			: place === "sheet" ? { page: "canvas", sheetId: current.sheetId, ...(sheet?.name ? { tab: sheet.name } : {}), ...(sheet?.kind === "canvas" && sheet.name ? { title: sheet.name } : {}) }
-			: place === "prototypes" ? { page: "prototypes" }
-			: place === "projects" ? { page: "projects" }
-			: place === "monitors" ? { page: "monitors" }
-			: place === "files" ? { page: "files" }
-			: place === "home" ? { page: "workspace" }
-			: { page: "other" };
-		current.chatLocation = where;
+		current.chatLocation = chatLocationOf({ place, containerSlug, projectTitle: project?.title, docId: page.params.doc ?? null, block: page.params.block, sheetId: current.sheetId, sheet: current.sheet });
 		// A canvas's tabs exist before anything derives from them (`setChatScope`): state made inside a derived is not followed by it.
 		untrack(() => void current.chatTabs);
 	});
@@ -308,17 +398,13 @@
 			if (current.work === draft) current.work = null;
 		};
 	});
-	/** What ⌘J starts from: the doc, the canvas or the monitor on screen. */
+	/** What ⌘J starts from: the doc or the monitor on screen. */
 	function seed(): WorkRef[] {
 		if (!session) return [];
 		const openDoc = session.library?.library.docId;
 		if (place === "sheet" && openDoc) {
 			const doc = session.library?.library.docs.find((d) => d.id === openDoc);
 			return [{ kind: "doc", id: openDoc, label: doc?.title || "Doc" }];
-		}
-		if (place === "sheet") {
-			const sheet = session.sheet;
-			if (sheet?.id && sheet.kind === "canvas") return [{ kind: "canvas", id: sheet.id, label: sheet.name }];
 		}
 		const monitor = page.url.pathname.slice(viewBase.length).match(/^\/monitors\/(flows|cron)\/([^/]+)/);
 		if (monitor) return [{ kind: "monitor", id: decodeURIComponent(monitor[2]!), label: document.title.split(" · ")[0] || "Monitor" }];
@@ -334,6 +420,10 @@
 			{ keys: ["Mod+\\", "Mod+B"], label: "Show or hide the sidebar", group: "Workspace", run: () => void (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },
 			{ keys: KEYS.compose, label: "New project", group: "Workspace", whileTyping: true, when: () => !!session?.work, run: () => newProject(session!.work!.dock === "closed" ? seed() : []) },
 			{ keys: KEYS.pinTab, label: "Pin or unpin the tab", group: "Workspace", when: () => !!tabs?.active, run: () => tabs?.pin(tabs.active, !tabs.tabs.find((tab) => tab.key === tabs?.active)?.pinned) },
+			// A pane's own zoom: the focused pane, not the browser's page.
+			{ keys: ["Mod+=", "Mod++"], label: "Zoom the pane in", group: "Panes", when: () => !!panes && !viewport.phone, run: () => panes?.zoom(panes.focused, 1) },
+			{ keys: "Mod+-", label: "Zoom the pane out", group: "Panes", when: () => !!panes && !viewport.phone, run: () => panes?.zoom(panes.focused, -1) },
+			{ keys: "Mod+0", label: "Pane back to 100 %", group: "Panes", when: () => !!panes && !viewport.phone, run: () => panes?.zoom(panes.focused, 0) },
 		]),
 	);
 	// Anything that starts work anywhere (a row's menu, the palette, a page's button) lands in Home's start box: the draft comes along.
@@ -390,6 +480,9 @@
 		canTerminal: () => canTerminal,
 		newWorkspace: () => nav.openNew(),
 		share: () => (shareOpen = true),
+		mods: () => mods?.mods ?? [],
+		featuresOff: () => featuresOff,
+		inspect: () => inspect,
 		signOut: async () => {
 			if (await auth.signOut()) await goto("/signin");
 		},
@@ -427,6 +520,18 @@
 			conversationDock.leaving = null;
 			closeTab(`conversation:${leaving}`);
 		});
+	});
+	// The floating chat button and the people's and groups' boxes docked beside it (plan 8).
+	$effect(() => {
+		if (conversationList && !embedded) chatBoxes.bind(conversationList);
+	});
+	// Views and entities drawn inside docs (plan 9): which workspace they read, and where a click in them goes.
+	$effect(() => {
+		viewBlockHost.workspaceId = workspaceId;
+		viewBlockHost.open = (ref) => {
+			const href = typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" ? ref.href : null;
+			if (href) void go(href.startsWith("/") && !href.startsWith(viewBase) ? `${viewBase}${href}` : href);
+		};
 	});
 	function undock(): void {
 		const id = conversationDock.id;
@@ -496,6 +601,19 @@
 			? untrack(() => new PaneLayout(auth.user!.id, workspaceId!, { tabs, base: () => viewBase, go, phone: () => viewport.phone, projectSlug: (id) => session?.containers.find((c) => c.id === id || c.slug === id)?.slug ?? null }))
 			: null,
 	);
+	// What the chat button lists: the projects open (with their pane), people and groups.
+	const chats = $derived(
+		chatList({
+			tabs: tabs?.tabs ?? [],
+			panes: panes ? panesOf(panes.tree) : [],
+			focused: panes?.focused ?? null,
+			conversations: conversationList?.conversations ?? [],
+		}),
+	);
+	function openProjectChat(project: ChatListProject): void {
+		if (project.pane && panes) panes.focus(project.pane.id, project.key);
+		else void go(`${viewBase}${project.href}`);
+	}
 	$effect(() => {
 		const system = panes;
 		const list = tabs;
@@ -504,104 +622,32 @@
 		void list.active;
 		untrack(() => system.follow());
 	});
-	$effect(() => {
-		const system = panes;
-		if (!system) return;
-		const message = (event: MessageEvent) => {
-			const said = splitMessage(event);
-			if (!said) return;
-			const frame = [...document.querySelectorAll<HTMLIFrameElement>(`iframe[name="${SPLIT_FRAME}"]`)].find((at) => at.contentWindow === event.source);
-			const paneId = frame?.closest("[data-pane]")?.getAttribute("data-pane");
-			if (paneId) system.frameAt(paneId, said.href);
-		};
-		window.addEventListener("message", message);
-		const leave = () => system.flush();
-		window.addEventListener("pagehide", leave);
-		return () => {
-			window.removeEventListener("message", message);
-			window.removeEventListener("pagehide", leave);
-			system.flush();
-		};
-	});
+	$effect(() => panes?.listen());
 	// In a split pane's frame: where its page went, so its tab follows.
 	$effect(() => {
 		if (!splitFrame || !page.url.pathname.startsWith(viewBase)) return;
 		const href = relative(page.url);
 		if (href !== "/") postSplitAt(href);
 	});
-	/** The pane whose strip has the Menu, Home and +: the first; the one at the top right has who is here and Runners. */
-	const firstPane = $derived(panes?.panes[0]?.id ?? null);
-	const topRightPane = $derived.by(() => {
-		let node: PaneNode | null = panes?.tree ?? null;
-		while (node?.kind === "split") node = node.axis === "x" ? node.children[node.children.length - 1]! : node.children[0]!;
-		return node?.id ?? null;
-	});
-	/** A pane's strip: Home in the first; links only in the focused pane, where the router shows them. */
-	function paneItems(paneId: string): TabsItem[] {
-		const leaf = panes?.panes.find((pane) => pane.id === paneId);
-		if (!leaf) return [];
-		const focused = paneId === panes?.focused;
-		const byKey = new Map((tabs?.tabs ?? []).map((tab) => [tab.key, tab]));
-		return [
-			...(paneId === firstPane ? [{ value: "home", label: "Home", icon: "home" as const, href: focused ? viewBase : undefined }] : []),
-			...leaf.tabs.flatMap((key) => {
-				const tab = byKey.get(key);
-				return tab ? [{ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: !tab.pinned, pinned: tab.pinned, preview: tab.preview, unread: tabUnread(tab.key), href: focused ? `${viewBase}${tab.href}` : undefined }] : [];
-			}),
-		];
-	}
-	/** A press on a pane's strip that is not the focused one's: a press on its tab on screen (or on no tab) focuses it. */
-	function pressPane(paneId: string, event: PointerEvent) {
-		if (!panes || paneId === panes.focused) return;
-		const leaf = panes.panes.find((pane) => pane.id === paneId);
-		const tab = (event.target as Element | null)?.closest("[data-tab]")?.getAttribute("data-tab") ?? null;
-		if (!tab || tab === (leaf?.active ?? "home")) panes.focus(paneId);
-	}
 	// A tab says what its thing is called now.
 	$effect(() => {
 		const list = tabs;
 		const current = session;
 		if (!list || !current) return;
-		const docs = current.sheets?.library.docs;
-		const live = current.library?.library.docs;
-		const sheets = current.sheets;
-		const projects = current.containers;
-		const closed = current.containerState?.closed ?? [];
-
-		const prototypes = current.sheets?.library.prototypes;
-		const conversations = conversationList?.conversations;
-		const sources = workspaceId ? sourcesOf(workspaceId) : null;
-		void sources?.repos.length;
+		const names = {
+			docs: current.sheets?.library.docs,
+			live: current.library?.library.docs,
+			sheets: current.sheets,
+			projects: current.containers,
+			closed: current.containerState?.closed ?? [],
+			prototypes: current.sheets?.library.prototypes,
+			conversations: conversationList?.conversations,
+			sources: workspaceId ? sourcesOf(workspaceId) : null,
+		};
+		void names.sources?.repos.length;
 		const seen = list.tabs.map((tab) => tab.key).join();
 		void seen;
-		untrack(() => {
-			for (const tab of list.tabs) {
-				const [kind, ...rest] = tab.key.split(":");
-				const id = rest.join(":");
-				if (kind === "project") {
-					const found = projects.find((c) => c.slug === id) ?? closed.find((c) => c.slug === id);
-					if (found) list.rename(tab.key, found.title || found.slug, { kind: "project", id: found.id, label: found.title || found.slug });
-				} else if (kind === "doc") {
-					const title = live?.find((d) => d.id === id)?.title ?? docs?.find((d) => d.id === id)?.title;
-					if (title) list.rename(tab.key, title, { kind: "doc", id, label: title });
-				} else if (kind === "canvas") {
-					const found = id === "main" ? null : sheets?.byId(id);
-					const title = id === "main" ? "Canvas" : found?.name;
-					if (title) list.rename(tab.key, title, { kind: "canvas", id, label: title });
-				} else if (kind === "prototype") {
-					const title = prototypes?.find((p) => p.id === id)?.title;
-					if (title) list.rename(tab.key, title, { kind: "prototype", id, label: title });
-				} else if (kind === "conversation") {
-					const found = conversations?.find((c) => c.id === id);
-					if (found) list.rename(tab.key, conversationLabel(found), { kind: "conversation", id, label: conversationLabel(found) });
-				} else if (kind === "repo-file") {
-					const [slug, ...parts] = id.split(":");
-					const path = parts.join(":");
-					const repo = sources?.repos.find((entry) => entry.repo.slug === slug)?.repo;
-					if (repo) list.rename(tab.key, path.split("/").pop() ?? path, { kind: "file", id: `${repo.id}:${path}`, label: path.split("/").pop() ?? path, repo: { repoId: repo.id, path } });
-				}
-			}
-		});
+		untrack(() => renameTabs(list, names));
 	});
 	const drag = $derived.by(() => {
 		const current = session;
@@ -614,43 +660,11 @@
 	});
 	// The pages under this layout are made once per layout: what they read of the drag follows it.
 	provideDrag({ offer: (offer) => drag?.offer(offer), closeSelection: () => drag?.closeSelection() });
-	const tabItems = $derived<TabsItem[]>([
-		// Home is always the first tab: its icon, never closed.
-		{ value: "home", label: "Home", icon: "home" as const, href: viewBase },
-		...(tabs?.tabs ?? []).map((tab) => ({ value: tab.key, label: tab.label, icon: tab.icon, ref: tab.ref, closable: !tab.pinned, pinned: tab.pinned, preview: tab.preview, unread: tabUnread(tab.key), href: `${viewBase}${tab.href}` })),
-	]);
-	/** A tab's menu (a right-click): Pin or Unpin, Close, Close others. */
-	let tabMenu = $state.raw<{ key: string; anchor: HTMLElement; point?: MenuPoint } | null>(null);
-	function openTabMenu(key: string, event: MouseEvent) {
-		if (key === "home") return;
-		const at = contextMenuAt(event);
-		if (!at) return;
-		tabMenu = { key, anchor: event.currentTarget as HTMLElement, point: at.point };
-	}
 	function closeOtherTabs(key: string) {
 		const home = panes?.shown ? paneOfTab(panes.tree, key) : null;
 		if (home) return panes!.closeOthers(home.id, key);
 		const next = tabs?.closeOthers(key);
 		if (next?.go) void goto(next.href ? `${viewBase}${next.href}` : viewBase);
-	}
-	/** The card of the tab the pointer rests on: the whole name, and what is useful for its kind. */
-	function cardOf(key: string) {
-		const tab = tabs?.tabs.find((other) => other.key === key);
-		if (!tab) return null;
-		const current = session;
-		return tabCard(tab, {
-			project: (slug) => {
-				const found = current?.containerState?.bySlug(slug);
-				if (!found) return null;
-				const { label, tone } = projectStatus(found);
-				return { status: { label, tone }, repos: found.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => ({ name: repo.fullName, branch: repo.branch })) };
-			},
-			doc: (id) => {
-				const found = current?.sheets?.library.docs.find((doc) => doc.id === id);
-				return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${slugify(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
-			},
-			feedbackNew: () => current?.feedbackNew,
-		});
 	}
 	const tabValue = $derived(place === "home" ? "home" : (tabs?.active ?? ""));
 	function closeTab(key: string) {
@@ -717,11 +731,7 @@
 				/>
 			{/if}
 		{:else}
-			{#snippet tabCardOf(item: TabsItem)}
-				{@const view = cardOf(item.value)}
-				{#if view}<TabCard {...view} />{/if}
-			{/snippet}
-			{#snippet sidebarHost(variant: "beside" | "drawer")}
+			{#snippet sidebarHost(variant: "beside" | "drawer" | "top")}
 				<SidebarHost
 					session={session!}
 					sidebar={sidebar!}
@@ -731,6 +741,8 @@
 					admin={orgAdmin}
 					base={viewBase}
 					{place}
+					{featuresOff}
+					registry={viewRegistry}
 					{variant}
 					width={variant === "beside" ? navSidebarWidth(rowWidth, layout!.sidebarWidth) : undefined}
 					resize={variant === "beside" ? sidebarResize : undefined}
@@ -748,33 +760,17 @@
 			{/snippet}
 
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} data-workspace-row>
-				{#if !embedded && !settingUp && !drawerMode && layout.sidebarOpen && sidebar}{@render sidebarHost("beside")}{/if}
+				{#if !embedded && !settingUp && !drawerMode && layout.sidebarOpen && sidebar && parts.sidebar}{@render sidebarHost("beside")}{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col" data-work-area>
 					{#snippet sidebarButton()}
-							{#if drawerMode || !layout!.sidebarOpen}
+							{#if !parts.sidebar}
+								{#if sidebar && !settingUp}{@render sidebarHost("top")}{/if}
+							{:else if drawerMode || !layout!.sidebarOpen}
 								<button type="button" class={["relative flex flex-none items-center justify-center gap-2 border-none border-r border-line bg-transparent text-small font-medium text-fg hover:bg-surface-hover", viewport.phone ? "w-11" : "px-3"]} aria-label="{viewport.phone ? 'Open the sidebar' : 'Menu'}{sidebar?.needsYou ? `, ${sidebar.needsYou} need you` : ''}" data-tip="Open the sidebar" aria-haspopup={drawerMode ? "dialog" : undefined} aria-expanded={drawerMode ? layout!.drawer : false} data-sidebar-open onclick={() => (drawerMode ? (layout!.drawer = true) : layout!.setSidebar(true))}>
 									<Icon name="menu" size={viewport.phone ? 20 : 16} />{#if !viewport.phone}Menu{/if}
-									{#if sidebar?.needsYou}<span class="absolute right-1.5 top-1.5 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
+									{#if sidebar?.needsYou}<Dot tone="warn" class="absolute right-1.5 top-1.5" />{/if}
 								</button>
-							{/if}
-					{/snippet}
-					{#snippet tabMenuHost()}
-							{#if tabMenu}
-								{@const open = tabs?.tabs.find((tab) => tab.key === tabMenu?.key)}
-								{@const inPane = open && panes ? paneOfTab(panes.tree, open.key) : null}
-								{@const canSplit = !!inPane && inPane.tabs.length > 1 && !viewport.phone && (panes?.panes.length ?? 0) < 8}
-								{#if open}
-									<Menu anchor={tabMenu.anchor} point={tabMenu.point} placement="bottom-start" width={220} label={`Tab ${open.label}`} data={{ "data-tab-menu": open.key }} onclose={() => (tabMenu = null)}>
-										<MenuItem onselect={() => tabs?.pin(open.key, !open.pinned)}>{#snippet leading()}<Icon name="pin" size={16} class="flex-none text-fg-muted" />{/snippet}{open.pinned ? "Unpin tab" : "Pin tab"}</MenuItem>
-										{#if !open.pinned}<MenuItem onselect={() => closeTab(open.key)}>{#snippet leading()}<Icon name="close" size={16} class="flex-none text-fg-muted" />{/snippet}Close</MenuItem>{/if}
-										<MenuItem onselect={() => closeOtherTabs(open.key)}>Close others</MenuItem>
-										{#if canSplit && inPane}
-											<MenuItem icon="columns" onselect={() => panes?.splitWith(inPane.id, "right", { key: open.key })}>Split right</MenuItem>
-											<MenuItem icon="rows" onselect={() => panes?.splitWith(inPane.id, "bottom", { key: open.key })}>Split down</MenuItem>
-										{/if}
-									</Menu>
-								{/if}
 							{/if}
 					{/snippet}
 					{#snippet stripEnd()}
@@ -799,13 +795,18 @@
 					{/if}
 					{/snippet}
 					{#snippet work(paneId: string)}
+					{@const zoom = panes && !embedded ? panes.zoomOf(paneId) : 100}
 					<div class="flex min-h-0 min-w-0 flex-1 flex-row" data-work-row>
 					<div class={["relative flex min-h-0 min-w-0 flex-1", chatDocked && !chatFloats ? "flex-row" : "flex-col"]} style={chatCover ? `--chat-cover:${chatCover}px` : undefined} bind:this={workEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame data-pane-body data-pane={paneId}>
-						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:pane/size]", session!.chatPin?.fill && !embedded ? "hidden" : "flex"]} data-content>
+						<div class={["relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden [container:pane/size]", session!.chatPin?.fill && !embedded ? "hidden" : "flex"]} style={zoom !== 100 ? `zoom:${zoom / 100}` : undefined} data-content data-pane-zoomed={zoom !== 100 ? zoom : undefined}>
 							{#if setup}
 								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
-								{@render children()}
+								{#key panes?.reloads[paneId] ?? 0}
+									<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase} registry={viewRegistry} workspaceId={workspace!.id} context={{ project: session!.openContainerDto, me: session!.user }} active={mods?.mods ?? []} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)}>
+										{@render children()}
+									</PageSlot>
+								{/key}
 							{/if}
 						</div>
 						<!-- A split pane's frame keeps its page's chat: a project opened in a pane has its chat there. -->
@@ -819,103 +820,66 @@
 					</div>
 					{/snippet}
 
-					{#if !settingUp && !embedded && panes?.shown}
-						{@const system = panes}
-						{@render banners()}
-						<PaneGrid tree={system.tree} dragging={!!drag?.dragging} onresize={(split, index, share) => system.resize(split, index, share)} onresizeend={() => system.flush()}>
-							{#snippet pane(id)}
-								{@const leaf = system.panes.find((at) => at.id === id)}
-								{@const focused = id === system.focused}
-								<PaneTabs pane={id} {focused} canSplit={system.canSplit(id)} canClose onsplit={(side) => system.splitActive(id, side)} onclosepane={() => system.close(id)} onreset={() => system.reset()} onfocus={(event) => pressPane(id, event)}>
-									{#if id === firstPane}{@render sidebarButton()}{/if}
-									<Tabs items={paneItems(id)} value={focused ? tabValue : (leaf?.active ?? "home")} variant="strip" label="Tabs of this pane" class="min-w-0 flex-1 border-b-0" onchange={focused ? undefined : (key) => (key === "home" ? system.focus(id, null) : system.show(id, key))} onclose={closeTab} onmove={(from, to) => system.moveTo(from, id, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={id === firstPane && session?.canEdit ? () => newProject() : undefined} data-pane-tabs={id} />
-									{#snippet end()}{#if id === topRightPane}{@render stripEnd()}{/if}{/snippet}
-								</PaneTabs>
-								{#if focused}
-									{@render work(id)}
-								{:else}
-									{@const label = tabs?.tabs.find((tab) => tab.key === leaf?.active)?.label ?? "Home"}
-									<div class="relative flex min-h-0 min-w-0 flex-1 bg-bg" data-pane-body>
-										<iframe name={SPLIT_FRAME} title={label} src={leaf ? system.srcOf(leaf) : viewBase} class={["size-full border-0", (drag?.dragging || system.resizing) && "pointer-events-none"]} data-split-frame={id}></iframe>
-									</div>
-								{/if}
-							{/snippet}
-						</PaneGrid>
-					{:else}
-						{#if !settingUp && !embedded}
-							<!-- The tabs: Menu (the sidebar as a drawer, on a narrow window or a phone, or hidden by ⌘B), Home, the open pages, +. -->
-							<div class="flex flex-none items-stretch border-b border-line bg-bg-subtle" data-tab-strip>
-								{@render sidebarButton()}
-								<Tabs items={tabItems} value={tabValue} variant="strip" label="Open tabs" class="min-w-0 flex-1 border-b-0" onclose={closeTab} onmove={(from, to) => tabs?.move(from, to)} onpin={(key, on) => tabs?.pin(key, on)} onmenu={openTabMenu} card={tabCardOf} onadd={session.canEdit ? () => newProject() : undefined} />
-								{@render stripEnd()}
-							</div>
-						{/if}
-						{@render banners()}
-						{@render work(panes?.focused ?? "p1")}
-					{/if}
-					{@render tabMenuHost()}
+					<WorkspaceTabs
+						{panes}
+						{tabs}
+						base={viewBase}
+						value={tabValue}
+						strip={!settingUp && !embedded}
+						phone={viewport.phone}
+						dragging={!!drag?.dragging}
+						canAdd={!!session.canEdit}
+						href={page.url.href}
+						unread={tabUnread}
+						card={(key) => cardOf(tabs, session, key)}
+						onadd={() => newProject()}
+						onclose={closeTab}
+						oncloseothers={closeOtherTabs}
+						menuButton={sidebarButton}
+						end={stripEnd}
+						{banners}
+						{work}
+					/>
 					{#if !settingUp && !embedded}
 						{#if layout.panel && (layout.panel === "git" || canTerminal)}
 							<TerminalPanel {session} panel={layout.panel} project={session.openContainerDto?.slug ?? null} phone={viewport.phone} asked={layout.panelAsked} height={layout.panelHeight} minHeight={BOTTOM_PANEL.min} onclose={() => layout.closePanel()} onresize={(height) => layout.resizePanel(height)} onresizeend={() => layout.endPanelResize()} onresizereset={() => layout.resetPanelHeight()} />
 						{/if}
-						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
+						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} chats={{ unread: chats.unread, open: chatBoxes.listOpen, toggle: () => (chatBoxes.listOpen = !chatBoxes.listOpen) }} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
+						{#if viewport.phone}
+							<PhoneTabBar base={viewBase} {place} {parts} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} running={session ? runningCount(session.containers, runningApps.count) : 0} />
+						{/if}
 					{/if}
 				</div>
 			</div>
 
-			{#if drawerMode && layout.drawer && !settingUp && sidebar}
+			{#if drawerMode && layout.drawer && !settingUp && sidebar && parts.sidebar}
 				<Drawer label="Workspace" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
 					{@render sidebarHost("drawer")}
 				</Drawer>
 			{/if}
 			{#if drag}<DragLayer {drag} />{/if}
-			{#if shareOpen}
-				<ShareDialog {session} orgName={org.org?.name ?? orgSlug} onclose={() => (shareOpen = false)} />
-			{/if}
-			{#if settingsTab}
-				<!-- If the dialog itself fails, say so and close it: the workspace stays on screen, not the error page. -->
-				<svelte:boundary
-					onerror={(error) => {
-						console.error("workspace settings:", error);
-						toasts.show(`Workspace settings could not be opened: ${(error as Error)?.message || "something went wrong"}`, "error");
-						void closeSettings();
-					}}
-				>
-					<SettingsDialog
-						{session}
-						tab={settingsTab}
-						project={page.url.searchParams.get(PROJECT_PARAM)}
-						ontab={(tab) => openSettings(tab)}
-						onsaved={saved}
-						onarchived={archived}
-						onshare={async () => {
-							await closeSettings();
-							shareOpen = true;
-						}}
-						onclose={() => closeSettings()}
-					/>
-					{#snippet failed()}{/snippet}
-				</svelte:boundary>
-			{/if}
-			<ContainerDialogs {session} />
-			{#if confirmReset}
-				<ConfirmDialog
-					title="Reset workspace files?"
-					body={`${workspace?.runner?.name ?? "The runner"} moves what is left of this workspace's files to its trash (kept for a day) and starts them again empty. Its repositories, projects, canvas and settings are kept: repositories are cloned again and projects set up again.`}
-					confirmLabel="Reset files"
-					tone="danger"
-					busy={session?.resetting ?? false}
-					onconfirm={async () => {
-						if (await session!.resetFiles()) confirmReset = false;
-					}}
-					oncancel={() => (confirmReset = false)}
-				/>
-			{/if}
-			{#if confirmDelete?.current}
-				{@const ask = confirmDelete.current}
-				<ConfirmDialog title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} tone="danger" busy={ask.busy} onconfirm={ask.confirm} oncancel={ask.cancel} />
-			{/if}
-			<MonitorHost {session} />
+			<WorkspaceDialogs
+				{session}
+				orgName={org.org?.name ?? orgSlug}
+				share={shareOpen}
+				onshare={(open) => (shareOpen = open)}
+				{settingsTab}
+				project={page.url.searchParams.get(PROJECT_PARAM)}
+				crew={settingsCrew}
+				fieldAccess={settingsFieldAccess}
+				onsaved={saved}
+				onarchived={archived}
+				onsettingsfailed={(error) => {
+					console.error("workspace settings:", error);
+					toasts.show(`Workspace settings could not be opened: ${(error as Error)?.message || "something went wrong"}`, "error");
+				}}
+				{takeFiles}
+				{confirmReset}
+				onresetclose={() => (confirmReset = false)}
+				{confirmDelete}
+			/>
+
+			<MonitorHost {session} {monitorUi} />
 			{#if connectReposOpen && org.org && session.workspace}
 				<ConnectReposDialog
 					orgId={org.org.id}
@@ -930,12 +894,18 @@
 					}}
 				/>
 			{/if}
-			{#if fileDialog.subject && filesPanel}
+			{#if fileDialog.subject && filesPanel && fileBench}
 				{#key fileDialog.subject}
-					<FileDialogHost {session} subject={fileDialog.subject} panel={filesPanel} onclose={() => fileDialog.close()} />
+					<FileDialogHost {session} subject={fileDialog.subject} bench={fileBench} panel={filesPanel} onclose={() => fileDialog.close()} />
 				{/key}
 			{/if}
-			<PaletteHost {palette} />
+			<PaletteHost {palette} register={(rows) => hotkeys.register(rows)} />
+			<InspectLayer {inspect} views={viewRegistry.views} register={(rows) => hotkeys.register(rows)} />
+			<TrayDock {session} {tray} />
+			<!-- A phone has Chats in its bottom bar instead: a conversation opens full screen in Inbox. -->
+			{#if !embedded && !settingUp && conversationList && !viewport.phone}
+				<ChatDock boxes={chatBoxes} list={chats} phone={viewport.phone} onproject={openProjectChat} onopentab={(id) => (chatBoxes.close(id), void go(`${viewBase}/inbox?c=${id}`))} />
+			{/if}
 		{/if}
 	{/key}
 </div>

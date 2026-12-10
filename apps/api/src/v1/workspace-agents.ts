@@ -1,8 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { BindAccountsBody, BoundAccountList, CreateWorkspaceAgentBody, Ok, OrderBody, UpdateWorkspaceAgentBody, WorkspaceAgent, WorkspaceAgentList } from "@yard/shared/contract";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
+import { positionsOf } from "../db/positions.ts";
 import { crewRule, workspace, workspaceAgent } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { agentDto } from "../lib/crew.ts";
@@ -16,7 +17,7 @@ const IdParam = z.object({ id: z.string() });
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/agents", tags, summary: "The workspace's agents, for everyone in it: instructions must not hold secrets", request: { params: WsParam }, responses: { 200: jsonRes(WorkspaceAgentList), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/agents", tags, summary: "Add an agent to the workspace", request: { params: WsParam, body: jsonBody(CreateWorkspaceAgentBody) }, responses: { 200: jsonRes(WorkspaceAgent), ...errorResponses } });
 const order = createRoute({ method: "put", path: "/workspaces/{ws}/agents/order", tags, summary: "Put the workspace's agents in this order", request: { params: WsParam, body: jsonBody(OrderBody) }, responses: { 200: jsonRes(WorkspaceAgentList), ...errorResponses } });
-const update = createRoute({ method: "patch", path: "/workspace-agents/{id}", tags, summary: "Change a workspace's agent: its name, model, effort, instructions, or whether it is on", request: { params: IdParam, body: jsonBody(UpdateWorkspaceAgentBody) }, responses: { 200: jsonRes(WorkspaceAgent), ...errorResponses } });
+const update = createRoute({ method: "patch", path: "/workspace-agents/{id}", tags, summary: "Change a workspace's agent: its name, model, effort, spec, tags, first tasks, notes, computer, whether it is the lead, or whether it is on. Making it the lead takes that from the one that was", request: { params: IdParam, body: jsonBody(UpdateWorkspaceAgentBody) }, responses: { 200: jsonRes(WorkspaceAgent), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/workspace-agents/{id}", tags, summary: "Remove a workspace's agent, also from every rule. 409 `crew_rule_empty` when a rule has nobody else", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const bound = createRoute({ method: "get", path: "/workspaces/{ws}/agent-accounts", tags, summary: "Your own accounts bound to this workspace, in the order they are tried. Nobody else's are ever listed", request: { params: WsParam }, responses: { 200: jsonRes(BoundAccountList), ...errorResponses } });
 const bind = createRoute({
@@ -49,6 +50,7 @@ export function registerWorkspaceAgentRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		const body = c.req.valid("json");
 		const [{ next } = { next: 0 }] = await db.select({ next: sql<number>`coalesce(max(${workspaceAgent.position}) + 1, 0)::int` }).from(workspaceAgent).where(eq(workspaceAgent.workspaceId, scope.workspace.id));
+		if (body.lead) await db.update(workspaceAgent).set({ lead: false }).where(and(eq(workspaceAgent.workspaceId, scope.workspace.id), eq(workspaceAgent.lead, true)));
 		const [row] = await db.insert(workspaceAgent).values({ ...body, workspaceId: scope.workspace.id, position: next }).returning();
 		return c.json(agentDto(row!), 200);
 	});
@@ -57,13 +59,15 @@ export function registerWorkspaceAgentRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "own");
 		const { ids } = c.req.valid("json");
 		await crew.requireAgents(scope.workspace.id, ids);
-		for (const [position, id] of ids.entries()) await db.update(workspaceAgent).set({ position }).where(and(eq(workspaceAgent.id, id), eq(workspaceAgent.workspaceId, scope.workspace.id)));
+		if (ids.length) await db.update(workspaceAgent).set({ position: positionsOf(workspaceAgent.id, ids) }).where(and(inArray(workspaceAgent.id, ids), eq(workspaceAgent.workspaceId, scope.workspace.id)));
 		return c.json({ agents: (await crew.agents(scope.workspace.id)).map(agentDto) }, 200);
 	});
 
 	v1.openapi(update, async (c) => {
 		const row = await editable(c, c.req.valid("param").id);
 		const body = c.req.valid("json");
+		// One lead per workspace: making this one the lead takes it from the one that was.
+		if (body.lead) await db.update(workspaceAgent).set({ lead: false }).where(and(eq(workspaceAgent.workspaceId, row.workspaceId), eq(workspaceAgent.lead, true)));
 		const [updated] = Object.keys(body).length ? await db.update(workspaceAgent).set(body).where(eq(workspaceAgent.id, row.id)).returning() : [row];
 		return c.json(agentDto(updated!), 200);
 	});

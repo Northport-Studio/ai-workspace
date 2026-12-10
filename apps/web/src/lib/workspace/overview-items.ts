@@ -1,22 +1,20 @@
 /**
- * What the overview pages (Docs, Prototypes, Canvases) list: every item of the workspace, each as the row the sidebar
+ * What the overview pages (Docs, Prototypes) list: every item of the workspace, each as the row the sidebar
  * shows (`nav`, for its ⋯ menu and drags) and the card the page draws (`card`). Read from the server's library of the
- * workspace (`SheetsState.library`) and from the canvases.
+ * workspace (`SheetsState.library`).
  */
 import type { NavDoc, OverviewItem } from "@yard/shared/ui";
+import { plural } from "@yard/shared";
 import { libraryHref } from "#lib/library/screen.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 import { prototypeHref } from "./nav-items.svelte.ts";
-import { tabHref } from "./places.ts";
 import { relativeTime } from "./time.ts";
 
 export interface OverviewRow {
 	nav: NavDoc;
 	card: OverviewItem;
 }
-
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** Every doc of the workspace, archived ones last. */
 export function docRows(session: WorkspaceSession, base: string): OverviewRow[] {
@@ -42,19 +40,4 @@ export function prototypeRows(session: WorkspaceSession, base: string): Overview
 		rows.push({ nav, card: { id: proto.id, title: proto.title, href, image: proto.image ?? "", meta, menu: true } });
 	}
 	return rows.filter((row) => !row.nav.archived);
-}
-
-/** Every canvas of the workspace: the server sends no preview for a canvas, so its card shows when it changed. */
-export function canvasRows(session: WorkspaceSession, base: string): OverviewRow[] {
-	const rows: OverviewRow[] = [];
-	for (const sheet of session.sheets?.canvases ?? []) {
-		if (!sheet.id) continue;
-		const href = tabHref(base, sheet.id);
-		const title = sheet.name || "Canvas";
-		const nav: NavDoc = { id: sheet.id, title, href, icon: "grid", kind: "canvas", menu: true };
-		const updated = (sheet as { updatedAt?: string }).updatedAt;
-		const meta = updated ? [`updated ${relativeTime(updated)}`] : [];
-		rows.push({ nav, card: { id: sheet.id, title, href, excerpt: "Open the canvas to see its blocks.", meta, menu: true } });
-	}
-	return rows;
 }

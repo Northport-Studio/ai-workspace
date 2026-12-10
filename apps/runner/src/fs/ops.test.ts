@@ -1,12 +1,12 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 import { listDir, listFiles, movePath, readFile, removePath, statPath, transferPath } from "./ops.ts";
 import { safeRead, safeWrite } from "./safe.ts";
 
 const owner = { uid: 0, gid: 0, chown: false };
-const base = mkdtempSync(join(tmpdir(), "yard-ops-"));
+const base = tempDir("yard-ops-");
 let root: string;
 let outside: string;
 
@@ -20,8 +20,6 @@ beforeEach(() => {
 	writeFileSync(join(outside, "secret.txt"), "OUTSIDE");
 	writeFileSync(join(outside, "nested", "deep.txt"), "OUTSIDE");
 });
-
-afterAll(() => rmSync(base, { recursive: true, force: true }));
 
 describe("a symlink planted at the target", () => {
 	test("is never read, statted as its target, listed into or moved through", () => {
@@ -74,30 +72,33 @@ describe("a parent directory swapped for a symlink to /etc", () => {
 
 /**
  * Swaps `slot` between a real directory inside the root and a symlink to a directory outside it, as fast as it can,
- * in another process. Every operation below runs while it does; none may ever return or touch the outside files.
+ * in another process, and runs `body` while it does; none of it may ever return or touch the outside files.
  */
-function startSwapper(dir: string): { stop(): void } {
+async function whileSwapping(body: () => void): Promise<void> {
+	symlinkSync(outside, join(root, "evil"));
 	const script = `
 		const { renameSync } = require("node:fs");
-		const d = ${JSON.stringify(dir)};
+		const d = ${JSON.stringify(root)};
 		for (;;) {
 			try { renameSync(d + "/slot", d + "/real"); renameSync(d + "/evil", d + "/slot"); } catch {}
 			try { renameSync(d + "/slot", d + "/evil"); renameSync(d + "/real", d + "/slot"); } catch {}
 		}`;
 	const child = Bun.spawn([process.execPath, "-e", script], { stdout: "ignore", stderr: "ignore" });
-	return { stop: () => child.kill() };
+	// Let the swapper get going.
+	await Bun.sleep(50);
+	try {
+		body();
+	} finally {
+		child.kill();
+	}
 }
 
 describe("a symlink swapped in while operations run", () => {
 	test("10,000 reads, stats and listings never return an outside file", async () => {
 		mkdirSync(join(root, "slot"));
 		writeFileSync(join(root, "slot", "secret.txt"), "inside");
-		symlinkSync(outside, join(root, "evil"));
-		const swapper = startSwapper(root);
-		// Let the swapper get going.
-		await Bun.sleep(50);
 		let reads = 0;
-		try {
+		await whileSwapping(() => {
 			for (let i = 0; i < 10_000; i++) {
 				try {
 					const { content } = readFile(root, "slot/secret.txt");
@@ -108,22 +109,15 @@ describe("a symlink swapped in while operations run", () => {
 				}
 				const raw = safeRead(root, "slot/secret.txt");
 				if (raw) expect(raw.toString()).toBe("inside");
+				// A listing or stat refused mid-swap is fine.
 				try {
-					const names = listDir(root, "slot", { recursive: true, includeHidden: true }).entries.map((e) => e.name);
-					expect(names).not.toContain("nested");
-				} catch {
-					// Refused mid-swap: fine.
-				}
+					expect(listDir(root, "slot", { recursive: true, includeHidden: true }).entries.map((e) => e.name)).not.toContain("nested");
+				} catch {}
 				try {
-					const stat = statPath(root, "slot/nested");
-					expect(stat).toBeNull();
-				} catch {
-					// Refused mid-swap: fine.
-				}
+					expect(statPath(root, "slot/nested")).toBeNull();
+				} catch {}
 			}
-		} finally {
-			swapper.stop();
-		}
+		});
 		// The loop must have raced the swapper rather than been refused every time.
 		expect(reads).toBeGreaterThan(0);
 		expect(readFileSync(join(outside, "secret.txt"), "utf8")).toBe("OUTSIDE");
@@ -131,10 +125,7 @@ describe("a symlink swapped in while operations run", () => {
 
 	test("moves and writes never land outside the root", async () => {
 		mkdirSync(join(root, "slot"));
-		symlinkSync(outside, join(root, "evil"));
-		const swapper = startSwapper(root);
-		await Bun.sleep(50);
-		try {
+		await whileSwapping(() => {
 			for (let i = 0; i < 2_000; i++) {
 				try {
 					safeWrite(root, `slot/w-${i}.txt`, "x");
@@ -144,9 +135,7 @@ describe("a symlink swapped in while operations run", () => {
 					movePath(root, "slot/renamed.txt", "slot/secret.txt", owner);
 				} catch {}
 			}
-		} finally {
-			swapper.stop();
-		}
+		});
 		const leaked = listFiles(outside).files.filter((f) => f.startsWith("w-") || f.startsWith(".yard-tmp"));
 		expect(leaked).toEqual([]);
 		expect(readFileSync(join(outside, "secret.txt"), "utf8")).toBe("OUTSIDE");

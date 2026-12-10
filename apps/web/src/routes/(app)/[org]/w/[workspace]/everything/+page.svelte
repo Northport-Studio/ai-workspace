@@ -1,0 +1,1 @@
+<!-- A page of one of Yard's features: its mod's page view (mods/<mod>/views/page.json) draws it, in the workspace layout's PageSlot (#lib/views/PageSlot.svelte). The address stays a route so the router knows it. -->

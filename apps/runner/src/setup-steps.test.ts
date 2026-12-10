@@ -4,7 +4,7 @@ import { commandChain, failureCause, headerLine, lastErrorLine, type PreflightIn
 describe("the guided setup", () => {
 	test("steps are numbered and aligned, marked done, failed or waiting", () => {
 		expect(stepLine("Token", "done", "checked and saved")).toBe("  2. Token          ✓ checked and saved");
-		expect(stepLine("Online", "failed", "the runner did not come online")).toBe("  7. Online         ✗ the runner did not come online");
+		expect(stepLine("Online", "failed", "this computer did not come online")).toBe("  7. Online         ✗ this computer did not come online");
 		expect(stepLine("Data directory", "waiting", "x")).toBe("  1. Data directory … x");
 	});
 
@@ -21,11 +21,11 @@ describe("why a service did not come online", () => {
 
 	test("exit code 78 from a refused token, or from a runner that was never enrolled", () => {
 		expect(failureCause({ exitCode: 78, logs: journal({ level: "error", tag: "link_fatal", code: 4001, reason: "token rejected" }, { level: "error", tag: "x", error: "the API rejected this runner's token" }), timedOut: false, waitSeconds: 90 })).toMatchObject({
-			cause: expect.stringContaining("refused this runner's token"),
+			cause: expect.stringContaining("refused this computer's token"),
 			fix: expect.stringContaining("yard runner config set token"),
 		});
-		expect(failureCause({ exitCode: 78, logs: ["this runner is not enrolled. Run: yard runner up --token <token> [--api <url>]"], timedOut: false, waitSeconds: 90, dataDirFlag: " --data-dir /srv/b" })).toEqual({
-			cause: "this runner is not enrolled: no token is saved for it",
+		expect(failureCause({ exitCode: 78, logs: ["this computer is not enrolled. Run: yard runner up --token <token> [--server <url>]"], timedOut: false, waitSeconds: 90, dataDirFlag: " --data-dir /srv/b" })).toEqual({
+			cause: "this computer is not enrolled: no token is saved for it",
 			fix: "yard runner up --token <token> --data-dir /srv/b",
 			code: "YRD-TOKEN-001",
 		});
@@ -33,9 +33,9 @@ describe("why a service did not come online", () => {
 	});
 
 	test("a data directory of another runner, and a crash with its last error line", () => {
-		expect(failureCause({ exitCode: 78, logs: journal({ level: "error", tag: "data_dir_owned_by_other_runner", note: "/var/lib/yard belongs to runner rnr_a" }), timedOut: false, waitSeconds: 90 }).fix).toContain("adopt-data-dir");
+		expect(failureCause({ exitCode: 78, logs: journal({ level: "error", tag: "data_dir_owned_by_other_runner", note: "/var/lib/yard belongs to computer rnr_a" }), timedOut: false, waitSeconds: 90 }).fix).toContain("adopt-data-dir");
 		const crash = failureCause({ exitCode: 1, logs: [...journal({ level: "info", tag: "runner_starting" }, { level: "error", tag: "uncaught", error: "EACCES: permission denied, open '/var/lib/yard/state'" }), "yard-runner.service: Main process exited, code=exited, status=1/FAILURE"], timedOut: false, waitSeconds: 90 });
-		expect(crash.cause).toBe("the runner stopped with exit code 1: yard-runner.service: Main process exited, code=exited, status=1/FAILURE");
+		expect(crash.cause).toBe("the computer stopped with exit code 1: yard-runner.service: Main process exited, code=exited, status=1/FAILURE");
 		expect(lastErrorLine(journal({ level: "error", tag: "uncaught", error: "boom" }, { level: "info", tag: "fine" }))).toBe("uncaught: boom");
 	});
 
@@ -58,7 +58,7 @@ describe("questions and the header", () => {
 		expect(tildePath("/home/runner-nps", "/home/runner-nps/")).toBe("~");
 		expect(tildePath("/home/runner-npsx/.yard", "/home/runner-nps")).toBe("/home/runner-npsx/.yard");
 		expect(tildePath("/var/lib/yard", "/")).toBe("/var/lib/yard");
-		expect(headerLine({ version: "0.12.2", exe: "/home/runner-nps/.yard/bin/yard", user: "runner-nps", host: "debian-server-hel-1", home: "/home/runner-nps" })).toBe("Setting up a Yard runner · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1");
+		expect(headerLine({ version: "0.12.2", exe: "/home/runner-nps/.yard/bin/yard", user: "runner-nps", host: "debian-server-hel-1", home: "/home/runner-nps" })).toBe("Setting up Yard on this computer · yard 0.12.2 (~/.yard/bin/yard) · runner-nps@debian-server-hel-1");
 	});
 });
 

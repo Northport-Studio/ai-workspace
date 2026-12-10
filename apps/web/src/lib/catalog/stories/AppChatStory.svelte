@@ -150,11 +150,11 @@
 	const cards: Record<string, Record<string, unknown>> = {
 		"Suggestion form": { state: "form", eyebrow: "Feedback", title: "Suggest this to the Yard team", text: "It goes to the people who build Yard, with your name and email. Add anything that helps.", formTitle: "Generate videos with Luma", formBody: "I wanted a 10-second product teaser from the canvas sketches, rendered by Luma." },
 		"Suggestion sent": { state: "sent", eyebrow: "Suggested to the Yard team", title: "Generate videos with Luma" },
-		"Connect offer": { state: "offer", eyebrow: "Connect", title: "Set up storage", text: "The organization's bucket keeps workspaces backed up, and readable while a runner is offline.", actions: [{ id: "go", label: "Set up storage", primary: true }] },
+		"Connect offer": { state: "offer", eyebrow: "Connect", title: "Set up storage", text: "The organization's bucket keeps workspaces backed up, and readable while a computer is offline.", actions: [{ id: "go", label: "Set up storage", primary: true }] },
 		Connected: { state: "connected", eyebrow: "Connect", title: "Connect GitHub" },
-		"Setting to change": { state: "offer", eyebrow: "Change a setting", title: "Turn on the GPU", text: "This workspace's runner has a GPU: switch on “Use the runner's GPU” in the Runner settings.", actions: [{ id: "open", label: "Open settings", primary: true }] },
-		"Setting, no permission": { state: "offer", eyebrow: "Change a setting", title: "Move to a runner with a GPU", text: "This runner has no GPU: move the workspace to one that has.\nA workspace owner or admin can change this." },
-		"Missing in environment": { state: "form", eyebrow: "Missing in the environment", title: "Tell the Yard team what is missing", text: "It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps.", formTitle: "ffmpeg is missing in the box", formBody: "ffmpeg -i in.mov out.mp4 failed: ffmpeg: command not found" },
+		"Setting to change": { state: "offer", eyebrow: "Change a setting", title: "Turn on the GPU", text: "This workspace's computer has a GPU: switch on “Use the computer's GPU” in the Computer settings.", actions: [{ id: "open", label: "Open settings", primary: true }] },
+		"Setting, no permission": { state: "offer", eyebrow: "Change a setting", title: "Move to a computer with a GPU", text: "This computer has no GPU: move the workspace to one that has.\nA workspace owner or admin can change this." },
+		"Missing in environment": { state: "form", eyebrow: "Missing in the environment", title: "Tell the Yard team what is missing", text: "It goes to the people who build Yard, with your name, your email and the details of this workspace's computer, so they can add it. Add anything that helps.", formTitle: "ffmpeg is missing in the box", formBody: "ffmpeg -i in.mov out.mp4 failed: ffmpeg: command not found" },
 		"Not available yet": { state: "offer", eyebrow: "Not available yet", title: "Luma cannot be connected yet", text: "Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it.", actions: [{ id: "suggest", label: "Suggest it", primary: true }] },
 		"Write spec": { state: "offer", eyebrow: "Write spec", title: "Add the Yard logo to assets/", text: "Create assets/ at the repository root and add yard-logo.png, yard-mark.png and yard-mark.svg from the attachments.\n2 blocks, ai-workspace, 3 files", items: [{ id: "b1", label: "Brand guide" }, { id: "b2", label: "logo-sketch.png" }], actions: [{ id: "create", label: "Write spec…", primary: true }] },
 		"Spec created": { state: "created", eyebrow: "Spec created", title: "Add the Yard logo to assets/", text: "Put the logo under assets/.\n1 block, ai-workspace", items: [{ id: "b1", label: "Brand guide" }], createdText: 'Project "Add the Yard logo" created, 2 projects created', actions: [{ id: "open", label: "Open project", primary: true }, { id: "create", label: "Create again…" }] },
@@ -367,7 +367,7 @@
 		{:else if s === "binary"}
 			<FilePeek inline anchor={null} name={p.name ?? "mood-board.png"} location="~/uploads" meta="182 KB" status="binary" image="/og.png" />
 		{:else if s === "error"}
-			<FilePeek inline anchor={null} name={p.name ?? "release.md"} location="~/notes" status="error" error="The runner is offline." />
+			<FilePeek inline anchor={null} name={p.name ?? "release.md"} location="~/notes" status="error" error="The computer is offline." />
 		{:else}
 			<FilePeek inline anchor={null} name={p.name ?? "AssetGrid.tsx"} location="~/atlas-bulk/atlas/apps/web/src/components/assets" status="loading" />
 		{/if}

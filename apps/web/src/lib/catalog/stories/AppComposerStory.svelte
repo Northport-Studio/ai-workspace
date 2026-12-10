@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Composer, type ComposerAttachment, type ComposerCommand } from "@yard/shared/ui";
+	import { tick } from "svelte";
+	import { AgentMenu, Composer, type ComposerAttachment, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
+	import { AGENTS } from "./fixtures.ts";
 
 	let {
 		value = "",
@@ -13,6 +15,12 @@
 		usage = true,
 		dictation = true,
 		modelLabel = "Claude Opus, high",
+		context = "none",
+		failed = false,
+		suggest = "none",
+		offline = false,
+		width = "panel",
+		agentMenu = false,
 	}: {
 		value?: string;
 		placeholder?: string;
@@ -25,16 +33,38 @@
 		usage?: boolean;
 		dictation?: boolean;
 		modelLabel?: string;
+		/** Chips that say their size, and the budget bar: how full the model's context is. */
+		context?: "none" | "ok" | "near" | "over";
+		/** Only a picture and the attachment whose upload failed, with Retry. */
+		failed?: boolean;
+		/** What the box offers while typing: `/` commands or `@` files (the caret is put at the end of the text). */
+		suggest?: "none" | "commands" | "mentions";
+		offline?: boolean;
+		/** The chat panel, a phone (390 less its gutters), or a wide page. */
+		width?: "panel" | "phone" | "wide";
+		/** The agent menu hanging from the model button (an action: overlays open from a button). */
+		agentMenu?: boolean;
 	} = $props();
+	const WIDTH = { panel: 340, phone: 358, wide: 560 } as const;
+	const USED = { none: 0, ok: 14_600, near: 172_000, over: 236_000 } as const;
+	const chips = $derived<ComposerChip[]>(
+		context === "none"
+			? []
+			: [
+					{ id: "doc:doc_1", label: "Bulk select spec", size: { label: "3.2k", title: "About 3,200 tokens" } },
+					{ id: "chart:ent_1", label: "Weekly signups", icon: "activity", kind: "Live ·", size: { label: context === "ok" ? "1.4k" : "158k", title: context === "ok" ? "About 1,400 tokens" : "About 158,000 tokens" } },
+					{ id: "block:blk_1", label: "Launch plan", size: { label: "0", hidden: true, title: "Not given to the agent: you may not open it" } },
+					{ id: "file:notes.md", label: "notes.md", size: { label: context === "over" ? "74k+" : "10k+", title: "Some files could not be read now" } },
+				],
+	);
+	const budget = $derived(context === "none" ? null : { used: USED[context], limit: 200_000, partial: true });
 
 	let draft = $state("");
 	$effect(() => {
 		draft = value;
 	});
 	let listening = $state(false);
-	let usageOpen = $state(false);
 	let sent = $state("None");
-	const now = Date.parse("2026-10-05T12:20:00Z");
 	const files = ["apps/web/src/users/BulkActionBar.tsx", "apps/web/src/assets/AssetGrid.tsx", "apps/web/src/assets/useAssetSelection.ts", "docs/bulk-select.md"];
 	const commands: ComposerCommand[] = [
 		{ name: "stop", summary: "Stop the agent's turn", run: () => {} },
@@ -59,11 +89,30 @@
 		{ id: "s2", text: "Add a test for selecting across pages", editing: true },
 		{ id: "s3", text: "Hannah: Check the empty state too", removable: false, steerable: false },
 	];
-	const attachments = $derived(allAttachments.slice(0, attachmentCount));
+	const attachments = $derived(failed ? [allAttachments[0]!, allAttachments[3]!] : allAttachments.slice(0, attachmentCount));
 	const queued = $derived(allQueued.slice(0, queuedCount).map((q) => (editing ? q : { ...q, editing: false })));
+
+	// What `/` and `@` offer follows the caret: put it at the end, as if the text had just been typed.
+	let field = $state<HTMLTextAreaElement | null>(null);
+	$effect(() => {
+		if (suggest === "none" || !field) return;
+		const box = field;
+		void draft;
+		void tick().then(() => {
+			box.setSelectionRange(box.value.length, box.value.length);
+			box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		});
+	});
+
+	let root = $state<HTMLElement | null>(null);
+	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the agent menu is open
+	let agents = $state<string[]>(["claude"]); // ui-state: the agent picked in the menu
+	$effect(() => {
+		menuAnchor = agentMenu ? (root?.querySelector<HTMLElement>("[data-composer-model]") ?? null) : null;
+	});
 </script>
 
-<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]">
+<div bind:this={root} class="flex max-w-full flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]" style:width="{WIDTH[width]}px" style:padding-top={suggest === "commands" ? "180px" : suggest === "mentions" ? "110px" : undefined}>
 	<Composer
 		value={draft}
 		{placeholder}
@@ -71,6 +120,12 @@
 		{disabled}
 		busy={busy || undefined}
 		{modelLabel}
+		modelProvider="claude"
+		modelOpen={!!menuAnchor}
+		{offline}
+		{chips}
+		{budget}
+		onremovechip={() => {}}
 		{attachments}
 		{queued}
 		{editing}
@@ -79,7 +134,9 @@
 		onstop={() => {}}
 		onattach={() => {}}
 		onremoveattachment={() => {}}
-		onpickmodel={() => {}}
+		onretryattachment={() => {}}
+		onpickmodel={(anchor) => (menuAnchor = menuAnchor ? null : anchor)}
+		onfield={(box) => (field = box)}
 		onremovequeued={() => {}}
 		onclearqueued={() => {}}
 		onsteerqueued={() => {}}
@@ -107,3 +164,6 @@
 	/>
 	<span class="min-w-0 truncate text-small text-fg-muted">Sent: {sent}</span>
 </div>
+{#if menuAnchor}
+	<AgentMenu anchor={menuAnchor} agents={AGENTS} selected={agents} model="opus" efforts={["low", "medium", "high"]} effort="high" onpick={(id) => ((agents = [id]), (menuAnchor = null))} oneffort={() => {}} onconnect={() => {}} onclose={() => (menuAnchor = null)} />
+{/if}

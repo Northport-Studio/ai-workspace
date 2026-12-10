@@ -28,8 +28,8 @@ export function projectNeed(container: Pick<ContainerDto, "status" | "agentState
 	return null;
 }
 
-/** Questions first, then specs, then what is ready to review; newest first within each. */
-const ORDER: Record<string, number> = { "Asks a question": 0, "Stopped with an error": 0, "Spec waits for review": 1, "Ready to review": 2 };
+/** Questions first, then specs and mods to sign in to again, then what is ready to review; newest first within each. */
+const ORDER: Record<string, number> = { "Asks a question": 0, "Stopped with an error": 0, "Spec waits for review": 1, "Sign in again": 1, "Ready to review": 2 };
 
 /** A row of Needs you with when it last changed, to sort by; the organisation's page merges these from every workspace. */
 export type NeedsYouEntry = HomeListRow & { at: string };
@@ -58,12 +58,21 @@ const ASKING: Record<AskingItem["kind"], { word: string; icon: NonNullable<HomeL
 	canvas: { word: "Sheet", icon: "sheet", ref: "canvas" },
 };
 
+/** A mod whose change asked the person to give a key or sign in again (`ModReauthList`). */
+export interface ReauthItem {
+	modId: string;
+	name: string;
+	asks: string[];
+	since: string;
+}
+
 /** Needs you's rows of one workspace, unsorted (see `sortNeedsYou`). */
 export function needsYouEntries(
 	containers: readonly ContainerDto[],
-	links: { project: (slug: string) => string },
+	links: { project: (slug: string) => string; mod?: (id: string) => string },
 	open: (href: string) => void,
 	asking: readonly AskingItem[] = [],
+	reauth: readonly ReauthItem[] = [],
 ): NeedsYouEntry[] {
 	const rows: NeedsYouEntry[] = [];
 	for (const container of containers) {
@@ -80,14 +89,23 @@ export function needsYouEntries(
 		const known = ASKING[item.kind];
 		rows.push({ key: `${item.kind}:${item.id}`, ref: { kind: known.ref, id: item.id, label: item.title }, icon: known.icon, label: item.title, href: item.href, status: { label: "Asks a question", tone: "warn" }, who: known.word, action: { label: "Answer", onclick: () => open(item.href) }, data: { "data-home-row": item.id }, at: "" });
 	}
+
+	// A change of a mod asked for more access: its Keys tab has Re-authorise mine.
+	if (links.mod) {
+		for (const item of reauth) {
+			const href = `${links.mod(item.modId)}?tab=keys`;
+			rows.push({ key: `mod:${item.modId}`, icon: "key", label: item.name, href, status: { label: "Sign in again", tone: "warn" }, who: `Mod · ${item.asks.join(", ")}`, action: { label: "Re-authorise", onclick: () => open(href) }, data: { "data-home-row": `mod:${item.modId}` }, at: item.since });
+		}
+	}
 	return rows;
 }
 
 export function needsYouRows(
 	containers: readonly ContainerDto[],
-	links: { project: (slug: string) => string },
+	links: { project: (slug: string) => string; mod?: (id: string) => string },
 	open: (href: string) => void,
 	asking: readonly AskingItem[] = [],
+	reauth: readonly ReauthItem[] = [],
 ): HomeListRow[] {
-	return sortNeedsYou(needsYouEntries(containers, links, open, asking), (row) => row.status).map(({ at: _, ...row }) => row);
+	return sortNeedsYou(needsYouEntries(containers, links, open, asking, reauth), (row) => row.status).map(({ at: _, ...row }) => row);
 }

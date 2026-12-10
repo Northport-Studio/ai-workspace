@@ -8,14 +8,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, docIds } from "@yard/shared/canvas";
 import type { InsightCard, InsightResult, InsightSource } from "@yard/shared/contract";
-import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
+import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import * as Y from "yjs";
-import { canvasSheet, chatMessage, insightBoard, insightCard, insightSnapshot, insightSource, runner, workspace } from "../db/schema/index.ts";
+import { canvasSheet, chatMessage, insightBoard, insightCard, insightSnapshot } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { describeStats, statsReadLine } from "../lib/monitors/context.ts";
 import { errorForAgent, forAgent, normalizeTables, resultColumns } from "../lib/monitors/insights.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { fakeRunner, until, type FakeRunner } from "../testing/fake-runner.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 import { plainChatPath } from "../testing/plain-chat.ts";
 
 /** Values no prompt and no box answer may ever hold. */
@@ -26,7 +26,6 @@ const HIDDEN = "hidden-table-sentinel-77";
 /** A value of a column the AI can read: it must arrive, or the test proves nothing. */
 const PLAN = "Team-plan-marker";
 
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 const QUERY = "SELECT u.name AS name, u.email AS email, u.plan AS plan, lower(u.email) AS lookup, u.created_at AS created_at FROM users u ORDER BY u.created_at DESC LIMIT 2";
 const RESULT: InsightResult = { columns: ["name", "email", "plan", "lookup", "created_at"], rows: [{ name: NAME, email: EMAIL, plan: PLAN, lookup: KEY, created_at: "2026-10-10T09:00:00Z" }, { name: `${NAME}-2`, email: `2-${EMAIL}`, plan: "Free", lookup: `${KEY}-2`, created_at: "2026-10-09T09:00:00Z" }], truncated: false, durationMs: 4 };
 
@@ -41,11 +40,7 @@ let sourceId: string;
 let cardId: string;
 let hiddenCardId: string;
 let cli: BoxCli;
-const docs = new Map<string, Y.Doc>();
-const docOf = (id: string) => docs.get(id) ?? docs.set(id, new Y.Doc()).get(id)!;
-const json = async <T>(res: Response) => (await res.json()) as T;
-const prompts: string[] = [];
-const streams: { data: ((event: unknown) => void)[]; end: ((info: { code?: number }) => void)[] }[] = [];
+let fake: FakeRunner;
 
 /** `yard insight …` from the workspace's box, in an agent turn. */
 async function box(request: Record<string, unknown>): Promise<string> {
@@ -57,37 +52,32 @@ async function box(request: Record<string, unknown>): Promise<string> {
 
 /** Sends a message, waits for its turn to reach the runner, lets the agent answer `reply`, and returns the prompt it was sent. */
 async function turn(chatId: string, body: Record<string, unknown>, reply = "Here is what I found."): Promise<string> {
-	const n = prompts.length;
+	const n = fake.prompts.length;
 	expect((await alex.post(`/v1/chats/${chatId}/messages`, body)).status).toBe(200);
-	for (let i = 0; i < 300 && prompts.length === n; i++) await Bun.sleep(10);
-	expect(prompts.length).toBe(n + 1);
-	const stream = streams.at(-1)!;
-	for (const listener of stream.data) listener({ type: "started" });
-	for (const listener of stream.data) listener({ type: "message", text: reply });
-	for (const listener of stream.end) listener({ code: 0 });
-	for (let i = 0; i < 300 && (await json<{ status: string }>(await alex.get(`/v1/chats/${chatId}`))).status === "running"; i++) await Bun.sleep(10);
-	return prompts.at(-1)!;
+	await until(() => fake.prompts.length > n && fake.events.length > n, "the turn to start");
+	fake.events.at(-1)!({ type: "started" });
+	fake.events.at(-1)!({ type: "message", text: reply });
+	fake.ends.at(-1)!();
+	await until(async () => (await json<{ status: string }>(await alex.get(`/v1/chats/${chatId}`))).status !== "running", "the turn to end");
+	return fake.prompts.at(-1)!;
 }
 
 const noSentinel = (text: string) => {
 	for (const value of [NAME, EMAIL, KEY, HIDDEN, "only-people.example", "Zebediah"]) expect(text).not.toContain(value);
 };
 
+/** The text of the chat's last agent message. */
+const lastAnswer = async (chatId: string) => (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).filter((m) => m.role === "agent").at(-1)!.text;
+
 beforeAll(async () => {
 	t = await createTestApp();
-	const { db, links, agents, rooms } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [host] = await db.insert(runner).values({ orgId, scope: "org", name: "box-01", tokenHash: "h-box-01", version: "0.23.0", capabilities: caps }).returning();
-	runnerId = host!.id;
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 
 	// The runner: documents in memory, the database's tables as introspection reads them, and turns that keep their prompt.
-	links.isOnline = () => true;
-	links.version = () => "0.23.0";
-	links.capabilities = () => caps;
-	links.call = (async (_runner: string, method: string, params: Record<string, unknown>) => {
+	fake = fakeRunner(t, runnerId, (method, params: Record<string, unknown>) => {
 		if (method === "insight.query" && params.mode === "introspect")
 			return {
 				tables: [
@@ -101,18 +91,7 @@ beforeAll(async () => {
 			return { size: String(params.content).length };
 		}
 		throw new Error(`the stand-in runner has no ${method}`);
-	}) as typeof links.call;
-	rooms.edit = (async (docId: string, _runner: string, change: (doc: Y.Doc) => unknown) => change(docOf(docId))) as never;
-	rooms.read = (async (docId: string, _runner: string, read: (doc: Y.Doc) => unknown) => read(docOf(docId))) as never;
-	rooms.drop = () => {};
-	agents.resolve = (async () => ({ provider: "fake", model: null, effort: null })) as never;
-	agents.beginTurn = (async (_turn: string, _user: string, agent: unknown) => agent) as never;
-	links.openStream = (async (_runner: string, _method: string, params: { prompt: string }) => {
-		prompts.push(params.prompt);
-		const stream = { data: [] as ((event: unknown) => void)[], end: [] as ((info: { code?: number }) => void)[] };
-		streams.push(stream);
-		return { sid: `s${streams.length}`, runnerId, write() {}, close() {}, onData: (listener: (event: unknown) => void) => void stream.data.push(listener), onEnd: (listener: (info: { code?: number }) => void) => void stream.end.push(listener) };
-	}) as never;
+	});
 	cli = new BoxCli(t.deps);
 });
 afterAll(() => t.close());
@@ -152,7 +131,7 @@ describe("detection", () => {
 describe("no value of an Only people column reaches a model", () => {
 	test("the browser gets the whole result, with who gets each column", async () => {
 		const { db } = t.deps;
-		addBlock(docOf(docIds.workspace(wsId)), { id: "blk_customers", type: "stat", x: 0, y: 0, title: "Newest customers", question: "Who signed up last?" });
+		addBlock(fake.docOf(docIds.workspace(wsId)), { id: "blk_customers", type: "stat", x: 0, y: 0, title: "Newest customers", question: "Who signed up last?" });
 		const [holder] = await db.insert(insightBoard).values({ orgId, workspaceId: wsId, sourceId, name: "Shop", holder: true, sheetId: null, createdBy: alex.id }).returning();
 		const [card] = await db.insert(insightCard).values({ boardId: holder!.id, question: "Who signed up last?", title: "Newest customers", sql: QUERY, viz: "table", status: "approved", blockId: "blk_customers", createdBy: alex.id }).returning();
 		cardId = card!.id;
@@ -181,28 +160,25 @@ describe("no value of an Only people column reaches a model", () => {
 		expect(listed.stats.find((s) => s.id === hiddenCardId)!.columns).toEqual([{ name: "remark", type: "text", access: "people", detected: null, own: false, derived: true }]);
 	});
 
-	test("forAgent leaves the values out and keeps the column", async () => {
-		const stat = forAgent(await t.deps.monitors.insights.dto(cardId));
+	test("forAgent leaves the values out and keeps the column; a database error loses the value it quotes", async () => {
+		const dto = await t.deps.monitors.insights.dto(cardId);
+		const stat = forAgent(dto);
 		expect(stat.withheld).toEqual(["name", "email", "lookup"]);
 		expect(stat.columns.map((c) => c.name)).toEqual(RESULT.columns);
 		expect(stat.latest!.result!.columns).toEqual(RESULT.columns);
 		expect(stat.latest!.result!.rows).toEqual([{ plan: PLAN, created_at: "2026-10-10T09:00:00Z" }, { plan: "Free", created_at: "2026-10-09T09:00:00Z" }]);
 		noSentinel(JSON.stringify(stat));
 		// A key of a row that no column describes does not pass either.
-		const odd = forAgent({ ...(await t.deps.monitors.insights.dto(cardId)), latest: { id: "x", error: null, takenAt: "now", result: { ...RESULT, rows: [{ ...RESULT.rows[0]!, extra: EMAIL }] } } });
-		noSentinel(JSON.stringify(odd));
+		noSentinel(JSON.stringify(forAgent({ ...dto, latest: { id: "x", error: null, takenAt: "now", result: { ...RESULT, rows: [{ ...RESULT.rows[0]!, extra: EMAIL }] } } })));
 		// A number whose column is held back takes its earlier values with it.
-		const number = forAgent({ ...(await t.deps.monitors.insights.dto(cardId)), viz: "stat", mapping: { value: "email" }, trend: [1, 2, 3] });
-		expect(number.trend).toEqual([]);
-	});
+		expect(forAgent({ ...dto, viz: "stat", mapping: { value: "email" }, trend: [1, 2, 3] }).trend).toEqual([]);
 
-	test("a database error loses the value it quotes, and keeps the names", async () => {
-		expect(errorForAgent(`invalid input syntax for type integer: "${EMAIL}"`)).toBe('invalid input syntax for type integer: "(value left out)"');
+		const quoted = `invalid input syntax for type integer: "${EMAIL}"`;
+		noSentinel(JSON.stringify(forAgent({ ...dto, error: quoted, latest: { id: "x", takenAt: "now", result: null, error: quoted } })));
+		expect(errorForAgent(quoted)).toBe('invalid input syntax for type integer: "(value left out)"');
 		expect(errorForAgent(`duplicate key value violates unique constraint "users_email_key" DETAIL: Key (email)=(${EMAIL}) already exists.`)).toBe('duplicate key value violates unique constraint "users_email_key" DETAIL: Key (email)=(value left out) already exists.');
-		expect(errorForAgent('column "emial" does not exist')).toBe('column "emial" does not exist');
-		expect(errorForAgent('syntax error at or near "FROM"')).toBe('syntax error at or near "FROM"');
-		const failed = forAgent({ ...(await t.deps.monitors.insights.dto(cardId)), error: `invalid input syntax for type integer: "${EMAIL}"`, latest: { id: "x", takenAt: "now", result: null, error: `invalid input syntax for type integer: "${EMAIL}"` } });
-		noSentinel(JSON.stringify(failed));
+		// The names stay.
+		for (const kept of ['column "emial" does not exist', 'syntax error at or near "FROM"']) expect(errorForAgent(kept)).toBe(kept);
 	});
 
 	test("the insights.list box operation", async () => {
@@ -223,8 +199,7 @@ describe("no value of an Only people column reaches a model", () => {
 		expect(prompt).toContain('Not shown to you, set to "Only people": name (text), email (text), lookup (text).');
 		expect(prompt).toContain("<restricted_table>public.audit</restricted_table>");
 		// A stat's own chat was given no stats as context: its answer gets no line.
-		const last = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chat.id))).filter((m) => m.role === "agent").at(-1)!;
-		expect(last.text).toBe("Here is what I found.");
+		expect(await lastAnswer(chat.id)).toBe("Here is what I found.");
 	});
 
 	test("the chat context of a message that brings stats: a file of its own, written through forAgent, and the line under its answer", async () => {
@@ -245,23 +220,23 @@ describe("no value of an Only people column reaches a model", () => {
 		expect(asked.meta.statIds).toEqual([cardId]);
 		expect(asked.meta.context?.filter((c: { type: string }) => c.type !== "canvas")).toEqual([{ id: cardId, type: "stat", title: "Newest customers" }]);
 		// The API writes the line; the model's text is above it.
-		expect(messages.filter((m) => m.role === "agent").at(-1)!.text).toBe('Most are on the Team plan.\n\nRead: Newest customers. Not read: name, email and lookup, which are set to "Only people".');
+		expect(await lastAnswer(chatId)).toBe('Most are on the Team plan.\n\nRead: Newest customers. Not read: name, email and lookup, which are set to "Only people".');
 
 		// Every stat at once: the one on the table that is turned off comes with nothing but its column's name.
 		const all = await turn(chatId, { text: "And overall?", allStats: true }, "Nothing else stands out.");
 		noSentinel(all);
 		expect(all).toContain("- STAT “Audit notes”");
-		expect((await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).filter((m) => m.role === "agent").at(-1)!.text).toBe('Nothing else stands out.\n\nRead: Newest customers and Audit notes. Not read: name, email, lookup and remark, which are set to "Only people".');
+		expect(await lastAnswer(chatId)).toBe('Nothing else stands out.\n\nRead: Newest customers and Audit notes. Not read: name, email, lookup and remark, which are set to "Only people".');
 
 		// A message without stats gets no line.
 		await turn(chatId, { text: "Thanks" }, "You are welcome.");
-		expect((await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).filter((m) => m.role === "agent").at(-1)!.text).toBe("You are welcome.");
+		expect(await lastAnswer(chatId)).toBe("You are welcome.");
 	});
 
 	test("a stat on a tab the sender may not open is not given, and one of another workspace is not either", async () => {
 		const { db } = t.deps;
 		const vic = await t.signUp("vic@northport.dev", "Vic");
-		const [tab] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Closed", createdBy: vic.id }).returning();
+		const [tab] = await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Closed", kind: "tab", createdBy: vic.id }).returning();
 		const [holder] = await db.insert(insightBoard).values({ orgId, workspaceId: wsId, sourceId, name: "Shop", holder: true, sheetId: tab!.id, createdBy: vic.id }).returning();
 		const [closed] = await db.insert(insightCard).values({ boardId: holder!.id, question: "?", title: "Closed stat", sql: "SELECT u.plan AS plan FROM users u", viz: "table", status: "approved", blockId: "blk_closed", createdBy: vic.id }).returning();
 		await db.insert(insightSnapshot).values({ cardId: closed!.id, result: { columns: ["plan"], rows: [{ plan: "closed-tab-value" }], truncated: false, durationMs: 1 }, error: null });

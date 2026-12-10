@@ -1,11 +1,11 @@
 ---
-title: Sheets and context
+title: Canvas and context
 slug: features/groups-and-contexts
-description: Gather things on a sheet, hand a whole sheet to an agent, and decide what an agent sees as context.
+description: Gather things on the workspace's canvas and decide what an agent sees as context.
 section: How-to
 group: Plan in docs
 order: 10
-updated: 2026-11-05
+updated: 2026-12-09
 covers:
   - packages/shared/src/entity/resolve.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -14,27 +14,17 @@ covers:
   - apps/web/src/lib/chat/ChatPanel.svelte
 ---
 
-Frames, trees and automatic layouts are gone from canvases. A **sheet** does
-that job now: a quick group of things that sit where you put them. A frame or
+Trees and automatic layouts are gone from canvases. The workspace's
+**canvas** is a quick group of things that sit where you put them. A frame or
 group from before keeps its blocks where they were; a tree became a note that
-holds its outline.
+holds its outline. Extra canvases beside the workspace's own (once called
+sheets) are gone.
 
-## Gathering on a sheet
+## Gathering on the canvas
 
-A sheet is listed under **Resources** in the sidebar and opens in a tab. Paste
-files, images, links and text onto it, or drag any resource in from the
-sidebar, a tab or a chat. Agents add to it with `yard-canvas`. See
-[sheets](canvas.md#canvas).
-
-## Handing a sheet to an agent
-
-A sheet is a resource itself, so it can be dragged onto a chat, a project, a
-draft or a tab, and it can hold another sheet. Giving one to an agent gives
-everything in it, each thing once:
-
-- Sheets that hold each other end without trouble.
-- Following stops at depth 10. What was cut off is listed with the reason, in
-  the draft's Attached list.
+Paste files, images, links and text onto the workspace's canvas, or drag any
+resource in from the sidebar, a tab or a chat. Agents add to it with
+`yard-canvas`. See [the canvas](canvas.md#canvas).
 
 ## A project's own context
 
@@ -47,14 +37,14 @@ workspace with **Take into workspace**. See
 
 Agents work from context: what you point them at.
 
-- **Your selection.** Select blocks on a sheet and the chat's context line and
+- **Your selection.** Select blocks on a canvas and the chat's context line and
   the [work composer](canvas.md#work-composer) use them: they show as its
   chips.
-- **Nothing selected.** On the workspace's docs and sheets the chat gets your
+- **Nothing selected.** On the workspace's docs and canvas the chat gets your
   message alone, and work you start goes from its instructions alone. In a
   project, everything linked to it is the context. For the chat, you can
   choose the other for your account: the whole workspace on its docs and
-  sheets, or only the spec in a project
+  canvas, or only the spec in a project
   ([account preferences](account-preferences.md#default-context)).
 - An archived block is never context, even when it is selected.
 

@@ -1,9 +1,6 @@
-import { REPORT_FILE, SCRATCH_DIR, WORK_PATHS } from "@yard/shared";
+import { SCRATCH_DIR, WORK_PATHS } from "@yard/shared";
 
 /** Which paths a file tree leaves out: the runner's own bookkeeping always, and dotfiles unless asked for. */
-
-/** A project's report, written by its agent: listed under `.yard/`, and never hidden. */
-export const REPORT_PATH = REPORT_FILE;
 
 /**
  * Claude Code's own temp files in a project's scratch folder: `claude-<uid>/<cwd>/<session>/` holds its `scratchpad/`

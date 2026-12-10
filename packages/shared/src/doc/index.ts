@@ -6,3 +6,4 @@ export * from "./github.ts";
 export * from "./question.ts";
 export * from "./decisions.ts";
 export * from "./schema-block.ts";
+export * from "./view-block.ts";

@@ -9,12 +9,14 @@
 	import { fragmentToMarkdown } from "@yard/shared/doc";
 	import { Button, ExportMenu, FilePreview, ZoomImage } from "@yard/shared/ui";
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import { exportNote, printMarkdown, readWholeFile } from "#lib/files/export-markdown.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
-	import { formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
+	import { formatBytes } from "@yard/shared";
+	import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -59,7 +61,7 @@
 	{#if block.type === "file" && shownKind === "other" && ondownload}
 		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-bg p-6 text-center">
 			<span class="max-w-[560px] break-words text-h3 font-semibold">{block.title}</span>
-			<span class="text-small text-fg-muted">{formatBytes(block.size)}{#if block.mime}, <span class="font-mono">{block.mime}</span>{/if}</span>
+			<span class="text-small text-fg-muted">{formatBytes(block.size, "—")}{#if block.mime}, <span class="font-mono">{block.mime}</span>{/if}</span>
 			<span class="max-w-[420px] text-body text-fg-muted">There is no preview for this kind of file.</span>
 			<Button variant="secondary" size="md" disabled={!block.file || uploading} onclick={ondownload}>Download</Button>
 		</div>
@@ -75,7 +77,7 @@
 				{/if}
 			{:else if block.type === "note" || block.type === "spec"}
 				<div class="rounded-panel border border-line bg-surface px-5 py-4">
-					<RichEditor fragment={canvas.noteFragment(block.id)} provider={canvas.provider} user={canvas.user} editable={!readOnly} label={kindLabel} />
+					{#if LoadedEditor}<LoadedEditor fragment={canvas.noteFragment(block.id)} provider={canvas.provider} user={canvas.user} editable={!readOnly} label={kindLabel} />{/if}
 				</div>
 			{:else if block.type === "link"}
 				<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4">

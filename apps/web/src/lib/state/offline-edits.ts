@@ -48,7 +48,7 @@ export function announceOfflineApplied(host: OfflineEditsHost, payload: unknown)
 	const ref = event ? parseDocId(event.docId) : null;
 	if (!event || !ref || ref.workspaceId !== host.workspaceId || !host.canEdit) return;
 	const where = ref.container ? ` on the canvas of ${host.projectTitle(ref.container)}` : "";
-	const text = `Applied ${event.applied} ${event.applied === 1 ? "change" : "changes"} made while the runner was away${where}`;
+	const text = `Applied ${event.applied} ${event.applied === 1 ? "change" : "changes"} made while the computer was away${where}`;
 	const sha = event.restoreSha;
 	if (!sha) return host.toast(text, "default");
 	host.toast(

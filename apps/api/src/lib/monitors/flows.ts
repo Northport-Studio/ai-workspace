@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, lte, sql } from "drizzle-or
 import { flow, flowRun, flowStepResult, monitorEnvironment, monitorSettings, workspace } from "../../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
+import { entityChanged } from "../entities/systems.ts";
 import type { MonitorAlerts } from "./alerts.ts";
 import { nextAlertState } from "./alerts.ts";
 import { type DraftPlace, environmentFor, type KnownEnvironments, knownEnvironments, resolveEnvironment } from "./environments.ts";
@@ -80,7 +81,7 @@ const sealedEnvParam = (sealed: Record<string, SealedForRunner>) => (Object.keys
 export class Flows {
 	/** Runs in flight here, by run id: `monitor.step` events for them become live events on the workspace channel. */
 	private readonly live = new Map<string, { workspaceId: string; flowId: string }>();
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 	/** Runs started by the scheduler that have not finished (so a stop can wait for them in tests). */
 	readonly pending = new Set<Promise<unknown>>();
 
@@ -251,7 +252,7 @@ export class Flows {
 				createdBy: userId,
 			})
 			.returning();
-		this.changed(row!.workspaceId, row!.id);
+		await this.changed(row!.workspaceId, row!.id, "entity.created");
 		return row!;
 	}
 
@@ -280,14 +281,14 @@ export class Flows {
 			})
 			.where(eq(flow.id, row.id))
 			.returning();
-		this.changed(row.workspaceId, row.id);
+		await this.changed(row.workspaceId, row.id, "component.set");
 		return updated!;
 	}
 
 	async remove(row: FlowRow): Promise<void> {
 		await this.deps.db.delete(flow).where(eq(flow.id, row.id));
 		await this.sources.removeFor({ kind: "flow", id: row.id });
-		this.changed(row.workspaceId, row.id);
+		await this.changed(row.workspaceId, row.id, "entity.deleted");
 	}
 
 	/** Refuses while a draft still needs values, naming them. */
@@ -310,12 +311,14 @@ export class Flows {
 			.set({ liveAt: now, active: true, nextRunAt: this.nextRun(next, now), alertState: EMPTY_ALERT_STATE, ...(place ? { containerId: null, docId: place.docId } : {}), updatedAt: now })
 			.where(eq(flow.id, row.id))
 			.returning();
-		this.changed(row.workspaceId, row.id);
+		await this.changed(row.workspaceId, row.id, "component.set");
 		return updated!;
 	}
 
-	private changed(workspaceId: string, flowId: string): void {
+	/** Open tabs hear it; its entity (`monitor:flw_…`) is found by search as it now is. */
+	private async changed(workspaceId: string, flowId: string, event: "entity.created" | "component.set" | "entity.deleted"): Promise<void> {
 		this.deps.broker.publish(`ws:${workspaceId}`, "monitor.changed", { workspaceId, kind: "flow", id: flowId });
+		await entityChanged(this.deps, { workspaceId, id: `monitor:${flowId}`, event });
 	}
 
 	// ---- running -------------------------------------------------------------------------------------------------
@@ -405,6 +408,8 @@ export class Flows {
 		if (outcome === "pass") decision.state = { ...decision.state, failingSince: null };
 		else if (outcome === "fail") decision.state = { ...decision.state, failingSince: fresh.alertState.failStreak > 0 ? fresh.alertState.failingSince : run.startedAt.toISOString() };
 		await this.deps.db.update(flow).set({ alertState: decision.state }).where(eq(flow.id, row.id));
+		// Its status (passing, failing) reads the alert state: the entity's `Status` changed.
+		await entityChanged(this.deps, { workspaceId: row.workspaceId, id: `monitor:${row.id}`, event: "component.set", component: "Status" }).catch(() => {});
 		if (!decision.send) return;
 		const [ws] = await this.deps.db.select({ slug: workspace.slug, orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, row.workspaceId));
 		const href = await this.flowHref(row.workspaceId, row.id);
@@ -450,10 +455,10 @@ export class Flows {
 			workspaceId: row.workspaceId,
 			monitorKind: "runner",
 			monitorId: ws?.runnerId ?? "none",
-			monitorName: "Runner",
+			monitorName: "Computer",
 			event: "runner_offline",
-			title: "Monitors are not running: the runner is offline",
-			message: "This workspace's runner is offline, so its flows cannot run. Their runs are recorded as inconclusive, not as failures, until it is back.",
+			title: "Monitors are not running: the computer is offline",
+			message: "This workspace's computer is offline, so its flows cannot run. Their runs are recorded as inconclusive, not as failures, until it is back.",
 			href,
 		});
 	}
@@ -468,7 +473,7 @@ export class Flows {
 		if (!was) return;
 		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
 		const href = (await this.flowHref(row.workspaceId, row.id)).replace(/\/flows\/[^/]+$/, "");
-		await this.alerts.send({ orgId: row.orgId, workspaceId: row.workspaceId, monitorKind: "runner", monitorId: ws?.runnerId ?? "none", monitorName: "Runner", event: "runner_online", title: "The runner is back: monitors run again", message: "This workspace's runner is online again, and its flows are running on schedule.", href });
+		await this.alerts.send({ orgId: row.orgId, workspaceId: row.workspaceId, monitorKind: "runner", monitorId: ws?.runnerId ?? "none", monitorName: "Computer", event: "runner_online", title: "The computer is back: monitors run again", message: "This workspace's computer is online again, and its flows are running on schedule.", href });
 	}
 
 	/** One step on its own (the editor's "Run step"); nothing is stored. */
@@ -488,7 +493,7 @@ export class Flows {
 			timeoutMs + 15_000,
 		);
 		const step = result.steps[0];
-		if (!step) throw new RequestError(502, "monitor_failed", "The runner returned no result for the step.");
+		if (!step) throw new RequestError(502, "monitor_failed", "The computer returned no result for the step.");
 		return capStep(step);
 	}
 
@@ -527,15 +532,13 @@ export class Flows {
 		});
 	}
 
-	start(leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+	start(): void {
 		if (this.timer) return;
-		const run = () => void leader("monitors", async () => void (await this.tick())).catch((err) => console.error(JSON.stringify({ tag: "flow_scheduler_failed", error: String(err) })));
-		this.timer = setInterval(run, SCHEDULER_INTERVAL_MS);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("monitors", SCHEDULER_INTERVAL_MS, () => this.tick());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 

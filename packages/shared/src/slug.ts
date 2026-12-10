@@ -8,18 +8,18 @@ export function slugify(text: string, max = 28): string {
 		.replace(/-$/, "");
 }
 
+/** `slugify` without a length limit: every run of other characters one dash, none at either end. `Claude Code` → `claude-code`. */
+export const fullSlug = (text: string): string => slugify(text, Infinity);
+
+/** Accents dropped (`Müller` → `Muller`), so `slugify` keeps the letter instead of making it a dash. */
+export const foldAccents = (text: string): string => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+
 /** A runner's name, as `CreateRunnerBody` accepts it: 3 to 40 lowercase letters, numbers and dashes, with a letter or number at each end. */
 export const RUNNER_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 
 /** What the register dialog makes of typed text: `Müller's PC_01` → `mullers-pc-01`. Accents are dropped, apostrophes too. */
 export function runnerName(text: string): string {
-	return slugify(
-		text
-			.normalize("NFKD")
-			.replace(/[\u0300-\u036f]/g, "")
-			.replace(/['’]/g, ""),
-		40,
-	);
+	return slugify(foldAccents(text).replace(/['’]/g, ""), 40);
 }
 
 /** Directory names a container may not take inside a workspace home. */

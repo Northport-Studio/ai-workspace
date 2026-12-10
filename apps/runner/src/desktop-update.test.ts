@@ -1,16 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signRelease, verifyRelease } from "@yard/shared/release-signing";
+import { tempDir } from "@yard/shared/testing";
 import { autoUpdateOn, decideUpdate, type GuardPlan, loadHistory, record, runGuard, saveHistory, setAutoUpdate, UPDATE_POLICY, type UpdateHistory } from "./desktop-update.ts";
 import { loadPersistedConfig, updatePersistedConfig } from "./persist.ts";
 import { installUpdate } from "./update.ts";
 
 const empty: UpdateHistory = { entries: [], failures: {} };
 const now = new Date("2026-11-11T12:00:00.000Z");
-const tmp = () => mkdtempSync(join(tmpdir(), "yard-desktop-update-"));
+const tmp = () => tempDir("yard-desktop-update-");
 
 function keys() {
 	const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -91,15 +90,16 @@ describe("when a desktop runner updates", () => {
 
 describe("the update guard", () => {
 	const plan = (dataDir: string, deadlineIn: number): GuardPlan => ({ dataDir, target: "/x/yard", previous: "/x/yard.prev", from: "0.14.0", to: "0.15.0", deadline: new Date(Date.now() + deadlineIn).toISOString() });
+	/** The guard, with putting the previous build back and restarting recorded in `calls`. */
+	const guard = (dataDir: string, deadlineIn: number, calls: string[], deps: Omit<Parameters<typeof runGuard>[1], "restore" | "restart">) =>
+		runGuard(plan(dataDir, deadlineIn), { restore: async () => void calls.push("restore"), restart: async () => void calls.push("restart"), ...deps });
 
 	test("keeps the new build once it is online, and the app says so once", async () => {
 		const dir = tmp();
 		let polls = 0;
 		const calls: string[] = [];
-		const outcome = await runGuard(plan(dir, 60_000), {
+		const outcome = await guard(dir, 60_000, calls, {
 			readStatus: () => (++polls < 3 ? { version: "0.15.0", connected: false } : { version: "0.15.0", connected: true }),
-			restore: async () => void calls.push("restore"),
-			restart: async () => void calls.push("restart"),
 			sleep: async () => {},
 		});
 		expect(outcome).toBe("installed");
@@ -114,10 +114,8 @@ describe("the update guard", () => {
 		saveHistory(dir, { ...empty, waiting: { version: "0.15.0", since: now.toISOString() } });
 		let t = Date.now();
 		const calls: string[] = [];
-		const outcome = await runGuard(plan(dir, UPDATE_POLICY.onlineWithinMs), {
+		const outcome = await guard(dir, UPDATE_POLICY.onlineWithinMs, calls, {
 			readStatus: () => ({ version: "0.14.0", connected: true }),
-			restore: async () => void calls.push("restore"),
-			restart: async () => void calls.push("restart"),
 			now: () => t,
 			sleep: async (ms) => void (t += ms),
 		});

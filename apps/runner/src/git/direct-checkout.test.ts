@@ -1,7 +1,7 @@
-import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { accessSync, constants, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { git, gitRepo, tempDir } from "@yard/shared/testing";
 import type { BoxSpec } from "../box/driver.ts";
 import { ProcessDriver } from "../box/process.ts";
 import { checkoutDir } from "../fs/layout.ts";
@@ -12,13 +12,6 @@ import { Git } from "./run.ts";
  * Direct mode (`checkout_mode = direct`): a project works in the repository's own checkout in `repos/<repo>`, with no
  * worktree. While it holds the clone, a fetch never moves the checkout; letting go locks the clone again.
  */
-const run = async (cwd: string, ...args: string[]) => {
-	const proc = Bun.spawn(["git", "-c", "user.name=T", "-c", "user.email=t@x", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-	const out = await new Response(proc.stdout).text();
-	if ((await proc.exited) !== 0) throw new Error(`git ${args.join(" ")}: ${await new Response(proc.stderr).text()}`);
-	return out.trim();
-};
-
 const writable = (path: string) => {
 	try {
 		accessSync(path, constants.W_OK);
@@ -29,16 +22,11 @@ const writable = (path: string) => {
 };
 
 async function setup() {
-	const base = mkdtempSync(join(tmpdir(), "yard-direct-"));
+	const base = tempDir("yard-direct-");
 	const home = join(base, "ws");
 	const origin = join(base, "origin.git");
-	const seed = join(base, "seed");
-	mkdirSync(seed, { recursive: true });
-	await run(seed, "init", "-q", "-b", "main");
-	writeFileSync(join(seed, "a.txt"), "a\n");
-	await run(seed, "add", "-A");
-	await run(seed, "commit", "-q", "-m", "first");
-	await run(base, "clone", "-q", "--bare", seed, origin);
+	const seed = await gitRepo({ files: { "a.txt": "a\n" }, dir: join(base, "seed") });
+	await git(base, "clone", "-q", "--bare", seed, origin);
 	const spec: BoxSpec = { id: "ws-direct", kind: "workspace", workspaceId: "ws_direct", container: null, user: "u", group: "g", uid: 0, gid: 0, home, workdir: home, runDir: join(base, "run"), gpu: false, env: {}, limits: {} };
 	const ops = new GitOps(new Git(new ProcessDriver(true)));
 	const primary = join(home, "repos", "atlas");
@@ -56,19 +44,19 @@ describe("a direct checkout", () => {
 		expect(ops.directHolder(primary)).toBe("export-queue");
 		expect(writable(join(primary, "a.txt"))).toBe(true);
 		writeFileSync(join(primary, "a.txt"), "changed by the agent\n");
-		await run(primary, "commit", "-q", "-am", "agent work");
+		await git(primary, "commit", "-q", "-am", "agent work");
 		writeFileSync(join(primary, "wip.txt"), "uncommitted\n");
 
 		// The remote moves on; a fetch while the clone is held must not reset the checkout.
 		writeFileSync(join(seed, "b.txt"), "b\n");
-		await run(seed, "add", "-A");
-		await run(seed, "commit", "-q", "-m", "second");
-		await run(seed, "push", "-q", origin, "main");
+		await git(seed, "add", "-A");
+		await git(seed, "commit", "-q", "-m", "second");
+		await git(seed, "push", "-q", origin, "main");
 		await ops.ensurePrimary(spec, primary, origin, { branch: "main" });
 
-		expect(await run(primary, "log", "-1", "--format=%s")).toBe("agent work");
+		expect(await git(primary, "log", "-1", "--format=%s")).toBe("agent work");
 		expect(existsSync(join(primary, "wip.txt"))).toBe(true);
-		expect(await run(primary, "rev-parse", "origin/main")).toBe(await run(seed, "rev-parse", "HEAD"));
+		expect(await git(primary, "rev-parse", "origin/main")).toBe(await git(seed, "rev-parse", "HEAD"));
 	});
 
 	test("refuses a second project and a branch change while held", async () => {
@@ -82,7 +70,7 @@ describe("a direct checkout", () => {
 	test("on a new branch makes ctr/<slug> in the same checkout", async () => {
 		const { primary, spec, ops } = await setup();
 		await ops.holdPrimary(spec, primary, "export-queue", "ctr/export-queue");
-		expect(await run(primary, "rev-parse", "--abbrev-ref", "HEAD")).toBe("ctr/export-queue");
+		expect(await git(primary, "rev-parse", "--abbrev-ref", "HEAD")).toBe("ctr/export-queue");
 	});
 
 	test("is let go and locked again when the project closes; only its holder can let go", async () => {

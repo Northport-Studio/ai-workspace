@@ -69,7 +69,7 @@
 						<Toggle checked={connect.runner} label="Run workspaces and agents' commands on it" onchange={(v) => (connect.runner = v)} />
 						<span class="flex flex-col">
 							<span class="text-small font-semibold">Run workspaces and agents' commands on it</span>
-							<span class="text-small text-fg-muted">Makes it a runner. It only dials out to Yard; no port is opened.</span>
+							<span class="text-small text-fg-muted">Makes it a computer for your workspaces. It only dials out to Yard; no port is opened.</span>
 						</span>
 					</div>
 				{/if}
@@ -79,7 +79,7 @@
 						{#if !connect.adding}
 							<label class="flex items-start gap-3">
 								<Checkbox checked={connect.personal} label="Only me" onchange={() => connect.togglePersonal()} />
-								<span class="flex flex-col"><span class="text-small font-semibold">Only me</span><span class="text-small text-fg-muted">Your own runner, in every organization you are in.</span></span>
+								<span class="flex flex-col"><span class="text-small font-semibold">Only me</span><span class="text-small text-fg-muted">Your own computer, in every organization you are in.</span></span>
 							</label>
 						{/if}
 						{#each request.orgs as o (o.id)}
@@ -110,7 +110,7 @@
 				<Button variant="ghost" size="lg" full loading={connect.busy === "deny"} disabled={connect.busy !== null} onclick={() => void connect.answer("deny")}>This was not me</Button>
 			</div>
 		{:else if request.status === "approved"}
-			<Banner tone="info">Connected. Go back to the machine: it finishes by itself{connect.makesRunner ? " and shows under Runners" : ""}.</Banner>
+			<Banner tone="info">Connected. Go back to the machine: it finishes by itself{connect.makesRunner ? " and shows under Computers" : ""}.</Banner>
 		{:else if request.status === "denied"}
 			<Banner tone="info">Refused. The machine is told so; nothing was connected.</Banner>
 		{:else}

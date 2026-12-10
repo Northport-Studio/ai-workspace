@@ -12,7 +12,7 @@ import { hostingDir, OLD_FILE } from "../hosting/migrate.ts";
 import { fail, say } from "./util.ts";
 
 const MOVED: Record<string, string> = {
-	up: "yard runner up --token <token> [--api <url>], then turn on Hosting in the runner's settings in Yard",
+	up: "yard runner up --token <token> [--server <url>], then turn on Hosting in the computer's settings in Yard",
 	start: "yard runner start",
 	status: "yard runner hosting status",
 	doctor: "yard runner hosting doctor",
@@ -24,7 +24,7 @@ const MOVED: Record<string, string> = {
  */
 export function hosterAlias(): { argv: string[] } | { code: number } {
 	const action = process.argv[3] ?? "help";
-	say(`yard hoster is now part of the runner: hosting is a feature you turn on in a runner's settings.${MOVED[action] ? ` Use: ${MOVED[action]}` : ""}`);
+	say(`yard hoster is now part of yard runner: hosting is a feature you turn on in a computer's settings.${MOVED[action] ? ` Use: ${MOVED[action]}` : ""}`);
 	if (action === "up" || !MOVED[action]) {
 		for (const [old, now] of Object.entries(MOVED)) say(`  yard hoster ${old.padEnd(7)} → ${now}`);
 		if (action !== "up" && !["help", "--help"].includes(action)) fail(`unknown: yard hoster ${action}`);
@@ -42,11 +42,11 @@ export function hosterAlias(): { argv: string[] } | { code: number } {
 		}
 		if (hosterToken && config.token && hosterToken !== config.token) {
 			// This machine also has a runner of its own: that one does the hosting now, and two runners cannot share the data directory.
-			say("This machine's runner serves its apps now: turn on Hosting in its settings in Yard. The former hoster shows as a separate, hosting-only runner; remove it there once its apps have moved.");
+			say("This computer serves its apps now: turn on Hosting in its settings in Yard. The former hoster shows as a separate, hosting-only computer; remove it there once its apps have moved.");
 			return { code: 0 };
 		}
 		if (!config.token) {
-			fail("no runner is set up here. Run: yard runner up --token <token> [--api <url>]");
+			fail("this computer is not set up yet. Run: yard runner up --token <token> [--server <url>]");
 			return { code: 1 };
 		}
 	}

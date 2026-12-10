@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { baseType, dragKinds, ITEM_DRAG_TYPE, readDrop, setItemDrag, type DragItem } from "./item.ts";
+import { dragKinds, ITEM_DRAG_TYPE, readDrop, setItemDrag, type DragItem } from "./item.ts";
 import { registeredEntityKinds, registerEntityKind } from "../../src/entity/index.ts";
 import { acceptedBy, registerDropTarget } from "./registry.ts";
 import { canvasBlockOf, chipOf, docNodeOf, fileEntryOf, kindLabelOf } from "./convert.ts";
@@ -45,17 +45,15 @@ const sample = (type: string): DragItem => {
 const doc: DragItem = { type: "doc", id: "d1", label: "Spec", source: { sheetId: "b1" }, data: { href: "https://app.test/doc" } };
 
 describe("setItemDrag / readDrop", () => {
-	test("items survive a round trip, with plain text for other targets", () => {
+	test("items survive a round trip, with plain text for other targets; a runtime file is not serialised", () => {
 		const data = transfer();
 		setItemDrag(data, [doc, { type: "block:note", id: "n1", label: "Note", source: {} }]);
 		expect(data.getData("text/plain")).toBe("Spec\nNote");
 		expect(readDrop(data).map((item) => item.id)).toEqual(["d1", "n1"]);
 		expect(dragKinds(data.types)).toMatchObject({ items: true, files: false });
-	});
-	test("a runtime file is not serialised", () => {
-		const data = transfer();
-		setItemDrag(data, { ...doc, file: new File(["x"], "x.txt") });
-		expect(data.getData(ITEM_DRAG_TYPE)).not.toContain("file\":");
+		const withFile = transfer();
+		setItemDrag(withFile, { ...doc, file: new File(["x"], "x.txt") });
+		expect(withFile.getData(ITEM_DRAG_TYPE)).not.toContain("file\":");
 	});
 	test("the payloads older builds wrote are not read any more: nothing writes them", () => {
 		expect(readDrop(transfer({ "yard/ref": JSON.stringify({ kind: "block", id: "b9", label: "Img" }) }))).toEqual([]);
@@ -70,10 +68,6 @@ describe("setItemDrag / readDrop", () => {
 		expect(readDrop(transfer({ "text/plain": "hello" }))[0]).toMatchObject({ type: "text", data: { text: "hello" } });
 		expect(readDrop(transfer({ "text/plain": "https://example.com" }))[0]?.type).toBe("url");
 		expect(readDrop(transfer())).toEqual([]);
-	});
-	test("base types", () => {
-		expect(baseType("block:note")).toBe("block");
-		expect(baseType("doc")).toBe("doc");
 	});
 });
 
@@ -106,8 +100,7 @@ describe("every registered kind", () => {
 		const repoFile: DragItem = { type: "file", id: "r1:src/a.ts", label: "a.ts", source: { repoId: "r1", path: "src/a.ts" }, data: { slug: "api", ref: { type: "branch", name: "feature/x" } } };
 		expect(docReferenceOfItem(repoFile)).toEqual({ kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" });
 		expect(docNodeOf(repoFile)).toEqual({ node: "reference", attrs: { kind: "code", target: "api/src/a.ts::feature/x", title: "a.ts" } });
-	});
-	test("a repository row of the sidebar carries only its id: the doc names its directory, or refuses it", () => {
+		// A repository row of the sidebar carries only its id: the doc names its directory, or refuses it.
 		const row: DragItem = { type: "repo", id: "r1", label: "lambda-binder", source: {} };
 		expect(docReferenceOfItem(row)).toBeNull();
 		expect(docReferenceOfItem(row, (repoId) => (repoId === "r1" ? "lambda-binder" : undefined))).toEqual({ kind: "repo", target: "lambda-binder", title: "lambda-binder" });
@@ -168,5 +161,21 @@ describe("a repository ref as a work ref", () => {
 		const pull = workRefOfItem({ type: "repo-pr", id: "feat/x", label: "web#12", source: { repoId: "r1" }, data: { ref: { type: "pr", name: "feat/x", number: 12 } } });
 		expect(pull?.ref).toEqual({ type: "pr", name: "feat/x", number: 12 });
 		expect(workRefOfItem({ type: "repo-branch", id: "x", label: "x", source: {} })).toBeNull();
+	});
+});
+
+describe("a thing of the entity store dragged as context", () => {
+	test("an Everything row of a mod's kind drops into a composer as a chip and is sent as that kind", async () => {
+		const { itemOfWorkRef, refsOfDrop } = await import("../app/composer/work.ts");
+		const { contextEntityOf, ContextEntity } = await import("../../src/contract/context.ts");
+		const { entityOfFlat } = await import("../../src/entity/adapters.ts");
+		const data = transfer();
+		setItemDrag(data, itemOfWorkRef({ kind: "entity", id: "jira.issue:PAY-12", label: "PAY-12 Refund fails" }));
+		const refs = refsOfDrop(data);
+		expect(refs).toEqual([expect.objectContaining({ kind: "entity", id: "jira.issue:PAY-12", label: "PAY-12 Refund fails" })]);
+		const entity = entityOfFlat(refs[0]!);
+		expect(entity).toMatchObject({ kind: "jira.issue", id: "PAY-12", label: "PAY-12 Refund fails" });
+		expect(ContextEntity.safeParse(contextEntityOf(entity!)).success).toBe(true);
+		expect(ContextEntity.safeParse({ kind: "not a kind", id: "x" }).success).toBe(false);
 	});
 });

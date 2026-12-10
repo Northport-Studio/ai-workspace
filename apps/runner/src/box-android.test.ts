@@ -1,7 +1,7 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 
 /**
  * `yard android` (`docker/box/yard.ts`): an Android emulator in a box. Nothing here downloads or boots anything:
@@ -9,7 +9,7 @@ import { afterAll, describe, expect, test } from "bun:test";
  * (`YARD_KVM_DEVICE`) the test makes or leaves out.
  */
 const yard = join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts");
-const root = mkdtempSync(join(tmpdir(), "yard-box-android-"));
+const root = tempDir("yard-box-android-");
 const dir = join(root, "android");
 const bin = join(root, "bin");
 const kvm = join(root, "kvm");
@@ -33,15 +33,14 @@ const cli = (env: Record<string, string>, ...argv: string[]) => {
 
 afterAll(() => {
 	cli({}, "stop");
-	rmSync(root, { recursive: true, force: true });
 }, 30_000);
 
 describe("yard android", () => {
 	test("start without /dev/kvm refuses at once, names the setting and a move, and starts nothing", () => {
 		const r = cli({}, "start");
 		expect(r.code).toBe(1);
-		expect(r.out).toContain('turn on "Android emulator (KVM)" in the workspace\'s Runner settings');
-		expect(r.out).toContain("move the workspace to a runner whose machine has KVM");
+		expect(r.out).toContain('turn on "Android emulator (KVM)" in the workspace\'s Computer settings');
+		expect(r.out).toContain("move the workspace to a computer that has KVM");
 		expect(r.ms).toBeLessThan(5_000);
 		expect(existsSync(join(dir, "boxes"))).toBe(false);
 	});

@@ -31,13 +31,13 @@
 	let { port, command, startedBy = null, options, proposals, current = null, busy = false, error = null, runnersHref, appsHref, onpublish, onclose }: Props = $props();
 
 	const first = untrack(() => (current ? { label: current.label, domain: current.domain, edge: current.edge } : (proposals[0] ?? null)));
-	let domain = $state(first?.domain ?? "");
-	let label = $state(first?.label ?? "");
-	let visibility = $state<PublishVisibility>(untrack(() => current?.visibility ?? "team"));
-	let until = $state<PublishUntil>(untrack(() => current?.until ?? "process"));
+	let domain = $state(first?.domain ?? ""); // ui-state: the form's draft, from the address as the dialog opened
+	let label = $state(first?.label ?? ""); // ui-state: the form's draft, from the address as the dialog opened
+	let visibility = $state<PublishVisibility>(untrack(() => current?.visibility ?? "team")); // ui-state: the form's draft, from the address as the dialog opened
+	let until = $state<PublishUntil>(untrack(() => current?.until ?? "process")); // ui-state: the form's draft, from the address as the dialog opened
 
 	const edgeDomain = $derived(options.runner?.edgeDomain ?? null);
-	const domainOptions = $derived(proposals.map((p) => ({ value: p.domain, label: p.edge ? `${p.domain}, a free name on the edge` : `${p.domain}, the runner's domain` })));
+	const domainOptions = $derived(proposals.map((p) => ({ value: p.domain, label: p.edge ? `${p.domain}, a free name on the edge` : `${p.domain}, the computer's domain` })));
 	const valid = $derived(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
 	const host = $derived(`${label}.${domain}`);
 	/** The process, as short as it reads: what the agent started, else the program that listens. */
@@ -71,8 +71,8 @@
 				<div class="flex flex-col gap-3" data-publish-blocked={options.reason}>
 					<Banner tone="amber">{options.message ?? "This port cannot be published here."}</Banner>
 					<div class="flex items-center gap-2 text-small">
-						<span class="font-medium text-fg">Runner</span>
-						<span class="text-fg-muted">{options.runner?.name ?? "No hosting runner"}</span>
+						<span class="font-medium text-fg">Computer</span>
+						<span class="text-fg-muted">{options.runner?.name ?? "No hosting computer"}</span>
 					</div>
 					<p class="m-0 text-small text-fg-muted">Until then, port {port} still opens privately for people of this project.</p>
 				</div>
@@ -88,18 +88,18 @@
 						<Select size="sm" value={domain} options={domainOptions} label="Under" onchange={chooseDomain} />
 					{/if}
 					<span class={["text-small", valid ? "text-fg-muted" : "text-danger-text"]}>
-						{#if !valid}Lower-case letters, digits and dashes, with no dash at either end.{:else if domain === edgeDomain}A free name on {domain}, kept for this project and port. The edge's limits apply to it.{:else}A name of its own under the runner's domain. It is kept for this project and port: publish it again and it comes back.{/if}
+						{#if !valid}Lower-case letters, digits and dashes, with no dash at either end.{:else if domain === edgeDomain}A free name on {domain}, kept for this project and port. The edge's limits apply to it.{:else}A name of its own under the computer's domain. It is kept for this project and port: publish it again and it comes back.{/if}
 					</span>
 				</div>
 
 				<div class="flex flex-col gap-1.5">
-					<span class="text-small font-medium text-fg">Runner</span>
+					<span class="text-small font-medium text-fg">Computer</span>
 					<div class="flex min-w-0 items-center gap-2 rounded-control border border-line px-3 py-2 text-small" data-publish-runner>
 						<Icon name="server" size={16} class="flex-none text-fg-muted" />
 						<span class="font-medium text-fg">{options.runner?.name}</span>
 						<span class="text-fg-muted">{["", "hosting on", options.runner?.maxApps ? `${options.runner.apps} of ${options.runner.maxApps} apps` : ""].filter((x, i) => i === 0 || x).join(" · ")}</span>
 					</div>
-					<span class="text-small text-fg-muted">The runner that holds this project's box, with hosting on.</span>
+					<span class="text-small text-fg-muted">The computer that holds this project's box, with hosting on.</span>
 				</div>
 
 				<fieldset class="m-0 flex flex-col gap-1.5 border-0 p-0">
@@ -131,7 +131,7 @@
 			{#if options.possible}
 				<Button variant="primary" type="submit" disabled={!valid} loading={busy}><Icon name="globe" size={16} />{current ? "Save" : "Publish"}</Button>
 			{:else}
-				<Button variant="primary" href={runnersHref}>Open runner settings</Button>
+				<Button variant="primary" href={runnersHref}>Open computer settings</Button>
 			{/if}
 		</DialogFooter>
 	</form>

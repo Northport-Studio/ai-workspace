@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState } from "@yard/shared/contract";
 import { join } from "node:path";
-import { bootStack, type Person, type TestStack, until, plainChat, plainChats, testCanvas } from "./testing/stack.ts";
+import { bootStack, type Person, type TestStack, until, plainChat, plainChats } from "./testing/stack.ts";
 
 const PG = process.env.MONITORS_PG_URL;
 let stack: TestStack;
@@ -56,20 +56,18 @@ beforeAll(async () => {
 afterAll(() => stack.stop());
 
 const ask = (question: string) => alex.request(`/v1/insights/boards/${boardId}/ask`, { json: { question } });
+const idle = (chatId: string) => until(async () => (await alex.json<{ status: string }>(`/v1/chats/${chatId}`)).status === "idle", 30_000, "the turn to end");
 
 describe("insights", () => {
-	test("a DELETE written by the model is refused, and no card is saved", async () => {
+	test("a DELETE written by the model, the model's own refusal and an unparseable answer are 422s, and no card is saved", async () => {
 		const res = await ask(`delete everything @@answer {"sql": "DELETE FROM insight_orders", "title": "Oops", "viz": "table", "mapping": {}}`);
 		expect(res.status).toBe(422);
 		expect(((await res.json()) as { code: string }).code).toBe("insight_sql_refused");
 		const smuggled = await ask(`@@answer {"sql": "select 1; drop table insight_orders", "title": "Oops", "viz": "table", "mapping": {}}`);
 		expect(smuggled.status).toBe(422);
-		expect((await alex.json<{ cards: unknown[] }>(`/v1/insights/boards/${boardId}`)).cards).toHaveLength(0);
-	});
-
-	test("the model's own refusal and an unparseable answer are 422s", async () => {
 		expect((await ask(`@@answer {"error": "No table holds refunds."}`)).status).toBe(422);
 		expect((await ask("@@answer not json at all")).status).toBe(422);
+		expect((await alex.json<{ cards: unknown[] }>(`/v1/insights/boards/${boardId}`)).cards).toHaveLength(0);
 	});
 
 	test.skipIf(!PG)("introspection reads the tables from inside the box; hidden columns are not offered to the model", async () => {
@@ -119,12 +117,11 @@ describe("stats", () => {
 		expect(tabs.chats.some((c) => c.id === chatId)).toBe(false);
 		const blockChats = await alex.json<{ chats: { blockId: string; chatId: string }[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`);
 		expect(blockChats.chats).toContainEqual(expect.objectContaining({ blockId: made.blockId, chatId }));
-		await until(async () => !!(await alex.json<Stat>(`/v1/insights/cards/${made.card.id}`)).proposal, 30_000, "the agent's query");
-		stat = await alex.json<Stat>(`/v1/insights/cards/${made.card.id}`);
+		await until(async () => !!(stat = await alex.json<Stat>(`/v1/insights/cards/${made.card.id}`)).proposal, 30_000, "the agent's query");
 		expect(stat).toMatchObject({ status: "proposed", sql: "", title: "Orders", askedQuestion: null, latest: null });
 		expect(stat.proposal).toMatchObject({ sql: "select count(*)::int as value from insight_orders", viz: "stat", mapping: { value: "value" } });
 		// The stat block is on the first tab, and carries its card and the query's title.
-		await until(async () => (await alex.json<{ status: string }>(`/v1/chats/${chatId}`)).status === "idle", 30_000, "the turn to end");
+		await idle(chatId);
 		const blocks = await stack.api.deps.rooms.read(`ws:${wsId}`, (await alex.json<{ runner: { id: string } }>(`/v1/workspaces/${wsId}`)).runner.id, (doc) => [...doc.getMap<{ id: string; type: string; cardId?: string; title?: string }>("blocks").values()]);
 		expect(blocks.find((b) => b.id === made.blockId)).toMatchObject({ type: "stat", cardId: stat.id, title: "Orders" });
 		expect((await alex.request(`/v1/insights/cards/${stat.id}/run`, { json: {} })).status).toBe(409);
@@ -133,17 +130,16 @@ describe("stats", () => {
 	test("the same command outside a stat's chat is refused, and yard insight add puts a stat in the workspace from its chat", async () => {
 		const own = await plainChat<{ id: string }>(alex, wsId);
 		await alex.json(`/v1/chats/${own.id}/messages`, { json: { text: `@@run ${YARD} insight ask --sql "select 1 as value" --title "One" || true\n@@yard insight add Count-the-orders --viz stat` } });
-		const canvas = await testCanvas(alex, wsId);
-		await until(async () => (await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats?sheet=${canvas}`)).stats.length === 1, 30_000, "the added stat");
-		const { stats } = await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats?sheet=${canvas}`);
+		// It goes on the workspace's own document, beside the first stat.
+		await until(async () => (await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats`)).stats.some((s) => s.id !== stat.id), 30_000, "the added stat");
+		const { stats } = await alex.json<{ stats: Stat[] }>(`/v1/workspaces/${wsId}/stats`);
 		const added = stats.find((s) => s.id !== stat.id)!;
 		expect(added).toMatchObject({ status: "proposed", sql: "", latest: null });
 		expect(added.blockId).toBeTruthy();
 		// The refused command wrote nothing to the first stat.
 		expect((await alex.json<Stat>(`/v1/insights/cards/${stat.id}`)).proposal?.sql).toBe("select count(*)::int as value from insight_orders");
-		await until(async () => (await alex.json<{ status: string }>(`/v1/chats/${own.id}`)).status === "idle", 30_000, "the turn to end");
-		const log = await alex.json<{ messages: { text: string }[] }>(`/v1/chats/${own.id}`);
-		expect(log.messages.some((m) => m.text.includes("Added the stat"))).toBe(true);
+		await idle(own.id);
+		expect((await alex.json<{ messages: { text: string }[] }>(`/v1/chats/${own.id}`)).messages.some((m) => m.text.includes("Added the stat"))).toBe(true);
 	}, 90_000);
 
 	test.skipIf(!PG)("approving runs the query read-only on the runner, and the stat shows the result", async () => {

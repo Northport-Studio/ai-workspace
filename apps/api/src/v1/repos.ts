@@ -156,7 +156,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const users = await db.select({ id: workspace.id, name: workspace.name, runnerId: workspace.runnerId }).from(workspaceRepo).innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId)).where(eq(workspaceRepo.repoId, found.id));
 		for (const ws of users) {
 			const outcome = await repos.release(ws, found).catch((err) => {
-				if (err instanceof RequestError && err.code === "runner_offline") throw new RequestError(409, "repo_in_use", `“${ws.name}” may still show this repository in a doc or canvas, and its runner is offline. Try again when it is back.`);
+				if (err instanceof RequestError && err.code === "runner_offline") throw new RequestError(409, "repo_in_use", `“${ws.name}” may still show this repository in a doc or canvas, and its computer is offline. Try again when it is back.`);
 				throw err;
 			});
 			if (outcome.kept === "on_canvas") throw new RequestError(409, "repo_in_use", `This repository is shown in a doc or canvas of “${ws.name}”. Remove it there first.`);

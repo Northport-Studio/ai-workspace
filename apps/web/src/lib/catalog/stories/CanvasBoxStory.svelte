@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { BlockActionBar, BlockFrame, BlockTile, CommentBadge, CommentList, CommentThread, ZoomImage, type CommentAttachmentChip, type CommentItem, ContextBox, LinkBlock, RepoBlock, type BlockTileItem } from "@yard/shared/ui";
 	import { atlasProjects, blockActions, contextItems, contextKinds, linkActions, linked, projectActions } from "./CanvasData.ts";
+	import { PEOPLE } from "./fixtures.ts";
 
 	let { kind = "RepoBlock", ...a }: { kind?: string; [key: string]: any } = $props();
 	const none = () => {};
@@ -45,10 +46,6 @@
 	$effect(() => {
 		composerText = a.text ?? "";
 	});
-	const PEOPLE = [
-		{ id: "u1", label: "Hannah Lee", handle: "Hannah" },
-		{ id: "u2", label: "Sam Ortiz", handle: "Sam" },
-	];
 	function chipsFor(state: string): CommentAttachmentChip[] {
 		if (state === "uploading") return [{ id: "a1", label: "header-sketch.png", icon: "paperclip", progress: 0.42 }];
 		if (state === "failed") return [{ id: "a2", label: "export.csv", icon: "paperclip", error: "Upload stopped" }];
@@ -76,8 +73,8 @@
 	<div class="self-start" style="width:{a.width}px;height:{a.tall ? 360 : 'auto'}{a.tall ? 'px' : ''}">
 		{#if s === "clone failed"}
 			<RepoBlock name={a.name} branch={a.branch} error="Clone failed: the GitHub app has no access to this repository" errorDetail="12m ago, checked just now" onmenu={none} onexplore={none} />
-		{:else if s === "runner offline"}
-			<RepoBlock name={a.name} branch={a.branch} error="The runner is offline." errorDetail="since 2m ago" onmenu={none} onexplore={none} />
+		{:else if s === "computer offline"}
+			<RepoBlock name={a.name} branch={a.branch} error="The computer is offline." errorDetail="since 2m ago" onmenu={none} onexplore={none} />
 		{:else if s === "cloning"}
 			<RepoBlock name={a.name} branch={a.branch} syncing rows={[]} rowsNote="The files show once the clone is done." onnewproject={none} onmenu={none} onexplore={none} />
 		{:else if s === "fetching"}

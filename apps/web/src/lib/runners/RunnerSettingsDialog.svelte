@@ -25,10 +25,10 @@
 
 	const dialog = runnerSettingsDialog(() => ({ runners, runner, canManage, tab, ontab, onclose }));
 	const { loadForm, queue, hosting, orgId, promotion } = dialog;
-	const KIND = { org: "Organization runner", personal: "Personal runner", official: "Official runner", "official-pro": "Official runner" } as const;
+	const KIND = { org: "Organization computer", personal: "Personal computer", official: "Official computer", "official-pro": "Official computer" } as const;
 </script>
 
-<svelte:head><title>{dialog.setupView ? "Runner settings" : `${dialog.currentLabel} · Runner settings`}</title></svelte:head>
+<svelte:head><title>{dialog.setupView ? "Computer settings" : `${dialog.currentLabel} · Computer settings`}</title></svelte:head>
 
 {#snippet subtitle()}
 	<span class="truncate font-medium text-fg">{runner.name}</span>
@@ -37,12 +37,12 @@
 {/snippet}
 
 {#if dialog.setupView}
-	<Modal label="Runner settings" width={600} onclose={() => !dialog.rotating && onclose()}>
+	<Modal label="Computer settings" width={600} onclose={() => !dialog.rotating && onclose()}>
 		<DialogHeader
 			title="{dialog.reconnect ? 'Reconnect' : 'Set up'} {runner.name}"
 			description={dialog.reconnect
-				? "The old token no longer works. Run this on the machine to connect it again with a new setup token. On a multi runner machine, the add-org command replaces the old token."
-				: "No machine has connected to this runner yet. Follow these steps on the machine."}
+				? "The old token no longer works. Run this on the machine to connect it again with a new setup token. On a shared computer, the add-org command replaces the old token."
+				: "No machine has connected to this computer yet. Follow these steps on the machine."}
 		/>
 		<DialogBody>
 			<div class="flex flex-col gap-[10px]" data-runner-setup={runner.id}>
@@ -61,14 +61,14 @@
 	</Modal>
 {:else}
 	<SettingsDialogShell
-		title="Runner settings"
+		title="Computer settings"
 		{subtitle}
 		items={dialog.items}
 		value={dialog.current}
 		onchange={(value) => ontab(value as RunnerTab)}
-		tabsLabel="Runner settings"
+		tabsLabel="Computer settings"
 		idPrefix="runner-settings"
-		closeLabel="Close runner settings"
+		closeLabel="Close computer settings"
 		spacing="sections"
 		onclose={() => !dialog.rotating && onclose()}
 		data-dialog="runner-settings"
@@ -78,7 +78,7 @@
 	>
 		{#if !canManage && dialog.current === "general"}
 			<div data-runner-readonly-banner>
-				<Banner>{runner.kind === "personal" ? "Only its owner changes the settings of a personal runner." : "Organization admins change the settings of this runner. You can see how it is doing and what runs on it."}</Banner>
+				<Banner>{runner.kind === "personal" ? "Only its owner changes the settings of a personal computer." : "Organization admins change the settings of this computer. You can see how it is doing and what runs on it."}</Banner>
 			</div>
 		{/if}
 		{#if dialog.current === "agents"}
@@ -168,7 +168,7 @@
 {#if dialog.confirmReset}
 	<ConfirmDialog
 		title={`Reset the machine of "${runner.name}"?`}
-		body="The runner forgets which machine it belongs to. The next machine that connects with its token is pinned without asking, as when it was new. Use it when you move the runner and cannot approve the move from here."
+		body="The computer forgets which machine it belongs to. The next machine that connects with its token is pinned without asking, as when it was new. Use it when you move the computer and cannot approve the move from here."
 		confirmLabel="Reset device"
 		busy={dialog.resetBusy}
 		onconfirm={dialog.resetDevice}
@@ -182,9 +182,9 @@
 
 {#if dialog.confirmRemove}
 	<ConfirmDialog
-		title={`Remove runner "${runner.name}"?`}
-		body="The runner is disconnected and its token stops working. Files already on that machine are not deleted."
-		confirmLabel="Remove runner"
+		title={`Remove computer "${runner.name}"?`}
+		body="The computer is disconnected and its token stops working. Files already on that machine are not deleted."
+		confirmLabel="Remove computer"
 		tone="danger"
 		busy={dialog.removeBusy}
 		onconfirm={dialog.remove}

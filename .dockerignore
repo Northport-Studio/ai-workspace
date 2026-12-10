@@ -8,6 +8,10 @@ test-results
 **/build
 **/.svelte-kit
 **/dist
+# What `bun run release build` made for the images: the API's runner archives and the web app.
+!dist/runner
+!dist/web
+dist/runner/.build
 **/*.log
 .env
 .env.*

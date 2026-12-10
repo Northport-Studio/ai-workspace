@@ -109,7 +109,7 @@
 			? [{ path: "design-system", name: "design-system", depth: 0, dir: true, open: true, icon: "repo" as const, meta: "Cloning…" }, { path: "design-system/", name: "Listing files…", depth: 1, dir: false, note: "plain" as const }]
 			: []),
 		...(repoState === "offline" || repoState === "all"
-			? [{ path: "billing", name: "billing", depth: 0, dir: true, open: true, icon: "repo" as const, meta: "release/2" }, { path: "billing/", name: "The runner is offline.", depth: 1, dir: false, note: "error" as const }]
+			? [{ path: "billing", name: "billing", depth: 0, dir: true, open: true, icon: "repo" as const, meta: "release/2" }, { path: "billing/", name: "The computer is offline.", depth: 1, dir: false, note: "error" as const }]
 			: []),
 	]);
 

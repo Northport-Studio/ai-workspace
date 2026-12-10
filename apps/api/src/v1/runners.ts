@@ -1,283 +1,71 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import type { z } from "@hono/zod-openapi";
 import { accessChanged } from "../lib/access-changed.ts";
-import { compareVersions, isOrgAdmin, manualRunnerUpdate, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerHostingDomainBody, RunnerProxyConfig, RunnerRouteCheck, RunnerHostingDoctor, RunnerHostingDoctorApply, RunnerHostingDoctorApplyBody, RunnerBusy, RunnerQueue, type RunnerBusyItem, type RunnerLoadSettings, RunnerUpdateResult, RestartRunnerBody, RunnerRestartResult, UpdateRunnerNowBody, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
-import { BehindConfigError, behindConfig, diagnoseRoute, directProofMessage, isPrivateHost, PROXY_FLAVORS, sampleHost } from "@yard/shared/protocol";
+import { isOrgAdmin, manualRunnerUpdate, RequestError, sha256Hex } from "@yard/shared";
+import { RestartRunnerBody, type RetryFailedResult, type Runner, type RunnerBusy, type RunnerBusyItem, type RunnerLoadSettings, type RunnerQueue, UpdateRunnerNowBody } from "@yard/shared/contract";
 import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App } from "../app.ts";
 import { chat, chatMessage, chatQueue, container, hostedInstance, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
-import { LIVE_STATES, MULTI_DOMAIN_RUNNER_VERSION } from "../lib/hosting.ts";
-import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
+import { LIVE_STATES } from "../lib/hosting.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { forgetSetupToken, issueSetupToken, newRunnerToken, readSetupToken } from "../lib/runner-setup.ts";
 import { RunnerPromotions } from "../lib/runner-promotion.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { loadPolicyOf } from "../lib/chat/engine.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireWorkspace, runnerKind, workspaceAccess } from "../lib/workspace-scope.ts";
 import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
+import { registerRunnerHostingRoutes } from "./runners/hosting.ts";
+import {
+	busyOrg,
+	cancelUpdateAny,
+	cancelUpdateOrg,
+	clearDirect,
+	create,
+	createOfficial,
+	deviceRoute,
+	list,
+	meBusy,
+	meCancelUpdate,
+	meClearDirect,
+	meCreate,
+	meDevice,
+	meList,
+	meRemove,
+	meRestart,
+	meRotate,
+	meSetDirect,
+	meSetup,
+	meUpdate,
+	meUpdateNow,
+	meVerifyDirect,
+	patchAny,
+	patchOrg,
+	queueAny,
+	queueMe,
+	queueOrg,
+	queueWorkspace,
+	remove,
+	restartOrg,
+	retryAny,
+	retryMe,
+	retryOrg,
+	retryWorkspace,
+	rotate,
+	rotateOfficial,
+	setDirect,
+	setupOfficial,
+	setupOrg,
+	updateAny,
+	updateOrg,
+	verifyDirect,
+} from "./runners/routes.ts";
 
-const tags = ["runners"];
-const OrgParam = z.object({ org: z.string() });
-
-const list = createRoute({ method: "get", path: "/orgs/{org}/runners", tags, summary: "Runners this organization can use", request: { params: OrgParam }, responses: { 200: jsonRes(z.object({ runners: z.array(Runner) })), ...errorResponses } });
-const create = createRoute({ method: "post", path: "/orgs/{org}/runners", tags, summary: "Register a runner for this organization", request: { params: OrgParam, body: jsonBody(CreateRunnerBody) }, responses: { 200: jsonRes(CreatedRunner), ...errorResponses } });
-const remove = createRoute({ method: "delete", path: "/orgs/{org}/runners/{id}", tags, summary: "Remove an organization's runner", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const rotate = createRoute({
-	method: "post",
-	path: "/orgs/{org}/runners/{id}/rotate-token",
-	tags,
-	summary: "Give an organization's runner a new token; the old one stops working",
-	request: { params: OrgParam.extend({ id: z.string() }) },
-	responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses },
-});
-const setupOrg = createRoute({
-	method: "get",
-	path: "/orgs/{org}/runners/{id}/setup",
-	tags,
-	summary: "The setup steps of an organization's runner no machine has connected yet, with its setup token (org admins). 409 `runner_set_up` once one has",
-	request: { params: OrgParam.extend({ id: z.string() }) },
-	responses: { 200: jsonRes(CreatedRunner), ...errorResponses },
-});
-const setupOfficial = createRoute({
-	method: "get",
-	path: "/admin/runners/{id}/setup",
-	tags,
-	summary: "The setup steps of an official runner no machine has connected yet, with its setup token (instance admins)",
-	request: { params: z.object({ id: z.string() }) },
-	responses: { 200: jsonRes(CreatedRunner), ...errorResponses },
-});
-const rotateOfficial = createRoute({
-	method: "post",
-	path: "/admin/runners/{id}/rotate-token",
-	tags,
-	summary: "Give an official runner a new token (instance admins)",
-	request: { params: z.object({ id: z.string() }) },
-	responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses },
-});
-const patchOrg = createRoute({ method: "patch", path: "/orgs/{org}/runners/{id}", tags, summary: "Change how many agent turns an organization's runner runs at once, and when they wait for its load (org admins)", request: { params: OrgParam.extend({ id: z.string() }), body: jsonBody(UpdateRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const patchAny = createRoute({ method: "patch", path: "/admin/runners/{id}", tags, summary: "Change how many agent turns any runner runs at once, and when they wait for its load (instance admins)", request: { params: z.object({ id: z.string() }), body: jsonBody(UpdateRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const updateOrg = createRoute({
-	method: "post",
-	path: "/orgs/{org}/runners/{id}/update",
-	tags,
-	summary:
-		"Have an online organization runner install the newest build and restart (org admins). While something runs on it, 409 `runner_busy` lists it (`work`, as `/busy` does); with `force` it updates anyway, and the agent turns it cut off carry on by themselves once it is back. With `whenIdle` it answers `{ pending: true }` and the runner installs once nothing runs (runner 0.30.0+; an older one: 409 `runner_update_when_idle_unsupported`).",
-	request: { params: OrgParam.extend({ id: z.string() }), body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
-	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
-});
-const restartOrg = createRoute({
-	method: "post",
-	path: "/orgs/{org}/runners/{id}/restart",
-	tags,
-	summary: "Restart an online organization runner on the build it has (org admins). While something runs on it, 409 `runner_busy` lists it; with `force` it restarts anyway and the agent turns it cut off carry on once it is back.",
-	request: { params: OrgParam.extend({ id: z.string() }), body: { content: { "application/json": { schema: RestartRunnerBody } }, required: false } },
-	responses: { 200: jsonRes(RunnerRestartResult), ...errorResponses },
-});
-const cancelUpdateOrg = createRoute({
-	method: "post",
-	path: "/orgs/{org}/runners/{id}/cancel-update",
-	tags,
-	summary: "Drop an update that waits for an organization runner to be idle (org admins)",
-	request: { params: OrgParam.extend({ id: z.string() }) },
-	responses: { 200: jsonRes(Runner), ...errorResponses },
-});
-const busyOrg = createRoute({
-	method: "get",
-	path: "/orgs/{org}/runners/{id}/busy",
-	tags,
-	summary: "What runs on an organization runner now and an update would stop: agent turns, terminals, background work (org admins). Work in workspaces the caller cannot see is only counted.",
-	request: { params: OrgParam.extend({ id: z.string() }) },
-	responses: { 200: jsonRes(RunnerBusy), ...errorResponses },
-});
-const updateAny = createRoute({
-	method: "post",
-	path: "/admin/runners/{id}/update",
-	tags,
-	summary: "Have any online runner install the newest build and restart (instance admins). `force` and `whenIdle` as for an organization runner.",
-	request: { params: z.object({ id: z.string() }), body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
-	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
-});
-const cancelUpdateAny = createRoute({
-	method: "post",
-	path: "/admin/runners/{id}/cancel-update",
-	tags,
-	summary: "Drop an update that waits for any runner to be idle (instance admins)",
-	request: { params: z.object({ id: z.string() }) },
-	responses: { 200: jsonRes(Runner), ...errorResponses },
-});
-const DeviceParams = OrgParam.extend({ id: z.string() });
-const deviceRoute = (action: "approve" | "reject" | "reset", official: boolean) =>
-	createRoute({
-		method: "post",
-		path: official ? `/admin/runners/{id}/device/${action}` : `/orgs/{org}/runners/{id}/device/${action}`,
-		tags,
-		summary:
-			action === "approve"
-				? `Pin the runner to the machine it connected from instead (${official ? "instance admins" : "org admins"}); a waiting connection goes live`
-				: action === "reject"
-					? `Refuse the other machine (${official ? "instance admins" : "org admins"}); its connection is closed`
-					: `Forget the runner's machine (${official ? "instance admins" : "org admins"}); the next connection is pinned on trust`,
-		request: { params: official ? z.object({ id: z.string() }) : DeviceParams },
-		responses: { 200: jsonRes(Runner), ...errorResponses },
-	});
-const setDirect = createRoute({ method: "put", path: "/orgs/{org}/runners/{id}/direct", tags, summary: "Give a pinned runner its own https address for terminals and downloads (org admins); checked at once", request: { params: DeviceParams, body: jsonBody(SetRunnerDirectBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const clearDirect = createRoute({ method: "delete", path: "/orgs/{org}/runners/{id}/direct", tags, summary: "Stop using the runner's own address (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const verifyDirect = createRoute({ method: "post", path: "/orgs/{org}/runners/{id}/direct/verify", tags, summary: "Check now that the runner's address answers as this runner (org admins)", request: { params: DeviceParams }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-
-const queueOrg = createRoute({ method: "get", path: "/orgs/{org}/runners/{id}/queue", tags, summary: "What runs and waits on an organization's runner, and what failed (org members; only admins see other people's turns)", request: { params: OrgParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
-const queueAny = createRoute({ method: "get", path: "/admin/runners/{id}/queue", tags, summary: "What runs and waits on any runner, and what failed (instance admins)", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
-const queueMe = createRoute({ method: "get", path: "/me/runners/{id}/queue", tags, summary: "What runs and waits on a personal runner, and what failed", request: { params: z.object({ id: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
-const queueWorkspace = createRoute({ method: "get", path: "/workspaces/{ws}/runner-queue", tags, summary: "This workspace's turns on its runner, and how busy the runner is (read only)", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(RunnerQueue), ...errorResponses } });
-const retryOrg = createRoute({ method: "post", path: "/orgs/{org}/runners/{id}/retry-failed", tags, summary: "Queue every failed project and chat on an organization's runner again (org admins)", request: { params: OrgParam.extend({ id: z.string() }), body: jsonBody(RetryFailedBody) }, responses: { 200: jsonRes(RetryFailedResult), ...errorResponses } });
-const retryAny = createRoute({ method: "post", path: "/admin/runners/{id}/retry-failed", tags, summary: "Queue every failed project and chat on any runner again (instance admins)", request: { params: z.object({ id: z.string() }), body: jsonBody(RetryFailedBody) }, responses: { 200: jsonRes(RetryFailedResult), ...errorResponses } });
-const retryMe = createRoute({ method: "post", path: "/me/runners/{id}/retry-failed", tags, summary: "Queue every failed project and chat on a personal runner again", request: { params: z.object({ id: z.string() }), body: jsonBody(RetryFailedBody) }, responses: { 200: jsonRes(RetryFailedResult), ...errorResponses } });
-const retryWorkspace = createRoute({ method: "post", path: "/workspaces/{ws}/retry-failed", tags, summary: "Queue every failed project and chat of this workspace again", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(RetryFailedResult), ...errorResponses } });
-
-const MeParam = z.object({ id: z.string() });
-const meList = createRoute({ method: "get", path: "/me/runners", tags, summary: "The caller's personal runners", responses: { 200: jsonRes(z.object({ runners: z.array(Runner) })), ...errorResponses } });
-const meCreate = createRoute({ method: "post", path: "/me/runners", tags, summary: "Register a personal runner: only the caller can put workspaces on it", request: { body: jsonBody(CreateRunnerBody) }, responses: { 200: jsonRes(CreatedRunner), ...errorResponses } });
-const meUpdate = createRoute({ method: "patch", path: "/me/runners/{id}", tags, summary: "Change a personal runner: whether others may edit the workspaces on it (they can always view them), and how many agent turns it runs at once", request: { params: MeParam, body: jsonBody(UpdatePersonalRunnerBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const meRemove = createRoute({ method: "delete", path: "/me/runners/{id}", tags, summary: "Remove a personal runner", request: { params: MeParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const meRotate = createRoute({ method: "post", path: "/me/runners/{id}/rotate-token", tags, summary: "Give a personal runner a new token; the old one stops working", request: { params: MeParam }, responses: { 200: jsonRes(RotatedRunnerToken), ...errorResponses } });
-const meSetup = createRoute({ method: "get", path: "/me/runners/{id}/setup", tags, summary: "The setup steps of a personal runner no machine has connected yet, with its setup token. 409 `runner_set_up` once one has", request: { params: MeParam }, responses: { 200: jsonRes(CreatedRunner), ...errorResponses } });
-const meDevice = (action: "approve" | "reject" | "reset") =>
-	createRoute({
-		method: "post",
-		path: `/me/runners/{id}/device/${action}`,
-		tags,
-		summary: action === "approve" ? "Pin the personal runner to the machine it connected from instead" : action === "reject" ? "Refuse the other machine; its connection is closed" : "Forget the runner's machine; the next connection is pinned on trust",
-		request: { params: MeParam },
-		responses: { 200: jsonRes(Runner), ...errorResponses },
-	});
-const meSetDirect = createRoute({ method: "put", path: "/me/runners/{id}/direct", tags, summary: "Give a pinned personal runner its own https address; checked at once", request: { params: MeParam, body: jsonBody(SetRunnerDirectBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const meClearDirect = createRoute({ method: "delete", path: "/me/runners/{id}/direct", tags, summary: "Stop using the personal runner's own address", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const meUpdateNow = createRoute({
-	method: "post",
-	path: "/me/runners/{id}/update",
-	tags,
-	summary: "Have an online personal runner install the newest build and restart. `force` and `whenIdle`, and the 409 `runner_busy` answer, as for an organization runner.",
-	request: { params: MeParam, body: { content: { "application/json": { schema: UpdateRunnerNowBody } }, required: false } },
-	responses: { 200: jsonRes(RunnerUpdateResult), ...errorResponses },
-});
-const meRestart = createRoute({
-	method: "post",
-	path: "/me/runners/{id}/restart",
-	tags,
-	summary: "Restart an online personal runner on the build it has. `force` and the 409 `runner_busy` answer as for an organization runner.",
-	request: { params: MeParam, body: { content: { "application/json": { schema: RestartRunnerBody } }, required: false } },
-	responses: { 200: jsonRes(RunnerRestartResult), ...errorResponses },
-});
-const meBusy = createRoute({
-	method: "get",
-	path: "/me/runners/{id}/busy",
-	tags,
-	summary: "What runs on a personal runner now and an update would stop. Work in workspaces the caller cannot see is only counted.",
-	request: { params: MeParam },
-	responses: { 200: jsonRes(RunnerBusy), ...errorResponses },
-});
-const meCancelUpdate = createRoute({ method: "post", path: "/me/runners/{id}/cancel-update", tags, summary: "Drop an update that waits for a personal runner to be idle", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-const meVerifyDirect = createRoute({ method: "post", path: "/me/runners/{id}/direct/verify", tags, summary: "Check now that the personal runner's address answers as this runner", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
-// Hosting (docs/hosting.md): the same three for an org's runner, a personal one and an official one, with the permissions of the runner's other settings.
-const hostingRoutes = <P extends z.ZodObject>(prefix: string, who: string, params: P) => ({
-	get: createRoute({ method: "get", path: `${prefix}/hosting`, tags, summary: `A runner's hosting: settings, its domain's status and DNS records, and its live state (${who})`, request: { params }, responses: { 200: jsonRes(RunnerHosting), ...errorResponses } }),
-	put: createRoute({
-		method: "put",
-		path: `${prefix}/hosting`,
-		tags,
-		summary: `Turn hosting on or off and configure it: domain, TLS, max apps, free subdomains, hosting-only (${who}). A new domain starts pending until its TXT record is seen`,
-		request: { params, body: jsonBody(RunnerHostingBody) },
-		responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
-	}),
-	proxyConfig: createRoute({
-		method: "get",
-		path: `${prefix}/hosting/proxy-config`,
-		tags,
-		summary: `The config to paste into the reverse proxy in front of this runner (Traefik/Coolify, nginx or Caddy), for its verified domains and listen address (${who})`,
-		request: { params, query: z.object({ flavor: z.enum(["traefik", "nginx", "caddy"]).default("traefik"), upstream: z.enum(["loopback", "bridge"]).default("loopback") }) },
-		responses: { 200: jsonRes(RunnerProxyConfig), ...errorResponses },
-	}),
-	testRoute: createRoute({
-		method: "post",
-		path: `${prefix}/hosting/test-route`,
-		tags,
-		summary: `Test that a sample host under the runner's verified domain reaches it through the proxy in front, and say what is missing: DNS, a router or the certificate (${who})`,
-		request: { params },
-		responses: { 200: jsonRes(RunnerRouteCheck), ...errorResponses },
-	}),
-	doctor: createRoute({
-		method: "post",
-		path: `${prefix}/hosting/doctor`,
-		tags,
-		summary: `Run the runner's hosting doctor (read only): the deployment mode found, a checklist, and a proposed fix as a diff. Changes nothing (${who}). 409 when the runner is offline or too old`,
-		request: { params },
-		responses: { 200: jsonRes(RunnerHostingDoctor), ...errorResponses },
-	}),
-	doctorApply: createRoute({
-		method: "post",
-		path: `${prefix}/hosting/doctor/apply`,
-		tags,
-		summary: `Apply the doctor's proposal with this id, and only what it listed; the doctor then runs again with the route test. A proposal that changed since the report is refused (${who}; audited)`,
-		request: { params, body: jsonBody(RunnerHostingDoctorApplyBody) },
-		responses: { 200: jsonRes(RunnerHostingDoctorApply), ...errorResponses },
-	}),
-	verify: createRoute({ method: "post", path: `${prefix}/hosting/verify`, tags, summary: `Check the runner's hosting domains (their TXT records) and proxy address now (${who})`, request: { params }, responses: { 200: jsonRes(RunnerHosting), ...errorResponses } }),
-	addDomain: createRoute({
-		method: "post",
-		path: `${prefix}/hosting/domains`,
-		tags,
-		summary: `Add another domain to a runner's hosting (${who}). It starts pending until its TXT record is seen; the first one becomes the default`,
-		request: { params, body: jsonBody(RunnerHostingDomainBody) },
-		responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
-	}),
-	removeDomain: createRoute({
-		method: "delete",
-		path: `${prefix}/hosting/domains/{domain}`,
-		tags,
-		summary: `Give up one of a runner's hosting domains (${who}). Removing the default makes the next verified one the default`,
-		request: { params: params.extend({ domain: z.string() }) },
-		responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
-	}),
-});
-const orgHosting = hostingRoutes("/orgs/{org}/runners/{id}", "org admins", OrgParam.extend({ id: z.string() }));
-const meHosting = hostingRoutes("/me/runners/{id}", "its owner", z.object({ id: z.string() }));
-const adminHosting = hostingRoutes("/admin/runners/{id}", "instance admins, official runners", z.object({ id: z.string() }));
-const setEdge = createRoute({
-	method: "put",
-	path: "/admin/runners/{id}/hosting/edge",
-	tags,
-	summary: "Make an official runner the public edge, or stop (instance admins). The edge forwards free subdomains to customer runners and runs no apps",
-	request: { params: z.object({ id: z.string() }), body: jsonBody(RunnerEdgeBody) },
-	responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
-});
-const vouchDomain = createRoute({
-	method: "post",
-	path: "/admin/runners/{id}/hosting/domain/vouch",
-	tags,
-	summary: "Mark an official runner's hosting domain verified without DNS (instance admins; audited)",
-	request: { params: z.object({ id: z.string() }) },
-	responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
-});
-const createOfficial = createRoute({
-	method: "post",
-	path: "/admin/runners",
-	tags,
-	summary: "Register an official runner (instance admins)",
-	request: { body: jsonBody(CreateRunnerBody.extend({ tier: z.enum(["standard", "pro"]).default("standard") })) },
-	responses: { 200: jsonRes(CreatedRunner), ...errorResponses },
-});
+/** Route definitions are in `runners/routes.ts`; a runner's hosting routes in `runners/hosting.ts`. */
 
 type RunnerRow = typeof runner.$inferSelect;
 
-/** The first runner that takes its turn limit from the API (`runner.setConcurrency`, and a waiting turn started on request). */
-export const MIN_CONCURRENCY_VERSION = "0.9.0";
-/** Runners from this build on can wait for their work to end before they update (`runner.update` with `whenIdle`). */
-export const WHEN_IDLE_VERSION = "0.30.0";
-/** The first runner with a load gate (`runner.setLoadPolicy`). */
-export const MIN_LOAD_VERSION = "0.12.0";
 
 /**
  * A runner's own address: an https origin (plain http only for localhost, for development), never the web app's or
@@ -291,7 +79,7 @@ function directOrigin(raw: string, env: AppDeps["env"]): string {
 		throw new RequestError(400, "invalid_request", "Not a URL. Use https://runner-1.example.com");
 	}
 	const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-	if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw new RequestError(400, "invalid_request", "A runner's address must be https (browsers refuse plain http from the app).");
+	if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw new RequestError(400, "invalid_request", "A computer's address must be https (browsers refuse plain http from the app).");
 	if (url.pathname !== "/" || url.search || url.hash || url.username) throw new RequestError(400, "invalid_request", "Only the origin: https://runner-1.example.com, without a path.");
 	if ([env.PUBLIC_API_URL, env.PUBLIC_WEB_URL, ...env.WEB_ORIGINS].some((o) => o.replace(/\/$/, "") === url.origin)) throw new RequestError(400, "invalid_request", "That is the app's own address.");
 	return url.origin;
@@ -349,7 +137,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	/** What a person runs on the machine to (re)connect it with `token`. */
 	const instructions = async (row: RunnerRow, token: string, viewerId: string | null = null) => {
 		const install = installCommands(env.PUBLIC_API_URL, token);
-		return { runner: await toRunner(row, true, viewerId), token, command: `yard runner up --api ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
+		return { runner: await toRunner(row, true, viewerId), token, command: `yard runner up --server ${env.PUBLIC_API_URL} --token ${token}`, installCommand: install.sh, installCommandWindows: install.ps1, compose: { url: install.composeUrl, file: runnerCompose(env.PUBLIC_API_URL), env: install.composeEnv } };
 	};
 
 	async function register(values: { scope: "official" | "org" | "personal"; orgId: string | null; ownerId?: string; name: string; tier: "standard" | "pro"; createdBy: string }) {
@@ -365,7 +153,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	/** The setup steps again, while no machine has connected with the setup token. */
 	async function setupAgain(row: RunnerRow, viewerId: string | null = null) {
 		const token = await readSetupToken(deps, row);
-		if (!token) throw new RequestError(409, "runner_set_up", row.setupTokenHash ? "The setup token can no longer be read. Rotate the token to get a new one." : "This runner has connected already. Rotate its token to set it up on another machine.");
+		if (!token) throw new RequestError(409, "runner_set_up", row.setupTokenHash ? "The setup token can no longer be read. Rotate the token to get a new one." : "This computer has connected already. Rotate its token to set it up on another machine.");
 		return instructions(row, token, viewerId);
 	}
 
@@ -406,11 +194,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** The build an online runner runs now (its hello), else the last one it reported. */
 	const versionOf = (row: RunnerRow): string | null => links.version(row.id) ?? row.version;
-	/** Whether the runner can wait for its work to end before it updates (`runner.update` with `whenIdle`). */
-	const canWaitForIdle = (row: RunnerRow): boolean => {
-		const version = versionOf(row);
-		return !!version && compareVersions(version, WHEN_IDLE_VERSION) >= 0;
-	};
+
 
 	/**
 	 * What runs on the runner now, as `viewerId` may see it: each hold's workspace, project and chat when they may open
@@ -418,7 +202,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * runs, and its update refuses while busy as before.
 	 */
 	async function busyWork(row: RunnerRow, viewerId: string): Promise<z.infer<typeof RunnerBusy>> {
-		const info = { whenIdle: canWaitForIdle(row), version: versionOf(row) };
+		const info = { whenIdle: true, version: versionOf(row) };
 		if (!links.isOnline(row.id)) return { work: [], hidden: 0, listed: false, ...info };
 		const found = await links.call(row.id, "runner.busyWork", {}, { timeoutMs: 15_000 }).catch(() => null);
 		if (!found) return { work: [], hidden: 0, listed: false, ...info };
@@ -446,18 +230,15 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * Asks an online runner to install the newest build and restart. Runners built before this call existed do not know
 	 * it. While something runs it refuses with what that is, unless `force`: then the turns running there are marked to
 	 * carry on once it is back, whatever their workspace's "carry on interrupted work" says, and it updates anyway. With
-	 * `whenIdle` a busy runner keeps the update until its last work ends and answers `{ pending: true }`; one too old for
-	 * that is refused before it is asked (an older runner ignores the field and would refuse as busy, or update at once).
+	 * `whenIdle` a busy runner keeps the update until its last work ends and answers `{ pending: true }`.
 	 */
 	async function updateRunner(row: RunnerRow, viewerId: string, options: { force?: boolean; whenIdle?: boolean } = {}) {
 		const force = options.force === true;
 		const whenIdle = !force && options.whenIdle === true;
-		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be updated once it reconnects.");
-		// One that cannot update itself (a Windows build before 0.50.2, a checkout) is told how to, instead of failing on the runner.
-		// A Windows build before 0.50.2 is not asked at all: it would refuse as a checkout. A checkout says so itself (below).
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This computer is offline. It can be updated once it reconnects.");
+		// A checkout cannot update itself: it says so (below) and is told how to, instead of failing on the runner.
 		const manual = manualRunnerUpdate({ version: versionOf(row), capabilities: links.capabilities(row.id) ?? row.capabilities }, env.PUBLIC_API_URL);
-		if (manual?.kind === "windows-reinstall") throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
-		if (whenIdle && !canWaitForIdle(row)) throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
+
 		if (force) deps.chats.markForResume(row.id);
 		try {
 			// The download happens before the answer.
@@ -468,8 +249,8 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		} catch (err) {
 			const code = (err as { code?: string }).code;
 			if (force) deps.chats.unmarkForResume(row.id);
-			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This runner (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
-			if (whenIdle && code === "invalid_params") throw new RequestError(409, "runner_update_when_idle_unsupported", `This runner (${versionOf(row) ?? "an older build"}) cannot wait until it is idle. Stop and update it, or update it once nothing runs on it.`);
+			if (code === "unknown_method") throw new RequestError(409, "runner_update_unsupported", `This computer (${row.version ?? "an older build"}) predates updates from the app. Run yard update on its machine once; after that it can be updated from here.`);
+
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
 			if (code === "update_unavailable" && manual) throw new RequestError(409, "runner_update_manual", `${manual.text} ${manual.command}`, { command: manual.command });
 			if (code && ["up_to_date", "update_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
@@ -479,23 +260,23 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	/** Asks an online runner to restart on the build it has. Refuses while busy unless `force`, as an update does. */
 	async function restartRunner(row: RunnerRow, viewerId: string, force: boolean) {
-		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline. It can be restarted once it reconnects.");
+		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This computer is offline. It can be restarted once it reconnects.");
 		if (force) deps.chats.markForResume(row.id);
 		try {
 			return await links.call(row.id, "runner.restart", force ? { force } : {}, { timeoutMs: 30_000 });
 		} catch (err) {
 			const code = (err as { code?: string }).code;
 			if (force) deps.chats.unmarkForResume(row.id);
-			if (code === "unknown_method") throw new RequestError(409, "runner_restart_unsupported", `This runner (${row.version ?? "an older build"}) cannot be restarted from the app. Update it once (Update, or yard update on its machine); after that it can.`);
+			if (code === "unknown_method") throw new RequestError(409, "runner_restart_unsupported", `This computer (${row.version ?? "an older build"}) cannot be restarted from the app. Update it once (Update, or yard update on its machine); after that it can.`);
 			if (code === "runner_busy") throw new RequestError(409, code, (err as Error).message, await busyWork(row, viewerId));
 			if (code && ["restart_unavailable", "update_in_progress"].includes(code)) throw new RequestError(409, code, (err as Error).message);
 			throw err;
 		}
 	}
 
-	/** Drops an update that waits for the runner to be idle. A runner too old to wait has none to drop. */
+	/** Drops an update that waits for the runner to be idle. */
 	async function cancelUpdate(row: RunnerRow): Promise<void> {
-		if (links.isOnline(row.id) && canWaitForIdle(row)) await links.call(row.id, "runner.cancelUpdate", {}, { timeoutMs: 15_000 });
+		if (links.isOnline(row.id)) await links.call(row.id, "runner.cancelUpdate", {}, { timeoutMs: 15_000 });
 		await db.update(runner).set({ updatePending: false }).where(eq(runner.id, row.id));
 	}
 
@@ -525,7 +306,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * right away. The setting also travels with every turn, which covers a runner that was offline or restarted.
 	 */
 	async function setConcurrency(row: RunnerRow, agentConcurrency: number | null) {
-		if (row.version && compareVersions(row.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${row.version}) is too old to take this setting. Update it to ${MIN_CONCURRENCY_VERSION} or later first.`);
+
 		await db.update(runner).set({ agentConcurrency }).where(eq(runner.id, row.id));
 		if (links.isOnline(row.id)) await links.call(row.id, "runner.setConcurrency", { agentConcurrency }, { timeoutMs: 15_000 }).catch((err) => console.error(JSON.stringify({ tag: "runner_concurrency_failed", runnerId: row.id, error: String(err) })));
 	}
@@ -535,7 +316,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 	 * turn, which covers a runner that was offline or restarted.
 	 */
 	async function setLoad(row: RunnerRow, patch: Partial<RunnerLoadSettings>) {
-		if (row.version && compareVersions(row.version, MIN_LOAD_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${row.version}) has no load gate. Update it to ${MIN_LOAD_VERSION} or later first.`);
+
 		const next = { ...loadPolicyOf(row), ...patch };
 		await db
 			.update(runner)
@@ -650,7 +431,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
 		const { name } = c.req.valid("json");
 		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.orgId, scope.org.id), eq(runner.name, name)));
-		if (clash) throw new RequestError(409, "name_taken", "A runner with this name already exists.");
+		if (clash) throw new RequestError(409, "name_taken", "A computer with this name already exists.");
 		return c.json(await register({ scope: "org", orgId: scope.org.id, name, tier: "standard", createdBy: scope.auth.user.id }), 200);
 	});
 
@@ -660,7 +441,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		// Scoped by org in the same statement: an official runner or another org's runner is simply not found.
 		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.orgId, scope.org.id), eq(runner.scope, "org")));
 		if (!row) throw new RequestError(404, "runner_not_found");
-		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this runner's workspaces first.");
+		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this computer's workspaces first.");
 		await db.delete(runner).where(eq(runner.id, row.id));
 		await forgetSetupToken(deps, row.id);
 		links.disconnect(row.id, "runner removed");
@@ -704,7 +485,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		if (action === "reset") await deps.devices.reset(row, by);
 		else {
 			const change = await deps.devices.pendingChange(row.id);
-			if (!change) throw new RequestError(409, "no_device_change", "This runner has no machine waiting for a decision.");
+			if (!change) throw new RequestError(409, "no_device_change", "This computer has no machine waiting for a decision.");
 			if (action === "approve") await deps.devices.approve(row, change, by);
 			else await deps.devices.reject(row, change, by);
 		}
@@ -738,7 +519,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 
 	// The direct-address and removal steps are the same for an organization's runner and a personal one; only who may reach the row differs.
 	const applyDirect = async (row: RunnerRow, rawUrl: string) => {
-		if (!row.devicePublicKey) throw new RequestError(409, "runner_not_pinned", "Only a runner pinned to its machine can have its own address. Update the runner (0.7.0 or later) and let it connect.");
+		if (!row.devicePublicKey) throw new RequestError(409, "runner_not_pinned", "Only a computer pinned to its machine can have its own address. Update the computer (0.7.0 or later) and let it connect.");
 		const url = directOrigin(rawUrl, env);
 		await db.update(runner).set({ directUrl: url, directStatus: "unverified", directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
 		await deps.direct.verify({ ...row, directUrl: url });
@@ -747,11 +528,11 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		await db.update(runner).set({ directUrl: null, directStatus: null, directCheckedAt: null, directError: null }).where(eq(runner.id, row.id));
 	};
 	const checkDirect = async (row: RunnerRow) => {
-		if (!row.directUrl) throw new RequestError(409, "no_direct_url", "This runner has no address of its own.");
+		if (!row.directUrl) throw new RequestError(409, "no_direct_url", "This computer has no address of its own.");
 		await deps.direct.verify(row);
 	};
 	const removeRow = async (row: RunnerRow) => {
-		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this runner's workspaces first.");
+		if ((await deps.runnerWorkspaceCount(row.id)) > 0) throw new RequestError(409, "runner_in_use", "Move or archive this computer's workspaces first.");
 		await db.delete(runner).where(eq(runner.id, row.id));
 		await forgetSetupToken(deps, row.id);
 		links.disconnect(row.id, "runner removed");
@@ -798,7 +579,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		const { name } = c.req.valid("json");
 		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "personal"), eq(runner.ownerId, auth.user.id), eq(runner.name, name)));
-		if (clash) throw new RequestError(409, "name_taken", "You already have a runner with this name.");
+		if (clash) throw new RequestError(409, "name_taken", "You already have a computer with this name.");
 		return c.json(await register({ scope: "personal", orgId: null, ownerId: auth.user.id, name, tier: "standard", createdBy: auth.user.id }), 200);
 	});
 
@@ -1001,388 +782,13 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await fresh(row.id), 200);
 	});
 
-	// ---- hosting ----
-
-	/** A proxy-mode origin: `host:port` or `https://host:port`, as an https origin; never Yard's own. */
-	const publicOrigin = (raw: string): string => {
-		let url: URL;
-		try {
-			url = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`);
-		} catch {
-			throw new RequestError(400, "invalid_request", "Not an address. Use 203.0.113.7:443 or runner-1.example.com:8443.");
-		}
-		if (url.protocol !== "https:") throw new RequestError(400, "invalid_request", "The edge reaches a runner over https only.");
-		if (url.pathname !== "/" || url.search || url.hash || url.username) throw new RequestError(400, "invalid_request", "Only the host and port, without a path.");
-		const host = url.hostname.replace(/^\[|\]$/g, "");
-		const internal = /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host) || host === "localhost" || host === "::1" || /^f[cd]/i.test(host) || /^fe80:/i.test(host);
-		if (internal && env.NODE_ENV === "production") throw new RequestError(400, "invalid_request", "The edge reaches a runner on a public address, not a private or loopback one.");
-		if ([env.PUBLIC_API_URL, env.PUBLIC_WEB_URL].some((o) => new URL(o).host === url.host)) throw new RequestError(400, "invalid_request", "That is the app's own address.");
-		return url.origin;
-	};
-
-	/** The runner answers at its proxy-mode origin as itself: a fresh nonce signed with its device key, like a direct address. */
-	const verifyOrigin = async (row: RunnerRow): Promise<void> => {
-		if (!row.hostingPublicOrigin) return;
-		let status: "ok" | "unreachable" = "unreachable";
-		let error: string | null = null;
-		try {
-			if (!row.devicePublicKey) throw new Error("the runner is not pinned to a machine");
-			const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url");
-			// The origin's certificate is the proxy's own (self-signed): the edge pins it, and the device key proves who answers.
-			const res = await fetch(`${row.hostingPublicOrigin}/.well-known/yard-runner?nonce=${nonce}`, { signal: AbortSignal.timeout(5_000), tls: { rejectUnauthorized: false } } as RequestInit);
-			if (!res.ok) throw new Error(`answered ${res.status}`);
-			const body = (await res.json()) as { runnerId?: string; signature?: string };
-			if (body.runnerId !== row.id || !body.signature) throw new Error("answered as another runner");
-			const key = await crypto.subtle.importKey("raw", Buffer.from(row.devicePublicKey, "base64"), { name: "Ed25519" }, false, ["verify"]);
-			if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(body.signature, "base64"), new TextEncoder().encode(directProofMessage(nonce))))) throw new Error("the signature is not this runner's");
-			status = "ok";
-		} catch (err) {
-			error = err instanceof Error ? err.message : String(err);
-		}
-		await db.update(runner).set({ hostingPublicStatus: status, hostingPublicCheckedAt: new Date(), hostingPublicError: error }).where(eq(runner.id, row.id));
-		deps.hosting.scheduleEdgeSync();
-	};
-
-	const hostingOf = async (id: string): Promise<z.infer<typeof RunnerHosting>> => {
-		const [row] = await db.select().from(runner).where(eq(runner.id, id));
-		const all = await deps.hosting.domainRows(row!.id);
-		const d = all.find((x) => x.domain === row!.hostingDomain) ?? null;
-		return {
-			enabled: row!.hostingEnabled,
-			supported: deps.hosting.supported(row!),
-			domain: d ? domainStatus(d) : null,
-			domains: [...(d ? [d] : []), ...all.filter((x) => x.id !== d?.id)].map((x) => domainStatus(x)),
-			tls: row!.hostingTls,
-			maxApps: row!.hostingMaxApps,
-			maxAppsPerOrg: row!.hostingMaxAppsPerOrg,
-			listen: row!.hostingListen,
-			publicSubdomains: row!.hostingPublicSubdomains,
-			publicMode: row!.hostingPublicMode,
-			publicOrigin: row!.hostingPublicOrigin,
-			publicOriginStatus: row!.hostingPublicOrigin ? (row!.hostingPublicStatus ?? "unverified") : null,
-			publicOriginError: row!.hostingPublicError,
-			acceptsWorkspaces: row!.acceptsWorkspaces,
-			edge: row!.hostingEdge,
-			edgeDomain: await deps.hosting.edgeDomain(),
-			state: deps.hosting.state(row!.id),
-		};
-	};
-
-	/** The proxy config for a runner's verified domains, from its saved settings and its reported state: no round trip to the runner. */
-	const proxyConfigOf = async (id: string, flavor: (typeof PROXY_FLAVORS)[number], which: "loopback" | "bridge"): Promise<z.infer<typeof RunnerProxyConfig>> => {
-		const h = await hostingOf(id);
-		const [row] = await db.select({ name: runner.name }).from(runner).where(eq(runner.id, id));
-		const domains = h.domains.filter((d) => d.status === "verified").map((d) => d.domain);
-		const behind = h.state?.behindProxy ?? null;
-		const upstream = which === "bridge" && behind?.bridgeUpstream ? behind.bridgeUpstream : (behind?.upstream ?? h.state?.listen ?? h.listen ?? null);
-		const base = { flavor, path: null, upstream, domains, bridgeUpstream: behind?.bridgeUpstream ?? null, needsDns01: h.tls === "http01" };
-		const fail = (error: string) => ({ ...base, text: "", error });
-		if (domains.length === 0) return fail("Verify a domain first: the config is written for your verified domains.");
-		if (!upstream) return fail("The runner has not said where it listens yet. Turn hosting on and wait for it to connect.");
-		try {
-			const made = behindConfig(flavor, domains.map((domain) => ({ domain, upstream })), row?.name ?? id);
-			return { ...base, path: made.path, text: made.text, error: null };
-		} catch (err) {
-			if (err instanceof BehindConfigError) return fail(err.message);
-			throw err;
-		}
-	};
-
-	/** "Test route": one request to a sample host of the default verified domain, as a visitor would make it. */
-	const testRouteOf = async (id: string): Promise<z.infer<typeof RunnerRouteCheck>> => {
-		const h = await hostingOf(id);
-		const domain = h.domains.find((d) => d.status === "verified")?.domain ?? null;
-		if (!domain) return { ok: false, cause: "no-domain", host: null, message: "There is no verified domain to test yet.", fix: "Verify a domain first." };
-		const host = sampleHost(domain);
-		let addresses: string[] = [];
-		try {
-			const { lookup } = await import("node:dns/promises");
-			addresses = (await lookup(host, { all: true })).map((a) => a.address);
-		} catch {
-			addresses = [];
-		}
-		// The API never makes a request to an internal address, whatever a domain's record says.
-		if (addresses.some((a) => isPrivateHost(a))) return { ok: false, cause: "private", host, message: `${host} resolves to a private address (${addresses.join(", ")}), which Yard cannot reach from the internet.`, fix: "Run `yard runner hosting doctor` on the machine to test it from there." };
-		let response: { status: number; body: string } | { error: string };
-		if (addresses.length === 0) response = { error: "no address" };
-		else {
-			try {
-				const res = await fetch(`https://${host}/.well-known/yard-runner`, { signal: AbortSignal.timeout(6_000), redirect: "manual" });
-				response = { status: res.status, body: (await res.text()).slice(0, 500) };
-			} catch (err) {
-				const e = err as { code?: string; message?: string };
-				response = { error: `${e.code ?? ""} ${e.message ?? String(err)}`.trim() };
-			}
-		}
-		const d = diagnoseRoute(domain, { addresses, response });
-		return { ok: d.ok, cause: d.cause, host, message: d.message, fix: d.fix };
-	};
-
-	/** One hosting-doctor call to a runner: offline or too old to know the method is a 409 with the usual wording. */
-	const doctorCall = async <M extends "hosting.doctor" | "hosting.doctor.apply">(row: RunnerRow, method: M, params: Parameters<typeof links.call<M>>[2]) => {
-		if (!links.isOnline(row.id)) throw new RequestError(409, "runner_offline", "This runner is offline: the doctor runs on the runner itself. Start it, then run the check again.");
-		try {
-			return await links.call(row.id, method, params, { timeoutMs: 60_000 });
-		} catch (err) {
-			if (/unknown method|not supported|no such method/i.test(String(err))) throw new RequestError(409, "runner_update_required", `This runner (${row.version ?? "an older build"}) has no hosting doctor yet. Update it (yard update) first.`);
-			throw err;
-		}
-	};
-
-	/** Saves a runner's hosting settings, claims its domain, checks a proxy address, and tells the runner. */
-	const applyHosting = async (row: RunnerRow, body: z.infer<typeof RunnerHostingBody>) => {
-		if (body.maxAppsPerOrg !== undefined && body.maxAppsPerOrg !== null && row.scope !== "official") throw new RequestError(400, "invalid_request", "A cap per organization is for official runners only.");
-		if (body.enabled && links.isOnline(row.id) && deps.hosting.supported(row) === false) throw new RequestError(409, "runner_update_required", `This runner (${row.version ?? "an older build"}) cannot host apps yet. Update it (yard update) first.`);
-		if (body.publicSubdomains && row.hostingEdge) throw new RequestError(409, "invalid_request", "The edge gives out free subdomains; it does not take one.");
-		let domain = row.hostingDomain;
-		if (body.domain !== undefined) {
-			domain = body.domain ? validateDomain(env, body.domain, row.hostingEdge ? null : await deps.hosting.edgeDomain({ online: false })) : null;
-			if (domain) await deps.hosting.domains.claim(row, domain);
-		}
-		const proxy = body.publicSubdomains && body.publicMode === "proxy";
-		const origin = body.publicOrigin === undefined ? row.hostingPublicOrigin : body.publicOrigin ? publicOrigin(body.publicOrigin) : null;
-		if (proxy && !origin) throw new RequestError(400, "invalid_request", "Proxy mode needs the address the edge reaches this runner at.");
-		const originChanged = origin !== row.hostingPublicOrigin;
-		const [saved] = await db
-			.update(runner)
-			.set({
-				hostingEnabled: body.enabled,
-				hostingDomain: domain,
-				hostingTls: body.tls,
-				...(body.maxApps !== undefined ? { hostingMaxApps: body.maxApps } : {}),
-				...(body.maxAppsPerOrg !== undefined ? { hostingMaxAppsPerOrg: body.maxAppsPerOrg } : {}),
-				...(body.listen !== undefined ? { hostingListen: body.listen || null } : {}),
-				hostingPublicSubdomains: body.publicSubdomains,
-				hostingPublicMode: body.publicMode,
-				hostingPublicOrigin: origin,
-				...(originChanged ? { hostingPublicStatus: origin ? ("unverified" as const) : null, hostingPublicCheckedAt: null, hostingPublicError: null } : {}),
-				acceptsWorkspaces: row.hostingEdge ? false : body.acceptsWorkspaces,
-			})
-			.where(eq(runner.id, row.id))
-			.returning();
-		// The hosting proxy must be up before the origin can answer: configure first, then check.
-		await deps.hosting.configure(row.id).catch((err) => console.error(JSON.stringify({ tag: "hosting_configure_failed", runnerId: row.id, error: String(err) })));
-		if (proxy && origin && (originChanged || saved!.hostingPublicStatus !== "ok")) await verifyOrigin(saved!);
-		deps.hosting.scheduleEdgeSync();
-	};
-
-	/** Adds a domain to a runner's hosting: the first becomes its default, a later one is served beside it once verified. */
-	const addHostingDomain = async (row: RunnerRow, raw: string) => {
-		if (row.hostingDomain && !deps.hosting.multiDomain(row)) throw new RequestError(409, "runner_update_required", `This runner (${links.version(row.id) ?? row.version}) serves apps under one domain only. Update it to ${MULTI_DOMAIN_RUNNER_VERSION} or later (yard update) to add another.`);
-		const domain = validateDomain(env, raw, row.hostingEdge ? null : await deps.hosting.edgeDomain({ online: false }));
-		await deps.hosting.domains.claim(row, domain);
-		if (!row.hostingDomain) await db.update(runner).set({ hostingDomain: domain }).where(eq(runner.id, row.id));
-	};
-
-	/** Gives a domain up. The default's place goes to the next one that serves, else to the next claimed, else to none. */
-	const removeHostingDomain = async (row: RunnerRow, raw: string) => {
-		const domain = raw.trim().toLowerCase();
-		const d = await deps.hosting.domains.rowFor(row.id, domain);
-		if (!d) throw new RequestError(404, "domain_not_found", "This runner has no such domain.");
-		if (row.hostingDomain === domain) {
-			const rest = (await deps.hosting.domainRows(row.id)).filter((x) => x.id !== d.id);
-			const next = rest.find((x) => x.status === "verified") ?? rest.find((x) => x.status === "pending") ?? null;
-			await db.update(runner).set({ hostingDomain: next?.domain ?? null }).where(eq(runner.id, row.id));
-		}
-		await deps.hosting.domains.remove(d);
-		await deps.hosting.configure(row.id).catch((err) => console.error(JSON.stringify({ tag: "hosting_configure_failed", runnerId: row.id, error: String(err) })));
-	};
-
-	const checkHosting = async (row: RunnerRow) => {
-		const claimed = await deps.hosting.domainRows(row.id);
-		if (!row.hostingDomain && claimed.length === 0 && !row.hostingPublicOrigin) throw new RequestError(409, "no_domain", "This runner has no hosting domain to check.");
-		// The default whatever its state (a verified one is checked again), and every other that is not verified yet.
-		for (const d of claimed) if (d.domain === row.hostingDomain || d.status !== "verified") await deps.hosting.domains.verify(d, { manual: true });
-		if (row.hostingPublicOrigin && row.hostingPublicSubdomains && row.hostingPublicMode === "proxy") await verifyOrigin(row);
-	};
-
-	v1.openapi(orgHosting.get, async (c) => {
-		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
-		return c.json(await hostingOf((await orgRunner(c, orgRef, id)).id), 200);
-	});
-	v1.openapi(orgHosting.proxyConfig, async (c) => {
-		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
-		const q = c.req.valid("query") as { flavor: "traefik" | "nginx" | "caddy"; upstream: "loopback" | "bridge" };
-		return c.json(await proxyConfigOf((await orgRunner(c, orgRef, id)).id, q.flavor, q.upstream), 200);
-	});
-	v1.openapi(meHosting.proxyConfig, async (c) => {
-		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
-		const q = c.req.valid("query") as { flavor: "traefik" | "nginx" | "caddy"; upstream: "loopback" | "bridge" };
-		return c.json(await proxyConfigOf(row.id, q.flavor, q.upstream), 200);
-	});
-	v1.openapi(adminHosting.proxyConfig, async (c) => {
-		requireInstanceAdmin(c);
-		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
-		const q = c.req.valid("query") as { flavor: "traefik" | "nginx" | "caddy"; upstream: "loopback" | "bridge" };
-		return c.json(await proxyConfigOf(row.id, q.flavor, q.upstream), 200);
-	});
-	v1.openapi(orgHosting.testRoute, async (c) => {
-		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
-		return c.json(await testRouteOf((await orgRunner(c, orgRef, id)).id), 200);
-	});
-	v1.openapi(meHosting.testRoute, async (c) => {
-		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
-		return c.json(await testRouteOf(row.id), 200);
-	});
-	v1.openapi(adminHosting.testRoute, async (c) => {
-		requireInstanceAdmin(c);
-		return c.json(await testRouteOf((await officialRunner((c.req.valid("param") as { id: string }).id)).id), 200);
-	});
-	v1.openapi(orgHosting.doctor, async (c) => {
-		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
-		return c.json(await doctorCall(await orgRunner(c, orgRef, id), "hosting.doctor", {}), 200);
-	});
-	v1.openapi(meHosting.doctor, async (c) => {
-		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
-		return c.json(await doctorCall(row, "hosting.doctor", {}), 200);
-	});
-	v1.openapi(adminHosting.doctor, async (c) => {
-		requireInstanceAdmin(c);
-		return c.json(await doctorCall(await officialRunner((c.req.valid("param") as { id: string }).id), "hosting.doctor", {}), 200);
-	});
-	const applyDoctor = async (c: Parameters<typeof requireAuth>[0], row: RunnerRow, proposalId: string) => {
-		const result = await doctorCall(row, "hosting.doctor.apply", { proposalId });
-		await audit(deps, c, { actorId: requireAuth(c).user.id, action: "hosting.doctor_apply", targetKind: "runner", targetId: row.id, payload: { proposalId, applied: result.applied } });
-		return result;
-	};
-	v1.openapi(orgHosting.doctorApply, async (c) => {
-		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
-		return c.json(await applyDoctor(c, await orgRunner(c, orgRef, id), c.req.valid("json").proposalId), 200);
-	});
-	v1.openapi(meHosting.doctorApply, async (c) => {
-		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
-		return c.json(await applyDoctor(c, row, c.req.valid("json").proposalId), 200);
-	});
-	v1.openapi(adminHosting.doctorApply, async (c) => {
-		requireInstanceAdmin(c);
-		return c.json(await applyDoctor(c, await officialRunner((c.req.valid("param") as { id: string }).id), c.req.valid("json").proposalId), 200);
-	});
-	v1.openapi(orgHosting.put, async (c) => {
-		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
-		const row = await orgRunner(c, orgRef, id);
-		await applyHosting(row, c.req.valid("json"));
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(orgHosting.verify, async (c) => {
-		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
-		const row = await orgRunner(c, orgRef, id);
-		await checkHosting(row);
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(orgHosting.addDomain, async (c) => {
-		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
-		const row = await orgRunner(c, orgRef, id);
-		await addHostingDomain(row, c.req.valid("json").domain);
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(orgHosting.removeDomain, async (c) => {
-		const { org: orgRef, id, domain } = c.req.valid("param") as { org: string; id: string; domain: string };
-		const row = await orgRunner(c, orgRef, id);
-		await removeHostingDomain(row, domain);
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(meHosting.addDomain, async (c) => {
-		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
-		await addHostingDomain(row, c.req.valid("json").domain);
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(meHosting.removeDomain, async (c) => {
-		const { id, domain } = c.req.valid("param") as { id: string; domain: string };
-		const { row } = await myRunner(c, id);
-		await removeHostingDomain(row, domain);
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(meHosting.get, async (c) => {
-		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(meHosting.put, async (c) => {
-		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
-		await applyHosting(row, c.req.valid("json"));
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(meHosting.verify, async (c) => {
-		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
-		await checkHosting(row);
-		return c.json(await hostingOf(row.id), 200);
-	});
-
-	const officialRunner = async (id: string) => {
-		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.scope, "official")));
-		if (!row) throw new RequestError(404, "runner_not_found");
-		return row;
-	};
-	/** The edge runs no apps: an official runner that hosts some stops them first. */
-	const assertNoApps = async (row: RunnerRow) => {
-		const [live] = await db.select({ n: count() }).from(hostedInstance).where(and(eq(hostedInstance.runnerId, row.id), inArray(hostedInstance.state, [...LIVE_STATES, "sleeping"])));
-		if ((live?.n ?? 0) > 0) throw new RequestError(409, "edge_has_apps", `${row.name} runs ${live!.n} app${live!.n === 1 ? "" : "s"}. The edge runs none: stop them (or turn hosting off) first.`);
-	};
-	v1.openapi(adminHosting.get, async (c) => {
-		requireInstanceAdmin(c);
-		return c.json(await hostingOf((await officialRunner((c.req.valid("param") as { id: string }).id)).id), 200);
-	});
-	v1.openapi(adminHosting.put, async (c) => {
-		const auth = requireInstanceAdmin(c);
-		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
-		const body = c.req.valid("json");
-		await applyHosting(row, body);
-		await audit(deps, c, { actorId: auth.user.id, action: "runner.hosting", targetKind: "runner", targetId: row.id, payload: { enabled: body.enabled, domain: body.domain ?? null, tls: body.tls } });
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(adminHosting.verify, async (c) => {
-		requireInstanceAdmin(c);
-		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
-		await checkHosting(row);
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(adminHosting.addDomain, async (c) => {
-		const auth = requireInstanceAdmin(c);
-		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
-		const { domain } = c.req.valid("json");
-		await addHostingDomain(row, domain);
-		await audit(deps, c, { actorId: auth.user.id, action: "runner.hosting_domain_added", targetKind: "runner", targetId: row.id, payload: { domain } });
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(adminHosting.removeDomain, async (c) => {
-		const auth = requireInstanceAdmin(c);
-		const { id, domain } = c.req.valid("param") as { id: string; domain: string };
-		const row = await officialRunner(id);
-		await removeHostingDomain(row, domain);
-		await audit(deps, c, { actorId: auth.user.id, action: "runner.hosting_domain_removed", targetKind: "runner", targetId: row.id, payload: { domain } });
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(vouchDomain, async (c) => {
-		const auth = requireInstanceAdmin(c);
-		const row = await officialRunner(c.req.valid("param").id);
-		if (!row.hostingDomain) throw new RequestError(409, "no_domain", "This runner has no hosting domain.");
-		const d = (await deps.hosting.domains.rowFor(row.id, row.hostingDomain)) ?? (await deps.hosting.domains.claim(row, row.hostingDomain));
-		await deps.hosting.domains.markVerified(d);
-		await audit(deps, c, { actorId: auth.user.id, action: "hosting.domain_vouched", targetKind: "runner", targetId: row.id, payload: { domain: d.domain } });
-		return c.json(await hostingOf(row.id), 200);
-	});
-	v1.openapi(setEdge, async (c) => {
-		const auth = requireInstanceAdmin(c);
-		const row = await officialRunner(c.req.valid("param").id);
-		const { edge } = c.req.valid("json");
-		if (edge) {
-			const other = await deps.hosting.edgeRow();
-			if (other && other.id !== row.id) throw new RequestError(409, "edge_exists", `${other.name} is the public edge already. One edge per instance.`);
-			await assertNoApps(row);
-		}
-		// The edge forwards only: hosting on, no workspaces, no free subdomain of its own. Off again, hosting is off until an admin turns it on (official hosting).
-		await db.update(runner).set({ hostingEdge: edge, hostingEnabled: edge, acceptsWorkspaces: edge ? false : row.acceptsWorkspaces, hostingPublicSubdomains: false }).where(eq(runner.id, row.id));
-		await audit(deps, c, { actorId: auth.user.id, action: edge ? "hosting.edge_on" : "hosting.edge_off", targetKind: "runner", targetId: row.id });
-		await deps.hosting.configure(row.id).catch(() => null);
-		// Every runner with free subdomains learns where (or that there is no edge any more).
-		for (const r of await db.select({ id: runner.id }).from(runner).where(eq(runner.hostingPublicSubdomains, true))) await deps.hosting.configure(r.id).catch(() => null);
-		return c.json(await hostingOf(row.id), 200);
-	});
+	registerRunnerHostingRoutes(v1, deps, { orgRunner, myRunner });
 
 	v1.openapi(createOfficial, async (c) => {
 		const auth = requireInstanceAdmin(c);
 		const { name, tier } = c.req.valid("json");
 		const [clash] = await db.select({ id: runner.id }).from(runner).where(and(eq(runner.scope, "official"), eq(runner.name, name)));
-		if (clash) throw new RequestError(409, "name_taken", "An official runner with this name already exists.");
+		if (clash) throw new RequestError(409, "name_taken", "An official computer with this name already exists.");
 		return c.json(await register({ scope: "official", orgId: null, name, tier, createdBy: auth.user.id }), 200);
 	});
 }

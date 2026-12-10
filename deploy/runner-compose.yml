@@ -6,7 +6,7 @@
 # On a host without a terminal (Coolify, Portainer), just deploy it: the first start prints the code in the log.
 #
 # Optional settings, where you deploy it:
-#   RUNNER_API_URL   the Yard to connect to (default: https://api.useyard.app)
+#   YARD_SERVER      the Yard to connect to (default: https://api.useyard.app; RUNNER_API_URL, its older name, still works)
 #   RUNNER_DATA_DIR  leave it unset for the first runner on a server
 #                    (it then uses /var/lib/yard). If set, it must be /var/lib/yard
 #                    or a folder inside it, e.g. /var/lib/yard/runner-2: only
@@ -39,7 +39,8 @@ services:
     # runner: the runner going down cuts off every agent at work on it. Workspace containers get +500.
     oom_score_adj: -500
     environment:
-      RUNNER_API_URL: ${RUNNER_API_URL:-https://api.useyard.app}
+      # A deployment of an older file set RUNNER_API_URL: it still counts when YARD_SERVER is not set.
+      YARD_SERVER: ${YARD_SERVER:-${RUNNER_API_URL:-https://api.useyard.app}}
       # Only for deployments made with a token: a runner connected with a code keeps its token in /var/lib/yard.
       RUNNER_TOKEN: ${RUNNER_TOKEN:-}
       # Optional: unset means /var/lib/yard. Must be /var/lib/yard or a folder inside it
@@ -52,7 +53,7 @@ services:
       RUNNER_AUTO_UPDATE: "1"
       # The version of this file. Yard shows "New compose file" on the Runners page once a newer one is out: redeploy
       # with the newest runner-compose.yml then. Leave it as it is.
-      RUNNER_COMPOSE_VERSION: "4"
+      RUNNER_COMPOSE_VERSION: "5"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # The same for every runner on this server: same path on both sides, and fixed (Coolify refuses a variable here).
@@ -73,7 +74,7 @@ services:
           curl -fsSL "https://github.com/docker/buildx/releases/download/v0.19.3/buildx-v0.19.3.linux-$$ARCH" -o /usr/local/lib/docker/cli-plugins/docker-buildx
           chmod 755 /usr/local/lib/docker/cli-plugins/docker-buildx
         fi
-        curl -fsSL "$$RUNNER_API_URL/install.sh" | sh -s -- --dir /usr/local/bin
+        curl -fsSL "$$YARD_SERVER/install.sh" | sh -s -- --dir /usr/local/bin
         # Runners only, no CLI key: nothing in this container would use one. Kept in /var/lib/yard, started by "up".
         CONNECT="yard connect --runner-only --no-start --no-browser"
         case "$${1:-up}" in

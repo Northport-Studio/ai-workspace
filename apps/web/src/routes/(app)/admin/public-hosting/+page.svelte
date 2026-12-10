@@ -47,7 +47,7 @@
 			.join(" · ");
 </script>
 
-<SettingsHeading first title="Public hosting" description="Free subdomains on the public edge. The edge only forwards traffic to customers' own runners: it runs no app and keeps no data. Suspending a name or an organization stops it answering within seconds, and is in the audit log." />
+<SettingsHeading first title="Public hosting" description="Free subdomains on the public edge. The edge only forwards traffic to customers' own computers: it runs no app and keeps no data. Suspending a name or an organization stops it answering within seconds, and is in the audit log." />
 
 {#if !view}
 	{#if hosting.error}<Banner tone="red">{hosting.error}</Banner>{:else}<Skeleton width={240} />{/if}
@@ -57,11 +57,11 @@
 			{#if view.edge}
 				<div class="flex min-w-[200px] flex-1 flex-col gap-0.5">
 					<span class="text-body font-medium">Edge: {view.edge.name}</span>
-					<span class="text-small text-fg-muted">{view.edge.domain ? `*.${view.edge.domain}` : "No verified domain yet: set one and mark it verified on the runner"}{view.edge.tunnels !== null ? `, ${view.edge.tunnels} ${view.edge.tunnels === 1 ? "tunnel" : "tunnels"} open` : ""}</span>
+					<span class="text-small text-fg-muted">{view.edge.domain ? `*.${view.edge.domain}` : "No verified domain yet: set one and mark it verified on the computer"}{view.edge.tunnels !== null ? `, ${view.edge.tunnels} ${view.edge.tunnels === 1 ? "tunnel" : "tunnels"} open` : ""}</span>
 				</div>
 				<Status variant="plain" label={view.edge.online ? "Online" : "Offline"} tone={view.edge.online ? "ok" : "danger"} />
 			{:else}
-				<span class="text-small text-fg-muted">No edge yet. Turn on Public edge in an official runner's settings (Runners), with the edge's domain marked verified.</span>
+				<span class="text-small text-fg-muted">No edge yet. Turn on Public edge in an official computer's settings (Computers), with the edge's domain marked verified.</span>
 			{/if}
 		</div>
 
@@ -71,7 +71,7 @@
 				<TextField size="sm" placeholder="Filter by name, org or app" value={hosting.filter} oninput={(v) => (hosting.filter = v)} />
 			</div>
 			{#if hosting.labels.length === 0}
-				<EmptyState>{view.labels.length ? "Nothing matches." : "No free names yet. They appear when an app starts on a runner with Free subdomain on."}</EmptyState>
+				<EmptyState>{view.labels.length ? "Nothing matches." : "No free names yet. They appear when an app starts on a computer with Free subdomain on."}</EmptyState>
 			{:else}
 				<div class="flex flex-col gap-[6px]" data-public-labels>
 					{#each hosting.labels as label (label.label)}
@@ -133,7 +133,7 @@
 	<Modal label="Suspend" width={480} onclose={() => (suspending = null)}>
 		<DialogHeader
 			title={suspending.kind === "label" ? `Suspend ${suspending.label.label}?` : `Suspend every name of ${suspending.name}?`}
-			description={suspending.kind === "label" ? "The edge answers “not found” for it within seconds. The app keeps running on its runner." : "Every free name of this organization stops answering, and no new one is given out until you lift it."}
+			description={suspending.kind === "label" ? "The edge answers “not found” for it within seconds. The app keeps running on its computer." : "Every free name of this organization stops answering, and no new one is given out until you lift it."}
 		/>
 		<DialogBody>
 			<TextField label="Reason (in the audit log)" value={reason} autofocus oninput={(v) => (reason = v)} onenter={() => void suspend()} />

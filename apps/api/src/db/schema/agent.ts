@@ -1,4 +1,5 @@
-import type { ChatStepRun, ChatAction, ChatContextCanvas, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
+import type { RemoteSessionCard } from "@yard/shared/contract";
+import type { ChatStepRun, ChatAction, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, FeedbackContext, PrototypePrefs } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, CriteriaBreakdown, OpenCriterion, ProjectProgress, SetupFailureDetail, SkippedCriterion } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
@@ -89,10 +90,22 @@ export const workspaceAgent = pgTable(
 		/** Null: the provider's default. */
 		model: text("model"),
 		effort: text("effort"),
-		/** Added to the prompt for every turn of this agent. */
+		/** Its spec: how it works and what it is good at, added to the prompt for every turn of this agent. */
 		instructions: text("instructions"),
 		enabled: boolean("enabled").notNull().default(true),
 		position: integer("position").notNull(),
+		/** `3d`, `windows`, `frontend`: what the lead reads when it hands work on. A crew rule it was on is one. */
+		tags: jsonb("tags").$type<string[]>().notNull().default([]),
+		/** Tasks it is given first, not exclusively (plan 10): "3D models", "Windows builds". */
+		firstFor: jsonb("first_for").$type<string[]>().notNull().default([]),
+		/** For people; never in a prompt. */
+		notes: text("notes"),
+		/** A computer it runs on: one's name, or what it needs (`windows`, `gpu`, `macos`). Null: the workspace's. */
+		computer: text("computer"),
+		/** The agent that hands work out in a project. */
+		lead: boolean("lead").notNull().default(false),
+		/** The crew rules already turned into tags and first tasks (`crew.migrateRules`), so it happens once. */
+		fromRules: jsonb("from_rules").$type<string[]>().notNull().default([]),
 	},
 	(t) => [index("workspace_agent_workspace_idx").on(t.workspaceId, t.position)],
 );
@@ -218,7 +231,7 @@ export const container = pgTable(
 		remoteRunnerId: text("remote_runner_id").references(() => runner.id, { onDelete: "set null" }),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
-		/** Made from an old chat (`convertOldChats`): folded under Earlier, with no directory or box until its next message. */
+		/** Made from a chat from before projects: folded under Earlier, with no directory or box until its next message. */
 		convertedAt: ts("converted_at"),
 		/** The canvas it was made from (null: the workspace's own document): where its merged monitors' blocks go unless another is picked. */
 		sourceSheetId: text("source_sheet_id"),
@@ -235,8 +248,6 @@ export const container = pgTable(
 		parentId: text("parent_id").references((): AnyPgColumn => container.id, { onDelete: "set null" }),
 		/** The goal this project is part of (`goal.id`); null for any other project. */
 		goalId: text("goal_id"),
-		/** @deprecated Not read since the goal backfill; kept with `goal_stage` so the data can be recovered, dropped in a later release. */
-		goalStageId: text("goal_stage_id"),
 		/** Its order within its column of the goal's board. */
 		goalPosition: integer("goal_position"),
 		/** Not now: the card is back in Next up, unstarted, and the driver leaves it alone. */
@@ -549,6 +560,11 @@ export const chat = pgTable(
 		sourceSeq: integer("source_seq"),
 		/** Makes a retried delegation return the same child. */
 		requestKey: text("request_key"),
+		/**
+		 * A child that runs on another computer of the org (plan 20, `yard agent call` for an agent that needs one): its
+		 * turns go to that runner, in a folder of its own there (`sessions/<chat id>`), and the parent's card follows them.
+		 */
+		remoteSession: jsonb("remote_session").$type<ChatRemoteSession>(),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -570,6 +586,20 @@ export interface ChatCliSession {
 	provider: string;
 	accountId: string | null;
 	sessionId: string;
+}
+
+/** A child that works on another computer (`chat.remoteSession`): where, and the card in its parent that follows it. */
+export interface ChatRemoteSession {
+	runnerId: string;
+	runnerName: string;
+	/** The agent's name, as the card shows it. */
+	agent: string;
+	/** The parent's message that is the card; null until it is posted. */
+	cardMessageId: string | null;
+	/** The session's folder as the box sees it, once the runner made it. */
+	folder: string | null;
+	gpu?: boolean;
+	kvm?: boolean;
 }
 
 /** What one workspace agent and account has of a chat: its CLI session, and how far it read (`chat.cliSessions`). */
@@ -602,8 +632,6 @@ export interface ChatMessageMeta {
 	/** A user message that gave stats as context (Insights): a retry gives them again. */
 	statIds?: string[];
 	allStats?: boolean;
-	/** A user message that asked about changes of the review digest: a retry asks again. */
-	reviewChanges?: { repo: string; changeId: string }[];
 	attachments?: string[];
 	activity?: ChatActivity[];
 	/** The subagents an agent message's turn handed work to. */
@@ -642,6 +670,8 @@ export interface ChatMessageMeta {
 	secondOpinion?: { chatId: string; state: "asked" | "answered" | "sent" | "dismissed" };
 	/** A system line about a child this chat started. */
 	childChat?: { chatId: string; title: string };
+	/** That child works on another computer: its live card (plan 20), rewritten as its turns go. */
+	remoteSession?: RemoteSessionCard;
 	actionVersion?: { actionId: string; versionId: string; title: string; branch: string; files: { path: string; added: number; removed: number }[]; problems: string[] };
 	actionRun?: { actionId: string; runId: string; title: string; toolName: string; params: Record<string, string> };
 	/** A system line saying an agent-to-agent exchange stopped at the workspace's limit. */
@@ -680,8 +710,6 @@ export interface ChatMessageMeta {
 	fromChat?: ChatFromChat;
 	/** A user message that gave docs as context, or chose a prototype run's preferences: a retry gives them again. */
 	contextDocs?: ChatContextDoc[];
-	/** Canvases given whole as context: a retry gives them again. */
-	contextCanvases?: ChatContextCanvas[];
 	/** Things attached from outside the chat's place, as links: a retry gives them again. */
 	contextLinks?: ChatContextLink[];
 	/** Things and files given as context (`context`, `contextPaths` of the message): a retry gives them again. */
@@ -759,11 +787,12 @@ export const chatQueue = pgTable(
 		/** Stats given as context (Insights): their card ids, or every stat the sender may open (`allStats`). */
 		statIds: jsonb("stat_ids").$type<string[]>().notNull().default([]),
 		allStats: boolean("all_stats").notNull().default(false),
-		/** Changes of the project's review digest asked about ("Ask about this"): repository and change id. */
+		/** Changes of the review digest (a feature since removed) asked about: no longer written; kept with its data until dropping it is decided. */
 		reviewChanges: jsonb("review_changes").$type<{ repo: string; changeId: string }[]>().notNull().default([]),
 		/** Docs given as context: each one whole, or only the parts under some of its headings. */
 		contextDocs: jsonb("context_docs").$type<ChatContextDoc[]>(),
-		contextCanvases: jsonb("context_canvases").$type<ChatContextCanvas[]>(),
+		/** Unused: extra canvases (sheets) were removed. Kept until a migration drops it. */
+		contextCanvases: jsonb("context_canvases").$type<{ sheetId: string }[]>(),
 		/** Things attached from outside the chat's place, as links: told to the agent as references. */
 		contextLinks: jsonb("context_links").$type<ChatContextLink[]>(),
 		/** Things given as context (`ContextEntity`) and files given by their paths: resolved into the files the agent reads. */

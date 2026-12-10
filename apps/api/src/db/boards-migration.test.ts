@@ -6,11 +6,11 @@
  * changes nothing.
  */
 import { expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { tempDir } from "@yard/shared/testing";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
@@ -19,7 +19,7 @@ const TAG = "0091_";
 
 test("boards go: their tabs become canvases or documents of docs, restrictions and chats kept", async () => {
 	// The migrations up to the one before, then a workspace of boards, then the rest.
-	const before = mkdtempSync(join(tmpdir(), "yard-mig-"));
+	const before = tempDir("yard-mig-");
 	cpSync(MIGRATIONS, before, { recursive: true });
 	const journalFile = join(before, "meta", "_journal.json");
 	const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { tag: string }[] };
@@ -96,6 +96,5 @@ test("boards go: their tabs become canvases or documents of docs, restrictions a
 		expect((await client.query<Record<string, unknown>>(`select id, sheet_id, block_id, doc_id, scope from chat order by id`)).rows).toEqual(chats);
 	} finally {
 		await client.close();
-		rmSync(before, { recursive: true, force: true });
 	}
 });

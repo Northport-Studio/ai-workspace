@@ -154,11 +154,9 @@ describe("turning a block into another kind", () => {
 		expect(result(turnInto(note, at(note, "two"), "taskList"))).toContain("- one\n\n* [ ] two\n  - nested\n\n- three\n");
 		expect(result(turnInto(note, at(note, "one"), "heading2"))).toContain("First paragraph.\n\n## one\n\n- two\n  - nested\n- three\n");
 		expect(result(turnInto(note, at(note, "nested"), "paragraph"))).toContain("- two\n\n  nested\n- three\n");
-	});
-
-	test("a to-do list item turned into a bullet joins the bullets beside it", () => {
-		const note = doc("- a\n\n* [x] b\n\n- c\n");
-		expect(result(turnInto(note, at(note, "b"), "bulletList"))).toBe("- a\n- b\n- c\n");
+		// A to-do turned into a bullet joins the bullets beside it.
+		const todo = doc("- a\n\n* [x] b\n\n- c\n");
+		expect(result(turnInto(todo, at(todo, "b"), "bulletList"))).toBe("- a\n- b\n- c\n");
 	});
 
 	test("a quote of several paragraphs becomes that many list items; code keeps its lines", () => {

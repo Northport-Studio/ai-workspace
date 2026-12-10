@@ -1,9 +1,8 @@
 /** The `yard` CLI's view of the API: which instance, the key, and a typed client that turns refusals into sentences. */
 import { createApiClient, type ApiClient, ApiRequestError, unwrap } from "@yard/shared/client";
 import { hostExec } from "../exec.ts";
-import { normalizeServer, serverFromEnv } from "../config.ts";
 import { loadConfig, readKey } from "./credentials.ts";
-import { arg, DEFAULT_API_URL } from "./util.ts";
+import { arg, DEFAULT_API_URL, serverFor } from "./util.ts";
 
 export { unwrap };
 
@@ -16,11 +15,8 @@ export interface Session {
 	org: string | undefined;
 }
 
-/** `--server` (or its older name `--api`), then `YARD_SERVER` (or the older variables), then the server the CLI last connected to, then the official Yard. */
-export function apiUrl(): string {
-	const flag = arg("server") ?? arg("api");
-	return flag ? normalizeServer(flag) : (serverFromEnv() ?? loadConfig().current ?? DEFAULT_API_URL);
-}
+/** `--server`, then `YARD_SERVER`, then the server the CLI last connected to, then the official Yard. */
+export const apiUrl = (): string => serverFor(() => loadConfig().current);
 
 /** How to connect again to this server: `--server` only when it is not the official Yard. */
 export const connectHint = (url: string) => `yard connect${url === DEFAULT_API_URL ? "" : ` --server ${url}`}`;

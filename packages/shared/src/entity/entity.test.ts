@@ -13,33 +13,26 @@ beforeAll(registerBuiltinEntityKinds);
 const doc = (id: string): EntityRef => ({ kind: "doc", id, label: id });
 
 describe("entity refs", () => {
-	test("a branch is a repo with a ref, both ways", () => {
+	test("a branch is a repo with a ref, both ways; an old pin without a ref still loads as a repo", () => {
 		const flat = { kind: "repo", id: "r1", repoId: "r1", label: "api", ref: { type: "branch" as const, name: "feature/x" } };
 		const entity = entityOfFlat(flat)!;
 		expect(entity.kind).toBe("repo-branch");
 		expect(entity.repo).toEqual({ repoId: "r1", ref: { type: "branch", name: "feature/x" } });
 		expect(flatOfEntity(entity)).toEqual({ kind: "repo", id: "r1", label: "api", repoId: "r1", ref: { type: "branch", name: "feature/x" } });
+		const old = entityOfFlat({ kind: "repo", id: "r1", label: "api" })!;
+		expect(old).toMatchObject({ kind: "repo", id: "r1", repo: { repoId: "r1" } });
+		expect(entityKey(old)).not.toBe(entityKey(entityOfFlat({ kind: "repo", id: "r1", ref: { type: "branch", name: "main" } })!));
 	});
 
-	test("an old pin without a ref still loads as a repo", () => {
-		const entity = entityOfFlat({ kind: "repo", id: "r1", label: "api" })!;
-		expect(entity).toMatchObject({ kind: "repo", id: "r1", repo: { repoId: "r1" } });
-		expect(entityKey(entity)).not.toBe(entityKey(entityOfFlat({ kind: "repo", id: "r1", ref: { type: "branch", name: "main" } })!));
-	});
-
-	test("a workspace file keeps its path and has no repo", () => {
-		const entity = entityOfFlat({ kind: "file", id: "uploads/a.png", path: "uploads/a.png" })!;
-		expect(entity.repo).toBeUndefined();
-		expect(referenceOfEntity(entity)).toEqual({ kind: "image", target: "uploads/a.png", title: "uploads/a.png" });
-	});
-
-	test("a repo file names repo, ref and path in the doc reference and reads back", () => {
+	test("a workspace file keeps its path and has no repo; a repo file names repo, ref and path in the doc reference and reads back", () => {
+		const upload = entityOfFlat({ kind: "file", id: "uploads/a.png", path: "uploads/a.png" })!;
+		expect(upload.repo).toBeUndefined();
+		expect(referenceOfEntity(upload)).toEqual({ kind: "image", target: "uploads/a.png", title: "uploads/a.png" });
 		const entity: EntityRef = { kind: "file", id: "r1:src/a.ts", label: "a.ts", repo: { repoId: "r1", ref: { type: "branch", name: "feature/x" }, path: "src/a.ts", lines: { from: 3, to: 9 } } };
 		const ref = referenceOfEntity(entity, () => "api")!;
 		expect(ref).toEqual({ kind: "code", target: "api/src/a.ts::feature/x#L3-9", title: "a.ts" });
 		expect(parseCodeTarget(ref.target)).toEqual({ repo: "api", path: "src/a.ts", ref: "feature/x", from: 3, to: 9 });
-		const written = writeReference(ref)!;
-		expect(readReference(written)?.ref).toEqual(ref);
+		expect(readReference(writeReference(ref)!)?.ref).toEqual(ref);
 	});
 
 	test("branch, pr, project and canvas references round-trip through markdown", () => {

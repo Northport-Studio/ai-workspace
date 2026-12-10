@@ -27,7 +27,7 @@
 	const archived = $derived(resources.usage?.disk.archivedBytes ?? null);
 	/** What has to be typed before every closed project is deleted. */
 	const PHRASE = "delete closed projects";
-	let typed = $state("");
+	let typed = $state(""); // ui-state: the confirmation phrase being typed
 </script>
 
 <SettingsSection title="Checkout" description="How a new project gets each repository it changes. Each project keeps the choice it was made with.">
@@ -92,7 +92,7 @@
 		<div class="flex flex-wrap items-center gap-[12px] rounded-panel border border-danger px-[12px] py-[10px]" data-purge>
 			<div class="flex min-w-0 flex-1 basis-[200px] flex-col gap-[2px]">
 				<span class="text-body font-medium text-danger-text">Delete all closed projects</span>
-				<span class="text-small text-fg-muted">{projects.canPurge ? "Removes every closed project and its files for good. Open projects are not touched." : "Needs the runner to be online."}</span>
+				<span class="text-small text-fg-muted">{projects.canPurge ? "Removes every closed project and its files for good. Open projects are not touched." : "Needs the computer to be online."}</span>
 			</div>
 			<Button variant="danger" size="sm" disabled={!projects.canPurge} onclick={() => ((typed = ""), (projects.purgeError = null), (projects.confirmingPurge = true))}>Delete all…</Button>
 		</div>
@@ -103,7 +103,7 @@
 	{@const count = projects.closed.length}
 	<ConfirmDialog
 		title={`Delete ${count === 1 ? "1 closed project" : `all ${count} closed projects`}?`}
-		body={`This cannot be undone: their specs, canvases, chats and files are removed from the runner${archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.`}
+		body={`This cannot be undone: their specs, canvases, chats and files are removed from the computer${archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.`}
 		confirmLabel="Delete forever"
 		tone="danger"
 		busy={projects.purging}

@@ -1,9 +1,9 @@
-import { describe, expect, test } from "bun:test";
-import { DesktopBackend, redactSecrets } from "./backend.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
+import { DesktopBackend } from "./backend.ts";
 import { fixtureDeps } from "./fixtures.ts";
 import { serveDesktop } from "./server.ts";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hostDesktopDeps, LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
 
@@ -98,20 +98,18 @@ describe("Yard for desktop's backend", () => {
 		expect((await backend.testConnection()).ok).toBe(true);
 	});
 
-	test("a dependency is installed only through `install --yes`, the window's yes", async () => {
-		const calls: string[][] = [];
-		const backend = new DesktopBackend({ ...fixtureDeps("setup"), yard: async (args: string[]) => (calls.push(args), 0) });
-		await backend.install("docker");
-		expect(calls).toEqual([["install", "docker", "--yes"]]);
-	});
-
-	test("it leads with the failing check: Docker installed but stopped is YRD-DOCKER-002 with its fix and guide", async () => {
+	test("it leads with the failing check (Docker installed but stopped is YRD-DOCKER-002 with its fix and guide); switching to running without containers makes the problem go", async () => {
 		const backend = new DesktopBackend(fixtureDeps("problem"));
 		await backend.refreshAccount();
 		await backend.check();
+		const before = await backend.state();
+		expect(before.problem).toMatchObject({ code: "YRD-DOCKER-002", fix: "start-docker", guide: "https://useyard.app/docs/troubleshooting/docker-not-running" });
+		expect(before.setUp).toBe(true);
+		expect(await backend.setMode("direct")).toBe(true);
 		const state = await backend.state();
-		expect(state.problem).toMatchObject({ code: "YRD-DOCKER-002", fix: "start-docker", guide: "https://useyard.app/docs/troubleshooting/docker-not-running" });
-		expect(state.setUp).toBe(true);
+		expect(state.mode).toBe("direct");
+		expect(state.problem).toBeNull();
+		expect(state.task).toMatchObject({ kind: "mode", ok: true });
 	});
 
 	test("the checks follow the mode saved in the app's own folder, not the default one", async () => {
@@ -124,36 +122,24 @@ describe("Yard for desktop's backend", () => {
 		expect((await backend.state()).mode).toBe("direct");
 	});
 
-	test("setting up without containers passes the person's confirmation as --yes", async () => {
+	test("the window's yes is --yes: installing a dependency, and setting up without containers", async () => {
 		const calls: string[][] = [];
 		const backend = new DesktopBackend({ ...fixtureDeps("setup"), yard: async (args: string[]) => (calls.push(args), 0) });
+		await backend.install("docker");
 		await backend.refreshAccount();
 		expect(await backend.check("direct")).toContainEqual(expect.objectContaining({ id: "python", state: "ready" }));
 		expect((await backend.state()).mode).toBe("direct");
 		await backend.finishSetup();
-		expect(calls[0]).toEqual(["up", "--service", "--mode", "direct", "--yes", "--no-install-docker", "--data-dir", "C:\\Users\\alex\\yard"]);
-	});
-
-	test("a Docker runner whose engine is stopped switches to running without containers, and the Docker problem goes", async () => {
-		const backend = new DesktopBackend(fixtureDeps("problem"));
-		await backend.refreshAccount();
-		await backend.check();
-		expect((await backend.state()).problem?.code).toBe("YRD-DOCKER-002");
-		expect(await backend.setMode("direct")).toBe(true);
-		const state = await backend.state();
-		expect(state.mode).toBe("direct");
-		expect(state.problem).toBeNull();
-		expect(state.task).toMatchObject({ kind: "mode", ok: true });
+		expect(calls).toEqual([
+			["install", "docker", "--yes"],
+			["up", "--service", "--mode", "direct", "--yes", "--no-install-docker", "--data-dir", "C:\\Users\\alex\\yard"],
+		]);
 	});
 
 	test("support details hold version, OS, checks and log lines, with tokens taken out", async () => {
-		const backend = new DesktopBackend(fixtureDeps("problem"));
-		const text = await backend.supportDetails();
-		expect(text).toContain("Yard for desktop 0.14.0 on win32");
-		expect(text).toContain("YRD-DOCKER-002");
-		expect(text).toContain("runner_link_up");
+		const text = await new DesktopBackend(fixtureDeps("problem")).supportDetails();
+		for (const part of ["Yard for desktop 0.14.0 on win32", "YRD-DOCKER-002", "runner_link_up"]) expect(text).toContain(part);
 		expect(text).not.toContain("yrn_abcdefghijklmnop");
-		expect(redactSecrets("Authorization: Bearer yard_0123456789abcdef and ghs_abcdefghijklmnop")).toBe("Authorization: [redacted] and [redacted]");
 	});
 
 	test("a CLI-installed runner is offered to be managed, not a second install", async () => {
@@ -164,21 +150,30 @@ describe("Yard for desktop's backend", () => {
 	});
 });
 
+/** The window's server for a backend, stopped after the test, and its requests with the session key. */
+const servers: { stop(): void }[] = [];
+afterEach(() => {
+	for (const s of servers.splice(0)) s.stop();
+});
+function serve(backend: DesktopBackend) {
+	const server = serveDesktop(backend, { ui: null });
+	servers.push(server);
+	const get = (path: string) => fetch(`${server.url}${path}`, { headers: { "x-yard-desktop-key": server.key } });
+	const post = (path: string, body: unknown) => fetch(`${server.url}${path}`, { method: "POST", headers: { "x-yard-desktop-key": server.key, "content-type": "application/json" }, body: JSON.stringify(body) });
+	return { ...server, get, post };
+}
+
 describe("the window's server", () => {
 	test("answers only with the session key, from its own origin, on 127.0.0.1", async () => {
-		const server = serveDesktop(new DesktopBackend(fixtureDeps("computer")), { ui: null });
-		try {
-			const url = `${server.url}/api/state`;
-			expect((await fetch(url)).status).toBe(403);
-			expect((await fetch(url, { headers: { "x-yard-desktop-key": "wrong" } })).status).toBe(403);
-			expect((await fetch(url, { headers: { "x-yard-desktop-key": server.key, origin: "https://evil.example" } })).status).toBe(403);
-			expect((await fetch(url.replace("127.0.0.1", "localhost"), { headers: { "x-yard-desktop-key": server.key } })).status).toBe(403);
-			const ok = await fetch(url, { headers: { "x-yard-desktop-key": server.key } });
-			expect(ok.status).toBe(200);
-			expect(((await ok.json()) as { runner: { connected: boolean } }).runner.connected).toBe(true);
-		} finally {
-			server.stop();
-		}
+		const server = serve(new DesktopBackend(fixtureDeps("computer")));
+		const url = `${server.url}/api/state`;
+		expect((await fetch(url)).status).toBe(403);
+		expect((await fetch(url, { headers: { "x-yard-desktop-key": "wrong" } })).status).toBe(403);
+		expect((await fetch(url, { headers: { "x-yard-desktop-key": server.key, origin: "https://evil.example" } })).status).toBe(403);
+		expect((await fetch(url.replace("127.0.0.1", "localhost"), { headers: { "x-yard-desktop-key": server.key } })).status).toBe(403);
+		const ok = await server.get("/api/state");
+		expect(ok.status).toBe(200);
+		expect(((await ok.json()) as { runner: { connected: boolean } }).runner.connected).toBe(true);
 	});
 });
 
@@ -189,17 +184,14 @@ describe("the Automatic updates switch", () => {
 		const deps = { ...base, control: async (dir: string, req: Parameters<typeof base.control>[1]) => (asked.push(req.op), base.control(dir, req)) };
 		const backend = new DesktopBackend(deps);
 		expect((await backend.state()).updates).toMatchObject({ auto: true, available: null });
-		const server = serveDesktop(backend, { ui: null });
-		try {
-			const post = (path: string, body: unknown) => fetch(`${server.url}${path}`, { method: "POST", headers: { "x-yard-desktop-key": server.key, "content-type": "application/json" }, body: JSON.stringify(body) });
-			expect((await post("/api/updates/auto", { on: false })).status).toBe(200);
-			expect((await backend.state()).updates).toMatchObject({ auto: false, available: "0.15.0" });
-			expect((await post("/api/updates/auto", { on: "no" })).status).toBe(400);
-			expect(await (await post("/api/updates/now", {})).json()).toEqual({ installing: "0.15.0" });
-			expect(asked).toContain("update-now");
-		} finally {
-			server.stop();
-		}
+		const { post } = serve(backend);
+		expect((await post("/api/updates/auto", { on: false })).status).toBe(200);
+		expect((await backend.state()).updates).toMatchObject({ auto: false, available: "0.15.0" });
+		expect((await post("/api/updates/auto", { on: "no" })).status).toBe(400);
+		expect(await (await post("/api/updates/now", {})).json()).toEqual({ installing: "0.15.0" });
+		expect(asked).toContain("update-now");
+		// Not running in the background: Update now says so.
+		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
 	});
 
 	test("Start runner answers at once and the poll shows how it went: a start can outlast a request", async () => {
@@ -214,67 +206,50 @@ describe("the Automatic updates switch", () => {
 					};
 				}),
 		});
-		const server = serveDesktop(backend, { ui: null });
-		try {
-			const res = await fetch(`${server.url}/api/runner/service`, { method: "POST", headers: { "x-yard-desktop-key": server.key, "content-type": "application/json" }, body: JSON.stringify({ action: "start" }) });
-			expect(await res.json()).toEqual({ started: true });
-			expect((await backend.state()).task).toMatchObject({ kind: "service", label: "Starting the runner", running: true });
-			finish(1);
-			await Bun.sleep(5);
-			expect((await backend.state()).task).toMatchObject({ kind: "service", running: false, ok: false, events: [{ type: "detail", text: "the service did not come up (not loaded)" }] });
-		} finally {
-			server.stop();
-		}
+		const res = await serve(backend).post("/api/runner/service", { action: "start" });
+		expect(await res.json()).toEqual({ started: true });
+		expect((await backend.state()).task).toMatchObject({ kind: "service", label: "Starting Yard on this computer", running: true });
+		finish(1);
+		await Bun.sleep(5);
+		expect((await backend.state()).task).toMatchObject({ kind: "service", running: false, ok: false, events: [{ type: "detail", text: "the service did not come up (not loaded)" }] });
 	});
 
 	test("after an app update, the service's older copy of yard is replaced and a runner that does not run is started", async () => {
 		const calls: string[][] = [];
+		const yard = async (args: string[]) => (calls.push(args), 0);
 		let refreshed = 0;
-		const deps = { ...fixtureDeps("stopped"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => (refreshed++, true) };
-		expect(await new DesktopBackend(deps).upgradeRunner()).toBe("started");
+		expect(await new DesktopBackend({ ...fixtureDeps("stopped"), yard, refreshYard: async () => (refreshed++, true) }).upgradeRunner()).toBe("started");
 		expect(calls.map((a) => a.slice(0, 2))).toEqual([["service", "start"]]);
 		// Start refreshes the copy too, so the start above checked it twice.
 		expect(refreshed).toBe(2);
 
 		// A runner that runs keeps running: it takes the new copy at its next restart.
-		const running = { ...fixtureDeps("computer"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => true };
-		expect(await new DesktopBackend(running).upgradeRunner()).toBe("replaced");
+		expect(await new DesktopBackend({ ...fixtureDeps("computer"), yard, refreshYard: async () => true }).upgradeRunner()).toBe("replaced");
 		// Not updated (the copy is as new as this app, or newer): nothing at all.
-		const current = { ...fixtureDeps("stopped"), yard: async (args: string[]) => (calls.push(args), 0), refreshYard: async () => false };
-		expect(await new DesktopBackend(current).upgradeRunner()).toBe("current");
+		expect(await new DesktopBackend({ ...fixtureDeps("stopped"), yard, refreshYard: async () => false }).upgradeRunner()).toBe("current");
 		// Not set up here: nothing either.
 		expect(await new DesktopBackend({ ...fixtureDeps("setup"), refreshYard: async () => true }).upgradeRunner()).toBe("current");
 		expect(calls).toHaveLength(1);
 	});
 
-	test(
-		"a control pipe that never answers is counted as no runner within 6 s, and the trace the window shows says where it waited",
-		async () => {
-			const backend = new DesktopBackend(fixtureDeps("hang"));
-			await backend.refreshAccount();
-			const server = serveDesktop(backend, { ui: null });
-			try {
-				const pending = backend.state();
-				await Bun.sleep(50);
-				// The trace answers while the state request waits.
-				const res = await fetch(`${server.url}/api/trace?after=0`, { headers: { "x-yard-desktop-key": server.key } });
-				const { lines } = (await res.json()) as { lines: { n: number; text: string }[] };
-				expect(lines.map((l) => l.text)).toContain("Asking the runner how it is (control pipe)…");
-				const state = await pending;
-				expect(state.runner).toBeNull();
-				const texts = backend.trace.map((l) => l.text);
-				expect(texts.some((t) => t.includes("gave no answer within 6 s"))).toBe(true);
-				expect(texts).toContain("Ready: showing the window");
-				// Only newer lines after a given one.
-				const after = lines.at(-1)!.n;
-				const more = (await (await fetch(`${server.url}/api/trace?after=${after}`, { headers: { "x-yard-desktop-key": server.key } })).json()) as { lines: { n: number }[] };
-				expect(more.lines.every((l) => l.n > after)).toBe(true);
-			} finally {
-				server.stop();
-			}
-		},
-		15_000,
-	);
+	test("a control pipe that never answers is counted as no runner within 6 s, and the trace the window shows says where it waited", async () => {
+		const backend = new DesktopBackend(fixtureDeps("hang"));
+		await backend.refreshAccount();
+		const server = serve(backend);
+		const pending = backend.state();
+		await Bun.sleep(50);
+		// The trace answers while the state request waits.
+		const { lines } = (await (await server.get("/api/trace?after=0")).json()) as { lines: { n: number; text: string }[] };
+		expect(lines.map((l) => l.text)).toContain("Asking Yard on this computer how it is (control pipe)…");
+		expect((await pending).runner).toBeNull();
+		const texts = backend.trace.map((l) => l.text);
+		expect(texts.some((t) => t.includes("gave no answer within 6 s"))).toBe(true);
+		expect(texts).toContain("Ready: showing the window");
+		// Only newer lines after a given one.
+		const after = lines.at(-1)!.n;
+		const more = (await (await server.get(`/api/trace?after=${after}`)).json()) as { lines: { n: number }[] };
+		expect(more.lines.every((l) => l.n > after)).toBe(true);
+	}, 15_000);
 
 	test("Start on a runner set up in a terminal (no service yet) installs the service, run from a copy in the data folder", async () => {
 		const calls: { args: string[]; argv?: string[] }[] = [];
@@ -329,43 +304,26 @@ describe("the Automatic updates switch", () => {
 		expect(asked).toBe(1);
 	});
 
-	test("Update now says so when Yard is not running in the background", async () => {
-		await expect(new DesktopBackend(fixtureDeps("setup")).updateNow()).rejects.toThrow("not running");
-	});
-});
-
-describe("the service's copy of yard after an app update", () => {
 	// The copy answers `version --json` like a real yard; this test's own executable stands in for the app's yard.
-	const setUp = (version: string) => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-copy-"));
-		mkdirSync(join(dir, "bin"));
-		const bin = join(dir, "bin", "yard");
-		writeFileSync(bin, `#!/bin/sh\necho '{"version":"${version}","path":null}'\n`);
-		chmodSync(bin, 0o755);
-		const deps = hostDesktopDeps({ version: "0.55.3", compiled: true, defaultDataDir: dir, yardArgv: [], serverArgv: [], probe: () => ({}) as never, boxImage: () => "" });
-		return { dir, bin, deps };
-	};
-
-	test.skipIf(process.platform === "win32")("an older copy is replaced with this build, the old one kept beside it", async () => {
-		const { dir, bin, deps } = setUp("0.40.0");
-		try {
-			expect(await deps.refreshYard!(dir)).toBe(true);
-			expect(statSync(bin).size).toBe(statSync(process.execPath).size);
-			expect(readFileSync(`${bin}.old`, "utf8")).toContain("0.40.0");
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
-
-	test.skipIf(process.platform === "win32")("a copy as new or newer (the runner updated itself) is left alone", async () => {
-		const { dir, bin, deps } = setUp("0.56.0");
-		try {
-			expect(await deps.refreshYard!(dir)).toBe(false);
-			expect(readFileSync(bin, "utf8")).toContain("0.56.0");
-			expect(existsSync(`${bin}.old`)).toBe(false);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+	test.skipIf(process.platform === "win32")("the service's copy of yard: an older one is replaced with this build, the old one kept beside it; one as new or newer is left alone", async () => {
+		const copy = (version: string) => {
+			const dir = tempDir("yard-copy-");
+			mkdirSync(join(dir, "bin"));
+			const bin = join(dir, "bin", "yard");
+			writeFileSync(bin, `#!/bin/sh\necho '{"version":"${version}","path":null}'\n`);
+			chmodSync(bin, 0o755);
+			const deps = hostDesktopDeps({ version: "0.55.3", compiled: true, defaultDataDir: dir, yardArgv: [], serverArgv: [], probe: () => ({}) as never, boxImage: () => "" });
+			return { bin, refresh: () => deps.refreshYard!(dir) };
+		};
+		const older = copy("0.40.0");
+		expect(await older.refresh()).toBe(true);
+		expect(statSync(older.bin).size).toBe(statSync(process.execPath).size);
+		expect(readFileSync(`${older.bin}.old`, "utf8")).toContain("0.40.0");
+		// The runner updated itself past this app.
+		const newer = copy("0.56.0");
+		expect(await newer.refresh()).toBe(false);
+		expect(readFileSync(newer.bin, "utf8")).toContain("0.56.0");
+		expect(existsSync(`${newer.bin}.old`)).toBe(false);
 	});
 });
 

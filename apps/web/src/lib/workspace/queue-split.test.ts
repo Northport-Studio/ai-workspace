@@ -20,12 +20,9 @@ describe("who can go to the merge queue", () => {
 		expect(split(made("a", { done: 1, total: 3 })).held[0]!.count).toBe("2 criteria open");
 	});
 
-	test("open shoulds alone hold nothing", () => {
+	test("open shoulds alone hold nothing, nor does a project accepted as it is", () => {
 		const breakdown = { ...ranked, priorities: { ...ranked.priorities, must: count(2, 2) } };
 		expect(split(made("a", { done: 2, total: 3, breakdown })).held).toEqual([]);
-	});
-
-	test("accepted as it is: ready", () => {
 		expect(split(made("a", { total: 3, breakdown: ranked, acceptedAt: "2026-11-03T00:00:00Z" })).held).toEqual([]);
 	});
 

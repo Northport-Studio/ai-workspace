@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
+import { tempDir } from "@yard/shared/testing";
 
 /**
  * `yard pg` and `yard redis` (`docker/box/yard.ts`) start a server that belongs to the box, not to the turn that ran
@@ -10,7 +10,7 @@ import { afterAll, describe, expect, test } from "bun:test";
  * binaries; each case is skipped without them.
  */
 const yard = join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts");
-const root = mkdtempSync(join(tmpdir(), "yard-box-db-"));
+const root = tempDir("yard-box-db-");
 const env = { ...process.env, YARD_PG_DIR: join(root, "pg"), YARD_REDIS_DIR: join(root, "redis"), YARD_CONTAINER: "dbtest", YARD_TURN: "evc_dbtest", YARD_BOX: "ctr-dbtest" };
 const cli = (...argv: string[]) => {
 	const r = Bun.spawnSync(["bun", yard, ...argv], { env, stdout: "pipe", stderr: "pipe" });
@@ -23,7 +23,6 @@ const hasRedis = Bun.spawnSync(["sh", "-c", "command -v redis-server"]).exitCode
 afterAll(() => {
 	cli("pg", "stop");
 	cli("redis", "stop");
-	rmSync(root, { recursive: true, force: true });
 });
 
 describe("a database server in the box", () => {

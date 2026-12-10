@@ -1,18 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { acquireInstanceLock, heartbeatInstanceLock, heldByOtherRunner, lockPath, otherInstance, proc, readRuntimeStatus, releaseInstanceLock, runningInstance, runtimeStatusPath, tokenFingerprint, writeRuntimeStatus } from "./instance-lock.ts";
 
-const dirs: string[] = [];
-const fresh = () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-lock-"));
-	dirs.push(dir);
-	return dir;
-};
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+const fresh = () => tempDir("yard-lock-");
 
 describe("one runner per data directory", () => {
 	test("the first start takes the lock, and gives it up when it stops", () => {
@@ -44,6 +37,9 @@ describe("one runner per data directory", () => {
 		writeFileSync(lockPath(dir), `${gone.pid}\n`);
 		expect(acquireInstanceLock(dir)).toBeNull();
 		expect(runningInstance(dir)).toBe(process.pid);
+		// The same, when the lock names this host (a data directory shared by containers).
+		writeFileSync(lockPath(dir), `${gone.pid} - ${hostname()}\n`);
+		expect(acquireInstanceLock(dir)).toBeNull();
 		writeFileSync(lockPath(dir), "not a pid\n");
 		expect(acquireInstanceLock(dir)).toBeNull();
 	});
@@ -143,14 +139,6 @@ describe("a data directory shared by containers", () => {
 		expect(readFileSync(lockPath(dir), "utf8")).not.toContain("yrn_new");
 		releaseInstanceLock(dir);
 	});
-
-	test("a lock from this host whose pid is gone is taken over", async () => {
-		const dir = fresh();
-		const gone = Bun.spawn(["true"]);
-		await gone.exited;
-		writeFileSync(lockPath(dir), `${gone.pid} - ${hostname()}\n`);
-		expect(acquireInstanceLock(dir)).toBeNull();
-	});
 });
 
 describe("starting a runner where one already runs", () => {
@@ -164,14 +152,22 @@ describe("starting a runner where one already runs", () => {
 		const env = { ...process.env, RUNNER_DATA_DIR: dir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", YARD_SERVICE: "" };
 		return { dir, holder, env };
 	};
+	/** `yard runner <verb>`, and what it printed and its exit code once it ends. */
+	const spawn = (verb: string, env: Record<string, string | undefined>) => Bun.spawn(["bun", cli, "runner", verb], { env, stdout: "pipe", stderr: "pipe" });
+	const output = (proc: ReturnType<typeof spawn>) => Promise.all([new Response(proc.stdout).text(), proc.exited]);
+	const run = (verb: string, env: Record<string, string | undefined>) => output(spawn(verb, env));
+	const stop = async (proc: ReturnType<typeof spawn>) => {
+		proc.kill();
+		await Promise.race([proc.exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
+		proc.kill(9);
+	};
 
 	test("in a terminal: it says so, how to reach the one that runs, and exits 0 without starting", async () => {
 		const { dir, holder, env } = setup();
 		try {
 			writeRuntimeStatus(dir, { pid: holder.pid, startedAt: new Date().toISOString(), version: "0.0.0", service: "systemd", apiUrl: "https://api.example", connected: true, runnerId: "rnr_x", changedAt: new Date().toISOString() });
 			expect(readRuntimeStatus(dir)?.runnerId).toBe("rnr_x");
-			const proc = Bun.spawn(["bun", cli, "runner", "start"], { env, stdout: "pipe", stderr: "pipe" });
-			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+			const [out, code] = await run("start", env);
 			expect(code).toBe(0);
 			expect(out).toContain(`already running on this data directory (pid ${holder.pid}, the background service, systemd)`);
 			expect(out).toContain("yard runner service stop");
@@ -186,8 +182,7 @@ describe("starting a runner where one already runs", () => {
 	test("`up` in a terminal: it says so and exits 0 without starting", async () => {
 		const { dir, holder, env } = setup();
 		try {
-			const proc = Bun.spawn(["bun", cli, "runner", "up"], { env, stdout: "pipe", stderr: "pipe" });
-			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+			const [out, code] = await run("up", env);
 			expect(code).toBe(0);
 			expect(out).toContain(`already running on this data directory (pid ${holder.pid}, started in a terminal)`);
 			expect(runningInstance(dir)).toBe(holder.pid);
@@ -200,10 +195,9 @@ describe("starting a runner where one already runs", () => {
 		const { dir, holder, env } = setup();
 		try {
 			writeFileSync(lockPath(dir), `${holder.pid} - ${hostname()} ${tokenFingerprint("yrn_another_org_token")}\n`);
-			const proc = Bun.spawn(["bun", cli, "runner", "up"], { env, stdout: "pipe", stderr: "pipe" });
-			const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+			const [out, code] = await run("up", env);
 			expect(code).toBe(0);
-			expect(out).toContain(`a different runner (another token) uses ${dir}`);
+			expect(out).toContain(`a different computer (another token) uses ${dir}`);
 			expect(out).toContain(`RUNNER_DATA_DIR=${dir}/runner-2`);
 		} finally {
 			holder.kill();
@@ -212,22 +206,20 @@ describe("starting a runner where one already runs", () => {
 
 	test("`up` as the service or a container's pid 1: it waits for the other one instead of exiting (no restart loop)", async () => {
 		const { dir, holder, env } = setup();
-		const proc = Bun.spawn(["bun", cli, "runner", "up"], { env: { ...env, YARD_SERVICE: "systemd" }, stdout: "pipe", stderr: "pipe" });
+		const proc = spawn("up", { ...env, YARD_SERVICE: "systemd" });
 		try {
 			await new Promise((resolve) => setTimeout(resolve, 1500));
 			expect(proc.exitCode).toBeNull();
 			expect(runningInstance(dir)).toBe(holder.pid);
 		} finally {
 			holder.kill();
-			proc.kill();
-			await Promise.race([proc.exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
-			proc.kill(9);
+			await stop(proc);
 		}
 	}, 30_000);
 
 	test("as the service: it waits for the other one instead of exiting (no crash loop), then takes over", async () => {
 		const { dir, holder, env } = setup();
-		const proc = Bun.spawn(["bun", cli, "runner", "start"], { env: { ...env, YARD_SERVICE: "systemd" }, stdout: "pipe", stderr: "pipe" });
+		const proc = spawn("start", { ...env, YARD_SERVICE: "systemd" });
 		try {
 			await new Promise((resolve) => setTimeout(resolve, 1500));
 			expect(proc.exitCode).toBeNull();
@@ -243,9 +235,7 @@ describe("starting a runner where one already runs", () => {
 			expect(status).toMatchObject({ pid: proc.pid, service: "systemd", connected: false });
 		} finally {
 			holder.kill();
-			proc.kill();
-			await Promise.race([proc.exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
-			proc.kill(9);
+			await stop(proc);
 		}
 	}, 90_000);
 });

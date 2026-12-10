@@ -1,6 +1,6 @@
 /**
  * Updating a busy runner from the app, with a real API, a real runner and the scripted agent: what runs is listed (to
- * the people who may see it), the update refuses without a yes and says what runs, and "Stop and update" updates
+ * the organization's admins), the update refuses without a yes and says what runs, and "Stop and update" updates
  * anyway; the agent turn it cut off carries on by itself once the runner is back, with the workspace's "carry on
  * interrupted work" off. The install itself is stood in for: it is `yard update`'s, tested in `update.test.ts`.
  */
@@ -13,7 +13,6 @@ import { bootStack, type Person, type TestStack, until, plainChat } from "./test
 
 let stack: TestStack;
 let alex: Person;
-let outsider: Person;
 let orgId: string;
 let wsId: string;
 let runner: { runnerId: string; token: string; test: TestRunner };
@@ -34,8 +33,6 @@ beforeAll(async () => {
 	stack = await bootStack({ YARD_ENABLE_FAKE_AGENT: "1" });
 	alex = await stack.signUp("alex@northport.dev", "Alex K");
 	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
-	outsider = await stack.signUp("eve@elsewhere.dev", "Eve");
-	await outsider.json("/v1/orgs", { json: { name: "Elsewhere" } });
 	runner = await stack.startRunner(alex, orgId);
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId: runner.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 15_000, "workspace");
@@ -95,11 +92,10 @@ describe("updating a busy runner", () => {
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say working on it\n@@sleep 60000\n@@say never reached" } });
 		await until(async () => !!(await chatOf(chat.id)).live?.text.includes("working on it"), 15_000, "the turn to run");
 
-		// What runs: the turn, in its workspace and chat. Nobody outside the organization sees it.
+		// What runs: the turn, in its workspace and chat (who may see it: apps/api/src/v1/authz.test.ts).
 		const busy = await alex.json<{ work: { kind: string; workspace: { id: string; name: string } | null; chatId: string | null; since: string }[]; hidden: number }>(`/v1/orgs/${orgId}/runners/${runner.runnerId}/busy`);
 		expect(busy.work).toEqual([expect.objectContaining({ kind: "turn", workspace: expect.objectContaining({ id: wsId, name: "Asset library" }), chatId: chat.id })]);
 		expect(busy.hidden).toBe(0);
-		expect((await outsider.request(`/v1/orgs/${orgId}/runners/${runner.runnerId}/busy`)).status).toBe(404);
 
 		// Without a yes it refuses, and says what runs.
 		const refused = await alex.request(`/v1/orgs/${orgId}/runners/${runner.runnerId}/update`, { method: "POST", json: {} });

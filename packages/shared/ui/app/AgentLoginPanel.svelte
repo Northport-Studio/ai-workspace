@@ -70,7 +70,7 @@
 	{#if phase === "starting" || phase === "none"}
 		<div class="flex items-center gap-2.5 rounded-panel bg-bg-subtle px-3.5 py-3.5 text-body text-fg-muted">
 			<Spinner size={16} />
-			<span>Starting the {agentName} sign-in on {login.runner ? login.runner.name : "a runner"}…</span>
+			<span>Starting the {agentName} sign-in on {login.runner ? login.runner.name : "a computer"}…</span>
 		</div>
 	{:else if pasting}
 		<div class="flex gap-[11px]">
@@ -117,10 +117,10 @@
 		<div class="flex flex-col gap-[6px] rounded-panel border border-danger bg-danger-bg px-3.5 py-3 text-body text-danger-text" role="alert">
 			<span>{login.error ?? (phase === "expired" ? "The sign-in took too long. Start again." : "The sign-in did not finish.")}</span>
 			{#if login.runner}<span class="text-fg">Ran on {login.runner.name}.</span>{/if}
-			{#if runnersHref}<a href={runnersHref} class="self-start underline underline-offset-2">Open Runners</a>{/if}
+			{#if runnersHref}<a href={runnersHref} class="self-start underline underline-offset-2">Open Computers</a>{/if}
 		</div>
 		{#if runners.length > 1 && retryOn}
-			<Select label="Runner" full value={retryOn} options={runners.map((r) => ({ value: r.id, label: r.name, hint: r.id === login.runner?.id ? "Tried" : undefined }))} onchange={(v) => (picked = v)} />
+			<Select label="Computer" full value={retryOn} options={runners.map((r) => ({ value: r.id, label: r.name, hint: r.id === login.runner?.id ? "Tried" : undefined }))} onchange={(v) => (picked = v)} />
 		{/if}
 	{/if}
 

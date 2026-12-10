@@ -8,6 +8,12 @@ import { auth } from "#lib/state/auth.svelte.ts";
 import type { InviteRole, Member, OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
+/** Copies an invite link shown once (`OneTimeLink.svelte`), and says whether it worked. */
+export async function copyInviteLink(url: string): Promise<void> {
+	if (await copyText(url)) toasts.show("Invite link copied");
+	else toasts.show("Copy failed. Select the link and copy it by hand.", "error");
+}
+
 /** Organization settings, Members: roles, invitations, the email domains that may join and public doc links. */
 export class MembersSectionView {
 	inviteEmail = $state("");

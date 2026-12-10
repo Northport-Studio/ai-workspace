@@ -5,24 +5,11 @@
  *
  * Everything the machine is asked goes through `Probe`, so every platform's answers are tested here on one.
  */
-import { agentsThatFit, BASE, dockerErrorCode, MINIMUM, memoryText, type RunnerErrorCode, type RunnerErrorReport, runnerError } from "@yard/shared";
+import { agentsThatFit, BASE, dockerErrorCode, MINIMUM, memoryText, type RunnerErrorCode, runnerError } from "@yard/shared";
 import { dockerProblem } from "../docker-install.ts";
 import type { HostResult } from "../exec.ts";
 
-export type CheckId = "resources" | "disk" | "git" | "python" | "engine" | "wsl" | "virtualization" | "image";
-export type CheckState = "ready" | "missing" | "warn" | "failed" | "skipped";
-/** What `yard runner install <dep>` can install. */
-export type Dep = "docker" | "git" | "python" | "wsl";
-
-export interface CheckResult {
-	id: CheckId;
-	title: string;
-	state: CheckState;
-	detail: string;
-	error: RunnerErrorReport | null;
-	/** Installable with `yard runner install <dep>` on this platform. */
-	install: Dep | null;
-}
+import type { CheckId, CheckResult, CheckState, Dep } from "@yard/shared/desktop";
 
 export interface Probe {
 	platform: NodeJS.Platform;

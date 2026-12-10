@@ -82,15 +82,11 @@ describe("FileIndex", () => {
 });
 
 describe("chatRelativePath", () => {
-	test("an absolute path in the box is read from the workspace home", () => {
+	test("an absolute path in the box is read from the workspace home (in a project, only one in its own directory); relative paths stay, anything else is refused", () => {
 		expect(chatRelativePath("/home/yws-k62f1mt0/workspace/prototypes/ast-diff/round-3/shots/go.png", null)).toBe("prototypes/ast-diff/round-3/shots/go.png");
 		expect(chatRelativePath("~/workspace/uploads/a.png", null)).toBe("uploads/a.png");
-	});
-	test("in a project, only a path in its own directory", () => {
 		expect(chatRelativePath("/home/yws-1/workspace/fix-x/uploads/a.png", "fix-x")).toBe("uploads/a.png");
 		expect(chatRelativePath("/home/yws-1/workspace/other/uploads/a.png", "fix-x")).toBeNull();
-	});
-	test("relative paths stay, anything else is refused", () => {
 		expect(chatRelativePath("./uploads/a.png", null)).toBe("uploads/a.png");
 		expect(chatRelativePath("/etc/passwd", null)).toBeNull();
 		expect(chatRelativePath("/home/yws-1/workspace/../x.png", null)).toBeNull();

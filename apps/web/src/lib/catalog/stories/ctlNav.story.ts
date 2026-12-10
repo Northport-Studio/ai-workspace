@@ -35,7 +35,7 @@ const stories: Story[] = [
 			"Label for assistive tech": { size: "sm", label: "Role of Hannah Lee", hideLabel: true },
 			Placeholder: { value: "" },
 			Disabled: { disabled: true },
-			"Full width, with hints": { value: "yard-standard", label: "Runner", full: true },
+			"Full width, with hints": { value: "yard-standard", label: "Computer", full: true },
 		},
 	}),
 	defineStory({
@@ -93,8 +93,8 @@ const stories: Story[] = [
 		args: { kind: "EmptyState", title: "", text: "Select blocks on the board, then \"Write spec\" to start a project for a task.", page: false, withAction: false },
 		presets: {
 			Hint: {},
-			"Title and action": { title: "No runners yet", text: "Register a runner to host workspace files, containers and terminals.", withAction: true },
-			Page: { title: "No workspaces yet", text: "Create one for your first project; it needs a runner that is online.", page: true },
+			"Title and action": { title: "No computers yet", text: "Register a computer to host workspace files, containers and terminals.", withAction: true },
+			Page: { title: "No workspaces yet", text: "Create one for your first project; it needs a computer that is online.", page: true },
 		},
 	}),
 	defineStory({
@@ -223,7 +223,7 @@ const stories: Story[] = [
 			"Icon button": {},
 			Bottom: { text: "Workspace settings", placement: "bottom" },
 			Button: { text: "Locks spec.md and creates the worktrees", target: "button" },
-			Status: { text: "Runner northport-gpu-01", placement: "bottom-start", target: "status" },
+			Status: { text: "Computer northport-gpu-01", placement: "bottom-start", target: "status" },
 		},
 	}),
 	defineStory({
@@ -244,7 +244,7 @@ const stories: Story[] = [
 			Plain: {},
 			"With action": { text: "Deleted Support thread", withAction: true },
 			"Undo after a bulk delete": { text: "4 files deleted", withUndo: true, show: true },
-			Error: { text: "Runner northport-gpu-01 is offline. Changes were not saved.", toastTone: "error" },
+			Error: { text: "Computer northport-gpu-01 is offline. Changes were not saved.", toastTone: "error" },
 		},
 	}),
 	// Panes
@@ -312,7 +312,7 @@ const stories: Story[] = [
 		render: CtlNavList,
 		surface: "deep",
 		argTypes: { barState: { control: "select", options: ["running", "finished", "failed"], label: "State" }, step: { control: "text" }, blocks: { control: "number", min: 0, max: 50, step: 1 }, error: { control: "text" } },
-		args: { kind: "InvestigationBar", barState: "running", step: "Reading apps/api/src/auth/session.ts", blocks: 6, error: "The runner went offline while the agent was reading the repository." },
+		args: { kind: "InvestigationBar", barState: "running", step: "Reading apps/api/src/auth/session.ts", blocks: 6, error: "The computer went offline while the agent was reading the repository." },
 		presets: { Running: {}, Finished: { barState: "finished" }, Stopped: { barState: "failed" } },
 	}),
 	defineStory({
@@ -353,29 +353,6 @@ const stories: Story[] = [
 		},
 		args: { kind: "NavItemMenu", open: false, itemKind: "doc", composerOpen: true },
 		presets: { Doc: {}, Project: { itemKind: "project", composerOpen: false }, Prototype: { itemKind: "prototype" }, Research: { itemKind: "research" } },
-	}),
-	defineStory({
-		component: "Composer",
-		title: "Composer",
-		section: navigation,
-		note: "the work variant as Home has it: the context as chips with +, the text, the modes, Create a spec first and the button that follows it, where the project is made, the model and the mic",
-		render: CtlNavOverlay,
-		surface: "deep",
-		argTypes: {
-			text: { control: "text" },
-			mode: { control: "select", options: ["ask", "work", "prototype", "investigate", "refine"] },
-			specFirst: { control: "boolean", label: "Create a spec first" },
-			model: { control: "text", label: "Model label" },
-			listening: { control: "boolean", label: "Dictating" },
-		},
-		args: { kind: "Composer", text: "", mode: "work", specFirst: false, model: "Opus 5.5 · High", listening: false },
-		presets: {
-			Empty: {},
-			Written: { text: "Add bulk select to the asset library" },
-			"Spec first": { text: "Add bulk select to the asset library", specFirst: true },
-			Prototype: { mode: "prototype" },
-			Dictating: { listening: true },
-		},
 	}),
 ];
 

@@ -51,7 +51,7 @@ export async function readFirewall(): Promise<{ status: "ok" | "warn" | "skipped
 	const ufw = await read(["ufw", "status"]);
 	if (ufw && ufw.code === 0 && /Status:/i.test(ufw.out)) {
 		if (/Status:\s*inactive/i.test(ufw.out)) return { status: "ok", reason: "ufw is inactive." };
-		return { status: "warn", reason: "ufw is active: allow the runner's port from the proxy's network if the route fails." };
+		return { status: "warn", reason: "ufw is active: allow the computer's port from the proxy's network if the route fails." };
 	}
 	const ipt = await read(["iptables", "-S", "DOCKER-USER"]);
 	if (ipt && ipt.code === 0) {

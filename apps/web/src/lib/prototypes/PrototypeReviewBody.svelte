@@ -47,9 +47,9 @@
 	const screen = $derived(proto.screen);
 
 	/** "Link to a project": a menu of the open projects it is not in, hung from the strip's button. */
-	let linking = $state<HTMLElement | null>(null);
+	let linking = $state<HTMLElement | null>(null); // ui-state: the link menu is open, hanging from this element
 
-	let gridWidth = $state(0);
+	let gridWidth = $state(0); // ui-state: measured width
 	/** Where a card's comments open: beside it, or to its left when it is in the last column. */
 	function cardPlace(i: number): string {
 		const cols = Math.max(1, Math.floor((gridWidth + 12) / (210 + 12)));

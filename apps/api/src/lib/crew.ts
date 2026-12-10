@@ -1,4 +1,4 @@
-import { RequestError } from "@yard/shared";
+import { fullSlug, RequestError } from "@yard/shared";
 import { AGENT_CATALOG, type AgentChoice, type AgentProvider, capabilitiesOf, type CrewOverview, type CrewRule as CrewRuleDto, type WorkspaceAgent as WorkspaceAgentDto } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, agentUsageLimit, crewRule, crewRuleOverride, org, workspace, workspaceAgent } from "../db/schema/index.ts";
@@ -47,12 +47,12 @@ export interface CrewFallback {
 }
 
 /** A name as `--agent` and a mention say it: "Claude Code" is `claude-code`. */
-export const agentSlug = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const agentSlug = fullSlug;
 
 /** How a name is matched to a rule or an agent: its id, its slug, or its exact name. */
 const named = (row: { id: string; name: string }, wanted: string) => row.id === wanted || row.name === wanted || agentSlug(row.name) === agentSlug(wanted);
 
-export const agentDto = ({ ...row }: WorkspaceAgentRow): WorkspaceAgentDto => row;
+export const agentDto = ({ fromRules: _fromRules, ...row }: WorkspaceAgentRow): WorkspaceAgentDto => row;
 export const ruleDto = ({ changed, removed, ...row }: CrewRuleRow & { changed?: boolean; removed?: boolean }): CrewRuleDto => ({ ...row, ...(changed === undefined ? {} : { changed }), ...(removed ? { removed } : {}) });
 
 /**
@@ -64,7 +64,45 @@ export class Crew {
 	constructor(private readonly deps: AppDeps) {}
 
 	async agents(workspaceId: string): Promise<WorkspaceAgentRow[]> {
-		return this.deps.db.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, workspaceId)).orderBy(asc(workspaceAgent.position), asc(workspaceAgent.id));
+		const rows = await this.deps.db.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, workspaceId)).orderBy(asc(workspaceAgent.position), asc(workspaceAgent.id));
+		return this.migrateRules(workspaceId, rows);
+	}
+
+	/**
+	 * Crew rules become what agents say about themselves (plan 10): each agent on a rule gets the rule's name as a tag,
+	 * and the rule's instructions (else its name) as a task it is given first. Once per rule and agent (`fromRules`), so
+	 * a tag removed by hand stays removed. The rules themselves stay until `yard crew` goes.
+	 */
+	async migrateRules(workspaceId: string, rows: WorkspaceAgentRow[]): Promise<WorkspaceAgentRow[]> {
+		const { db } = this.deps;
+		const rules = await db.select().from(crewRule).where(eq(crewRule.workspaceId, workspaceId));
+		if (!rules.length) return rows;
+		const out: WorkspaceAgentRow[] = [];
+		for (const row of rows) {
+			const fresh = rules.filter((r) => r.agentIds.includes(row.id) && !row.fromRules.includes(r.id));
+			if (!fresh.length) {
+				out.push(row);
+				continue;
+			}
+			const tags = [...row.tags];
+			const firstFor = [...row.firstFor];
+			for (const rule of fresh) {
+				const tag = agentSlug(rule.name);
+				if (tag && !tags.includes(tag)) tags.push(tag);
+				const task = (rule.instructions?.trim().split("\n")[0] ?? "").slice(0, 120) || rule.name;
+				if (!rule.isDefault && !firstFor.includes(task)) firstFor.push(task);
+			}
+			const fromRules = [...row.fromRules, ...fresh.map((r) => r.id)];
+			const [updated] = await db.update(workspaceAgent).set({ tags: tags.slice(0, 20), firstFor: firstFor.slice(0, 30), fromRules }).where(eq(workspaceAgent.id, row.id)).returning();
+			out.push(updated ?? row);
+		}
+		return out;
+	}
+
+	/** The workspace's lead: the one marked so, else the first agent that is on. */
+	async lead(workspaceId: string): Promise<WorkspaceAgentRow | null> {
+		const all = (await this.agents(workspaceId)).filter((a) => a.enabled);
+		return all.find((a) => a.lead) ?? all[0] ?? null;
 	}
 
 	/** The rules a project works with: the workspace's, with its changes. Rules it deleted are left out unless `withRemoved`. */

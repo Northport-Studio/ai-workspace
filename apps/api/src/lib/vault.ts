@@ -21,18 +21,18 @@ export type VaultRow = typeof orgVault.$inferSelect;
 type GrantRow = typeof vaultGrant.$inferSelect;
 
 /** A grant wrapped for an encryption key the runner no longer has (a new machine or data directory). */
-const STALE_GRANT = "Wrapped for an earlier key of this runner (a new machine or data directory): revoke it and approve it again.";
+const STALE_GRANT = "Wrapped for an earlier key of this computer (a new machine or data directory): revoke it and approve it again.";
 
 /** No runner of the org that holds the vault is online: the call cannot be made now. */
-export const vaultUnavailable = (what = "This needs one of the organization's runners with vault access to be online.") => new RequestError(409, "vault_unavailable", what);
+export const vaultUnavailable = (what = "This needs one of the organization's computers with vault access to be online.") => new RequestError(409, "vault_unavailable", what);
 /** The runner that would run this has no access to the org's vault. */
 export const vaultMissing = (runnerName?: string) =>
-	new RequestError(409, "vault_missing", `${runnerName ? `Runner ${runnerName}` : "This runner"} has no vault access. An org admin approves it on the Runners page.`);
+	new RequestError(409, "vault_missing", `${runnerName ? `Computer ${runnerName}` : "This computer"} has no vault access. An org admin approves it on the Computers page.`);
 /** The org has no vault yet: secrets cannot be stored until one of its runners makes it. */
-export const noVault = () => new RequestError(409, "vault_not_set_up", "Connect a runner to store secrets: this organization has no vault yet.");
+export const noVault = () => new RequestError(409, "vault_not_set_up", "Connect a computer to store secrets: this organization has no vault yet.");
 /** A runner that opens the vault is online: approve or rotate instead of resetting it. */
 export const vaultReachable = () =>
-	new RequestError(409, "vault_reachable", "A runner that holds the vault is online and can share its key: approve runners or rotate the vault instead of resetting it.");
+	new RequestError(409, "vault_reachable", "A computer that holds the vault is online and can share its key: approve computers or rotate the vault instead of resetting it.");
 
 /** A failure as the Runners page shows it: the message of a runner call, one line. */
 const failure = (err: unknown) => (err instanceof Error ? err.message : String(err)).split("\n")[0]!.slice(0, 300);
@@ -297,13 +297,13 @@ export class Vaults {
 		try {
 			result = await links.call(runnerId, "vault.load", { vaults: rows.map(({ id, orgId, publicKey, wrapped }) => ({ id, orgId, publicKey, wrapped: wrapped! })) });
 		} catch (err) {
-			await record(rows.map((r) => r.grantId), { loadedAt: null, error: `The runner did not take its keys: ${failure(err)}` });
+			await record(rows.map((r) => r.grantId), { loadedAt: null, error: `The computer did not take its keys: ${failure(err)}` });
 			throw err;
 		}
 		if (result.failed.length) console.warn(JSON.stringify({ tag: "vault_load_failed", runnerId, failed: result.failed }));
 		const grantOf = new Map(rows.map((r) => [r.id, r.grantId]));
 		await record(result.loaded.flatMap((id) => grantOf.get(id) ?? []), { loadedAt: new Date(), error: null });
-		for (const f of result.failed) await record([grantOf.get(f.id)].filter((g) => g !== undefined), { loadedAt: null, error: `The runner could not open the key (${f.error}).` });
+		for (const f of result.failed) await record([grantOf.get(f.id)].filter((g) => g !== undefined), { loadedAt: null, error: `The computer could not open the key (${f.error}).` });
 	}
 
 	/** An admin makes the vault now (an org with only personal runners, or after every holder was lost). */
@@ -312,7 +312,7 @@ export class Vaults {
 		if (existing) return existing;
 		const online = (await this.candidates(orgId)).filter((c) => this.capable(c) && this.deps.links.isOnline(c.id));
 		const pick = online.find((c) => c.id === preferred) ?? online.find((c) => c.scope === "org") ?? online[0];
-		if (!pick) throw vaultUnavailable("Connect one of the organization's runners (up to date, and online) to set up its vault.");
+		if (!pick) throw vaultUnavailable("Connect one of the organization's computers (up to date, and online) to set up its vault.");
 		const vault = await this.reconcile(orgId, { creator: pick.id });
 		if (!vault) throw vaultUnavailable();
 		return vault;
@@ -323,7 +323,7 @@ export class Vaults {
 		const vault = await this.requireVault(orgId);
 		const candidate = (await this.candidates(orgId)).find((c) => c.id === runnerId);
 		if (!candidate) throw new RequestError(404, "not_found");
-		if (!this.capable(candidate)) throw new RequestError(409, "runner_outdated", "This runner has no encryption key yet: update it and let it connect once.");
+		if (!this.capable(candidate)) throw new RequestError(409, "runner_outdated", "This computer has no encryption key yet: update it and let it connect once.");
 		await this.deps.db
 			.insert(vaultGrant)
 			.values({ vaultId: vault.id, runnerId, encryptionPublicKey: candidate.encryptionPublicKey!, approvedByUser: userId })
@@ -488,7 +488,7 @@ export class Vaults {
 			if ((await this.sharers(old.id)).some((g) => g.loadedAt && !g.error)) throw vaultReachable();
 			const online = (await this.candidates(orgId)).filter((c) => this.capable(c) && links.isOnline(c.id));
 			const pick = online.find((c) => c.id === preferred) ?? online.find((c) => c.scope === "org") ?? online[0];
-			if (!pick) throw vaultUnavailable("Connect one of the organization's runners (up to date, and online) to reset its vault on.");
+			if (!pick) throw vaultUnavailable("Connect one of the organization's computers (up to date, and online) to reset its vault on.");
 			const vaultId = newId("vlt");
 			const made = await links.call(pick.id, "vault.create", { vaultId, orgId });
 			const dropped = await sealed.countOf(old.id);
@@ -627,7 +627,7 @@ export interface SecretInput {
 
 /** A plain secret value in a request, after `CUSTOMER_SECRETS_SEALED` is on. */
 export const secretNotSealed = () =>
-	new RequestError(400, "secret_not_sealed", "Secrets are sealed before they are sent: reload the page (or update the yard CLI or runner) and enter it again.");
+	new RequestError(400, "secret_not_sealed", "Secrets are sealed before they are sent: reload the page (or update the yard CLI or computer) and enter it again.");
 
 /**
  * Stores a customer secret. Sealed, it goes to `SealedStore` for `orgId`'s vault; plain (a client from before the vault),
@@ -671,8 +671,6 @@ export async function customerSecretForRunner(deps: Pick<AppDeps, "sealed" | "se
 	return plain === null ? null : { plain };
 }
 
-/** The runner version that opens sealed secrets (`capabilities.vault`). */
-export const VAULT_RUNNER_VERSION = "0.26.0";
 
 /**
  * Before handing sealed secrets of `orgId` to a runner: it must open them (`capabilities.vault`, else
@@ -681,6 +679,6 @@ export const VAULT_RUNNER_VERSION = "0.26.0";
 export async function requireOpener(deps: Pick<AppDeps, "vaults" | "links" | "db">, orgId: string, runnerId: string): Promise<void> {
 	const [row] = await deps.db.select({ capabilities: runner.capabilities, name: runner.name }).from(runner).where(eq(runner.id, runnerId));
 	const capable = deps.links.capabilities(runnerId)?.vault ?? row?.capabilities?.vault ?? false;
-	if (!capable) throw new RequestError(409, "runner_outdated", `Runner ${row?.name ?? ""} is too old to open sealed secrets: update it (${VAULT_RUNNER_VERSION} or newer).`.replace("Runner  is", "This runner is"));
+	if (!capable) throw new RequestError(409, "runner_outdated", `Computer ${row?.name ?? ""} is too old to open sealed secrets: update it (yard update).`.replace("Computer  is", "This computer is"));
 	await deps.vaults.ensureAccess(orgId, runnerId);
 }

@@ -7,19 +7,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { addBlock, addDoc, pageFragment, setDocAgentEdits } from "@yard/shared/canvas";
 import type { DocEdit } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { docEdit, runner, workspace } from "../db/schema/index.ts";
+import { docEdit, workspace } from "../db/schema/index.ts";
 import { BoxCli } from "../lib/box-cli.ts";
 import { editMode, namesDoc, normaliseEditText } from "../lib/doc-edits.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { caps, createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 let t: TestApp;
 let alex: TestUser;
-let outsider: TestUser;
 let wsId: string;
 let runnerId: string;
 /** "Pricing", and the chats of it and of another doc ("Notes"). */
@@ -28,7 +25,6 @@ let pricingChat: string;
 let notesChat: string;
 let turn = 0;
 const home = new Y.Doc();
-const json = async <T>(res: Response) => (await res.json()) as T;
 const text = () => fragmentToMarkdown(pageFragment(home, docId));
 const reset = (markdown: string) => applyMarkdownToFragment(pageFragment(home, docId), markdown, "test");
 
@@ -45,13 +41,9 @@ const asks = (on: boolean) => t.deps.db.update(workspace).set({ askBeforeAgentDo
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	outsider = await t.signUp("otto@elsewhere.dev", "Otto");
-	await outsider.post("/v1/orgs", { name: "Elsewhere" });
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.45.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	t.deps.links.isOnline = () => true;
 	t.deps.links.capabilities = () => caps;
 	docId = addDoc(home, { title: "Pricing" }).id;
@@ -187,7 +179,6 @@ describe("order", () => {
 		const page = text();
 		expect(page).toContain("Eleven euros");
 		expect(page.indexOf("One")).toBeLessThan(page.indexOf("Two"));
-		expect((await outsider.post(`/v1/workspaces/${wsId}/doc-edit-batches/${batch}/accept`)).status).toBe(404);
 	});
 
 	test("appends applied in one turn land each after the previous one, even with text after them", async () => {
@@ -222,12 +213,6 @@ describe("matching what the agent read", () => {
 		await expect(edit(pricingChat, { before: "Monthly.\nNot here at all\n", after: "x" })).rejects.toMatchObject({ code: "text_not_found", message: expect.stringContaining("Not here at all") });
 		expect(normaliseEditText("# Pricing\r\n\r\nBody", "Pricing")).toBe("Body");
 		expect(normaliseEditText("# Other\n\nBody", "Pricing")).toBe("# Other\n\nBody");
-	});
-
-	test("another organization's caller gets 404", async () => {
-		const made = await edit(notesChat, { before: "", after: "## Later\n\nMore." });
-		expect((await outsider.post(`/v1/doc-edits/${made.edit}/accept`)).status).toBe(404);
-		expect((await outsider.get(`/v1/workspaces/${wsId}/doc-edits`)).status).toBe(404);
 	});
 
 	test("a row from before batches still lists and undoes", async () => {

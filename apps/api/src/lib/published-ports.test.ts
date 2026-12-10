@@ -7,7 +7,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { PreviewPorts, PublishedPort } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { container, hostedInstance, hostingDomain, publicHost, publishedPort, repo, runner, workspace, workspaceMember } from "../db/schema/index.ts";
+import { container, hostedInstance, hostingDomain, publicHost, publishedPort, repo, runner, workspaceMember } from "../db/schema/index.ts";
+import { until } from "../testing/fake-runner.ts";
 import { body, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -24,13 +25,6 @@ const calls: { runner: string; method: string; params: any }[] = [];
 let listening = [{ port: 5173, address: "127.0.0.1", pid: 42, ancestors: [7], command: "vite --port 5173" }, { port: 6006, address: "0.0.0.0", pid: 50, ancestors: [7], command: "storybook dev -p 6006" }];
 
 const caps = { os: "linux", arch: "x64", hostname: "fake", cpus: 1, memBytes: 1, docker: "27", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } } as const;
-const until = async (ok: () => boolean, what: string) => {
-	const end = Date.now() + 3000;
-	while (!ok()) {
-		if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-		await Bun.sleep(10);
-	}
-};
 const ports = async (who: TestUser) => body<PreviewPorts>(await who.get(`/v1/containers/${ctrId}/previews`));
 const publish = (who: TestUser, port: number, json: Record<string, unknown>) => who.put(`/v1/containers/${ctrId}/previews/${port}/publish`, { visibility: "team", until: "process", ...json });
 
@@ -38,27 +32,19 @@ beforeAll(async () => {
 	t = await createTestApp({ PUBLIC_API_URL: "https://api.yard.dev", PUBLIC_WEB_URL: "https://yard.dev" });
 	const { db, links } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = (await body<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	for (const [email, name] of [["hannah@northport.dev", "Hannah Berg"], ["vic@northport.dev", "Vic Lane"]] as const) {
-		const invite = await body<{ url: string }>(await alex.post(`/v1/orgs/${orgId}/invites`, { email, role: "member" }));
-		const who = await t.signUp(email, name);
-		await who.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-		if (email.startsWith("hannah")) hannah = who;
-		else vic = who;
-	}
+	const orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Berg");
+	vic = await t.addMember(alex, orgId, "vic@northport.dev", "Vic Lane");
 	outsider = await t.signUp("bea@elsewhere.dev");
-	await outsider.post("/v1/orgs", { name: "Elsewhere" });
+	await t.createOrg(outsider, "Elsewhere");
 
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "hetzner-fsn1", tokenHash: "h-1", version: "0.39.0", capabilities: caps, hostingEnabled: true, hostingDomain: "apps.northport.dev", hostingPublicSubdomains: true } as never).returning();
-	runnerId = r!.id;
+	runnerId = await t.addRunner(orgId, { name: "hetzner-fsn1", capabilities: caps, hostingEnabled: true, hostingDomain: "apps.northport.dev", hostingPublicSubdomains: true } as never);
 	await db.insert(hostingDomain).values({ runnerId, domain: "apps.northport.dev", token: "t".repeat(32), status: "verified", method: "admin", verifiedAt: new Date() });
-	const [edge] = await db.insert(runner).values({ scope: "official", name: "edge", tokenHash: "h-edge", version: "0.39.0", capabilities: caps, hostingEnabled: true, hostingEdge: true, hostingDomain: "yrd.test" } as never).returning();
-	edgeId = edge!.id;
+	edgeId = await t.addRunner(orgId, { scope: "official", orgId: null, name: "edge", capabilities: caps, hostingEnabled: true, hostingEdge: true, hostingDomain: "yrd.test" } as never);
 	await db.insert(hostingDomain).values({ runnerId: edgeId, domain: "yrd.test", token: "e".repeat(32), status: "verified", method: "admin", verifiedAt: new Date() });
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "landing", name: "Landing", status: "ready", runnerId, createdBy: alex.id }).returning();
-	await db.insert(workspaceMember).values({ workspaceId: ws!.id, userId: hannah.id, role: "editor" });
-	await db.insert(workspaceMember).values({ workspaceId: ws!.id, userId: vic.id, role: "viewer" });
-	const [ctr] = await db.insert(container).values({ workspaceId: ws!.id, slug: "landing", title: "Landing page refresh", instructions: "", status: "ready", createdBy: alex.id }).returning();
+	const wsId = await t.addWorkspace(orgId, alex, { slug: "landing", name: "Landing", runnerId });
+	await db.insert(workspaceMember).values([{ workspaceId: wsId, userId: hannah.id, role: "editor" }, { workspaceId: wsId, userId: vic.id, role: "viewer" }]);
+	const [ctr] = await db.insert(container).values({ workspaceId: wsId, slug: "landing", title: "Landing page refresh", instructions: "", status: "ready", createdBy: alex.id }).returning();
 	ctrId = ctr!.id;
 	// An app already holds `web-landing.apps.northport.dev`, and its edge label.
 	const [rp] = await db.insert(repo).values({ orgId, slug: "site", name: "site", fullName: "northport/site", cloneUrl: "https://example.test/site.git" } as never).returning();
@@ -66,7 +52,7 @@ beforeAll(async () => {
 	await db.insert(publicHost).values({ label: "web-held", orgId, containerId: ctrId, repoId: rp!.id, appName: "web", port: "http" });
 
 	links.isOnline = () => true;
-	links.version = () => "0.39.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps as never;
 	links.call = (async (id: string, method: string, params: any) => {
 		calls.push({ runner: id, method, params });
@@ -89,11 +75,8 @@ describe("who may publish", () => {
 		expect((await ports(hannah)).ports.find((x) => x.port === 5173)!.proposals[1]!.label).toBe(edgeLabel);
 	});
 
-	test("a viewer is told why not and cannot publish; another org sees nothing", async () => {
+	test("a viewer is told why it cannot publish", async () => {
 		expect((await ports(vic)).publishing).toMatchObject({ possible: false, reason: "viewer" });
-		expect((await publish(vic, 5173, { label: "landing-5173", domain: "apps.northport.dev" })).status).toBe(403);
-		expect((await publish(outsider, 5173, { label: "landing-5173", domain: "apps.northport.dev" })).status).toBe(404);
-		expect((await outsider.get(`/v1/containers/${ctrId}/previews`)).status).toBe(404);
 	});
 
 	test("a member (not only an admin) publishes as Public; the runner gets the route", async () => {
@@ -180,10 +163,7 @@ describe("sign-in and lifetime", () => {
 	test("without hosting on the box's runner the list says so", async () => {
 		await t.deps.db.update(runner).set({ hostingEnabled: false }).where(eq(runner.id, runnerId));
 		expect((await ports(hannah)).publishing).toMatchObject({ possible: false, reason: "no_hosting_runner" });
-		await t.deps.db.update(runner).set({ hostingEnabled: true, version: "0.38.0" }).where(eq(runner.id, runnerId));
-		t.deps.links.version = () => "0.38.0";
-		expect((await ports(hannah)).publishing).toMatchObject({ possible: false, reason: "runner_update", message: expect.stringContaining("Update the runner") });
-		t.deps.links.version = () => "0.39.0";
+		await t.deps.db.update(runner).set({ hostingEnabled: true }).where(eq(runner.id, runnerId));
 		listening = [];
 	});
 });

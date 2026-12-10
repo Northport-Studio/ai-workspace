@@ -62,8 +62,8 @@ export const txtValue = (token: string) => `yard-verify=${token}`;
 /** What to create at the DNS provider for this domain. */
 export function dnsRecords(row: Pick<DomainRow, "domain" | "token">, serverHint: string | null): DnsRecord[] {
 	return [
-		{ type: "TXT", name: `${VERIFY_PREFIX}.${row.domain}`, value: txtValue(row.token), purpose: "Proves this runner may serve the domain." },
-		{ type: "A", name: row.domain, value: serverHint, purpose: "The domain itself → the runner's machine (A/AAAA, or a CNAME to it)." },
+		{ type: "TXT", name: `${VERIFY_PREFIX}.${row.domain}`, value: txtValue(row.token), purpose: "Proves this computer may serve the domain." },
+		{ type: "A", name: row.domain, value: serverHint, purpose: "The domain itself → the computer (A/AAAA, or a CNAME to it)." },
 		{ type: "A", name: `*.${row.domain}`, value: serverHint, purpose: "Every app under it → the same machine." },
 	];
 }
@@ -87,7 +87,7 @@ export const usable = (row: Pick<DomainRow, "status" | "graceUntil">, now = Date
 export class HostingDomains {
 	/** Tests swap it for a fake. */
 	resolveTxt: TxtResolver = async (name) => (await import("node:dns/promises")).resolveTxt(name);
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 	/** Called when a runner's usable domain changed (verified, lapsed past its grace), so its hosting is configured again. */
 	onChange: ((runnerId: string) => void | Promise<void>)[] = [];
 
@@ -175,13 +175,13 @@ export class HostingDomains {
 			[saved] = (await db.update(hostingDomain).set(next).where(eq(hostingDomain.id, row.id)).returning()) as [DomainRow];
 		} catch {
 			// Another runner verified the same name in the same instant: the unique index let it in first.
-			[saved] = (await db.update(hostingDomain).set({ lastCheckedAt: now, lastError: "Another runner verified this domain first." }).where(eq(hostingDomain.id, row.id)).returning()) as [DomainRow];
+			[saved] = (await db.update(hostingDomain).set({ lastCheckedAt: now, lastError: "Another computer verified this domain first." }).where(eq(hostingDomain.id, row.id)).returning()) as [DomainRow];
 		}
 		if (row.status !== "verified" && saved.status === "verified") {
 			// The domain is this runner's now: other runners' pending claims on it go.
 			await db
 				.update(hostingDomain)
-				.set({ status: "failed", lastError: "Another runner verified this domain." })
+				.set({ status: "failed", lastError: "Another computer verified this domain." })
 				.where(and(eq(hostingDomain.domain, saved.domain), ne(hostingDomain.runnerId, saved.runnerId), ne(hostingDomain.status, "verified")));
 			await this.changed(saved.runnerId);
 			// Verified again: the "lost its verification" notifications about it are settled.
@@ -215,7 +215,7 @@ export class HostingDomains {
 				workspaceId: null,
 				kind: "error",
 				title: `${row.domain} lost its verification`,
-				body: `The TXT record ${VERIFY_PREFIX}.${row.domain} was not found 3 days in a row. Apps on the runner ${r.name} keep their URLs until ${until}; add the record again to keep them.`,
+				body: `The TXT record ${VERIFY_PREFIX}.${row.domain} was not found 3 days in a row. Apps on the computer ${r.name} keep their URLs until ${until}; add the record again to keep them.`,
 				href: owner ? orgRunnersHref(owner.slug) : APP_HOME_HREF,
 				subject: subjects.domain(row.id),
 			}).catch(() => {});
@@ -247,12 +247,11 @@ export class HostingDomains {
 	/** Runs `recheck` every five minutes on the cluster's leader, like the direct-address checks. */
 	start(everyMs = PENDING_RECHECK_MS): void {
 		if (this.timer) return;
-		this.timer = setInterval(() => void this.deps.cluster.leader("hosting-domains", () => this.recheck()).catch(() => {}), everyMs);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("hosting-domains", everyMs, () => this.recheck());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 }

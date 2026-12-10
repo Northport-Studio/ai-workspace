@@ -1,0 +1,9 @@
+{
+  "id": "composer",
+  "name": "Composer",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "pencil",
+  "feature": "composer",
+  "description": "Where you write to the agent: +, @ and /, the agent, its model and the computer it runs on. Off, chats read only; agents still post."
+}

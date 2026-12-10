@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, ne, notInArray, sql } from 
 import { cronExecution, cronMonitor, cronPing, workspace } from "../../db/schema/index.ts";
 import { type AlertState, EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
+import { entityChanged } from "../entities/systems.ts";
 import type { MonitorAlerts } from "./alerts.ts";
 import type { DraftPlace } from "./environments.ts";
 import type { MonitorSources } from "./sources.ts";
@@ -59,7 +60,7 @@ export function pingUrl(apiUrl: string, token: string): string {
 }
 
 export class CronMonitors {
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 
 	constructor(
 		private readonly deps: AppDeps,
@@ -164,7 +165,7 @@ export class CronMonitors {
 				createdBy: userId,
 			})
 			.returning();
-		this.changed(row!);
+		await this.changed(row!, "entity.created");
 		return row!;
 	}
 
@@ -190,14 +191,14 @@ export class CronMonitors {
 			})
 			.where(eq(cronMonitor.id, row.id))
 			.returning();
-		this.changed(updated!);
+		await this.changed(updated!, "component.set");
 		return updated!;
 	}
 
 	async remove(row: CronRow): Promise<void> {
 		await this.deps.db.delete(cronMonitor).where(eq(cronMonitor.id, row.id));
 		await this.sources.removeFor({ kind: "cron", id: row.id });
-		this.changed(row);
+		await this.changed(row, "entity.deleted");
 	}
 
 	/**
@@ -212,12 +213,19 @@ export class CronMonitors {
 			.set({ liveAt: now, active: true, status: "new", nextExpectedAt: nextFireAt(row.schedule, { from: now, timezone: row.timezone }), alertState: EMPTY_ALERT_STATE, ...(place ? { containerId: null, docId: place.docId } : {}), updatedAt: now })
 			.where(eq(cronMonitor.id, row.id))
 			.returning();
-		this.changed(updated!);
+		await this.changed(updated!, "component.set");
 		return updated!;
 	}
 
-	private changed(row: CronRow): void {
+	/** Open tabs hear it; its entity (`monitor:cmon_…`) is found by search as it now is. */
+	private async changed(row: CronRow, event: "entity.created" | "component.set" | "entity.deleted"): Promise<void> {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "monitor.changed", { workspaceId: row.workspaceId, kind: "cron", id: row.id });
+		await entityChanged(this.deps, { workspaceId: row.workspaceId, id: `monitor:${row.id}`, event });
+	}
+
+	/** Its status moved (a ping, late, stuck): the entity's `Status` changed, so Everything and ⌘K show it as it is. */
+	private async statusChanged(row: CronRow): Promise<void> {
+		await entityChanged(this.deps, { workspaceId: row.workspaceId, id: `monitor:${row.id}`, event: "component.set", component: "Status" }).catch(() => {});
 	}
 
 	async pings(monitorId: string, limit = 100): Promise<CronPing[]> {
@@ -271,6 +279,7 @@ export class CronMonitors {
 			await this.alert(row, event, now, result.closed);
 		}
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "monitor.run", { type: "monitor.cron.changed", cronId: row.id, status: input.kind === "start" ? row.status : input.kind === "success" ? "healthy" : "failed" });
+		if (input.kind !== "start") await this.statusChanged(row);
 		return { monitorId: row.id, executionId: result.executionId };
 	}
 
@@ -341,6 +350,7 @@ export class CronMonitors {
 			late++;
 			await this.alert(row, "late", now);
 			this.deps.broker.publish(`ws:${row.workspaceId}`, "monitor.run", { type: "monitor.cron.changed", cronId: row.id, status: "late" });
+			await this.statusChanged(row);
 		}
 		const running = await db
 			.select({ exec: cronExecution, monitor: cronMonitor })
@@ -355,19 +365,18 @@ export class CronMonitors {
 			await db.update(cronMonitor).set({ status: "stuck", updatedAt: now }).where(eq(cronMonitor.id, monitor.id));
 			await this.alert(monitor, "stuck", now);
 			this.deps.broker.publish(`ws:${monitor.workspaceId}`, "monitor.run", { type: "monitor.cron.changed", cronId: monitor.id, status: "stuck" });
+			await this.statusChanged(monitor);
 		}
 		return { late, stuck };
 	}
 
-	start(leader: (name: string, job: () => Promise<void>) => Promise<void>): void {
+	start(): void {
 		if (this.timer) return;
-		const run = () => void leader("cron-monitors", async () => void (await this.check())).catch((err) => console.error(JSON.stringify({ tag: "cron_checker_failed", error: String(err) })));
-		this.timer = setInterval(run, CHECKER_INTERVAL_MS);
-		this.timer.unref?.();
+		this.timer = this.deps.scheduler.every("cron-monitors", CHECKER_INTERVAL_MS, () => this.check());
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 

@@ -10,7 +10,6 @@ import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
-import { GoalHealth } from "../contract/goal.ts";
 import { Need } from "../needs.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
@@ -47,11 +46,11 @@ const Commits = z.record(RepoSlug, z.string().regex(/^[0-9a-f]{7,64}$/)).refine(
 /** `--source <repo>:<path>`: a repository file a monitor was written from. */
 const MonitorSourceRef = z.object({ repo: RepoSlug, path: SourcePath });
 /**
- * How `yard flow create`, `yard cron create` and `yard env set --create` make a draft: `draft` with `sheet` (a canvas's
- * id, or null or left out for the document the turn was sent from) puts its block in that document. In a project's box
- * what they make is always a draft of that project, whatever is sent. `sources`: the files it was written from.
+ * How `yard flow create`, `yard cron create` and `yard env set --create` make a draft: `draft` puts its block in the
+ * workspace's own document. In a project's box what they make is always a draft of that project, whatever is sent.
+ * `sources`: the files it was written from.
  */
-const DraftOptions = { draft: z.boolean().optional(), sheet: z.string().max(40).nullable().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
+const DraftOptions = { draft: z.boolean().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
 
 /** A file named from a box: relative, inside where the chat works. */
 const ChatMessagePath = z
@@ -162,7 +161,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
-	 * `yard chat message <chat|canvas:<id>|doc:<id>|project:<slug>>`: a message from this box's chat to another
+	 * `yard chat message <chat|doc:<id>|project:<slug>>`: a message from this box's chat to another
 	 * chat of the workspace, shown there as coming from the sending chat. A turn that such a message started never wakes
 	 * another chat.
 	 */
@@ -177,16 +176,18 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	/** `yard crew cancel <child>`: stops one of this chat's children. */
 	z.object({ op: z.literal("crew.cancel"), child: z.string().trim().min(1).max(60) }),
 	/**
+	 * `yard agent call <agent> --task <file> [--computer <name>]` (plan 10): a child chat where that agent does the task,
+	 * under its name; `--wait` reads `crew.status`. `computer`: one's name, what it needs (`windows`, `gpu`), or `any` for
+	 * the workspace's own. 409 `no_computer` when none that fits is online.
+	 */
+	z.object({ op: z.literal("agent.call"), agent: z.string().trim().min(1).max(80), task: z.string().trim().min(1).max(20_000), computer: z.string().trim().min(1).max(80).optional(), key: z.string().trim().min(1).max(120).optional() }),
+	/** `yard agent list`: the workspace's agents with their tags, first tasks and computers. */
+	z.object({ op: z.literal("agent.list") }),
+	/**
 	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
 	 * line naming this project. Nothing is posted in its chat and no turn starts.
 	 */
 	z.object({ op: z.literal("projects.note"), to: Slug.optional(), family: z.enum(["parent", "siblings", "children"]).optional(), title: z.string().trim().min(1).max(80), markdown: z.string().trim().min(1).max(20_000) }),
-	/**
-	 * `yard canvas create "<title>" [--doc <doc id or title>] [--after "<heading>"]`: a canvas of the workspace, from the
-	 * workspace's box. With `doc`, it is also placed in that doc of the workspace as `[[canvas:<id>]](title)`, after the
-	 * section `after` heads or at the end.
-	 */
-	z.object({ op: z.literal("canvases.create"), title: z.string().trim().min(1).max(80), doc: z.string().trim().min(1).max(200).optional(), after: z.string().trim().min(1).max(200).optional() }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
 	/** `yard doc edit <doc> --before <file> --after <file>`: an edit to a doc, applied at once (with Undo) when the person asked for it, else proposed for Accept. */
@@ -348,6 +349,26 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("actions.runs.show"), id: z.string().max(64) }),
 	z.object({ op: z.literal("actions.secret.ask"), name: z.string().regex(/^[A-Z_][A-Z0-9_]*$/).max(128), action: z.string().max(64).optional() }),
 	z.object({ op: z.literal("actions.tool.add"), name: z.string().regex(/^[a-z][a-z0-9_.-]*$/).max(64), version: z.string().max(100).optional(), script: z.string().min(1).max(64 * 1024), source: z.string().max(300).optional() }),
+	/**
+	 * `yard mod …` (docs/public/mods/): the mods on where the agent works, running their actions, and proposing a change
+	 * to a mod as a draft a person approves. The CLI reads the folder and sends its files; nothing is live until approved.
+	 */
+	z.object({ op: z.literal("mods.list") }),
+	/** Read the project's own `.yard/mods` again now (Yard keeps a read up to a minute); the mods on here after. */
+	z.object({ op: z.literal("mods.reload") }),
+	z.object({ op: z.literal("mods.run"), action: z.string().max(120), params: z.record(z.string(), z.string().max(4000)).default({}) }),
+	z.object({ op: z.literal("mods.show"), mod: z.string().max(64) }),
+	z.object({ op: z.literal("mods.draft"), mod: z.string().max(64), summary: z.string().trim().min(1).max(500), files: z.record(z.string().max(200), z.string().max(256 * 1024).nullable()), home: z.enum(["org", "workspace", "user"]).optional() }),
+	/**
+	 * Mods on GitHub (plan 04): install some or all of a repo's mods (and those they need; `.yard/mods.lock` follows),
+	 * propose a newer version as a draft, remove one, check a folder as a publish would, and publish (only with `yes`:
+	 * without it, the plan). An install is for the person unless they say otherwise.
+	 */
+	z.object({ op: z.literal("mods.add"), repo: z.string().max(201), ref: z.string().max(200).optional(), mods: z.array(z.string().max(200)).max(50).optional(), for: z.enum(["me", "workspace", "org"]).default("me") }),
+	z.object({ op: z.literal("mods.update"), mod: z.string().max(64) }),
+	z.object({ op: z.literal("mods.remove"), mod: z.string().max(64) }),
+	z.object({ op: z.literal("mods.check"), mod: z.string().max(64), files: z.record(z.string().max(200), z.string().max(256 * 1024)) }),
+	z.object({ op: z.literal("mods.publish"), mod: z.string().max(64), repo: z.string().max(201).optional(), path: z.string().max(200).optional(), version: z.string().max(20).optional(), changelog: z.string().max(10_000).optional(), yes: z.boolean().default(false) }),
 	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
 	z.object({ op: z.literal("incidents.list") }),
 	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),
@@ -367,10 +388,10 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		mapping: z.object({ x: z.string().max(200).optional(), y: z.array(z.string().max(200)).max(20).optional(), value: z.string().max(200).optional(), label: z.string().max(200).optional() }).optional(),
 	}),
 	/**
-	 * `yard insight add "<question>"` in the workspace's chat: a stat block on the tab the turn was sent from (or
-	 * `sheet`), whose own chat turns the question into a query for a person to approve.
+	 * `yard insight add "<question>"` in the workspace's chat: a stat block on the workspace's own document, whose own
+	 * chat turns the question into a query for a person to approve.
 	 */
-	z.object({ op: z.literal("insights.add"), question: z.string().trim().min(3).max(1000), source: z.string().max(100).optional(), viz: z.enum(["stat", "table", "line", "bar"]).optional(), sheet: z.string().max(40).optional(), job: z.string().uuid().optional() }),
+	z.object({ op: z.literal("insights.add"), question: z.string().trim().min(3).max(1000), source: z.string().max(100).optional(), viz: z.enum(["stat", "table", "line", "bar"]).optional(), job: z.string().uuid().optional() }),
 	/**
 	 * `yard insight tables [--source <name>] [--refresh]`: a connected database's tables and columns (names, types and
 	 * who gets each column's values; never a value). Read from the database in the box when they never were, or with
@@ -386,7 +407,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("goal.project.add"), goal: Slug.optional(), title: z.string().trim().min(1).max(80), plan: z.string().trim().min(1).max(20_000) }),
 	z.object({ op: z.literal("goal.met"), goal: Slug.optional() }),
 	z.object({ op: z.literal("goal.section"), goal: Slug.optional(), heading: z.string().trim().min(1).max(200) }),
-	z.object({ op: z.literal("goal.update"), goal: Slug.optional(), health: GoalHealth, text: z.string().trim().min(1).max(2000) }),
+	z.object({ op: z.literal("goal.update"), goal: Slug.optional(), health: z.enum(["on-track", "at-risk", "off-track"]), text: z.string().trim().min(1).max(2000) }),
 	z.object({ op: z.literal("goal.repo"), goal: Slug.optional(), repo: RepoSlug, branch: z.string().trim().max(200).optional() }),
 	/**
 	 * Remote runs (docs/runner.md → Remote runs), from a project's box only: what the project needs from a machine, the

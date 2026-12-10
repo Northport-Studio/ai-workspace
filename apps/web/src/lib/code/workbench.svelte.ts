@@ -8,7 +8,7 @@ export type PaperFileNode = { path: string; name: string; depth: number; dir: bo
 
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
-import { fileView, INTERNAL } from "#lib/files/view-options.svelte.ts";
+import { fileView, INTERNAL, type FileViewOptions } from "#lib/files/view-options.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { FileSearch } from "./file-search.svelte.ts";
@@ -47,6 +47,10 @@ export class WorkbenchState {
 	listError = $state<string | null>(null);
 	truncated = $state(false);
 	readonly openDirs = new SvelteSet<string>();
+	/** Which files the tree shows (hidden ones or not), for every workbench. */
+	readonly view: FileViewOptions = fileView;
+	/** Preview or Source for each Markdown file, kept for the session. */
+	readonly markdownViews: MarkdownViews = markdownViews;
 	/** Uncommitted changes by path, for the `A` / `M` / `D` badges. Empty where the root is not under git. */
 	#badges = $state.raw<ReadonlyMap<string, Badge>>(new Map());
 
@@ -356,18 +360,12 @@ export class WorkbenchState {
 			return true;
 		} catch (err) {
 			const code = (err as { code?: string }).code;
-			toast(code === "read_only" ? "Reference clones are read-only. Make changes in a project." : code === "runner_offline" ? "The runner is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
+			toast(code === "read_only" ? "Reference clones are read-only. Make changes in a project." : code === "runner_offline" ? "The computer is offline. Your changes are still in the editor." : `Could not save. ${(err as Error)?.message ?? ""}`.trim(), "error");
 			return false;
 		} finally {
 			this.saving = false;
 		}
 	}
-}
-
-export function formatSize(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 /** A Markdown file: opened rendered, with Source a switch away. */

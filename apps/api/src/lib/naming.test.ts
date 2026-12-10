@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildNamePrompt, cleanSlug, humanizeSlug, namedBranch, parseNameReply, uniqueBranch } from "./naming.ts";
+import { buildNamePrompt, humanizeSlug, namedBranch, parseNameReply, uniqueBranch } from "./naming.ts";
 
 describe("project naming", () => {
 	test("the reply Claude gave with no tools (apps/runner/src/agent/adapters/__fixtures__/claude-name.jsonl) is a name", () => {
@@ -33,7 +33,6 @@ describe("project naming", () => {
 		expect(name.slug.length).toBeLessThanOrEqual(40);
 		expect(name.title.length).toBeLessThanOrEqual(60);
 		expect(name.title.endsWith(".")).toBe(false);
-		expect(cleanSlug("--Hello, World!--")).toBe("hello-world");
 		expect(humanizeSlug("fix-login-redirect-2")).toBe("Login redirect 2");
 		expect(humanizeSlug("feat/")).toBe("");
 	});

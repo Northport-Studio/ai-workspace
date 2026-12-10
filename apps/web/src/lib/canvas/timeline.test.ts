@@ -11,8 +11,9 @@ describe("what Undo takes back next", () => {
 	const commits = [commit("agent", "Agent", "10:05:00"), commit("auto", "Alex", "10:03:20"), commit("old", "Hannah", "09:30:00"), commit("root", "Alex", "09:00:00")];
 	const base = { commits, me: "Alex", since, undone: new Set<string>() };
 
-	test("this session's step when it is newer than any saved change", () => {
+	test("this session's step when it is newer than any saved change, and this person's own autosaves are their steps, never undone as commits", () => {
 		expect(nextUndo({ ...base, localAt: at("10:06:00") })).toEqual({ kind: "local" });
+		expect(nextUndo({ ...base, localAt: at("10:03:00"), undone: new Set(["agent"]) })).toEqual({ kind: "local" });
 	});
 
 	test("a saved change by someone else that came after this session's newest step goes back to the commit before it", () => {
@@ -20,16 +21,10 @@ describe("what Undo takes back next", () => {
 		expect(next).toMatchObject({ kind: "git", commit: { sha: "agent" }, to: { sha: "auto" } });
 	});
 
-	test("this person's own autosaves in the session are their steps, never undone as commits", () => {
-		expect(nextUndo({ ...base, localAt: at("10:03:00"), undone: new Set(["agent"]) })).toEqual({ kind: "local" });
-	});
-
 	test("with no steps left, Undo goes on into the saved history from before the session", () => {
 		const next = nextUndo({ ...base, localAt: null, undone: new Set(["agent"]) });
 		expect(next).toMatchObject({ kind: "git", commit: { sha: "old" }, to: { sha: "root" } });
-	});
-
-	test("the first commit has nothing to go back to", () => {
+		// The first commit has nothing to go back to.
 		expect(nextUndo({ ...base, localAt: null, undone: new Set(["agent", "old"]) })).toBeNull();
 	});
 

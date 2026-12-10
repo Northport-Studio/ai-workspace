@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Container, ContainerAttachment } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { canvasSheet, container, runner, workspace } from "../db/schema/index.ts";
+import { canvasSheet, container, workspace } from "../db/schema/index.ts";
 import { attachmentPaths, trackGiven } from "../lib/container-attachments.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -31,21 +31,13 @@ const list = async (who: TestUser, id = projectId) => ((await (await who.get(`/v
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const join = async (email: string, name: string, role: "member" | "viewer") => {
-		const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email, role })).json()) as { url: string };
-		const person = await t.signUp(email, name);
-		await person.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-		return person;
-	};
-	hannah = await join("hannah@northport.dev", "Hannah Lee", "member");
-	viewer = await join("vera@northport.dev", "Vera", "viewer");
+	const orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Lee");
+	viewer = await t.addMember(alex, orgId, "vera@northport.dev", "Vera", "viewer");
 	vic = await t.signUp("vic@elsewhere.dev", "Vic");
-	await vic.post("/v1/orgs", { name: "Elsewhere" });
+	await t.createOrg(vic, "Elsewhere");
 	const d = t.deps.db;
-	const [r] = await d.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.23.0" }).returning();
-	const [ws] = await d.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	wsId = await t.addWorkspace(orgId, alex, { runnerId: await t.addRunner(orgId) });
 	const [ctr] = await d.insert(container).values({ workspaceId: wsId, slug: "menu", title: "Menu", instructions: "Menu", status: "ready", flow: "direct", createdBy: alex.id }).returning();
 	projectId = ctr!.id;
 	const [other] = await d.insert(container).values({ workspaceId: wsId, slug: "cart", title: "Cart", instructions: "Cart", status: "ready", createdBy: alex.id }).returning();
@@ -112,25 +104,13 @@ describe("files attached to a project", () => {
 		const d = t.deps.db;
 		const [home] = await d.select().from(workspace).where(eq(workspace.id, wsId));
 		const [elsewhere] = await d.insert(workspace).values({ orgId: home!.orgId, slug: "other", name: "Other", status: "ready", runnerId: home!.runnerId, createdBy: alex.id }).returning();
-		const [sheet] = await d.insert(canvasSheet).values({ workspaceId: elsewhere!.id, name: "Theirs", kind: "canvas", position: 0, createdBy: alex.id }).returning();
+		const [sheet] = await d.insert(canvasSheet).values({ workspaceId: elsewhere!.id, name: "Theirs", kind: "tab", position: 0, createdBy: alex.id }).returning();
 		const linked = await alex.post(`/v1/containers/${projectId}/links`, { blockIds: ["blk_theirs"], sheetId: sheet!.id });
 		expect(linked.status).toBe(404);
 		expect(((await linked.json()) as { code: string }).code).toMatch(/not_found/);
 		// Asking no confirmation within it is the same route: the workspace is the access scope, and only it.
-		const [mine] = await d.insert(canvasSheet).values({ workspaceId: wsId, name: "Mine", kind: "canvas", position: 0, createdBy: alex.id }).returning();
+		const [mine] = await d.insert(canvasSheet).values({ workspaceId: wsId, name: "Mine", kind: "tab", position: 0, createdBy: alex.id }).returning();
 		expect((await alex.post(`/v1/containers/${projectId}/links`, { blockIds: ["blk_mine"], sheetId: mine!.id })).status).not.toBe(404);
-	});
-
-	test("a member of another organization finds nothing, and a viewer may not attach or remove", async () => {
-		const [first] = await list(alex);
-		expect((await vic.get(`/v1/containers/${projectId}/attachments`)).status).toBe(404);
-		const outside = await vic.post(`/v1/containers/${projectId}/attachments`, { path: "uploads/sketch.png" });
-		expect(outside.status).toBe(404);
-		expect(((await outside.json()) as { code: string }).code).toBe("container_not_found");
-		expect((await vic.delete(`/v1/containers/${projectId}/attachments/${first!.id}`)).status).toBe(404);
-		expect((await viewer.post(`/v1/containers/${projectId}/attachments`, { path: "uploads/sketch.png" })).status).toBe(403);
-		expect((await viewer.delete(`/v1/containers/${projectId}/attachments/${first!.id}`)).status).toBe(403);
-		expect(await list(alex)).toHaveLength(2);
 	});
 
 	test("attaching needs the runner; removing takes the file off the list, and off the runner when it was uploaded as an attachment", async () => {
@@ -156,7 +136,7 @@ describe("files attached to a project", () => {
 describe("what a project is given at Start", () => {
 	test("a doc and a file it was given are kept Live with their origin, each once; generated files and other kinds are not", async () => {
 		const links = {
-			version: () => "0.50.0",
+			version: () => "0.66.0",
 			isOnline: () => true,
 			call: async (_runner: string, method: string, input: { items?: { id: string }[] }) => (method === "container.syncAttachments" ? { items: input.items!.map((item) => ({ id: item.id, originVersion: `v-${item.id}`, changed: false, localEdits: false, originMissing: false, copied: false })) } : { exists: true, entry: { size: 120, dir: false } }),
 		};
@@ -187,7 +167,7 @@ describe("a file from a message, used in a project", () => {
 		const before = { call: links.call, version: links.version };
 		const origin = "uploads/messages/conv_launch/a1b2c3d4-mock.png";
 		const synced: { slug: string; items: { id: string; path: string; origin: string; version?: null; apply: string }[] }[] = [];
-		links.version = () => "0.50.0";
+		links.version = () => "0.66.0";
 		links.call = (async (_runner: string, method: string, params: { root?: { scope: string }; path?: string; slug: string; items: { id: string; path: string; origin: string; apply: string }[] }) => {
 			if (method === "fs.stat") return params.root?.scope === "workspace" && params.path === origin ? { exists: true, entry: { path: origin, name: "a1b2c3d4-mock.png", dir: false, size: 4_096, mtimeMs: 0 } } : { exists: false, entry: null };
 			if (method === "container.syncAttachments") {

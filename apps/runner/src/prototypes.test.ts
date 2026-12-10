@@ -28,7 +28,24 @@ const wsDoc = () => docIds.workspace(wsId);
 const home = () => runner.test.runner.account(wsId).home;
 const container = (id: string) => alex.json<Container>(`/v1/containers/${id}`);
 const proto = async (id: string) => (await rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, id))) as Proto;
+const prototypes = async () => (await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype");
 const DIR = "prototypes/bulk-select-in-the-asset-library";
+
+type ChatState = { blockId: string; working: boolean; status: string; questions: { id: string; question: string; type: string; options?: string[] }[] };
+const blockChats = async () => (await alex.json<{ chats: ChatState[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats;
+const working = async (id: string) => (await blockChats()).some((c) => c.blockId === id && c.working);
+const turnEnds = (id: string) => until(async () => !(await working(id)), 30_000, "the turn to end");
+const blockChat = (blockId: string, title?: string) => alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId, sheetId: null, title } });
+
+/** A `yard-canvas` request written where the runner looks for them, and its answer. */
+type Answer = { ok: boolean; blockId?: string; existing?: boolean; round?: number; error?: string };
+async function ask(name: string, request: Record<string, unknown>): Promise<Answer> {
+	const requests = join(home(), ".yard/run/canvas");
+	mkdirSync(requests, { recursive: true });
+	writeFileSync(join(requests, `${name}.json`), JSON.stringify(request));
+	await until(() => existsSync(join(requests, `${name}.result.json`)), 30_000, "the runner's answer");
+	return JSON.parse(readFileSync(join(requests, `${name}.result.json`), "utf8")) as Answer;
+}
 
 beforeAll(async () => {
 	gh = startFakeGithub();
@@ -57,10 +74,10 @@ describe("prototypes", () => {
 			connectBlocks(doc, block.id, note.id);
 			return { protoId: block.id, noteId: note.id };
 		}));
-		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: protoId, sheetId: null, title: "Bulk select in the asset library" } });
+		const chat = await blockChat(protoId, "Bulk select in the asset library");
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: prototypeRequestMessage({ what: "Bulk select in the asset library", blocks: ["Support thread"] }), contextBlockIds: [noteId] } });
 		// The block says it is working while the turn runs.
-		await until(async () => (await alex.json<{ chats: { blockId: string; working: boolean }[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.some((c) => c.blockId === protoId && c.working), 20_000, "the block to be working");
+		await until(() => working(protoId), 20_000, "the block to be working");
 		await until(async () => (await proto(protoId)).round === 1, 60_000, "round 1");
 
 		const block = await proto(protoId);
@@ -76,8 +93,8 @@ describe("prototypes", () => {
 		expect(block.sources).toContain(`block:${noteId}`);
 		expect((await rooms().read(wsDoc(), runner.runnerId, (doc) => readEdges(doc))).some((e) => e.from === protoId && e.to === noteId)).toBe(true);
 		// One block shows the folder: the command filled the one that was there.
-		expect((await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(1);
-		await until(async () => !(await alex.json<{ chats: { blockId: string; working: boolean }[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.some((c) => c.blockId === protoId && c.working), 30_000, "the turn to end");
+		expect(await prototypes()).toHaveLength(1);
+		await turnEnds(protoId);
 	}, 120_000);
 
 	test("Refine sends the open comments and makes round 2: they become its history, the other screen is unchanged, round 1 stays", async () => {
@@ -87,7 +104,7 @@ describe("prototypes", () => {
 		const { comments, sent } = sendForRefine([{ id: "cmt_a", screen: "bulk-bar", text: "Say how many assets are selected.", author: "Alex K", authorId: "usr_x", at }], before.round);
 		// The capture of today is marked "Not kept": round 2 leaves it out, whatever the agent copies.
 		await rooms().edit(wsDoc(), runner.runnerId, (doc) => void updateBlock(doc, protoId, { comments, screens: before.screens.map((s) => (s.id === "today" ? { ...s, kept: false } : s)) } as never));
-		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: protoId, sheetId: null } });
+		const chat = await blockChat(protoId);
 		const text = prototypeRefineMessage({ title: before.title, dir: before.dir, round: before.round, screens: before.screens, comments: sent });
 		expect(text).toContain("Screen “Bulk bar” (id bulk-bar, page prototypes/bulk-select-in-the-asset-library/round-1/bulk-bar.html):");
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text, contextBlockIds: [protoId] } });
@@ -114,17 +131,10 @@ describe("prototypes", () => {
 		expect(file("round-2/selecting.html").equals(file("round-1/selecting.html"))).toBe(true);
 		expect(file("round-2/shots/selecting.png").equals(file("round-1/shots/selecting.png"))).toBe(true);
 		expect(file("round-2/bulk-bar.html").equals(file("round-1/bulk-bar.html"))).toBe(false);
-		await until(async () => !(await alex.json<{ chats: { blockId: string; working: boolean }[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.some((c) => c.blockId === protoId && c.working), 30_000, "the turn to end");
+		await turnEnds(protoId);
 	}, 120_000);
 
 	test("a manifest that names a picture that is not there, or a folder outside prototypes/, is refused", async () => {
-		const requests = join(home(), ".yard/run/canvas");
-		mkdirSync(requests, { recursive: true });
-		const ask = async (name: string, request: Record<string, unknown>) => {
-			writeFileSync(join(requests, `${name}.json`), JSON.stringify(request));
-			await until(() => existsSync(join(requests, `${name}.result.json`)), 20_000, "the runner's answer");
-			return JSON.parse(readFileSync(join(requests, `${name}.result.json`), "utf8")) as { ok: boolean; error?: string };
-		};
 		mkdirSync(join(home(), "prototypes/broken/round-1"), { recursive: true });
 		writeFileSync(join(home(), "prototypes/broken/round-1/a.html"), "<p>a</p>");
 		writeFileSync(join(home(), "prototypes/broken/prototype.json"), JSON.stringify({ title: "Broken", rounds: [{ round: 1, screens: [{ id: "a", name: "A", page: "round-1/a.html", image: "round-1/shots/a.png" }] }] }));
@@ -133,18 +143,11 @@ describe("prototypes", () => {
 		expect(missing.error).toContain("prototypes/broken/round-1/shots/a.png");
 		expect((await ask("p2", { op: "prototype", dir: "uploads" })).ok).toBe(false);
 		expect((await ask("p3", { op: "prototype", dir: "prototypes/../canvas" })).ok).toBe(false);
-		expect((await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(1);
+		expect(await prototypes()).toHaveLength(1);
 		rmSync(join(home(), "prototypes/broken"), { recursive: true, force: true });
 	}, 60_000);
 
 	test("asked without --block, the command fills the one block still waiting for its prototype instead of adding a second", async () => {
-		const requests = join(home(), ".yard/run/canvas");
-		mkdirSync(requests, { recursive: true });
-		const ask = async (name: string, request: Record<string, unknown>) => {
-			writeFileSync(join(requests, `${name}.json`), JSON.stringify(request));
-			await until(() => existsSync(join(requests, `${name}.result.json`)), 20_000, "the runner's answer");
-			return JSON.parse(readFileSync(join(requests, `${name}.result.json`), "utf8")) as { ok: boolean; blockId?: string; existing?: boolean; error?: string };
-		};
 		const folder = (slug: string) => {
 			mkdirSync(join(home(), `prototypes/${slug}/round-1/shots`), { recursive: true });
 			writeFileSync(join(home(), `prototypes/${slug}/round-1/shots/a.png`), "png");
@@ -166,13 +169,6 @@ describe("prototypes", () => {
 	}, 60_000);
 
 	test("the manifest's limit is 4 MB in UTF-8 bytes: a long change log is taken, a larger one is refused with its size, and following it leaves the block alone", async () => {
-		const requests = join(home(), ".yard/run/canvas");
-		mkdirSync(requests, { recursive: true });
-		const ask = async (name: string, request: Record<string, unknown>) => {
-			writeFileSync(join(requests, `${name}.json`), JSON.stringify(request));
-			await until(() => existsSync(join(requests, `${name}.result.json`)), 30_000, "the runner's answer");
-			return JSON.parse(readFileSync(join(requests, `${name}.result.json`), "utf8")) as { ok: boolean; blockId?: string; round?: number; error?: string };
-		};
 		const slug = "long-change-log";
 		const dir = join(home(), `prototypes/${slug}`);
 		for (let n = 1; n <= 40; n++) {
@@ -185,54 +181,49 @@ describe("prototypes", () => {
 			const changes = { changed: Array.from({ length: 60 }, () => ({ what: text(400), why: text(600), screens: ["a"] })), untouched: Array.from({ length: 60 }, () => ({ what: text(400), note: text(400) })) };
 			return JSON.stringify({ title: "Long change log", rounds: Array.from({ length: rounds }, (_, i) => ({ round: i + 1, screens: [{ id: "a", name: "A", image: `round-${i + 1}/shots/a.png`, capture: true }], changes })) });
 		};
-		const write = (text: string) => writeFileSync(join(dir, "prototype.json"), text);
-		const block = async (id: string) => (await rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, id))) as Proto;
+		let n = 0;
+		const send = (text: string) => (writeFileSync(join(dir, "prototype.json"), text), ask(`size-${++n}`, { op: "prototype", dir: `prototypes/${slug}` }));
 
 		// About 330 000 three-byte characters, about 1 MB: taken.
 		const wide = manifest(3, "語");
 		expect(wide.length).toBeLessThan(400_000);
 		expect(Buffer.byteLength(wide)).toBeGreaterThan(900_000);
-		write(wide);
-		const first = await ask("size-1", { op: "prototype", dir: `prototypes/${slug}` });
+		const first = await send(wide);
 		expect(first).toMatchObject({ ok: true, round: 3 });
 		const id = first.blockId!;
 
 		// About 1.1 MB of ASCII over ten rounds: taken, and the block shows the highest round.
 		const long = manifest(10, "x");
 		expect(Buffer.byteLength(long)).toBeGreaterThan(1_000_000);
-		write(long);
-		expect(await ask("size-2", { op: "prototype", dir: `prototypes/${slug}` })).toMatchObject({ ok: true, round: 10 });
-		await until(async () => (await block(id)).round === 10, 10_000, "round 10 on the block");
-		const before = await block(id);
+		expect(await send(long)).toMatchObject({ ok: true, round: 10 });
+		await until(async () => (await proto(id)).round === 10, 10_000, "round 10 on the block");
+		const before = await proto(id);
 		expect(before.rounds.map((r) => r.round)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 
 		// Over 4 MB: refused with its size and what to trim, and the block is as it was.
-		write(manifest(40, "x"));
-		const over = await ask("size-3", { op: "prototype", dir: `prototypes/${slug}` });
+		const over = await send(manifest(40, "x"));
 		expect(over.ok).toBe(false);
 		expect(over.error).toMatch(new RegExp(`^prototypes/${slug}/prototype\\.json is 4\\.\\d MB, over the 4 MB limit: shorten the change logs of earlier rounds`));
-		expect(await block(id)).toEqual(before);
+		expect(await proto(id)).toEqual(before);
 
 		// Fewer characters than the limit, more bytes: measured in bytes, so refused.
 		const dense = manifest(14, "語");
 		expect(dense.length).toBeLessThan(4 * 1024 * 1024);
 		expect(Buffer.byteLength(dense)).toBeGreaterThan(4 * 1024 * 1024);
-		write(dense);
-		const bytes = await ask("size-4", { op: "prototype", dir: `prototypes/${slug}` });
-		expect(bytes.error).toMatch(/is 4\.\d MB, over the 4 MB limit/);
-		expect(await block(id)).toEqual(before);
+		expect((await send(dense)).error).toMatch(/is 4\.\d MB, over the 4 MB limit/);
+		expect(await proto(id)).toEqual(before);
 
 		// Written without the command: following the manifest skips it, warns once for this content, and does not throw.
 		const warn = spyOn(log, "warn");
 		try {
-			write(manifest(41, "x"));
+			writeFileSync(join(dir, "prototype.json"), manifest(41, "x"));
 			expect(runner.test.runner.docs.followPrototypes(wsId, null)).toBe(0);
 			expect(runner.test.runner.docs.followPrototypes(wsId, null)).toBe(0);
 			await Bun.sleep(1_500);
 			const warned = warn.mock.calls.filter(([event]) => event === "prototype_manifest_too_large");
 			expect(warned).toHaveLength(1);
 			expect(warned[0]?.[1]).toMatchObject({ dir: `prototypes/${slug}`, block: id });
-			expect(await block(id)).toEqual(before);
+			expect(await proto(id)).toEqual(before);
 		} finally {
 			warn.mockRestore();
 		}
@@ -290,7 +281,7 @@ describe("prototypes", () => {
 	test("a prototype asked for inside a project is written into the project's directory and document, not into the workspace's library", async () => {
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Folder permissions", blockIds: [], flow: "direct", start: false } });
 		await until(async () => (await container(made.id)).status !== "creating", 60_000, "the project to be set up");
-		const before = (await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype").length;
+		const before = (await prototypes()).length;
 		const chats = await alex.json<{ chats: { id: string }[] }>(`/v1/workspaces/${wsId}/chats?container=${made.id}`);
 		await alex.json(`/v1/chats/${chats.chats[0]!.id}/messages`, { json: { text: "Make a prototype: Share a folder" } });
 		const inProject = () => rooms().read(docIds.container(wsId, made.slug), runner.runnerId, (doc) => readBlocks(doc).find((b) => b.type === "prototype")) as Promise<Proto | undefined>;
@@ -300,7 +291,7 @@ describe("prototypes", () => {
 		expect((block as { origin?: string }).origin).toBeUndefined();
 		expect(existsSync(join(home(), made.slug, "prototypes/share-a-folder/round-1/bulk-bar.html"))).toBe(true);
 		expect(existsSync(join(home(), "prototypes/share-a-folder"))).toBe(false);
-		expect((await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(before);
+		expect(await prototypes()).toHaveLength(before);
 		await until(async () => (await container(made.id)).agentState !== "running", 60_000, "the agent to finish");
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 120_000);
@@ -326,9 +317,9 @@ describe("prototypes", () => {
 		}
 		manifest.rounds.push({ round: 3, screens: two.screens.map((screen) => ({ ...screen, ...(screen.page ? { page: moved(screen.page) } : {}), image: moved(screen.image) })), changes: { changed: [{ what: "Sticky bar", why: "A comment asked for it", screens: ["bulk-bar"] }], untouched: [{ what: "Chat list on the right" }] } });
 		writeFileSync(join(dir, "prototype.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: protoId, sheetId: null } });
+		const chat = await blockChat(protoId);
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say Round 3 is written.", contextBlockIds: [protoId] } });
-		await until(async () => !(await alex.json<{ chats: { blockId: string; working: boolean }[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.some((c) => c.blockId === protoId && c.working), 30_000, "the turn to end");
+		await turnEnds(protoId);
 
 		await until(async () => (await proto(protoId)).round === 3, 15_000, "round 3 on the block");
 		const block = await proto(protoId);
@@ -343,12 +334,11 @@ describe("prototypes", () => {
 	}, 120_000);
 	test("a prototype with nothing to go on asks first, with the References choice; answering makes round 1", async () => {
 		const id = await rooms().edit(wsDoc(), runner.runnerId, (doc) => addBlock(doc, { type: "prototype", x: 0, y: 900, title: "Client portal", request: { what: "Client portal" } }).id);
-		const chat = await alex.json<{ id: string }>(`/v1/workspaces/${wsId}/block-chats`, { json: { blockId: id, sheetId: null, title: "Client portal" } });
+		const chat = await blockChat(id, "Client portal");
 		const text = prototypeRequestMessage({ what: "Client portal" });
 		expect(text).toContain("No context was given");
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text, contextBlockIds: [] } });
-		type State = { blockId: string; working: boolean; status: string; questions: { id: string; question: string; type: string; options?: string[] }[] };
-		const stateOf = async () => (await alex.json<{ chats: State[] }>(`/v1/workspaces/${wsId}/block-chats?sheet=first`)).chats.find((c) => c.blockId === id);
+		const stateOf = async () => (await blockChats()).find((c) => c.blockId === id);
 		// The turn ends with questions and no round: the block shows "Needs your answers".
 		await until(async () => (await stateOf())?.status === "awaiting_input", 60_000, "the questions");
 		const asked = (await stateOf())!.questions;
@@ -358,7 +348,7 @@ describe("prototypes", () => {
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: formatAnswers(asked as never, { for: "Clients see their files", platform: "Web", refs: "No references, just start" }), contextBlockIds: [id] } });
 		await until(async () => (await proto(id)).round === 1, 60_000, "round 1 after the answers");
 		expect((await proto(id)).dir).toBe("prototypes/client-portal");
-		await until(async () => !(await stateOf())?.working, 30_000, "the turn to end");
+		await turnEnds(id);
 	}, 120_000);
 });
 

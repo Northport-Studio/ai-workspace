@@ -20,11 +20,12 @@
 	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { needsYouRows } from "#lib/workspace/home-lists.ts";
+	import { ModReauthListState } from "#lib/mods/reauth.svelte.ts";
 	import { investigationHref, investigationsOf } from "#lib/workspace/investigations.ts";
 	import { libraryHref } from "#lib/library/screen.svelte.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { prototypeHref } from "#lib/workspace/nav-items.svelte.ts";
-	import { MAIN_SHEET, tabHref } from "#lib/workspace/places.ts";
+	import { MAIN_SHEET } from "#lib/workspace/places.ts";
 	import { FREQUENT_AT, listFor } from "#lib/workspace/recent.ts";
 	import { kindNote, pickUpRows } from "#lib/workspace/home-rows.ts";
 
@@ -32,6 +33,7 @@
 	import type { WorkMode } from "@yard/shared/ui";
 	import StartBox from "#lib/workspace/StartBox.svelte";
 	import BindPrompt from "#lib/crew/BindPrompt.svelte";
+	import { CrewState } from "#lib/crew/crew.svelte.ts";
 
 	const session = useSession();
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
@@ -65,14 +67,19 @@
 	const sidebar = useSidebar();
 	const overview = untrack(() => new OverviewState(session, sidebar, () => base));
 	$effect(() => untrack(() => void overview.load()));
+	/** The crew the bind prompt reads: whether an account of mine is bound to this workspace. */
+	const bindCrew = new CrewState({ workspaceId: session.workspace!.id, toast: (text, tone) => session.toast(text, tone) });
 	const people = new PeopleCount();
 	$effect(() => untrack(() => void people.load(workspace.id)));
+	const reauth = new ModReauthListState();
+	$effect(() => untrack(() => void reauth.load(workspace.id)));
 	const loading = $derived(!session.containerState?.loaded);
 	const open = (href: string) => void goto(href);
 
 	// ── Needs you ───────────────────────────────────────────────────
-	// Projects, and the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active).
-	const needsYou = $derived(needsYouRows(session.containers, { project: (slug) => `${base}/c/${slug}` }, open, sidebar()?.asking ?? []));
+	// Projects, the docs, prototypes, research and sheets whose chat asks something (as the sidebar's Active), and mods
+	// a change asked the person to sign in to again.
+	const needsYou = $derived(needsYouRows(session.containers, { project: (slug) => `${base}/c/${slug}`, mod: (id) => `${base}/mods/${id}` }, open, sidebar()?.asking ?? [], reauth.items));
 
 	// ── Recent files ────────────────────────────────────────────────
 	const KIND: Record<string, { word: string; icon: IconName }> = {
@@ -121,14 +128,13 @@
 				const found = investigationsOf(sheets).find((i) => i.sheetId === item.id);
 				if (found) push("research", { kind: "canvas", id: found.sheetId, label: found.title }, found.title, investigationHref(base, found, sheets), when);
 			} else {
-				push("file", { kind: "file", id: item.id, label: item.title }, item.title, `${base}/files?path=${encodeURIComponent(item.id)}`, when);
+				push("file", { kind: "file", id: item.id, label: item.title }, item.title, `${base}/everything?path=${encodeURIComponent(item.id)}`, when);
 			}
 		}
 		often = false;
 		const newest = [...library.docs.filter((doc) => !doc.archived)].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 		for (const doc of newest) push("doc", { kind: "doc", id: doc.id, label: doc.title }, doc.title, libraryHref(base, doc.sheetId, { doc: doc.id }), relativeTime(doc.createdAt));
 		for (const proto of library.prototypes.filter((p) => !p.archived)) push("prototype", { kind: "prototype", id: proto.id, label: proto.title }, proto.title, prototypeHref(base, proto.sheetId, proto.id), "");
-		for (const sheet of sheets.canvases ?? []) if (sheet.id) push("canvas", { kind: "canvas", id: sheet.id, label: sheet.name || "Sheet" }, sheet.name || "Sheet", tabHref(base, sheet.id), relativeTime((sheet as { updatedAt?: string }).updatedAt));
 		for (const repo of sidebar()?.repoRows ?? []) push("repo", { kind: "repo", id: repo.id, label: repo.title }, repo.title, repo.href ?? `${base}/repos`, "");
 		// The open tabs left unfinished lead (unsent text, a selection), each saying how it was left; then 5 of the rest.
 		const tabs = (session.openTabs?.tabs ?? []).map((tab) => ({ key: tab.key, ref: tab.ref, label: tab.label, href: `${base}${tab.href}`, selected: tab.selection?.text, draft: tab.draft }));
@@ -149,16 +155,12 @@
 		current.choose(mode);
 		current.inline[0]?.focus();
 	}
-	const starters = $derived.by((): HomeListRow[] => {
-		const agent = draft?.agent.provider ? (draft.agent.agents.find((entry) => entry.id === draft!.agent.provider)?.label ?? "The agent") : "The agent";
-		return [
-			...(hasRepo ? [] : [{ key: "repo", label: "Connect a repository", detail: "Agents work on its code, each in its own container. Ask, Project and Prototype need one.", action: { label: "Connect GitHub", primary: true, onclick: () => void openConnectRepos() }, data: { "data-home-start": "repo" } }]),
-			{ key: "ask", label: "Ask about your code", detail: `${agent} reads it and answers. Nothing is changed.`, action: { label: "Ask a question", onclick: () => startIn("ask") }, data: { "data-home-start": "ask" } },
-			{ key: "work", label: "Change your code", detail: "A project works on a new branch. You review the diff and merge.", action: { label: "Start a project", onclick: () => startIn("work") }, data: { "data-home-start": "work" } },
-			{ key: "prototype", label: "Mock up a screen", detail: "It draws screens on your product's own pages for people to comment on.", action: { label: "Make a prototype", onclick: () => startIn("prototype") }, data: { "data-home-start": "prototype" } },
-
-		];
-	});
+	// What a new workspace still lacks, not kinds of work: the composer above says what to build (R3: "change my code /
+	// build a tool / ask a question" were irrelevant there).
+	const starters = $derived.by((): HomeListRow[] => [
+		...(hasRepo ? [] : [{ key: "repo", label: "Connect a repository", detail: "Agents work on its code, each in its own container. Ask, Project and Prototype need one.", action: { label: "Connect GitHub", primary: true, onclick: () => void openConnectRepos() }, data: { "data-home-start": "repo" } }]),
+		{ key: "prototype", label: "Mock up a screen", detail: "It draws screens on your product's own pages for people to comment on.", action: { label: "Make a prototype", onclick: () => startIn("prototype") }, data: { "data-home-start": "prototype" } },
+	]);
 	let uploadPicker = $state<HTMLInputElement>();
 	let filesOver = $state(false);
 
@@ -199,8 +201,14 @@
 			<FirstRun rows={firstRunRows} later onaction={firstRunAction} onlater={() => void session.setQuickStartHidden(true)} />
 		{:else}
 			{#if draft}
-				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
-				<div class="-mt-2" data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
+				{#if session.canEdit}<BindPrompt workspaceId={session.workspace!.id} crew={bindCrew} agent={draft.agent} toast={(text, tone) => session.toast(text, tone)} />{/if}
+				<section class="flex flex-col gap-3" aria-labelledby="home-build" data-home-section="build">
+					<div class="flex flex-col gap-1">
+						<h2 id="home-build" class="m-0 text-h2 font-bold max-sm:text-h3">What should we build?</h2>
+						<p class="m-0 text-body text-fg-muted">Say it in a sentence. Drag in anything as context: a doc, a canvas, a running app, a file from your computer.</p>
+					</div>
+					<div data-overview-composer><StartBox {draft} inline plain placeholder={PLACEHOLDER} rows={2} /></div>
+				</section>
 			{/if}
 
 		{/if}
@@ -208,7 +216,7 @@
 		{#if empty && !firstRun}
 			<section class="flex flex-col gap-3" aria-labelledby="home-start" data-home-section="start">
 				<h2 id="home-start" class="m-0 text-h3 font-bold">Start here</h2>
-				<p class="m-0 text-body text-fg-muted">Yard runs agents on your repositories, each in its own container. Pick one to see how it works, or type above.</p>
+				<p class="m-0 text-body text-fg-muted">Yard runs agents on your repositories, each in its own container. Say what to build above, or start with one of these.</p>
 				<HomeList rows={starters} label="Start here" />
 			</section>
 		{/if}
@@ -242,7 +250,7 @@
 		>
 			<div class="flex items-baseline gap-3">
 				<h2 id="home-recent" class="m-0 flex-1 text-h3 font-bold">{empty ? "Files" : "Recent files"}</h2>
-				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/files">All files</a>{/if}
+				{#if !empty}<a class="text-body font-medium text-accent-text no-underline hover:underline" href="{base}/everything?kind=files">All files</a>{/if}
 			</div>
 			{#if recent.length || loading}
 				<HomeList rows={recent} label="Recent files" loading={loading ? 5 : 0} onopen={(row) => row.href && open(row.href)} />

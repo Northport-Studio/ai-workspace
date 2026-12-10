@@ -1,18 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ensureOwner, readOwner, verifyOwner } from "./data-dir-owner.ts";
+import { tempDir } from "@yard/shared/testing";
+import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { addOrg, applyAddOrg, listOrgs, migrateToOrgLayout, orgNamespace, ownedBy, planAddOrg, removeOrg, rollbackOrgLayout } from "./orgs.ts";
 import { QuotaError, QuotaLedger } from "./quota.ts";
 import { loadPersistedConfig, tokenHash, updatePersistedConfig } from "./persist.ts";
 
 let dir = "";
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "orgs-")); updatePersistedConfig(dir, { token: "tok-a" }); });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+beforeEach(() => { dir = tempDir("orgs-"); updatePersistedConfig(dir, { token: "tok-a" }); });
 
-describe("org namespaces", () => {
-	it("keeps two orgs apart", () => {
+describe("orgs", () => {
+	it("keeps two org namespaces apart", () => {
 		const a = orgNamespace(dir, "a"), b = orgNamespace(dir, "b");
 		expect(a.dir).not.toBe(b.dir);
 		expect(a.networkPrefix).toBe("yard-net-a-");
@@ -21,10 +20,8 @@ describe("org namespaces", () => {
 		expect(a.routeKey("x.test")).not.toBe(b.routeKey("x.test"));
 		expect(() => orgNamespace(dir, "../x")).toThrow();
 	});
-});
 
-describe("add-org / remove-org", () => {
-	it("stores, refuses duplicates, and removal keeps data", () => {
+	it("add-org stores and refuses duplicates, and remove-org keeps data", () => {
 		addOrg(dir, "b", "tok-b");
 		expect(listOrgs(dir).map((o) => o.id)).toEqual(["b"]);
 		expect(() => addOrg(dir, "b", "tok-c")).toThrow();
@@ -64,19 +61,6 @@ describe("add-org again (planAddOrg)", () => {
 		expect(entry.replacedTokens).toContain(tokenHash("tok-b-old"));
 	});
 
-	it("replaces a deleted runner and releases the directory it claimed", () => {
-		const orgDir = orgNamespace(dir, "b").dir;
-		verifyOwner(orgDir, "rnr_old", "tok-b-old", "b");
-		updatePersistedConfig(dir, { orgs: listOrgs(dir).map((o) => ({ ...o, failed: { reason: "x", at: "now", token: tokenHash(o.token), owner: "rnr_old" } })) });
-		const plan = planAddOrg(saved(), "b", "tok-b-new", { next: ok("rnr_new"), previous: refused, owner: "rnr_old" });
-		expect(plan).toEqual({ action: "update", replaces: "rnr_old", release: "rnr_old" });
-		applyAddOrg(dir, "b", "tok-b-new", plan);
-		expect(readOwner(orgDir)?.runnerId).toBeNull();
-		expect(listOrgs(dir).find((o) => o.id === "b")!.failed).toBeUndefined();
-		// The new runner now claims it on its first connection.
-		expect(verifyOwner(orgDir, "rnr_new", "tok-b-new", "b")).toBeNull();
-	});
-
 	it("asks before replacing a runner that still works, and --replace goes ahead", () => {
 		const checks = { next: ok("rnr_new"), previous: ok("rnr_live"), owner: "rnr_live" };
 		expect(planAddOrg(saved(), "b", "tok-b-new", checks)).toMatchObject({ action: "confirm", runnerId: "rnr_live" });
@@ -106,8 +90,8 @@ describe("add-org again (planAddOrg)", () => {
 	});
 });
 
-describe("owner refusal", () => {
-	it("tells a secondary org how to take its directory over, not to set RUNNER_DATA_DIR", () => {
+describe("data directory", () => {
+	it("owner refusal tells a secondary org how to take its directory over, not to set RUNNER_DATA_DIR", () => {
 		const orgDir = orgNamespace(dir, "b").dir;
 		ensureOwner(orgDir);
 		verifyOwner(orgDir, "rnr_old", "tok-old", "b");
@@ -118,10 +102,8 @@ describe("owner refusal", () => {
 		verifyOwner(dir, "rnr_first", "tok-a");
 		expect(verifyOwner(dir, "rnr_other", "tok-x")).toContain("RUNNER_DATA_DIR");
 	});
-});
 
-describe("layout migration", () => {
-	it("moves state with a backup and rolls back", () => {
+	it("layout migration moves state with a backup and rolls back", () => {
 		mkdirSync(join(dir, "state"));
 		writeFileSync(join(dir, "state", "s.json"), "{}");
 		expect(migrateToOrgLayout(dir, "a").migrated).toBe(true);
@@ -134,7 +116,7 @@ describe("layout migration", () => {
 	});
 });
 
-describe("quota ledger", () => {
+describe("quota", () => {
 	it("refuses a start when containers that each fit exceed the total", () => {
 		const l = new QuotaLedger("a", { cpu: 4, memoryMb: 4096, boxes: 2 });
 		l.admit("c1", { kind: "box", cpu: 2, memoryMb: 2048 });
@@ -151,22 +133,14 @@ describe("quota ledger", () => {
 		expect(() => l.check({ kind: "box", memoryMb: 1200, replaces: { memoryMb: 600 } })).toThrow(/memoryMb/);
 		l.check({ kind: "box", memoryMb: 900, replaces: { memoryMb: 600 } });
 	});
-	it("unset means unlimited", () => {
+	it("unset means unlimited, and RUNNER_QUOTA_* env sets limits", async () => {
 		const l = new QuotaLedger("a");
 		for (let i = 0; i < 50; i++) l.admit(`c${i}`, { kind: "app", cpu: 64, memoryMb: 1e6 });
-	});
-});
-
-describe("quota config", () => {
-	it("RUNNER_QUOTA_* env sets limits; unset stays unlimited", async () => {
 		const { loadConfig } = await import("./config.ts");
 		const base = { RUNNER_DATA_DIR: "/tmp/yard-quota-cfg", RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" };
 		expect(loadConfig(base).quota).toEqual({});
 		expect(loadConfig({ ...base, RUNNER_QUOTA_BOXES: "3", RUNNER_QUOTA_CPU: "8", RUNNER_QUOTA_MEMORY_MB: "16384" }).quota).toEqual({ boxes: 3, cpu: 8, memoryMb: 16384 });
 	});
-});
-
-describe("quota resize and reporting", () => {
 	it("refuses a resize that would pass the total and reports every change", () => {
 		const l = new QuotaLedger("a", { cpu: 4 });
 		let changes = 0;

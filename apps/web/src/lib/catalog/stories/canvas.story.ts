@@ -28,7 +28,7 @@ const chrome = (component: string, note: string, rest: { argTypes: Record<string
 
 const noteKinds = ["short", "long", "rich", "empty", "rich text"];
 const fileKinds = ["markdown", "code", "text", "image", "audio", "other"];
-const repoStates = ["default", "cloning", "clone failed", "runner offline", "fetching", "checking out", "read-only", "project canvas", "counts unknown"];
+const repoStates = ["default", "cloning", "clone failed", "computer offline", "fetching", "checking out", "read-only", "project canvas", "counts unknown"];
 const containerStates = ["creating", "draft", "working", "needs input", "background run failing", "error", "stopped", "setup failed", "done"];
 
 export default [
@@ -154,7 +154,7 @@ export default [
 			"Long branch": { name: "northport/atlas", branch: "feat/asset-folders-with-nested-permissions-and-audit-trail", width: 300, projects: false },
 			"Project canvas": { name: "northport/atlas", branch: "ctr/bulk-select", state: "project canvas", width: 300 },
 			Fetching: { name: "northport/atlas", state: "fetching", width: 300 },
-			"Runner offline": { name: "northport/atlas", state: "runner offline", width: 300 },
+			"Computer offline": { name: "northport/atlas", state: "computer offline", width: 300 },
 		},
 	}),
 	box("BlockTile", "a block shown small, in a group or in a project's frame: note, image, file, link, code, repo, a group; linked from the workspace; being dragged out; as a button", {
@@ -241,9 +241,9 @@ export default [
 	}),
 
 	// ── Canvas chrome ───────────────────────────────────────────────────────
-	chrome("CanvasOfflinePill", "top centre of a canvas while it is read-only: red while the runner is offline, yellow while only the connection lags", {
+	chrome("CanvasOfflinePill", "top centre of a canvas while it is read-only: red while the computer is offline, yellow while only the connection lags", {
 		argTypes: { text: text(), tone: sel("offline", "warn"), detail: text("Tooltip"), width: num(160, 400, 20) },
-		args: { text: "", tone: "offline", detail: "Changes are not saved until the runner is back.", width: 400 },
+		args: { text: "", tone: "offline", detail: "Changes are not saved until the computer is back.", width: 400 },
 		presets: { Offline: {}, Lagging: { text: "Connection lagging, read-only", tone: "warn", detail: "The connection is lagging. Nothing can be changed until it recovers." }, Narrow: { width: 200 } },
 		surface,
 	}),

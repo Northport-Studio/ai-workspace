@@ -12,6 +12,9 @@ export interface WorkFacts {
 	plan: boolean;
 	prototypes: number;
 	sheets: number;
+	/** The project's mod switches (plan 16): opened from the project menu, never a tab on the row. A mod's own views
+	 * (`project.tab`) are tabs of their own, named by the mod: `modTabs`. */
+	modSwitches?: boolean;
 }
 
 export function workTabIds(facts: WorkFacts): ProjectViewId[] {
@@ -26,20 +29,36 @@ export function workTabIds(facts: WorkFacts): ProjectViewId[] {
 		files: true,
 		apps: true,
 		talk: true,
+		mods: !!facts.modSwitches,
 		crew: true,
 	};
 	return PROJECT_VIEWS.filter((id) => has[id]);
 }
 
 /**
- * The views that are not tabs of their own: the full context list and the crew. The context row and the header say
- * what they hold; the project menu opens them, and the open one shows as a tab while it is.
+ * The views that are not tabs of their own: the full context list, the crew and the project's mod switches. The
+ * context row and the header say what they hold; the project menu opens them, and the open one shows as a tab while it is.
  */
-export const MORE_VIEWS: ProjectViewId[] = ["context", "crew"];
+export const MORE_VIEWS: ProjectViewId[] = ["context", "crew", "mods"];
 /** Their names in the project menu: "Context" there is the full list behind the context row. */
-export const MORE_VIEW_LABEL: Record<string, string> = { context: "All context", crew: "Crew" };
+export const MORE_VIEW_LABEL: Record<string, string> = { context: "All context", crew: "Crew", mods: "Mods for this project" };
 /** The row's order: the summary, what was asked for, what changed, what was made, then the files and the app. */
 const ROW_ORDER: ProjectViewId[] = ["overview", "plan", "changes", "screens", "sheet", "files", "apps", "talk"];
+
+/**
+ * A mod's tab: each view a mod adds to `project.tab` is a tab of its own on the row, named by the view's title (the
+ * mod chooses it), after Yard's own tabs. Its address is `?tab=mod:<mod>/<view>`.
+ */
+export const MOD_TAB = "mod:";
+export const modTabValue = (key: string) => `${MOD_TAB}${key}`;
+/** The view key a `?tab=` value asks for, or null when it is not a mod's tab. */
+export const modTabOf = (tab: string | null): string | null => (tab?.startsWith(MOD_TAB) && tab.length > MOD_TAB.length ? tab.slice(MOD_TAB.length) : null);
+/** The row's mod tabs, in the order the views were registered; a title two mods share says whose it is. */
+export function modTabs(views: { key: string; mod: string; title: string }[]): { value: string; key: string; label: string }[] {
+	const seen = new Map<string, number>();
+	for (const view of views) seen.set(view.title, (seen.get(view.title) ?? 0) + 1);
+	return views.map((view) => ({ value: modTabValue(view.key), key: view.key, label: (seen.get(view.title) ?? 0) > 1 ? `${view.title} · ${view.mod}` : view.title }));
+}
 
 /** The tabs on the row: Overview and the project's own work (Plan, Changes, Screens, Sheet, Files, App), and the view open from the menu. */
 export function rowTabIds(ids: ProjectViewId[], current: ProjectViewId): ProjectViewId[] {

@@ -5,6 +5,7 @@
  * file card shows.
  */
 import { entityKey, type EntityRef } from "../src/entity/index.ts";
+import { escapeHtml as escape } from "../src/html.ts";
 import { ICONS, type IconName } from "./icons.ts";
 import { resourceView } from "./resource/view.ts";
 
@@ -51,8 +52,6 @@ export function personHue(seed: string): number {
 
 /** A person named with `@Name`. */
 export const personChip = (person: { id: string; name: string }): MentionChipProps => ({ key: `person:${person.id}`, kind: "person", kindLabel: "Person", icon: "user", label: person.name, hue: personHue(person.id) });
-
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** What a screen reader says for the chip: "Note: Launch plan". */
 export const mentionChipName = (p: Pick<MentionChipProps, "kindLabel" | "label" | "missing">): string => `${p.kindLabel}: ${p.label}${p.missing ? " (missing)" : ""}`;

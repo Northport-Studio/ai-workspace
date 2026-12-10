@@ -6,8 +6,9 @@
 import { SvelteMap } from "svelte/reactivity";
 import type { FilePeekLine } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
-import { formatBytes } from "#lib/canvas/canvas.svelte.ts";
-import { escapeHtml, highlightLines, languageFor, splitLines } from "#lib/code/highlight.ts";
+import { formatBytes } from "@yard/shared";
+import { escapeHtml } from "@yard/shared";
+import { highlightLines, languageFor, splitLines } from "#lib/code/highlight.ts";
 import { eventTouches, rawFileUrl, rootKey, rootLabel, rootQuery, type CodeRoot } from "#lib/code/roots.ts";
 import { previewKind } from "#lib/files/preview-kind.ts";
 import { hub } from "#lib/realtime/hub.ts";

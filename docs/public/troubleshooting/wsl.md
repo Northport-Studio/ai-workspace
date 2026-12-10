@@ -4,7 +4,7 @@ slug: troubleshooting/wsl
 description: Docker Desktop on Windows needs WSL 2, which is missing or out of date.
 section: Reference
 order: 35
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/deps/check.ts

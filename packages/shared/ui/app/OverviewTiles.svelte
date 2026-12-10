@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+	import { TONE_TEXT } from "../tone.ts";
 	/*
 	 * The overview's counts, a tile each: a number and what it counts; a tile with an address is a link. `line` says
 	 * them in one quiet line of links instead ("2 need you · 1 working"), the counts of nothing left out. Stateless.
@@ -25,7 +26,8 @@
 
 	let { tiles, variant = "tiles", onnavigate }: Props = $props();
 	const counted = $derived(tiles.filter((tile) => tile.count > 0));
-	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg" };
+	/** A count in its tone; a neutral one in the body colour, as a count with no tone. */
+	const TONE: Record<StatusTone, string> = { ...TONE_TEXT, neutral: "text-fg" };
 	const TILE = "flex min-w-0 flex-col gap-0.5 rounded-panel border border-line bg-surface px-3 py-3 text-fg no-underline";
 
 	function go(event: MouseEvent, href: string) {

@@ -5,7 +5,7 @@
  * uses it.
  */
 import { envelopeVaultId, fingerprint, generateKeyPair, open, seal, sealedAad, unwrapKey, type VaultPrivate, VaultError, verifyEncryptionKey, wrapKey } from "@yard/shared/vault";
-import { redactEvidence } from "@yard/shared/status";
+import { redactEvidence } from "@yard/shared/redact";
 import { presign } from "@yard/shared/s3";
 import { secureFetch } from "@yard/monitors";
 import { createHash } from "node:crypto";
@@ -23,7 +23,7 @@ interface Held {
 
 /** The runner has no access to the vault a secret was sealed for: an org admin approves it on the Runners page. */
 export const vaultMissing = (vaultId: string | null) =>
-	new RpcError("vault_missing", `This runner has no vault access${vaultId ? ` (${vaultId})` : ""}. An org admin approves it on the Runners page.`);
+	new RpcError("vault_missing", `This computer has no vault access${vaultId ? ` (${vaultId})` : ""}. An org admin approves it on the Computers page.`);
 
 export class RunnerVault {
 	private key: Promise<EncryptionKey> | null = null;
@@ -247,7 +247,7 @@ export class RunnerVault {
 			if (!held) throw vaultMissing(vaultId);
 			// The target's encryption key must be vouched for by its own device key, not only by the API's word.
 			if (!(await verifyEncryptionKey(target.devicePublicKey, target.encryptionPublicKey, target.signature))) {
-				throw new RpcError("vault_target_unverified", "The runner's encryption key is not signed by its device key.");
+				throw new RpcError("vault_target_unverified", "The computer's encryption key is not signed by its device key.");
 			}
 			const wrapped = await wrapKey({ id: target.runnerId, publicKey: target.encryptionPublicKey }, held.key);
 			log.info("vault_granted", { vaultId, to: target.runnerId });

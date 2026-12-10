@@ -9,7 +9,6 @@ import { hub } from "#lib/realtime/hub.ts";
 
 export type MountedRepo = components["schemas"]["WorkspaceRepo"];
 export type ContainerDto = components["schemas"]["Container"];
-export type ContainerRepo = components["schemas"]["ContainerRepo"];
 
 const REFRESH_MS = 250;
 

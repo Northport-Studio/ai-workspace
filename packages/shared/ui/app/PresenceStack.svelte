@@ -18,6 +18,7 @@
 	import { portal } from "../anchor.ts";
 	import Avatar from "../Avatar.svelte";
 	import Button from "../Button.svelte";
+	import Dot from "../Dot.svelte";
 	import { floating } from "../controls/floating.ts";
 	import Icon from "../Icon.svelte";
 	import Sheet from "./Sheet.svelte";
@@ -63,7 +64,7 @@
 {#snippet face(person: PresencePerson, size: number)}
 	<span class="relative flex flex-none">
 		<Avatar name={person.name} seed={person.id} {size} ring />
-		<span class="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-bg bg-ok" aria-hidden="true"></span>
+		<Dot tone="ok" size={10} class="absolute -bottom-0.5 -right-0.5 border-2 border-bg" />
 	</span>
 {/snippet}
 

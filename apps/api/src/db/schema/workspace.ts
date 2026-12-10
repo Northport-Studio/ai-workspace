@@ -31,6 +31,8 @@ export const workspace = pgTable(
 		agentsMayMessage: boolean("agents_may_message").notNull().default(true),
 		/** On: every agent edit to a doc waits for Accept. Off: edits asked for (the doc's chat, or the doc named) apply at once. A doc's `agentEdits` overrides it. */
 		askBeforeAgentDocEdits: boolean("ask_before_agent_doc_edits").notNull().default(false),
+		/** An agent's change to a mod (`drafts.ts`): `review` waits as a draft for a person; `apply` is approved at once when nothing in it needs an admin. */
+		modAiChanges: text("mod_ai_changes", { enum: ["review", "apply"] }).notNull().default("review"),
 		/** How many agent-to-agent messages a chat runs after a person's last message. */
 		agentTurnLimit: integer("agent_turn_limit").notNull().default(4),
 		/** Children at once per turn. */
@@ -98,8 +100,6 @@ export const workspace = pgTable(
 		head: text("head"),
 		lastSyncedAt: ts("last_synced_at"),
 		archivedAt: ts("archived_at"),
-		/** When its canvas context pins were moved into the sidebar Pinned lists of its people (`lib/pins-migration.ts`); null: not yet. */
-		canvasPinsMovedAt: ts("canvas_pins_moved_at"),
 		/** When pins naming its merged board tabs were pointed at its own document (`repairPins` in `lib/docs-merge.ts`); null: not yet. */
 		pinsRepointedAt: ts("pins_repointed_at"),
 		/** "Hide this guide" on the Quick start page; null shows it until every step is done. */
@@ -142,7 +142,9 @@ export const canvasSheet = pgTable(
 		/** Order in the workspace's lists. */
 		position: integer("position").notNull().default(0),
 		/**
-		 * `canvas`: a free-form canvas, given whole as context; it has none of the fields below. `tab`: a document of docs
+		 * `canvas`: an extra canvas (the removed "Sheets" feature). Unused: no code makes one any more, and every read
+		 * leaves them out (`sheetAccess`, `visibleSheets`); the rows stay, pending a migration that drops them. Always pass
+		 * `kind` when inserting, since the default is still `canvas`. `tab`: a document of docs
 		 * kept apart from the workspace's own, because it was a board's (or restricted, before restrictions went), still to be merged into the
 		 * workspace's (`lib/docs-merge.ts`). `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
 		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,

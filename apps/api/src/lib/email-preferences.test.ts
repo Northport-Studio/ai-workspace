@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import type { ChatRow } from "./chat/engine.ts";
-import { container, notification, orgMember, user, workspace } from "../db/schema/index.ts";
+import { container, notification, orgMember, user } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import type { EmailMessage } from "./email.ts";
 import { unsubscribeToken } from "./email-preferences.ts";
@@ -21,12 +21,9 @@ const ALL_OFF = { security: false, comments: false, agent_input: false, agent_re
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah <script>alert(1)</script>");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas & <b>Co</b>", status: "ready", createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah <script>alert(1)</script>");
+	wsId = await t.addWorkspace(orgId, alex, { name: "Atlas & <b>Co</b>" });
 });
 afterAll(() => t.close());
 
@@ -186,7 +183,7 @@ describe("email preferences", () => {
 		await alex.put("/v1/auth/email-preferences", { security: true });
 		const mail = await mailDuring(alex, () => devices.tellAdmins(runner, change));
 		expect(mail).toHaveLength(1);
-		expect(mail[0]).toMatchObject({ kind: "security", subject: "Runner studio-mac connected from another machine" });
+		expect(mail[0]).toMatchObject({ kind: "security", subject: "Computer studio-mac connected from another machine" });
 	});
 
 	test("the unsubscribe link turns one category off without a session; a tampered one changes nothing", async () => {
@@ -209,9 +206,7 @@ describe("email preferences", () => {
 	});
 
 	test("someone in a thread who has since left the organization is not emailed about a reply", async () => {
-		const kai = await t.signUp("kai@northport.dev", "Kai");
-		const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "kai@northport.dev", role: "member" })).json()) as { url: string };
-		await kai.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
+		const kai = await t.addMember(alex, orgId, "kai@northport.dev", "Kai");
 		await kai.put("/v1/auth/email-preferences", { comments: true });
 		const thread = (await (await kai.post(`/v1/workspaces/${wsId}/comments`, { anchor: { kind: "block", blockId: "blk_f" }, body: "Kai's thread" })).json()) as { id: string };
 		expect((await mailDuring(kai, () => alex.post(`/v1/comment-threads/${thread.id}/comments`, { body: "First answer" }))).length).toBe(1);

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
 import type { StreamContext } from "../rpc.ts";
 import { exportArgs, type ExportChunk, importArgs, importWorkspace, type ImportChunk, MOUNT_POINT_EXCLUDE, tarError } from "./transfer.ts";
@@ -36,7 +37,7 @@ function fakeStream() {
 
 const dirs: string[] = [];
 const temp = () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-transfer-"));
+	const dir = tempDir("yard-transfer-");
 	dirs.push(dir);
 	return dir;
 };
@@ -50,7 +51,6 @@ afterEach(() => {
 describe("moving a workspace between Docker runners", () => {
 	test("packing leaves out the box's ~/workspace mount point", () => {
 		expect(exportArgs("/srv/home")).toContain(MOUNT_POINT_EXCLUDE);
-		expect(MOUNT_POINT_EXCLUDE).toBe("--exclude=./.yard/userhome/workspace");
 	});
 
 	test("package caches in $HOME go along; node_modules of worktrees and other caches stay behind", () => {

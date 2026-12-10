@@ -39,13 +39,6 @@ If a runner is offline its workspaces are read-only, served from the bucket.
 chromium, Xvfb, and the agent CLIs. A box runs as the workspace uid with the
 workspace home mounted at `/home/<workspace user>`.
 
-## Entities, capabilities, systems, components
-
-The web app is built from four layers (decision 25): an **entity** is one ref shape for any resource
-(`packages/shared/src/entity`); a **capability** is data on its kind; a **system** in `*.svelte.ts`
-holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
-takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
-
 ## Filesystem on a runner
 
 ```
@@ -53,13 +46,15 @@ takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing
   canvas/                           block files: notes (.md), link (.json)
   uploads/                          uploaded files and images
   .yard/                           block metadata, Yjs state, attachments
-  sheets/<sheet-id>/                another sheet of the workspace canvas, laid out like ~
+  sheets/<sheet-id>/                a tab kept apart (investigation, docs tab), laid out like ~
     canvas/  .yard/                 (its notes, block metadata, Yjs state)
   .yard/archive/sheets/<sheet-id>/  a deleted sheet, kept in the history
   goals/<slug>/                     legacy: a removed goal agent's files, kept unread
   actions/                          the workspace's actions, a git repo: one folder per action
     <slug>/action.yaml              (its manifest) and its scripts; .toolbox/ holds install scripts
   files/                            folders actions, projects and agents share (files/builds/, …)
+  studio/                           the Studio agent's work: clips/, voice/, capture/, graphics/,
+    videos/<slug>/                  and one folder per video (plan.md, renders); media is left out of history
   .yard/toolbox/                    programs the toolbox installed (bin/ on every step's PATH)
   .yard/action-runs/<run>/          a run: action/ (its version's files), inputs/, home/
   .yard/action-state/<slug>/<step>/ folders a step keeps between runs (a sign-in)
@@ -105,23 +100,28 @@ last change, or on Save.
   on `GET /ws`. JSON frames for subscriptions, presence and events; binary
   frames for Yjs sync, tagged with the document id.
 - **HTTP**: `/v1/*`, described by `/v1/openapi.json`; types and client are
-  generated into `packages/shared/src/generated/openapi.ts`.
+  generated into `packages/shared/src/generated/openapi.ts` (not committed;
+  `bun install` and the web build regenerate it).
 
 ## Collaboration
 
 Canvas, notes and specs are Yjs documents. Each has an id, which is also its
 realtime channel (`doc:<id>`): `ws:<workspaceId>` for the workspace canvas
-(its first sheet), `sheet:<workspaceId>:<sheetId>` for another sheet of it,
+(its main canvas), `sheet:<workspaceId>:<sheetId>` for a tab kept apart,
 and `ctr:<workspaceId>:<slug>` for a project's canvas (`docIds` and
 `parseDocId` in `packages/shared/src/canvas/model.ts`).
 
 **Sheets.** The workspace's own document (`ws:<workspaceId>`, no row) holds
 its docs and library. Every other sheet is a `canvas_sheet` row and a
-document of its own, kept by the runner under `~/sheets/<id>/`: a canvas
-(`kind = canvas`), a document of docs kept apart from the workspace's
+document of its own, kept by the runner under `~/sheets/<id>/`: a document
+of docs kept apart from the workspace's
 (`kind = tab`: a board's from before boards went, or one that was restricted
 before restrictions went in #435, still to be merged by `lib/docs-merge.ts`)
-or an investigation from before investigations answered in a doc. A document
+or an investigation (`kind = investigation`). Extra canvases
+(`kind = canvas`, still the column's default) are removed: every workspace has
+its one main canvas, and old canvas rows, their chats and files are ignored
+(`sheetAccess` and `visibleSheets` skip them, so they read as not found). The
+table and its rows stay until a migration drops them. A document
 is synced to its subscribers whole, and each sheet is a separate document.
 Every sheet is open to everyone with access to the workspace, with their
 workspace role (`sheetAccess` in `apps/api/src/lib/workspace-scope.ts`;
@@ -130,8 +130,8 @@ there is no per-sheet list since migration `0109`), and
 was sent from (`ChatPlace`, `whereSection` in `lib/chat/prompt.ts`); with nothing selected it reads only
 the message, or, when the sender's account chose the whole workspace, every
 document that person may open (`otherTabs` in `lib/sheets.ts`). Canvas
-context pins are gone: a workspace's old ones were moved once into its
-people's sidebar pins (`lib/pins-migration.ts`). Sidebar pins are each person's
+context pins are gone (old documents may still carry an inert `pinned`
+flag). Sidebar pins are each person's
 bookmarks and never context: no composer adds them by itself, and the agent
 reads a pinned item only when someone adds it to a message (`@` offers pins first). A block shown on another sheet is a `mirror` block there: its own place
 and size, its content read live from `source` (the source block in its own
@@ -261,6 +261,33 @@ The web app is built from four layers (decision 25): an **entity** is one ref sh
 holds logic and state and is the only place that calls the API; a **component** in `packages/shared/ui`
 takes props and gives callbacks. `scripts/check-stateless.ts` keeps the existing exceptions from growing.
 
+### The entity store (decision 27)
+
+On the server, an entity is a row in `entity` with typed **components** in `component` (one row per
+type, jsonb checked against the type's zod schema from `packages/shared/src/entity/components.ts`,
+with a `version` for optimistic writes and an optional `visible_to` that narrows it to some people).
+Every write appends to `event_outbox` in the same transaction; **systems**
+(`apps/api/src/lib/entities/systems.ts`, `SystemDef` in `packages/shared/src/entity/systems.ts`) run
+for the events of entities that have the components they read: search indexes `Title`/`Text`, links
+follow references in `Text`, the relay sends `entity.changed`. Routes deliver their own entity's events
+before they answer; a leader-elected worker delivers the rest every 5 s, in order per entity, and marks
+an event dead after five failures. Kinds with a table of their own (projects, tasks) show through
+read-only adapters (`adapters.ts`) instead of being copied. Routes: `/v1/workspaces/{ws}/entities`
+and `/v1/component-types`.
+
+### Studio (a feature mod on the store)
+
+The Studio (`mods/studio`, feature `studio`) has no tables or routes of its own: its six kinds
+(`studio.showcase`, `video`, `output`, `template`, `clip`, `phrase`) are entities, and the core
+`Source` component records where footage came from (build, commit, project, recipe). Its actions set
+`asks: false`, which a By Yard mod may use only for actions whose steps stay in the store (`query`,
+`create`, `set`, `kv`, `fail`, `return`): they run without an approval. The org's Showcase setting
+and design brief are mod kv (`scope: org`); `studio.flag` reads the setting and refuses with
+Showcase off. Projects link assets by tag (`project:<id>`), never by copy, and the `project.tab`
+view lists them. The web page (`apps/web/src/lib/studio`) marks outdated footage when the Library
+opens: clips on a build older than the newest get a tag, and the outputs of unpublished videos that
+use them need a look, with the reason.
+
 ## Links, search, messages, plan and calendar
 
 Everything a team makes is an entity (`doc:<id>`, `task:<id>`, `cycle:<id>`, `calendar-entry:<id>`,
@@ -270,7 +297,7 @@ requests), and four Postgres tables relate them across features:
 | Table | What it holds | Written by | Read by |
 | --- | --- | --- | --- |
 | `entity_link` (`db/schema/link.ts`) | One link between two things, with the `relation` (`mentions`, `references`, `attached`, `started_from`) and the `origin_key` where it was made | `lib/links.ts` `replaceLinks` per origin: doc saves (`lib/doc-links.ts`, once writing pauses), comments, messages, tasks, calendar entries; `POST /links` (Attach) | `GET /links?ref=` (the Linked panel), filtered by what the caller may open |
-| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the workspace), a weighted `tsvector` and trigram titles | `lib/search-index.ts`: docs from the API's replica, comments, messages, tasks, cycles and goals, calendar entries, projects, uploads; a backfill for what existed | `GET /search`, which the palette, the Search page and Files share |
+| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the workspace), a weighted `tsvector` and trigram titles | The entity system `core.search` (`lib/entities/systems.ts`), fed by `entityChanged`/`entityRemoved` from docs (the API's replica), comments, messages, tasks, cycles and goals, calendar entries, projects, monitors, uploads; `lib/search-index.ts` backfills what existed | `GET /entities/search` (`lib/entities/search.ts`), which ⌘K, Everything and `yard search` share; `GET /search` is its deprecated alias |
 | `conversation*` (`db/schema/conversation.ts`) | Direct messages, channels and a project's shared conversation; messages with `seq`, threads, reactions, read position per member | `v1/conversations.ts`, `lib/conversations.ts` | members only (a project conversation: the workspace); events `conversation.*` go to members |
 | `cycle`, `cycle_goal`, `task` (`db/schema/plan.ts`), `calendar_entry` (`db/schema/calendar.ts`) | The plan and each person's calendar | `v1/{cycles,tasks,calendar}.ts` | the Plan and Calendar places; `yard task` in a box; the calendar adds cycle key dates and my tasks' due dates without storing them |
 
@@ -340,20 +367,17 @@ the tab follow. `POST /v1/investigations/{id}/continue` makes a project (or
 a prototype block on the tab) with every block of the tab as context.
 Deleting the tab closes its chat.
 
-Goals were removed; their tables (`goal`, `goal_change`, `goal_iteration`, `goal_stage`) and `container.goal*` columns are kept unread until a migration a person approves drops them.
+Goals were removed. Migration `0140` dropped `goal_change`, `goal_iteration`, `goal_stage` and `container.goal_stage_id`; the `goal` table and `container.goal_id` stay, since a goal's title, slug, state and chat are still read.
 
-A **canvas** is a `canvas_sheet` of kind `canvas`: its own Yjs
-document, listed under Canvases in the sidebar and opened as a page of its own
-(`CanvasHead`; the tab strip `CanvasTabs` is left only for the docs' old
-canvas, `?canvas=1`). A canvas the whole workspace may open **gathers**: a
-note, upload or link added to it is made in the workspace's own document (the
-library, so uploads are in Uploads) and the canvas holds a `mirror` of it
-(`host.gathersInto`, `#gather` in `apps/web/src/lib/canvas/canvas.svelte.ts`);
-"From the workspace" mirrors library items that exist. Removing a mirror or
-deleting the canvas leaves the item. It reaches a chat whole as a `canvas` thing (`contextCanvases: [{ sheetId }]`
-in older requests): the resolver follows each of its top-level blocks, mirrors
-as their sources as far as the sender may open them, archived blocks left out
-(see Kinds and context); `contextBlocks` into a canvas is refused.
+**Extra canvases (sheets) are removed.** They were `canvas_sheet` rows of kind
+`canvas`, each its own Yjs document. A workspace now has one canvas, its own
+document (`ws:<workspaceId>`), opened as a page (`CanvasHead`). Old canvas rows
+stay in the table (and `chat.context_canvases` stays as a column) until a drop
+migration the owner approves; the API skips them everywhere (`sheetAccess`,
+`visibleSheets`), so they, their chats and files read as not found, and a
+`[[canvas:<id>]]` reference or `canvas` thing in a stored doc resolves to
+nothing. Monitor drafts, `yard insight add` and confirmed monitor proposals
+land in the workspace's (or the project's) own document.
 
 **What a model may read of a stat.** Each column of an insight source has an
 access, `ai` or `people` (`insight_source.table_structure`; columns that

@@ -28,6 +28,22 @@ export const RemoteRunParams = z.object({
 });
 export type RemoteRunParams = z.infer<typeof RemoteRunParams>;
 
+/** A remote agent session's id: its folder's name on the computer it runs on (`sessions/<id>`). */
+export const RemoteSessionId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "a session id");
+/** The first runner version that runs remote agent sessions (`session` on `agent.turn`). */
+export const REMOTE_SESSION_RUNNER_VERSION = "0.62.0";
+
+/** `session` of an `agent.turn` (plan 20): the folder the turn works in on this computer, and what goes into it first. */
+export const RemoteSessionParams = z.object({
+	id: RemoteSessionId,
+	/** The project's worktrees, packed as for a remote run: unpacked into the folder when the session makes it. */
+	sources: z.array(z.object({ repo: RepoName, url: z.string().max(4096), sha: z.string().regex(/^[0-9a-f]{40,64}$/) })).max(20),
+	/** Ask for a GPU or KVM in the box, as a remote run's need does. */
+	gpu: z.boolean().optional(),
+	kvm: z.boolean().optional(),
+});
+export type RemoteSessionParams = z.infer<typeof RemoteSessionParams>;
+
 export const RemoteLogLine = z.object({ stream: z.enum(["out", "err", "yard"]), text: z.string().max(4000) });
 export type RemoteLogLine = z.infer<typeof RemoteLogLine>;
 

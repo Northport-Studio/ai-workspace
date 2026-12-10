@@ -15,7 +15,7 @@ export interface FeedbackWhere {
  * closing it by accident. What page it was sent from goes along (without the
  * query string), with the app version and the window size.
  */
-class FeedbackState {
+export class FeedbackState {
 	open = $state(false);
 	kind = $state<FeedbackKind>("other");
 	title = $state("");

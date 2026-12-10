@@ -4,7 +4,7 @@
  * replaces an app of a higher one as a whole, so what runs is easy to read;
  * a `disabled` row hides an inherited app.
  */
-import { hostSafeSegment, RequestError, withoutDomainTail } from "@yard/shared";
+import { fullSlug, hostSafeSegment, RequestError, withoutDomainTail } from "@yard/shared";
 import type { AppConfigLayer } from "@yard/shared/contract";
 import { AppSpec, DB_ENGINES, type DbCredentials, deviceLinkProblem, isSealedToken, parseAppRef } from "@yard/shared/protocol";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
@@ -137,7 +137,7 @@ export function hostLabel(app: string, port: string | null, project: string, rep
 	// A name shaped like a domain never becomes `useyard-app`, dotted or already dashed: browsers flag it as a lookalike.
 	const safe = pieces.map((part, i) => {
 		const cleaned = part.includes(".") ? (hostSafeSegment(part) ?? "") : part;
-		return i === pieces.length - 1 ? withoutDomainTail(cleaned.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "")) : cleaned;
+		return i === pieces.length - 1 ? withoutDomainTail(fullSlug(cleaned)) : cleaned;
 	});
 	return cut(safe.filter(Boolean).join("-"));
 }

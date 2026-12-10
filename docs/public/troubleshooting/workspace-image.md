@@ -4,7 +4,7 @@ slug: troubleshooting/workspace-image
 description: Downloading or building the image every workspace starts from failed.
 section: Reference
 order: 41
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/cli.ts

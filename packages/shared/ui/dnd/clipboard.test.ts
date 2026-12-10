@@ -36,19 +36,25 @@ describe("copy and paste of things", () => {
 		expect(readDrop(data)[0]?.data?.href).toBe(HREF);
 	});
 
-	test("outside the app it pastes as its link", () => {
+	test("outside the app it pastes as its link; only web addresses count as links", () => {
 		const data = clipboard();
 		setItemCopy(data, [withHref(doc, HREF), withHref({ kind: "project", id: "p1", label: "Checkout" }, "https://yard.test/acme/w/main/p/checkout")]);
 		expect(data.getData("text/plain")).toBe(`${HREF}\nhttps://yard.test/acme/w/main/p/checkout`);
 		expect(data.getData("text/uri-list")).toBe(`${HREF}\r\nhttps://yard.test/acme/w/main/p/checkout`);
+		expect(linkOfItem({ type: "doc", id: "d", label: "D", source: {}, data: { href: "/relative" } })).toBeNull();
+		expect(linkOfItem({ type: "url", id: "u", label: "U", source: {}, data: { url: "https://example.com" } })).toBe("https://example.com");
 	});
 
-	test("a thing without an address copies its name as text, and no uri list", () => {
+	test("a thing without an address copies its name as text, and no uri list; nothing to copy writes nothing", () => {
 		const data = clipboard();
 		setItemCopy(data, withHref(doc));
 		expect(data.getData("text/plain")).toBe("Launch plan");
 		expect(data.types).not.toContain("text/uri-list");
 		expect(refsOfDrop(data)[0]?.id).toBe("d1");
+		const empty = clipboard();
+		expect(setItemCopy(empty, [])).toBe(false);
+		expect(setItemCopy(null, withHref(doc))).toBe(false);
+		expect(empty.types).toEqual([]);
 	});
 
 	test("plain text on the clipboard is not taken for a thing", () => {
@@ -57,17 +63,5 @@ describe("copy and paste of things", () => {
 		expect(carriesItems(data)).toBe(false);
 		expect(refsOfDrop(data)).toEqual([]);
 		expect(data.types).not.toContain(ITEM_DRAG_TYPE);
-	});
-
-	test("only web addresses count as links", () => {
-		expect(linkOfItem({ type: "doc", id: "d", label: "D", source: {}, data: { href: "/relative" } })).toBeNull();
-		expect(linkOfItem({ type: "url", id: "u", label: "U", source: {}, data: { url: "https://example.com" } })).toBe("https://example.com");
-	});
-
-	test("nothing to copy writes nothing", () => {
-		const data = clipboard();
-		expect(setItemCopy(data, [])).toBe(false);
-		expect(setItemCopy(null, withHref(doc))).toBe(false);
-		expect(data.types).toEqual([]);
 	});
 });

@@ -1,7 +1,9 @@
 import { effectiveLimits } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import type { StackedSegment } from "@yard/shared/ui";
+import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
+import { live } from "#lib/realtime/live.ts";
 import { errorText } from "#lib/format/nav.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { bytes, cores, gbToMb, mbToGb, network, percent } from "./format.ts";
@@ -28,12 +30,10 @@ export function limitsText(limits: { cpus: number | null; memoryMb: number | nul
 	return [limits.cpus ? cores(limits.cpus) : "no CPU limit", limits.memoryMb ? bytes(limits.memoryMb * 1024 ** 2) : "no memory limit", `${bytes(limits.shmMb * 1024 ** 2)} /dev/shm`].join(", ");
 }
 
-/** How often the numbers are read while the tab is open and the window is visible. */
-const POLL_MS = 5000;
-/** Without containers only the disk is measured, and that moves slowly. */
-const DISK_ONLY_MS = 30_000;
-/** Readings kept for the sparklines: two minutes at one every five seconds. */
+/** Readings kept for the sparklines: one per new report of the runner (every 30 s at most while the numbers move). */
 const HISTORY = 24;
+/** No two readings closer than this, however many events come. */
+const GAP_MS = 5000;
 
 /** One container's reading, in the words and shares its row shows. */
 export interface BoxReading {
@@ -82,8 +82,8 @@ export function readBox(box: UsageBox, name: string, capacity: { cpus: number | 
 const sum = (values: (number | null)[]): number | null => (values.every((value) => value === null) ? null : values.reduce<number>((total, value) => total + (value ?? 0), 0));
 
 /**
- * The Resources tab: what the workspace's containers use right now (read every five seconds while the tab is
- * open, never while the window is hidden or the runner is away), its disk, and the limits its containers get.
+ * The Resources tab: what the workspace's containers use right now (read again whenever the runner reports new
+ * numbers while the tab is open, never while the window is hidden or the runner is away), its disk, and the limits its containers get.
  */
 export class ResourcesState {
 	usage = $state.raw<Usage | null>(null);
@@ -164,27 +164,28 @@ export class ResourcesState {
 		}
 	}
 
-	/** Keeps the numbers fresh while something shows them. Returns the stop function; several tabs' worth of callers share one timer. */
+	/**
+	 * Keeps the numbers fresh while something shows them: read again when the runner reports new ones for this workspace
+	 * (`workspace.usage`), a project or the runner changes, or the window is shown again; never while it is hidden.
+	 * Returns the stop function; several tabs' worth of callers share one subscription.
+	 */
 	watch(): () => void {
 		this.#watchers++;
-		if (!this.#stop) {
-			let last = 0;
+		const id = this.session.workspace?.id;
+		if (!this.#stop && id) {
 			const tick = () => {
-				if (document.visibilityState !== "visible" || !this.live) return;
-				if (!this.supported && Date.now() - last < DISK_ONLY_MS) return;
-				last = Date.now();
-				void this.refresh();
+				if (document.visibilityState === "visible" && this.live) void this.refresh();
 			};
-			const shown = () => {
-				last = 0;
-				tick();
-			};
-			tick();
-			const timer = setInterval(tick, POLL_MS);
-			document.addEventListener("visibilitychange", shown);
+			const stopLive = live({
+				channels: [channels.workspace(id)],
+				matches: (e) => e.name === "workspace.usage" || e.name === "runner.status" || (e.name === "container.status" && !(e.payload as { tick?: boolean } | null)?.tick),
+				load: tick,
+				gapMs: GAP_MS,
+			});
+			document.addEventListener("visibilitychange", tick);
 			this.#stop = () => {
-				clearInterval(timer);
-				document.removeEventListener("visibilitychange", shown);
+				stopLive();
+				document.removeEventListener("visibilitychange", tick);
 			};
 		}
 		return () => {

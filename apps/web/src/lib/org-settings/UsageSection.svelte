@@ -2,18 +2,19 @@
 	/* Organization settings, Usage: what every workspace's containers use right now (admins). */
 	import { untrack } from "svelte";
 	import { Banner, Button, ContainerUsageTable, EmptyState, SettingsHeading, StatTile } from "@yard/shared/ui";
-	import { OrgUsageState, usageRows, usageTotals } from "#lib/settings/org-usage.svelte.ts";
+	import { type OrgUsageState, usageRows, usageTotals } from "#lib/settings/org-usage.svelte.ts";
 	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	interface Props {
 		orgState: OrgState;
+		/** What the workspaces use, made by the org layout while this section is open. */
+		usage: OrgUsageState;
 	}
 
-	let { orgState }: Props = $props();
+	let { orgState, usage }: Props = $props();
 
 	const org = $derived(orgState.org);
-	const usage = new OrgUsageState(() => orgState.org?.id);
 
 	$effect(() => {
 		if (!orgState.org?.id || !orgState.isAdmin) return;
@@ -28,9 +29,9 @@
 
 {#if org}
 	<div class="contents" data-page="settings-usage">
-		<SettingsHeading first title="Usage" description="What {org.name}'s workspaces use right now, from the runners that are online. Each workspace's Resources settings show more and set its limits.">
+		<SettingsHeading first title="Usage" description="What {org.name}'s workspaces use right now, from the computers that are online. Each workspace's Resources settings show more and set its limits.">
 			{#snippet aside()}
-				{#if reading}<span class="text-small" data-usage-measured>{usage.stale ? `Last measured ${relativeTime(reading.measuredAt)}` : "Live, every 10 s"}</span>{/if}
+				{#if reading}<span class="text-small" data-usage-measured>{usage.stale ? `Last measured ${relativeTime(reading.measuredAt)}` : "Live"}</span>{/if}
 			{/snippet}
 		</SettingsHeading>
 
@@ -61,7 +62,7 @@
 				{/if}
 				{#if unsupported}
 					<p class="m-0 text-small text-fg-muted" data-usage-unsupported>
-						Some runners work in direct mode: their workspaces run on the machine itself, without containers around them, so only their disk is measured.
+						Some computers work in direct mode: their workspaces run on the machine itself, without containers around them, so only their disk is measured.
 					</p>
 				{/if}
 			{:else if usage.loading || !usage.error}

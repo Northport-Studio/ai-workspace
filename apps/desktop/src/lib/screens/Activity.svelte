@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { PageHeader, Status, type StatusTone, TextField } from "@yard/shared/ui";
-	import type { ActivityEntry } from "../types.ts";
+	import type { ActivityEntry } from "@yard/shared/desktop";
 
 	interface Props {
 		entries: ActivityEntry[];

@@ -50,13 +50,13 @@ beforeAll(async () => {
 	const { db, links, agents, rooms } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = (await json<{ id: string }>(await alex.post("/v1/orgs", { name: "Northport" }))).id;
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "de-threadripper-1", tokenHash: "h-tr-1", version: "0.26.0", capabilities: caps }).returning();
+	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "de-threadripper-1", tokenHash: "h-tr-1", version: "0.66.0", capabilities: caps }).returning();
 	runnerId = r!.id;
 	const [ws] = await db.insert(workspace).values({ orgId, slug: "skullgame", name: "Skull game", status: "ready", runnerId, createdBy: alex.id }).returning();
 	wsId = ws!.id;
 
 	links.isOnline = () => true;
-	links.version = () => "0.26.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	links.call = (async () => ({ ok: true })) as never;
 	links.openStream = (async () => ({ sid: "s1", runnerId, write() {}, close() {}, onData: (listener: (event: unknown) => void) => queueMicrotask(() => listener({ type: "done", code: 0 })), onEnd() {} })) as never;
@@ -77,7 +77,7 @@ describe("a turn that cannot start", () => {
 	test("on a runner without vault access keeps vault_missing and the runner", async () => {
 		refusal = vaultMissing("de-threadripper-1");
 		const failed = await failedTurn("Give me screenshots");
-		expect(failed.error).toMatchObject({ code: "vault_missing", runnerId, auth: false, message: "Runner de-threadripper-1 has no vault access. An org admin approves it on the Runners page." });
+		expect(failed.error).toMatchObject({ code: "vault_missing", runnerId, auth: false, message: "Computer de-threadripper-1 has no vault access. An org admin approves it on the Computers page." });
 	});
 
 	test("on a runner too old to open sealed secrets keeps runner_outdated and the runner", async () => {

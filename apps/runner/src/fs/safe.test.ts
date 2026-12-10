@@ -1,18 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { copyFileSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { type ReplaceIo, replaceWith, safeWrite, safeWriteStream } from "./safe.ts";
 
-const dirs: string[] = [];
-const fresh = () => {
-	const dir = mkdtempSync(join(tmpdir(), "yard-safe-"));
-	dirs.push(dir);
-	return dir;
-};
-afterEach(() => {
-	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+const fresh = () => tempDir("yard-safe-");
 
 const leftovers = (dir: string) => readdirSync(dir).filter((n) => n.startsWith(".yard-tmp-"));
 
@@ -108,13 +100,7 @@ describe("replaceWith", () => {
 				throw Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
 			},
 		});
-		let message = "";
-		try {
-			replaceWith(join(dir, ".yard-tmp-1"), target, io);
-		} catch (err) {
-			message = (err as Error).message;
-		}
-		expect(message).toBe(`EPERM: could not replace ${target} (another program has it open; close it and try again)`);
+		expect(() => replaceWith(join(dir, ".yard-tmp-1"), target, io)).toThrow(new Error(`EPERM: could not replace ${target} (another program has it open; close it and try again)`));
 		expect(io.slept).toHaveLength(5);
 		expect(leftovers(dir)).toEqual([]);
 	});

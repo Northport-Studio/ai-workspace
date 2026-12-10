@@ -101,6 +101,8 @@ export interface KindHost {
 	sheetBlocks?(ref: EntityRef): EntityRef[] | Promise<EntityRef[]>;
 	/** A repository's directory name under `repos/`. */
 	repoSlug?(repoId: string): string | undefined;
+	/** The file of an entity in the store, as the person asking may see it (`mod-kinds.ts`). */
+	entity?(ref: EntityRef): { path: string; text: string } | null | Promise<{ path: string; text: string } | null>;
 }
 
 /** Where a sheet's files are, from the workspace home: "" for the workspace's own document. */

@@ -5,6 +5,7 @@
 	 * its kind, its name, its extension and size, and a text file's first lines on hover or focus. Progress, Retry and
 	 * remove work on both. A picture the browser cannot draw (HEIC) falls back to a chip.
 	 */
+	import { escapeHtml as escape } from "../../../src/html.ts";
 	import Icon from "../../Icon.svelte";
 	import { cx } from "../../cx.ts";
 	import type { IconName } from "../../icons.ts";
@@ -35,7 +36,7 @@
 
 	const ICON: Record<AttachmentKind, IconName> = { image: "image", video: "film", text: "file-text", pdf: "file", other: "paperclip" };
 	const KIND: Record<AttachmentKind, string> = { image: "Image", video: "Video", text: "Text", pdf: "PDF", other: "File" };
-	const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 	const pendingOf = (file: AttachmentItem) => file.progress !== undefined && file.progress < 1 && !file.error;
 
 	function remove(id: string): void {

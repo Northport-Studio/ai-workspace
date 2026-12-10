@@ -85,7 +85,7 @@
 	];
 	const NAV = [
 		["ws", "Workspaces", "4"],
-		["runners", "Runners", "4"],
+		["runners", "Computers", "4"],
 		["settings", "Settings", ""],
 	] as const;
 </script>
@@ -112,7 +112,7 @@
 	</fieldset>
 {:else if kind === "OptionRow"}
 	{#if leading === "runner"}
-		<div role="radiogroup" aria-label="Which runner?" class="flex max-w-[560px] flex-col gap-[6px]">
+		<div role="radiogroup" aria-label="Which computer?" class="flex max-w-[560px] flex-col gap-[6px]">
 			{#each RUNNERS as r (r.name)}
 				<SettingRow variant="radio" {mono} label={r.name} description={r.spec} selected={sel === r.name} disabled={disabled || !r.online} onselect={() => (sel = r.name)}>
 					{#snippet lead()}<Status variant="icon" label={r.online ? "Online" : "Offline"} tone={r.online ? "ok" : "danger"} />{/snippet}

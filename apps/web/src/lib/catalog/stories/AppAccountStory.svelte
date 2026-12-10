@@ -15,8 +15,8 @@
 		type AccountTheme,
 		type AgentLoginView,
 		type FeedbackKind,
-		type NavMenuAction,
 	} from "@yard/shared/ui";
+	import { CONTEXT_ACTIONS, ORGS, WORKSPACES, dnsRecords } from "./fixtures.ts";
 
 	let p: {
 		kind?: string;
@@ -68,21 +68,6 @@
 		feedback = { kind: (p.feedbackKind ?? "bug") as FeedbackKind, title: p.title ?? "", body: p.body ?? "" };
 	});
 
-	const CONTEXT_ORGS = [
-		{ id: "o1", name: "Northport Studio", href: "#ContextSwitcher", detail: "Admin · 6 workspaces", current: true },
-		{ id: "o2", name: "Harbor Labs", href: "#ContextSwitcher", detail: "Member" },
-		{ id: "o3", name: "Henrik's sandbox", href: "#ContextSwitcher", detail: "Owner" },
-	];
-	const CONTEXT_ACTIONS: NavMenuAction[] = [
-		{ id: "new", label: "New workspace", icon: "plus" },
-		{ id: "workspace-settings", label: "Workspace settings", short: "Settings", icon: "gear" },
-		{ id: "repositories", label: "Repositories", icon: "repo" },
-	];
-	const WORKSPACES = [
-		{ id: "w1", name: "Asset library", detail: "3 projects, northport/atlas", status: { label: "Needs input", tone: "warn" as const }, current: true },
-		{ id: "w2", name: "Billing revamp", detail: "2 projects, northport/billing", status: { label: "Working", tone: "info" as const } },
-		{ id: "w3", name: "Marketing site", detail: "1 project, northport/site", status: { label: "Runner offline", tone: "danger" as const }, icon: "lock" as const },
-	];
 	const workspaces = $derived(WORKSPACES.filter((w) => !query.trim() || w.name.toLowerCase().includes(query.trim().toLowerCase())));
 
 	const loginUrl = "https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a";
@@ -93,7 +78,7 @@
 		awaiting_device: { state: { phase: "awaiting_device", url: "https://auth.openai.com/codex/device", userCode: "QK7M-2XWP", error: null } },
 		authorized: { state: { phase: "authorized", url: null, userCode: null, error: null } },
 		expired: { state: { phase: "expired", url: null, userCode: null, error: "The sign-in took too long. Start again." } },
-		"error, other runners": {
+		"error, other computers": {
 			state: {
 				phase: "error",
 				url: null,
@@ -106,15 +91,11 @@
 				],
 			},
 		},
-		"error, no runner": { state: { phase: "error", url: null, userCode: null, error: "Signing in needs a runner, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
+		"error, no computer": { state: { phase: "error", url: null, userCode: null, error: "Signing in needs a computer, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
 	};
 	const login = $derived(loginStates[p.phase ?? "awaiting_code"] ?? loginStates.awaiting_code!);
 
-	const records: { type: "TXT" | "A" | "CNAME"; name: string; value: string | null; purpose: string }[] = [
-		{ type: "TXT", name: "_yard-verify.apps.northport.dev", value: "yard-verify=9f2c41b07a3e4d58b1c6e0f2a7d3b915", purpose: "Proves this runner may serve the domain." },
-		{ type: "A", name: "apps.northport.dev", value: null, purpose: "The domain itself → the runner's machine (A/AAAA, or a CNAME to it)." },
-		{ type: "A", name: "*.apps.northport.dev", value: null, purpose: "Every app under it → the same machine." },
-	];
+	const records = dnsRecords("apps.northport.dev", "9f2c41b07a3e4d58b1c6e0f2a7d3b915");
 </script>
 
 {#if p.kind === "AccountPanel"}
@@ -124,7 +105,7 @@
 		onswitch={() => {}}
 		orgLinks={[
 			{ id: "members", label: "Members", icon: "users", href: "#AccountPanel" },
-			{ id: "runners", label: "Runners · 2", icon: "server", href: "#AccountPanel" },
+			{ id: "runners", label: "Computers · 2", icon: "server", href: "#AccountPanel" },
 			{ id: "settings", label: "Settings", icon: "gear", href: "#AccountPanel" },
 		]}
 		links={[
@@ -147,7 +128,7 @@
 		phone={p.phone}
 		open={shown}
 		ontoggle={(open) => (shown = open)}
-		orgs={CONTEXT_ORGS}
+		orgs={ORGS}
 		workspaces={p.phone ? [] : workspaces}
 		allHref="#ContextSwitcher"
 		actions={CONTEXT_ACTIONS}

@@ -5,7 +5,7 @@ description: What already fails on the base branch, so agents fix only the failu
 section: How-to
 group: Run a project
 order: 19
-updated: 2026-11-11
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/lib/test-runs.ts
@@ -70,7 +70,7 @@ next time. It is stored in Yard with the commit and the time it was taken.
 - **When it is taken.** When the branch moves (a push on GitHub, or a fetch),
   with "Refresh test baseline" in the repository block's **…** menu, or with
   `yard tests baseline <repo>`. One commit is run once, however many of these
-  arrive together, and one runner runs one suite at a time.
+  arrive together, and one computer runs one suite at a time.
 - **Stale.** Once the branch has moved past it, a baseline is stale.
   `yard tests compare` takes a fresh one first and says so.
 - **On the block.** The repository's block on a canvas shows the
@@ -101,7 +101,7 @@ again without running anything; `--json` prints the whole comparison.
 
 A baseline covers the commands of the test config. An agent often runs
 others: one journey, one package's unit tests, a script such as
-`bun run check:overlays`, or tests in a repository that has no config.
+`bun run check:catalog`, or tests in a repository that has no config.
 `yard tests base <repo>` checks those against the base branch:
 
 ```
@@ -154,7 +154,7 @@ before the change; the others are new.
   test config, since there is no `--setup` to pass from a button
   (`POST /v1/containers/{id}/test-runs/{runId}/base`).
 
-It needs runner 0.38.0 or newer, and `yard run` from a box updated with it
+It needs Yard 0.38.0 or newer on the computer, and `yard run` from a box updated with it
 (older ones do not record the directory, and their command runs at the
 root of the checkout).
 
@@ -188,10 +188,10 @@ blocked criterion again:
 A criterion that is ticked or edited by hand stops being blocked. Closed
 projects are not re-checked.
 
-## Runner version
+## Computer version {#runner-version}
 
-Test runs need runner 0.18.0 or newer. An older runner answers "update the
-runner to use test baselines".
+Test runs need Yard 0.18.0 or newer on the computer. An older computer answers "update the
+computer to use test baselines".
 
 ## While a baseline or a comparison runs {#progress}
 

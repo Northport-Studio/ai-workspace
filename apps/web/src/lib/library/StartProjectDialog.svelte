@@ -25,15 +25,15 @@
 	let { session, docId, docTitle, quote, onclose }: Props = $props();
 
 	const NONE = "";
-	let title = $state(untrack(() => titleOfSelection(quote)));
-	let instructions = $state(untrack(() => quote));
-	let linkBelow = $state(true);
-	let docContext = $state(true);
-	let asTask = $state(false);
-	let repoId = $state(NONE);
-	let checkout = $state<"worktree" | "direct" | "readonly">(untrack(() => session.workspace?.checkoutMode ?? "worktree"));
-	let busy = $state(false);
-	let error = $state<string | null>(null);
+	let title = $state(untrack(() => titleOfSelection(quote))); // ui-state: the form's draft, from the passage picked
+	let instructions = $state(untrack(() => quote)); // ui-state: the form's draft, from the passage picked
+	let linkBelow = $state(true); // ui-state: the form's choice
+	let docContext = $state(true); // ui-state: the form's choice
+	let asTask = $state(false); // ui-state: the form's choice
+	let repoId = $state(NONE); // ui-state: the form's choice
+	let checkout = $state<"worktree" | "direct" | "readonly">(untrack(() => session.workspace?.checkoutMode ?? "worktree")); // ui-state: the form's choice, from the workspace's default
+	let busy = $state(false); // ui-state: a submit is in flight
+	let error = $state<string | null>(null); // ui-state: why the last submit failed
 
 	const choices = $derived(session.workspace ? new StartChoices(session.workspace.id) : null);
 	$effect(() => {

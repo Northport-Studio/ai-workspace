@@ -7,9 +7,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import type { BoxPort } from "@yard/shared/contract";
 import type { PublishedRoute, UnpublishReason } from "@yard/shared/protocol";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { allowedHost, appRouteConfig, type HostingProxy, type Route } from "./proxy.ts";
 import { type BoxPorts, PUBLISHED_PREFIX, PublishedPorts, publishedRoutes } from "./published.ts";
 
@@ -64,7 +62,7 @@ function setup(boxes: Partial<BoxPorts> = {}) {
 	const emitted: { id: string; reason: UnpublishReason }[] = [];
 	let holds = 0;
 	const ports = new PublishedPorts({
-		dataDir: mkdtempSync(join(tmpdir(), "yard-published-")),
+		dataDir: tempDir("yard-published-"),
 		proxy: () => proxy,
 		boxes: {
 			open: async () => {

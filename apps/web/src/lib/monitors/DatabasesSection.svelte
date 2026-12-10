@@ -5,7 +5,7 @@
 	 */
 	import type { InsightSource } from "@yard/shared/contract";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, MonitorRow, TextField } from "@yard/shared/ui";
-	import { count } from "./format.ts";
+	import { plural } from "@yard/shared";
 	import { readSourceTables, removeSource, renameSource } from "./sources.ts";
 
 	interface Props {
@@ -20,13 +20,13 @@
 
 	let { sources, loaded, canEdit, runnerOnline, toast, onchanged }: Props = $props();
 
-	let busy = $state<string | null>(null);
-	let renaming = $state.raw<InsightSource | null>(null);
-	let name = $state("");
-	let doomed = $state.raw<InsightSource | null>(null);
+	let busy = $state<string | null>(null); // ui-state: the source a request is under way for
+	let renaming = $state.raw<InsightSource | null>(null); // ui-state: the rename dialog is open for this source
+	let name = $state(""); // ui-state: the rename dialog's draft
+	let doomed = $state.raw<InsightSource | null>(null); // ui-state: the delete confirmation is open for this source
 
-	const tablesText = (source: InsightSource) => (source.introspectedAt ? count(source.tables.length, "table") : "Tables not read yet");
-	const detail = (source: InsightSource) => `${source.display}. ${source.stats ? `Used by ${count(source.stats, "stat")}` : "No stat uses it"}. ${tablesText(source)}.`;
+	const tablesText = (source: InsightSource) => (source.introspectedAt ? plural(source.tables.length, "table") : "Tables not read yet");
+	const detail = (source: InsightSource) => `${source.display}. ${source.stats ? `Used by ${plural(source.stats, "stat")}` : "No stat uses it"}. ${tablesText(source)}.`;
 
 	async function attempt(id: string, work: () => Promise<unknown>, done: string, failed: string) {
 		busy = id;
@@ -70,7 +70,7 @@
 							renaming = source;
 						}}>Rename</Button
 					>
-					<Button variant="ghost" size="sm" loading={busy === source.id} disabled={busy !== null || !runnerOnline} title={runnerOnline ? undefined : "The runner is offline: the tables are read from the workspace's box."} onclick={() => void read(source)}>Read tables again</Button>
+					<Button variant="ghost" size="sm" loading={busy === source.id} disabled={busy !== null || !runnerOnline} title={runnerOnline ? undefined : "The computer is offline: the tables are read from the workspace's box."} onclick={() => void read(source)}>Read tables again</Button>
 					<Button variant="ghost" size="sm" disabled={busy !== null} onclick={() => (doomed = source)}>Remove…</Button>
 				{/if}
 			{/snippet}
@@ -100,7 +100,7 @@
 	<ConfirmDialog
 		title={`Remove "${source.name}"?`}
 		body={source.stats
-			? `${count(source.stats, "stat")} ${source.stats === 1 ? "asks" : "ask"} this database. Their queries and results are removed with it, and their blocks on the boards say so until you delete them. The database itself is not touched.`
+			? `${plural(source.stats, "stat")} ${source.stats === 1 ? "asks" : "ask"} this database. Their queries and results are removed with it, and their blocks on the boards say so until you delete them. The database itself is not touched.`
 			: "No stat uses it. Its sealed address is deleted; the database itself is not touched."}
 		confirmLabel="Remove database"
 		tone="danger"

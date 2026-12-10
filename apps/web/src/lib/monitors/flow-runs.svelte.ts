@@ -6,7 +6,8 @@
 import type { FlowRunSummary, StepResult } from "@yard/shared/contract";
 import type { HistoryBar } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
-import { barTone, count, durationText, runStatus } from "./format.ts";
+import { plural } from "@yard/shared";
+import { barTone, durationText, runStatus } from "./format.ts";
 import { sinceText } from "./checks.svelte.ts";
 
 /** How many runs the strip holds. */
@@ -73,7 +74,7 @@ export class FlowRunsState {
 
 	get summary(): string {
 		const runs = this.runs ?? [];
-		return `Last ${count(runs.length, "run")}`;
+		return `Last ${plural(runs.length, "run")}`;
 	}
 
 	/** Picks a run of the strip and reads its steps; the last run is the store's. */

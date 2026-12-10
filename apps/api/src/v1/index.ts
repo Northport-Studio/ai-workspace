@@ -8,7 +8,6 @@ import { registerTestRoutes } from "./tests.ts";
 import { registerAppEnvRoutes } from "./app-env.ts";
 import { registerAppEnvironmentRoutes } from "./app-environments.ts";
 import { registerAppRoutes } from "./apps.ts";
-import { registerReviewRoutes } from "./review.ts";
 import { registerPreviewRoutes } from "./previews.ts";
 import { registerRemoteRunRoutes } from "./remote-runs.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
@@ -27,6 +26,7 @@ import { registerDirectRoutes } from "./direct.ts";
 import { registerAuthRoutes } from "./auth.ts";
 import { registerChatRoutes } from "./chats.ts";
 import { registerCrewRoutes } from "./crew.ts";
+import { registerAgentUsageRoutes } from "./agent-usage.ts";
 import { registerWorkspaceAgentRoutes } from "./workspace-agents.ts";
 import { registerContainerRoutes } from "./containers.ts";
 import { registerMergeQueueRoutes } from "./merge-queue.ts";
@@ -53,6 +53,12 @@ import { registerVaultRoutes } from "./vault.ts";
 import { registerScreenRoutes } from "./screens.ts";
 import { registerSheetRoutes } from "./sheets.ts";
 import { registerDocShareRoutes } from "./doc-shares.ts";
+import { registerContextRoutes } from "./context.ts";
+import { registerEntityRoutes } from "./entities.ts";
+import { registerModHookRoutes } from "./mod-hooks.ts";
+import { registerModFileRoutes } from "./mod-files.ts";
+import { registerModRoutes } from "./mods.ts";
+import { registerModReauthRoutes } from "./mods-reauth.ts";
 import { registerInvestigationRoutes } from "./investigations.ts";
 
 import { registerStorageRoutes } from "./storage.ts";
@@ -94,6 +100,12 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerWorkspaceContentRoutes(v1, deps);
 	registerSheetRoutes(v1, deps);
 	registerDocShareRoutes(v1, deps);
+	registerEntityRoutes(v1, deps);
+	registerContextRoutes(v1, deps);
+	registerModRoutes(v1, deps);
+	registerModFileRoutes(v1, deps);
+	registerModReauthRoutes(v1, deps);
+	registerModHookRoutes(v1, deps);
 	registerInvestigationRoutes(v1, deps);
 
 	registerGithubRoutes(v1, deps);
@@ -103,6 +115,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAgentAccountRoutes(v1, deps);
 	registerChatRoutes(v1, deps);
 	registerCrewRoutes(v1, deps);
+	registerAgentUsageRoutes(v1, deps);
 	registerWorkspaceAgentRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerMergeQueueRoutes(v1, deps);
@@ -112,7 +125,6 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAppProposalRoutes(v1, deps);
 	registerAppRoutes(v1, deps);
 	registerAppEnvironmentRoutes(v1, deps);
-	registerReviewRoutes(v1, deps);
 	registerPreviewRoutes(v1, deps);
 	registerRemoteRunRoutes(v1, deps);
 	registerTestRoutes(v1, deps);

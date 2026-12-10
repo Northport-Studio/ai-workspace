@@ -6,18 +6,18 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { Banner, Button, ColumnAccessList, EmptyState, Icon, SettingsSection, Spinner, Toggle } from "@yard/shared/ui";
-	import { FieldAccessState, tableKey, tableName, tableSummary } from "#lib/insights/field-access.svelte.ts";
+	import { type FieldAccessState, tableKey, tableName, tableSummary } from "#lib/insights/field-access.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
+		/** What the AI may read, made by the workspace layout while this tab is open. */
+		access: FieldAccessState;
 	}
 
-	let { session }: Props = $props();
+	let { session, access }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
-	// svelte-ignore state_referenced_locally
-	const access = new FieldAccessState(workspace.id, (text, tone) => session.toast(text, tone));
 	const canEdit = $derived(workspace.role !== "viewer");
 	$effect(() => untrack(() => void access.load()));
 </script>
@@ -40,10 +40,10 @@
 {#each access.sources as source (source.id)}
 	<SettingsSection title={source.name} description={`${source.display}. ${source.tables.length} ${source.tables.length === 1 ? "table" : "tables"}.`}>
 		{#snippet aside()}
-			{#if canEdit}<Button variant="ghost" size="sm" loading={access.reading.has(source.id)} disabled={!session.runnerOnline} title={session.runnerOnline ? undefined : "The runner is offline: the tables are read from the workspace's box."} onclick={() => void access.readTables(source)}>Read tables again</Button>{/if}
+			{#if canEdit}<Button variant="ghost" size="sm" loading={access.reading.has(source.id)} disabled={!session.runnerOnline} title={session.runnerOnline ? undefined : "The computer is offline: the tables are read from the workspace's box."} onclick={() => void access.readTables(source)}>Read tables again</Button>{/if}
 		{/snippet}
 		{#if source.tables.length === 0}
-			<EmptyState title="Tables not read yet"><span>Read the tables to choose what the AI may read of them. They are read from the workspace's box, on your runner.</span></EmptyState>
+			<EmptyState title="Tables not read yet"><span>Read the tables to choose what the AI may read of them. They are read from the workspace's box, on your computer.</span></EmptyState>
 		{:else}
 			<div class="flex min-w-0 flex-col" data-field-access-source={source.name}>
 				<div class="flex items-center justify-end pb-1 pr-3 text-small text-fg-muted" aria-hidden="true">AI may see the table</div>

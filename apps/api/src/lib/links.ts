@@ -3,6 +3,7 @@ import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entityLink, searchDocument, user } from "../db/schema/index.ts";
+
 import { follow, noteActivity } from "./subscriptions.ts";
 
 type LinkRow = typeof entityLink.$inferSelect;
@@ -74,6 +75,7 @@ export async function dropLinksOf(db: Db, workspaceId: string, originKey: string
 export async function linksGone(db: Db, workspaceId: string, key: string): Promise<void> {
 	await db.delete(entityLink).where(and(eq(entityLink.workspaceId, workspaceId), or(eq(entityLink.originKey, key), eq(entityLink.fromKey, key), eq(entityLink.toKey, key))));
 }
+
 
 /**
  * Which keys of one kind a person may open. Everything in a workspace is open to its members (`docs/security.md`),

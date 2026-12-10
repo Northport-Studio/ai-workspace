@@ -2,8 +2,11 @@
 	import { noteFragmentName, type Block } from "@yard/shared/canvas";
 	import { Button, ExpandShell, Icon, ImageViewer, Status, Tag, WebFrame, ZoomButtons } from "@yard/shared/ui";
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
-	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
+	import type { default as RichEditor, AppendKind } from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import type { CanvasState } from "./canvas.svelte.ts";
+	import { repoBlocksOf } from "./repo-blocks.svelte.ts";
 	import FilePreviewPane from "#lib/library/FilePreviewPane.svelte";
 	
 	import { NOTE_PLACEHOLDERS, noteDnd, noteFiles } from "./note-dnd.ts";
@@ -26,9 +29,11 @@
 	const fragment = $derived(noteId && item ? (item.linked ? item.doc.getXmlFragment(noteFragmentName(noteId)) : canvas.noteFragment(noteId)) : null);
 	/** The expanded block on the canvas: the link, for a linked item. */
 	const shownId = $derived(canvas.expanded?.id ?? null);
+	/** The expanded repository's explorer, kept with the canvas's repo blocks. */
+	const explorer = $derived(repoBlocksOf(canvas).explorer);
 	
 
-	let editor = $state<RichEditor>();
+	let editor = $state<RichEditor>(); // ui-state: the editor component bound in the markup
 
 	const APPEND: { kind: AppendKind; label: string }[] = [
 		{ kind: "text", label: "Add text" },
@@ -62,7 +67,7 @@
 				<!-- The left padding is the margin the block handles (and the "+") sit in. -->
 				<div class="expand-note mx-auto box-content flex max-w-[680px] flex-col gap-2 py-[30px] pl-[48px] pr-5 sm:pr-[48px]">
 					{#if fragment}
-						<RichEditor
+						{#if LoadedEditor}<LoadedEditor
 							label="Note"
 							bind:this={editor}
 							{fragment}
@@ -74,7 +79,7 @@
 							plus
 							placeholders={item?.editable ? NOTE_PLACEHOLDERS : null}
 							autofocus={canvas.focusTitle === shownId}
-						/>
+						/>{/if}
 					{/if}
 					{#if item?.editable}
 						<div class="mt-2 flex flex-wrap gap-1.5">
@@ -117,18 +122,17 @@
 			{#key block.id}
 				<!-- Keyed by the branch: when another one is checked out, the explorer starts over on its files. -->
 				{#key block.branch}
+					{#if explorer}
 					<RepoExplorer
-						workspaceId={canvas.host.workspaceId}
+						{explorer}
 						repo={{ slug: block.slug, title: block.title, branch: block.branch }}
-						highlights={block.highlights}
 						readOnly={canvas.readOnly}
-						initial={canvas.expandedFocus}
-						onhighlightschange={(next) => canvas.setHighlights(block.id, next)}
 						onextract={(excerpt) => {
 							if (canvas.extractCode(block.id, excerpt)) canvas.collapse();
 						}}
 						onclose={() => canvas.collapse()}
 					/>
+					{/if}
 				{/key}
 			{/key}
 		{/if}

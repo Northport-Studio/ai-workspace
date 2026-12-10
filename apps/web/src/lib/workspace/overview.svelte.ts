@@ -4,6 +4,7 @@
  * The rows are the sidebar's own (`SidebarState`), so the two always agree.
  */
 import { refKey, type NavDoc, type MissingPinCard, type OverviewTile, type PinnedCard, type ResourceCard, type ResourceCardRow, type WorkRef } from "@yard/shared/ui";
+import { plural } from "@yard/shared";
 import { api, unwrap } from "#lib/api.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { RepoData } from "#lib/repos/repo-data.svelte.ts";
@@ -19,7 +20,6 @@ const UPLOADS = "uploads/";
 /** Workspace files the overview never lists: the workspace's own bookkeeping. */
 const INTERNAL = /^\.(yard|git)\//;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const fileIcon = (path: string) => (/\.(png|jpe?g|gif|webp|svg)$/i.test(path) ? ("image" as const) : /\.(csv|xlsx?)$/i.test(path) ? ("table" as const) : ("file" as const));
 
 /** What a pin is, in words under its title: "Project · Working", "Pull request", "Branch · atlas". */
@@ -181,13 +181,11 @@ export class OverviewState {
 		};
 		const docs = live(kinds.docs);
 		const prototypes = live(kinds.prototypes);
-		const sheets = live(kinds.canvases);
 		const repos = live(kinds.repos);
 		const research = live(kinds.research);
 		const cards: ResourceCard[] = [
 			{ id: "docs", label: "Docs", icon: "file-text", count: docs.length, rows: docs.slice(0, ROWS).map((row) => rowOf(row, fact(row, "Created") ? `Created ${fact(row, "Created")}` : undefined)), all: { onselect: showDocs }, empty: "No docs yet" },
 			{ id: "prototypes", label: "Prototypes", icon: "square-dashed", count: prototypes.length, rows: prototypes.slice(0, ROWS).map((row) => rowOf(row, fact(row, "Round") ? `Round ${fact(row, "Round")}` : undefined)), all: { href: `${base}/prototypes` }, empty: "No prototypes yet" },
-			{ id: "sheets", label: "Sheets", icon: "grid", count: sheets.length, rows: sheets.slice(0, ROWS).map((row) => rowOf(row, row.detail)), all: { href: `${base}/canvases` }, empty: "No sheets yet" },
 			{
 				id: "repos",
 				label: "Repositories",
@@ -212,9 +210,9 @@ export class OverviewState {
 		const base = this.base();
 		const files = this.files ?? [];
 		const uploads = [...this.#uploaded.filter((path) => files.includes(path)), ...files.filter((file) => file.startsWith(UPLOADS) && !this.#uploaded.includes(file))];
-		const href = (path: string) => `${base}/files?path=${encodeURIComponent(path)}`;
+		const href = (path: string) => `${base}/everything?path=${encodeURIComponent(path)}`;
 		const rows: ResourceCardRow[] = [
-			{ key: UPLOADS, title: UPLOADS, detail: `Images and files people attached · ${uploads.length}`, icon: "folder", href: `${base}/files?dir=uploads` },
+			{ key: UPLOADS, title: UPLOADS, detail: `Images and files people attached · ${uploads.length}`, icon: "folder", href: `${base}/everything?dir=uploads` },
 			...uploads.slice(0, ROWS).map((path) => ({ key: path, title: path, icon: fileIcon(path), href: href(path), ref: { kind: "file" as const, id: path, label: path.split("/").pop() ?? path, path } })),
 		];
 		return {
@@ -223,7 +221,7 @@ export class OverviewState {
 			icon: "folder",
 			count: files.length,
 			rows: this.files === null ? [] : rows,
-			all: { href: `${base}/files` },
+			all: { href: `${base}/everything?kind=files` },
 			empty: this.files === null ? "Reading the files…" : "No files yet",
 			...(this.session.canEdit ? { drop: { label: `Drop to upload into ${UPLOADS}`, busy: this.uploading } } : {}),
 		};

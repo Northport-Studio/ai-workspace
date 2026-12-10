@@ -177,7 +177,7 @@ export function linkFrame(message: LinkMessage): string {
 	if (fitsLinkFrame(text)) return text;
 	const what = message.type === "rpc.req" ? message.method : message.type === "event" ? message.name : null;
 	console.warn(JSON.stringify({ tag: "runner_frame_too_large", type: message.type, chars: text.length, limitBytes: LINK_MAX_FRAME_BYTES, ...(what ? { what } : {}) }));
-	throw new RunnerCallError("too_large", `This ${what ?? message.type} message is larger than the runner link carries (${LINK_MAX_FRAME_BYTES / 1024 / 1024} MB).`);
+	throw new RunnerCallError("too_large", `This ${what ?? message.type} message is larger than the link to the computer carries (${LINK_MAX_FRAME_BYTES / 1024 / 1024} MB).`);
 }
 
 /**
@@ -194,6 +194,7 @@ export class LinkRegistry {
 	private readonly eventHandlers = new Map<string, ((runnerId: string, payload: any) => unknown)[]>();
 	private readonly statusListeners: ((runnerId: string, online: boolean) => void | Promise<void>)[] = [];
 	private readonly loadListeners: ((change: LoadChange) => void | Promise<void>)[] = [];
+	private readonly boxesListeners: ((runnerId: string, workspaceIds: string[]) => void | Promise<void>)[] = [];
 	/** Why each runner's link last went away, and the process (`hello.instance`) that held it last. */
 	private readonly losses = new Map<string, { cause: LinkLoss; at: number }>();
 	private readonly instances = new Map<string, string>();
@@ -253,6 +254,11 @@ export class LinkRegistry {
 		this.loadListeners.push(listener);
 	}
 
+	/** Called when a runner's snapshot of its boxes changed, with the workspaces whose numbers moved. */
+	onBoxes(listener: (runnerId: string, workspaceIds: string[]) => void | Promise<void>): void {
+		this.boxesListeners.push(listener);
+	}
+
 	/**
 	 * Registers a runner's socket. A newer connection for the same runner replaces the old one: the same process
 	 * reconnecting (the old socket may not have noticed it is dead yet), or one whose old connection went quiet.
@@ -293,7 +299,12 @@ export class LinkRegistry {
 			conn.hostReadings = [...conn.hostReadings, host].slice(-HOST_READINGS);
 		}
 		// Every pong carries the runner's latest snapshot, which changes every 30 s: only a new one is a new reading.
-		if (boxes && JSON.stringify(boxes) !== JSON.stringify(conn.boxReadings.at(-1))) conn.boxReadings = [...conn.boxReadings, boxes].slice(-BOX_READINGS);
+		const previous = conn.boxReadings.at(-1);
+		if (boxes && JSON.stringify(boxes) !== JSON.stringify(previous)) {
+			conn.boxReadings = [...conn.boxReadings, boxes].slice(-BOX_READINGS);
+			const moved = [...new Set([...Object.keys(boxes), ...Object.keys(previous ?? {})])].filter((id) => JSON.stringify(boxes[id]) !== JSON.stringify(previous?.[id]));
+			if (moved.length) for (const l of this.boxesListeners) void l(runnerId, moved);
+		}
 		if (host || boxes) this.settle(conn);
 	}
 
@@ -380,7 +391,7 @@ export class LinkRegistry {
 			if (p.runnerId !== runnerId) continue;
 			clearTimeout(p.timer);
 			this.pending.delete(id);
-			p.reject(new RunnerCallError("runner_offline", "The runner disconnected."));
+			p.reject(new RunnerCallError("runner_offline", "The computer disconnected."));
 		}
 		for (const [sid, stream] of this.streams) {
 			if (stream.runnerId !== runnerId) continue;
@@ -412,15 +423,15 @@ export class LinkRegistry {
 		if (holder && this.elsewhere) {
 			return this.elsewhere.call(holder, runnerId, method, params, timeoutMs).then(
 				(result) => ({ id, result }),
-				(err: { code?: string; message?: string }) => Promise.reject(new RunnerCallError(err.code ?? "runner_error", err.message ?? "The runner call failed.")),
+				(err: { code?: string; message?: string }) => Promise.reject(new RunnerCallError(err.code ?? "runner_error", err.message ?? "The call to the computer failed.")),
 			);
 		}
 		return new Promise((resolve, reject) => {
 			const conn = this.connections.get(runnerId);
-			if (!conn) return reject(new RunnerCallError("runner_offline", "The runner for this workspace is offline."));
+			if (!conn) return reject(new RunnerCallError("runner_offline", "The computer for this workspace is offline."));
 			const timer = setTimeout(() => {
 				this.pending.delete(id);
-				reject(new RunnerCallError("timeout", `The runner did not answer ${method} in time.`));
+				reject(new RunnerCallError("timeout", `The computer did not answer ${method} in time.`));
 			}, timeoutMs);
 			this.pending.set(id, { runnerId, resolve: (result) => resolve({ id, result }), reject, timer });
 			try {
@@ -443,15 +454,15 @@ export class LinkRegistry {
 	): Promise<MethodResult<typeof runnerMethods, M>> {
 		const { result } = await this.request(runnerId, method, params, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 		const parsed = runnerMethods[method].result.safeParse(result);
-		if (!parsed.success) throw new RunnerCallError("invalid_result", `The runner returned an unexpected result for ${method}.`);
+		if (!parsed.success) throw new RunnerCallError("invalid_result", `The computer returned an unexpected result for ${method}.`);
 		return parsed.data as MethodResult<typeof runnerMethods, M>;
 	}
 
 	/** Opens a bidirectional stream on a runner (terminal, agent turn, login). */
 	async openStream<S extends RunnerStream>(runnerId: string, method: S, params: z.input<(typeof runnerStreams)[S]>, options: { timeoutMs?: number } = {}): Promise<RunnerStreamHandle> {
 		const conn = this.connections.get(runnerId);
-		if (!conn && this.elsewhere?.holder(runnerId)) throw new RunnerCallError("runner_elsewhere", "This runner is connected to another API process; open this workspace again to be routed there.");
-		if (!conn) throw new RunnerCallError("runner_offline", "The runner for this workspace is offline.");
+		if (!conn && this.elsewhere?.holder(runnerId)) throw new RunnerCallError("runner_elsewhere", "This computer is connected to another API process; open this workspace again to be routed there.");
+		if (!conn) throw new RunnerCallError("runner_offline", "The computer for this workspace is offline.");
 		// The stream is registered under its id before the request leaves, so no early chunk is lost.
 		const sid = `a${this.nextId++}`;
 		const state: OpenStream = { runnerId, data: [], end: [], seq: 0, closed: false, early: [], ended: null };
@@ -508,7 +519,7 @@ export class LinkRegistry {
 				this.pending.delete(message.id);
 				clearTimeout(p.timer);
 				if (message.ok) p.resolve(message.result);
-				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The runner reported an error.", message.error?.detail));
+				else p.reject(new RunnerCallError(message.error?.code ?? "runner_error", message.error?.message ?? "The computer reported an error.", message.error?.detail));
 				return;
 			}
 			case "rpc.req": {

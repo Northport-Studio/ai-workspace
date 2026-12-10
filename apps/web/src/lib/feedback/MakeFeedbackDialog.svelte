@@ -17,7 +17,7 @@
 	// While it makes something, Escape, the scrim and Cancel wait for it.
 	const close = () => !dialog.busy && onclose();
 	// The text takes the focus once the dialog has given it to its first control: the request is what is edited here.
-	let composer = $state<HTMLElement>();
+	let composer = $state<HTMLElement>(); // ui-state: the composer's element
 	$effect(() => {
 		const frame = requestAnimationFrame(() => composer?.querySelector<HTMLElement>("[data-composer-text]")?.focus());
 		return () => cancelAnimationFrame(frame);

@@ -20,8 +20,8 @@ const presetsOf = (key: string, values: string[]): Record<string, Args> => Objec
 const messageVariants = ["assistant", "user", "mentions", "references", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill", "via terminal"];
 const pillKinds = ["file", "pull", "issue", "commit", "repo"];
 const pillStates = ["none", "open", "merged", "draft", "closed"];
-const healthScenarios = ["healthy", "lagging", "runner offline", "not synced", "small machine", "busy", "at CPU limit"];
-const loginPhases = ["starting", "awaiting_code", "verifying (stale)", "awaiting_device", "authorized", "expired", "error, other runners", "error, no runner"];
+const healthScenarios = ["healthy", "lagging", "computer offline", "not synced", "small machine", "busy", "at CPU limit"];
+const loginPhases = ["starting", "awaiting_code", "verifying (stale)", "awaiting_device", "authorized", "expired", "error, other computers", "error, no computer"];
 const tabIds = ["c1", "c4", "c2", "c3"];
 
 export default [
@@ -97,7 +97,7 @@ export default [
 	}),
 	chat({
 		component: "PortNotice",
-		note: "the chat asks about a port that started listening in the box: publish it on the hosting runner, or open it privately; under the background work, never over the chat",
+		note: "the chat asks about a port that started listening in the box: publish it on the hosting computer, or open it privately; under the background work, never over the chat",
 		argTypes: { canPublish: { control: "boolean", label: "Can publish" }, port: { control: "number" } },
 		args: { canPublish: true, port: 5173 },
 		presets: { Default: {}, "Previews only": { canPublish: false } },
@@ -161,7 +161,7 @@ export default [
 	}),
 	story(AppComposerStory, {
 		component: "Composer",
-		note: "Enter sends, Shift+Enter newline; / for commands, @ for files, the mic dictates; the usage ring; Queue, Steer and Stop while working; queued messages can be edited, steered or cleared",
+		note: "Enter sends, Shift+Enter newline; / for commands, @ for files, the mic dictates; the usage ring; Queue, Steer and Stop while working; queued messages can be edited, steered or cleared; context chips with their sizes and the budget bar, a failed upload, offline, read-only, the agent menu (Open agent menu), a phone's width",
 		argTypes: {
 			value: { control: "text" },
 			placeholder: { control: "text" },
@@ -174,17 +174,39 @@ export default [
 			usage: { control: "boolean", label: "Usage ring" },
 			dictation: { control: "boolean", label: "Mic" },
 			modelLabel: { control: "text", label: "Model" },
+			context: select(["none", "ok", "near", "over"], "Context chips"),
+			failed: { control: "boolean", label: "Upload failed" },
+			suggest: select(["none", "commands", "mentions"], "Offers"),
+			offline: { control: "boolean" },
+			width: select(["panel", "phone", "wide"], "Width"),
+			agentMenu: { control: "action", target: "agentMenu", label: "Open agent menu" },
 		},
-		args: { value: "", placeholder: "Ask about the workspace or the open project…", working: false, disabled: false, busy: "", editing: false, queuedCount: 0, attachmentCount: 0, usage: true, dictation: true, modelLabel: "Claude Opus, high" },
+		args: { value: "", placeholder: "Ask about the workspace or the open project…", working: false, disabled: false, busy: "", editing: false, queuedCount: 0, attachmentCount: 0, usage: true, dictation: true, modelLabel: "Claude Opus, high", context: "none", failed: false, suggest: "none", offline: false, width: "panel", agentMenu: false },
 		presets: {
 			Idle: {},
+			Draft: { value: "Add bulk select to the asset grid. Shift-click selects a range, and the bar at the bottom shows how many are selected." },
+			"Context near the limit": { context: "near", value: "What changed in the plan since Monday?" },
+			"Context over the limit": { context: "over", value: "Compare the launch plan with the signups" },
+			"Upload failed": { failed: true, value: "The sketch and the full-size photo" },
+			"/ commands": { suggest: "commands", value: "/" },
+			"@ files": { suggest: "mentions", value: "Look at @asset" },
+			Offline: { offline: true, value: "Kept until the connection is back" },
+			"No permission": { disabled: true, usage: false, dictation: false, placeholder: "You can read this chat but not write in it" },
+			Phone: { width: "phone", context: "ok", attachmentCount: 2, value: "Use these as the context" },
 			Attachments: { attachmentCount: 2, value: "Use these as the context" },
 			"Attachment previews": { attachmentCount: 8, value: "Every preview: uploading, ready, failed, video, text, PDF, a picture that cannot be drawn" },
 			Working: { working: true, queuedCount: 1, value: "Also keep Undo working" },
 			"Editing queued": { working: true, queuedCount: 3, editing: true, value: "Add a test for selecting across pages and tabs" },
-			"Runner busy": { working: true, busy: "Runner busy", queuedCount: 1 },
-			Disabled: { disabled: true, placeholder: "Runner offline: chat is read-only" },
+			"Computer busy": { working: true, busy: "Computer busy", queuedCount: 1 },
+			Disabled: { disabled: true, placeholder: "Computer offline: chat is read-only" },
 		},
+	}),
+	story(AppComposerStory, {
+		component: "ContextBudgetBar",
+		note: "a chat composer's chips say how many tokens each takes (0 struck through: the agent gets none of it; + when some could not be read), and a slim bar under them adds them up against the model's window: amber from 80 %, red past it",
+		argTypes: { context: { control: "select", options: ["ok", "near", "over"], label: "How full" }, usage: { control: "boolean", label: "Usage ring" } },
+		args: { context: "near", usage: false, value: "What changed in the plan?" },
+		presets: { "Room left": { context: "ok" }, "Near the limit": { context: "near" }, "Over the limit": { context: "over" } },
 	}),
 	account({
 		component: "AccountPanel",
@@ -259,7 +281,7 @@ export default [
 	}),
 	account({
 		component: "DnsRecordList",
-		note: "the records a runner's hosting domain needs: the TXT record with its token, the domain and the wildcard",
+		note: "the records a computer's hosting domain needs: the TXT record with its token, the domain and the wildcard",
 		argTypes: { txtOnly: { control: "boolean", label: "TXT record only" } },
 		args: { txtOnly: false },
 		presets: { All: {}, "TXT only": { txtOnly: true } },
@@ -285,7 +307,7 @@ export default [
 	}),
 	footer({
 		component: "FooterBar",
-		note: "the slim bar under the work: history, unsaved, conflicts and the quick actions at its left; feedback, the runner and the status at its right",
+		note: "the slim bar under the work: history, unsaved, conflicts and the quick actions at its left; feedback, the computer and the status at its right",
 		argTypes: { scenario: select(["busy", "clean"]) },
 		args: { scenario: "busy" },
 		presets: { Busy: {}, Clean: { scenario: "clean" } },
@@ -312,10 +334,10 @@ export default [
 	}),
 	footer({
 		component: "HealthCard",
-		note: "what the runner's status opens: Connection, Runner (CPU, memory, disk), Storage; healthy, lagging, offline, not synced, a small or busy machine, a workspace at its CPU limit",
+		note: "what the computer's status opens: Connection, Computer (CPU, memory, disk), Storage; healthy, lagging, offline, not synced, a small or busy machine, a workspace at its CPU limit",
 		argTypes: { scenario: select(healthScenarios), tab: select(["connection", "runner", "storage"]) },
 		args: { scenario: "healthy", tab: "connection" },
-		presets: { ...presetsOf("scenario", healthScenarios), "Runner tab": { tab: "runner" }, "Storage tab": { tab: "storage" } },
+		presets: { ...presetsOf("scenario", healthScenarios), "Computer tab": { tab: "runner" }, "Storage tab": { tab: "storage" } },
 	}),
 	footer({
 		component: "GitPanelRow",
@@ -346,6 +368,7 @@ export default [
 	}),
 	story(TogetherStory, { component: "AgentMessageCard", note: "one agent to another, in the chat: who from, who for, what it attached", argTypes: {}, args: { kind: "AgentMessageCard" } }),
 	story(TogetherStory, { component: "SecondOpinionCard", note: "another agent's answer the first agent has not seen, with Send, Ask a follow-up and Dismiss", argTypes: {}, args: { kind: "SecondOpinionCard" } }),
+	story(TogetherStory, { component: "RemoteSessionCard", note: "an agent working on another computer, live: what it says, its steps and output while it runs, a summary once it ends; its folder there is kept", argTypes: { phase: { control: "select", options: ["starting", "running", "done", "failed", "stopped"] } }, args: { kind: "RemoteSessionCard", phase: "running" }, presets: { Running: { phase: "running" }, Starting: { phase: "starting" }, Done: { phase: "done" }, Failed: { phase: "failed" } } }),
 	story(TogetherStory, { component: "StepsCard", note: "the steps an agent proposes, editable, by when they run", argTypes: {}, args: { kind: "StepsCard" } }),
 	story(TogetherStory, { component: "FindingsTable", note: "who found what, with the reviewer's verdict", argTypes: {}, args: { kind: "FindingsTable" } }),
 ];

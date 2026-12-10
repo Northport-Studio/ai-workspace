@@ -37,7 +37,7 @@
 	{#if summary}<p class="m-0 text-fg-muted" data-tab-card-summary>{summary}</p>{/if}
 	{#if facts.length}
 		<dl class="m-0 flex flex-col gap-1 border-t border-line pt-2">
-			{#each facts as fact (fact.label)}
+			{#each facts as fact, index (index)}
 				<div class="flex min-w-0 gap-2">
 					<dt class="flex-none text-fg-muted">{fact.label}</dt>
 					<dd class={["m-0 ml-auto min-w-0 break-all text-right", fact.mono && "font-mono"]}>{fact.value}</dd>

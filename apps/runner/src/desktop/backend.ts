@@ -8,9 +8,9 @@
  * effect comes in through `DesktopDeps` so it is tested without a machine.
  */
 import { type RunnerErrorReport, runnerError } from "@yard/shared";
-import type { Connection } from "../cli/connect.ts";
+import { redactSecrets } from "@yard/shared/redact";
+import type { CheckResult, Connection, Isolation, RunMode, ServerChoice, ServerKind, Task } from "@yard/shared/desktop";
 import type { RequestedBy } from "@yard/shared/protocol";
-import type { CheckResult } from "../deps/check.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { ControlRequest } from "../control/socket.ts";
 
@@ -18,19 +18,6 @@ export interface Account {
 	apiUrl: string;
 	user: { id: string; name: string; email: string };
 	orgs: { id: string; slug: string; name: string }[];
-}
-
-/** How workspaces run on this computer: a container each, or as programs on the computer itself. */
-export type RunMode = "docker" | "direct";
-
-export interface Task {
-	kind: "connect" | "install" | "setup" | "fix" | "workspace" | "mode" | "orgs" | "service" | "isolation";
-	label: string;
-	running: boolean;
-	ok: boolean | null;
-	/** The last events of the command, newest last. */
-	events: SetupEvent[];
-	error: RunnerErrorReport | null;
 }
 
 export interface ExistingRunner {
@@ -105,22 +92,15 @@ export interface DesktopDeps {
 	 * folders outside the workspace the owner let it use. Null where it does not apply (containers, not Windows).
 	 */
 	isolation?(dataDir: string): Isolation | null;
-	/** The names of workspaces, from the API (`GET /v1/workspaces/{ws}`); those it does not know are left out. */
-	workspaceNames?(ids: string[]): Promise<Record<string, string>>;
+	/**
+	 * The names of workspaces, from the API (`GET /v1/workspaces/{ws}`), with their slugs when it gives them (for links
+	 * to the workspace's pages in Yard); those it does not know are left out.
+	 */
+	workspaceNames?(ids: string[]): Promise<Record<string, string | { name: string; slug: string }>>;
 	/** Whether a background service is installed for the runner in this folder (false: set up in a terminal, none yet). */
 	serviceInstalled?(dataDir: string): boolean;
 	/** Keeps one line of the window's trace on disk (`<data folder>/logs/desktop.log`), for support when the window cannot show it. */
 	appendTrace?(dataDir: string, line: string): void;
-}
-
-/** Workspaces kept out of the owner's files (direct mode on Windows): each runs as a hidden account of its own. */
-export interface Isolation {
-	on: boolean;
-	/** How many workspace accounts there are, and how many workspaces have one. */
-	accounts: number;
-	inUse: number;
-	/** Folders outside their workspaces the owner approved, each for one workspace (none: every workspace, from before). */
-	shared: { path: string; write: boolean; workspace?: string }[];
 }
 
 /** One line of what the backend is doing, shown while the window waits for it (the "Starting" screen). */
@@ -147,25 +127,10 @@ function eventLine(e: SetupEvent): string | null {
 		case "connect":
 			return `waiting for the browser (code ${e.code})`;
 		case "connected":
-			return e.runners.length ? `confirmed: ${e.runners.map((r) => (r.scope === "personal" ? "your own runner" : `${r.orgName ?? r.name}'s runner`)).join(", ")}` : "confirmed: the yard command only, no workspaces here";
+			return e.runners.length ? `confirmed: runs workspaces for ${e.runners.map((r) => (r.scope === "personal" ? "you" : (r.orgName ?? r.name))).join(", ")}` : "confirmed: the yard command only, no workspaces here";
 		default:
 			return null;
 	}
-}
-
-/**
- * Which Yard this computer works with (the window's Help & logs → Server): the hosted Yard (the default), another
- * Yard server someone runs, or a Yard server on this computer itself (`yard server`, started by the desktop app).
- */
-export type ServerKind = "official" | "custom" | "local";
-
-export interface ServerChoice {
-	kind: ServerKind;
-	apiUrl: string;
-	/** The web app of that server (its `/v1/health`), where "Open Yard" goes; null while it does not answer. */
-	webUrl: string | null;
-	/** The server answers `/v1/health`. */
-	reachable: boolean;
 }
 
 export interface DesktopUpdates {
@@ -176,10 +141,6 @@ export interface DesktopUpdates {
 	/** With automatic updates off: the newer version waiting for "Update now". */
 	available: string | null;
 }
-
-/** Tokens and keys in support text, whatever the process redacted already. */
-const SECRET = /\b(?:yr[a-z]_|yard_|ghs_|ghp_|gho_|sk-ant-|sk-)[A-Za-z0-9_\-.]{8,}|Bearer\s+[A-Za-z0-9_\-.]{8,}/g;
-export const redactSecrets = (text: string) => text.replace(SECRET, "[redacted]");
 
 export class DesktopBackend {
 	account: Account | null = null;
@@ -223,7 +184,7 @@ export class DesktopBackend {
 		const answer = await Promise.race([this.d.control(this.dataDir, req).catch(() => null), late]);
 		clearTimeout(timer);
 		if (answer === "late") {
-			this.note(`The runner's control pipe took the request (${req.op}) but gave no answer within 6 s: counted as not running`);
+			this.note(`Yard's control pipe took the request (${req.op}) but gave no answer within 6 s: counted as not running`);
 			return null;
 		}
 		return answer;
@@ -287,12 +248,12 @@ export class DesktopBackend {
 
 	/** Everything the window shows, in one answer it polls. */
 	async state() {
-		const status = await this.step("Asking the runner how it is (control pipe)", () => this.ask({ op: "status" }));
-		if (!this.answered) this.note(status?.ok ? "The runner answers" : "No runner answers on this computer");
-		const control = status?.ok ? await this.step("Reading the runner's control settings", () => this.ask({ op: "control" })) : null;
+		const status = await this.step("Asking Yard on this computer how it is (control pipe)", () => this.ask({ op: "status" }));
+		if (!this.answered) this.note(status?.ok ? "Yard answers on this computer" : "Yard does not answer on this computer");
+		const control = status?.ok ? await this.step("Reading this computer's control settings", () => this.ask({ op: "control" })) : null;
 		const running = status?.ok ? (status.result as Record<string, unknown> & { connected?: boolean; runnerId?: string | null }) : null;
 		if (running?.runnerId) this.runnerId = running.runnerId;
-		const existing = await this.step("Looking for runners set up on this computer", () => this.d.existingRunners());
+		const existing = await this.step("Looking for Yard already set up on this computer", () => this.d.existingRunners());
 		const updates = await this.step("Reading the update history", () => this.d.updates(this.dataDir));
 		await this.step("Checking the Yard server", () => this.refreshServer(false));
 		const connections = await this.step("Reading who this computer runs for", () => this.d.connections(this.dataDir));
@@ -315,6 +276,8 @@ export class DesktopBackend {
 			connections,
 			/** Workspace id → name, as far as the API told yet (asked once per id, in the background). */
 			workspaceNames: names,
+			/** Workspace id → slug, for links to its pages in Yard (Mods, Computers); filled with the names. */
+			workspaceSlugs: Object.fromEntries(Object.keys(names).filter((id) => this.slugs.has(id)).map((id) => [id, this.slugs.get(id)!])),
 			/** The code and page of a connection waiting for the browser, while one does. */
 			connecting: this.connecting(),
 			control: control?.ok ? control.result : null,
@@ -489,7 +452,7 @@ export class DesktopBackend {
 	async addOrganizations(): Promise<boolean> {
 		if (!this.account) throw new Error("connect this computer first");
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
-		return this.run("orgs", "Adding organizations", ["connect", "--add", "--api", this.account.apiUrl, "--no-browser", "--data-dir", this.dataDir], undefined, argv);
+		return this.run("orgs", "Adding organizations", ["connect", "--add", "--server", this.account.apiUrl, "--no-browser", "--data-dir", this.dataDir], undefined, argv);
 	}
 
 	/** Stops serving one organization (`yard runner remove-org`); its files stay in the data folder. */
@@ -507,17 +470,17 @@ export class DesktopBackend {
 	async upgradeRunner(): Promise<"current" | "replaced" | "started"> {
 		const here = this.d.existingRunners().find((r) => r.dataDir === this.dataDir);
 		if (!here?.desktop || !here.enrolled) {
-			this.note(`No runner of this app in ${this.dataDir} yet`);
+			this.note(`Yard is not set up in ${this.dataDir} yet`);
 			return "current";
 		}
-		const replaced = await this.step("Checking the runner's copy of yard against this app's", async () => (await this.d.refreshYard?.(this.dataDir)) ?? false).catch(() => false);
+		const replaced = await this.step("Checking the service's copy of yard against this app's", async () => (await this.d.refreshYard?.(this.dataDir)) ?? false).catch(() => false);
 		if (!replaced) {
-			this.note("The runner's copy of yard is up to date");
+			this.note("The service's copy of yard is up to date");
 			return "current";
 		}
-		this.note("Replaced the runner's copy of yard with this app's");
+		this.note("Replaced the service's copy of yard with this app's");
 		if ((await this.d.control(this.dataDir, { op: "status" }))?.ok) {
-			this.note("The runner runs: it uses the new copy from its next restart");
+			this.note("Yard runs: it uses the new copy from its next restart");
 			return "replaced";
 		}
 		await this.service("start");
@@ -550,6 +513,8 @@ export class DesktopBackend {
 
 	/** Workspace names known so far; the missing ones are asked of the API once, without holding up the window. */
 	private readonly names = new Map<string, string>();
+	/** Workspace id → its slug in Yard's addresses, as far as the API told. */
+	private readonly slugs = new Map<string, string>();
 	private readonly asked = new Set<string>();
 	private namesFor(ids: string[]): Record<string, string> {
 		const missing = ids.filter((id) => !this.asked.has(id));
@@ -558,7 +523,10 @@ export class DesktopBackend {
 			void this.d
 				.workspaceNames(missing)
 				.then((got) => {
-					for (const [id, name] of Object.entries(got)) this.names.set(id, name);
+					for (const [id, w] of Object.entries(got)) {
+						this.names.set(id, typeof w === "string" ? w : w.name);
+						if (typeof w !== "string") this.slugs.set(id, w.slug);
+					}
 				})
 				.catch(() => {
 					// Asked again after a while: the server may have been away.
@@ -578,12 +546,12 @@ export class DesktopBackend {
 		// A runner set up in a terminal (`yard runner up` without a service) has no background service yet: Start installs
 		// one, run from a copy of yard in the data folder (never the app's own file, which an update replaces).
 		if (action === "start" && this.d.serviceInstalled?.(this.dataDir) === false) {
-			this.note("No background service is installed for this runner: installing it");
+			this.note("No background service is installed yet: installing it");
 			const argv = this.d.installedYard?.(this.dataDir) ?? this.d.installYard?.(this.dataDir) ?? undefined;
-			return this.run("service", "Installing and starting the runner", ["service", "install", "--data-dir", this.dataDir], undefined, argv);
+			return this.run("service", "Installing and starting Yard on this computer", ["service", "install", "--data-dir", this.dataDir], undefined, argv);
 		}
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
-		return this.run("service", action === "start" ? "Starting the runner" : "Stopping the runner", ["service", action, "--data-dir", this.dataDir], undefined, argv);
+		return this.run("service", action === "start" ? "Starting Yard on this computer" : "Stopping Yard on this computer", ["service", action, "--data-dir", this.dataDir], undefined, argv);
 	}
 
 	/** "Test connection": the runner answers here, is linked to the server, and the server answers this computer too. */
@@ -592,7 +560,7 @@ export class DesktopBackend {
 		const running = status?.ok ? (status.result as { connected?: boolean; runnerId?: string | null; version?: string }) : null;
 		this.server = await this.d.server().catch(() => this.server);
 		const lines = [
-			{ ok: !!running, text: running ? `The runner runs on this computer (Yard ${running.version ?? this.d.version}).` : "The runner does not run on this computer: press Start." },
+			{ ok: !!running, text: running ? `Yard runs on this computer (${running.version ?? this.d.version}).` : "Yard does not run on this computer: press Start." },
 			{ ok: !!running?.connected, text: running?.connected ? `It is connected to ${this.server?.apiUrl ?? "the server"}.` : "It is not connected to the server." },
 			{ ok: !!this.server?.reachable, text: this.server?.reachable ? `${this.server.apiUrl} answers this computer.` : `${this.server?.apiUrl ?? "The server"} does not answer this computer.` },
 		];
@@ -657,7 +625,7 @@ export class DesktopBackend {
 			`data directory: ${this.dataDir}`,
 			`server: ${this.server ? `${this.server.kind} ${this.server.apiUrl}${this.server.reachable ? "" : " (not answering)"}` : "unknown"}`,
 			`mode: ${this.mode === "direct" ? "direct (no containers)" : "docker"}`,
-			`runner: ${this.runnerId ?? "not connected"}`,
+			`computer: ${this.runnerId ?? "not connected"}`,
 			"",
 			"checks:",
 			...checks.map((c) => `  ${c.state.padEnd(8)} ${c.title}: ${c.detail}${c.error ? ` (${c.error.code})` : ""}`),

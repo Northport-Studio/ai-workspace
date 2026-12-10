@@ -5,11 +5,10 @@
 	 */
 	import { untrack } from "svelte";
 	import { Banner, Button, Icon, Spinner, Status, Tag, EmptyState } from "@yard/shared/ui";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { archivedHost } from "./host.ts";
+	import { archivedCanvasOf } from "./archived.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -33,16 +32,13 @@
 	const archivedAt = $derived(relativeTime(workspace.archivedAt ?? workspace.updatedAt));
 	const syncedAt = $derived(relativeTime(workspace.lastSyncedAt));
 
-	let canvas = $state.raw<CanvasState | null>(null);
+	const archived = $derived(archivedCanvasOf(session));
+	const canvas = $derived(archived.canvas);
 	// The canvas opens once the stored copy is here (opened earlier it would ask a runner for the live document).
 	$effect(() => {
 		if (!hasSnapshot) return;
-		const state = untrack(() => new CanvasState(archivedHost(session.canvasHost)));
-		canvas = state;
-		return () => {
-			state.destroy();
-			canvas = null;
-		};
+		const owner = archived;
+		return untrack(() => owner.use());
 	});
 </script>
 
@@ -61,7 +57,7 @@
 			{#if nothing}
 				Archived {archivedAt}.
 			{:else}
-				The canvas as it was stored{syncedAt ? ` (last synced ${syncedAt})` : ""}. No runner holds this workspace any more, so there is no terminal, chat or project until it is recovered.
+				The canvas as it was stored{syncedAt ? ` (last synced ${syncedAt})` : ""}. No computer holds this workspace any more, so there is no terminal, chat or project until it is recovered.
 			{/if}
 			{#snippet action()}
 				{#if canRecover}<Button variant={nothing ? "secondary" : "primary"} size="sm" loading={recovering} onclick={onrecover}>Recover</Button>{/if}
@@ -74,9 +70,9 @@
 			<div class="grid h-full place-items-center p-[24px]">
 				<EmptyState size="page" title="Nothing to view" class="max-w-[440px]" data={{ "data-archived-empty": "" }}>
 					{workspace.storageConnected
-						? "No copy of this workspace's canvas reached the organization's storage before it was archived, so there is nothing to show without a runner."
-						: "This organization has no storage connected, so no copy of the canvas was kept outside its runner. There is nothing to show until it is recovered."}
-					{canRecover ? "Recovering sets it up again on a runner." : "An owner can recover it."}
+						? "No copy of this workspace's canvas reached the organization's storage before it was archived, so there is nothing to show without a computer."
+						: "This organization has no storage connected, so no copy of the canvas was kept outside its computer. There is nothing to show until it is recovered."}
+					{canRecover ? "Recovering sets it up again on a computer." : "An owner can recover it."}
 					{#snippet action()}
 						<div class="flex flex-wrap gap-[8px]">
 							{#if canRecover}<Button variant="primary" size="sm" loading={recovering} onclick={onrecover}>Recover workspace</Button>{/if}

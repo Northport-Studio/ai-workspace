@@ -11,6 +11,7 @@ import type { TestsRunResult } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { container, containerRepo, criterionBlock, org, repo, testBaseline, testConfig, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 
 const CRITERION = "`bun run check` passes";
@@ -61,16 +62,13 @@ beforeAll(async () => {
 	await t.deps.db.insert(testConfig).values({ workspaceId: ws.id, repoId: repoRow.id, commands: [{ name: "unit", run: "bun test", format: "bun-test", timeoutMin: 5 }, { name: "types", run: "tsc", format: "tsc", timeoutMin: 5 }] });
 
 	// The runner: online, new enough, and answering `tests.run` from `answer`.
-	const links = t.deps.links;
-	links.isOnline = () => true;
-	links.version = () => "0.18.0";
-	links.call = (async (_runnerId: string, method: string, params: { checkout?: { sha: string; mergeBranch?: string } }) => {
+	fakeRunner(t, ws.runnerId, async (method, params: { checkout?: { sha: string; mergeBranch?: string } }) => {
 		if (method !== "tests.run") throw new Error(`unexpected ${method}`);
 		runs.push({ sha: params.checkout?.sha, mergeBranch: params.checkout?.mergeBranch });
 		// Slow enough for a second trigger to arrive while the first is running.
 		await Bun.sleep(30);
 		return answer;
-	}) as never;
+	});
 	t.deps.rooms.edit = (async (docId: string, _runnerId: string, change: (doc: Y.Doc) => unknown) => {
 		const [, wsId, slug] = /^ctr:([^:]+):(.+)$/.exec(docId) ?? [];
 		edits++;
@@ -121,14 +119,6 @@ describe("re-checking blocked criteria when the base branch moves", () => {
 		expect(specOf("tags")).toContain(`- [ ] ${CRITERION}`);
 	});
 
-	test("an older runner is told to update", async () => {
-		t.deps.links.version = () => "0.14.0";
-		try {
-			await expect(t.deps.testBaselines.ensure(ws, repoRow, "f".repeat(40))).rejects.toMatchObject({ status: 409, code: "runner_outdated", message: expect.stringContaining("update the runner (0.18.0 or newer) to use test baselines") });
-		} finally {
-			t.deps.links.version = () => "0.18.0";
-		}
-	});
 
 	test("closed projects are not re-checked", async () => {
 		const row = await project("old-work", true);

@@ -9,14 +9,12 @@ import { parseDocNames } from "../sheets.ts";
 const PAGE = ["Why we compare editors.", "", "## Options", "", "Three of them.", "", "### Tiptap", "", "Built on ProseMirror.", "", "## Decision", "", "Pick one.", "", "```md", "## Not a heading", "```", "", "# Appendix", "", "Links."].join("\n");
 
 describe("a doc's sections", () => {
-	test("a heading brings what follows it up to the next heading of its level or higher, subsections included", () => {
+	test("a heading brings what follows it up to the next heading of its level or higher; each part is given once, in order", () => {
 		expect(docSections(PAGE, ["Options"])).toBe("## Options\n\nThree of them.\n\n### Tiptap\n\nBuilt on ProseMirror.");
 		expect(docSections(PAGE, ["tiptap"])).toBe("### Tiptap\n\nBuilt on ProseMirror.");
 		// A heading inside fenced code is no heading: the section runs on past it.
 		expect(docSections(PAGE, ["Decision"])).toBe("## Decision\n\nPick one.\n\n```md\n## Not a heading\n```");
-	});
-
-	test("parts asked for twice, or one inside another, are given once and in document order", () => {
+		// Parts asked for twice, or one inside another, are given once and in document order.
 		expect(docSections(PAGE, ["Appendix", "Tiptap", "Options"])).toBe("## Options\n\nThree of them.\n\n### Tiptap\n\nBuilt on ProseMirror.\n\n# Appendix\n\nLinks.");
 		expect(docSections(PAGE, ["Nowhere"])).toBe("");
 		expect(docSections(PAGE, [])).toBe("");
@@ -40,7 +38,7 @@ function board() {
 const docRef = (id: string, parts?: string[]) => ({ kind: "doc" as const, id, scope: { sheetId: null }, ...(parts ? { parts } : {}) });
 
 describe("docs given as chat context", () => {
-	test("a whole doc gives its file and every block it places, each under it", async () => {
+	test("a whole doc gives its file and every block it places, each under it; sections only theirs", async () => {
 		const { doc, meta, note, a, b } = board();
 		const { context, plan } = await contextOf(one(doc), { extra: [docRef(meta.id)] });
 		expect(context.refs).toEqual([{ id: meta.id, type: "doc", title: "Editors compared" }]);
@@ -50,13 +48,10 @@ describe("docs given as chat context", () => {
 		expect(context.lines.filter((l) => l.startsWith("  - ")).length).toBe(3);
 		// The page is not inlined: the agent reads the file.
 		expect(context.lines.join("\n")).not.toContain("Intro.");
-	});
-
-	test("sections give only the blocks placed in them, and say which parts were meant", async () => {
-		const { doc, meta, note, a, b } = board();
-		const { context } = await contextOf(one(doc), { extra: [docRef(meta.id, ["Others"])] });
-		expect(context.lines[0]).toContain("only these parts: Others");
-		expect([note.id, a.id, b.id].map(told(context.lines))).toEqual([false, true, true]);
+		// Sections give only the blocks placed in them, and say which parts were meant.
+		const others = (await contextOf(one(doc), { extra: [docRef(meta.id, ["Others"])] })).context;
+		expect(others.lines[0]).toContain("only these parts: Others");
+		expect([note.id, a.id, b.id].map(told(others.lines))).toEqual([false, true, true]);
 	});
 
 	test("the blocks a doc places join the context once; a doc that is not there is said to be gone", async () => {

@@ -34,7 +34,7 @@
 	 */
 	import type { Snippet } from "svelte";
 	import { AvatarStack, Icon, IconButton, ResizeHandle, Sheet } from "@yard/shared/ui";
-	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { DOC_PANEL, docPanelWidth } from "#lib/format/layout.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import BlockFileDialog from "./BlockFileDialog.svelte";
@@ -80,7 +80,7 @@
 	let { session, library, chats, phone, context, collapsible = false, oninsert, crumbs, actions, showSaved = true, phoneHead, cover, label, barData = {}, data = {}, children }: Props = $props();
 
 	const layout = $derived(session.layout);
-	let chatsOpen = $state(false);
+	let chatsOpen = $state(false); // ui-state: the chats column is open on a phone
 	// A file opened from a chat opens in the file dialog: on a phone the chats give way to it.
 	$effect(() => {
 		if (phone && library.shown) chatsOpen = false;
@@ -90,12 +90,12 @@
 	const chatCount = $derived(chats.chatsOn(library.docId).length);
 	// The row's width, measured: in a narrow pane the page has the whole pane and the chats column is not drawn, as in a
 	// pane opened on its own (Expand has the chats).
-	let rowWidth = $state(0);
+	let rowWidth = $state(0); // ui-state: measured width
 	const roomy = $derived(rowWidth === 0 || rowWidth >= DOC_PANEL.min + PAGE_MIN);
 	const chatHidden = $derived(collapsible && !phone && roomy && layout.docChatHidden);
 	$effect(() => {
 		if (!collapsible) return;
-		return hotkeys.register([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Docs", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]);
+		return session.registerHotkeys([{ keys: KEYS.docChat, label: "Hide or show the doc's chat", group: "Docs", whileTyping: true, when: () => !phone, run: () => layout.toggleDocChat() }]);
 	});
 
 	function ask(text: string) {

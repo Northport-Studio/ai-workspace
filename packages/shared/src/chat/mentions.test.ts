@@ -4,13 +4,14 @@ import { fileMentionKey, groupMentions, mentionFileName, mentionSegments, refOfC
 const HOME = "/home/ws/workspace/proj";
 
 describe("mentionSegments", () => {
-	test("a known file becomes a chip, the words around it stay", () => {
+	test("a known file becomes a chip, the words around it stay; two mentions back to back are both read", () => {
 		const segments = mentionSegments(`look at @apps/web/x.ts please`, { files: [`${HOME}/apps/web/x.ts`] });
 		expect(segments).toEqual([
 			{ kind: "text", text: "look at " },
 			{ kind: "file", text: "@apps/web/x.ts", path: `${HOME}/apps/web/x.ts`, name: "x.ts" },
 			{ kind: "text", text: " please" },
 		]);
+		expect(mentionSegments("@a.ts @b.ts", { files: [`${HOME}/a.ts`, `${HOME}/b.ts`] }).map((s) => s.kind)).toEqual(["file", "text", "file"]);
 	});
 
 	test("a path with spaces and dots matches as a whole", () => {
@@ -21,18 +22,11 @@ describe("mentionSegments", () => {
 		expect(segments[2]).toEqual({ kind: "text", text: "." });
 	});
 
-	test("an email address and an unknown @word stay text", () => {
+	test("an email address, an unknown @word, an @ at the end and a name that only prefixes a longer word stay text", () => {
 		const text = "mail me@x.ts or ask @foo";
 		expect(mentionSegments(text, { files: [`${HOME}/x.ts`], people: [{ id: "u1", name: "Ann" }] })).toEqual([{ kind: "text", text }]);
-	});
-
-	test("an @ at the end stays text", () => {
 		expect(mentionSegments("ends with @", { files: ["a.ts"] })).toEqual([{ kind: "text", text: "ends with @" }]);
-	});
-
-	test("two mentions back to back", () => {
-		const segments = mentionSegments("@a.ts @b.ts", { files: [`${HOME}/a.ts`, `${HOME}/b.ts`] });
-		expect(segments.map((s) => s.kind)).toEqual(["file", "text", "file"]);
+		expect(mentionSegments("@Annabel", { people: [{ id: "u1", name: "Ann" }] })).toEqual([{ kind: "text", text: "@Annabel" }]);
 	});
 
 	test("the longest person name wins, case-insensitive", () => {
@@ -42,10 +36,6 @@ describe("mentionSegments", () => {
 		];
 		expect(mentionSegments("thanks @ann lee!", { people })[1]).toEqual({ kind: "person", text: "@ann lee", id: "u2", name: "Ann Lee" });
 		expect(mentionSegments("thanks @Ann, ok", { people })[1]).toMatchObject({ kind: "person", id: "u1" });
-	});
-
-	test("a name that only prefixes a longer word is not a mention", () => {
-		expect(mentionSegments("@Annabel", { people: [{ id: "u1", name: "Ann" }] })).toEqual([{ kind: "text", text: "@Annabel" }]);
 	});
 
 	test("an upload is named by the name people see", () => {
@@ -80,11 +70,8 @@ describe("groupMentions", () => {
 		expect(groups[1]!.items[0]!.label).toBe("a.ts");
 	});
 
-	test("a block keeps its type and sheet", () => {
+	test("a block keeps its type and sheet; a file in the context is named by its file name", () => {
 		expect(refOfContext({ id: "blk_9", type: "prototype", title: "Home", sheetId: "sht_1" })).toEqual({ kind: "block", id: "blk_9", label: "Home", blockType: "prototype", scope: { sheetId: "sht_1" } });
-	});
-
-	test("a file in the context is named by its file name", () => {
 		expect(refOfContext({ id: ".yard/attachments/qv2wfy69-brief.txt", type: "file", title: ".yard/attachments/qv2wfy69-brief.txt" })).toMatchObject({ kind: "file", label: "brief.txt" });
 	});
 

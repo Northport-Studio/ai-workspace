@@ -48,8 +48,8 @@
 
 	let { anchor, target, onturn, ontable, oncard, onopen, onattach, onreference, onpick, onduplicate, onmove, ondelete, onclose }: Props = $props();
 
-	let turning = $state(false);
-	let body = $state<HTMLDivElement>();
+	let turning = $state(false); // ui-state: the menu shows the turn-into choices
+	let body = $state<HTMLDivElement>(); // ui-state: the menu body's element
 
 	// The other list of choices replaced the one that had focus.
 	$effect(() => {

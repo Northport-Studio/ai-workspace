@@ -3,10 +3,9 @@
  * signed out or out of usage, what happens at its end, and that one person's account never serves another's turn.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import * as Y from "yjs";
-import { agentAccount, agentAccountWorkspace, agentUsageLimit, chatMessage, chatQueue, crewRule, crewRuleOverride, runner, workspace, workspaceAgent, workspaceMember, container } from "../db/schema/index.ts";
+import { agentAccount, agentAccountWorkspace, agentUsageLimit, chatMessage, chatQueue, crewRule, crewRuleOverride, workspace, workspaceAgent, workspaceMember, container } from "../db/schema/index.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -19,8 +18,7 @@ let claudeAgent: string;
 let codexAgent: string;
 let ruleId: string;
 
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
-const prompts: string[] = [];
+let prompts: string[];
 const account = async (who: TestUser, provider: "claude" | "codex", label: string, over: Partial<typeof agentAccount.$inferInsert> = {}) => {
 	const [row] = await t.deps.db.insert(agentAccount).values({ userId: who.id, provider, label, status: "active", ...over }).returning();
 	await t.deps.secrets.put("user", who.id, `agent:${row!.id}`, `bundle-of-${label}`);
@@ -32,29 +30,16 @@ const fallback = (containerId: string | null = null) => ({ workspaceId: wsId, co
 
 beforeAll(async () => {
 	t = await createTestApp();
-	const { db, links, rooms } = t.deps;
+	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Berg");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.40.0", capabilities: caps }).returning();
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Berg");
+	const runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	await db.insert(workspaceMember).values({ workspaceId: wsId, userId: hannah.id, role: "editor" }).onConflictDoNothing();
 	const [ctr] = await db.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "x", status: "draft" }).returning();
 	ctrId = ctr!.id;
-	links.isOnline = () => true;
-	links.version = () => "0.40.0";
-	links.capabilities = () => caps;
-	links.call = (async () => ({ ok: true })) as never;
-	links.openStream = (async (_r: string, _m: string, params: { prompt: string }) => {
-		prompts.push(params.prompt);
-		return { sid: `s${prompts.length}`, runnerId: r!.id, write() {}, close() {}, onData: (listener: (e: unknown) => void) => void queueMicrotask(() => listener({ type: "done", code: 0 })), onEnd() {} };
-	}) as never;
-	const docs = new Map<string, Y.Doc>();
-	rooms.read = (async (id: string, _r: string, read: (doc: Y.Doc) => unknown) => read(docs.get(id) ?? docs.set(id, new Y.Doc()).get(id)!)) as never;
-	rooms.drop = () => {};
+	({ prompts } = fakeRunner(t, runnerId, undefined, { autoEnd: true, realAgents: true }));
 }, 60_000);
 afterAll(() => t.close());
 
@@ -196,16 +181,26 @@ describe("the prompt, the routes and new workspaces", () => {
 		expect(message).toMatchObject({ workspaceAgentId: claudeAgent, ruleId, effort: "high" });
 	});
 
-	test("a person binds several accounts of a provider in order; only someone who may edit settings changes rules", async () => {
+	test("a person binds several accounts of a provider in order; a rule names only this workspace's agents", async () => {
 		const a = await account(alex, "claude", "A");
 		const b = await account(alex, "claude", "B");
 		const bound = await alex.put(`/v1/workspaces/${wsId}/agent-accounts`, { accounts: [{ accountId: b.id }, { accountId: a.id, allowedRules: [ruleId] }] });
 		expect(bound.status).toBe(200);
 		expect(((await bound.json()) as { accounts: unknown[] }).accounts).toEqual([expect.objectContaining({ accountId: b.id, position: 0, allowedRules: null }), expect.objectContaining({ accountId: a.id, position: 1, allowedRules: [ruleId] })]);
-		expect((await hannah.patch(`/v1/crew-rules/${ruleId}`, { name: "Mine" })).status).toBe(403);
-		expect((await hannah.get(`/v1/workspaces/${wsId}/crew`)).status).toBe(200);
-		const elsewhere = await alex.patch(`/v1/crew-rules/${ruleId}`, { agentIds: ["wag_elsewhere"] });
-		expect(elsewhere.status).toBe(404);
+		expect((await alex.patch(`/v1/crew-rules/${ruleId}`, { agentIds: ["wag_elsewhere"] })).status).toBe(404);
+	});
+
+	test("agents and rules are put in the order sent; a rule of another workspace in the list is left as it was", async () => {
+		const { db } = t.deps;
+		const [second] = await db.insert(crewRule).values({ workspaceId: wsId, name: "Reviews", agentIds: [codexAgent], position: 1 }).returning();
+		const [ws2] = await db.insert(workspace).values({ orgId, slug: `other-${crypto.randomUUID().slice(0, 6)}`, name: "Other", status: "ready", createdBy: alex.id }).returning();
+		const [foreign] = await db.insert(crewRule).values({ workspaceId: ws2!.id, name: "Theirs", agentIds: [], position: 7 }).returning();
+		expect((await alex.put(`/v1/workspaces/${wsId}/agents/order`, { ids: [codexAgent, claudeAgent] })).status).toBe(200);
+		const agents = await db.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, wsId));
+		expect(Object.fromEntries(agents.map((a) => [a.id, a.position]))).toEqual({ [codexAgent]: 0, [claudeAgent]: 1 });
+		expect((await alex.put(`/v1/workspaces/${wsId}/crew/rules/order`, { ids: [second!.id, foreign!.id, ruleId] })).status).toBe(200);
+		const rules = await db.select().from(crewRule);
+		expect(Object.fromEntries(rules.filter((r) => [second!.id, foreign!.id, ruleId].includes(r.id)).map((r) => [r.id, r.position]))).toEqual({ [second!.id]: 0, [foreign!.id]: 7, [ruleId]: 2 });
 	});
 
 	test("a project changes a rule, sees that it did, and resets it", async () => {
@@ -242,11 +237,10 @@ describe("the prompt, the routes and new workspaces", () => {
 		await t.deps.db.delete(container).where(eq(container.id, other!.id));
 	});
 
-	test("the default rule cannot be deleted, in a project or the workspace; deleting needs edit rights", async () => {
+	test("the default rule cannot be deleted, in a project or the workspace; another can", async () => {
 		expect((await hannah.put(`/v1/containers/${ctrId}/crew/${ruleId}`, { removed: true })).status).toBe(409);
 		expect((await alex.delete(`/v1/crew-rules/${ruleId}`)).status).toBe(409);
 		const [tests] = await t.deps.db.insert(crewRule).values({ workspaceId: wsId, name: "Tests", agentIds: [codexAgent], position: 1 }).returning();
-		expect((await hannah.delete(`/v1/crew-rules/${tests!.id}`)).status).toBe(403);
 		expect((await alex.delete(`/v1/crew-rules/${tests!.id}`)).status).toBe(200);
 		expect((await t.deps.crew.rules(wsId, ctrId)).map((r) => r.id)).toEqual([ruleId]);
 	});

@@ -9,7 +9,7 @@
  *   yard server --host 0.0.0.0 --public-url https://yard.example.com --api-url https://api.yard.example.com
  *
  * A compiled `yard` carries the web app and the database migrations inside itself (`yard-server-assets`, packed by
- * scripts/build-runner.ts); a checkout serves apps/web/build and apps/api/drizzle.
+ * scripts/release/runner.ts); a checkout serves apps/web/build and apps/api/drizzle.
  */
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -36,19 +36,21 @@ export const SERVER_USAGE = `yard server: run a Yard instance (API, web app and 
                  or --runner-mode direct to run agents as this user without containers)
 
 Environment variables of the API (DATABASE_URL, EMAIL_TRANSPORT, GITHUB_APP_*, S3_*, …) are passed through;
-docs/self-hosting.md lists them. Point the desktop app or the CLI at it with: yard login --api <api-url>`;
+docs/self-hosting.md lists them. Point the desktop app or the CLI at it with: yard connect --server <api-url>`;
 
 /** Web app files and migrations, from the executable or from the checkout. */
 interface ServerAssets {
 	web: (path: string) => Blob | null;
 	migrationsDir: string;
+	/** Yard's own mods (the API's catalog reads YARD_MODS_DIR). */
+	modsDir: string;
 	compiled: boolean;
 }
 
 const BUNDLE_PREFIX = "yard-server-assets";
 
-/** The bundle a compiled `yard` carries: `{ web: { path: base64 }, drizzle: { path: base64 } }`, gzipped JSON. */
-async function embeddedBundle(): Promise<{ web: Record<string, string>; drizzle: Record<string, string> } | null> {
+/** The bundle a compiled `yard` carries: `{ web, drizzle, mods }`, each `{ path: base64 }`, gzipped JSON. */
+async function embeddedBundle(): Promise<{ web: Record<string, string>; drizzle: Record<string, string>; mods?: Record<string, string> } | null> {
 	const blob = Bun.embeddedFiles.find((f) => (f as Blob & { name?: string }).name?.startsWith(BUNDLE_PREFIX));
 	if (!blob) return null;
 	return JSON.parse(gunzipSync(new Uint8Array(await blob.arrayBuffer())).toString("utf8"));
@@ -60,16 +62,22 @@ const clean = (path: string) => normalize(decodeURIComponent(path)).replace(/^([
 async function loadAssets(dataDir: string): Promise<ServerAssets | string> {
 	const bundle = await embeddedBundle();
 	if (bundle) {
-		// Migrations are read from a folder: unpacked fresh at every start, so an update brings its own.
+		// Migrations and Yard's own mods are read from folders: unpacked fresh at every start, so an update brings its own.
+		const unpack = (dir: string, files: Record<string, string>) => {
+			rmSync(dir, { recursive: true, force: true });
+			mkdirSync(dir, { recursive: true });
+			for (const [path, b64] of Object.entries(files)) {
+				const target = join(dir, clean(path));
+				mkdirSync(dirname(target), { recursive: true });
+				writeFileSync(target, Buffer.from(b64, "base64"));
+			}
+		};
 		const migrationsDir = join(dataDir, "migrations");
-		rmSync(migrationsDir, { recursive: true, force: true });
-		for (const [path, b64] of Object.entries(bundle.drizzle)) {
-			const target = join(migrationsDir, clean(path));
-			mkdirSync(dirname(target), { recursive: true });
-			writeFileSync(target, Buffer.from(b64, "base64"));
-		}
+		const modsDir = join(dataDir, "mods");
+		unpack(migrationsDir, bundle.drizzle);
+		unpack(modsDir, bundle.mods ?? {});
 		const files = new Map(Object.entries(bundle.web).map(([path, b64]) => [clean(path), new Blob([Buffer.from(b64, "base64")], { type: Bun.file(path).type })]));
-		return { web: (path) => files.get(path) ?? null, migrationsDir, compiled: true };
+		return { web: (path) => files.get(path) ?? null, migrationsDir, modsDir, compiled: true };
 	}
 	const repo = resolve(import.meta.dir, "..", "..", "..", "..");
 	const build = join(repo, "apps", "web", "build");
@@ -80,6 +88,7 @@ async function loadAssets(dataDir: string): Promise<ServerAssets | string> {
 			return file.startsWith(build) && path && existsSync(file) && !path.endsWith("/") ? Bun.file(file) : null;
 		},
 		migrationsDir: join(repo, "apps", "api", "drizzle"),
+		modsDir: join(repo, "mods"),
 		compiled: false,
 	};
 }
@@ -162,6 +171,8 @@ export async function serverCommand(selfArgv: () => string[]): Promise<number> {
 		...process.env,
 		PORT: String(apiPort),
 	};
+	// The mod catalog reads this when its module loads, so it is set before the imports below.
+	process.env.YARD_MODS_DIR ??= assets.modsDir;
 	// On its own and first: the polyfill must run before the API's modules (polyfills.ts).
 	await import("../../../api/src/polyfills.ts");
 	const { loadEnv } = await import("../../../api/src/env.ts");
@@ -185,7 +196,7 @@ export async function serverCommand(selfArgv: () => string[]): Promise<number> {
 		} else {
 			const made = await registerLocalRunner(api.deps, "This machine");
 			writeFileSync(join(dataDir, LOCAL_RUNNER_FILE), `${JSON.stringify({ runnerId: made.runnerId })}\n`, { mode: 0o600 });
-			runner = Bun.spawn([...base, "up", "--api", apiUrl, "--token-stdin", "--no-service", "--no-install-docker", "--mode", runnerMode, ...(runnerMode === "direct" ? ["--yes"] : [])], { stdin: "pipe", stdout: "inherit", stderr: "inherit" });
+			runner = Bun.spawn([...base, "up", "--server", apiUrl, "--token-stdin", "--no-service", "--no-install-docker", "--mode", runnerMode, ...(runnerMode === "direct" ? ["--yes"] : [])], { stdin: "pipe", stdout: "inherit", stderr: "inherit" });
 			const stdin = runner.stdin as import("bun").FileSink;
 			stdin.write(made.setupToken);
 			await stdin.end();
@@ -197,10 +208,10 @@ Yard ${RUNNER_VERSION} (beta) is running.
 
   Open      ${webUrl}
   API       ${apiUrl}
-  Data      ${dataDir}${existsSync(join(dataDir, LOCAL_RUNNER_FILE)) && runner ? `\n  Runner    this machine (${runnerMode})` : ""}
+  Data      ${dataDir}${existsSync(join(dataDir, LOCAL_RUNNER_FILE)) && runner ? `\n  Computer  this machine (${runnerMode})` : ""}
 
 Create an account at ${webUrl}; the first person can make themselves the instance admin at ${webUrl}/admin.
-${runner ? "" : "Add a runner in Admin → Runners, or start this again with --runner to run one on this machine.\n"}Press Ctrl+C to stop.`);
+${runner ? "" : "Add a computer in Admin → Computers, or start this again with --runner to run workspaces on this machine.\n"}Press Ctrl+C to stop.`);
 
 	await new Promise<void>((done) => {
 		process.on("SIGINT", done);

@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { LinksDto } from "@yard/shared/contract";
-import { runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { linksGone, linksOf, registerLinkGuard, syncLinks } from "./links.ts";
 import { indexEntry } from "./search.ts";
@@ -13,10 +12,8 @@ describe("links between things", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const orgId = await t.createOrg(alex, "Northport");
+		wsId = await t.addWorkspace(orgId, alex, { runnerId: await t.addRunner(orgId) });
 	});
 	afterAll(() => t.close());
 

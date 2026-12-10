@@ -90,7 +90,7 @@ export class FieldAccessState {
 			const read = (await unwrap(api.POST("/v1/insights/sources/{id}/introspect", { params: { path: { id: source.id } } }))) as InsightSource;
 			this.sources = this.sources.map((entry) => (entry.id === read.id ? read : entry));
 		} catch (err) {
-			this.toast(`The tables of "${source.name}" could not be read: ${(err as Error).message || "the runner did not answer"}`, "error");
+			this.toast(`The tables of "${source.name}" could not be read: ${(err as Error).message || "the computer did not answer"}`, "error");
 		} finally {
 			this.reading.delete(source.id);
 		}

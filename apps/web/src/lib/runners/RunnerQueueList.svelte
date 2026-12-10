@@ -36,10 +36,10 @@
 <div class="flex flex-col gap-[8px]" data-runner-queue>
 	<div class="flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
 		{#if queue?.host}
-			<Status tone={queue.host.state === "ok" ? "ok" : queue.host.state === "pressured" ? "warn" : "danger"} label={queue.host.state === "ok" ? "Load normal" : queue.host.state === "pressured" ? "Runner busy" : "Load critical"} />
+			<Status tone={queue.host.state === "ok" ? "ok" : queue.host.state === "pressured" ? "warn" : "danger"} label={queue.host.state === "ok" ? "Load normal" : queue.host.state === "pressured" ? "Computer busy" : "Load critical"} />
 			<span class="text-small" data-runner-queue-counts>CPU {queue.host.cpuPercent === null ? "?" : Math.round(queue.host.cpuPercent)}%, memory {queue.host.memPercent ?? "?"}%, {countsText}</span>
 		{:else if queue}
-			<span>The runner does not report its load (offline, or older than 0.12.0). <span data-runner-queue-counts>{countsText}</span>.</span>
+			<span>The computer does not report its load (offline, or older than 0.12.0). <span data-runner-queue-counts>{countsText}</span>.</span>
 		{/if}
 		{#if actions}
 			<span class="flex-1"></span>

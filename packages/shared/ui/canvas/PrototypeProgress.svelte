@@ -19,6 +19,7 @@
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
+	import { plural } from "../../src/format.ts";
 
 	interface Props {
 		progress: PrototypeProgressState;
@@ -32,7 +33,6 @@
 	let { progress, canEdit = true, onanswer, onlog }: Props = $props();
 
 	const first = $derived(progress.round <= 1);
-	const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 	const link = "border-none bg-transparent p-0 text-small text-fg-muted underline hover:text-fg";
 </script>
 
@@ -56,7 +56,7 @@
 				<ul class="m-0 flex list-disc flex-col gap-0.5 pl-5 text-small text-fg">
 					{#each progress.questions.slice(0, 4) as question, index (index)}<li class="break-words" data-prototype-question>{question}</li>{/each}
 				</ul>
-				{#if progress.questions.length > 4}<span class="text-small text-fg-muted">and {count(progress.questions.length - 4, "more question", "more questions")}</span>{/if}
+				{#if progress.questions.length > 4}<span class="text-small text-fg-muted">and {plural(progress.questions.length - 4, "more question", "more questions")}</span>{/if}
 			{/if}
 			<span class="text-small text-fg-muted">Nothing is made until you answer. The answers go in the prototype's chat{progress.questions.length ? "" : ", where it waits"}.</span>
 		</span>

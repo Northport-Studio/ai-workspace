@@ -1,0 +1,121 @@
+<script lang="ts">
+	/**
+	 * A slot of the app (`sidebar.section`, `project.tab`, `doc.block`, …): draws every view registered for it, each
+	 * with its own data and action runner. Pages place it; mods fill it.
+	 */
+	import { ConfirmDialog, ViewRenderer, type ViewHost } from "@yard/shared/ui";
+	import type { ViewSlot as Slot } from "@yard/shared/view";
+	import { onDestroy } from "svelte";
+	import { page } from "$app/state";
+	import { renderMarkdown } from "#lib/chat/markdown.ts";
+	import { moduleRef, type ModContext } from "#lib/mods/modules.ts";
+	import { ViewActions } from "./actions.svelte.ts";
+	import { ViewData, type ViewContext } from "./data.svelte.ts";
+	import { readModKv, readModPrefs, writeModKv, writeModPrefs } from "./mods.svelte.ts";
+	import type { RegisteredView, ViewRegistry } from "./registry.svelte.ts";
+
+	interface Props {
+		/** The views the app knows (`viewRegistry`), from the route. */
+		registry: ViewRegistry;
+		workspaceId: string;
+		slot: Slot;
+		context?: ViewContext;
+		/** Only this view (a tab picked by key); all that fit the slot when unset. */
+		only?: string;
+		/** Each view fills the slot's height (a page); otherwise views stack at their own height. */
+		fill?: boolean;
+		/** These views in place of the registry's (a page drawn before the mods are read). */
+		entries?: RegisteredView[];
+		showTitle?: boolean;
+		theme?: "light" | "dark";
+		open: (ref: unknown) => void;
+		askAgent?: (name: string, args: Record<string, unknown>) => void;
+		/** A custom element's script URL from the mod's files (plan 3); without it, frames say the file is missing. */
+		frameScript?: (mod: string, src: string) => { url: string; origin: string | null } | null;
+	}
+
+	let { registry, workspaceId, slot, context = {}, only, fill = false, entries, showTitle = false, theme = "light", open, askAgent, frameScript }: Props = $props();
+
+	const views = $derived(entries ?? registry.forSlot(slot).filter((v) => !only || v.key === only));
+
+	/** The same view read again (the mods loaded again, a page's shipped view replaced by the one that is on): keep what is drawn. */
+	const sameView = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+	interface Live {
+		data: ViewData;
+		actions: ViewActions;
+		/** The mod as its modules and frames see it: its key–value cache and its actions, as the person. */
+		mod: ModContext;
+	}
+	const live = new Map<string, Live>();
+
+	function liveOf(entry: RegisteredView): Live {
+		let found = live.get(entry.key);
+		if (found && sameView(found.data.view, entry.view)) return found;
+		found?.data.destroy();
+		const actions = new ViewActions({ workspaceId, mod: entry.mod, needs: entry.view.needs, entity: () => context.entity, project: () => context.project, open, askAgent });
+		// A mod's view keeps the person's picks in the mod's cache, so they follow them; Yard's own keep them here.
+		const store =
+			entry.mod === "core"
+				? undefined
+				: {
+						read: () => readModPrefs(workspaceId, entry.mod, entry.key, context.project),
+						write: (prefs: Record<string, unknown>) => writeModPrefs(workspaceId, entry.mod, entry.key, prefs, context.project),
+						kv: (key: string, scope: "member" | "project" | "org") => readModKv(workspaceId, entry.mod, key, scope, context.project),
+						mod: entry.mod,
+					};
+		const data = new ViewData(workspaceId, entry.view, () => context, (name, args) => actions.read(name, args), store);
+		const mod: ModContext = {
+			id: entry.mod,
+			workspaceId,
+			kv: {
+				get: (key, scope = "member") => readModKv(workspaceId, entry.mod, key, scope, context.project),
+				set: (key, value, scope = "member") => writeModKv(workspaceId, entry.mod, key, value, scope, context.project),
+			},
+			run: (action, args = {}) => actions.run({ action }, args),
+		};
+		found = { data, actions, mod };
+		live.set(entry.key, found);
+		return found;
+	}
+
+	function hostOf(entry: RegisteredView, it: Live): ViewHost {
+		return {
+			onaction: (action, args) => void it.actions.run(action, args),
+			onopen: (row) => open(row),
+			get selection() {
+				return it.data.selection;
+			},
+			onselect: (source, ids) => it.data.select(source, ids),
+			onbind: (name, value) => it.data.bind(name, value),
+			markdown: (text) => renderMarkdown(text),
+			frameScript: (src) => frameScript?.(entry.mod, src) ?? null,
+			frameNetwork: registry.network(entry.mod),
+			component: (name) => registry.component(name, entry.mod),
+			// Yard's own pages, by dynamic import; the part for the address the person is at.
+			module: (src, args) => moduleRef(src, page.route.id, it.mod, args),
+			// Yard's own views keep nothing in a mod's cache: they have none.
+			kv: entry.mod === "core" ? undefined : { get: (key, scope) => it.mod.kv.get(key, scope), set: (key, value, scope) => it.mod.kv.set(key, value, scope) },
+			theme,
+			get busy() {
+				return it.actions.busy;
+			},
+		};
+	}
+
+	onDestroy(() => {
+		for (const it of live.values()) it.data.destroy();
+		live.clear();
+	});
+</script>
+
+{#each views as entry (entry.key)}
+	{@const it = liveOf(entry)}
+	<div class={["min-w-0", fill && "flex min-h-0 flex-1 flex-col"]} data-slot={slot} data-mod={entry.mod}>
+		<ViewRenderer view={entry.view} scope={it.data.scope} host={hostOf(entry, it)} {showTitle} {fill} loading={it.data.loading} error={it.data.error} />
+	</div>
+	{#if it.actions.confirming}
+		{@const ask = it.actions.confirming}
+		<ConfirmDialog title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} tone="accent" onconfirm={() => it.actions.answer(true)} oncancel={() => it.actions.answer(false)} data-dialog="view-confirm" />
+	{/if}
+{/each}

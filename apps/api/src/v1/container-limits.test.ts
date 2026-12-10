@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
-import { chat, chatMessage, container, runner, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, container, workspace } from "../db/schema/index.ts";
 import { containerLimitsOf, limitsOf } from "../lib/workspaces.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -23,14 +23,10 @@ const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01",
 beforeAll(async () => {
 	t = await createTestApp();
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await t.deps.db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.19.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id, limitCpus: 2, limitMemoryMb: 4096 }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Lee");
+	runnerId = await t.addRunner(orgId, { capabilities: caps });
+	wsId = await t.addWorkspace(orgId, alex, { runnerId, limitCpus: 2, limitMemoryMb: 4096 });
 	const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "menu", title: "Menu", instructions: "Menu", status: "ready", createdBy: alex.id }).returning();
 	projectId = ctr!.id;
 

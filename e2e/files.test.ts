@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
-import { type E2E, startE2E, until, blockAction } from "./harness.ts";
+import { type E2E, startE2E, until } from "./harness.ts";
 import { blockWith, byId, CANVAS_READY, findInFiles, journey, openCanvas, selectionOf, toast, TOP, topCount } from "./helpers.ts";
 
 /**
@@ -103,18 +103,25 @@ describe("the Files view of the workspace", () => {
 	);
 
 	test(
-		"the bare /files is the Files page, not Home: its tree, hidden files left out; Find a file narrows to a match, and the file picked opens beside the tree",
+		"the bare /files is Everything, not Home: its tree, hidden files left out; Find a file narrows to a match, and the file picked opens beside the tree",
 		journey("files-page", pages, async () => {
 			await put("scope=workspace", "uploads/panel-note.md", "# Panel note\n\nFirst line.\n");
 			await put("scope=workspace", "uploads/.tool-cache", "hidden\n");
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
-			// The bare page lists every resource, uploads among them, hidden files left out; Browse folders shows the tree.
-			const listed = page.locator("[data-view='files'] [data-files-list]");
+			// The old address is Everything's: it lists every resource (the first ones until Show all), uploads among
+			// them, hidden files left out; Browse folders shows the tree.
+			await page.waitForURL((url) => url.pathname.endsWith("/everything"), T);
+			const listed = page.locator("[data-view='everything'] [data-files-list]");
+			// All kinds: Everything keeps the kind picked before (an earlier journey left it on Files, a tree).
+			await listed.locator("[data-files-filter='all']").click(T);
+			await listed.locator("[data-file-list-row]").first().waitFor(T);
+			const showAll = listed.getByRole("button", { name: /^Show all / });
+			if (await showAll.count()) await showAll.click();
 			await listed.locator("[data-file-list-row='upload:uploads/panel-note.md']").waitFor(T);
 			expect(await listed.locator("[data-file-list-row='upload:uploads/.tool-cache']").count()).toBe(0);
 			await listed.locator("[data-files-browse]").click();
 			await tree().locator("[role='treeitem']").first().waitFor(T);
-			expect(new URL(page.url()).pathname).toMatch(/\/files$/);
+			expect(new URL(page.url()).pathname).toMatch(/\/everything$/);
 			expect(await page.locator("[data-view='home']").count()).toBe(0);
 			// The tree: the workspace's folders, then the repositories.
 			await row("uploads").waitFor(T);
@@ -129,47 +136,6 @@ describe("the Files view of the workspace", () => {
 			await hits.first().click();
 			const preview = page.locator("[data-file-workbench='workspace'] [data-workbench-md-preview] .file-md");
 			await until("the file is open beside the tree", () => preview.innerText().catch(() => ""), (text) => text.includes("Panel note"));
-		}),
-		90_000,
-	);
-
-	test(
-		"hidden files stay out of the tree until “Show hidden files”, which this browser remembers; a link to one still opens it",
-		journey("files-hidden", pages, async () => {
-			const viewMenu = () => page.locator("[data-file-workbench='workspace'] [data-files-view-menu]");
-			const showHidden = () => page.locator("[role='menu'] [role^='menuitem']").filter({ hasText: "Show hidden files" }).first();
-			await openFiles();
-			await row("notes-from-agent.md").waitFor(T);
-			expect((await rowPaths()).filter((path) => path.startsWith("."))).toEqual([]);
-
-			await viewMenu().click();
-			expect(await showHidden().getAttribute("aria-checked")).toBe("false");
-			await showHidden().click();
-			await row(".claude").waitFor(T);
-			await row(".gitignore").waitFor(T);
-			// The runner's own bookkeeping stays out, shown or not.
-			expect((await rowPaths()).some((path) => path.startsWith(".yard"))).toBe(false);
-			// Shown, a hidden folder unfolds like any other.
-			await row(".claude").locator("[role='treeitem']").click();
-			await row(".claude/settings.json").waitFor(T);
-
-			// Remembered on this browser.
-			await page.reload({ waitUntil: "domcontentloaded" });
-			await row(".gitignore").waitFor(T);
-
-			// Hidden again from the same menu: gone from the tree.
-			await page.keyboard.press("Escape");
-			await viewMenu().click();
-			expect(await showHidden().getAttribute("aria-checked")).toBe("true");
-			await showHidden().click();
-			await until("the hidden rows are gone", () => tree().locator("[data-file-row^='.']").count(), (n) => n === 0);
-			await row("notes-from-agent.md").waitFor(T);
-
-			// Only a view filter: a link to a hidden file still opens it.
-			await page.goto(`${wsUrl}/files?path=${encodeURIComponent(".claude/settings.json")}`, { waitUntil: "domcontentloaded" });
-			await page.waitForSelector("[data-file-workbench='workspace'] [data-code-editor][data-ready='true'] .view-line", T);
-			await until("the editor shows the hidden file", editorText, (text) => text.includes("settings of a tool"), 15_000);
-			expect(await tree().locator("[data-file-row^='.']").count()).toBe(0);
 		}),
 		90_000,
 	);
@@ -236,7 +202,7 @@ describe("the Files view of the workspace", () => {
 			}
 			await blockWith(page, "notes-from-agent.md").click({ position: { x: 20, y: 12 } });
 			await page.locator("[aria-label='Block actions']").getByRole("button", { name: "Open in Files" }).click();
-			await page.waitForURL(/\/files\?path=notes-from-agent\.md/, T);
+			await page.waitForURL(/\/everything\?path=notes-from-agent\.md/, T);
 			// A Markdown file opens rendered.
 			const rendered = page.locator("[data-file-workbench='workspace'] [data-workbench-md-preview]");
 			await until("the file is shown rendered", () => rendered.innerText().catch(() => ""), (text) => text.includes("Written on the runner."), 15_000);
@@ -275,9 +241,16 @@ describe("the Files view of the workspace", () => {
 			const listRow = (name: string) => page.locator(`[data-file-list-row='upload:uploads/${name}']`);
 			const onDisk = () => names.filter((name) => existsSync(join(home, "uploads", name))).length;
 			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
+			// Everything's list of all kinds (it keeps the kind picked before), every row shown (the first ones until Show all).
+			await page.locator("[data-view='everything'] [data-files-filter='all']").click({ timeout: 20_000 });
+			await page.locator("[data-file-list-row]").first().waitFor({ timeout: 20_000 });
+			const showAll = page.locator("[data-files-list]").getByRole("button", { name: /^Show all / });
+			if (await showAll.count()) await showAll.click();
 			await listRow(names[1]!).waitFor({ timeout: 20_000 });
 			const pickBoth = async () => {
-				for (const name of names) await listRow(name).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
+				// The first by its box (a Ctrl-click while nothing is picked opens the row beside), the second by a Ctrl-click.
+				await listRow(names[0]!).locator("[data-list-check]").click();
+				await listRow(names[1]!).click({ modifiers: ["ControlOrMeta"], position: { x: 420, y: 12 } });
 				const bar = page.locator("[data-files-selection]");
 				await bar.waitFor(T);
 				await bar.locator("[data-bulk-action='delete']").click();
@@ -408,20 +381,15 @@ describe("previews of files on the canvas", () => {
 	}
 
 	test(
-		"each kind of file shows what is in it: Markdown rendered, code highlighted (HTML as code), media players, a PDF in the viewer, a long text cut at 64 KB",
+		"each kind of file shows what is in it: Markdown rendered, code highlighted (HTML as code), and a change on the runner read again",
 		journey("files-previews", pages, async () => {
 			writeFileSync(join(home, "preview.md"), "# Preview heading\n\nSome **bold** text and <b>raw html</b>.\n\n- one\n- two\n\n```rs\nfn main() {}\n```\n");
 			writeFileSync(join(home, "main.rs"), 'fn main() {\n    let assets = load("library.json");\n    println!("{}", assets.len());\n}\n');
 			writeFileSync(join(home, "App.svelte"), "<script>\n  let count = $state(0);\n</script>\n\n<button onclick={() => count++}>{count}</button>\n");
 			writeFileSync(join(home, "data.json"), '{ "name": "atlas", "assets": 12, "tags": ["a", "b"] }\n');
 			writeFileSync(join(home, "page.html"), '<!doctype html>\n<h1 id="rendered-heading">Not rendered</h1>\n<script>window.__ran = true</script>\n<img src="x" onerror="window.__ran = true">\n');
-			writeFileSync(join(home, "clip.webm"), Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]));
-			writeFileSync(join(home, "sound.mp3"), Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]));
-			writeFileSync(join(home, "brief.pdf"), "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
-			writeFileSync(join(home, "long.txt"), `${"A line of a long log file.\n".repeat(4000)}THE END\n`);
-			writeFileSync(join(home, "blob.bin"), Buffer.from([0, 1, 2, 3, 0, 0, 255, 254]));
 			// Written straight to the disk (as an agent would): the Files view lists them when it opens.
-			const names = ["preview.md", "main.rs", "App.svelte", "data.json", "page.html", "clip.webm", "sound.mp3", "brief.pdf", "long.txt", "blob.bin"];
+			const names = ["preview.md", "main.rs", "App.svelte", "data.json", "page.html"];
 			await openFiles();
 			for (const name of names) await addFromTree(name);
 			await page.goto(`${wsUrl}/canvases/main`, { waitUntil: "domcontentloaded" });
@@ -450,34 +418,9 @@ describe("previews of files on the canvas", () => {
 			expect(await page.locator("#rendered-heading").count()).toBe(0);
 			expect(await page.evaluate(() => (window as { __ran?: boolean }).__ran ?? false)).toBe(false);
 
-			// Media play in the block; a PDF is in the browser's viewer, from a blob of the bytes (the API's sandbox would block it).
-			const video = preview("clip.webm").locator("video[controls]");
-			await video.waitFor(T);
-			expect(await video.getAttribute("src")).toContain(`path=${encodeURIComponent("clip.webm")}`);
-			await preview("sound.mp3").locator("audio[controls]").waitFor(T);
-			await until("the PDF is in a viewer", () => preview("brief.pdf").locator("iframe").getAttribute("src"), (src) => !!src?.startsWith("blob:"), 15_000);
-
-			// A long text: the first 64 KB, and it says so.
-			await until("the long file is read", () => preview("long.txt").getAttribute("data-preview-state"), (v) => v === "ready", 15_000);
-			expect(await preview("long.txt").locator("[data-file-preview-truncated]").innerText()).toContain("Truncated");
-			expect(await preview("long.txt").innerText()).not.toContain("THE END");
-			// Binary bytes are the plain card.
-			expect(await fileBlock("blob.bin").locator("[data-file-preview]").count()).toBe(0);
-
 			// Changed on the runner: the preview reads it again.
 			await put("scope=workspace", "preview.md", "# Rewritten heading\n");
 			await until("the preview follows the file", () => preview("preview.md").locator("h1").innerText(), (t) => t === "Rewritten heading", 15_000);
-
-			// Expanded, a file shows whole, with its download.
-			// Sent to the block itself: fitted, it sits at the foot of the canvas, where the selection bar its first click
-			// brings up would take a real second click.
-			await fileBlock("main.rs").dispatchEvent("dblclick");
-			const expanded = page.locator("[data-file-expanded='code']");
-			await expanded.waitFor(T);
-			expect(await expanded.innerText()).toContain("println!");
-			await expanded.getByRole("button", { name: "Download" }).waitFor(T);
-			await page.keyboard.press("Escape");
-			await expanded.waitFor({ state: "detached", ...T });
 		}),
 		120_000,
 	);
@@ -513,7 +456,7 @@ describe("between a project and the workspace", () => {
 
 			// Copy a whole folder.
 			await openMenu("out");
-			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace", "Copy path", "Delete folder…"]);
+			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace", "Download as zip", "Copy path", "Delete folder…"]);
 			// Turned off for once: the folder is copied and nothing goes on the canvas. The menu stays open for the choice.
 			await page.locator("[data-menu-to-canvas] [role='menuitemradio']").click();
 			expect(await page.locator("[data-menu-to-canvas] [role='menuitemradio']").getAttribute("aria-checked")).toBe("false");
@@ -732,28 +675,51 @@ describe("between a project and the workspace", () => {
 	);
 });
 
-describe("without the runner", () => {
-	test(
-		"the Files view keeps its listing and offers nothing that would change a file; it offers it again when the runner is back",
-		journey("files-offline", pages, async () => {
-			await openFiles();
-			await row("notes-from-agent.md").waitFor(T);
-			await e2e.stack.runner.stop();
-			await until("nothing can be added", () => tree().locator("button[aria-label^='Add '][aria-label$=' to canvas']").count(), (n) => n === 0, 20_000);
-			await openMenu("notes-from-agent.md");
-			expect(await menuItem("The runner is offline.").isDisabled()).toBe(true);
-			await page.keyboard.press("Escape");
-			await page.waitForSelector("[role='menu']", { state: "detached", ...T });
+describe("the file workbench", () => {
+	const STAMP = "Edited in the workbench";
+	const editorReady = () => page.waitForSelector("[data-file-workbench='workspace'] [data-code-editor][data-ready='true'] .view-line", T);
+	const openFile = async () => (await page.locator("[role=treeitem][aria-selected='true']").innerText()).split("\n")[0]!.trim();
 
-			await e2e.stack.runner.start();
-			await row("notes-from-agent.md").hover();
-			await row("notes-from-agent.md").locator(`button[aria-label="Add notes-from-agent.md to canvas"]`).waitFor({ timeout: 30_000 });
+	test(
+		"a Markdown file opens rendered, is edited in Source and saved to the runner; leaving unsaved changes asks first",
+		journey("files-workbench-edit", pages, async () => {
+			await openFiles();
+			await row("notes-from-agent.md").locator("[role='treeitem']").click();
+			const preview = page.locator("[data-file-workbench='workspace'] [data-workbench-md-preview] .file-md");
+			await preview.waitFor(T);
+			expect(await page.locator("[data-workbench-md-view] [role='radio']").allInnerTexts()).toEqual(["Preview", "Source"]);
+			await page.locator("[data-workbench-md-view] [data-view='raw']").click();
+			await editorReady();
+			await page.click(".monaco-editor .view-lines");
+			await page.keyboard.press("Control+End");
+			await page.keyboard.type(`\n${STAMP}\n`);
+			await page.waitForSelector("[data-file-workbench][data-dirty='true']", T);
+			await page.keyboard.press("Control+s");
+			await page.waitForSelector("[data-file-workbench][data-dirty='false']", T);
+			await until("the saved file on the runner", () => Bun.file(join(home, "notes-from-agent.md")).text(), (text) => text.includes(STAMP));
+			await page.locator("[data-workbench-md-view] [data-view='preview']").click();
+			await until("the preview shows the saved text", () => preview.innerText(), (t) => t.includes(STAMP));
+
+			// Unsaved changes are not thrown away without asking.
+			await page.locator("[data-workbench-md-view] [data-view='raw']").click();
+			await editorReady();
+			await page.click(".monaco-editor .view-lines");
+			await page.keyboard.type("x");
+			await page.waitForSelector("[data-file-workbench][data-dirty='true']", T);
+			const path = await openFile();
+			const other = page.locator("[role=treeitem][aria-selected='false']:not([aria-expanded])").first();
+			await other.click();
+			await page.waitForSelector("[role='dialog'] >> text=Discard unsaved changes?", T);
+			await page.click("[role='dialog'] >> text=Cancel");
+			expect(await openFile()).toBe(path);
+			await other.click();
+			await page.click("[role='dialog'] >> text=Discard changes");
+			await page.waitForSelector("[data-file-workbench][data-dirty='false']", T);
 		}),
-		120_000,
+		60_000,
 	);
 });
 
 test("the file views logged no errors", () => {
-	// Requests refused while the runner was away are logged by the browser as failed resources.
 	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
 });

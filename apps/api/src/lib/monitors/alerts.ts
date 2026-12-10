@@ -189,7 +189,7 @@ export class MonitorAlerts {
 			const holder = await this.deps.vaults.onlineHolder(channel.orgId).catch(() => null);
 			if (!holder) {
 				this.waiting.push({ channelId: channel.id, input, until: Date.now() + RETRY_FOR_MS });
-				const message = "No runner with vault access is online: the alert is sent when one is.";
+				const message = "No computer with vault access is online: the alert is sent when one is.";
 				console.warn(JSON.stringify({ tag: "monitor_webhook_waiting", channelId: channel.id, code: "vault_unavailable" }));
 				return { ok: false, error: message, code: "vault_unavailable" };
 			}

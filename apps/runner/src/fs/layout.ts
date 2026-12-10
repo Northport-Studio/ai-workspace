@@ -12,15 +12,16 @@ import { RpcError } from "../rpc.ts";
  *   contexts/    reusable context groups
  *   prototypes/  what an agent mocked: `<slug>/prototype.json` and `<slug>/round-<n>/` (pages, assets/, shots/)
  *   goals/<slug>/ a goal agent's own files: its plan, and its design (research, rules, system, preview screens)
+ *   studio/      Studio's files: clips/, voice/, capture/ (recipes), graphics/, videos/<slug>/ (plan.md, master, outputs)
  *   .yard/      block metadata, document state, attachments
- *   sheets/<id>/ the other sheets of the workspace canvas, each laid out like `~` itself (canvas/, .yard/)
+ *   sheets/<id>/ tabs kept apart from the workspace's document (investigations, docs tabs), each laid out like `~` itself (canvas/, .yard/)
  *   repos/<r>/   primary clones (reference only)
  *   <slug>/      one directory per task container: spec.md, canvas/, .yard/
  *   <slug>/<r>/  git worktree on branch <slug>
  */
-export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", ".yard"] as const;
-export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
-
+export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", "studio", ".yard"] as const;
+/** Studio's folders, made with the workspace home. */
+export const STUDIO_DIRS = ["studio/clips", "studio/voice", "studio/capture", "studio/graphics", "studio/videos"] as const;
 /**
  * The box user's own `$HOME`: tool caches and settings (`.bun`, `.npm`,
  * `.config`, shell history) go here, not into the workspace. Inside a box it
@@ -36,6 +37,12 @@ export const WORKSPACE_EXCLUDE = [
 	"!/contexts",
 	"!/sheets",
 	"!/prototypes",
+	"!/studio",
+	// Footage, takes and renders are large: history keeps Studio's plans, recipes and graphics, not its media.
+	"/studio/clips/",
+	"/studio/voice/",
+	"/studio/videos/*/*.mp4",
+	"/studio/videos/*/*.mov",
 	"!/.yard",
 	"/.yard/docs/",
 	"/.yard/run/",

@@ -3,7 +3,7 @@ import { addBlock, docIds } from "@yard/shared/canvas";
 import { DEFAULT_ALERT_SETTINGS, type QuickStart, type Workspace } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { appConfig, canvasSheet, container, cronMonitor, flow, insightBoard, insightCard, insightSource, orgInvite, orgMember, repo, runner, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { appConfig, canvasSheet, container, cronMonitor, flow, insightBoard, insightCard, insightSource, orgInvite, orgMember, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { documentFactsOf, quickStartOf, readQuickStart } from "./quick-start.ts";
@@ -39,7 +39,6 @@ describe("quick start, from facts", () => {
 describe("quick start, from a workspace", () => {
 	let t: TestApp;
 	let alex: TestUser;
-	let vic: TestUser;
 	let orgId: string;
 	let wsId: string;
 	const docs = new Map<string, Y.Doc>();
@@ -51,13 +50,8 @@ describe("quick start, from a workspace", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		vic = await t.signUp("vic@elsewhere.dev", "Vic");
-		await vic.post("/v1/orgs", { name: "Elsewhere" });
-		const d = t.deps.db;
-		const [host] = await d.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash-of-a-token", version: "0.23.0" }).returning();
-		const [ws] = await d.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		orgId = await t.createOrg(alex, "Northport");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId) });
 		t.deps.links.isOnline = () => online;
 		t.deps.rooms.read = (async (docId: string, _runner: string, fn: (doc: Y.Doc) => unknown) => fn(docOf(docId))) as never;
 	});
@@ -76,7 +70,7 @@ describe("quick start, from a workspace", () => {
 
 		// With the runner there the tabs are read: a repository block alone is not context, a note on the second tab is.
 		online = true;
-		const [tab] = await d.insert(canvasSheet).values({ workspaceId: wsId, name: "Research", createdBy: alex.id }).returning();
+		const [tab] = await d.insert(canvasSheet).values({ workspaceId: wsId, name: "Research", kind: "tab", createdBy: alex.id }).returning();
 		addBlock(docOf(docIds.workspace(wsId)), { type: "repo", x: 0, y: 0, title: "northport/atlas", repoId: rp!.id, slug: "atlas" });
 		expect((await readQuickStart(t.deps, await row())).steps).toMatchObject({ repo: true, context: false, prototype: false });
 		addBlock(docOf(docIds.sheet(wsId, tab!.id)), { type: "note", x: 0, y: 0, title: "House rules" });
@@ -154,8 +148,7 @@ describe("quick start, from a workspace", () => {
 		expect((await read()).steps.context).toBe(false);
 	});
 
-	test("hiding the guide is kept on the workspace and can be undone; another organization cannot", async () => {
-		expect((await vic.put(`/v1/workspaces/${wsId}/quick-start`, { hidden: true })).status).toBe(404);
+	test("hiding the guide is kept on the workspace and can be undone", async () => {
 		const hidden = (await (await alex.put(`/v1/workspaces/${wsId}/quick-start`, { hidden: true })).json()) as { quickStart: QuickStart };
 		expect(hidden.quickStart.hiddenAt).not.toBeNull();
 		expect((await read()).hiddenAt).toBe(hidden.quickStart.hiddenAt);

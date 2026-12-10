@@ -1,23 +1,25 @@
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from "@tiptap/y-tiptap";
-import MarkdownIt from "markdown-it";
+
 import type Token from "markdown-it/lib/token.mjs";
 import { MarkdownParser, MarkdownSerializer, type MarkdownSerializerState } from "prosemirror-markdown";
 import type * as Y from "yjs";
 import { decisionsAttrs, decisionsFence, decisionsOf, readDecisions } from "./decisions.ts";
 import { readSchema, schemaAttrs, schemaFence, schemaOf } from "./schema-block.ts";
+import { readViewBlock, viewBlockAttrs, viewBlockFence, viewBlockOf } from "./view-block.ts";
 import { questionAttrs, questionOf, readQuestion, writeQuestion } from "./question.ts";
 import { docSchema, isReferenceKind, isReferenceTarget, isWebUrl, isWorkspacePath, type Reference } from "./schema.ts";
+import { createMarkdown } from "../markdown.ts";
 
 // CommonMark plus what GFM adds that the schema can hold: strikethrough, pipe tables and bare web addresses as links.
 // Images inside a sentence or from the web have no node in the schema: they stay as literal text instead of failing the parse.
-const md = new MarkdownIt("commonmark", { html: false, linkify: true }).enable(["strikethrough", "table", "linkify"]).disable(["image"]);
+const md = createMarkdown({ preset: "commonmark", linkify: true, images: false }).enable(["strikethrough", "table", "linkify"]);
 // Only what is written as an address (`https://…`) becomes a link; `example.com` and `a@b.co` stay the text they are.
 md.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false });
 // Links are found in text that is already read (the core rule). The inline rule reads the raw source and would take a backslash that escapes the next character into the address.
 md.inline.ruler.disable("linkify");
 /** Reads the one image an own-line `![title](path)` is; the main parser leaves images alone. */
-const imageMd = new MarkdownIt("commonmark", { html: false, linkify: false });
+const imageMd = createMarkdown({ preset: "commonmark" });
 
 const BYTES = /^(\d{1,15}) bytes$/;
 /** The title that marks an own-line web link as a link card. */
@@ -316,6 +318,22 @@ md.core.ruler.push("schema_block", (state) => {
 	}
 });
 
+/** A fence named `view` that reads as a view block (`view-block.ts`) is one; anything else keeps it a code block. */
+md.core.ruler.push("view_block", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		const fence = tokens[i]!;
+		if (fence.type !== "fence" || fence.level !== 0 || fence.info.trim() !== "view") continue;
+		const block = readViewBlock(fence.content);
+		if (!block) continue;
+		const token = new state.Token("view_block", "", 0);
+		token.block = true;
+		token.map = fence.map;
+		token.meta = viewBlockAttrs(block);
+		tokens.splice(i, 1, token);
+	}
+});
+
 /** A table cell holds one paragraph; markdown-it puts the cell's text straight into it. */
 md.core.ruler.push("table_cells", (state) => {
 	const out: Token[] = [];
@@ -365,6 +383,7 @@ const parser = new MarkdownParser(docSchema, md, {
 	answered: { mark: "answered", getAttrs: (tok) => tok.meta },
 	decisions: { node: "decisions", getAttrs: (tok) => tok.meta },
 	schema_block: { node: "schemaBlock", getAttrs: (tok) => tok.meta },
+	view_block: { node: "viewBlock", getAttrs: (tok) => tok.meta },
 	mention: { node: "mention", getAttrs: (tok) => tok.meta },
 	hardbreak: { node: "hardBreak" },
 	em: { mark: "italic" },
@@ -657,6 +676,12 @@ const serializer = new MarkdownSerializer(
 			const tables = schemaOf(node.attrs);
 			// Tables someone tampered with are kept, as a code block of their lines.
 			state.write(tables ? schemaFence(tables) : textFence(String(node.attrs.tables ?? "")));
+			state.closeBlock(node);
+		},
+		viewBlock: (state, node) => {
+			const block = viewBlockOf(node.attrs);
+			// A block someone tampered with is kept, as a code block of its label.
+			state.write(block ? viewBlockFence(block) : textFence(String(node.attrs.label || node.attrs.view || node.attrs.entity || "")));
 			state.closeBlock(node);
 		},
 		hardBreak: (state: MarkdownSerializerState, node, parent, index) => {

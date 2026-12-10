@@ -11,10 +11,11 @@ import { docIds, contextual, noteFragmentName, prototypeFacts, readBlocks, shown
 import { fragmentToMarkdown, parseCodeTarget, referenceLabel, titleFromMarkdown, type Reference } from "@yard/shared/doc";
 import { DocProvider } from "@yard/shared/realtime";
 import type { ReferenceKind } from "@yard/shared/ui";
-import { displayUrl, fileKind, formatBytes, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
+import { formatBytes } from "@yard/shared";
+import { displayUrl, fileKind, type CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { referenceTo } from "#lib/canvas/note-dnd.ts";
 import { rangeText } from "#lib/code/roots.ts";
-import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/references.svelte.ts";
+import { plainReference, type EditorReferences, type ReferenceOption, type ReferenceScope, type ReferenceShown } from "#lib/editor/reference-shown.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 
 export interface SpecReferenceHost {

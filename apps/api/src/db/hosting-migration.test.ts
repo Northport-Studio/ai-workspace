@@ -4,11 +4,11 @@
  * apps that ran on it still pointing at it.
  */
 import { expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { tempDir } from "@yard/shared/testing";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
@@ -17,7 +17,7 @@ const TAG = "0047_";
 
 test("hosters become hosting-only runners with their token, device pin and domain", async () => {
 	// The migrations up to the one before, then a few hosters, then the rest.
-	const before = mkdtempSync(join(tmpdir(), "yard-mig-"));
+	const before = tempDir("yard-mig-");
 	cpSync(MIGRATIONS, before, { recursive: true });
 	const journalFile = join(before, "meta", "_journal.json");
 	const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { tag: string }[] };
@@ -56,6 +56,5 @@ test("hosters become hosting-only runners with their token, device pin and domai
 		expect(fks).toEqual(["hosted_instance_runner_id_runner_id_fk", "workspace_apps_runner_id_runner_id_fk"]);
 	} finally {
 		await client.close();
-		rmSync(before, { recursive: true, force: true });
 	}
 });

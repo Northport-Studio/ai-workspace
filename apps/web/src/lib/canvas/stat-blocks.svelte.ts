@@ -13,6 +13,8 @@ import { DEFAULT_WIDTH, updateBlock, type Block, type BlockOf } from "@yard/shar
 import type { InsightCard, InsightSource, InsightViz } from "@yard/shared/contract";
 import type { BlockAction, StatAnswer, StatProposal, StatShowAs, StatusTone } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import { monitorsOf } from "#lib/monitors/store.svelte.ts";
+import { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -32,7 +34,7 @@ export function statError(err: unknown): string {
 	const code = (err as { code?: string }).code;
 	if (code === "agent_required" || code === "agent_unsupported" || code === "agent_not_connected") return "Asking needs an agent account. Connect one under Account settings, Agents.";
 	if (code === "insight_sql_refused") return "That query was refused: a stat runs one read-only SELECT and nothing else.";
-	if (code === "runner_offline") return "The runner is offline, so nothing can be asked or run right now.";
+	if (code === "runner_offline") return "The computer is offline, so nothing can be asked or run right now.";
 	if (code === "stat_not_approved") return "This stat's query is not approved yet.";
 	if (code === "nothing_to_fix") return "There is no error to fix on this stat.";
 	return (err as Error).message || "That did not work.";
@@ -122,6 +124,11 @@ export class StatBlocks {
 				return () => untrack(() => this.#unlisten());
 			});
 			$effect(() => {
+				// "Connect a database" closed, with a database or without one: the form reads the list again and takes the new one.
+				if (!this.connecting || this.database.dialog) return;
+				untrack(() => void this.connected(this.database.connected));
+			});
+			$effect(() => {
 				if (!canvas.blocks.some((block) => block.type === "stat" && canvas.blockChats.working(block.id))) return;
 				const timer = setInterval(() => (this.#now = Date.now()), 5_000);
 				return () => clearInterval(timer);
@@ -131,6 +138,12 @@ export class StatBlocks {
 
 	get #ws(): string {
 		return this.canvas.host.workspaceId;
+	}
+
+	readonly #database = $derived(new MonitorsViewState(monitorsOf(this.#ws), (text, tone) => this.canvas.host.toast(text, tone)));
+	/** "Connect a database": the dialogs of the workspace's Monitors view, which seal the address. */
+	get database(): MonitorsViewState {
+		return this.#database;
 	}
 
 	get sheetId(): string | null {
@@ -230,9 +243,10 @@ export class StatBlocks {
 		if (!this.form?.busy) this.form = null;
 	}
 
-	/** "Connect a database" in the form: the page's dialog; the new database is then the form's. */
+	/** "Connect a database" in the form: the dialog of the Monitors view; the new database is then the form's. */
 	connect(): void {
 		this.connecting = true;
+		this.database.open("source");
 	}
 
 	async connected(sourceId: string | null): Promise<void> {
@@ -493,7 +507,7 @@ export class StatBlocks {
 			const source = (await unwrap(api.POST("/v1/insights/sources/{id}/introspect", { params: { path: { id: sourceId } } }))) as InsightSource;
 			this.sources = this.sources.map((entry) => (entry.id === source.id ? source : entry));
 		} catch (err) {
-			throw new Error(`The tables of ${this.sourceName(sourceId) || "the database"} could not be read: ${(err as Error).message || "the runner did not answer"}`);
+			throw new Error(`The tables of ${this.sourceName(sourceId) || "the database"} could not be read: ${(err as Error).message || "the computer did not answer"}`);
 		}
 	}
 

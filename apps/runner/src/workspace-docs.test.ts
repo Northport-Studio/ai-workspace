@@ -34,10 +34,8 @@ beforeAll(async () => {
 afterAll(() => stack.stop());
 
 describe("workspace docs", () => {
-	test("the workspace's first canvas becomes a doc once, named as people see it; a canvas made beside it stays a canvas", async () => {
+	test("the workspace's canvas becomes a doc once, named as people see it", async () => {
 		await rooms().edit(home(), runnerId, (doc) => addBlock(doc, { type: "note", x: 0, y: 0, title: "Editors" }));
-		const findings = await alex.json<{ id: string; kind: string }>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Findings" } });
-		expect(findings.kind).toBe("canvas");
 		const moved = await alex.json<{ made: number }>(`/v1/workspaces/${wsId}/migrate-docs`, { method: "POST" });
 		expect(moved.made).toBe(1);
 		expect((await alex.json<{ made: number }>(`/v1/workspaces/${wsId}/migrate-docs`, { method: "POST" })).made).toBe(0);

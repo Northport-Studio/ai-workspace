@@ -1,5 +1,6 @@
 <script lang="ts">
 	import DiffFile, { type DiffFileStatus } from "#lib/code/DiffFile.svelte";
+	import { plural } from "@yard/shared";
 	import ConflictNotice from "./ConflictNotice.svelte";
 	import PushToMain from "./PushToMain.svelte";
 
@@ -20,16 +21,17 @@
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
 	import "#lib/code/highlight.css";
 	import { operationName } from "#lib/container/git-ladder.ts";
-	import { hotkeys } from "#lib/hotkeys.svelte.ts";
+	import type { Hotkey } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import ReviewSection from "#lib/review/ReviewSection.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 
 	interface Props {
 		project: ProjectPage;
+		/** Adds the tab's keys to the app's hotkeys; returns what takes them away. */
+		register: (rows: Hotkey[]) => () => void;
 	}
 
-	let { project }: Props = $props();
+	let { project, register }: Props = $props();
 	// svelte-ignore state_referenced_locally
 	project.changes.follow();
 	const changes = $derived(project.changes);
@@ -38,7 +40,6 @@
 	const repo = $derived(changes.current);
 	const uncommitted = $derived(git?.selected === "uncommitted");
 	const readOnly = $derived(!project.canEdit || project.offline);
-	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 	const statusOf = (file: GitFileChange): DiffFileStatus => (file.status === "U" ? "A" : file.status);
 
 	const commitOptions = $derived(
@@ -80,7 +81,7 @@
 	});
 
 	/** The file last opened: Next file goes on from it. */
-	let current = $state<string | null>(null);
+	let current = $state<string | null>(null); // ui-state: the file last opened here
 	async function showNext() {
 		const next = changes.nextFile(current);
 		if (!next) return;
@@ -89,7 +90,7 @@
 		body?.querySelector(`[data-git-diff] [data-file-path="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
 	}
 	$effect(() =>
-		hotkeys.register([
+		register([
 			{ keys: "J", label: "Next file", group: "Changes", when: () => (git?.files.length ?? 0) > 1, run: () => void showNext() },
 			{ keys: "V", label: "Mark the file viewed", group: "Changes", when: () => !!current, run: () => void (current && changes.toggleViewed(current)) },
 		]),
@@ -102,12 +103,12 @@
 	// Open threads already with the agent and not answered since: left out of Send N, and said so.
 	const sentBefore = $derived(review && repo && git ? review.sentIn(repo.slug, git.files.map((file) => file.path)).length : 0);
 
-	let body = $state<HTMLDivElement>();
-	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | { kind: "hunk"; path: string; hunk: number; row: number; lines: string } | null>(null);
+	let body = $state<HTMLDivElement>(); // ui-state: the body's element
+	let confirming = $state<{ kind: "merge" } | { kind: "discard"; path: string } | { kind: "hunk"; path: string; hunk: number; row: number; lines: string } | null>(null); // ui-state: the confirmation that is open
 	/** The hunk band whose revert runs: its button spins. */
-	let revertRow = $state<{ path: string; row: number } | null>(null);
-	let finishing = $state(false);
-	let sending = $state(false);
+	let revertRow = $state<{ path: string; row: number } | null>(null); // ui-state: a revert is under way
+	let finishing = $state(false); // ui-state: a merge is under way
+	let sending = $state(false); // ui-state: a send is under way
 
 	async function reveal(path: string) {
 		if (!git) return;
@@ -175,7 +176,7 @@
 	const repoFileRef = (path: string) => ({ kind: "file" as const, id: `${repo?.repoId}:${path}`, label: path.split("/").pop() ?? path, repo: { repoId: repo?.repoId ?? "", path } });
 </script>
 
-<div class="flex min-w-0 flex-col" data-changes-tab={project.digestShown ? "digest" : "git"} data-changes-selected={repo?.slug}>
+<div class="flex min-w-0 flex-col" data-changes-selected={repo?.slug}>
 	{#if changes.cards.length > 1}
 		<RepoCards items={changes.cards} selected={repo?.linkId ?? null} readonly={readOnly} onselect={(id) => (changes.picked = id)} onreorder={(ids) => void changes.reorder(ids)} />
 	{/if}
@@ -203,18 +204,18 @@
 	{/if}
 
 	<!-- Offline it is "ready": the card below says why nothing loads, so there is no second banner. -->
-	<ViewState viewState={project.offline ? "ready" : !repo && !changes.removed.length && !changes.pushToMain.repos.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The runner is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
+	<ViewState viewState={project.offline ? "ready" : !repo && !changes.removed.length && !changes.pushToMain.repos.length ? "empty" : "ready"} size="sm" emptyTitle="No worktree" emptyText="Nothing here changes code: this project has no repository of its own." offlineText="The computer is offline. This is the project as it was last known; worktrees can be read again when it is back." runnerName={project.session.workspace?.runner?.name}>
 		{#snippet children()}
 			{#if project.offline}
 				{@const saved = container.repos.filter((one) => one.mode === "worktree")}
-				{@const runner = project.session.workspace?.runner?.name ?? "the runner"}
+				{@const runner = project.session.workspace?.runner?.name ?? "the computer"}
 				<div class="flex min-w-0 flex-col gap-3 px-6 py-4 max-sm:px-4">
 					<ProofChecks checks={changes.checks} />
 					<section class="flex flex-col gap-3 rounded-panel border border-line bg-surface p-4" aria-labelledby="changes-offline" data-changes-offline>
-						<h3 id="changes-offline" class="m-0 text-body font-bold">Changes can't load while the runner is offline</h3>
-						<p class="m-0 text-small text-fg-muted">{saved.length === 1 ? `The branch has ${plural(saved[0]!.commits, "commit")}, +${saved[0]!.additions} −${saved[0]!.deletions}.` : `The ${saved.length} branches keep their changes.`} They show here again when <span class="font-mono">{runner}</span> is back, or when you move the project to another runner.</p>
+						<h3 id="changes-offline" class="m-0 text-body font-bold">Changes can't load while the computer is offline</h3>
+						<p class="m-0 text-small text-fg-muted">{saved.length === 1 ? `The branch has ${plural(saved[0]!.commits, "commit")}, +${saved[0]!.additions} −${saved[0]!.deletions}.` : `The ${saved.length} branches keep their changes.`} They show here again when <span class="font-mono">{runner}</span> is back, or when you move the project to another computer.</p>
 						<div class="flex flex-wrap items-center gap-2">
-							{#if project.session.isOwner}<Button variant="secondary" onclick={() => void openSettings("runner")}>Move to another runner</Button>{/if}
+							{#if project.session.isOwner}<Button variant="secondary" onclick={() => void openSettings("runner")}>Move to another computer</Button>{/if}
 							{#if saved[0]}{@const first = saved[0]}<Button variant="ghost" href={first.pr?.url ?? `https://github.com/${first.fullName}/tree/${first.branch}`} external>Open the branch on GitHub</Button>{/if}
 						</div>
 						<ul class="m-0 flex list-none flex-col p-0" data-changes-saved>
@@ -223,20 +224,6 @@
 							{/each}
 						</ul>
 					</section>
-				</div>
-			{:else if project.digestShown}
-				<div class="px-5 py-4 max-sm:px-4">
-					<a href={project.hrefFor("changes")} class="mb-3 inline-flex text-small text-accent-text underline underline-offset-2" data-changes-back-git>Back to the diff</a>
-					{#if project.review}
-						<ReviewSection {container} review={project.review} tab={project.reviewTab} hrefOf={project.reviewHref} onask={project.askAbout} onturnoff={() => project.turnDigest(false)} />
-					{:else if !project.digestOn}
-						<section class="flex min-w-0 flex-wrap items-center gap-3 rounded-panel border border-line bg-surface px-4 py-3" aria-label="Review digest" data-review-optin>
-							<p class="m-0 min-w-0 flex-1 text-body text-fg-muted">The review digest is off. Turn it on to have the runner read this project by structure, fold what is proven unchanged and order what to read first. The plain diff stays here.</p>
-							<Button size="sm" onclick={() => project.turnDigest(true)}>Turn on review digest</Button>
-						</section>
-					{:else}
-						<p class="m-0 rounded-panel border border-line bg-surface px-4 py-3 text-body text-fg-muted" data-review-none>{project.reviewing ? "The review digest needs a worktree with changes." : "The review digest is written once the work is done."}</p>
-					{/if}
 				</div>
 			{:else if git && repo}
 				<div data-worktree={repo.slug} data-git-selected={git.selected} data-git-step={git.step}>
@@ -334,7 +321,6 @@
 								{#if !readOnly && !resolving && (git.action === "finish" || git.action === "resolve" || ((git.action === "push" || git.action === "pr" || git.action === "merge") && container.status !== "done"))}
 									<span class="flex" data-git-action={git.action}><Button size="sm" variant="secondary" loading={git.busy === git.action || (git.action === "resolve" && sending)} disabled={git.busy !== null || sending} onclick={() => void act()}>{git.action === "resolve" && sending ? "Resolving…" : git.actionLabel}</Button></span>
 								{/if}
-								{#if !project.digestShown && project.reviewing}<a href={project.reviewHref(project.reviewTab)} class="text-small text-accent-text underline underline-offset-2" data-changes-digest>Review digest</a>{/if}
 								<span class="flex-1"></span>
 								<span class="flex" data-changes-list-toggle><Button variant="ghost" size="sm" expanded={changes.listOpen} haspopup="listbox" onclick={() => (changes.listOpen = !changes.listOpen)}>{changes.listOpen ? "Hide" : "Show"} commits and files</Button></span>
 								{#if git.open.size}<span class="flex max-sm:hidden"><Button variant="ghost" size="sm" onclick={changes.foldAll}>Fold all</Button></span>{/if}

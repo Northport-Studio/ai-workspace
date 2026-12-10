@@ -6,10 +6,10 @@
  * is announced like the web's Resolve.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
+import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import { commentThread, container, containerRepo, repo, runner, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { commentThread, container, containerRepo, repo } from "../db/schema/index.ts";
+import { caps, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli } from "./box-cli.ts";
 
 let t: TestApp;
@@ -19,7 +19,6 @@ let wsId: string;
 let runnerId: string;
 let cli: BoxCli;
 const ids: Record<string, string> = {};
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 /** The diff the runner answers for every worktree: `AssetGrid.svelte` with line 43 added. */
 const DIFF = ["diff --git a/src/AssetGrid.svelte b/src/AssetGrid.svelte", "--- a/src/AssetGrid.svelte", "+++ b/src/AssetGrid.svelte", "@@ -42,1 +42,2 @@", " <AssetCard {asset} />", "+onselect={select}", ""].join("\n");
 
@@ -52,14 +51,10 @@ beforeAll(async () => {
 	t = await createTestApp();
 	const { db, links, agents } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "hannah@northport.dev", role: "member" })).json()) as { url: string };
-	hannah = await t.signUp("hannah@northport.dev", "Hannah Lee");
-	await hannah.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.53.0", capabilities: caps }).returning();
-	runnerId = r!.id;
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId, createdBy: alex.id }).returning();
-	wsId = ws!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Lee");
+	runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
 	expect((await alex.put(`/v1/workspaces/${wsId}/share/members/${hannah.id}`, { role: "viewer" })).status).toBe(200);
 	for (const p of [
 		{ slug: "menu", title: "Menu" },
@@ -72,7 +67,7 @@ beforeAll(async () => {
 	const [rp] = await db.insert(repo).values({ orgId, slug: "atlas", fullName: "northport/atlas", cloneUrl: "https://github.com/northport/atlas.git", defaultBranch: "main" }).returning();
 	for (const slug of ["menu", "kitchen"]) await db.insert(containerRepo).values({ containerId: ids[slug]!, repoId: rp!.id, mode: "worktree", branch: `ctr/${slug}`, base: "origin/main" });
 	links.isOnline = () => true;
-	links.version = () => "0.53.0";
+	links.version = () => "0.66.0";
 	links.capabilities = () => caps;
 	// The runner: every worktree's branch diff is `DIFF`; a chat turn never ends (the message stays queued or running).
 	links.call = (async (_runner: string, method: string) => (method === "git.diff" ? { diff: DIFF } : { ok: true })) as never;

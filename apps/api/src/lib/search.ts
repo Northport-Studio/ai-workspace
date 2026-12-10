@@ -1,8 +1,13 @@
-import type { SearchResult } from "@yard/shared/contract";
-import { and, arrayContains, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+/**
+ * The rows `core.search` keeps (`search_document`) and how words match them. Only `core.search`
+ * (`entities/systems.ts`) writes them; `entities/search.ts` reads them.
+ */
+import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { searchDocument } from "../db/schema/index.ts";
-import { linkCounts } from "./links.ts";
+
+/** An `ilike` pattern for text that holds `q` (trimmed), its `%`, `_` and `\` matched as themselves. */
+export const likeContains = (q: string): string => `%${q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
 /** The most text kept of one thing. */
 export const SEARCH_BODY_MAX = 200 * 1024;
@@ -74,31 +79,4 @@ export function snippetOf(text: string | null, q: string): string | null {
 	const from = Math.max(0, at - 60);
 	const to = Math.min(text.length, at + len + 100);
 	return `${from > 0 ? "…" : ""}${text.slice(from, at)}«${text.slice(at, at + len)}»${text.slice(at + len, to)}${to < text.length ? "…" : ""}`.replace(/\s+/g, " ").trim();
-}
-
-/**
- * What `userId` finds in a workspace: rows they may see (everyone's, or theirs by `visible_to`), matching `q` by
- * words (title first) or, with no `q`, the latest. `cursor` is the offset of the next page.
- */
-export async function searchWorkspace(db: Db, input: { workspaceId: string; userId: string; q: string; kinds?: string[]; cursor?: string | null; limit?: number }): Promise<{ results: SearchResult[]; cursor: string | null }> {
-	const limit = Math.min(input.limit ?? 30, 100);
-	const offset = Math.max(0, Number.parseInt(input.cursor ?? "0", 10) || 0);
-	const query = tsQueryOf(input.q);
-	const conditions = [eq(searchDocument.workspaceId, input.workspaceId), or(isNull(searchDocument.visibleTo), arrayContains(searchDocument.visibleTo, [input.userId]))];
-	if (input.kinds?.length) conditions.push(inArray(searchDocument.kind, input.kinds));
-	if (query) conditions.push(or(sql`${searchDocument.tsv} @@ to_tsquery('simple', ${query})`, sql`${searchDocument.title} ilike ${`%${input.q.trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%`}`));
-	const rank = query ? sql`ts_rank(${searchDocument.tsv}, to_tsquery('simple', ${query}))` : sql`0`;
-	const rows = await db
-		.select({ key: searchDocument.entityKey, kind: searchDocument.kind, title: searchDocument.title, body: searchDocument.body, by: searchDocument.byName, updatedAt: searchDocument.updatedAt })
-		.from(searchDocument)
-		.where(and(...conditions))
-		.orderBy(desc(rank), desc(searchDocument.updatedAt))
-		.limit(limit + 1)
-		.offset(offset);
-	const page = rows.slice(0, limit);
-	const counts = await linkCounts(db, input.workspaceId, input.userId, page.map((row) => row.key));
-	return {
-		results: page.map((row) => ({ ref: row.key, kind: row.kind, title: row.title, snippet: input.q.trim() ? snippetOf(row.body, input.q) : null, updatedAt: row.updatedAt.toISOString(), by: row.by, links: counts.get(row.key) ?? 0 })),
-		cursor: rows.length > limit ? String(offset + limit) : null,
-	};
 }

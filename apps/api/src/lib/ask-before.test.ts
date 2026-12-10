@@ -4,10 +4,9 @@
  * by the merge queue itself), and that a project's agent is told the list with every turn.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import * as Y from "yjs";
-import { agentAccount, container, runner, workspace, workspaceAgent, workspaceMember } from "../db/schema/index.ts";
+import { agentAccount, container, workspace, workspaceAgent, workspaceMember } from "../db/schema/index.ts";
+import { fakeRunner } from "../testing/fake-runner.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -20,27 +19,19 @@ let ctrId: string;
 let codex: string;
 let foreign: string;
 
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
-const prompts: string[] = [];
+let prompts: string[];
 type Settings = { settings: { askBefore: { kind: string; label: string }[]; reviewerAgentId: string | null } };
 
 beforeAll(async () => {
 	t = await createTestApp();
-	const { db, links, rooms } = t.deps;
+	const { db } = t.deps;
 	alex = await t.signUp("alex@northport.dev", "Alex Kim");
-	const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-	for (const [email, name] of [["hannah@northport.dev", "Hannah Berg"], ["vera@northport.dev", "Vera Lind"]] as const) {
-		const invite = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email, role: "member" })).json()) as { url: string };
-		const who = await t.signUp(email, name);
-		await who.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
-		if (email.startsWith("hannah")) hannah = who;
-		else vera = who;
-	}
-	const [r] = await db.insert(runner).values({ scope: "org", orgId, name: "box-01", tokenHash: "h-box-01", version: "0.52.0", capabilities: caps }).returning();
-	const [ws] = await db.insert(workspace).values({ orgId, slug: "atlas", name: "Atlas", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	const [other] = await db.insert(workspace).values({ orgId, slug: "hearth", name: "Hearth", status: "ready", runnerId: r!.id, createdBy: alex.id }).returning();
-	wsId = ws!.id;
-	otherWsId = other!.id;
+	const orgId = await t.createOrg(alex, "Northport");
+	hannah = await t.addMember(alex, orgId, "hannah@northport.dev", "Hannah Berg");
+	vera = await t.addMember(alex, orgId, "vera@northport.dev", "Vera Lind");
+	const runnerId = await t.addRunner(orgId);
+	wsId = await t.addWorkspace(orgId, alex, { runnerId });
+	otherWsId = await t.addWorkspace(orgId, alex, { slug: "hearth", name: "Hearth", runnerId });
 	await db.insert(workspaceMember).values([{ workspaceId: wsId, userId: hannah.id, role: "editor" }, { workspaceId: wsId, userId: vera.id, role: "viewer" }]).onConflictDoNothing();
 	const [a] = await db.insert(workspaceAgent).values({ workspaceId: wsId, provider: "claude", name: "Claude Code", position: 0 }).returning();
 	const [b] = await db.insert(workspaceAgent).values({ workspaceId: wsId, provider: "codex", name: "Codex", position: 1 }).returning();
@@ -50,17 +41,7 @@ beforeAll(async () => {
 	foreign = c!.id;
 	const [ctr] = await db.insert(container).values({ workspaceId: wsId, slug: "checkout", title: "Checkout", instructions: "x", status: "draft", createdBy: alex.id }).returning();
 	ctrId = ctr!.id;
-	links.isOnline = () => true;
-	links.version = () => "0.52.0";
-	links.capabilities = () => caps;
-	links.call = (async () => ({ ok: true, diff: "", truncated: false })) as never;
-	links.openStream = (async (_r: string, _m: string, params: { prompt: string }) => {
-		prompts.push(params.prompt);
-		return { sid: `s${prompts.length}`, runnerId: r!.id, write() {}, close() {}, onData: (listener: (e: unknown) => void) => void queueMicrotask(() => listener({ type: "done", code: 0 })), onEnd() {} };
-	}) as never;
-	const docs = new Map<string, Y.Doc>();
-	rooms.read = (async (id: string, _r: string, read: (doc: Y.Doc) => unknown) => read(docs.get(id) ?? docs.set(id, new Y.Doc()).get(id)!)) as never;
-	rooms.drop = () => {};
+	({ prompts } = fakeRunner(t, runnerId, () => ({ ok: true, diff: "", truncated: false }), { autoEnd: true, realAgents: true }));
 }, 60_000);
 afterAll(() => t.close());
 

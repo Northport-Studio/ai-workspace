@@ -3,9 +3,10 @@ import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { calendarEntry, cycle, entityLink, searchDocument, task, user } from "../db/schema/index.ts";
-import { linksGone, registerLinkGuard, syncLinks, visibleKeys } from "./links.ts";
+import { entityChanged, entityRemoved } from "./entities/systems.ts";
+import { registerLinkGuard, syncLinks, visibleKeys } from "./links.ts";
 import { taskRef } from "./plan.ts";
-import { indexEntry, unindex } from "./search.ts";
+
 
 export type EntryRow = typeof calendarEntry.$inferSelect;
 export const entryKey = (id: string): string => `calendar-entry:${id}`;
@@ -41,12 +42,11 @@ export async function entryWritten(db: Db, row: EntryRow): Promise<void> {
 	const targets = referencesOfMarkdown(text).map((ref) => ({ key: entityKey(ref) }));
 	await syncLinks(db, { workspaceId: row.workspaceId, originKey: key, fromKey: key, targets, userId: row.ownerId });
 	const [owner] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.ownerId));
-	await indexEntry(db, { workspaceId: row.workspaceId, key, kind: "calendar-entry", title: row.title, body: row.notes ?? "", by: owner?.name ?? null, updatedAt: new Date(), visibleTo: row.visibility === "private" ? [row.ownerId] : null });
+	await entityChanged({ db }, { workspaceId: row.workspaceId, id: key, event: "component.set", search: { title: row.title, body: row.notes ?? "", by: owner?.name ?? null, updatedAt: new Date(), visibleTo: row.visibility === "private" ? [row.ownerId] : null } });
 }
 
 export async function entryRemoved(db: Db, row: EntryRow): Promise<void> {
-	await linksGone(db, row.workspaceId, entryKey(row.id));
-	await unindex(db, row.workspaceId, entryKey(row.id));
+	await entityRemoved({ db }, row.workspaceId, entryKey(row.id));
 }
 
 /** Calendar entries are private to their owner until shared: links and backlinks show them only to who may see them. */

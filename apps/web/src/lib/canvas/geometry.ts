@@ -28,8 +28,6 @@ export const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(M
 
 export const intersects = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
-export const contains = (rect: Rect, point: Point): boolean => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
-
 /** How far a point is from a box: 0 inside it, else the distance to its nearest edge. */
 export function distanceToRect(point: Point, rect: Rect): number {
 	const dx = Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.w));

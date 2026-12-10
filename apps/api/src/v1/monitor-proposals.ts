@@ -55,9 +55,9 @@ export function registerMonitorProposalRoutes(v1: App, deps: AppDeps): void {
 		const ws = { id: row.workspaceId, orgId: scope.org.id };
 		const userId = scope.auth.user.id;
 		const name = body.name ?? action.name;
-		// A draft, never a running monitor: on the tab the chat is on, or in the project whose chat this is.
+		// A draft, never a running monitor: on the workspace's own document, or in the project whose chat this is.
 		const project = row.containerId ? await containers.byId(row.containerId) : null;
-		const place = await monitors.drafts.placeFor(row.workspaceId, userId, project, body.sheetId ?? row.sheetId ?? null);
+		const place = await monitors.drafts.placeFor(row.workspaceId, userId, project);
 		const envByName = async (wanted: string | undefined) => {
 			if (!wanted) return null;
 			const [env] = await db.select({ id: monitorEnvironment.id }).from(monitorEnvironment).where(and(eq(monitorEnvironment.workspaceId, row.workspaceId), eq(monitorEnvironment.name, wanted)));

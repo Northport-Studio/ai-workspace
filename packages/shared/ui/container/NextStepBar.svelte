@@ -27,6 +27,7 @@
 	import Button from "../Button.svelte";
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
+	import Dot from "../Dot.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Spinner from "../Spinner.svelte";
@@ -147,7 +148,7 @@
 			{#if hasMore}
 				<span class="relative flex flex-none" data-next-more data-attention={attention ? "" : undefined}>
 					<IconButton label="More next steps" variant="outline" size={36} active={open} haspopup="dialog" expanded={open} onclick={() => (open = !open)}><Icon name="chevron-down" size={16} /></IconButton>
-					{#if attention}<span class="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
+					{#if attention}<Dot tone="warn" class="pointer-events-none absolute right-1 top-1" />{/if}
 				</span>
 			{/if}
 			{#if open && hasMore}{@render panel(true)}{/if}
@@ -166,7 +167,7 @@
 		{#if hasMore}
 			<span class="relative flex flex-none" data-next-more data-attention={attention ? "" : undefined}>
 				<IconButton label="More next steps" variant="outline" size={44} active={open} onclick={() => (open = !open)}><Icon name="dots" size={16} /></IconButton>
-				{#if attention}<span class="pointer-events-none absolute right-1.5 top-1.5 size-2 rounded-full bg-warn" aria-hidden="true"></span>{/if}
+				{#if attention}<Dot tone="warn" class="pointer-events-none absolute right-1.5 top-1.5" />{/if}
 			</span>
 		{/if}
 	</div>

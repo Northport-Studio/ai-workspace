@@ -36,7 +36,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, THEMES, VIEWPORTS } from "../src/lib/catalog/targets.ts";
-import type { Seeded } from "./seed.ts";
+import { seedStudio, type Seeded } from "./seed.ts";
 import { servePreviewFixture } from "./preview-fixture.ts";
 import { serveBuild } from "./serve.ts";
 import { bootDemoStack, type DemoStack } from "./stack.ts";
@@ -85,6 +85,8 @@ if (withStack) {
 	// The served build reads the API origin from /config.js.
 	webConfig.apiUrl = stack.apiUrl;
 	seeded = stack.seeded;
+	// The Studio's shots need its content; the browser tests' stack goes without it.
+	await seedStudio(seeded, baseUrl!);
 }
 
 // A page for link blocks to preview, for the targets that put its address (`{fixture}`) on a canvas.
@@ -135,11 +137,11 @@ for (const target of targets) {
 			// open for every later one, where "Terminal" then closes it. Each shot starts with it closed.
 			if (stack) await context.request.patch(`${stack.apiUrl}/v1/auth/me/preferences`, { data: { layout: { panel: null } }, headers: { origin: new URL(baseUrl!).origin } }).catch(() => {});
 		}
-		// A tab opens as a list under 900px. The shots of the board are of the canvas, at both sizes; the list has targets of its own.
-		if (!target.id.startsWith("workspace-list")) await context.addInitScript(() => localStorage.setItem("yard:board-view-default", "canvas"));
+		// Top window only: a sandboxed frame (a view's `frame`) may not read storage. A tab opens as a list under 900px. The shots of the board are of the canvas, at both sizes; the list has targets of its own.
+		if (!target.id.startsWith("workspace-list")) await context.addInitScript(() => window === window.top && localStorage.setItem("yard:board-view-default", "canvas"));
 		// The bare workspace address opens Home for a browser that has not been here; the board's shots open it for the board.
 		// Boards open on their docs; the board's old canvas (`?canvas=1`) is what the canvas shots are of.
-		if (!target.docs) await context.addInitScript(() => localStorage.setItem("yard:library-canvas", "1"));
+		if (!target.docs) await context.addInitScript(() => window === window.top && localStorage.setItem("yard:library-canvas", "1"));
 		const page = await context.newPage();
 		const consoleErrors: string[] = [];
 		page.on("console", (msg) => {
@@ -378,7 +380,15 @@ for (const target of targets) {
 			}
 		}
 		const file = `${target.id}.${viewport.id}.${theme}.png`;
+		// A view's frame has an opaque origin, and Chromium paints a cross-origin frame only while it is on screen: a
+		// full-page shot leaves one below the fold blank. With frames on the page, the window is as tall as the page.
+		const frames = !target.marketing && (await page.locator("[data-view-frame]").count()) > 0;
+		if (frames) {
+			await page.setViewportSize({ width: size.width, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+			await page.waitForTimeout(300);
+		}
 		await page.screenshot({ path: join(outDir, file), fullPage: !target.marketing });
+		if (frames) await page.setViewportSize(size);
 		// Marketing shots go where the site serves them from; the page itself drops the mouse first.
 		if (target.marketing) {
 			await page.mouse.move(0, 0);

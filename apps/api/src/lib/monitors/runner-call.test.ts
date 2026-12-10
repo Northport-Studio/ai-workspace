@@ -13,7 +13,7 @@ beforeAll(async () => {
 	const { db } = t.deps;
 	const [u] = await db.insert(user).values({ email: "rc@northport.dev", name: "RC", passwordHash: "x" }).returning();
 	const [o] = await db.insert(org).values({ slug: "rc", name: "RC" }).returning();
-	for (const [name, scope, version] of [["own", "org", "0.22.0"], ["official", "official", "0.22.1"], ["old", "org", "0.21.0"], ["personal", "personal", "0.23.0"]] as const) {
+	for (const [name, scope, version] of [["own", "org", "0.66.0"], ["official", "official", "0.66.0"], ["personal", "personal", "0.66.0"]] as const) {
 		const [r] = await db.insert(runner).values({ scope, orgId: scope === "official" ? null : o!.id, ownerId: scope === "personal" ? u!.id : null, name, tokenHash: `h-${name}`, version, capabilities: {} as RunnerCapabilities }).returning();
 		const [w] = await db.insert(workspace).values({ orgId: o!.id, slug: name, name, status: "ready", runnerId: r!.id, createdBy: u!.id }).returning();
 		ws[name] = w!.id;
@@ -30,8 +30,7 @@ describe("which runner a workspace's monitors use", () => {
 		expect((await monitorRunner(online(t.deps), ws.official!)).allowPrivate).toBe(false);
 	});
 
-	test("a runner older than 0.22.0 gets 409 runner_outdated, and an offline one runner_offline", async () => {
-		await expect(monitorRunner(online(t.deps), ws.old!)).rejects.toMatchObject({ status: 409, code: "runner_outdated" });
+	test("an offline runner gets 409 runner_offline", async () => {
 		await expect(monitorRunner(t.deps, ws.own!)).rejects.toMatchObject({ status: 409, code: "runner_offline" });
 	});
 

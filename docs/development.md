@@ -29,12 +29,15 @@ Postgres.
 | `bun run dev:api` / `dev:web` / `dev:runner` | one app |
 | `bun run typecheck` | all workspaces |
 | `bun run test` | all unit and integration tests |
-| `bun run codegen` | regenerate `packages/shared/src/generated/openapi.ts` from the API |
+| `bun run codegen` | regenerate `packages/shared/src/generated/` (types and document, not committed) from the API; `bun install` and the web build run it |
 | `bun run db:generate` | create a migration from schema changes |
 | `bun run db:migrate` | apply migrations to `DATABASE_URL` |
 | `bun run check:catalog` | every shared component is shown on `/design-system` |
+| `bun run check:stateless` | components keep no data of their own and compare no provider names (baseline `scripts/stateless-baseline.txt`, which may only shrink) |
+| `bun run check:unused` | knip: no unused files, exports, types or dependencies (config in `knip.json`; a file only a test or script loads by path is an `entry` there) |
+| `bun run check:source` | `check:stateless` and `check:tokens` in one process over one file walk (`scripts/lib/walk.ts`) |
 | `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `test-results/screenshots/` |
-| `bun run check` | typecheck, tests, codegen, docs and catalog checks |
+| `bun run check` | typecheck, tests, codegen, docs, catalog, token and stateless checks (the overlay checks of `/design-system` are the browser test `e2e/overlays.test.ts`) |
 | `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
 | `bun run e2e:changed` | the browser journeys (`e2e/`) the changes on this branch can break; see [Browser tests](#browser-tests-e2e) |
 | `bun run e2e:step` | the journeys the uncommitted work can break, without fanning out to every journey (one work step) |
@@ -42,17 +45,17 @@ Postgres.
 
 ## Running a runner locally
 
-Register a runner under Runners in the app, then:
+Add a computer under Computers in the app (it shows its enroll token), then:
 
 ```sh
 # With Docker (real isolation):
 docker build -t yard-box docker/box
-RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
+RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts enroll --server http://localhost:8787 --token <token>
 RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts start
 
 # Without Docker (NO isolation — commands run as you; development only):
 RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_DRIVER=process RUNNER_UNSAFE_NO_ISOLATION=1 \
-  bun apps/runner/src/cli.ts enroll --api http://localhost:8787 --token <token>
+  bun apps/runner/src/cli.ts enroll --server http://localhost:8787 --token <token>
 ```
 
 See [runner.md](runner.md) for servers, GPUs and the trust model.
@@ -80,6 +83,39 @@ image, and sign in under Account → Agents.
 
 ## Tests
 
+### Test policy
+
+A test earns its place by failing when something a person or a client relies
+on breaks: user-visible behaviour, or a data contract (an API response, a
+link message, a stored document, a migration). Each behaviour is tested in
+**one** layer, the cheapest one that can see it:
+
+| Layer | Tests | Where |
+| --- | --- | --- |
+| Unit | logic: parsers, reducers, state machines, path and permission rules, formatting with real cases | `*.test.ts` next to the code |
+| API / full stack | wiring: a route with its auth, tenancy and database; the API and a runner over the real link | `apps/api/src/**/*.test.ts` (`createTestApp`), `apps/runner/src/*.test.ts` (`bootStack`) |
+| Browser (e2e) | critical journeys only: sign-in, a project from spec to pull request, the canvas, chat turns, the things a regression would make unusable | `e2e/` |
+
+What does not get a test:
+
+- **UI wording and constants.** A test that compares a label, a message or
+  a constant's value (`expect(UNDO_MS).toBe(10_000)`) restates the code; it
+  fails on every edit and never on a bug.
+- **Source or config greps.** A test that reads a source file, a
+  Dockerfile or a workflow to look for a string checks the text, not the
+  behaviour. When a rule must hold across the code, it is a `check:*`
+  script (`check-stateless`, `check-tokens`), not a test.
+- **The same behaviour twice.** When an e2e journey covers a case, drop the
+  unit or API test that only repeats it, and the reverse: keep the one in
+  the cheaper layer unless only the browser can see it.
+- **Removed code.** A one-time migration's tests go with the migration.
+
+Shared fakes live in `@yard/shared/testing` (the fake GitHub and S3), and
+the scripted agent in `docker/box/fake-agent.ts`: use them instead of a
+hand-rolled server in one test file.
+
+### Running tests
+
 - Unit and integration tests sit next to the code (`*.test.ts`) and run with
   `bun test` in each workspace. API tests use an in-memory Postgres
   (PGlite) by default.
@@ -97,12 +133,20 @@ image, and sign in under Account → Agents.
   TEST_DATABASE_URL=$(yard pg url | tail -1) bun test src/v1/authz.test.ts
   ```
 
+  Outside a box, with Docker, the `dev` profile of `compose.yml` starts the
+  same server CI uses:
+
+  ```bash
+  docker compose --profile dev up -d
+  cd apps/api && TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres bun run test:postgres
+  ```
+
   CI runs `test:postgres` against a `postgres:17` service after the PGlite
   run. `apps/api/src/lib/monitors/scheduler-postgres.test.ts` needs it too
   and skips without it. A run killed midway leaves its `test_…` databases
   behind; drop them or `yard pg reset`. `MONITORS_PG_URL` is something else:
-  a database the runner's insights stack and the e2e stats journeys query as
-  a user's data source (`e2e/stats.test.ts`, `apps/runner/src/insights-stack.test.ts`).
+  a database the runner's insights stack queries as a user's data source
+  (`apps/runner/src/insights-stack.test.ts`).
 - `apps/runner/src/*.test.ts` include full-stack tests: a real API and a
   real runner (process driver) talking over the real link, with the stand-in
   GitHub and an in-memory S3.

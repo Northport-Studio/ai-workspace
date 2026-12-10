@@ -159,7 +159,7 @@ export function fileHref(base: string, container: string | null, target: FileTar
 	}
 	query.set("path", target.path);
 	if (target.line) query.set("line", String(target.line));
-	return `${base}${container ? `/c/${container}` : "/files"}?${query}`;
+	return `${base}${container ? `/c/${container}` : "/everything"}?${query}`;
 }
 
 /** The file a link made by `fileHref` opens, or null for any other address. */

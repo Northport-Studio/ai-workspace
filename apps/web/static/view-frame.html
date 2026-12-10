@@ -1,0 +1,31 @@
+<!doctype html>
+<!--
+	The shell of every view `frame` (packages/shared/src/view/frame.ts). It is a page of its own, not a srcdoc, so it
+	does not inherit the app's content security policy; its own policy (below, and the stricter header in
+	deploy/Caddyfile.web) allows inline code, which the frame's document needs. It acts only inside a sandboxed frame
+	(opaque origin) and only on its parent's message: then it replaces itself with the frame document it is sent, whose
+	own policy narrows this one to the mod's files and the hosts it lists. Opened any other way, it does nothing.
+-->
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https: http:; style-src 'unsafe-inline' https: http:; img-src data: blob: https: http:; font-src data: https: http:; connect-src https:; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'" />
+		<meta name="referrer" content="no-referrer" />
+		<meta name="robots" content="noindex" />
+		<script>
+			(function () {
+				if (self.origin !== "null" || parent === self) return;
+				addEventListener("message", function take(e) {
+					var m = e.data;
+					if (e.source !== parent || !m || m.yard !== 1 || m.type !== "document" || typeof m.html !== "string") return;
+					removeEventListener("message", take);
+					document.open();
+					document.write(m.html);
+					document.close();
+				});
+				parent.postMessage({ yard: 1, type: "shell" }, "*");
+			})();
+		</script>
+	</head>
+	<body></body>
+</html>

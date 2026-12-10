@@ -4,7 +4,7 @@ slug: install/behind-caddy
 description: Run Yard hosting behind Caddy that holds ports 80 and 443.
 section: Install
 order: 6
-updated: 2026-10-15
+updated: 2026-12-07
 covers:
   - apps/runner/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts
@@ -17,8 +17,8 @@ what to change.
 
 ## Steps
 
-1. In the runner's Hosting settings choose **TLS: Behind another proxy**. The
-   runner listens on `127.0.0.1:8443`.
+1. In the computer's Hosting settings choose **TLS: Behind another proxy**. The
+   computer listens on `127.0.0.1:8443`.
 2. Copy the **Caddy** tab into your Caddyfile. It reverse-proxies the wildcard
    and the bare domain to the listen address.
 3. Wildcard certificates need DNS-01: a Caddy build with your DNS provider's

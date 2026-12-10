@@ -8,7 +8,7 @@
 	 * its ⋯ menu ("Skip this criterion?", a popover beside it, a bottom sheet on a phone); a skipped one is greyed and
 	 * can be restored. On a phone the two lists are one at a time, picked with Steps | Criteria.
 	 */
-	import { Button, Icon, IconButton, Menu, MenuItem, PlanBar, Popover, Segmented, Sheet, TextArea, TextField } from "@yard/shared/ui";
+	import { Button, Dot, Icon, IconButton, Menu, MenuItem, PlanBar, Popover, Segmented, Sheet, TextArea, TextField } from "@yard/shared/ui";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import ProjectProgress from "./ProjectProgress.svelte";
@@ -52,10 +52,10 @@
 	let { container, criteria, outline, columns, phone, canEdit, busy, narrowAsk = null, onanswer, onskip, onrestore, holding = 0, oncontinue, onaccept, continuing = false, accepting = false, acting = false }: Props = $props();
 
 	type Filter = "all" | "open" | "needs" | "done";
-	let filter = $state<Filter>("all");
-	let query = $state("");
+	let filter = $state<Filter>("all"); // ui-state: the filter picked
+	let query = $state(""); // ui-state: the search field's text
 	/** On a phone: which list shows. */
-	let list = $state<"steps" | "criteria">("steps");
+	let list = $state<"steps" | "criteria">("steps"); // ui-state: the list shown on a phone
 
 	const plan = $derived(projectPlan(container));
 	const steps = $derived(plan?.steps ?? []);
@@ -75,11 +75,11 @@
 	];
 
 	// ── Narrowing the criteria ─────────────────────────────────────────
-	let priority = $state<CriterionPriority | "all">("all");
-	let tags = $state<string[]>([]);
-	let groupBy = $state<"area" | "priority" | "none">("area");
+	let priority = $state<CriterionPriority | "all">("all"); // ui-state: the filter picked
+	let tags = $state<string[]>([]); // ui-state: the filter picked
+	let groupBy = $state<"area" | "priority" | "none">("area"); // ui-state: the grouping picked
 	/** Groups folded shut, by id. */
-	let folded = $state<string[]>([]);
+	let folded = $state<string[]>([]); // ui-state: the groups folded shut
 
 	const summary = $derived(criteriaSummary(rows, outline.length > 0, container.criteria));
 	const allTags = $derived(summary.tags.map((t) => t.tag));
@@ -122,10 +122,10 @@
 
 	// ── Skipping one ───────────────────────────────────────────────────
 	/** The ⋯ menu of an open criterion, while it is open. */
-	let menu = $state.raw<{ text: string; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ text: string; anchor: HTMLElement } | null>(null); // ui-state: the menu that is open
 	/** "Skip this criterion?", while it is asked. */
-	let asking = $state.raw<{ text: string; anchor: HTMLElement } | null>(null);
-	let reason = $state("");
+	let asking = $state.raw<{ text: string; anchor: HTMLElement } | null>(null); // ui-state: the skip question is open
+	let reason = $state(""); // ui-state: the skip reason's draft
 	async function confirmSkip() {
 		if (!asking) return;
 		if (await onskip(asking.text, reason)) {
@@ -223,7 +223,7 @@
 							<span class="block h-full bg-line-strong" style="width:{width(skipped)}%"></span>
 						</span>
 						<span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">
-							<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-ok" aria-hidden="true"></span>{criteria.done} met</span>
+							<span class="inline-flex items-center gap-1.5"><Dot tone="ok" />{criteria.done} met</span>
 							{#if skipped}<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-line-strong" aria-hidden="true"></span>{skipped} skipped</span>{/if}
 							<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-surface-active" aria-hidden="true"></span>{left} open</span>
 						</span>

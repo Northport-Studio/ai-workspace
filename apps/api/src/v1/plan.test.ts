@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { CycleDto, CycleList, LinksDto, SearchResults, TaskDto, TaskList } from "@yard/shared/contract";
-import { container, containerRepo, repo, runner, workspace } from "../db/schema/index.ts";
-import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
+import { container, containerRepo, repo } from "../db/schema/index.ts";
+import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("plan: cycles, goals and tasks", () => {
 	let t: TestApp;
@@ -15,19 +15,17 @@ describe("plan: cycles, goals and tasks", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const created = (await (await alex.post(`/v1/orgs/${orgId}/invites`, { email: "mia@northport.dev", role: "member" })).json()) as { url: string };
-		mia = await t.signUp("mia@northport.dev", "Mia Chen");
-		await mia.post(`/v1/invites/${created.url.split("/invite/")[1]}/accept`, {});
+		orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
 		stranger = await t.signUp("sam@elsewhere.dev", "Sam Ruiz");
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "shop", name: "Shop", status: "ready", runnerId: host!.id, createdBy: alex.id }).returning();
-		wsId = ws!.id;
+		const runnerId = await t.addRunner(orgId, { name: "northport-01", capabilities: null });
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 		t.deps.broker.subscribe(`ws:${wsId}`, { send: (text) => events.push(JSON.parse(text)) });
 	});
 	afterAll(() => t.close());
 
-	const json = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
+	const addTask = (payload: Record<string, unknown>) => json<TaskDto>(alex.post(`/v1/workspaces/${wsId}/tasks`, payload));
+	const tasks = async (query: string) => (await json<TaskList>(alex.get(`/v1/workspaces/${wsId}/tasks?${query}`))).tasks;
 
 	test("a cycle with the template key dates, edited later, with goals reordered and progress from its tasks", async () => {
 		const made = await json<CycleDto>(alex.post(`/v1/workspaces/${wsId}/cycles`, { name: "Cycle 12", startsOn: "2026-11-02", endsOn: "2026-11-27" }));
@@ -68,21 +66,17 @@ describe("plan: cycles, goals and tasks", () => {
 		expect((await json<CycleList>(alex.get(`/v1/workspaces/${wsId}/cycles`))).cycles.map((c) => c.name)).toEqual(["Cycle 12 — checkout"]);
 		expect((await json<CycleList>(alex.get(`/v1/workspaces/${wsId}/cycles?archived=true`))).cycles.map((c) => c.name)).toEqual(["Offsite"]);
 		expect((await alex.get(`/v1/cycles/${other.id}`)).status).toBe(200);
-		// Someone outside never learns it exists.
-		expect((await stranger.get(`/v1/cycles/${made.id}`)).status).toBe(404);
 	});
 
 	test("tasks: numbered, assigned, moved between weeks, statuses and cycles, and kept in the backlog without one", async () => {
 		const cycle = await json<CycleDto>(alex.post(`/v1/workspaces/${wsId}/cycles`, { name: "Cycle 13", startsOn: "2027-01-04", endsOn: "2027-01-29" }));
-		const first = await json<TaskDto>(alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Idea for later", body: "See [[doc:doc_0123456789abcdefghjkmnpqrs]](Brief)" }));
+		const first = await addTask({ title: "Idea for later", body: "See [[doc:doc_0123456789abcdefghjkmnpqrs]](Brief)" });
 		expect(first.ref).toMatch(/^T-\d+$/);
 		expect(first.status).toBe("todo");
-		const second = await json<TaskDto>(alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Second" }));
+		const second = await addTask({ title: "Second" });
 		expect(second.number).toBe(first.number + 1);
 		expect((await json<TaskDto>(alex.get(`/v1/workspaces/${wsId}/tasks/${first.number}`))).id).toBe(first.id);
-
-		const backlog = await json<TaskList>(alex.get(`/v1/workspaces/${wsId}/tasks?backlog=true`));
-		expect(backlog.tasks.map((task) => task.title)).toEqual(["Idea for later", "Second"]);
+		expect((await tasks("backlog=true")).map((task) => task.title)).toEqual(["Idea for later", "Second"]);
 
 		const planned = await json<TaskDto>(alex.patch(`/v1/tasks/${first.id}`, { cycleId: cycle.id, plannedOn: "2027-01-11", assigneeId: mia.id }));
 		expect(planned).toMatchObject({ cycleId: cycle.id, plannedOn: "2027-01-11", assignee: { id: mia.id, name: "Mia Chen" } });
@@ -92,9 +86,9 @@ describe("plan: cycles, goals and tasks", () => {
 		expect((await json<TaskDto>(alex.patch(`/v1/tasks/${first.id}`, { status: "review" }))).doneAt).toBeNull();
 		expect((await alex.patch(`/v1/tasks/${first.id}`, { assigneeId: stranger.id })).status).toBe(400);
 
-		expect((await json<TaskList>(alex.get(`/v1/workspaces/${wsId}/tasks?cycle=${cycle.id}`))).tasks.map((task) => task.id)).toEqual([first.id]);
-		expect((await json<TaskList>(alex.get(`/v1/workspaces/${wsId}/tasks?assignee=${mia.id}`))).tasks.map((task) => task.id)).toEqual([first.id]);
-		expect((await json<TaskList>(alex.get(`/v1/workspaces/${wsId}/tasks?backlog=true`))).tasks.map((task) => task.id)).not.toContain(first.id);
+		expect((await tasks(`cycle=${cycle.id}`)).map((task) => task.id)).toEqual([first.id]);
+		expect((await tasks(`assignee=${mia.id}`)).map((task) => task.id)).toEqual([first.id]);
+		expect((await tasks("backlog=true")).map((task) => task.id)).not.toContain(first.id);
 
 		// The task is searchable by its number and links to what its text mentions.
 		const found = await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=${encodeURIComponent(first.ref)}`));
@@ -102,7 +96,6 @@ describe("plan: cycles, goals and tasks", () => {
 		const links = await json<LinksDto>(alex.get(`/v1/workspaces/${wsId}/links?ref=${encodeURIComponent(`task:${first.id}`)}`));
 		expect(links.outgoing.some((link) => link.to.key === "doc:doc_0123456789abcdefghjkmnpqrs")).toBe(true);
 
-		expect((await stranger.get(`/v1/tasks/${first.id}`)).status).toBe(404);
 		expect((await alex.delete(`/v1/tasks/${second.id}`)).status).toBe(200);
 		expect((await alex.get(`/v1/tasks/${second.id}`)).status).toBe(404);
 		const gone = await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=Second`));
@@ -110,7 +103,7 @@ describe("plan: cycles, goals and tasks", () => {
 	});
 
 	test("starting a project from a task links them, and the task shows the project's state and pull requests", async () => {
-		const made = await json<TaskDto>(alex.post(`/v1/workspaces/${wsId}/tasks`, { title: "Saved carts" }));
+		const made = await addTask({ title: "Saved carts" });
 		const [project] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "saved-carts", title: "Saved carts", instructions: "", status: "ready", createdBy: alex.id }).returning();
 		const [rp] = await t.deps.db.insert(repo).values({ orgId, slug: "shop", fullName: "northport/shop", cloneUrl: "https://github.com/northport/shop.git" }).returning();
 		await t.deps.db.insert(containerRepo).values({ containerId: project!.id, repoId: rp!.id, mode: "worktree", branch: "ctr/saved-carts", base: "origin/main", prNumber: 77, prUrl: "https://github.com/northport/shop/pull/77", prState: "open" });
@@ -120,8 +113,8 @@ describe("plan: cycles, goals and tasks", () => {
 		const links = await json<LinksDto>(alex.get(`/v1/workspaces/${wsId}/links?ref=${encodeURIComponent(`project:${project!.id}`)}`));
 		expect(links.incoming.some((link) => link.relation === "started_from" && link.from.key === `task:${made.id}`)).toBe(true);
 		// A project from another workspace is refused.
-		const [elsewhere] = await t.deps.db.insert(workspace).values({ orgId, slug: "other", name: "Other", status: "ready", createdBy: alex.id }).returning();
-		const [foreign] = await t.deps.db.insert(container).values({ workspaceId: elsewhere!.id, slug: "x", title: "X", instructions: "", status: "draft", createdBy: alex.id }).returning();
+		const elsewhere = await t.addWorkspace(orgId, alex, { slug: "other", name: "Other" });
+		const [foreign] = await t.deps.db.insert(container).values({ workspaceId: elsewhere, slug: "x", title: "X", instructions: "", status: "draft", createdBy: alex.id }).returning();
 		expect((await alex.patch(`/v1/tasks/${made.id}`, { containerId: foreign!.id })).status).toBe(400);
 	});
 

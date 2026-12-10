@@ -48,6 +48,17 @@
 		/** The palette's own shortcut as this machine writes it, shown in its foot. */
 		shortcut?: string;
 		placeholder?: string;
+		/** Chips over the results, each with how many match (All, Projects, Files …); absent: none. */
+		chips?: { id: string; label: string; count: number }[];
+		/** The chip that is on. */
+		chip?: string;
+		onchip?: (id: string) => void;
+		/** ⌘↵ on a row: open it in a new pane. When given, ⌘↵ does this instead of `onact`. */
+		onbeside?: (index: number) => void;
+		/** ⇥ on a row: add it to the chat. */
+		onadd?: (index: number) => void;
+		/** ⌥↵ on a row: what can be done with it. */
+		onactions?: (index: number) => void;
 		/** The dialog's name: "Search and run", "Search the docs". */
 		label?: string;
 		/** The field's name: the placeholder when absent. */
@@ -67,6 +78,12 @@
 		actLabel = "act",
 		onshortcut,
 		shortcut,
+		chips,
+		chip = "all",
+		onchip,
+		onbeside,
+		onadd,
+		onactions,
 		placeholder = "Search projects, files and actions",
 		label = "Search and run",
 		fieldLabel = placeholder,
@@ -94,13 +111,19 @@
 			onmove(event.key === "ArrowDown" ? 1 : -1);
 		} else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
-			if (onact && query.trim()) onact();
+			if (onbeside) {
+				if (count > 0) onbeside(selected);
+			} else if (onact && query.trim()) onact();
+		} else if (event.key === "Enter" && event.altKey) {
+			event.preventDefault();
+			if (onactions && count > 0) onactions(selected);
 		} else if (event.key === "Enter") {
 			event.preventDefault();
 			if (count > 0) onpick(selected);
 		} else if (event.key === "Tab") {
-			// Only the field and, on a phone, Cancel: Tab stays in the field.
+			// Only the field and, on a phone, Cancel: Tab stays in the field. With `onadd`, ⇥ adds the row to the chat.
 			if (!(event.target instanceof HTMLButtonElement)) event.preventDefault();
+			if (onadd && count > 0 && !event.shiftKey && !(event.target instanceof HTMLButtonElement)) onadd(selected);
 		} else if (onshortcut?.(event)) {
 			// Taken here: the same key must not reach the page's own shortcuts once the palette has closed.
 			event.preventDefault();
@@ -136,6 +159,23 @@
 			</label>
 			<span class="hidden flex-none pr-2 max-sm:flex" data-palette-cancel><Button variant="ghost" onclick={onclose}>Cancel</Button></span>
 		</div>
+		{#if chips?.length}
+			<div class="flex flex-none gap-1 overflow-x-auto border-b border-line px-3 py-2" role="toolbar" aria-label="Show only" data-palette-chips>
+				{#each chips as c (c.id)}
+					<button
+						type="button"
+						tabindex="-1"
+						aria-pressed={c.id === chip}
+						onclick={() => {
+							onchip?.(c.id);
+							input?.focus();
+						}}
+						class={["flex flex-none items-center gap-1 rounded-full border px-2.5 py-0.5 text-small transition-colors duration-150", c.id === chip ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line text-fg-muted hover:bg-surface-hover"]}
+						data-palette-chip={c.id}>{c.label}<span class="tabular-nums opacity-70">{c.count}</span></button
+					>
+				{/each}
+			</div>
+		{/if}
 		<!-- A listbox while there is something to pick; the "Nothing matches" line is not an option. -->
 		<div bind:this={list} id={`${id}-list`} role={count > 0 ? "listbox" : undefined} aria-label={count > 0 ? "Results" : undefined} class="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
 			{#each sections as section, s (section.section)}
@@ -168,7 +208,9 @@
 		<div class="flex flex-none items-center gap-4 border-t border-line px-4 py-2 text-small text-fg-muted max-sm:hidden" data-palette-keys>
 			<span><kbd class="font-sans">↑↓</kbd> move</span>
 			<span><kbd class="font-sans">↵</kbd> open</span>
-			{#if onact}<span><kbd class="font-sans">{actShortcut}</kbd> {actLabel}</span>{/if}
+			{#if onbeside}<span><kbd class="font-sans">{actShortcut}</kbd> new pane</span>{:else if onact}<span><kbd class="font-sans">{actShortcut}</kbd> {actLabel}</span>{/if}
+			{#if onadd}<span><kbd class="font-sans">⇥</kbd> add to chat</span>{/if}
+			{#if onactions}<span><kbd class="font-sans">⌥↵</kbd> actions</span>{/if}
 			<span><kbd class="font-sans">Esc</kbd> close</span>
 			{#if shortcut}<span class="ml-auto"><kbd class="font-sans">{shortcut}</kbd> toggle</span>{/if}
 		</div>

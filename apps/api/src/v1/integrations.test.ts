@@ -37,10 +37,8 @@ beforeAll(async () => {
 	});
 	t = await createTestApp({ MISTRAL_API_URL: `http://127.0.0.1:${mistral.port}` });
 	owner = await t.signUp("owner@northport.dev");
-	orgId = (await body(await owner.post("/v1/orgs", { name: "Northport" }))).id;
-	const invite = await body(await owner.post(`/v1/orgs/${orgId}/invites`, { role: "member" }));
-	member = await t.signUp("member@northport.dev");
-	await member.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`);
+	orgId = await t.createOrg(owner, "Northport");
+	member = await t.addMember(owner, orgId, "member@northport.dev");
 	outsider = await t.signUp("outsider@elsewhere.dev");
 });
 afterAll(async () => {
@@ -49,34 +47,35 @@ afterAll(async () => {
 });
 
 const audio = Buffer.from("not really opus").toString("base64");
+const sttStatus = (query = "") => body<object>(member.get(`/v1/stt/status${query}`));
 
 describe("integrations", () => {
 	test("a key Mistral refuses is not stored; a good one is sealed and shown only by its end", async () => {
 		expect((await member.put("/v1/me/integrations/mistral", { apiKey: "mistral-wrong-key" })).status).toBe(400);
-		expect((await body(await member.get("/v1/me/integrations"))).integrations).toEqual([{ provider: "mistral", connected: false, hint: null, connectedAt: null, unreadable: false }]);
+		expect((await body(member.get("/v1/me/integrations"))).integrations).toEqual([{ provider: "mistral", connected: false, hint: null, connectedAt: null, unreadable: false }]);
 
-		const connected = await body(await member.put("/v1/me/integrations/mistral", { apiKey: GOOD }));
+		const connected = await body(member.put("/v1/me/integrations/mistral", { apiKey: GOOD }));
 		expect(connected).toMatchObject({ provider: "mistral", connected: true, hint: "…1234" });
-		const listed = JSON.stringify(await body(await member.get("/v1/me/integrations")));
+		const listed = JSON.stringify(await body(member.get("/v1/me/integrations")));
 		const rows = JSON.stringify(await t.deps.db.query.secret.findMany());
 		for (const text of [listed, rows]) expect(text).not.toContain(GOOD);
 	});
 
 	test("dictation uses the person's own key", async () => {
-		expect(await body<object>(await member.get("/v1/stt/status"))).toEqual({ available: true, source: "account" });
-		expect(await body<object>(await member.post("/v1/stt/transcribe", { audio, mimeType: "audio/webm;codecs=opus" }))).toEqual({ text: "heard 15 bytes" });
+		expect(await sttStatus()).toEqual({ available: true, source: "account" });
+		expect(await body<object>(member.post("/v1/stt/transcribe", { audio, mimeType: "audio/webm;codecs=opus" }))).toEqual({ text: "heard 15 bytes" });
 		expect(seen.at(-1)).toEqual({ auth: `Bearer ${GOOD}`, model: "voxtral-mini-latest", size: 15 });
 		await member.delete("/v1/me/integrations/mistral");
-		expect(await body<object>(await member.get("/v1/stt/status"))).toEqual({ available: false, source: null });
+		expect(await sttStatus()).toEqual({ available: false, source: null });
 		expect((await member.post("/v1/stt/transcribe", { audio })).status).toBe(409);
 	});
 
+	// A member setting or removing it and an outsider listing it are authz.test.ts's.
 	test("an organization's key: set by admins, used for its members, out of reach of everyone else", async () => {
-		expect((await member.put(`/v1/orgs/${orgId}/integrations/mistral`, { apiKey: ORG_KEY })).status).toBe(403);
 		expect((await owner.put(`/v1/orgs/${orgId}/integrations/mistral`, { apiKey: ORG_KEY })).status).toBe(200);
-		expect((await body(await member.get(`/v1/orgs/${orgId}/integrations`))).integrations[0]).toMatchObject({ connected: true, hint: "…9876" });
+		expect((await body(member.get(`/v1/orgs/${orgId}/integrations`))).integrations[0]).toMatchObject({ connected: true, hint: "…9876" });
 
-		expect(await body<object>(await member.get(`/v1/stt/status?org=${orgId}`))).toEqual({ available: true, source: "org" });
+		expect(await sttStatus(`?org=${orgId}`)).toEqual({ available: true, source: "org" });
 		expect((await member.post("/v1/stt/transcribe", { audio, org: orgId })).status).toBe(200);
 		expect(seen.at(-1)!.auth).toBe(`Bearer ${ORG_KEY}`);
 		// Without naming the organization, nobody's key is borrowed.
@@ -84,10 +83,8 @@ describe("integrations", () => {
 		// Someone outside it cannot use it, nor learn that it exists.
 		expect((await outsider.get(`/v1/stt/status?org=${orgId}`)).status).toBe(404);
 		expect((await outsider.post("/v1/stt/transcribe", { audio, org: orgId })).status).toBe(404);
-		expect((await outsider.get(`/v1/orgs/${orgId}/integrations`)).status).toBe(404);
 
-		expect((await member.delete(`/v1/orgs/${orgId}/integrations/mistral`)).status).toBe(403);
 		expect((await owner.delete(`/v1/orgs/${orgId}/integrations/mistral`)).status).toBe(200);
-		expect(await body<object>(await member.get(`/v1/stt/status?org=${orgId}`))).toEqual({ available: false, source: null });
+		expect(await sttStatus(`?org=${orgId}`)).toEqual({ available: false, source: null });
 	});
 });

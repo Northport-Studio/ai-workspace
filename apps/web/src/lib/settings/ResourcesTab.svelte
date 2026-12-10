@@ -24,7 +24,7 @@
 
 	let { session, resources, runner, queue = null, focusProject = null }: Props = $props();
 
-	let projectsList = $state<HTMLElement | null>(null);
+	let projectsList = $state<HTMLElement | null>(null); // ui-state: the list's element
 	/** The project scrolled to already: once per request, not again whenever the list changes. */
 	let shown: string | null = null;
 	// Asked for a project's own limits: once its row is there, it opens (owners) and comes into view.
@@ -45,7 +45,7 @@
 
 	const usage = $derived(resources.usage);
 	const kills = $derived(resources.kills);
-	let limits = $state<HTMLElement | null>(null);
+	let limits = $state<HTMLElement | null>(null); // ui-state: the limits section's element
 	/** From the kills tile to the memory limit, further down the tab. */
 	function showLimits() {
 		limits?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
@@ -64,7 +64,7 @@
 		[
 			resources.memoryGb !== null && resources.memoryGb < CHECK_NEEDS_GB ? `Type checks of larger repositories need about ${CHECK_NEEDS_GB} GB.` : null,
 			"A process that needs more is stopped by the kernel.",
-			machine ? `This runner has ${bytes(machine.memBytes)}.` : null,
+			machine ? `This computer has ${bytes(machine.memBytes)}.` : null,
 		]
 			.filter(Boolean)
 			.join(" "),
@@ -76,13 +76,13 @@
 	const CHECK_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "Off" }, ...[4, 8, 16, 32, 64].filter((n) => n <= maxGb && n > (resources.memoryGb ?? Infinity)).map((n) => ({ value: n, label: `${n} GB` }))]);
 </script>
 
-<SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its runner.">
+<SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its computer.">
 	{#snippet aside()}
-		{#if usage}<span class="text-small text-fg-muted" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live, every 5 s" : "Disk only, every 30 s"}</span>{/if}
+		{#if usage}<span class="text-small text-fg-muted" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live" : "Disk only"}</span>{/if}
 	{/snippet}
 
 	{#if !resources.live}
-		<Banner tone="amber">{session.ready ? "The runner is offline, so nothing can be measured. The numbers come back with it." : "The workspace is not set up yet, so there is nothing to measure."}{#if stale}&nbsp;What you see is the last reading.{/if}</Banner>
+		<Banner tone="amber">{session.ready ? "The computer is offline, so nothing can be measured. The numbers come back with it." : "The workspace is not set up yet, so there is nothing to measure."}{#if stale}&nbsp;What you see is the last reading.{/if}</Banner>
 	{/if}
 	{#if resources.error && !usage}<Banner tone="red">{resources.error}</Banner>{/if}
 
@@ -122,7 +122,7 @@
 				</div>
 			{:else}
 				<EmptyState title="CPU, memory and network are not measured here">
-					<span data-usage-unsupported>This runner works in direct mode: the workspace runs on the machine itself, without containers around it, so there is nothing to measure or cap per workspace. Storage is still reported below.</span>
+					<span data-usage-unsupported>This computer works in direct mode: the workspace runs on the machine itself, without containers around it, so there is nothing to measure or cap per workspace. Storage is still reported below.</span>
 				</EmptyState>
 			{/if}
 		</div>
@@ -147,7 +147,7 @@
 	description="Each container of this workspace gets at most this much; work beyond it slows down or is stopped by the kernel, the rest of the machine is unaffected. Containers restart to apply it."
 >
 	<div class="flex min-w-0 flex-col gap-[12px] rounded-panel border border-line px-[12px] py-[12px]" data-limits bind:this={limits}>
-		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This runner has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
+		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This computer has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
 		<div data-limit-memory>
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={memoryHint} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
 		</div>
@@ -160,7 +160,7 @@
 				max={maxGb}
 				value={resources.checkDraftGb}
 				presets={CHECK_PRESETS}
-				hint={resources.memoryGb === null ? "Only with a memory limit: without one, check runs use what the runner has." : "“yard run --memory -- <command>” in a container raises its limit to this while the command runs, when the runner has the memory to spare. The container does not restart."}
+				hint={resources.memoryGb === null ? "Only with a memory limit: without one, check runs use what the computer has." : "“yard run --memory -- <command>” in a container raises its limit to this while the command runs, when the computer has the memory to spare. The container does not restart."}
 				disabled={!resources.canLimit || resources.memoryGb === null}
 				onchange={(value) => (resources.checkGb = value)}
 			/>
@@ -169,8 +169,8 @@
 			<LimitField label="/dev/shm" unit="MB" step={64} min={64} max={16384} value={resources.shmMb} emptyLabel="Default" presets={SHM_PRESETS} hint={shmHint} disabled={!resources.canLimit} onchange={(value) => (resources.shmMb = value)} />
 		</div>
 		<p class="m-0 text-small text-fg-muted" data-limits-note>
-			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Runner tab.
-			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the runner is online.{:else if usage && !usage.supported}This runner works without containers, so limits have no effect on it.{/if}
+			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Computers tab.
+			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the computer is online.{:else if usage && !usage.supported}This computer works without containers, so limits have no effect on it.{/if}
 		</p>
 		{#if resources.limitsError}<Banner tone="red">{resources.limitsError}</Banner>{/if}
 		{#if session.isOwner}
@@ -216,7 +216,7 @@
 {/if}
 
 {#if queue}
-	<SettingsSection title="Agent queue" description="This workspace's agent turns on its runner: running, waiting for a slot or for the runner's load, waiting for an account's AI usage, or failed. The runner's admins set when turns wait.">
+	<SettingsSection title="Agent queue" description="This workspace's agent turns on its computer: running, waiting for a slot or for the computer's load, waiting for an account's AI usage, or failed. The computer's admins set when turns wait.">
 		<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={session.canEdit ? () => void retryQueue(queue) : undefined} />
 	</SettingsSection>
 {/if}

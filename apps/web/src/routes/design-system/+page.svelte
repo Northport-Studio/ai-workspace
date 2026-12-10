@@ -1,16 +1,18 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { setContext, tick } from "svelte";
+	import { tick } from "svelte";
 	import { Button, Icon, ICON_NAMES, Logo, Segmented, Tag, Toggle } from "@yard/shared/ui";
 	import { CATALOG } from "#lib/catalog/registry.ts";
 	import { argsFromParams, collectStories, type Args, type Story } from "#lib/catalog/story.ts";
-	import { VIEW_KEY, type CatalogView, type ThemeMode } from "#lib/catalog/view.ts";
+
 
 	const STORIES = collectStories();
-	const byName = new Map(STORIES.map((s) => [s.component, s]));
+	/** `?c=` opens one story per component: the one titled as the component, not a variant titled "Picker: branches". */
+	const byName = new Map<string, Story>();
+	for (const s of STORIES) if (s.title === s.component || byName.get(s.component)?.title !== s.component) byName.set(s.component, s);
 
-	/** Tree: section → components. A component with a story is driven by controls; the rest still render as their section's demo. */
+	/** Tree: section → components, each driven by its story's controls. */
 	const TREE = CATALOG.map((section) => {
 		const names = [...new Set([...section.covers, ...STORIES.filter((s) => s.section === section.id).map((s) => s.component)])].sort();
 		return { section, items: names.map((name) => ({ name, story: byName.get(name) })) };
@@ -27,16 +29,10 @@
 	const pickedSection = $derived(sectionId ? CATALOG.find((s) => s.id === sectionId) : undefined);
 	const owner = $derived(pickedName ? TREE.find((t) => t.items.some((i) => i.name === pickedName)) : undefined);
 	const story = $derived(pickedName ? byName.get(pickedName) : undefined);
-	const legacySection = $derived(story ? undefined : (owner?.section ?? pickedSection));
-	/** A whole section on its own, as `bun run capture` reads it, shows both themes unless one is picked. */
-	const theme = $derived((q.get("theme") ?? (pickedSection && !pickedName ? "both" : "light")) as ThemeMode);
-
-	const view: CatalogView = $state({ focus: null, theme: "light" });
-	$effect(() => {
-		view.focus = story ? null : pickedName;
-		view.theme = theme;
-	});
-	setContext(VIEW_KEY, view);
+	/** A whole section: every story of it with its default args (`?section=`, as `bun run capture` reads it). */
+	const shownSection = $derived(story ? undefined : (owner?.section ?? pickedSection));
+	/** A whole section on its own shows both themes unless one is picked. */
+	const theme = $derived((q.get("theme") ?? (pickedSection && !pickedName ? "both" : "light")) as "light" | "dark" | "both");
 
 	const args = $derived<Args>(story ? argsFromParams(story, q) : {});
 	/** Overlay "Open" actions are state of this page view only: never in the URL, so a reload never opens one. */
@@ -288,14 +284,22 @@
 						{/if}
 					</div>
 				{/if}
-			{:else if legacySection}
-				{@const Section = legacySection.component}
-				<div class="flex flex-col gap-[18px]" data-section={legacySection.id}>
+			{:else if shownSection}
+				{@const Section = shownSection.component}
+				<div class="flex flex-col gap-[18px]" data-section={shownSection.id}>
 					<div class="flex flex-col gap-[6px]">
-						<h1 class="m-0 text-h2 font-semibold">{pickedName ?? legacySection.title}</h1>
-						<p class="m-0 text-small text-fg-muted">{pickedName ? `${legacySection.title}. Shown as its demo; this component has no controls yet.` : legacySection.blurb}</p>
+						<h1 class="m-0 text-h2 font-semibold">{shownSection.title}</h1>
+						<p class="m-0 text-small text-fg-muted">{shownSection.blurb}</p>
 					</div>
-					<Section />
+					{#if Section}<Section />{/if}
+					{#each STORIES.filter((s) => s.section === shownSection.id) as s (s.title)}
+						<section id={s.component} class="flex min-w-0 flex-col gap-2">
+							<h2 class="m-0 text-body font-semibold"><a href="/design-system?c={encodeURIComponent(s.component)}">{s.title}</a></h2>
+							<div class="grid min-w-0 grid-cols-1 gap-3 {theme === 'both' ? 'xl:grid-cols-2' : ''}">
+								{#each themes as copy (copy)}{@render preview(s, s.args, copy, null)}{/each}
+							</div>
+						</section>
+					{/each}
 				</div>
 			{:else}
 				<div class="flex flex-col gap-1.5">

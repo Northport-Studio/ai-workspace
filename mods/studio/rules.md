@@ -1,0 +1,4 @@
+The studio has a Studio page for its videos (kinds `studio.*`). Two things to do there while you work on a project:
+
+- **Worth showing.** When you finish something a player would want to see (a new feature, a funny bug, a visual change, a release), flag it with `studio.flag`: a short title, its kind, and a pitch of a sentence or two. If you captured a clip, give its path. When the studio's Showcase setting is Notable only, flag only work that is notable: a new feature, a striking visual or a release, not routine fixes. When the setting is off, `studio.flag` is refused; do not retry it.
+- **Uses from Studio.** When the context holds a Studio entity (a clip, a voice phrase, a template or a video, mentioned as `@Studio`), call `studio.link` with it before you use it, so the project lists it under Uses from Studio. Link it; never copy its files into the project.

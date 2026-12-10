@@ -9,7 +9,7 @@
 	import { Button, ChangedFilesNotice, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EnvVarList, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, Select, TextField } from "@yard/shared/ui";
 	import { changedFiles } from "./changed.ts";
 	import type { ChecksState } from "./checks.svelte.ts";
-	import { count } from "./format.ts";
+	import { plural } from "@yard/shared";
 	import LinkedFilesPanel from "./LinkedFilesPanel.svelte";
 
 	interface Props {
@@ -31,10 +31,10 @@
 	const used = $derived(env ? checks.usedBy(env) : { checks: 0, drafts: 0 });
 	const others = $derived(environments.filter((other) => other.id !== env?.id));
 
-	let menuAnchor = $state<HTMLElement | null>(null);
-	let renaming = $state<string | null>(null);
-	let renameBusy = $state(false);
-	let doomed = $state.raw<MonitorEnvironment | null>(null);
+	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the menu is open, hanging from this element
+	let renaming = $state<string | null>(null); // ui-state: the rename field's draft
+	let renameBusy = $state(false); // ui-state: the rename request is under way
+	let doomed = $state.raw<MonitorEnvironment | null>(null); // ui-state: the delete confirmation is open for this environment
 
 	const attempt = async (work: Promise<unknown>) => {
 		try {
@@ -95,7 +95,7 @@
 		</div>
 
 		<p class="m-0 rounded-control bg-bg-subtle p-3 text-small text-fg-muted" data-environment-used>
-			{used.checks || used.drafts ? `Used by ${count(used.checks, "check")} and ${count(used.drafts, "draft")}.` : "No check uses it yet."}
+			{used.checks || used.drafts ? `Used by ${plural(used.checks, "check")} and ${plural(used.drafts, "draft")}.` : "No check uses it yet."}
 			{#if others.length}
 				Other environments:
 				{#each others as other, i (other.id)}{i ? ", " : ""}<button type="button" class="min-h-6 rounded-control border-none bg-transparent p-0 text-small text-accent-text underline" data-environment-other={other.name} onclick={() => (checks.environmentId = other.id)}>{other.name}</button>{/each}.

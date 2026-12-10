@@ -8,11 +8,8 @@ describe("a cron monitor's last run", () => {
 	// Wednesday 7 October 2026, 12:00 UTC.
 	const now = Date.parse("2026-10-07T12:00:00Z");
 
-	test("names the weekday within six days, with how long the job took", () => {
+	test("names the weekday within six days, with how long the job took; today and yesterday are said as that; the time is the reader's", () => {
 		expect(lastRanLine("2026-10-05T08:00:00Z", 120_000, now, "UTC")).toBe("Last ran Monday 08:00, 2 min");
-	});
-
-	test("today and yesterday are said as that; the time is the reader's", () => {
 		expect(lastRanLine("2026-10-07T03:00:00Z", 4_200, now, "UTC")).toBe("Last ran today 03:00, 4.2 s");
 		expect(lastRanLine("2026-10-06T23:30:00Z", null, now, "UTC")).toBe("Last ran yesterday 23:30");
 		// 23:30 UTC on the 6th is 01:30 on the 7th in Berlin: today there.

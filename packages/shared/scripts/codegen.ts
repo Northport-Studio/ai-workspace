@@ -1,7 +1,8 @@
 /**
  * Generates `src/generated/openapi.ts` (the types) and `openapi.json` (the
  * document itself, for the API reference at /docs/api) from the API's OpenAPI
- * document. `--check` regenerates in memory and fails if a committed file differs.
+ * document. Neither is committed: `bun install` (postinstall), the web build
+ * and `bun run check` run this, so they cannot drift from the routes.
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,17 +27,7 @@ const next = banner + astToString(ast);
 
 const json = `${JSON.stringify(document, null, "\t")}\n`;
 
-if (process.argv.includes("--check")) {
-	const stale = [];
-	if ((await Bun.file(out).text().catch(() => "")) !== next) stale.push("generated/openapi.ts");
-	if ((await Bun.file(jsonOut).text().catch(() => "")) !== json) stale.push("generated/openapi.json");
-	if (stale.length) {
-		console.error(`${stale.join(" and ")} ${stale.length === 1 ? "is" : "are"} stale. Run \`bun run codegen\` and commit the result.`);
-		process.exit(1);
-	}
-	console.log("generated/openapi.ts and openapi.json are up to date");
-} else {
-	await Bun.write(out, next);
-	await Bun.write(jsonOut, json);
-	console.log(`wrote ${out} and ${jsonOut} (${Object.keys(document.paths ?? {}).length} paths)`);
-}
+// Unchanged files are left alone, so watchers (vite, tsc --watch) do not rebuild for nothing.
+if ((await Bun.file(out).text().catch(() => "")) !== next) await Bun.write(out, next);
+if ((await Bun.file(jsonOut).text().catch(() => "")) !== json) await Bun.write(jsonOut, json);
+console.log(`generated openapi.ts and openapi.json (${Object.keys(document.paths ?? {}).length} paths)`);

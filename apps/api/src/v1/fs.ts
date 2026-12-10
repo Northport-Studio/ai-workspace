@@ -227,7 +227,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		} catch (err) {
 			const code = (err as { code?: string }).code;
 			// Runners before 0.52 have no such method: they say so, and the person is told what to do.
-			if (code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's runner is too old to revert one change: update it (yard update on its machine), or discard the whole file.");
+			if (code === "unknown_method") throw new RequestError(409, "runner_outdated", "This project's computer is too old to revert one change: update it (yard update on its machine), or discard the whole file.");
 			if (code === "hunk_stale") throw new RequestError(409, "hunk_stale", err instanceof Error ? err.message : "The diff has moved on.");
 			if (code === "invalid_hunk" || code === "invalid_path") throw new RequestError(400, code, err instanceof Error ? err.message : "Invalid change.");
 			throw err;

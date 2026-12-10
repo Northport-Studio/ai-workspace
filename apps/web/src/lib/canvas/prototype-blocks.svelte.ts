@@ -108,7 +108,7 @@ export interface PrototypeView {
 function askError(err: unknown): string {
 	const code = (err as { code?: string }).code;
 	if (code === "agent_required" || code === "agent_unsupported" || code === "agent_not_connected") return "A prototype needs an agent account. Connect one under Account settings, Agents.";
-	if (code === "runner_offline") return "The runner is offline, so the agent cannot work right now.";
+	if (code === "runner_offline") return "The computer is offline, so the agent cannot work right now.";
 	return (err as Error).message || "The agent could not be asked.";
 }
 

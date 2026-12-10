@@ -18,11 +18,11 @@
 
 	const list = untrack(() => new WorkspaceRepositories(session.workspace!.id, session.workspace!.orgId));
 	void list.load();
-	let picked = $state("");
+	let picked = $state(""); // ui-state: the repository picked, before it is added
 	const options = $derived(list.others.map((repo) => ({ value: repo.id, label: repo.fullName })));
 
 	/** The repository whose ⋯ menu is open, and the button it hangs from. */
-	let menu = $state.raw<{ id: string; anchor: HTMLElement } | null>(null);
+	let menu = $state.raw<{ id: string; anchor: HTMLElement } | null>(null); // ui-state: the row menu that is open
 	const menuEntry = $derived(menu ? list.repos.find((entry) => entry.repo.id === menu!.id) : undefined);
 	const branchOptions = $derived((list.branching?.branches ?? []).map((branch) => ({ value: branch, label: branch })));
 
@@ -44,7 +44,7 @@
 	{#if list.loading}
 		<div class="flex justify-center py-[18px]"><Spinner size={14} /></div>
 	{:else if list.repos.length === 0}
-		<EmptyState size="page" data={{ "data-repositories-empty": "" }}>No repository yet. Add one below, and the runner clones it.</EmptyState>
+		<EmptyState size="page" data={{ "data-repositories-empty": "" }}>No repository yet. Add one below, and the computer clones it.</EmptyState>
 	{:else}
 		<ul class="m-0 flex list-none flex-col p-0" data-repositories>
 			{#each list.repos as entry (entry.repo.id)}

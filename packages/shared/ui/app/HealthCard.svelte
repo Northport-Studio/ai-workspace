@@ -46,7 +46,7 @@
 
 	const TABS: { value: HealthTab; label: string }[] = [
 		{ value: "connection", label: "Connection" },
-		{ value: "runner", label: "Runner" },
+		{ value: "runner", label: "Computer" },
 		{ value: "storage", label: "Storage" },
 	];
 	const TEXT: Record<HealthTone, string> = { ok: "text-fg", warn: "text-warn-text", danger: "text-danger-text", neutral: "text-fg-muted" };
@@ -122,7 +122,7 @@
 	<div class="flex min-h-[112px] flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
 		{#if tab === "connection"}
 			{@render row("This browser to the API", apiMs === null ? "No reply yet" : roundTripText(apiMs), roundTripTone(apiMs))}
-			{@render row("API to the runner", runnerMs === null ? "Unknown" : roundTripText(runnerMs), roundTripTone(runnerMs))}
+			{@render row("API to the computer", runnerMs === null ? "Unknown" : roundTripText(runnerMs), roundTripTone(runnerMs))}
 			<div class="flex items-center justify-between gap-3">
 				<span class="text-fg-muted">Last reply</span>
 				{#if replyAge === "fresh"}
@@ -136,7 +136,7 @@
 				<Sparkline points={trips} label="API round trips of the last pings" format={roundTripText} width={132} height={30} stale={replyAge !== "fresh"} />
 			</div>
 		{:else if tab === "runner"}
-			{@render row("Runner", runner === "online" ? "Online" : runner === "offline" ? "Offline" : "Not set up", runner === "online" ? "ok" : runner === "offline" ? "danger" : "neutral", true)}
+			{@render row("Computer", runner === "online" ? "Online" : runner === "offline" ? "Offline" : "Not set up", runner === "online" ? "ok" : runner === "offline" ? "danger" : "neutral", true)}
 			{@render row("Canvas and files", readOnly ? "Read-only" : "Editable", readOnly ? "warn" : "ok")}
 			{#if lag}
 				{@render row("Lag", lag, "warn")}
@@ -180,7 +180,7 @@
 			{/if}
 			<p class="m-0 text-small text-fg-muted">
 				{#if runner === "offline"}
-					Nothing can be changed until the runner is back. What you see is the last synced copy.
+					Nothing can be changed until the computer is back. What you see is the last synced copy.
 				{:else if runner === "none"}
 					The workspace is still being set up.
 				{:else if lag}
@@ -189,9 +189,9 @@
 					This workspace is using nearly all the CPU or memory it is allowed. Raise its limits in
 					{#if onlimits}<button type="button" class="min-h-6 cursor-pointer border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:underline" data-health-limits-link onclick={onlimits}>Resources settings</button>{:else}Resources settings{/if}, or stop what is running.
 				{:else if source === "machine"}
-					The runner's machine is busy. Agents, terminals and builds may be slower until it frees up.
+					The computer is busy. Agents, terminals and builds may be slower until it frees up.
 				{:else}
-					The runner holds this workspace's files, containers and agents.
+					The computer holds this workspace's files, containers and agents.
 				{/if}
 			</p>
 		{:else}

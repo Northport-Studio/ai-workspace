@@ -9,7 +9,7 @@ import { baseName, parseCodeTarget, type Reference } from "@yard/shared/doc";
 import { api, unwrap } from "#lib/api.ts";
 import { rankFiles } from "#lib/code/search.ts";
 import { sourcesOf, type WorkspaceSources } from "#lib/code/sources.svelte.ts";
-import type { ReferenceOption, ReferencePrompt, ReferenceScope } from "#lib/editor/references.svelte.ts";
+import type { ReferenceOption, ReferencePrompt, ReferenceScope } from "#lib/editor/reference-shown.ts";
 import { fileView } from "#lib/files/view-options.svelte.ts";
 
 /** At most this many files of a repository are listed for a search. */
@@ -144,7 +144,7 @@ export class RepoCodePicker {
 			this.#lists.set(slug, { status: "ready", files: fileView.visible(list.files) });
 		} catch (err) {
 			const code = (err as { code?: string }).code;
-			this.#lists.set(slug, { status: "error", error: code === "runner_offline" ? "The runner is offline: the files cannot be listed." : (err as Error)?.message || "The files could not be listed." });
+			this.#lists.set(slug, { status: "error", error: code === "runner_offline" ? "The computer is offline: the files cannot be listed." : (err as Error)?.message || "The files could not be listed." });
 		}
 	}
 }

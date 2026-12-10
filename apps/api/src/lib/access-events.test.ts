@@ -4,12 +4,8 @@
  * off. What is published on the access channel is recorded.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
-import { runner, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { ACCESS_CHANNEL, type AccessChange } from "./access-changed.ts";
-
-const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "laptop", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 let t: TestApp;
 let sam: TestUser;
@@ -36,11 +32,11 @@ afterAll(() => t.close());
 
 describe("access changes are announced", () => {
 	test("turning 'others can edit' off on a personal runner, for each workspace on it", async () => {
-		const orgId = ((await (await sam.post("/v1/orgs", { name: "Sam's" })).json()) as { id: string }).id;
-		const [own] = await t.deps.db.insert(runner).values({ scope: "personal", ownerId: sam.id, name: "laptop", tokenHash: "h-laptop", version: "0.46.0", capabilities: caps, othersCanEdit: true }).returning();
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "notes", name: "Notes", status: "ready", runnerId: own!.id, createdBy: sam.id }).returning();
+		const orgId = await t.createOrg(sam, "Sam's");
+		const own = await t.addRunner(orgId, { scope: "personal", orgId: null, ownerId: sam.id, name: "laptop", othersCanEdit: true });
+		const wsId = await t.addWorkspace(orgId, sam, { slug: "notes", name: "Notes", runnerId: own });
 		seen.length = 0;
-		expect((await sam.patch(`/v1/me/runners/${own!.id}`, { othersCanEdit: false })).status).toBe(200);
-		await heard((c) => c.workspaceId === ws!.id && !c.userId);
+		expect((await sam.patch(`/v1/me/runners/${own}`, { othersCanEdit: false })).status).toBe(200);
+		await heard((c) => c.workspaceId === wsId && !c.userId);
 	});
 });

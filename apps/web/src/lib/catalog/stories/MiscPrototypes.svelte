@@ -60,9 +60,9 @@
 		"two projects": [
 			{ slug: "fix-invite-emails", title: "Fix invite emails", state: "active", statusLabel: "Working", tone: "info", step: "step 3 of 5" },
 			{ slug: "hosting-domains", title: "Hosting domains", state: "active", statusLabel: "Spec ready", tone: "info" },
-			{ slug: "runner-onboarding", title: "Runner onboarding v1", state: "done", statusLabel: "Merged", tone: "ok" },
+			{ slug: "runner-onboarding", title: "Computer onboarding v1", state: "done", statusLabel: "Merged", tone: "ok" },
 		],
-		"only done": [{ slug: "runner-onboarding", title: "Runner onboarding v1", state: "done", statusLabel: "Merged", tone: "ok" }],
+		"only done": [{ slug: "runner-onboarding", title: "Computer onboarding v1", state: "done", statusLabel: "Merged", tone: "ok" }],
 		none: [],
 	};
 

@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { loadConfig } from "./config.ts";
 import { OrgSessions, sessionConfig } from "./org-sessions.ts";
 import { addOrg, applyAddOrg, listOrgs, planAddOrg, removeOrg } from "./orgs.ts";
@@ -11,10 +11,9 @@ import { Runner } from "./runner.ts";
 let dir = "";
 const env = () => ({ RUNNER_DATA_DIR: dir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0" });
 beforeEach(() => {
-	dir = mkdtempSync(join(tmpdir(), "org-sessions-"));
+	dir = tempDir("org-sessions-");
 	updatePersistedConfig(dir, { token: "tok-primary-0001" });
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const provision = (runner: Runner, workspaceId: string, orgId: string) => runner.accounts.ensureWorkspace({ workspaceId, orgId });
 
@@ -47,7 +46,7 @@ describe("org sessions", () => {
 			// A workspace of one org does not exist in the other session.
 			expect(primary.accounts.lookup("ws_b")).toBeNull();
 			expect(beta.accounts.lookup("ws_a")).toBeNull();
-			expect(() => beta.account("ws_a")).toThrow(/not on this runner/);
+			expect(() => beta.account("ws_a")).toThrow(/not on this computer/);
 			expect(beta.account("ws_b").home.startsWith(join(dir, "orgs", "beta"))).toBe(true);
 
 			removeOrg(dir, "beta");

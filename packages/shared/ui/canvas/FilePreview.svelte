@@ -80,7 +80,7 @@
 		return { head: rows[0] ?? [], body: rows.slice(1, full ? 200 : 6), rows: Math.max(0, rows.length - 1), columns, more: text.truncated };
 	});
 	const reason = $derived(
-		offline || text?.error === "runner_offline" ? "The runner is offline. The preview shows when it is back." : text?.error === "not_found" ? "This file is not there any more." : "The file could not be read.",
+		offline || text?.error === "runner_offline" ? "The computer is offline. The preview shows when it is back." : text?.error === "not_found" ? "This file is not there any more." : "The file could not be read.",
 	);
 </script>
 

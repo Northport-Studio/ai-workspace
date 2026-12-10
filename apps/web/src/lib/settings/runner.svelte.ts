@@ -86,20 +86,20 @@ export class RunnerSettings {
 	get dockerMissing(): string | null {
 		const runner = this.#workspace.runner;
 		if (runner?.sandboxedDocker) return null;
-		if (this.direct) return "This runner runs workspaces without containers (direct mode), so there is no Docker inside containers on it.";
+		if (this.direct) return "This computer runs workspaces without containers (direct mode), so there is no Docker inside containers on it.";
 		const elsewhere = this.dockerElsewhere.map((r) => r.name);
-		const move = elsewhere.length ? ` Or move the workspace to a runner that has it, above: ${elsewhere.join(", ")}.` : " None of the runners this workspace can move to has it yet.";
-		return `${runner?.name ?? "This runner"} cannot run Docker inside containers: its Docker has no Sysbox runtime. Install Sysbox on that machine and restart the runner (with Docker Compose: docker compose up -d again), and the switch appears here.${move}`;
+		const move = elsewhere.length ? ` Or move the workspace to a computer that has it, above: ${elsewhere.join(", ")}.` : " None of the computers this workspace can move to has it yet.";
+		return `${runner?.name ?? "This computer"} cannot run Docker inside containers: its Docker has no Sysbox runtime. Install Sysbox on that machine and restart Yard there (with Docker Compose: docker compose up -d again), and the switch appears here.${move}`;
 	}
 
 	/** Why "Android emulator (KVM)" cannot be turned on here, and where it could; null when it can. */
 	get kvmMissing(): string | null {
 		const runner = this.#workspace.runner;
 		if (runner?.kvm) return null;
-		if (this.direct) return "This runner runs workspaces without containers (direct mode), so containers get no /dev/kvm from it.";
+		if (this.direct) return "This computer runs workspaces without containers (direct mode), so containers get no /dev/kvm from it.";
 		const elsewhere = this.#movable.filter((r) => r.id !== runner?.id && r.capabilities?.kvm).map((r) => r.name);
-		const move = elsewhere.length ? ` Move the workspace to a runner that has it, above: ${elsewhere.join(", ")}.` : " Move the workspace to a runner that has it; none of the runners it can move to has it yet.";
-		return `${runner?.name ?? "This runner"}'s machine has no /dev/kvm (a cloud VM without nested virtualisation, or a Mac or Windows Docker host), so no Android emulator can run in its containers.${move}`;
+		const move = elsewhere.length ? ` Move the workspace to a computer that has it, above: ${elsewhere.join(", ")}.` : " Move the workspace to a computer that has it; none of the computers it can move to has it yet.";
+		return `${runner?.name ?? "This computer"}'s machine has no /dev/kvm (a cloud VM without nested virtualisation, or a Mac or Windows Docker host), so no Android emulator can run in its containers.${move}`;
 	}
 
 	get target(): Runner | null {
@@ -118,16 +118,16 @@ export class RunnerSettings {
 
 	get note(): string {
 		const workspace = this.#workspace;
-		if (!this.down) return "Moving copies the workspace's files straight to the new runner. It stays where it is until the copy is complete; containers then restart.";
-		if (!workspace.storageConnected) return "This runner is offline and the organization has no storage bucket, so the only copy of this workspace is on that runner. It cannot be moved, and its images and files cannot be shown, until the runner is back. Connecting storage (in Settings, under Storage) keeps a copy for next time.";
-		if (!workspace.lastSyncedAt) return "This runner is offline and nothing of this workspace has reached storage yet, so it cannot be moved until the runner is back.";
-		return `This runner is offline. Moving now restores the copy that reached storage ${relativeTime(workspace.lastSyncedAt)}: anything changed after that, and commits that were not pushed, stay on the old runner.`;
+		if (!this.down) return "Moving copies the workspace's files straight to the new computer. It stays where it is until the copy is complete; containers then restart.";
+		if (!workspace.storageConnected) return "This computer is offline and the organization has no storage bucket, so the only copy of this workspace is on that computer. It cannot be moved, and its images and files cannot be shown, until the computer is back. Connecting storage (in Settings, under Storage) keeps a copy for next time.";
+		if (!workspace.lastSyncedAt) return "This computer is offline and nothing of this workspace has reached storage yet, so it cannot be moved until the computer is back.";
+		return `This computer is offline. Moving now restores the copy that reached storage ${relativeTime(workspace.lastSyncedAt)}: anything changed after that, and commits that were not pushed, stay on the old computer.`;
 	}
 
 	get confirmBody(): string {
 		return this.down
-			? `The current runner is offline, so the workspace is restored on the new runner from the copy that reached storage ${relativeTime(this.#workspace.lastSyncedAt)}. Changes after that and commits that were not pushed are not in it. Repositories are cloned again and project worktrees come back from their pushed branches.`
-			: "The workspace's files, repositories and project worktrees are copied straight from its current runner to the new one. Nobody can edit while that runs. If the copy fails, the workspace stays where it is.";
+			? `The current computer is offline, so the workspace is restored on the new computer from the copy that reached storage ${relativeTime(this.#workspace.lastSyncedAt)}. Changes after that and commits that were not pushed are not in it. Repositories are cloned again and project worktrees come back from their pushed branches.`
+			: "The workspace's files, repositories and project worktrees are copied straight from its current computer to the new one. Nobody can edit while that runs. If the copy fails, the workspace stays where it is.";
 	}
 
 	/** Moves the workspace to the picked runner. Resolves to the workspace, or null with `error` set. */
@@ -137,7 +137,7 @@ export class RunnerSettings {
 		this.error = null;
 		try {
 			const moved = await this.session.update({ runnerId: this.moveTo });
-			this.session.toast(`Moving to ${moved.runner?.name ?? "the new runner"}…`);
+			this.session.toast(`Moving to ${moved.runner?.name ?? "the new computer"}…`);
 			return moved;
 		} catch (err) {
 			// `runner_offline` and `storage_required` come with a sentence that says what to do.

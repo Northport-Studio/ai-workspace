@@ -288,6 +288,27 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		kind: z.literal("needs"),
 		need: Need,
 	}),
+	/**
+	 * "This could be a mod" (prototype "mod-suggest"): something asked for again and again that a mod would do without
+	 * asking. Make the mod opens Make a mod filled in with it, in place; Just for me makes it the person's own; Not now
+	 * hides the topic for a week and Never for good, both kept per member (`Preferences.modSuggest`).
+	 */
+	z.object({
+		kind: z.literal("mod"),
+		name: z.string().trim().min(1).max(60),
+		/** What the mod would do, in a sentence or two: the first message the agent that makes it gets. */
+		what: z.string().trim().min(1).max(1000),
+		/** What it adds, as chips: "chat card", "/payout command", "uses: stripe CLI". */
+		parts: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+		/** Who gets it when made: the org, this workspace (the default) or only the person ("Just for me" is always offered). */
+		for: z.enum(["org", "workspace", "user"]).default("workspace"),
+		/** The key it would use and whose it stays: "Stripe key", `org` ("the Stripe key stays the org's, nobody sees it"). */
+		key: z.object({ name: z.string().trim().min(1).max(60), owner: z.enum(["org", "workspace", "user"]) }).optional(),
+		/** What it is about, in a word or two ("payouts"): Never and Not now are kept for this topic. Not set: the name. */
+		topic: z.string().trim().min(1).max(40).optional(),
+		/** How many times this week the person asked for it ("suggested · 3rd time this week"). */
+		count: z.number().int().min(1).max(99).optional(),
+	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
@@ -401,11 +422,11 @@ export type ChatMonitorCreated = z.infer<typeof ChatMonitorCreated>;
 
 /**
  * Confirming a monitor card, as the person edited it (the name, and for a flow its schedule). The monitor is made as
- * a draft with its block in the document the chat is on (`sheetId`: a canvas; null or left out: the workspace's own), or, in a
- * project's chat, as a draft of that project. `active` is no longer used: a draft is turned on from its block.
+ * a draft with its block in the workspace's own document, or, in a project's chat, as a draft of that project.
+ * `active` is no longer used: a draft is turned on from its block.
  */
 export const ConfirmMonitorProposalBody = z
-	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional(), sheetId: z.string().nullable().optional() })
+	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional() })
 	.meta({ id: "ConfirmMonitorProposalBody" });
 
 /** `sheetId`: set when the block is in another document than the one the message was sent from (null: the workspace's own). */
@@ -557,6 +578,33 @@ export const ChatFindingDto = z
 	.object({ finding: z.string(), by: z.string().optional(), verdict: z.enum(["confirmed", "rejected", "unsure"]), path: z.string().optional(), line: z.number().int().optional(), note: z.string().optional() })
 	.meta({ id: "ChatFinding" });
 
+/**
+ * A live remote agent session (plan 20): an agent called onto another computer works there in a folder of its own,
+ * and the calling chat's card follows it while it runs (its last words, steps and command output), then shows its
+ * summary. `chatId` is the session's child chat, which holds the whole conversation.
+ */
+export const RemoteSessionCard = z
+	.object({
+		chatId: z.string(),
+		title: z.string(),
+		agent: z.string(),
+		computer: z.string(),
+		/** Its folder on that computer, once the session has made it; kept there after the session for review. */
+		folder: z.string().nullable(),
+		state: z.enum(["starting", "running", "done", "failed", "stopped"]),
+		/** The end of what the agent is saying now (running), or the start of its reply (ended). */
+		text: z.string(),
+		/** Its latest steps, oldest first. */
+		steps: z.array(z.object({ label: z.string(), kind: ToolKind, done: z.boolean(), ok: z.boolean().optional() })),
+		/** The last lines a command it ran printed. */
+		output: z.array(z.string()),
+		/** Once ended: what the agent said it did, short. */
+		summary: z.string().nullable(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "RemoteSessionCard" });
+export type RemoteSessionCard = z.infer<typeof RemoteSessionCard>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -614,6 +662,8 @@ export const ChatMessage = z
 		secondOpinion: z.object({ chatId: z.string(), state: z.enum(["asked", "answered", "sent", "dismissed"]) }).optional(),
 		/** A system line about a child this chat started. */
 		childChat: z.object({ chatId: z.string(), title: z.string() }).optional(),
+		/** A system line about an agent working on another computer, followed live: its session card. */
+		remoteSession: RemoteSessionCard.optional(),
 		/** A system line: the agent proposed a change to an action (`yard action propose|create`). Its card has Apply and View diff. */
 		actionVersion: z.object({ actionId: z.string(), versionId: z.string(), title: z.string(), branch: z.string(), files: z.array(z.object({ path: z.string(), added: z.number().int(), removed: z.number().int() })), problems: z.array(z.string()) }).optional(),
 		/** A system line: the agent called an action as a tool (`yard action run`). Its card follows the run. */
@@ -832,10 +882,6 @@ export const ChatContextDoc = z
 	.meta({ id: "ChatContextDoc" });
 export type ChatContextDoc = z.infer<typeof ChatContextDoc>;
 
-/** A canvas (a `canvas` sheet) given as context: the whole of it, never single blocks. */
-export const ChatContextCanvas = z.object({ sheetId: z.string().max(40) }).meta({ id: "ChatContextCanvas" });
-export type ChatContextCanvas = z.infer<typeof ChatContextCanvas>;
-
 /**
  * Something of the workspace attached to a message from outside the chat's place: a project, a goal, a repository, or
  * a doc, canvas, block or chat that lives elsewhere. The agent is told of it as a reference (what it is, its state, its
@@ -872,7 +918,7 @@ const DocRefId = z.string().regex(/^doc_[0-9a-z]{6,40}$/);
  * the document that doc is kept in when it is not the workspace's own (one kept apart): the chat goes with it.
  */
 export const CreateChatBody = z
-	.object({ docId: DocRefId.optional(), sheetId: z.string().max(40).optional(), title: z.string().trim().max(200).optional(), canvasId: z.string().max(40).optional() })
+	.object({ docId: DocRefId.optional(), sheetId: z.string().max(40).optional(), title: z.string().trim().max(200).optional() })
 	.meta({ id: "CreateChatBody" });
 export type CreateChatBody = z.infer<typeof CreateChatBody>;
 
@@ -888,7 +934,7 @@ export type ChatAdded = z.infer<typeof ChatAdded>;
  */
 export const ChatPlace = z
 	.object({
-		page: z.enum(["workspace", "docs", "doc", "prototypes", "prototype", "projects", "project", "investigate", "investigation", "canvas", "monitors", "files", "other"]),
+		page: z.enum(["workspace", "docs", "doc", "prototypes", "prototype", "projects", "project", "investigate", "investigation", "canvas", "monitors", "files", "studio", "other"]),
 		/** The item the page shows: a doc id, a prototype block id, a project slug. */
 		id: z.string().max(200).optional(),
 		/** The canvas tab (sheet) on screen; null: the first tab. */
@@ -928,11 +974,6 @@ export const SendChatBody = z
 		/** Every stat of the workspace the sender may open, instead of `statIds`. */
 		allStats: z.boolean().optional(),
 		/**
-		 * Changes of the project's review digest asked about ("Ask about this"): the repository and the change id. The
-		 * agent gets each change's paths, structure hunks and reach from the digest. Only in a project's chat.
-		 */
-		reviewChanges: z.array(z.object({ repo: z.string().max(100), changeId: z.string().max(600) })).max(10).optional(),
-		/**
 		 * "Draft monitors": the turn drafts monitors for these repositories (directory names under `repos/`) and kinds on
 		 * the tab `sheetId` names. The agent gets the fixed instructions with the turn; the chat shows one sentence
 		 * ("Draft monitors for atlas: flows, on Dev, tab Monitors.") and the person's optional line (`note`), which replace `text`. Ignored in a project.
@@ -946,8 +987,6 @@ export const SendChatBody = z
 		docId: DocRefId.optional(),
 		/** Docs given as context: their Markdown, and the blocks they place. Ignored in a project. */
 		contextDocs: z.array(ChatContextDoc).max(20).optional(),
-		/** Canvases of the workspace given as context, each whole (its notes as text, its images and files as paths). Ignored in a project; one the sender may not open gives nothing. */
-		contextCanvases: z.array(ChatContextCanvas).max(10).optional(),
 		/** Things attached from outside the chat's place, as links: told to the agent as references, in any chat. */
 		contextLinks: z.array(ChatContextLink).max(20).optional(),
 		/**
@@ -1548,6 +1587,11 @@ export const CreateContainerBody = z
 		docId: z.string().regex(/^doc_[0-9a-z]{6,40}$/).optional(),
 		/** The passage of `docId` it was started from (a selection): the project's `started_from` link to the doc keeps it. */
 		fromQuote: z.string().max(300).optional(),
+		/**
+		 * A stored thing the work was started from (a mod's `jira.issue`): it is given as context, linked `started_from`,
+		 * and is `$from` for the mod actions that run on the project's events (`project.ready`, `project.done`).
+		 */
+		from: z.object({ kind: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/), id: z.string().min(1).max(64) }).optional(),
 		/** Everything the work was started with in its context: docs, prototypes, files, other projects and research. The project keeps them and shows them, and each shows the project as linked work. */
 		linkedItems: z.array(ProjectLink).max(100).optional(),
 		/** Things given as context (a doc, a block of any tab, a prototype, a file): resolved with everything they depend on, linked and copied into the project. */

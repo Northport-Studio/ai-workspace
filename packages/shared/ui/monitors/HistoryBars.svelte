@@ -9,6 +9,7 @@
 
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import { TONE_BG } from "../tone.ts";
 
 	interface Props {
 		bars: HistoryBar[];
@@ -32,7 +33,8 @@
 
 	let { bars, label, slots = bars.length, height = 20, variant = "bars", selected, onselect, class: klass = "" }: Props = $props();
 
-	const TONE: Record<HistoryBar["tone"], string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-line-strong" };
+	/** A bar with no result is the faint line colour, under the muted dots' grey. */
+	const TONE: Record<HistoryBar["tone"], string> = { ...TONE_BG, neutral: "bg-line-strong" };
 	const shown = $derived(variant === "strip" ? bars : bars.slice(-Math.max(1, slots)));
 	const empty = $derived(variant === "strip" ? 0 : Math.max(0, slots - shown.length));
 	const counts = $derived.by(() => {

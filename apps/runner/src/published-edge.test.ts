@@ -9,10 +9,10 @@
  * mode the edge reaches the runner's public address, and the origin refuses what did not come through the edge.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Container, PreviewPorts, PublishedPort } from "@yard/shared/contract";
+import { tempDir } from "@yard/shared/testing";
 import { FakeDocker } from "./testing/fake-docker.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { LocalProxy } from "./testing/local-proxy.ts";
@@ -163,7 +163,7 @@ describe("a published port with a free name on the edge", () => {
 	}, 120_000);
 
 	test("proxy mode: the edge reaches the runner's public address, and the origin refuses a request without the edge's signature", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-origin-"));
+		const dir = tempDir("yard-origin-");
 		const made = Bun.spawnSync(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem"), "-days", "2", "-subj", "/CN=origin"]);
 		expect(made.exitCode).toBe(0);
 		const originPort = free();

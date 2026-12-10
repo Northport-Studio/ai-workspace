@@ -76,10 +76,7 @@ const base = {
 	origin: BlockId.optional(),
 	/** Container canvases: changed here and not yet synced back to the workspace. */
 	localEdit: z.boolean().optional(),
-	/**
-	 * Legacy: the canvas context pin, read by nothing but the API's one-time move of these pins into the sidebar Pinned
-	 * lists (`apps/api/src/lib/pins-migration.ts`), which then clears it.
-	 */
+	/** Legacy: the canvas context pin, from before pins moved to the sidebar. Read by nothing; older documents still carry it. */
 	pinned: z.boolean().optional(),
 	/**
 	 * Put away once the projects it was linked into were done: not drawn, not context, listed under "Archived" to

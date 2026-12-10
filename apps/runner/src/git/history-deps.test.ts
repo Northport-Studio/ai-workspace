@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { WORKSPACE_EXCLUDE } from "../fs/layout.ts";
-import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
+import { git } from "@yard/shared/testing";
+import { createTestRunner, type TestRunner } from "../testing/harness.ts";
 
 /*
  * What an agent installs under `.yard/sources/<name>/` (a chart's `npm install`) is not the workspace's history: the

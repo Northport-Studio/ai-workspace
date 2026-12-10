@@ -14,13 +14,13 @@
 	let { project }: Props = $props();
 	const container = $derived(project.container!);
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
-	let width = $state(0);
+	let width = $state(0); // ui-state: measured width
 	const onanswer = () => project.showChat();
 </script>
 
 <div class="flex min-w-0 flex-col gap-4 px-5 pb-16 pt-4 max-sm:px-4" bind:clientWidth={width} data-spec-page={project.specPage ? container.status : undefined}>
 	{#if project.offline}
-		<Banner tone="amber">The runner is offline. This is the spec as it was last known; nothing can be started or changed until the runner is back.</Banner>
+		<Banner tone="amber">The computer is offline. This is the spec as it was last known; nothing can be started or changed until the computer is back.</Banner>
 	{/if}
 	{#if project.canEdit}
 		<p class="m-0 flex flex-wrap items-center gap-x-2 text-small text-fg-muted" data-plan-depth>

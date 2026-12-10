@@ -4,7 +4,7 @@
 	 * Your files), the folders outside it that it may use, chosen workspace by workspace.
 	 */
 	import { Button, Checkbox, PageHeader, Status, TextField } from "@yard/shared/ui";
-	import type { DesktopState } from "../types.ts";
+	import type { DesktopState } from "@yard/shared/desktop";
 
 	interface Props {
 		desk: DesktopState;
@@ -89,6 +89,6 @@
 			{/each}
 		</div>
 	{:else}
-		<p class="m-0 rounded-xl border border-dashed border-line px-4 py-6 text-center text-small text-fg-muted">{r ? "No workspace runs here yet. Create one, or move one here from its settings in Yard." : "Start the runner to see the workspaces on this computer."}</p>
+		<p class="m-0 rounded-xl border border-dashed border-line px-4 py-6 text-center text-small text-fg-muted">{r ? "No workspace runs here yet. Create one, or move one here from its settings in Yard." : "Start Yard on this computer to see its workspaces."}</p>
 	{/if}
 </section>

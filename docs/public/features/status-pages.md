@@ -5,7 +5,7 @@ description: A public status page built from a workspace's flows and cron monito
 section: How-to
 group: Connect and configure
 order: 21
-updated: 2026-11-01
+updated: 2026-12-07
 covers:
   - apps/api/src/lib/status/*.ts
   - apps/api/src/v1/status-pages.ts
@@ -60,14 +60,17 @@ Next to the page:
 | `/v1/status/<slug>/badge.svg` | A badge with the overall state, for a README |
 
 An unpublished page answers 404 everywhere, exactly like a page that does
-not exist.
+not exist. So does every page of a workspace with the **Health checks**
+[mod by Yard](../mods/by-yard.md#feature-off) turned off: the page, its
+history, feed, badge and summary answer `404` until it is on again. The
+confirm and unsubscribe links in emails already sent keep working.
 
 ## What a visitor sees, and what they never see
 
 A component's state comes from its monitors:
 
 - A **flow**: its newest finished run. Passed is operational; failed, timed
-  out or errored is down; inconclusive (the runner could not tell) or no run
+  out or errored is down; inconclusive (the computer could not tell) or no run
   is no data. A last run older than about twice the flow's schedule counts as
   no data too.
 - A **cron monitor**: healthy is operational; late, failed or stuck is down;
@@ -122,7 +125,7 @@ account (Claude Code, as for other one-shot questions) to write a draft:
 1. Yard collects the evidence from the incident's time range: runs and
    failed steps (status, code, error and assertion results; never response
    bodies), cron pings and executions, alerts and the incident's updates.
-   Secrets are masked on your runner, including every secret value of the
+   Secrets are masked on your computer, including every secret value of the
    workspace's monitor environments, before anything is stored or sent.
 2. The agent answers with observations and hypotheses, each citing evidence.
    A claim without a valid citation is dropped (the draft says how many).

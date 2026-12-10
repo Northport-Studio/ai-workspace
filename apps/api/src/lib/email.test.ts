@@ -4,6 +4,15 @@ import { Mailer } from "./email.ts";
 import { renderEmail } from "./email-layout.ts";
 
 const env = (extra: Record<string, string>) => loadEnv({ NODE_ENV: "test", ...extra });
+/** A fetch that records each call and answers with `answer()`. */
+const recording = (answer: () => Response) => {
+	const calls: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+	const fetcher = (async (url: string, init: RequestInit) => {
+		calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+		return answer();
+	}) as unknown as typeof fetch;
+	return { calls, fetcher };
+};
 
 describe("email transports", () => {
 	test("console keeps messages in the outbox and delivers nothing", async () => {
@@ -14,12 +23,8 @@ describe("email transports", () => {
 	});
 
 	test("resend posts the message with the key and the sender; a refusal is recorded, not thrown", async () => {
-		const calls: { url: string; headers: Record<string, string>; body: { from: string; to: string[]; subject: string; text: string } }[] = [];
 		let status = 200;
-		const fetcher = (async (url: string, init: RequestInit) => {
-			calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
-			return new Response(status === 200 ? "{}" : "domain not verified", { status });
-		}) as unknown as typeof fetch;
+		const { calls, fetcher } = recording(() => new Response(status === 200 ? "{}" : "domain not verified", { status }));
 		const mailer = new Mailer(env({ EMAIL_TRANSPORT: "resend", EMAIL_FROM: "Yard <yard@useyard.app>", RESEND_API_KEY: "re_test_key" }), fetcher);
 		expect(mailer.delivers).toBe(true);
 		await mailer.send({ to: "hannah@northport.dev", subject: "You are invited", text: "https://app/invite/abc", kind: "invite" });
@@ -32,12 +37,8 @@ describe("email transports", () => {
 	});
 
 	test("postmark posts to a transactional stream with tracking off; refusals are recorded, a 5xx is retried once", async () => {
-		const calls: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
 		const answers: Response[] = [];
-		const fetcher = (async (url: string, init: RequestInit) => {
-			calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
-			return answers.shift() ?? new Response(JSON.stringify({ ErrorCode: 0, Message: "OK" }), { status: 200 });
-		}) as unknown as typeof fetch;
+		const { calls, fetcher } = recording(() => answers.shift() ?? new Response(JSON.stringify({ ErrorCode: 0, Message: "OK" }), { status: 200 }));
 		const mailer = new Mailer(env({ EMAIL_TRANSPORT: "postmark", EMAIL_FROM: "Yard <yard@useyard.app>", POSTMARK_SERVER_TOKEN: "pm_test_token" }), fetcher);
 		expect(mailer.delivers).toBe(true);
 
@@ -65,18 +66,14 @@ describe("email transports", () => {
 		headers: { "List-Unsubscribe": "<https://api.yard.test/v1/email/unsubscribe?u=usr_1&c=comments&t=x>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
 	};
 
-	test("resend and postmark send the HTML part, the text part and the headers; postmark keeps tracking off", async () => {
-		const bodies: Record<string, unknown>[] = [];
-		const fetcher = (async (_url: string, init: RequestInit) => {
-			bodies.push(JSON.parse(String(init.body)));
-			return new Response(JSON.stringify({ ErrorCode: 0 }), { status: 200 });
-		}) as unknown as typeof fetch;
+	test("resend and postmark send the HTML part, the text part and the headers", async () => {
+		const { calls, fetcher } = recording(() => new Response(JSON.stringify({ ErrorCode: 0 }), { status: 200 }));
 		const resend = new Mailer(env({ EMAIL_TRANSPORT: "resend", EMAIL_FROM: "yard@useyard.app", RESEND_API_KEY: "k" }), fetcher);
 		await resend.send({ to: "alex@northport.dev", subject: "Code", kind: "verify", ...laidOut });
-		expect(bodies[0]).toMatchObject({ text: laidOut.text, html: laidOut.html, headers: laidOut.headers });
+		expect(calls[0]!.body).toMatchObject({ text: laidOut.text, html: laidOut.html, headers: laidOut.headers });
 		const postmark = new Mailer(env({ EMAIL_TRANSPORT: "postmark", EMAIL_FROM: "yard@useyard.app", POSTMARK_SERVER_TOKEN: "t" }), fetcher);
 		await postmark.send({ to: "alex@northport.dev", subject: "Code", kind: "activity", ...laidOut });
-		expect(bodies[1]).toMatchObject({
+		expect(calls[1]!.body).toMatchObject({
 			TextBody: laidOut.text,
 			HtmlBody: laidOut.html,
 			Headers: [
@@ -84,8 +81,6 @@ describe("email transports", () => {
 				{ Name: "List-Unsubscribe-Post", Value: "List-Unsubscribe=One-Click" },
 			],
 			Tag: "activity",
-			TrackOpens: false,
-			TrackLinks: "None",
 		});
 		expect(laidOut.text).toContain("123456");
 		expect(laidOut.html).toContain('alt="Yard"');

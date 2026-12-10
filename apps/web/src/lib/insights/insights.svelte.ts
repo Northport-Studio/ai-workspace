@@ -248,7 +248,7 @@ export class InsightsState {
 			const source = (await unwrap(api.POST("/v1/insights/sources/{id}/introspect", { params: { path: { id: sourceId } } }))) as InsightSource;
 			this.sources = this.sources.map((entry) => (entry.id === source.id ? source : entry));
 		} catch (err) {
-			throw new Error(`The tables of ${this.sources.find((source) => source.id === sourceId)?.name || "the database"} could not be read: ${(err as Error).message || "the runner did not answer"}`);
+			throw new Error(`The tables of ${this.sources.find((source) => source.id === sourceId)?.name || "the database"} could not be read: ${(err as Error).message || "the computer did not answer"}`);
 		}
 	}
 

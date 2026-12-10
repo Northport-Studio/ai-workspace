@@ -23,9 +23,6 @@ export function checkMessage(kind: "flow" | "cron" | "environment", monitor: { i
 	return [`Check the ${noun} "${monitor.name}" (${show}) against the changes to its linked files:`, ...files, `Read what changed and say whether the ${noun} still holds. If it does not, show me the change you propose before you apply it.`].join("\n");
 }
 
-/** The monitor as a chip in the chat's context line. */
-export const monitorChip = (kind: "flow" | "cron" | "environment", monitor: { id: string; name: string }) => ({ id: monitor.id, label: `${{ flow: "Flow", cron: "Cron monitor", environment: "Environment" }[kind]}: ${monitor.name}` });
-
 /** "Ask the agent to check": a project of its own, with the monitor as context, opens with the message sent. */
 export function askAgentToCheck(session: WorkspaceSession, kind: "flow" | "cron" | "environment", monitor: { id: string; name: string; sources: readonly MonitorSource[] }): void {
 	void session.askNewProject(checkMessage(kind, monitor), { title: `Check ${monitor.name}`, send: { monitorIds: [monitor.id] } });

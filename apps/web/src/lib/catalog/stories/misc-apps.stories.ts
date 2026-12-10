@@ -57,7 +57,7 @@ export default [
 		component: "DomainOptionRow",
 		title: "DomainOptionRow",
 		section,
-		note: "a domain a workspace's apps can be served under; the edge's, which another runner proxies, or the hosting runner's own",
+		note: "a domain a workspace's apps can be served under; the edge's, which another computer proxies, or the hosting computer's own",
 		render: MiscApps,
 		surface: "paper",
 		argTypes: { domain: { control: "text" }, reach: { control: "select", options: ["tunnel", "direct"] }, selected: { control: "boolean" } },

@@ -4,6 +4,7 @@
 	 * ports, edge names), with the name, tier, hosting and domains the admin may still change. The submitter may confirm.
 	 */
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, Modal, Segmented, TextField, Toggle } from "@yard/shared/ui";
+	import { plural } from "@yard/shared";
 	import { type ConfirmForm, HOSTING_CHOICES } from "./promotion.svelte.ts";
 
 	interface Props {
@@ -22,11 +23,10 @@
 	const hint = $derived(HOSTING_CHOICES.find((c) => c.value === form.hosting)?.hint ?? "");
 	const apps = $derived(p.preview.runningApps);
 	const appsLine = $derived(form.hosting === "keep" ? `${apps} running app${apps === 1 ? "" : "s"} keep running` : form.hosting === "off" ? `${apps} running app${apps === 1 ? "" : "s"} stop, data kept` : "runs no apps");
-	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 </script>
 
 <Modal label="Make {p.runner.name} official" width={600} onclose={() => !busy && oncancel()}>
-	<DialogHeader title="Make {p.runner.name} official" description="The same runner becomes official: its machine keeps its token and its workspaces. Every organization its tier allows can then use it." />
+	<DialogHeader title="Make {p.runner.name} official" description="The same computer becomes official: its machine keeps its token and its workspaces. Every organization its tier allows can then use it." />
 	<DialogBody>
 		<div class="flex flex-col gap-[14px]" data-promotion-confirm={p.runner.name}>
 			{#if self}<Banner tone="info">You submitted this. Your confirmation is recorded in the audit log.</Banner>{/if}
@@ -35,7 +35,7 @@
 			<div class="flex flex-col gap-[6px] rounded-panel border border-line bg-bg px-4 py-3 text-small" data-promotion-preview>
 				<span class="font-medium text-fg">What changes</span>
 				<span class="text-fg-muted" data-preview-workspaces>
-					{plural(p.preview.workspaces, "workspace")} {p.preview.workspaces === 1 ? "stays" : "stay"} on it{p.preview.orgs.length ? `: ${p.preview.orgs.map((o) => `${o.name} (${o.workspaces})`).join(", ")}` : ""}. It leaves {owner}'s runners.
+					{plural(p.preview.workspaces, "workspace")} {p.preview.workspaces === 1 ? "stays" : "stay"} on it{p.preview.orgs.length ? `: ${p.preview.orgs.map((o) => `${o.name} (${o.workspaces})`).join(", ")}` : ""}. It leaves {owner}'s computers.
 				</span>
 				{#if p.runner.hostingEnabled}
 					<span class="text-fg-muted" data-preview-apps>Apps: {appsLine}.</span>
@@ -50,7 +50,7 @@
 				{/if}
 			</div>
 
-			<TextField size="sm" mono label="Name" value={form.name} hint={p.preview.nameTaken ? `An official runner is called ${p.runner.name} already` : "As official runners list it"} oninput={(v) => (form.name = v)} />
+			<TextField size="sm" mono label="Name" value={form.name} hint={p.preview.nameTaken ? `An official computer is called ${p.runner.name} already` : "As official computers list it"} oninput={(v) => (form.name = v)} />
 			<Segmented items={[{ value: "standard", label: "Standard" }, { value: "pro", label: "Pro" }]} value={form.tier} onchange={(v) => (form.tier = v as "standard" | "pro")} label="Tier" />
 			{#if p.runner.hostingEnabled}
 				<div class="flex flex-col gap-[6px]">

@@ -2,7 +2,7 @@
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { FileBlock, type FileBlockPreview } from "@yard/shared/ui";
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
-	import { excerpt, fileCache } from "#lib/code/file-cache.svelte.ts";
+	import { excerpt } from "#lib/code/file-cache.svelte.ts";
 	import "#lib/code/highlight.css";
 	import { splitLines } from "#lib/code/highlight.ts";
 	import { rangeText, type CodeRoot } from "#lib/code/roots.ts";
@@ -27,7 +27,7 @@
 	const root = $derived<CodeRoot | null>(!slug ? null : repo?.type !== "repo" && canvas.host.container ? { scope: "worktree", container: canvas.host.container, repo: slug } : { scope: "repo", repo: slug });
 	const range = $derived(block.from === undefined ? undefined : `:${rangeText(block.from, block.to)}`);
 	// The runner serves the file; while it is offline (a snapshot is on screen) there is nothing to ask.
-	const file = $derived(root && !canvas.host.snapshot ? fileCache.get(canvas.host.workspaceId, root, block.path) : null);
+	const file = $derived(root && !canvas.host.snapshot ? canvas.file(root, block.path) : null);
 	const ready = $derived(file?.status === "ready" && !file.binary ? file : null);
 	const fill = $derived(canvas.fixedHeight(block) !== undefined);
 	const html = $derived(ready ? excerpt(ready, block.from, block.to, fill ? RESIZED_LINES : PREVIEW_LINES).join("\n") : undefined);
@@ -41,7 +41,7 @@
 		return lines.slice(from - 1, block.to ?? (block.from === undefined ? lines.length : from)).join("\n");
 	});
 	/** Bumped when the fenced code of the Markdown has been highlighted: it is rendered again with it. */
-	let fences = $state(0);
+	let fences = $state(0); // ui-state: bumped when highlighted code fences are ready, to draw again
 	$effect(() => {
 		const text = markdown;
 		if (text) void highlightFences(text).then((fresh) => fresh && fences++);

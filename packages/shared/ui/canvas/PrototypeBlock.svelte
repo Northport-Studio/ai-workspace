@@ -19,6 +19,7 @@
 <script lang="ts">
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
+	import { plural } from "../../src/format.ts";
 	import Skeleton from "../controls/Skeleton.svelte";
 	import Spinner from "../Spinner.svelte";
 	import Status from "../Status.svelte";
@@ -92,7 +93,6 @@
 	const phase = $derived(loading ? "loading" : working ? "working" : asking ? "asking" : error ? "error" : screens.length === 0 ? "empty" : "ready");
 	const has = $derived(!loading && screens.length > 0);
 	const pageCount = $derived(pages ?? screens.filter((screen) => !screen.capture).length);
-	const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 	const link = "inline-flex min-h-6 flex-none items-center rounded-control border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg";
 	/** Pictures that did not load (the file is gone, or still being written). */
 	let broken = $state<Record<string, boolean>>({});
@@ -100,7 +100,7 @@
 	const reference = $derived(screens.find((screen) => screen.capture) ?? null);
 	const mocks = $derived(screens.filter((screen) => !screen.capture));
 	const tally = $derived.by(() => {
-		const parts = [count(mocks.length, "screen", "screens")];
+		const parts = [plural(mocks.length, "screen", "screens")];
 		const of = (kind: ScreenChangeKind) => mocks.filter((screen) => screen.change === kind).length;
 		if (of("changed")) parts.push(`${of("changed")} changed`);
 		if (of("new") && round > 1) parts.push(`${of("new")} new`);
@@ -112,11 +112,11 @@
 	/** The footer's count: "4 comments on 3 screens, 1 on the whole round." */
 	const said = $derived.by(() => {
 		if (!comments) return "No open comments";
-		const parts = onScreens > 0 ? [`${count(onScreens, "comment", "comments")} on ${count(commented, "screen", "screens")}`] : [];
-		if (roundComments) parts.push(onScreens > 0 ? `${roundComments} on the whole round` : `${count(roundComments, "comment", "comments")} on the whole round`);
+		const parts = onScreens > 0 ? [`${plural(onScreens, "comment", "comments")} on ${plural(commented, "screen", "screens")}`] : [];
+		if (roundComments) parts.push(onScreens > 0 ? `${roundComments} on the whole round` : `${plural(roundComments, "comment", "comments")} on the whole round`);
 		return `${parts.join(", ")}.`;
 	});
-	const next = $derived(has && comments > 0 && !working ? { round: round + 1, detail: `${count(comments, "comment", "comments")} waiting` } : working && has ? { round: round + 1, detail: "being made" } : null);
+	const next = $derived(has && comments > 0 && !working ? { round: round + 1, detail: `${plural(comments, "comment", "comments")} waiting` } : working && has ? { round: round + 1, detail: "being made" } : null);
 </script>
 
 <!-- A gallery of mocked screens. Its own actions are in its footer: one primary button, never a floating bar. -->
@@ -157,7 +157,7 @@
 					{#each asking.questions.slice(0, 3) as question, index (index)}
 						<span class="line-clamp-3 min-w-0 break-words text-small text-fg" data-prototype-question>{question}</span>
 					{/each}
-					{#if asking.questions.length > 3}<span class="text-small text-fg-muted">and {count(asking.questions.length - 3, "more question", "more questions")}</span>{/if}
+					{#if asking.questions.length > 3}<span class="text-small text-fg-muted">and {plural(asking.questions.length - 3, "more question", "more questions")}</span>{/if}
 					{#if asking.questions.length === 0}<span class="text-small text-fg-muted">It waits for your answer in its chat.</span>{/if}
 				</div>
 			{:else if error}
@@ -220,7 +220,7 @@
 												<img src={screen.src} alt="" draggable="false" loading="lazy" class={cx("size-full object-cover object-top", screen.change === "unchanged" && "opacity-70")} onerror={() => (broken[screen.id] = true)} />
 											{/if}
 											{#if screen.comments > 0}
-												<span class="absolute right-1.5 top-1.5 inline-flex h-6 items-center gap-1 rounded-full bg-info px-2 text-small font-semibold text-accent-contrast shadow-sm" aria-label={count(screen.comments, "open comment", "open comments")} data-prototype-screen-comments={screen.comments}>
+												<span class="absolute right-1.5 top-1.5 inline-flex h-6 items-center gap-1 rounded-full bg-info px-2 text-small font-semibold text-accent-contrast shadow-sm" aria-label={plural(screen.comments, "open comment", "open comments")} data-prototype-screen-comments={screen.comments}>
 													<Icon name="comment" size={12} />{screen.comments}
 												</span>
 											{/if}
@@ -263,7 +263,7 @@
 			{:else}
 				<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{folder}</span>
 			{/if}
-			<span class="flex-none text-small text-fg-muted">{count(pageCount, "page", "pages")}</span>
+			<span class="flex-none text-small text-fg-muted">{plural(pageCount, "page", "pages")}</span>
 			{#if onlog}<button type="button" class={link} data-nodrag data-prototype-log onclick={() => onlog()}>Open its log</button>{/if}
 		</div>
 	{/if}
@@ -284,7 +284,7 @@
 				{:else if refine > 0 && onrefine}
 					{#if onspec}<Button variant="secondary" size="sm" loading={busy === "spec"} disabled={!!busy} onclick={() => onspec()}>Create spec</Button>{/if}
 					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>New project</Button>{/if}
-					<Button variant="primary" size="sm" loading={busy === "refine"} disabled={!!busy} onclick={() => onrefine()}>Refine with {count(refine, "comment", "comments")}</Button>
+					<Button variant="primary" size="sm" loading={busy === "refine"} disabled={!!busy} onclick={() => onrefine()}>Refine with {plural(refine, "comment", "comments")}</Button>
 				{:else}
 					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>New project</Button>{/if}
 					{#if onspec}<Button variant="primary" size="sm" loading={busy === "spec"} disabled={!!busy} onclick={() => onspec()}>Create spec</Button>{/if}

@@ -5,7 +5,7 @@
  * in. Non-overlapping edits merge; overlapping ones become a conflict that
  * keeps every version, and settling it writes the result and commits it.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
@@ -13,6 +13,7 @@ import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { ConflictRecord } from "@yard/shared/protocol";
 import { containerDir } from "./fs/layout.ts";
 import { createTestRunner, type TestRunner } from "./testing/harness.ts";
+import { until } from "./testing/stack.ts";
 
 const WS = "ws_cccccccccccccccccccccccccc";
 const ORG = "org_dddddddddddddddddddddddddd";
@@ -24,15 +25,6 @@ let t: TestRunner;
 let home: string;
 const opened: ConflictRecord[] = [];
 const resolved: { id: string; resolution: string }[] = [];
-
-const until = async (check: () => boolean | Promise<boolean>, ms = 5000, what = "condition") => {
-	const end = Date.now() + ms;
-	while (Date.now() < end) {
-		if (await check()) return;
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	}
-	throw new Error(`timed out waiting for ${what}`);
-};
 
 const doc = (container: string | null = null) => t.runner.docs.open({ workspaceId: WS, container });
 const noteText = async (id: string, container: string | null = null) => fragmentToMarkdown((await doc(container)).doc.getXmlFragment(noteFragmentName(id)));
@@ -108,12 +100,9 @@ describe("two projects take the same workspace note back", () => {
 
 		const merged = sides.ours!.replace("Date: July 1", "Date: June 10 (July 1 at the latest)");
 		const done = await t.call("conflict.resolve", { workspaceId: WS, id: current.id, resolution: { content: merged }, author });
-		expect(done.path).toBe(conflict.path);
-		expect(done.sha).toMatch(/^[0-9a-f]{40}$/);
+		expect(done).toMatchObject({ path: conflict.path, sha: expect.stringMatching(/^[0-9a-f]{40}$/) });
 		await until(async () => (await noteText(noteId)).includes("June 10 (July 1 at the latest)"), 5000, "the merged note");
-		const log = await t.call("git.log", { root, limit: 1 });
-		expect(log.commits[0]).toMatchObject({ author: "Alex Kim" });
-		expect(log.commits[0]!.message).toStartWith("Resolved conflict in");
+		expect((await t.call("git.log", { root, limit: 1 })).commits[0]).toMatchObject({ author: "Alex Kim", message: expect.stringMatching(/^Resolved conflict in/) });
 		expect((await t.call("conflict.list", { workspaceId: WS })).conflicts).toEqual([]);
 		expect(resolved).toContainEqual(expect.objectContaining({ id: current.id, resolution: "merged" }));
 		expect(t.call("conflict.read", { workspaceId: WS, id: current.id })).rejects.toThrow(/not open/);
@@ -184,13 +173,7 @@ describe("an agent writes a note someone is typing in", () => {
 		await setNote(id, "# Standup\n\nAlex: grid\n\nSam: dates\n");
 		const block = readBlocks(ws.doc).find((b) => b.id === id)!;
 		const file = join(home, noteFilePath(block as never));
-		await until(() => {
-			try {
-				return readFileSync(file, "utf8").includes("Sam: dates");
-			} catch {
-				return false;
-			}
-		}, 5000, "the note file");
+		await until(() => existsSync(file) && readFileSync(file, "utf8").includes("Sam: dates"), 5000, "the note file");
 
 		// Typed, and before it is written out the agent rewrites the file.
 		await setNote(id, "# Standup\n\nAlex: grid, done\n\nSam: dates\n");
@@ -205,8 +188,7 @@ describe("an agent writes a note someone is typing in", () => {
 		const conflict = opened.at(-1)!;
 		expect(conflict).toMatchObject({ source: "canvas", blockId: id, kind: "text", path: noteFilePath(block as never) });
 		expect(await noteText(id)).toContain("grid, done today");
-		const sides = await t.call("conflict.read", { workspaceId: WS, id: conflict.id });
-		expect(sides.theirs).toContain("grid, shipped");
+		expect((await t.call("conflict.read", { workspaceId: WS, id: conflict.id })).theirs).toContain("grid, shipped");
 		await t.call("conflict.resolve", { workspaceId: WS, id: conflict.id, resolution: { pick: "theirs" }, author });
 		await until(async () => (await noteText(id)).includes("grid, shipped"), 5000, "the agent's text in the note");
 	});

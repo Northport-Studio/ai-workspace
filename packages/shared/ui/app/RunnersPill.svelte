@@ -4,6 +4,7 @@
 	 * strip in a workspace). It says how many runners are online and how many are not, and opens the Runners panel.
 	 * A word with every colour: "5 online", "1 offline".
 	 */
+	import Dot from "../Dot.svelte";
 	import Icon from "../Icon.svelte";
 
 	interface Props {
@@ -20,7 +21,7 @@
 
 	let { online, offline, open = false, href, onclick, compact = false }: Props = $props();
 
-	const label = $derived(`Runners: ${online} online${offline ? `, ${offline} offline` : ""}`);
+	const label = $derived(`Computers: ${online} online${offline ? `, ${offline} offline` : ""}`);
 	const classes = $derived([
 		"inline-flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-full border px-3 text-small font-medium text-fg no-underline transition-colors duration-150 hover:bg-surface-hover",
 		open ? "border-gray-9 bg-surface-active" : "border-line-strong bg-transparent",
@@ -29,8 +30,8 @@
 
 {#snippet inner()}
 	<Icon name="server" size={16} class="flex-none" />
-	<span class={compact ? "max-md:hidden" : ""}>Runners</span>
-	<span class="inline-flex items-center gap-1 text-ok-text"><span class="size-2 rounded-full bg-ok" aria-hidden="true"></span>{online}{compact ? "" : " online"}</span>
+	<span class={compact ? "max-md:hidden" : ""}>Computers</span>
+	<span class="inline-flex items-center gap-1 text-ok-text"><Dot tone="ok" />{online}{compact ? "" : " online"}</span>
 	{#if offline}<span class="text-warn-text">· {offline}{compact ? "" : " offline"}</span>{/if}
 {/snippet}
 

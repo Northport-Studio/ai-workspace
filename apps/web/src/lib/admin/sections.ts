@@ -3,7 +3,7 @@ export const ADMIN_SECTIONS = [
 	{ id: "", label: "Overview" },
 	{ id: "orgs", label: "Organizations" },
 	{ id: "users", label: "People" },
-	{ id: "runners", label: "Runners" },
+	{ id: "runners", label: "Computers" },
 	{ id: "public-hosting", label: "Public hosting" },
 	{ id: "storage", label: "Storage" },
 	{ id: "usage", label: "AI usage" },

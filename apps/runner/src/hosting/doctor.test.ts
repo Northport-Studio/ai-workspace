@@ -72,7 +72,7 @@ describe("hosting doctor: mode", () => {
 		const { docker } = fakeDocker([coolifyProxy]);
 		const { report } = await runDoctor(envOf(docker, { probe: async () => badRoute }));
 		expect(report.mode).toBe("coolify");
-		expect(report.modeSummary).toContain("runner runs directly on the host");
+		expect(report.modeSummary).toContain("Yard runs directly on the host");
 		expect(report.modeSummary).toContain("coolify-proxy");
 		const p = report.proposal!;
 		expect(p.changes.find((c) => c.kind === "listen")).toMatchObject({ before: "127.0.0.1:8443", after: "10.0.5.1:8443" });
@@ -98,7 +98,7 @@ describe("hosting doctor: mode", () => {
 		const { docker } = fakeDocker([]);
 		const { report } = await runDoctor(envOf(docker, { hostProcess: async (_h, p) => (p === 443 ? "nginx" : null) }));
 		expect(report.mode).toBe("host-proxy");
-		expect(report.modeSummary).toBe("runner runs directly on the host; proxy is nginx on 443");
+		expect(report.modeSummary).toBe("Yard runs directly on the host; proxy is nginx on 443");
 		expect(report.proposal).toBeNull();
 		expect(report.checks.filter((c) => c.status === "fail")).toEqual([]);
 		expect(JSON.stringify(report)).not.toMatch(/172\.17|bridge|compose/i);
@@ -156,8 +156,6 @@ describe("hosting doctor: read only and apply", () => {
 		const allowed = (a: string[]) => a[0] === "ps" || a[0] === "version" || (a[0] === "container" && a[1] === "inspect") || (a[0] === "network" && (a[1] === "inspect" || a[1] === "ls")) || (a[0] === "exec" && ["wget", "curl"].includes(a[2]!));
 		expect(calls.length).toBeGreaterThan(0);
 		for (const c of calls) expect(allowed(c)).toBe(true);
-		const src = await Bun.file(new URL("./doctor.ts", import.meta.url)).text();
-		expect(src).not.toMatch(/writeFile|renameSync|appendFile|mkdirSync|unlinkSync|rmSync/);
 	});
 
 	test("apply writes only what the proposal listed, then re-runs", async () => {

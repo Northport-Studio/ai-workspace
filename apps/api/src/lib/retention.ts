@@ -18,7 +18,7 @@ export interface SweepResult {
  * files in the bucket. A retention of 0 days means "keep forever".
  */
 export class Retention {
-	private timer: ReturnType<typeof setInterval> | null = null;
+	private timer: (() => void) | null = null;
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -68,17 +68,14 @@ export class Retention {
 		return result;
 	}
 
-	/** Sweeps now and then hourly. With several API processes, one of them does it (`leader`). */
-	start(leader: (name: string, job: () => Promise<void>) => Promise<void> = (_name, job) => job()): void {
+	/** Sweeps soon after start, then hourly. With several API processes, one of them does it. */
+	start(): void {
 		if (this.timer) return;
-		const run = () => void leader("retention", async () => void (await this.sweep())).catch((err) => console.error(JSON.stringify({ tag: "retention_sweep_failed", error: String(err) })));
-		this.timer = setInterval(run, HOUR);
-		this.timer.unref?.();
-		setTimeout(run, 30_000).unref?.();
+		this.timer = this.deps.scheduler.every("retention", HOUR, () => this.sweep(), { firstMs: 30_000 });
 	}
 
 	stop(): void {
-		if (this.timer) clearInterval(this.timer);
+		this.timer?.();
 		this.timer = null;
 	}
 }

@@ -8,7 +8,8 @@
 	import { untrack } from "svelte";
 	import { Banner, Button, CommentThread, Skeleton, SpecSkeleton } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
-	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { richEditor } from "#lib/editor/load.svelte.ts";
+	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	import { activityLine } from "#lib/container/progress.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -16,7 +17,7 @@
 	import type { ContainerView } from "./view.svelte.ts";
 	import { canvasAttachmentHref, newThreadProps, threadProps } from "#lib/comments/thread-items.ts";
 
-	let specRoot = $state<HTMLElement | null>(null);
+	let specRoot = $state<HTMLElement | null>(null); // ui-state: the spec's element
 
 	interface Props {
 		session: WorkspaceSession;
@@ -67,7 +68,7 @@
 
 
 	/** Why the setup could not be retried. */
-	let failure = $state<string | null>(null);
+	let failure = $state<string | null>(null); // ui-state: why the last retry failed
 	async function retry() {
 		failure = null;
 		if (!(await containers.retry(container.id))) failure = containers.error ?? "That did not work.";
@@ -82,7 +83,7 @@
 		{#if container.agentState === "error"}
 			<div class="mt-[10px] flex flex-col gap-[10px]" data-spec-error>
 				<span class="text-h3 font-semibold text-fg">The project could not be set up</span>
-				<p class="m-0 break-words text-body text-danger-text">{container.error ?? "The runner reported a failure."}</p>
+				<p class="m-0 break-words text-body text-danger-text">{container.error ?? "The computer reported a failure."}</p>
 				{#if canEdit}
 					{#if failure}<p class="m-0 text-small text-danger-text" role="alert">{failure}</p>{/if}
 					<div><Button variant="secondary" size="sm" loading={containers.isBusy(container.id, "retry")} onclick={() => void retry()}>Retry</Button></div>
@@ -117,7 +118,7 @@
 			<!-- Keyed: the document is opened again after the runner comes back, and the editor is bound to one document. -->
 			{#key canvas.doc}
 				<div class="max-w-[72ch] text-reading" data-spec-editor bind:this={specRoot}>
-					<RichEditor
+					{#if LoadedEditor}<LoadedEditor
 						label="Spec"
 						fragment={view.specFragment}
 						provider={canvas.provider}
@@ -128,7 +129,7 @@
 						dnd={noteDnd(canvas)}
 						criteria={container.criteria.open}
 						placeholder={canvas.readOnly ? "spec.md is empty." : container.flow === "direct" ? "No spec: the agent works from the instructions. Write one here if you want to steer it." : "Write the spec…"}
-					/>
+					/>{/if}
 				</div>
 			{/key}
 			{@const comments = canvas.comments}
@@ -151,7 +152,7 @@
 				</section>
 			{/if}
 		{:else if canvas?.sync === "unavailable"}
-			<p class="m-0 text-body text-fg-muted">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the runner is offline."}</p>
+			<p class="m-0 text-body text-fg-muted">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the computer is offline."}</p>
 		{:else}
 			<div class="flex flex-col gap-[10px]" aria-busy="true">
 				{#each [62, 90, 74, 48] as width (width)}<Skeleton tone="paper" width="{width}%" />{/each}

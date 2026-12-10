@@ -7,7 +7,7 @@
  * It recognises the mode marker Yard puts at the top of every prompt
  * (`<!-- yard:mode=… -->`) and behaves sensibly for each (`investigate`: it
  * fills the Answer, What it found and Open questions of the investigation's
- * doc, makes a canvas for it when asked "with a canvas", and ends with one
+ * doc, and ends with one
  * `next` card; one from before gets its notes on its tab; `goal`: it fills
  * goal.md's first decisions, adds two projects and asks with a recommendation
  * (on autopilot it decides and asks nothing; woken by the goal driver it runs
@@ -799,9 +799,8 @@ if (draftInstructions && yardCli) {
 	const text = draftInstructions;
 	const repo = text.match(/Read `(?:repos\/)?([A-Za-z0-9._-]+)\/?`/)?.[1] ?? "app";
 	const repoDir = existsSync(join("repos", repo)) ? join("repos", repo) : repo;
-	const sheet = text.match(/--draft --sheet (\S+?)[\s`]/)?.[1];
 	const host = text.match(/^The person added a line of their own .*?(https?:\/\/\S+)/m)?.[1] ?? "https://api.example.com";
-	const where = ["--draft", ...(sheet ? ["--sheet", sheet] : [])];
+	const where = ["--draft"];
 	const source = existsSync(join(repoDir, "package.json")) ? "package.json" : "README.md";
 	const made: string[] = [];
 	const cli = async (...args: string[]) => {
@@ -1172,8 +1171,7 @@ if (mode === "goal") {
 }
 
 // An investigation that answers in a doc (its file is named in the prompt): fill its Answer, What it found and Open
-// questions, citing the lines that prove it, and end with one suggested next step. Asked "with a canvas", it also makes
-// a canvas with the excerpts and embeds it in the doc. A follow-up adds a finding to the same doc.
+// questions, citing the lines that prove it, and end with one suggested next step. A follow-up adds a finding to the same doc.
 const investigationDoc = mode === "investigate" ? prompt.match(/the file `([^`]+\.md)` \(its id is `(doc_[0-9a-z]+)`\)/) : null;
 if (investigationDoc) {
 	const [, file, docId] = investigationDoc as unknown as [string, string, string];
@@ -1196,20 +1194,6 @@ if (investigationDoc) {
 		fill("Open questions", "- [ ] Should it also happen for archived items?\n- [ ] Who decides the limit?");
 	}
 	await write(file, text);
-	if (!followUp && /with a canvas/i.test(latest ?? "") && yardCli) {
-		let made = "";
-		await useTool("Bash", { command: `yard canvas create "Evidence" --doc ${docId} --after "What it found"` }, async () => {
-			const res = await yard("canvas", "create", "Evidence", "--doc", docId, "--after", "What it found");
-			made = res.out.match(/\((sht_[0-9a-z]+)\)/)?.[1] ?? "";
-			return `${res.out}${res.err}`.trim() || `exit ${res.code}`;
-		});
-		if (made) {
-			const dir = join("sheets", made);
-			for (let i = 0; i < 40 && !existsSync(join(dir, "canvas")); i++) await Bun.sleep(250);
-			await write(join(dir, "canvas", "where-it-happens.md"), `# Where it happens\n\n${source ? `\`${source}\`` : "The one place"} does it.\n`);
-			await write(join(dir, "canvas", "what-calls-it.md"), "# What calls it\n\nNothing else writes to it.\n");
-		}
-	}
 	const next = [{ kind: "next", title: followUp ? "Write down the follow-up" : "Make the fix the investigation points to", why: "The answer names one place to change.", suggest: followUp ? "spec" : "work" }];
 	const reply = `${followUp ? "I added the follow-up to the doc." : "The answer, what I found and the open questions are in the doc."}\n\n\`\`\`json chat-actions\n${JSON.stringify(next, null, 2)}\n\`\`\``;
 	await say(reply);

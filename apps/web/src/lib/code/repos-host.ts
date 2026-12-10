@@ -48,7 +48,7 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 			if (current?.status === "ready") return infoOf(current);
 			if (current?.status === "error") throw new Error(current.error || "The repository could not be cloned.");
 			if (!current) throw new Error("The repository was removed from the canvas while it was being cloned.");
-			if (Date.now() > deadline) throw new Error("Cloning is taking longer than expected. It continues on the runner; try adding the repository again later.");
+			if (Date.now() > deadline) throw new Error("Cloning is taking longer than expected. It continues on the computer; try adding the repository again later.");
 			await new Promise((resolve) => setTimeout(resolve, pollMs));
 			current = (await mounted()).find((entry) => entry.repo.id === first.repo.id);
 		}

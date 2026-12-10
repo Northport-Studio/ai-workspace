@@ -3,8 +3,7 @@
  * window's browser test. Never used outside them: nothing here touches the computer, the API or a runner.
  */
 import { runnerError } from "@yard/shared";
-import type { CheckResult } from "../deps/check.ts";
-import type { ActivityEntry } from "../control/activity.ts";
+import type { ActivityEntry, CheckResult } from "@yard/shared/desktop";
 import type { SetupEvent } from "../setup-steps.ts";
 import type { DesktopDeps } from "./backend.ts";
 
@@ -75,6 +74,11 @@ function status(paused: boolean, connected: boolean, pending: number) {
 		],
 		control: { level: "approved", paused },
 		pending,
+		capabilities: { os: "windows", arch: "x64", hostname: "ALEX-PC", docker: "27.3.1", gpu: ["NVIDIA GeForce RTX 4070"], display: true, kvm: false, sandboxedDocker: false, git: "git version 2.47.1", agents: ["claude", "codex"] },
+		sessions: [
+			{ id: "chat_7Qk2mN", org: "org_northport", repos: ["web"], usedAt: new Date(Date.now() - 12 * 60_000).toISOString(), running: !paused },
+			{ id: "chat_3Hx9pL", org: "org_northport", repos: ["api", "web"], usedAt: new Date(Date.now() - 26 * 3_600_000).toISOString(), running: false },
+		],
 	};
 }
 
@@ -164,7 +168,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 			return { ok: true, result: {} };
 		},
 		isolation: () => ({ on: isolated, accounts, inUse: isolated ? 2 : 0, shared }),
-		workspaceNames: async (ids) => Object.fromEntries(ids.filter((id) => WORKSPACE_NAMES[id]).map((id) => [id, WORKSPACE_NAMES[id]!])),
+		workspaceNames: async (ids) => Object.fromEntries(ids.filter((id) => WORKSPACE_NAMES[id]).map((id) => [id, { name: WORKSPACE_NAMES[id]!, slug: id.slice(3).replace(/_/g, "-") }])),
 		prepareDataDir: () => {},
 		// `cli-runner`: a runner the CLI set up in the default folder, with no background service (not this app's).
 		existingRunners: () => (name === "cli-runner" ? [{ dataDir: "C:\\Users\\alex\\.yard", desktop: false, enrolled: true }] : setUp ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),

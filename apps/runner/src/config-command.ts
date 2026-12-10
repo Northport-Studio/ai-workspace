@@ -23,7 +23,7 @@ export const isConfigKey = (key: string | undefined): key is ConfigKey => CONFIG
 
 /** The environment variable that overrides a setting, when one is set: the environment wins over what is saved. */
 export function envOverride(key: ConfigKey, env: Record<string, string | undefined>): string | null {
-	const name = { token: "RUNNER_TOKEN", mode: env.RUNNER_DRIVER !== undefined ? "RUNNER_DRIVER" : "RUNNER_MODE", "data-dir": "RUNNER_DATA_DIR", api: "RUNNER_API_URL", "home-root": "RUNNER_HOME_ROOT", debug: "YARD_DEBUG", gpu: "RUNNER_GPU", display: "RUNNER_DISPLAY" }[key];
+	const name = { token: "RUNNER_TOKEN", mode: env.RUNNER_DRIVER !== undefined ? "RUNNER_DRIVER" : "RUNNER_MODE", "data-dir": "RUNNER_DATA_DIR", api: env.YARD_SERVER?.trim() ? "YARD_SERVER" : "RUNNER_API_URL", "home-root": "RUNNER_HOME_ROOT", debug: "YARD_DEBUG", gpu: "RUNNER_GPU", display: "RUNNER_DISPLAY" }[key];
 	return env[name] !== undefined && env[name] !== "" ? name : null;
 }
 
@@ -66,7 +66,7 @@ export function configView(input: ConfigInput): ConfigView {
 	const mode = env.RUNNER_MODE ?? (env.RUNNER_DRIVER === "process" ? "direct" : env.RUNNER_DRIVER === "docker" ? "docker" : undefined);
 	return {
 		dataDir: { value: input.dataDir, source: input.dataDirSource },
-		api: apiEnv ? { value: env.RUNNER_API_URL!.replace(/\/$/, ""), source: "environment" } : persisted?.apiUrl ? { value: persisted.apiUrl, source: "saved" } : { value: input.defaultApiUrl, source: "default" },
+		api: apiEnv ? { value: env[apiEnv]!.replace(/\/$/, ""), source: "environment" } : persisted?.apiUrl ? { value: persisted.apiUrl, source: "saved" } : { value: input.defaultApiUrl, source: "default" },
 		token: { value: token ? maskToken(token) : null, confirmedAt: tokenEnv ? null : (persisted?.enrolledAt ?? null), source: token ? (tokenEnv ? "environment" : "saved") : null },
 		runner: { id: input.runnerId },
 		mode: modeEnv && mode ? { value: mode, source: "environment" } : persisted?.mode ? { value: persisted.mode, source: "saved" } : { value: "docker", source: "default" },
@@ -87,7 +87,7 @@ export function formatConfigView(view: ConfigView): string[] {
 		row("data directory", view.dataDir.value, view.dataDir.source),
 		row("api", view.api.value, view.api.source),
 		row("token", token, view.token.source),
-		row("runner", view.runner.id ?? "not connected yet"),
+		row("computer", view.runner.id ?? "not connected yet"),
 		row("mode", view.mode.value, view.mode.source),
 		row("workspaces", view.homeRoot.value, view.homeRoot.source),
 		row("debug", view.debug.value, view.debug.source),
@@ -101,7 +101,7 @@ export function formatConfigView(view: ConfigView): string[] {
 export function envWinsNotice(key: ConfigKey, env: Record<string, string | undefined>, where: string | null): string | null {
 	const name = envOverride(key, env);
 	if (!name) return null;
-	return `${name} is set in this runner's environment${where ? ` (${where})` : ""}, and the environment wins over saved settings. Change ${name} there instead${key === "token" ? ", or remove it so the saved token is used" : ""}.`;
+	return `${name} is set in this computer's environment${where ? ` (${where})` : ""}, and the environment wins over saved settings. Change ${name} there instead${key === "token" ? ", or remove it so the saved token is used" : ""}.`;
 }
 
 export type TokenCheck = { ok: true; runnerId: string; /** The organization the token belongs to, when the API says (org runners only). */ org?: string | null } | { ok: false; refused: boolean; reason: string };

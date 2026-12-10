@@ -11,6 +11,7 @@
 	import { cx } from "./cx.ts";
 	import Icon from "./Icon.svelte";
 	import type { IconName } from "./icons.ts";
+	import { TONE_CHIP as CHIP, TONE_TEXT as TEXT } from "./tone.ts";
 
 	interface Props {
 		/** The word, in sentence case: "Running", "Needs input", "Failed", "Draft", "Merged". */
@@ -33,14 +34,6 @@
 
 	const ICON: Record<StatusTone, IconName> = { ok: "check-circle", warn: "alert", danger: "x-circle", info: "loader", neutral: "circle" };
 	const BANNER_ICON: Record<StatusTone, IconName> = { ...ICON, info: "info" };
-	const CHIP: Record<StatusTone, string> = {
-		ok: "bg-ok-bg text-ok-text",
-		warn: "bg-warn-bg text-warn-text",
-		danger: "bg-danger-bg text-danger-text",
-		info: "bg-info-bg text-info-text",
-		neutral: "bg-surface-hover text-fg-muted",
-	};
-	const TEXT: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
 </script>
 
 {#if variant === "banner"}

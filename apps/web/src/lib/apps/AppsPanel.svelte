@@ -23,7 +23,7 @@
 	$effect(() => view.start());
 
 	// The app whose logs or data opened stays in sight above the drawer.
-	let list = $state<HTMLElement | null>(null);
+	let list = $state<HTMLElement | null>(null); // ui-state: the list's element
 	$effect(() => {
 		const open = drawer && drawer.kind !== "env" ? `${drawer.repo}/${drawer.name}` : null;
 		if (!open || !list) return;
@@ -67,9 +67,9 @@
 					{#if runsOn.domain}<span class="min-w-0 truncate font-mono text-small text-fg-muted">*.{runsOn.domain}</span>{/if}
 					{#if runsOn.edgeDomain}<Tag>{runsOn.edgeDomain}</Tag>{/if}
 					{#if runsOn.kind === "personal"}<Tag>Personal</Tag>{:else if runsOn.kind === "official"}<Tag>Official</Tag>{/if}
-					<Status variant="plain" label={runsOn.online ? "Online" : "Offline"} tone={runsOn.online ? "ok" : "danger"} title={runsOn.online ? "Runner online" : "Runner offline"} />
+					<Status variant="plain" label={runsOn.online ? "Online" : "Offline"} tone={runsOn.online ? "ok" : "danger"} title={runsOn.online ? "Computer online" : "Computer offline"} />
 				{:else if view.loaded}
-					<span class="text-small text-fg-muted">No runner with hosting</span>
+					<span class="text-small text-fg-muted">No computer with hosting</span>
 				{/if}
 			</div>
 			{#if !readOnly && view.apps.length}
@@ -112,7 +112,7 @@
 			{:else if view.apps.length === 0}
 				<div class="flex flex-1 items-start justify-center pt-[24px]" data-apps-empty>
 					<EmptyState size="page" title="No apps yet" class="max-w-[440px]">
-						Apps run this project's repositories on a runner with Hosting on: a web front end, an API, a worker, a database. The agent looks at the code in a workspace chat of its own and proposes the apps; you check each one and save it to this project or the whole workspace.
+						Apps run this project's repositories on a computer with Hosting on: a web front end, an API, a worker, a database. The agent looks at the code in a workspace chat of its own and proposes the apps; you check each one and save it to this project or the whole workspace.
 						{#snippet action()}
 							{#if !readOnly}
 								<div class="flex flex-wrap gap-[8px]">
@@ -254,7 +254,7 @@
 	{@const target = view.resetting}
 	<ConfirmDialog
 		title={target === "all" ? "Reset all apps?" : `Reset ${target.name}?`}
-		body="Removes the containers, images and logs on the runner. Databases lose their data and credentials, unless you keep them, and free subdomains are given up. The config stays."
+		body="Removes the containers, images and logs on the computer. Databases lose their data and credentials, unless you keep them, and free subdomains are given up. The config stays."
 		confirmLabel="Reset"
 		tone="danger"
 		busy={view.allBusy === "reset" || (target !== "all" && view.busy.get(`${target.repo}/${target.name}`) === "reset")}

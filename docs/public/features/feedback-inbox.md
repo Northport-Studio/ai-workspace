@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-11-25
+updated: 2026-12-10
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -20,7 +20,7 @@ covers:
   - apps/web/src/lib/feedback/make-dialog.svelte.ts
   - apps/web/src/lib/library/make-prototype.svelte.ts
   - apps/web/src/lib/container/ReportCard.svelte
-  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/feedback/**
+  - apps/web/src/lib/mods/pages/feedback/**
 ---
 
 Every workspace has a **Feedback** page: an inbox for what people tell you
@@ -34,9 +34,15 @@ itself, see [feedback](feedback.md).
 
 ## Open it
 
-In a workspace, choose **Feedback** in the sidebar. Everyone who can open
+In a workspace, open **More in workspace** at the foot of the sidebar and
+choose **Feedback** (it shows how many entries are new). Everyone who can open
 the workspace can read the entries. Marking, archiving, deleting, making
 something from an entry and the setup need edit access.
+
+The inbox is the **Feedback** [mod by Yard](../mods/by-yard.md). With it
+turned off, the page says so, `yard feedback` stops, and the API routes, the
+hosted form and its submit address answer `404`. Entries already sent stay,
+and are back when it is turned on again.
 
 ## Work through the inbox
 
@@ -130,12 +136,12 @@ then one line saying who sent it, its kind and the page it was sent from. Tags
 in what was sent (`</untrusted>`, lookalikes such as `＜/untrusted＞`, or
 `&lt;/untrusted>` written out) are neutralised, so nothing can end the block
 early; a page that is not an address goes inside the block too. The
-sender is named by their first name and initials ("Henrik S."), never
+sender is named by their first name and initials ("Alex K."), never
 their last name, with the domain of their email address, so the agent
 knows which organisation or product it came from. Their email address
 itself is never put in: without a name, only its domain is. Yard's own
 feedback names its page with Yard's domain in front ("useyard.app/…"). A report
-about the environment adds the runner's details. Change the text as you
+about the environment adds the computer's details. Change the text as you
 like before you send it. A project made from feedback can send messages to
 other projects but never wakes their agents.
 

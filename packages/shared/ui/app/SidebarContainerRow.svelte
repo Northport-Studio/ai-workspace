@@ -12,7 +12,9 @@
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
+	import Dot from "../Dot.svelte";
 	import Status, { type StatusTone } from "../Status.svelte";
+	import { toneNamed, TONE_TEXT } from "../tone.ts";
 	import { containerStatusInfo, type ContainerAgentState, type ContainerShip, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusPr } from "./container-status.ts";
 
 	interface Props {
@@ -141,8 +143,7 @@
 	}: Props = $props();
 
 	const info = $derived(containerStatusInfo(status, { direct, settingUp, agentState, criteria, ship, prs }));
-	const LEGACY: Record<string, StatusTone> = { accent: "info", amber: "warn", red: "danger" };
-	const queueTone = $derived<StatusTone | null>(queue ? (LEGACY[queue.tone] ?? (queue.tone as StatusTone)) : null);
+	const queueTone = $derived<StatusTone | null>(queue ? (toneNamed(queue.tone) ?? "neutral") : null);
 
 	const shares = $derived(progressShares(progress ?? { done: 0, total: 0 }));
 	const total = $derived(shares.total);
@@ -174,9 +175,7 @@
 	}
 
 	// ── Compact: the dot, and the card on hover ─────────────────────────
-	const dotTone = $derived(failing ? "danger" : blocked ? "warn" : info.tone);
-	const DOT: Record<StatusTone, string> = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", info: "bg-info", neutral: "bg-fg-muted" };
-	const ICON_TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
+	const dotTone = $derived<StatusTone>(failing ? "danger" : blocked ? "warn" : info.tone);
 	/** The row the card hangs beside, and whether it shows. */
 	let row = $state<HTMLElement | null>(null);
 	let cardOpen = $state(false);
@@ -324,12 +323,10 @@
 			{#if selected}
 				<span class="grid size-4 flex-none place-items-center rounded-control bg-accent text-accent-contrast" aria-hidden="true" data-row-selected><Icon name="check" size={14} /></span>
 			{:else if compact && icon}
-				<Icon name={icon.name} size={14} class={cx("flex-none", icon.spin && "animate-spin", icon.tone ? ICON_TONE[icon.tone] : "text-fg-muted")} />
+				<Icon name={icon.name} size={14} class={cx("flex-none", icon.spin && "animate-spin", icon.tone ? TONE_TEXT[icon.tone] : "text-fg-muted")} />
 			{:else if compact}
 				<!-- The status in a dot, in its tone; the word is read out, and shown in the card. -->
-				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}>
-					<span class={cx("size-2 rounded-full", DOT[dotTone])}></span>
-				</span>
+				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}><Dot tone={dotTone} /></span>
 			{/if}
 			<!-- The title makes room for the actions only while they show. -->
 			<span
@@ -351,7 +348,7 @@
 				</svg>
 			{/if}
 			{#if compact && icon}
-				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}><span class={cx("size-2 rounded-full", DOT[dotTone])}></span></span>
+				<span class="grid size-4 flex-none place-items-center" data-row-dot={dotTone}><Dot tone={dotTone} /></span>
 			{/if}
 			{#if compact && oninfo}<span class="hidden w-8 flex-none [@media(hover:none)]:block" aria-hidden="true"></span>{/if}
 			{#if compact}<span class="sr-only">, {info.label}</span>{/if}

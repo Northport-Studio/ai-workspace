@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onMount, setContext } from "svelte";
 	import { page } from "$app/state";
 	import { CommandPalette, Icon, Logo } from "@yard/shared/ui";
 	import { docEditHref, docNav, docSearchIndex } from "#lib/docs/docs.ts";
@@ -7,7 +7,7 @@
 	import DocsSearchButton from "#lib/docs/DocsSearch.svelte";
 	import DocsSidebar from "#lib/docs/DocsSidebar.svelte";
 	import { DocFeedback } from "#lib/docs/feedback.svelte.ts";
-	import { DocsSearch } from "#lib/docs/search.svelte.ts";
+	import { DOCS_SEARCH, DocsSearch } from "#lib/docs/search.svelte.ts";
 	import { isTyping } from "#lib/hotkeys.svelte.ts";
 	import { DOCS_FOOTER_LINKS } from "#lib/marketing/content.ts";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
@@ -20,6 +20,10 @@
 	const search = new DocsSearch(docSearchIndex());
 	const feedback = new DocFeedback();
 	const current = $derived(page.url.pathname.replace(/^\/docs\/?/, "").replace(/\/$/, "") || "index");
+	/** `/docs`, the hub: cards by goal across the whole width, no sidebar and no "Was this page useful?". */
+	const hub = $derived(current === "index");
+	// The hub's own search field opens the same palette as the header's.
+	setContext(DOCS_SEARCH, search);
 
 	/** Under 900px the sidebar and the site links are behind "Menu". */
 	let menuOpen = $state(false);
@@ -90,17 +94,23 @@
 		{/if}
 	</header>
 
-	<div class="mx-auto grid max-w-[1440px] px-4 min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-10 md:px-6 min-[1200px]:grid-cols-[264px_minmax(0,1fr)] min-[1200px]:gap-12">
-		<aside class="max-[899px]:hidden">
-			<div class="sticky top-16 max-h-[calc(100dvh-64px)] overflow-y-auto py-8">
-				<DocsSidebar {nav} {current} />
-			</div>
-		</aside>
-		<main class="docs min-w-0 pb-24 pt-6 min-[900px]:pt-10">
+	{#if hub}
+		<main class="docs min-w-0 pb-24">
 			{@render children()}
-			<DocsFeedback answer={feedback.answer} status={feedback.status} signInHref="/signin?next={encodeURIComponent(page.url.pathname)}" editHref={docEditHref(current)} onanswer={(answer) => feedback.send(answer, signedIn)} />
 		</main>
-	</div>
+	{:else}
+		<div class="mx-auto grid max-w-[1440px] px-4 min-[900px]:grid-cols-[240px_minmax(0,1fr)] min-[900px]:gap-10 md:px-6 min-[1200px]:grid-cols-[264px_minmax(0,1fr)] min-[1200px]:gap-12">
+			<aside class="max-[899px]:hidden">
+				<div class="sticky top-16 max-h-[calc(100dvh-64px)] overflow-y-auto py-8">
+					<DocsSidebar {nav} {current} />
+				</div>
+			</aside>
+			<main class="docs min-w-0 pb-24 pt-6 min-[900px]:pt-10">
+				{@render children()}
+				<DocsFeedback answer={feedback.answer} status={feedback.status} signInHref="/signin?next={encodeURIComponent(page.url.pathname)}" editHref={docEditHref(current)} onanswer={(answer) => feedback.send(answer, signedIn)} />
+			</main>
+		</div>
+	{/if}
 	<SiteFooter theme={appearance.theme} ontheme={(theme) => appearance.setTheme(theme)} links={DOCS_FOOTER_LINKS} wide />
 </div>
 

@@ -10,7 +10,7 @@
  *   doc, place a reference) is offered only while it is on screen.
  */
 import { investigationHref, investigationOf } from "./investigations.ts";
-import { tabHref } from "./places.ts";
+import { prototypeHref, tabHref } from "./places.ts";
 import { tick } from "svelte";
 import * as Y from "yjs";
 import { addDoc, docsMap, pageFragment, updateBlock, type Block, type DocMeta } from "@yard/shared/canvas";
@@ -38,8 +38,8 @@ import { attachTargetOf, routeDrop, targetLabel, type AttachTarget } from "./nav
 import { contextEntityOf } from "@yard/shared/contract";
 import { entityOfFlat } from "@yard/shared/entity";
 
-/** A prototype's own page; `home` is the document it is kept in when it is not the workspace's own. */
-export const prototypeHref = (base: string, home: string | null, block: string): string => `${base}/prototypes/${encodeURIComponent(block)}${home ? `?sheet=${encodeURIComponent(home)}` : ""}`;
+// Kept with the workspace's other addresses, which load without the canvas.
+export { prototypeHref };
 
 /** A project as a row: "needs you" in the warning colour while it waits for an answer, a dot while it runs. */
 export function projectRow(session: WorkspaceSession, container: ContainerDto, current: boolean): NavDoc {
@@ -354,7 +354,7 @@ export class NavItemActions {
 	#hrefOf(ref: WorkRef): string {
 		if (ref.kind === "prototype") return prototypeHref(this.base, ref.sheetId ?? null, ref.id);
 		if (ref.kind === "project") return this.session.containers.find((c) => c.id === ref.id) ? this.session.containerHref(this.session.containers.find((c) => c.id === ref.id)!.slug) : this.base;
-		if (ref.kind === "file") return `${this.base}/files`;
+		if (ref.kind === "file") return `${this.base}/everything?kind=files`;
 		if (ref.kind === "canvas") return tabHref(this.base, ref.id);
 		if (ref.kind === "research") {
 			const item = investigationOf(this.session.sheets?.byId(ref.id), this.session.sheets);
@@ -485,15 +485,19 @@ export class NavItemActions {
 		const entity = entityOfFlat({ ...source, ...(source.kind === "prototype" ? { kind: "block" as const, blockType: "prototype" } : {}), ...(source.kind === "doc" && source.sheetId === undefined ? { sheetId: session.sheets?.homeOfDoc(source.id) ?? null } : {}) });
 		if (!entity) return void session.toast(`${source.label} cannot be attached to a project`, "error");
 		const before = new Set(project.links ?? []);
+		const given = new Set((project.context ?? []).map((entry) => entry.key));
 		if (!(await state.linkThings(project.id, [contextEntityOf(entity)]))) return void session.toast("Could not attach to the project", "error");
 		await state.refresh(project.id);
-		// What the drop linked, so Undo takes exactly that out again; the project's Context shows it as a new chip.
-		const added = (session.containers.find((c) => c.id === project.id)?.links ?? []).filter((id) => !before.has(id));
+		// What the drop linked and gave, so Undo takes exactly that out again; the project's Context shows it as a new chip.
+		const now = session.containers.find((c) => c.id === project.id);
+		const added = (now?.links ?? []).filter((id) => !before.has(id));
+		const keys = (now?.context ?? []).map((entry) => entry.key).filter((key) => !given.has(key));
 		const undo = async () => {
 			for (const id of added) await state.unlink(project.id, id);
+			if (keys.length) await state.forget(project.id, keys);
 			await state.refresh(project.id);
 		};
-		session.toast(`${source.label} added to the context of ${target.label}.`, "default", added.length ? { label: "Undo", run: () => void undo() } : undefined);
+		session.toast(`${source.label} added to the context of ${target.label}.`, "default", added.length || keys.length ? { label: "Undo", run: () => void undo() } : undefined);
 	}
 
 	/** A copy of a doc on screen, with its page, at the end of its docs. */
@@ -633,7 +637,9 @@ export class NavItemActions {
 	}
 
 	/** The menu of one row, with `rename` from the sidebar (it types the name in the row). */
-	menu(item: NavDoc, rename?: () => void): NavItemMenuModel {
+	menu(row: NavDoc, rename?: () => void): NavItemMenuModel {
+		// A Recents row's id is `recent:<id>` (the same thing can be a row elsewhere too): its commands act on the thing itself.
+		const item = row.ref && row.id.startsWith("recent:") ? { ...row, id: row.ref.id } : row;
 		const session = this.session;
 		const kind = kindOf(item);
 

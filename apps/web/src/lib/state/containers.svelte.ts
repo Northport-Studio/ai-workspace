@@ -662,6 +662,11 @@ export class ContainersState {
 		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds: [], context } })));
 	}
 
+	/** Takes given things out of the project again by their keys in its Context (a drop's Undo). */
+	forget(id: string, keys: string[]): Promise<boolean> {
+		return this.#run(`forget:${id}`, () => unwrap(api.POST("/v1/containers/{id}/context/forget", { params: { path: { id } }, body: { keys } })));
+	}
+
 	unlink(id: string, blockId: string): Promise<boolean> {
 		return this.#run(`unlink:${id}`, () => unwrap(api.DELETE("/v1/containers/{id}/links/{block}", { params: { path: { id, block: blockId } } })));
 	}

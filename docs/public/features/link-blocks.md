@@ -5,7 +5,7 @@ description: Put web pages on a canvas as preview cards, or show the live page i
 section: How-to
 group: Plan in docs
 order: 4
-updated: 2026-10-22
+updated: 2026-12-06
 covers:
   - apps/web/src/lib/canvas/LinkDialog.svelte
   - apps/web/src/lib/canvas/blocks/Link.svelte
@@ -32,7 +32,7 @@ or as the live page itself.
 
 When a link is added, Yard reads the page and fills in its title,
 description, site name and image. The page is fetched from the workspace's
-runner, not from your browser. If you gave the link a title yourself, it
+computer, not from your browser. If you gave the link a title yourself, it
 stays.
 
 To read the page again, choose **Refresh preview** from the block's **…**

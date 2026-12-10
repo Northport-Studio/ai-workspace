@@ -18,8 +18,8 @@
 		failed: { label: "Failed", tone: "danger" },
 		stuck: { label: "Stuck", tone: "danger" },
 		slow: { label: "Slow", tone: "warn" },
-		runner_offline: { label: "Runner offline", tone: "warn" },
-		runner_online: { label: "Runner back", tone: "ok" },
+		runner_offline: { label: "Computer offline", tone: "warn" },
+		runner_online: { label: "Computer back", tone: "ok" },
 	};
 </script>
 

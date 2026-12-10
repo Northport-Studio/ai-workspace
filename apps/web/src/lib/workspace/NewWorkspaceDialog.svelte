@@ -19,12 +19,12 @@
 	}
 
 	let { runners, loaded, connectHref, busy, error, buckets = [], oncreate, onclose }: Props = $props();
-	let bucketPicked = $state<string | null>(null);
+	let bucketPicked = $state<string | null>(null); // ui-state: the form's choice
 	const bucketId = $derived(buckets.find((b) => b.id === bucketPicked)?.id ?? buckets[0]?.id ?? null);
 
-	let name = $state("");
-	let picked = $state<string | null>(null);
-	let useGpu = $state(false);
+	let name = $state(""); // ui-state: the form's draft
+	let picked = $state<string | null>(null); // ui-state: the form's choice
+	let useGpu = $state(false); // ui-state: the form's choice
 
 	// Someone else's personal runner is not offered: only its owner can put workspaces on it.
 	const offered = $derived(runners.filter((runner) => (runner.kind !== "personal" || runner.mine) && runner.hosting.acceptsWorkspaces));
@@ -57,7 +57,7 @@
 			{/if}
 			{#if online.length === 0}
 				<p class="m-0 rounded-panel border border-dashed border-line-strong p-[12px] text-small text-fg-muted" data-no-runner>
-					{offered.length ? "None of the runners is online." : "No runner yet."} A workspace needs a running one to hold its files.
+					{offered.length ? "None of the computers is online." : "No computer yet."} A workspace needs a running one to hold its files.
 					<a href={connectHref} class="whitespace-nowrap text-accent-text underline">Connect a machine</a>
 				</p>
 			{:else}

@@ -1,14 +1,9 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { registeredEntityKinds } from "@yard/shared/entity";
-import { attachTargetOf, dropOutcome, dropRefusal, routeDrop, targetLabel, type TargetNames } from "./nav-attach.ts";
+import { dropOutcome, dropRefusal, routeDrop, targetLabel, type TargetNames } from "./nav-attach.ts";
 
 describe("routeDrop", () => {
-	test("targets", () => {
-		expect(attachTargetOf({ kind: "doc" })).toBe("doc");
-		expect(attachTargetOf({ kind: "prototype" })).toBe("prototype");
-		expect(attachTargetOf({ kind: "file" })).toBeNull();
-	});
 	test("a doc takes prototypes, docs and files; not itself", () => {
 		expect(routeDrop({ kind: "doc", id: "a" }, { kind: "prototype", id: "p" })).toBe("doc");
 		expect(routeDrop({ kind: "doc", id: "a" }, { kind: "file", id: "f" })).toBe("doc");
@@ -17,6 +12,19 @@ describe("routeDrop", () => {
 	test("a project takes blocks, docs and files, not projects", () => {
 		expect(routeDrop({ kind: "project", id: "p" }, { kind: "doc", id: "d" })).toBe("project");
 		expect(routeDrop({ kind: "project", id: "p" }, { kind: "project", id: "q" })).toBe("rejected");
+	});
+	test("a project takes anything that may be context: a task, a chart, a mod's kind, a monitor, a chat", () => {
+		const sources = [
+			{ kind: "entity", id: "task:tsk_1" },
+			{ kind: "entity", id: "chart:ent_1" },
+			{ kind: "entity", id: "jira.issue:ent_2" },
+			{ kind: "monitor", id: "mon_1" },
+			{ kind: "chat", id: "c1" },
+			{ kind: "stat", id: "st_1" },
+		] as never[];
+		for (const source of sources) expect(dropOutcome({ kind: "project", id: "p" }, source)).toEqual({ result: "attached", route: "project" });
+		// A prototype still takes only what it lists.
+		expect(routeDrop({ kind: "prototype", id: "p" }, { kind: "entity", id: "chart:ent_1" } as never)).toBe("rejected");
 	});
 	test("a prototype takes docs, files and repositories; a canvas and an investigation open", () => {
 		expect(routeDrop({ kind: "prototype", id: "p" }, { kind: "doc", id: "d" })).toBe("prototype");
@@ -30,22 +38,15 @@ describe("routeDrop", () => {
 		expect(dropRefusal({ kind: "project", id: "p" }, { kind: "project", id: "q" })).toMatch(/does not take a project/);
 		expect(dropRefusal({ kind: "file", id: "f" }, { kind: "doc", id: "d" })).toBe("Nothing can be dropped here");
 	});
-	test("a branch and a pull request go onto a doc, a project and a prototype", () => {
+	test("a repository, a branch and a pull request go onto a doc, a project and a prototype; a repository opens research", () => {
+		const repo = { kind: "repo", id: "r1" } as const;
 		const branch = { kind: "repo", id: "r1", repoId: "r1", ref: { type: "branch", name: "x" } } as const;
 		const pr = { kind: "repo", id: "r1", repoId: "r1", ref: { type: "pr", name: "7", number: 7 } } as const;
-		for (const source of [branch, pr]) {
+		for (const source of [repo, branch, pr]) {
 			expect(routeDrop({ kind: "doc", id: "d" }, source)).toBe("doc");
 			expect(routeDrop({ kind: "project", id: "p" }, source)).toBe("project");
 			expect(routeDrop({ kind: "prototype", id: "p" }, source)).toBe("prototype");
 		}
-	});
-});
-
-describe("routeDrop of a repository", () => {
-	const repo = { kind: "repo", id: "r1" } as const;
-	test("goes into a doc and a project, and opens research", () => {
-		expect(routeDrop({ kind: "doc", id: "d" }, repo)).toBe("doc");
-		expect(routeDrop({ kind: "project", id: "p" }, repo)).toBe("project");
 		expect(routeDrop({ kind: "research", id: "x" }, repo)).toBe("open");
 	});
 });

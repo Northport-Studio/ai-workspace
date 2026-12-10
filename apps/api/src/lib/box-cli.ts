@@ -1,4 +1,4 @@
-import { canEditWorkspace, canvasHref, compareVersions, feedbackHref, memorySize, RequestError } from "@yard/shared";
+import { canEditWorkspace, feedbackHref, memorySize, RequestError } from "@yard/shared";
 import { ContextPath, CreateContainerBody, PublishPortBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
@@ -16,29 +16,23 @@ import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 import { agentSlug } from "./crew.ts";
-import { canvasPlace } from "./sheets.ts";
-import { createCanvas, placeCanvas } from "./canvases.ts";
 import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
 import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 import { actionBoxOp, isActionOp } from "./actions/box-ops.ts";
+import { featureOffMessage, featureOfOp } from "@yard/shared/mod";
+import { isModOp, modBoxOp } from "./mods/box-ops.ts";
+import { featuresOff } from "./mods/catalog.ts";
 
 import { qrText } from "./apps/qr-text.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
 import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
 import { isTaskOp, taskBoxOp } from "./tasks-box.ts";
 
-/** Runners from this version raise a box's memory for a check run (`box.memory`). */
-export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 
 /** How many feedback items one agent turn (or terminal) may send with `yard feedback`. */
 export const FEEDBACK_PER_TURN = 5;
 
-/**
- * The runner that sweeps each box's own folder of a member's `yard` requests (`run/cli/<box id>`, #540). An older one
- * swept one folder per member for every box they were in, and could hand a request to the API as from the wrong box.
- */
-export const MEMBER_CLI_RUNNER_VERSION = "0.56.0";
 
 /** The one variable an app connected to a workspace's Feedback inbox runs with: the form's `submitUrl`. */
 export const FEEDBACK_URL_VARIABLE = "YARD_FEEDBACK_URL";
@@ -67,9 +61,6 @@ export const MESSAGES_PER_TURN = 10;
 
 /** How many notes one agent turn (or terminal) may put on other projects' canvases with `yard project note`. */
 export const NOTES_PER_TURN = 10;
-
-/** How many canvases one agent turn (or terminal) may create with `yard canvas create`. */
-export const CANVASES_PER_TURN = 10;
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
 const ANSWER_WITHIN_MS = 20_000;
@@ -143,12 +134,8 @@ export class BoxCli {
 		if (!access || access.workspace.runnerId !== runnerId) throw notHere();
 		// A session from a project's box works only there; one from the workspace's box only in the workspace's box.
 		// A good session of this workspace from another box was picked up by the wrong box's relay: still refused, but
-		// said for what it is (an outdated runner shares one request folder between a member's boxes).
+		// said for what it is.
 		if ((claims.container ?? null) !== (params.container ?? null)) {
-			const version = this.deps.links.version(runnerId);
-			if (version && compareVersions(version, MEMBER_CLI_RUNNER_VERSION) < 0) {
-				throw new RequestError(409, "runner_outdated", `This workspace's runner (${version}) hands a member's yard requests to the wrong box. Update the runner to ${MEMBER_CLI_RUNNER_VERSION} or newer (yard update on its machine), then run the command again.`);
-			}
 			throw new RequestError(409, "wrong_box", "This request reached Yard from another box of yours. Run it again.");
 		}
 		const ws = access.workspace;
@@ -210,7 +197,7 @@ export class BoxCli {
 		 * starts a project created without starting, as a message from another project does not.
 		 */
 		const noteOn = async (target: Awaited<ReturnType<typeof projectOf>>, from: Awaited<ReturnType<typeof sourceRef>>, me: { id: string; name: string; email: string }, title: string, text: string) => {
-			if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+			if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 			// Titled in its text too, as the canvas and the note's file show a note by its first heading.
 			const body = /^#{1,6}\s/.test(text.trim()) ? text.trim() : `# ${title}\n\n${text.trim()}`;
 			const markdown = `${body}\n\nFrom the project [${from.title.replace(/[[\]]/g, "")}](${webUrl(from.href)})\n`;
@@ -233,7 +220,17 @@ export class BoxCli {
 			);
 		};
 
+		// A command of one of Yard's features (plan 05) is refused where that feature's mod is off.
+		const feature = featureOfOp(request.op);
+		if (feature) {
+			const ctr = params.container ? await this.deps.containers.bySlug(ws.id, params.container) : null;
+			const off = await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id, userId: claims.userId, projectId: ctr?.id ?? null });
+			if (off.includes(feature)) throw new RequestError(409, "feature_off", featureOffMessage(feature));
+		}
+
 		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
+
+		if (isModOp(request)) return modBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, container: params.container }, request);
 
 		if (isActionOp(request)) return actionBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
 
@@ -496,6 +493,13 @@ export class BoxCli {
 				if (!me) throw notHere();
 				return this.deps.delegation.run(ws, access.role, me, claims.ref, claims.kind, request);
 			}
+			case "agent.call": {
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				return this.deps.delegation.call(ws, access.role, me, claims.ref, claims.kind, request);
+			}
+			case "agent.list":
+				return this.deps.delegation.list(ws);
 			case "crew.status":
 				return this.deps.delegation.status(claims.ref, claims.kind, request);
 			case "crew.cancel":
@@ -535,12 +539,7 @@ export class BoxCli {
 				const to = request.to.trim();
 				let target: ChatRow | null = null;
 				if (to === "workspace") throw new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Write to a project with `yard project message <slug>`, or start one with `yard project create`.");
-				if (to.startsWith("canvas:")) {
-					const sheetId = to.slice("canvas:".length);
-					const canvas = await canvasPlace(db, me.id, ws.id, sheetId);
-					if (!canvas) throw new RequestError(404, "canvas_not_found", `There is no canvas ${sheetId} you may open (yard chat list shows the chats).`);
-					target = await chats.ensure(ws.id, null, me.id, sheetId);
-				} else if (to.startsWith("doc:")) {
+				if (to.startsWith("doc:")) {
 					const docId = to.slice("doc:".length);
 					const [found] = await db.select().from(chat).where(and(eq(chat.workspaceId, ws.id), eq(chat.docId, docId), eq(chat.userId, me.id), isNull(chat.containerId), isNull(chat.blockId), isNull(chat.closedAt))).orderBy(desc(chat.createdAt)).limit(1);
 					target = found ?? (await chats.create(ws.id, null, me.id, { docId }));
@@ -609,21 +608,6 @@ export class BoxCli {
 				console.log(JSON.stringify({ tag: "box_project_note", from: source.id, to: target.id, blockId: block.id, by: claims.kind }));
 				return { project: target.slug, title: target.title, blockId: block.id, file: noteFilePath(block), url: webUrl(await containers.href(target)) };
 			}
-			case "canvases.create": {
-				if (params.container) throw new RequestError(400, "workspace_box_only", "Canvases are made in the workspace, from the workspace's agent; a project keeps its own canvas.");
-				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot create a canvas.");
-				if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
-				const capKey = `box-canvas:${claims.ref}`;
-				await this.deps.limiter.check(capKey, { max: CANVASES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
-					throw new RequestError(429, "canvas_limit", `This ${claims.kind} has created ${CANVASES_PER_TURN} canvases already; put more on the ones you made.`);
-				});
-				const made = await createCanvas(this.deps, ws.id, ws.runnerId, request.title, claims.userId);
-				await this.deps.limiter.record(capKey);
-				const placed = request.doc ? await placeCanvas(this.deps, ws.id, ws.runnerId, { id: made.id, title: made.name }, request.doc, request.after) : null;
-				const [owner] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws.orgId));
-				console.log(JSON.stringify({ tag: "box_canvas_created", sheetId: made.id, docId: placed?.id ?? null, by: claims.kind }));
-				return { canvas: made.id, title: made.name, dir: `~/workspace/sheets/${made.id}`, url: webUrl(canvasHref(owner?.slug ?? "", ws.slug, made.id)), doc: placed ? { id: placed.id, title: placed.title || "Untitled" } : null };
-			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));
 				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, base: r.base, dirty: r.dirty, commits: r.commits })) };
@@ -633,7 +617,7 @@ export class BoxCli {
 				const turnChat = claims.kind === "turn" ? this.deps.chats.chatOfTurn(claims.ref) : null;
 				const chatRow = turnChat ? await this.deps.chats.byId(turnChat) : null;
 				if (!chatRow) throw new RequestError(409, "not_in_a_turn", "A doc is edited from a chat's turn.");
-				if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The workspace has no runner.");
+				if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The workspace has no computer.");
 				const turn = this.deps.chats.turnOf(claims.ref);
 				const edit = await makeDocEdit(this.deps, { workspaceId: ws.id, runnerId: ws.runnerId, doc: request.doc, chat: chatRow, turnId: claims.ref, agent: turn?.agent?.provider ?? null, userId: turn?.userId ?? claims.userId, before: request.before, after: request.after });
 				return { edit: edit.id, doc: edit.docId, state: edit.state, mode: edit.mode };
@@ -874,8 +858,6 @@ export class BoxCli {
 			case "box.memory.raise":
 			case "box.memory.lower": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot raise its memory.");
-				const version = this.deps.links.version(runnerId);
-				if (!version || compareVersions(version, MIN_BOX_MEMORY_VERSION) < 0) throw new RequestError(409, "runner_outdated", `This workspace's runner must be updated to ${MIN_BOX_MEMORY_VERSION} or newer before check runs can borrow memory.`);
 				if (request.op === "box.memory.lower") return this.deps.links.call(runnerId, "box.memory", { workspaceId: ws.id, container: params.container, memoryMb: null });
 				const allowed = ws.checkMemoryMb;
 				// Without a memory limit there is nothing to borrow: the command already may use what the machine has.

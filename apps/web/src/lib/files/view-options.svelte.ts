@@ -5,7 +5,7 @@
  */
 import { isHidden } from "./hidden.ts";
 
-export { INTERNAL, isHidden, REPORT_PATH } from "./hidden.ts";
+export { INTERNAL,   } from "./hidden.ts";
 
 const KEY = "yard:files-hidden";
 
@@ -17,7 +17,7 @@ function stored(): boolean {
 	}
 }
 
-class FileViewOptions {
+export class FileViewOptions {
 	showHidden = $state(typeof localStorage === "undefined" ? false : stored());
 
 	setShowHidden(value: boolean): void {

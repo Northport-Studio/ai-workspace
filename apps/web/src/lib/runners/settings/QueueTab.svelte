@@ -21,7 +21,7 @@
 	const failed = $derived(queue?.counts.failed ?? 0);
 </script>
 
-<SettingsSection title="Queue" description="What runs and waits on this runner, what waits for an account's AI usage, and what failed. Retried turns go through the queue like any other.">
+<SettingsSection title="Queue" description="What runs and waits on this computer, what waits for an account's AI usage, and what failed. Retried turns go through the queue like any other.">
 	{#snippet aside()}
 		<Button variant="ghost" size="sm" disabled={loading} onclick={onrefresh}>{loading ? "Loading…" : "Refresh"}</Button>
 		{#if onretryall}

@@ -1,12 +1,12 @@
 <script lang="ts">
 	/* Context: what the project was given and linked, its repositories, and what it made. */
 	import { goto } from "$app/navigation";
+	import { plural } from "@yard/shared";
 	import { AttachmentTable, Button, ConfirmDialog, Icon, IconButton, Card, ResourceRow, Spinner, Status, Tag, type AttachmentTableRow, ViewState } from "@yard/shared/ui";
 		import { worktreeLine, worktreesCount } from "#lib/container/project-page.ts";
 	import ProjectOutputs from "#lib/monitors/ProjectOutputs.svelte";
 	import type { ProjectPage } from "./project.svelte.ts";
 	import type { LinkedRow } from "@yard/shared/ui";
-	import { EntityLinked } from "#lib/links/entity-linked.svelte.ts";
 	import EntityLinkedPanel from "#lib/links/EntityLinkedPanel.svelte";
 
 	interface Props {
@@ -18,32 +18,13 @@
 	const view = $derived(project.view);
 	const canEdit = $derived(project.canEdit);
 	const narrow = $derived(project.phone);
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 	const HEAD = "inline-flex h-8 flex-none items-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover disabled:opacity-60 max-sm:h-11";
 	const LINK = "min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg max-sm:min-h-11";
-	let fileInput = $state<HTMLInputElement | null>(null);
+	let fileInput = $state<HTMLInputElement | null>(null); // ui-state: the hidden file input's element
 
 	// The project's links: the doc it was started from (with the passage), what it mentions, what mentions it.
-	let linked = $state<EntityLinked | null>(null);
-	$effect(() => {
-		const wsId = project.session.workspace?.id;
-		const id = container.id;
-		if (!wsId) return;
-		const titleOf = (key: string): string | undefined => {
-			const [kind, ...rest] = key.split(":");
-			const ref = rest.join(":");
-			if (kind === "doc") return project.session.sheets?.library.docs.find((doc) => doc.id === ref)?.title || "Untitled";
-			if (kind === "project") return project.linkedTitle({ kind: "project", id: ref });
-			return undefined;
-		};
-		const state = new EntityLinked(wsId, `project:${id}`, { label: () => container.title, titles: titleOf, toast: (text) => project.session.toast(text, "error") });
-		linked = state;
-		const stop = state.start();
-		return () => {
-			stop();
-			if (linked === state) linked = null;
-		};
-	});
+	const linked = $derived(project.linked);
+	$effect(() => project.followLinked());
 	function openLinked(row: LinkedRow) {
 		const [kind, ...rest] = row.key.split(":");
 		const id = rest.join(":");
@@ -77,7 +58,7 @@
 		}
 	}
 	/** Update on a copy that was edited here: that discards the edits, so it asks. */
-	let overwriting = $state<AttachmentTableRow | null>(null);
+	let overwriting = $state<AttachmentTableRow | null>(null); // ui-state: the overwrite confirmation is open for this row
 	function update(row: AttachmentTableRow) {
 		const id = offKept(row);
 		if (!id) return;
@@ -111,7 +92,7 @@
 		{#if canEdit}
 			{#if view}<button type="button" class={HEAD} data-context-add onclick={() => (project.picking = true)}><Icon name="plus" size={16} class="text-fg-muted" />Add blocks</button>{/if}
 			{#if container.status !== "creating"}
-				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The runner is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
+				<button type="button" class={HEAD} disabled={project.attachments.uploading > 0 || project.offline} title={project.offline ? "The computer is offline: files can be attached when it is back." : undefined} data-context-attach onclick={() => fileInput?.click()}>
 					{#if project.attachments.uploading > 0}<Spinner size={14} />{:else}<Icon name="paperclip" size={16} class="text-fg-muted" />{/if}Attach
 				</button>
 			{/if}
@@ -131,7 +112,7 @@
 	{#if !view || (view.canvas.sync !== "synced" && project.contextBlocks.length === 0)}
 		<ViewState viewState={view?.canvas.sync === "unavailable" ? "error" : "loading"} size="sm">
 			{#snippet loading()}<p class="m-0 flex items-center gap-2 px-1 text-body text-fg-muted" role="status" data-context-state="loading"><Spinner size={14} />{view ? "Reading what the project links." : "Setting up the project: its directory and the blocks it links."}</p>{/snippet}
-			{#snippet error()}<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the runner is offline." : "."}</p>{/snippet}
+			{#snippet error()}<p class="m-0 px-1 text-body text-fg-muted" data-context-state="error">The project's context cannot be read right now{project.offline ? ": the computer is offline." : "."}</p>{/snippet}
 			{#snippet children()}{/snippet}
 		</ViewState>
 	{/if}
@@ -171,8 +152,7 @@
 		<section class="flex flex-col gap-2" id="made" aria-label="Made by this project" data-project-section="made" data-made={project.madeCount}>
 			<h2 class="m-0 text-body font-bold">Made by this project</h2>
 			<p class="m-0 text-small text-fg-muted">{project.madeWords}</p>
-			<!-- The count comes from the one ProjectWork keeps mounted: this one starts empty, and would hide itself. -->
-			<ProjectOutputs session={project.session} containerId={container.id} />
+			<ProjectOutputs session={project.session} outputs={project.outputs} />
 		</section>
 	{/if}
 

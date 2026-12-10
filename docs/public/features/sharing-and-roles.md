@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-11-25
+updated: 2026-12-09
 covers:
   - packages/shared/src/roles.ts
   - apps/api/src/lib/workspace-scope.ts
@@ -32,7 +32,7 @@ your role on each **workspace**.
 | --- | --- |
 | **Viewer** | Opens every workspace they can see, its docs and canvases, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. |
 | **Member** | Opens the workspaces shared with them and creates new ones. |
-| **Admin** | Manages members and invites, runners, repositories, storage, usage and organization API keys. Owns every workspace. |
+| **Admin** | Manages members and invites, computers, repositories, storage, usage and organization API keys. Owns every workspace. |
 | **Owner** | Everything an admin can, plus making people owners, changing an owner's role, removing admins, and deleting the organization. |
 
 Owners, admins and members can edit; viewers read everything, read-only.
@@ -78,7 +78,7 @@ invite join again.
 | --- | --- |
 | **Viewer** | Open the docs, canvases, files, projects and every chat, read only. |
 | **Editor** | Everything a viewer can, plus edit the docs, canvases and files, chat with agents, run projects, push and open pull requests, and use [terminals](terminals.md). |
-| **Owner** | Everything an editor can, plus decide who has access and change the workspace's settings, such as its name, runner, limits and archiving. |
+| **Owner** | Everything an editor can, plus decide who has access and change the workspace's settings, such as its name, computer, limits and archiving. |
 
 Organization owners and admins are always owners of every workspace. Other
 people get their role in this order:
@@ -88,8 +88,8 @@ people get their role in this order:
 
 ## Canvases and docs {#canvases-and-docs}
 
-Everything in a workspace is open to its members: its docs, prototypes, projects and sheets, each with what a member's
-workspace role allows. There are no restrictions on a single doc or sheet: what was once kept to a few people has joined
+Everything in a workspace is open to its members: its docs, prototypes, projects and canvas, each with what a member's
+workspace role allows. There are no restrictions on a single doc: what was once kept to a few people has joined
 the workspace's own, with its chats and links. To keep something from someone, keep it in another workspace.
 
 When someone loses access (removed from the organization, given a smaller
@@ -102,7 +102,7 @@ too: everyone with access sees every board, doc and chat.
 
 ## The Share dialog
 
-Choose **Invite** under **More → People** or in a doc's header (on a phone, **Invite**
+Choose **Invite** under **More in workspace → People** or in a doc's header (on a phone, **Invite**
 in the **Menu** panel). The dialog, **Share "<workspace>"**, lists
 everyone with access and their role.
 
@@ -120,8 +120,8 @@ everyone with access and their role.
 - **Copy link** copies the workspace's address. Only people with access can
   open it.
 
-On someone's personal runner, a banner says whether others can edit or only
-view, and that only the runner's owner manages it.
+On someone's personal computer, a banner says whether others can edit or only
+view, and that only the computer's owner manages it.
 
 Only workspace owners can change any of this; everyone else sees the list.
 The **Access** tab in **Workspace settings** shows who can open the
@@ -162,7 +162,7 @@ shown inside another site.
 **Reset link** makes a new link and ends the old one at once. Turning the
 switch off ends the link: whoever opens it is told it is not valid any more.
 A link also ends when its doc is deleted or its workspace is archived.
-Archiving the doc does not end it. While the workspace's runner is offline,
+Archiving the doc does not end it. While the workspace's computer is offline,
 the page says the doc cannot be shown right now.
 
 Workspace viewers see whether a doc is shared, not its

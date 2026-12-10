@@ -5,6 +5,7 @@
 	 * instead. Stateless: everything comes in by props (`PushToMain` in push-to-main.svelte.ts holds it).
 	 */
 	import { Button, Icon, Spinner } from "@yard/shared/ui";
+	import { plural } from "@yard/shared";
 	import type { UnpushedCommit } from "./push-to-main.svelte.ts";
 
 	interface Repo {
@@ -28,7 +29,6 @@
 	}
 
 	let { repos, commits, errors, refused, pushing, moving, readonly, onpush, onmove }: Props = $props();
-	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 </script>
 
 {#each repos as repo (repo.slug)}

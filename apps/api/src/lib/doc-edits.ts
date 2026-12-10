@@ -259,7 +259,7 @@ export async function acceptDocEditBatch(deps: AppDeps, workspaceId: string, bat
 export async function undoDocEdit(deps: AppDeps, row: Row, runnerId: string | null): Promise<Row> {
 	if (row.state === "undone") return row;
 	if (row.state === "accepted" || row.state === "applied") {
-		if (!runnerId) throw new RequestError(409, "runner_offline", "The workspace's runner is offline, so the doc cannot be changed.");
+		if (!runnerId) throw new RequestError(409, "runner_offline", "The workspace's computer is offline, so the doc cannot be changed.");
 		await editPage(deps, row.workspaceId, row.docId, runnerId, (pages) => {
 			// Added at the end: taking it back removes it, and the blank lines around it.
 			if (!row.before) {

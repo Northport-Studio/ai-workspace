@@ -5,20 +5,16 @@
 	 * a runner by name with a token in its install command.
 	 */
 	import { Button, DialogBody, DialogFooter, DialogHeader, Icon, Modal } from "@yard/shared/ui";
-	import type { components } from "@yard/shared/client";
-	import { ConnectMachineState } from "./connect-machine.svelte.ts";
+	import type { ConnectMachineState } from "./connect-machine.svelte.ts";
 	import ConnectMachineSteps from "./ConnectMachineSteps.svelte";
 
 	interface Props {
-		releases: components["schemas"]["RunnerReleases"] | null;
-		workspaceId?: string | null;
+		/** The steps, made by the layout each time the dialog opens. */
+		state: ConnectMachineState;
 		onclose: () => void;
 	}
 
-	let { releases, workspaceId = null, onclose }: Props = $props();
-
-	// svelte-ignore state_referenced_locally
-	const state = new ConnectMachineState(() => releases, workspaceId);
+	let { state, onclose }: Props = $props();
 </script>
 
 <Modal label="Connect a machine" width={640} {onclose}>

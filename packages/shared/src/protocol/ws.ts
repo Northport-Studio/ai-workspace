@@ -28,7 +28,14 @@ export type ClientMessage = z.infer<typeof ClientMessage>;
 
 export const ServerEventName = z.enum([
 	"runner.status",
+	/** On a runner's own channel (`runner:<id>`, for whoever manages it): its hosting settings, domains or reported state changed, `{ runnerId }`; read them again. */
+	"runner.hosting",
 	"workspace.status",
+	/**
+	 * A runner reported new numbers for a workspace's boxes (CPU, memory; every 30 s at most while they change),
+	 * `{ workspaceId }`, on the workspace's channel and its org's: usage, process and computer views read again.
+	 */
+	"workspace.usage",
 	/** A workspace's load level changed (its machine, or its own limits): `{ workspaceId, level }`. */
 	"workspace.load",
 	"container.status",
@@ -97,6 +104,16 @@ export const ServerEventName = z.enum([
 	"goals.changed",
 	/** On a workspace's channel: a doc's public link was made, reset or stopped, `{ workspaceId }`; read which docs are shared again. */
 	"doc_shares.changed",
+	/** On a workspace's channel: an entity of the store was made, changed or deleted, `{ workspaceId, entityId, kind, event, component }`. */
+	"entity.changed",
+	/** On a workspace's channel (and the org's for org mods): a mod was turned on or off, changed, or a draft of it opened or decided, `{ modId }`; reload the mods that are on. */
+	"mods.changed",
+	/**
+	 * A value in a mod's key–value cache was written or removed, `{ modId, key, scope, projectId }`: a member's value on
+	 * that member's own channel only, a project's on its workspace's, the org's on the org's. Views reading it (`kv:`)
+	 * read it again; the value itself is not sent.
+	 */
+	"mod.kv.changed",
 	/**
 	 * On a project's channel: an app instance changed state, `{ containerId, repo, name, instance }` (an `AppInstance`,
 	 * null once reset). Also on the workspace's, with `workspaceId` and `environmentId` (null but for an environment's app).
@@ -190,6 +207,8 @@ export const channels = {
 	container: (id: string) => `ctr:${id}`,
 	user: (id: string) => `user:${id}`,
 	doc: (id: string) => `doc:${id}`,
+	/** One runner's hosting: for its owner (personal), its org's admins (org) or instance admins (any). */
+	runner: (id: string) => `runner:${id}`,
 } as const;
 
 export const BinaryKind = { sync: 0, awareness: 1 } as const;

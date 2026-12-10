@@ -7,7 +7,9 @@
  * only the routes differ.
  */
 import type { components } from "@yard/shared/client";
+import { channels } from "@yard/shared/protocol";
 import { api, unwrap } from "#lib/api.ts";
+import { live } from "#lib/realtime/live.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { LISTEN_EXAMPLE, type TlsChoice } from "#lib/format/runner-hosting.ts";
 
@@ -83,7 +85,7 @@ export class HostingForm {
 		if (per && (!/^\d+$/.test(per) || Number(per) < 1 || Number(per) > 1000)) out.maxAppsPerOrg = "A number from 1 to 1000";
 		const l = this.listen.trim().match(LISTEN);
 		if (this.listen.trim() && (!l || Number(l[3]) < 1 || Number(l[3]) > 65535)) out.listen = `host:port, such as ${LISTEN_EXAMPLE}`;
-		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this runner, e.g. 203.0.113.7:443";
+		if (this.publicSubdomains && this.publicMode === "proxy" && !this.publicOrigin.trim()) out.publicOrigin = "Where the edge reaches this computer, e.g. 203.0.113.7:443";
 		return out;
 	}
 
@@ -272,11 +274,11 @@ export class RunnerHostingState {
 		}
 	}
 
-	/** Loads now and every few seconds while the settings are open, so the live state follows. */
+	/** Loads now and again whenever the API says the runner's hosting changed (`runner.hosting`), while the settings are open. */
 	watch(): () => void {
-		void this.load();
-		const timer = setInterval(() => void this.load(), 5_000);
-		return () => clearInterval(timer);
+		const s = this.scope();
+		if (!s) return () => {};
+		return live({ channels: [channels.runner(s.id)], matches: (e) => e.name === "runner.hosting", load: () => void this.load() });
 	}
 
 	async #run(what: NonNullable<RunnerHostingState["busy"]>, work: () => Promise<RunnerHosting>): Promise<boolean> {

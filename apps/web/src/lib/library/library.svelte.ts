@@ -302,11 +302,6 @@ export class LibraryState {
 		void goto(this.host.href({ doc: null }));
 	}
 
-	/** The doc migrated from a tab, for an old `?sheet=` link. */
-	docOfSheet(sheetId: string): DocMeta | undefined {
-		return this.docs.find((d) => d.sheet === sheetId);
-	}
-
 	addDoc(): DocMeta | null {
 		let made: DocMeta | null = null;
 		this.canvas.editLibrary((doc, origin, author) => (made = addDoc(doc, author, origin)), "add doc");

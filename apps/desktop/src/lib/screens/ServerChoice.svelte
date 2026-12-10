@@ -5,7 +5,7 @@
 	 * differs from the one in use. Opened from the server row (ServerRow).
 	 */
 	import { Button, Tag, TextField } from "@yard/shared/ui";
-	import type { ServerChoice, ServerKind } from "../types.ts";
+	import type { ServerChoice, ServerKind } from "@yard/shared/desktop";
 
 	interface Props {
 		server: ServerChoice | null;
@@ -24,7 +24,7 @@
 	const OPTIONS: { kind: ServerKind; label: string; description: string }[] = [
 		{ kind: "official", label: "Yard (official)", description: "useyard.app. Run by Yard, nothing else to set up." },
 		{ kind: "custom", label: "Your own Yard server", description: "Self-hosted by your team or company." },
-		{ kind: "local", label: "Yard on this computer", description: "Starts a private Yard server here, with this computer as its runner. For trying it, or a team on one machine." },
+		{ kind: "local", label: "Yard on this computer", description: "Starts a private Yard server here, with this computer as its only computer. For trying it, or a team on one machine." },
 	];
 
 	function use() {
@@ -54,7 +54,7 @@
 		</div>
 	{/each}
 	{#if changed && runnerSetUp}
-		<p class="m-0 text-small text-fg-muted">This computer's runner stays with the server it was set up with. To run workspaces for the new one, connect again after switching.</p>
+		<p class="m-0 text-small text-fg-muted">This computer stays with the server it was set up with. To run workspaces for the new one, connect again after switching.</p>
 	{/if}
 	{#if changed}
 		<div class="flex flex-wrap gap-2 pt-1">

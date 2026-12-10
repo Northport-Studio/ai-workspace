@@ -1,6 +1,7 @@
 export const covers = [
 	"AgentMessageCard",
 	"SecondOpinionCard",
+	"RemoteSessionCard",
 	"StepsCard",
 	"FindingsTable",
 	"AgentAccountRow",
@@ -71,6 +72,7 @@ export const covers = [
 	"BoardColumn",
 	"ReportPanel",
 	"AskBeforeField",
+	"PersonalDataPopover",
 	"PlanChangeCard",
 	"PortNotice",
 	"PaneGrid",

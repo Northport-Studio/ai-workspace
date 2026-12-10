@@ -4,6 +4,7 @@
  * Read as the person who sent the turn: a conversation they are not in is not there for them, so nothing is written
  * and nothing about it is said.
  */
+import { fullSlug } from "@yard/shared";
 import { DEFAULT_RANGE, RANGE_MAX, rangeWords, selectRange, type ConversationRange, type EntityRef, type Selected } from "@yard/shared/entity";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
@@ -23,13 +24,7 @@ export interface WrittenMessage {
 }
 
 /** A name as a file name: lower case words joined by dashes. */
-export const slugOf = (name: string): string =>
-	name
-		.toLowerCase()
-		.replace(/^[#@]/, "")
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.slice(0, 60);
+export const conversationSlug = (name: string): string => fullSlug(name).slice(0, 60);
 
 const time = (iso: string): string => iso.slice(0, 16).replace("T", " ");
 
@@ -106,5 +101,5 @@ export async function conversationContext(db: Db, at: { userId: string; workspac
 	const name = row.kind === "channel" ? `#${row.name ?? "channel"}` : (dto?.name ?? "Conversation");
 	const range = ref.range ?? DEFAULT_RANGE;
 	const selected = selectRange(await candidates(db, row.id, range, now), range, now);
-	return { path: `conversations/${slugOf(name) || "conversation"}-${row.id.slice(-6).toLowerCase()}.md`, text: conversationMarkdown(name, range, selected) };
+	return { path: `conversations/${conversationSlug(name) || "conversation"}-${row.id.slice(-6).toLowerCase()}.md`, text: conversationMarkdown(name, range, selected) };
 }

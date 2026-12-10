@@ -142,7 +142,7 @@
 		updateMode = null;
 		// Something runs on it: the confirmation lists it and asks whether to wait or stop it.
 		if (started === "confirm") return;
-		if (!started) toasts.show(admin.error ?? "Could not update the runner", "error");
+		if (!started) toasts.show(admin.error ?? "Could not update the computer", "error");
 		else if ("pending" in started) toasts.show(`${runner.name} updates once nothing runs on it.`);
 		else toasts.show(mode === "force" ? `${runner.name} is updating to ${started.to}. The stopped agent turns carry on once it is back.` : `${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
 	}
@@ -153,8 +153,8 @@
 	}
 </script>
 
-<SettingsHeading first title="Runners" description="Every runner: the official ones this instance offers to all organizations, and each organization's own.">
-	{#snippet aside()}<Button variant="secondary" size="sm" onclick={() => ((registering = true), (created = null), (name = ""))}>Register official runner</Button>{/snippet}
+<SettingsHeading first title="Computers" description="Every computer: the official ones this instance offers to all organizations, and each organization's own.">
+	{#snippet aside()}<Button variant="secondary" size="sm" onclick={() => ((registering = true), (created = null), (name = ""))}>Register official computer</Button>{/snippet}
 </SettingsHeading>
 {#if requests.list?.length}
 	<div class="mb-[14px]">
@@ -174,7 +174,7 @@
 {#if !admin.runners}
 	<Skeleton width={240} />
 {:else if admin.runners.length === 0}
-	<EmptyState title="No runners yet">Register an official runner, or let organizations register their own.</EmptyState>
+	<EmptyState title="No computers yet">Register an official computer, or let organizations register their own.</EmptyState>
 {:else}
 	<div class="flex flex-col gap-[10px]" data-admin-runners>
 		{#each admin.runners as runner (runner.id)}
@@ -224,7 +224,7 @@
 	{@const pending = admin.confirmUpdate}
 	{@const target = admin.runners?.find((r) => r.id === pending.id)}
 	<RunnerUpdateDialog
-		runner={target?.name ?? "the runner"}
+		runner={target?.name ?? "the computer"}
 		version={pending.busy.version ?? target?.version}
 		rows={busyRows(pending.busy)}
 		hidden={pending.busy.hidden}
@@ -240,11 +240,11 @@
 
 {#if limitRunner}
 	<Modal label="Agents and load" width={600} onclose={() => (limitId = null)}>
-		<DialogHeader title="Agents and load on {limitRunner.name}" description="How many agent turns this runner runs at the same time, and when new ones wait for its load. Waiting turns show their place in the chat." />
+		<DialogHeader title="Agents and load on {limitRunner.name}" description="How many agent turns this computer runs at the same time, and when new ones wait for its load. Waiting turns show their place in the chat." />
 		<DialogBody>
 			<div class="flex flex-col gap-[14px]">
 				<div class="flex flex-col gap-[8px]" data-runner-limit>
-					<TextField label="Agents at once" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
+					<TextField label="Agents at once" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the computer's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
 					{#if limitNote}<span class="text-small text-warn-text" data-runner-limit-note>{limitNote}</span>{/if}
 				</div>
 				{#if loadForm}
@@ -264,7 +264,7 @@
 
 {#if hostingRunner && hosting}
 	<Modal label="Hosting" width={600} onclose={() => ((hostingId = null), (hosting = null))}>
-		<DialogHeader title="Hosting on {hostingRunner.name}" description="An official runner either hosts apps for every organization its tier allows (official hosting), or is the public edge: it forwards free subdomains to customers' own runners and runs no apps." />
+		<DialogHeader title="Hosting on {hostingRunner.name}" description="An official computer either hosts apps for every organization its tier allows (official hosting), or is the public edge: it forwards free subdomains to customers' own computers and runs no apps." />
 		<DialogBody>
 			{#if hosting.hosting && hosting.form}
 				<RunnerHostingSettings
@@ -294,9 +294,9 @@
 {/if}
 
 {#if registering}
-	<Modal label="Register official runner" width={560} onclose={() => (registering = false)}>
+	<Modal label="Register official computer" width={560} onclose={() => (registering = false)}>
 		{#if !created}
-			<DialogHeader title="Register official runner" description="Offered to every organization on this instance." />
+			<DialogHeader title="Register official computer" description="Offered to every organization on this instance." />
 			<DialogBody>
 				<div class="flex flex-col gap-[12px]">
 					<TextField label="Name" mono placeholder="yard-standard-01" value={name} oninput={(v) => (name = v)} />

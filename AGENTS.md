@@ -79,11 +79,25 @@ the visual contract: `docs/design/`.
   `onclick`. No `export let`, no `svelte/store`.
 - **Components are stateless.** Data comes in by props; events go out by
   callback props (`onclick`, `onchange(value)`). No fetches and no global
-  state inside a component.
+  state inside a component. A shared component (`packages/shared/ui`) keeps
+  no data of its own: no `$state` copied from a prop, no fetch, socket or web
+  storage, and a view component (`packages/shared/ui/view`) keeps no `$state`
+  at all. An app component (`apps/web`, also a route's own components) imports
+  neither `#lib/api.ts` nor `#lib/state`, does no fetch, socket or web
+  storage, and copies no prop into `$state` unmarked: its system lives in a
+  `*.svelte.ts` next to it, made by the `+page`/`+layout` (or the parent) and
+  passed in as a prop. State only the component can know (a menu that is
+  open, the tab shown, a form's draft) is marked `// ui-state: <why>` on its
+  line. `bun run check:stateless` enforces it, against a baseline
+  (`scripts/stateless-baseline.txt`) that may only shrink; it also fails on
+  code that compares provider names (`=== "claude"`): what an agent can do
+  is read from `AGENT_CATALOG`'s capabilities.
 - **Logic lives in `*.svelte.ts` modules**: classes with `$state` fields,
   exported as instances or created per view.
 - Reusable components live in `packages/shared/ui`; every one must appear on
-  `/design-system` (`bun run check:catalog` enforces it).
+  `/design-system` (`bun run check:catalog` enforces it): named in one
+  section's `covers`, with a story (or a `<Demo>`) that really imports and
+  draws it.
 - Tokens only. No raw hex in components; use the variables from
   `packages/shared/ui/tokens.css`.
 - SvelteKit 3: config lives in `apps/web/vite.config.ts`; the lib alias is
@@ -99,8 +113,9 @@ the visual contract: `docs/design/`.
   Plain routes only for webhooks, browser redirects and raw bodies.
 - Request/response schemas live in `packages/shared/src/contract/` with a
   `.meta({ id })` so they become named OpenAPI components.
-- After changing a route or schema run `bun run codegen` and commit
-  `packages/shared/src/generated/openapi.ts`.
+- After changing a route or schema run `bun run codegen`. Its output,
+  `packages/shared/src/generated/`, is not committed: `bun install`, the web
+  build and `bun run check` regenerate it.
 - Schema changes: edit `apps/api/src/db/schema/*`, run `bun run db:generate`,
   commit the generated SQL. Never hand-edit or rewrite a committed migration.
 - Errors are `throw new RequestError(status, code)`; the response body is
@@ -165,8 +180,10 @@ the visual contract: `docs/design/`.
 - Plain conventional commit messages, no attribution trailers.
 - **Runner version.** A change to what runs on a runner (`apps/runner`,
   `docker/box`, the link protocol and contract in
-  `packages/shared/src/protocol`) bumps `apps/runner/src/version.ts` in the
-  same change, or runners are never offered the build. Use a **patch** for a
+  `packages/shared/src/protocol`) bumps the root `VERSION` file in the same
+  change (`bun run release version set <v>`, which also writes
+  `apps/runner/src/version.ts` and the desktop app's version; `bun run check`
+  fails when they differ), or runners are never offered the build. Use a **patch** for a
   small fix older runners can do without until the next minor. Use a
   **minor** when the API now needs something from the runner (a new link
   method or stream, changed params, a box tool the prompts rely on); older

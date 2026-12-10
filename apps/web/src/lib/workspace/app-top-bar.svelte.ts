@@ -3,6 +3,7 @@
  * hands it the organisation and the workspace; call while the component starts.
  */
 import { goto } from "$app/navigation";
+import { plural } from "@yard/shared";
 import { page } from "$app/state";
 import type { AccountPanelLink, ContextOrg, NavMenuAction } from "@yard/shared/ui";
 import { accountUrl } from "#lib/account/tabs.ts";
@@ -30,7 +31,6 @@ export interface AppTopBarProps {
 	onfeedback?: () => void;
 }
 
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 const roleLabel = (role: string) => ROLE_LABEL[role as keyof typeof ROLE_LABEL] ?? role;
 
 export function appTopBar(props: () => AppTopBarProps) {
@@ -92,7 +92,7 @@ export function appTopBar(props: () => AppTopBarProps) {
 	const accountOrg = $derived(org ? { id: org.id, name: orgName, detail: roleLabel(org.role) } : null);
 	const orgLinks = $derived<AccountPanelLink[]>([
 		{ id: "members", label: "Members", icon: "users", href: orgSettingsUrl(page.url.href, "members") },
-		{ id: "runners", label: nav.runners.loaded ? `Runners · ${nav.runners.runners.length}` : "Runners", icon: "server", href: `/${orgSlug}/runners` },
+		{ id: "runners", label: nav.runners.loaded ? `Computers · ${nav.runners.runners.length}` : "Computers", icon: "server", href: `/${orgSlug}/runners` },
 		...(admin
 			? [
 					{ id: "org-settings", label: "Settings", icon: "gear" as const, href: orgSettingsUrl(page.url.href, "general") },

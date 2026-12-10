@@ -6,7 +6,7 @@ import { canvasSheet, container, cronMonitor, flow, monitorEnvironment, monitorE
 import type { AppDeps } from "../../deps.ts";
 import { sheetPlace, type SheetPlace } from "../sheets.ts";
 
-/** What people call a document drafts are in: a canvas by its name, the workspace's own "Docs". */
+/** What people call a document drafts are in: the workspace's own "Docs"; one on another sheet by its name. */
 const placeName = (place: SheetPlace): string => (place.sheetId ? place.name : "Docs");
 import { type PlacedMonitor, placeMonitorBlocks } from "./blocks.ts";
 import type { CronRow } from "./cron.ts";
@@ -69,13 +69,13 @@ export class MonitorDrafts {
 		}
 	}
 
-	/** The document a person may open (`sheetId`: a canvas; null: the workspace's own), or null. */
+	/** The document a person may open (`sheetId`: a sheet; null: the workspace's own), or null. */
 	async docOf(workspaceId: string, userId: string, sheetId: string | null): Promise<string | null> {
 		return (await sheetPlace(this.deps.db, userId, workspaceId, sheetId))?.docId ?? null;
 	}
 
 	/**
-	 * "Turn on N ready" in a document (`sheetId`: a canvas, null for the workspace's own), or the drafts named. The ones that still need
+	 * "Turn on N ready" in a document (`sheetId`: a sheet, null for the workspace's own), or the drafts named. The ones that still need
 	 * values are left as they are and returned as `waiting`. A project's drafts are not turned on here: they are merged.
 	 */
 	async turnOn(workspaceId: string, userId: string, input: { sheetId?: string | null; ids?: string[] }): Promise<{ turnedOn: MonitorOutput[]; waiting: MonitorOutput[] }> {
@@ -94,8 +94,8 @@ export class MonitorDrafts {
 	}
 
 	/**
-	 * What waits for a person, for the Monitors page and the sidebar's count: per document (the workspace's own, a
-	 * canvas) its drafts, per project its unmerged monitors. A document the person may not open is not told to them.
+	 * What waits for a person, for the Monitors page and the sidebar's count: per document (the workspace's own; drafts
+	 * left on a sheet from before are shown when it may still be opened) its drafts, per project its unmerged monitors. A document the person may not open is not told to them.
 	 */
 	async waiting(workspaceId: string, userId: string): Promise<MonitorsWaiting> {
 		const { db } = this.deps;
@@ -111,7 +111,7 @@ export class MonitorDrafts {
 				if (!place) continue;
 				sheets.push({ sheetId: ref.sheet, docId, name: placeName(place), count: list.length, ready: list.filter((d) => d.missing.length === 0).length });
 			}
-			// The workspace's own document first, then the canvases by name.
+			// The workspace's own document first, then any others by name.
 			sheets.sort((a, b) => (a.sheetId === null ? -1 : b.sheetId === null ? 1 : a.name.localeCompare(b.name)));
 		}
 		const inProjects = new Map<string, DraftItem[]>();
@@ -162,12 +162,12 @@ export class MonitorDrafts {
 	}
 
 	/**
-	 * Puts the blocks of monitors on a document (the workspace's own, a canvas, or a project's own), connected to their
+	 * Puts the blocks of monitors on a document (the workspace's own or a project's own), connected to their
 	 * repositories' blocks there. Needs the workspace's runner, which holds the documents.
 	 */
 	async place(workspaceId: string, docId: string, items: { kind: MonitorKind; id: string; name: string }[]): Promise<void> {
 		const [ws] = await this.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
-		if (!ws?.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so the blocks cannot be placed.");
+		if (!ws?.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so the blocks cannot be placed.");
 		await placeMonitorBlocks(this.deps, ws.runnerId, docId, await this.placed(workspaceId, items));
 	}
 
@@ -224,11 +224,11 @@ export class MonitorDrafts {
 		if (choice === "delete" || leaving === "delete") await this.deleteOutputs(row);
 	}
 
-	/** Where a draft made from a box goes: the project's own document, or the document named (`sheet`: a canvas's id, or null for the workspace's own). */
-	async placeFor(workspaceId: string, userId: string, project: { id: string; slug: string } | null, sheet: string | null | undefined): Promise<{ containerId: string | null; docId: string }> {
+	/** Where a draft made from a box goes: the project's own document, or else the workspace's own document. */
+	async placeFor(workspaceId: string, userId: string, project: { id: string; slug: string } | null): Promise<{ containerId: string | null; docId: string }> {
 		if (project) return { containerId: project.id, docId: docIds.container(workspaceId, project.slug) };
-		const docId = await this.docOf(workspaceId, userId, sheet ?? null);
-		if (!docId) throw new RequestError(404, "sheet_not_found", `There is no canvas ${sheet} you can open in this workspace.`);
+		const docId = await this.docOf(workspaceId, userId, null);
+		if (!docId) throw new RequestError(404, "not_found", "You cannot open this workspace's document.");
 		return { containerId: null, docId };
 	}
 }

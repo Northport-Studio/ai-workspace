@@ -11,12 +11,11 @@
  * answer 429; `team` apps ask for a sign-in; names are stable and capped.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Container, ProjectApps } from "@yard/shared/contract";
 import { TUNNEL_PROTOCOL } from "@yard/shared/protocol";
-import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
+import { type FakeGithub, startFakeGithub, tempDir } from "@yard/shared/testing";
 import { FakeDocker } from "./testing/fake-docker.ts";
 import type { TestRunner } from "./testing/harness.ts";
 import { LocalProxy } from "./testing/local-proxy.ts";
@@ -39,6 +38,13 @@ const free = () => {
 	void probe.stop(true);
 	return port;
 };
+/** Whether the edge refuses a tunnel opened with this ticket. */
+const tunnelRefused = (url: string, ticket: string) =>
+	new Promise<boolean>((resolve) => {
+		const ws = new WebSocket(url, [`${TUNNEL_PROTOCOL}${ticket}`]);
+		ws.onopen = () => resolve(false);
+		ws.onerror = () => resolve(true);
+	});
 
 /** A customer runner with hosting: its stand-in Docker and proxy, the proxy's apps all answered by `app`. */
 async function customer(name: string, origin?: { port: number; cert: string; key: string }) {
@@ -169,7 +175,7 @@ describe("the public edge", () => {
 	}, 30_000);
 
 	test("proxy mode: the edge forwards to the runner's public address, and the origin refuses anything that did not come through it", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "yard-origin-"));
+		const dir = tempDir("yard-origin-");
 		const made = Bun.spawnSync(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem"), "-days", "2", "-subj", "/CN=origin"]);
 		expect(made.exitCode).toBe(0);
 		const port = free();
@@ -200,12 +206,7 @@ describe("the public edge", () => {
 		const [body, signature] = ticket.ticket.split(".") as [string, string];
 		const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
 		const forged = `${Buffer.from(JSON.stringify({ ...claims, sub: proxied.runnerId })).toString("base64url")}.${signature}`;
-		const refused = await new Promise<boolean>((resolve) => {
-			const ws = new WebSocket(ticket.edgeUrl, [`${TUNNEL_PROTOCOL}${forged}`]);
-			ws.onopen = () => resolve(false);
-			ws.onerror = () => resolve(true);
-		});
-		expect(refused).toBe(true);
+		expect(await tunnelRefused(ticket.edgeUrl, forged)).toBe(true);
 		const fresh = await tunnelRunner.test.runner.api.call("hosting.edgeTicket", {});
 		const frames: string[] = [];
 		const intruder = new WebSocket(fresh.edgeUrl, [`${TUNNEL_PROTOCOL}${fresh.ticket}`]);
@@ -214,12 +215,7 @@ describe("the public edge", () => {
 		expect(await (await viaEdge(proxyLabel, "/still-mine")).text()).toContain("hello from the app");
 		expect(frames.some((f) => f.includes(proxyLabel))).toBe(false);
 		// The same ticket twice is refused.
-		const again = await new Promise<boolean>((resolve) => {
-			const ws = new WebSocket(fresh.edgeUrl, [`${TUNNEL_PROTOCOL}${fresh.ticket}`]);
-			ws.onopen = () => resolve(false);
-			ws.onerror = () => resolve(true);
-		});
-		expect(again).toBe(true);
+		expect(await tunnelRefused(fresh.edgeUrl, fresh.ticket)).toBe(true);
 		intruder.close();
 		// The real tunnel comes back on its own.
 		await until(() => tunnelRunner.test.runner.hosting.state.tunnel === "connected", 10_000, "the tunnel again");
@@ -251,9 +247,7 @@ describe("the public edge", () => {
 		const third = await project(tunnelRunner.runnerId, tunnelRunner.test, "Third");
 		const res = await alex.request(`/v1/containers/${third.id}/apps/atlas/web/start`, { method: "POST", json: {} });
 		expect(res.status).toBe(409);
-		const error = (await res.json()) as { code: string; error: string };
-		expect(error.code).toBe("public_name_limit");
-		expect(error.error).toContain("free names");
+		expect(await res.json()).toMatchObject({ code: "public_name_limit", error: expect.stringContaining("free names") });
 		await root.json("/v1/admin/public-hosting/limits", { method: "PUT", json: { orgLabels: 10 } });
 	}, 60_000);
 

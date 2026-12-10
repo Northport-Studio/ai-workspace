@@ -1,21 +1,28 @@
 <script lang="ts">
 	/*
-	 * One project: its header over everything (what it is, where it stands, Open app and the next step), the context row,
-	 * then its chat at the left and its work at the right (`ProjectWork`). Below 900px the chat opens over the work from
+	 * One project: at the left its header (what it is, where it stands, Open app and the next step), the context row and
+	 * its work (`ProjectWork`); at the right, apart from them, its chat as a full-height column, resized by its left edge
+	 * and folded to a slim rail. Below 900px the chat opens over the work from
 	 * the header's Chat, and a question the agent waits on shows as a banner. The logic is `ProjectPage`; a finished
 	 * project shows read-only as `ClosedProject`.
 	 */
-	import DiscardChangesDialog from "#lib/files/DiscardChangesDialog.svelte";
+	import { plural } from "@yard/shared";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, IconButton, Icon, ImageLightbox, Menu, MenuItem, Modal, ProjectContextBar, ProjectHeader, ResizeHandle, Select, Spinner } from "@yard/shared/ui";
 	import ExpandOverlay from "#lib/canvas/ExpandOverlay.svelte";
 	import ChatPanel from "#lib/chat/ChatPanel.svelte";
+	import { ClosedArchive } from "#lib/container/archive.svelte.ts";
 	import ClosedProject from "#lib/container/ClosedProject.svelte";
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
+	import { ScreenshotState } from "#lib/container/screenshot.svelte.ts";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
-	import { ProjectPage } from "#lib/project/project.svelte.ts";
+	import { CHAT_RAIL } from "#lib/project/chat-dock.ts";
+	import { CHAT_COLUMN, ProjectPage } from "#lib/project/project.svelte.ts";
 	import ProjectMenu from "#lib/project/ProjectMenu.svelte";
 	import ProjectNextStep from "#lib/project/ProjectNextStep.svelte";
 	import ProjectWork from "#lib/project/ProjectWork.svelte";
+	import { viewRegistry } from "#lib/views/registry.svelte.ts";
+	import { hotkeys } from "#lib/hotkeys.svelte.ts";
+	import { inspect } from "#lib/inspect/inspect.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
@@ -30,15 +37,21 @@
 	project.start();
 	const container = $derived(project.container);
 	const closed = $derived(project.closed);
-	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+	// A closed project's archive: one per project, read by ClosedProject.
+	const closedId = $derived(closed?.id);
+	const archived = $derived(closedId ? new ClosedArchive(closedId) : null);
+	// The screenshot form of the project shown, made again when another project opens (its fields are saved per project).
+	const shotWorkspace = $derived(container?.workspaceId ?? null);
+	const shotSlug = $derived(container?.slug ?? null);
+	const shots = $derived(shotWorkspace && shotSlug ? new ScreenshotState(shotWorkspace, shotSlug) : null);
 	let titleInput = $state<HTMLInputElement | null>(null);
 	$effect(() => {
 		if (project.renaming) titleInput?.select();
 	});
-	const placeholder = $derived(project.askedChips.length ? "Ask about this change" : project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the runner is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
+	const placeholder = $derived(project.specPage ? "Say what to change in the spec" : project.offline ? "Reply. It is sent when the computer is back." : project.question ? "Answer in your own words, or type @ to add context" : container?.status === "done" ? "Ask for a change, or about the work" : "Steer the agent");
 	const place = $derived(chatPlaceLabel({ place: "project", project: true, focus: session.chatFocus }));
 
-	// The chat column, dragged by its right edge.
+	// The chat, a column at the right of the page beside the header and the work, dragged by its left edge.
 	let rowWidth = $state(0);
 	let origin = 0;
 	const chatWidth = $derived(project.columnWidth(rowWidth));
@@ -85,7 +98,12 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={project.width} data-view="container" data-container={project.slug} data-container-status={container?.status} data-container-agent={container?.agentState} data-project-view={project.tab} data-project-form={container ? (project.specPage ? "spec" : "project") : undefined}>
 	{#if container}
-		<PageWithChat {session} project inline pane={project.chatPane} head={chatHead} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} chips={project.askedChips} onremovechip={project.removeChip} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
+		<PageWithChat {session} project inline pane={project.chatPane} head={chatHead} big={project.big} status={project.headStatus.label ? { label: project.headStatus.label, tone: project.headStatus.tone } : undefined} {placeholder} oneditcontext={project.specPage ? undefined : () => (project.picking = true)}>
+			{@const column = !project.narrow && !project.big}
+			{@const folded = project.chatDock.folded}
+			<!-- From 900px the chat is a column of its own at the right, beside the header, the context row and the work, not under them. -->
+			<div class={column ? "flex min-h-0 min-w-0 flex-1" : "contents"} bind:clientWidth={rowWidth} data-project-row>
+			<div class={column ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"} data-project-main>
 			<ProjectHeader parents={project.parents} title={container.title} status={project.headStatus} people={project.faces} agents={project.agents} chat={project.narrow ? { open: project.pane === "chat", waiting: !!project.question, ontoggle: () => (project.pane = project.pane === "chat" ? "work" : "chat") } : undefined} titleSlot={project.renaming ? nameField : undefined} onrename={project.canEdit ? () => (project.renaming = true) : undefined} {actions} {menu} />
 			<ProjectContextBar
 				chips={project.contextChips}
@@ -118,17 +136,15 @@
 					<Button variant="secondary" onclick={() => (project.pane = "chat")}>Answer</Button>
 				</div>
 			{/if}
-			<div class="relative flex min-h-0 min-w-0 flex-1" bind:clientWidth={rowWidth} data-project-body>
-				{#if !project.narrow}
-					<section aria-label="Chat" class={["relative flex min-h-0 flex-col bg-bg", project.big ? "min-w-0 flex-1" : "flex-none border-r border-line"]} style={project.big ? undefined : `width:${chatWidth}px`} data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="left" data-chat-big={project.big ? "" : undefined}>
+			<div class="relative flex min-h-0 min-w-0 flex-1" data-project-body>
+				{#if !project.narrow && project.big}
+					<section aria-label="Chat" class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg" data-chat-window="open" data-chat-docked data-chat-pinned data-chat-side="right" data-chat-big>
 						{@render chat()}
-						{#if !project.big}
-							<ResizeHandle direction="horizontal" side="right" overlay class="absolute inset-y-0 -right-[3px] z-10 w-[5px]" label="Resize chat and work" value={chatWidth} min={320} max={Math.round(rowWidth * 0.6)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "right" }} ondragstart={() => (origin = chatWidth)} ondrag={(dx) => project.setChatWidth(origin + dx)} onreset={() => project.setChatWidth(null)} />
-						{/if}
 					</section>
-					{#if !project.big}<ProjectWork {project} />{/if}
+				{:else if !project.narrow}
+					<ProjectWork {project} registry={viewRegistry} register={(rows) => hotkeys.register(rows)} {inspect} />
 				{:else}
-					<ProjectWork {project} />
+					<ProjectWork {project} registry={viewRegistry} register={(rows) => hotkeys.register(rows)} {inspect} />
 					{#if project.pane === "chat"}
 						<button type="button" class="absolute inset-0 z-20 cursor-default border-none bg-scrim max-sm:hidden" aria-label="Close the chat" tabindex="-1" onclick={() => (project.pane = "work")}></button>
 						<section aria-label="Chat" class="absolute inset-y-0 right-0 z-30 flex w-[min(420px,100%)] min-h-0 flex-col border-l border-line bg-bg shadow-overlay max-sm:w-full max-sm:border-l-0 max-sm:shadow-none" data-chat-window="open" data-chat-pinned data-chat-side="left" data-chat-over>
@@ -139,10 +155,33 @@
 					{/if}
 				{/if}
 			</div>
+			</div>
+			{#if column}
+				<section aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-bg" style={`width:${folded ? CHAT_RAIL : chatWidth}px`} data-chat-window={folded ? "folded" : "open"} data-chat-docked data-chat-pinned data-chat-side="right">
+					{#if folded}
+						<!-- Folded to a rail: the chat stays mounted (its draft is kept), and the rail opens it again. -->
+						<button type="button" class="flex min-h-0 flex-1 flex-col items-center gap-3 border-none bg-transparent pt-3 text-fg-muted hover:bg-surface hover:text-fg" aria-expanded="false" aria-label="Open the chat" data-tip="Open the chat" onclick={() => project.toggleChatFold(false)} data-project-chat-fold>
+							<Icon name="chevron-left" size={14} />
+							<Icon name="chat" size={16} />
+							{#if project.question}<span class="size-2 rounded-full bg-warn" aria-label={`${project.agentLabel} asks a question`}></span>{/if}
+						</button>
+					{:else}
+						<ResizeHandle direction="horizontal" overlay class="absolute inset-y-0 -left-[3px] z-10 w-[5px]" label="Resize chat and work" value={chatWidth} min={CHAT_COLUMN.min} max={Math.round(rowWidth * CHAT_COLUMN.max)} title="Drag to resize, double-click to reset" data={{ "data-chat-resize": "left" }} ondragstart={() => (origin = chatWidth)} ondrag={(dx) => project.setChatWidth(origin - dx)} onreset={() => project.setChatWidth(null)} />
+						<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-small" data-project-chat-bar>
+							<Icon name="chat" size={14} class="flex-none text-fg-muted" />
+							<span class="font-semibold">Chat</span>
+							<span class="min-w-0 flex-1 truncate text-fg-muted">{project.agentLabel}{project.question ? " asks a question" : ""}</span>
+							<IconButton label="Fold the chat to the side" size={28} variant="bare" expanded={true} onclick={() => project.toggleChatFold(true)} data-project-chat-fold><Icon name="chevron-right" size={14} /></IconButton>
+						</div>
+					{/if}
+					<div class={["min-h-0 flex-1 flex-col", folded ? "hidden" : "flex"]}>{@render chat()}</div>
+				</section>
+			{/if}
+			</div>
 		</PageWithChat>
 	{:else if closed}
 		<!-- Finished is a state, not an error: the same sections, read-only, from the archive, and one button brings it back. -->
-		{#key closed.id}<ClosedProject {session} phone={project.phone} container={closed} base={project.base} />{/key}
+		{#key closed.id}<ClosedProject {session} phone={project.phone} container={closed} base={project.base} archived={archived!} />{/key}
 	{:else if project.missing}
 		<div class="grid h-full place-items-center p-6">
 			<div class="flex max-w-[380px] flex-col items-center gap-3 text-center" data-container-state="missing">
@@ -204,9 +243,9 @@
 
 {#if project.menuAnchor && container}<ProjectMenu {project} anchor={project.menuAnchor} />{/if}
 
-{#if container && project.canEdit}
+{#if container && shots && project.canEdit}
 	{#key container.slug}
-		<ScreenshotPopover workspaceId={container.workspaceId} container={container.slug} anchor={project.shotAnchor} onclose={() => (project.shotAnchor = null)} ontoast={(text) => toasts.show(text)} />
+		<ScreenshotPopover {shots} anchor={project.shotAnchor} onclose={() => (project.shotAnchor = null)} ontoast={(text) => toasts.show(text)} />
 	{/key}
 {/if}
 
@@ -227,7 +266,7 @@
 {/if}
 
 {#if project.pending}
-	<DiscardChangesDialog onconfirm={project.leave} oncancel={() => (project.pending = null)} />
+	<ConfirmDialog title="Discard unsaved changes?" body="The open file has changes that are not saved. Leaving drops them." confirmLabel="Discard changes" tone="danger" onconfirm={project.leave} oncancel={() => (project.pending = null)} />
 {/if}
 
 {#if project.lightbox.open}

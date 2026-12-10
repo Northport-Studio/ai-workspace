@@ -3,14 +3,14 @@
 	 * The slim bar under the work. A phone has room for the hash (its tooltip says the branch), the unsaved pill and the status: the rest is in "…".
 	 * What it does is `workspace-footer.svelte.ts`.
 	 */
-	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, SavePanel } from "@yard/shared/ui";
+	import { ConfirmDialog, Dot, FooterBar, FooterButton, HealthCard, HistoryList, Icon, IconButton, Menu, MenuDivider, MenuItem, Popover, SavePanel } from "@yard/shared/ui";
 	import DesktopDownloadButtons from "#lib/runners/DesktopDownloadButtons.svelte";
 	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
 	import { workspaceFooter, type WorkspaceFooterProps } from "./workspace-footer.svelte.ts";
 
 	let props: WorkspaceFooterProps = $props();
 	const bar = workspaceFooter(() => props);
-	const { session, place, canTerminal, onfeedback } = $derived(props);
+	const { session, place, canTerminal, onfeedback, chats } = $derived(props);
 	const open = $derived(bar.open);
 	const panel = $derived(bar.layout.panel);
 	const conflictWord = $derived(`${bar.conflictCount} conflict${bar.conflictCount === 1 ? "" : "s"}`);
@@ -26,7 +26,7 @@
 			<span class="flex flex-none" data-footer-more>
 				<IconButton label={bar.conflictCount ? `More, ${conflictWord}` : "More"} size={44} active={open?.what === "more"} class="relative" onclick={(event: MouseEvent) => bar.toggle("more", (bar.moreButton = event.currentTarget as HTMLElement))}>
 					<Icon name="dots" size={20} />
-					{#if bar.conflictCount > 0}<span class="absolute right-2 top-2 size-2 rounded-full bg-danger" aria-hidden="true"></span>{/if}
+					{#if bar.conflictCount > 0}<Dot tone="danger" class="absolute right-2 top-2" />{/if}
 				</IconButton>
 			</span>
 		{:else}
@@ -39,6 +39,9 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
+		{#if !bar.phone && chats}
+			<FooterButton data={{ "data-chat-button": "", "data-chat-button-unread": chats.unread ? String(chats.unread) : undefined, "aria-expanded": String(chats.open) }} icon="chat" label={chats.unread ? `Chats · ${chats.unread} unread` : "Chats"} active={chats.open} onclick={chats.toggle} />
+		{/if}
 		{#if !bar.phone && bar.downloads}
 			<FooterButton data={{ "data-footer-desktop": "" }} icon="download" label="Desktop app" active={open?.what === "desktop"} onclick={bar.fromEvent("desktop")} />
 		{/if}
@@ -57,7 +60,7 @@
 		<MenuItem onselect={() => bar.fromMore("history")}><span data-footer-item="history">History</span></MenuItem>
 		<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("git"))}><span data-footer-item="git">Git</span></MenuItem>
 		{#if canTerminal}<MenuItem onselect={() => (bar.close(), bar.layout.openPanel("terminal"))}><span data-footer-item="terminal">Terminal</span></MenuItem>{/if}
-		<MenuItem onselect={() => (bar.close(), bar.goRunners())}><span data-footer-item="runner">Runners</span></MenuItem>
+		<MenuItem onselect={() => (bar.close(), bar.goRunners())}><span data-footer-item="runner">Computers</span></MenuItem>
 		{#if bar.downloads}<MenuItem onselect={() => bar.fromMore("desktop")}><span data-footer-item="desktop">Desktop app</span></MenuItem>{/if}
 		<MenuItem onselect={() => (bar.close(), onfeedback())}><span data-footer-item="feedback">Send feedback</span></MenuItem>
 		{#if bar.conflictCount > 0}

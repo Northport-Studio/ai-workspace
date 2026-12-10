@@ -5,6 +5,7 @@
 	 * `uploads/messages/<id>/` and is shown inline when it is a picture. Only the author edits or deletes a message.
 	 */
 	import { untrack } from "svelte";
+	import { copyText } from "#lib/format/nav.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ConversationMessageDto, InboxItem } from "@yard/shared/contract";
@@ -12,7 +13,7 @@
 	import { Avatar, Button, carriesItems, Icon, IconButton, MentionPeek, ProposalCard, dragCarries, itemOfWorkRef, readDrop, setItemDrag, MessageActions, MessageReactions, PageHeader, ReferenceCard, TextArea, TextField, UseInMenu, cx, type LinkedRow } from "@yard/shared/ui";
 	import { NavItemActions, projectRow } from "#lib/workspace/nav-items.svelte.ts";
 	import type { Reference } from "@yard/shared/doc";
-	import type { EntityRef } from "@yard/shared/entity";
+	import { entityHref, type EntityRef } from "@yard/shared/entity";
 	import { api, unwrap } from "#lib/api.ts";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
 	import { MentionPeeks, mentionHost } from "#lib/chat/mention-peek.svelte.ts";
@@ -29,7 +30,7 @@
 	import { CONVERSATION_FILE_FILTERS, CONVERSATION_TABS, asConversationTab, conversationFiles, filterCounts, filterFiles, sendFilesBody, type ConversationFile, type ConversationFileFilter } from "#lib/messages/conversation-files.ts";
 	import { ConversationView, INBOX_FILTERS, InboxList, MessageFileUse, conversationLabel, messageReference, messagesFor, plainMessage, taskFromMessage, useInProjects, type InboxFilter } from "#lib/messages/messages.svelte.ts";
 	import { SvelteMap } from "svelte/reactivity";
-	import { resultHref } from "#lib/search/search.svelte.ts";
+
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -164,11 +165,12 @@
 	}
 	const filesFolder = $derived(openId ? `uploads/messages/${openId}` : "uploads/messages");
 	const sidePanelLabel = $derived(tab ? (CONVERSATION_TABS.find((t) => t.id === tab)?.label ?? "") : "");
-	const openLinked = (row: LinkedRow) => goto(resultHref({ ref: row.key }, base, (id) => session.containers.find((container) => container.id === id)?.slug));
+	const projectSlug = (id: string) => session.containers.find((container) => container.id === id)?.slug;
+	const openLinked = (row: LinkedRow) => goto(entityHref(row.key, base, { projectSlug }));
 	const openItem = (item: InboxItem) => {
 		if (item.place.key.startsWith("conversation:")) return go(item.place.key.slice("conversation:".length));
 		// A mention or comment elsewhere opens the thing it was written in (a doc, a task, a calendar entry, …).
-		return goto(resultHref({ ref: item.place.key }, base, (id) => session.containers.find((container) => container.id === id)?.slug));
+		return goto(entityHref(item.place.key, base, { projectSlug }));
 	};
 
 	// ── New message ─────────────────────────────────────────────────────
@@ -235,7 +237,7 @@
 	const githubPill = $derived((url: string, text: string | null) => github.pill(url, text, githubPlace));
 	const referencePill = $derived((source: string) => github.referencePill(source, githubPlace));
 	const mentions = $derived(new MentionPeeks(mentionHost({ session, workspaceId, base, project: () => null })));
-	const refHref = (key: string) => resultHref({ ref: key }, base, (id) => session.containers.find((container) => container.id === id)?.slug);
+	const refHref = (key: string) => entityHref(key, base, { projectSlug });
 	/** People, tasks, projects, dates and messages are chips here too (an agent's reply draws only what it can open). */
 	const OWN_CHIPS = new Set(["task", "project", "person", "date", "cycle", "calendar-entry", "conversation", "conversation-message"]);
 	const referenceChip = $derived((ref: Reference) => {
@@ -268,12 +270,8 @@
 		if (chip?.matches(":focus-visible")) mentions.focus(chip);
 	}
 	async function copy(text: string, said: string) {
-		try {
-			await navigator.clipboard.writeText(text);
-			session.toast(said);
-		} catch {
-			session.toast("Could not copy", "error");
-		}
+		if (await copyText(text)) session.toast(said);
+		else session.toast("Could not copy", "error");
 	}
 	/** Tasks made here, so "Links here" names them rather than showing their ids. */
 	const madeTasks = new SvelteMap<string, string>();
@@ -439,7 +437,7 @@
 					</div>
 				{:else}
 					<div class="mt-1 flex items-center gap-2" data-message-file={path} draggable="true" ondragstart={(event) => dragFile(event, path)} role="group" aria-label={fileName(path)}>
-						<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/files?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
+						<a class="flex min-w-0 items-center gap-1 text-body underline" href={`${base}/everything?path=${encodeURIComponent(path)}`}><Icon name="paperclip" size={13} /><span class="truncate">{fileName(path)}</span></a>
 						<UseInMenu {projects} name={fileName(path)} busy={fileUse.busy === path} onpick={(id) => useIn(path, id)} />
 					</div>
 				{/if}
@@ -499,7 +497,7 @@
 					<option value="">Send to…</option>
 					{#each sendTargets as target (target.id)}<option value={target.id}>{conversationLabel(target)}</option>{/each}
 				</select>
-				<a class="text-small text-accent-text hover:underline" href={`${base}/files?path=${encodeURIComponent(filesFolder)}`} data-file-open-files>Open in Files</a>
+				<a class="text-small text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(filesFolder)}`} data-file-open-files>Open in Files</a>
 				<Button size="xs" variant="ghost" onclick={() => (picked_files = [])}>Clear</Button>
 			</div>
 		{/if}
@@ -535,7 +533,7 @@
 			<section class="mt-3 rounded border border-line" data-file-preview>
 				<header class="flex items-center gap-2 border-b border-line px-3 py-2">
 					<span class="min-w-0 flex-1 truncate text-body font-medium">{preview.name}</span>
-					{#if preview.kind === "link"}<a class="text-small text-accent-text hover:underline" href={preview.path} target="_blank" rel="noopener">Open</a>{:else}<a class="text-small text-accent-text hover:underline" href={`${base}/files?path=${encodeURIComponent(preview.path)}`}>Open in Files</a>{/if}
+					{#if preview.kind === "link"}<a class="text-small text-accent-text hover:underline" href={preview.path} target="_blank" rel="noopener">Open</a>{:else}<a class="text-small text-accent-text hover:underline" href={`${base}/everything?path=${encodeURIComponent(preview.path)}`}>Open in Files</a>{/if}
 				</header>
 				{#if preview.kind === "image"}<img class="max-h-56 w-full object-contain" src={fileUrl(preview.path)} alt={preview.name} />{/if}
 				<p class="px-3 pt-2 text-small text-fg-muted" data-file-shared>Shared by {preview.by.name} in {where} · {relativeTime(preview.at)} · <button type="button" class="text-accent-text hover:underline" onclick={() => side("m", preview.messageId)}>Show message</button></p>

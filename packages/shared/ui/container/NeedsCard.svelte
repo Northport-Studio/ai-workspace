@@ -112,14 +112,14 @@
 	{#if metHere}
 		<span class="flex items-center gap-2 text-body text-fg" role="status" data-needs-here><Icon name="check-circle" size={16} class="flex-none text-ok-text" />This box already has it: checks run here.</span>
 	{:else if !loaded}
-		<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={14} tone="current" />Looking for runners…</span>
+		<span class="flex items-center gap-2 text-small text-fg-muted"><Spinner size={14} tone="current" />Looking for computers…</span>
 	{:else}
 		{@const fits = runners.filter((r) => r.state !== "missing")}
 		{@const misfits = runners.filter((r) => r.state === "missing")}
 		{#if fits.length}
 			<div class="flex min-w-0 flex-col gap-1.5">
 				<span class="text-small font-semibold text-fg-muted">Fits</span>
-				<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface p-0.5" aria-label="Runners that fit this need">
+				<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface p-0.5" aria-label="Computers that fit this need">
 					{#each fits as runner, i (runner.id)}
 						{@const state = RUNNER_STATE[runner.state]}
 						{@const probe = probeOn(runner.id)}
@@ -166,7 +166,7 @@
 				{/if}
 			</div>
 		{:else}
-			<p class="m-0 text-small text-fg-muted" data-needs-none>No runner you can use fits yet. Install Yard on a machine that has it and connect it.</p>
+			<p class="m-0 text-small text-fg-muted" data-needs-none>No computer you can use fits yet. Install Yard on a machine that has it and connect it.</p>
 		{/if}
 		{#if misfits.length}
 			<p class="m-0 text-small text-fg-muted" data-needs-misfits>Doesn't fit: {misfits.map((r) => `${r.name} (${r.missing.join(", ") || "does not match"})`).join("; ")}</p>

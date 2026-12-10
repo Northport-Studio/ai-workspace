@@ -69,7 +69,7 @@ export interface AddOrgChecks {
 export function planAddOrg(saved: PersistedConfig | null, id: string, token: string, checks: AddOrgChecks = {}): AddOrgPlan {
 	if (!validOrgId(id)) return { action: "refuse", reason: `invalid org id: ${id}` };
 	if (id === PRIMARY_ORG) return { action: "refuse", reason: `${PRIMARY_ORG} is the first org's own namespace: pick another id` };
-	if (token.trim().length < 3 || /\s/.test(token)) return { action: "refuse", reason: "that does not look like a runner token" };
+	if (token.trim().length < 3 || /\s/.test(token)) return { action: "refuse", reason: "that does not look like a computer token" };
 	const orgs = saved?.orgs ?? [];
 	const existing = orgs.find((o) => o.id === id);
 	if (existing && (existing.token === token || existing.replacedTokens?.includes(tokenHash(token)))) return { action: "unchanged" };
@@ -80,7 +80,7 @@ export function planAddOrg(saved: PersistedConfig | null, id: string, token: str
 		// A directory left by an earlier runner of this org (removed with `remove-org`, or a copy): whose it is now is not known.
 		if (!next?.ok || !owner || owner === next.runnerId) return { action: "add", release: null };
 		if (replace) return { action: "add", release: owner };
-		return { action: "confirm", runnerId: owner, question: `orgs/${id} belongs to runner ${owner}. Let this token's runner (${next.runnerId}) take it over?` };
+		return { action: "confirm", runnerId: owner, question: `orgs/${id} belongs to computer ${owner}. Let this token's computer (${next.runnerId}) take it over?` };
 	}
 	if (!next) return { action: "refuse", reason: `org ${id} is already added` };
 	const release = owner && owner !== next.runnerId ? owner : null;
@@ -91,7 +91,7 @@ export function planAddOrg(saved: PersistedConfig | null, id: string, token: str
 	// The saved token's runner was deleted in Yard, or its token rotated away: nothing to lose.
 	if (!previous.ok) return { action: "update", replaces: owner, release };
 	if (replace) return { action: "update", replaces: previous.runnerId, release };
-	return { action: "confirm", runnerId: previous.runnerId, question: `org ${id} is served here by runner ${previous.runnerId}, which still works. Replace it with this token's runner (${next.runnerId})?` };
+	return { action: "confirm", runnerId: previous.runnerId, question: `org ${id} is served here by computer ${previous.runnerId}, which still works. Replace it with this token's computer (${next.runnerId})?` };
 }
 
 /** Writes what `planAddOrg` decided: the org's token, its directory, and the directory's owner released when asked. */
@@ -192,6 +192,6 @@ export async function adoptOrgLayout(config: RunnerConfig, exec: HostExec): Prom
 			log.warn("org_layout_boxes_not_removed", { error: String(err) });
 		}
 	}
-	if (result.migrated) log.info("org_layout_migrated", { org: PRIMARY_ORG, backup: result.backup, rollback: "stop the runner, run `yard runner org-layout rollback`, start the previous version" });
+	if (result.migrated) log.info("org_layout_migrated", { org: PRIMARY_ORG, backup: result.backup, rollback: "stop Yard, run `yard runner org-layout rollback`, start the previous version" });
 	return result;
 }

@@ -44,10 +44,11 @@
 	 * - `float`: pills over a board, each with the overlay shadow.
 	 * - `dock`: one bar floating at the bottom of a list page (Files, Projects): the count in bold, the actions with
 	 *   their icons, More, Clear and Shortcuts. On a phone it lies along the bottom edge: the count as a badge, the
-	 *   actions marked `keep` with their short label, and More, which holds the rest and Clear. The caller puts it in a
-	 *   `relative` box the height of the page.
+	 *   actions marked `keep` with their short label, and More, which holds the rest and Clear. When a wider screen
+	 *   still can't fit every action, the last ones not marked `keep` move into More. The caller puts it in a `relative` box the height
+	 *   of the page.
 	 */
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 	import Icon from "../Icon.svelte";
 	import { PHONE_BELOW } from "../breakpoints.ts";
 	import { cx } from "../cx.ts";
@@ -92,7 +93,33 @@
 		query.addEventListener("change", read);
 		return () => query.removeEventListener("change", read);
 	});
-	const onBar = $derived(actions.filter((action) => !action.more && (!phone || action.keep)));
+	/** `dock`: the bar, and how many of its actions went into More because they didn't fit (the last ones not `keep`). */
+	let dock = $state<HTMLElement | null>(null);
+	let dropped = $state(0);
+	$effect(() => {
+		const el = dock;
+		void actions.length;
+		void phone;
+		if (!el) return;
+		const fit = () => {
+			dropped = 0;
+			const shrink = () => {
+				if (el.scrollWidth <= el.clientWidth || dropped >= onBarAll.filter((action) => !action.keep).length) return;
+				dropped += 1;
+				void tick().then(shrink);
+			};
+			void tick().then(shrink);
+		};
+		const watch = new ResizeObserver(fit);
+		watch.observe(el.parentElement ?? el);
+		return () => watch.disconnect();
+	});
+	const onBarAll = $derived(actions.filter((action) => !action.more && (!phone || action.keep)));
+	const onBar = $derived.by(() => {
+		const spare = onBarAll.filter((action) => !action.keep);
+		const gone = new Set(spare.slice(spare.length - dropped));
+		return dropped ? onBarAll.filter((action) => !gone.has(action)) : onBarAll;
+	});
 	const inMore = $derived(actions.filter((action) => !onBar.includes(action)));
 	const hasMore = $derived(inMore.length > 0 || (phone && !!onclear));
 
@@ -169,14 +196,15 @@
 	{@const DOCK_BUTTON = "inline-flex h-8 flex-none items-center justify-center gap-2 rounded-control border px-3 text-small font-medium transition-colors disabled:opacity-50 max-sm:h-11"}
 	<div
 		class={cx(
-			"absolute bottom-4 left-[min(50%,556px)] z-30 flex h-12 max-w-[calc(100%-32px)] -translate-x-1/2 animate-rise-in items-center gap-2 overflow-x-auto rounded-panel border border-line-overlay bg-surface pr-2 pl-4 text-small whitespace-nowrap shadow-overlay",
-			"max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-14 max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none",
+			"absolute inset-x-4 bottom-4 z-30 mx-auto flex h-12 w-fit max-w-[calc(100%-32px)] animate-rise-in items-center gap-2 overflow-x-auto rounded-panel border border-line-overlay bg-surface pr-2 pl-4 text-small whitespace-nowrap shadow-overlay",
+			"max-sm:inset-x-0 max-sm:bottom-0 max-sm:mx-0 max-sm:h-14 max-sm:w-auto max-sm:max-w-none max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:shadow-none",
 			klass,
 		)}
 		role="toolbar"
 		aria-label={label}
 		data-selection-bar={count}
 		{...data}
+		bind:this={dock}
 	>
 		<b class="flex-none font-bold text-fg max-sm:mr-auto max-sm:rounded-control max-sm:bg-surface-active max-sm:px-2 max-sm:py-1" aria-live="polite" data-selection-count {...countData}>{said}</b>
 		{#each onBar as action (action.id)}

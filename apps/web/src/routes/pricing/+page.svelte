@@ -42,7 +42,7 @@
 			<section class="grid gap-6 border-t border-line py-12 md:grid-cols-[1fr_2fr] md:gap-12" aria-labelledby="features">
 				<div class="flex flex-col gap-2">
 					<h2 id="features" class="m-0 text-h2 font-bold">Every feature, for everyone</h2>
-					<p class="m-0 text-fg-muted">Nothing is counted or limited: workspaces, projects, agents, monitors and the runners you bring.</p>
+					<p class="m-0 text-fg-muted">Nothing is counted or limited: workspaces, projects, agents, monitors and the computers you bring.</p>
 				</div>
 				<dl class="m-0 grid gap-x-6 gap-y-4 sm:grid-cols-[200px_1fr]">
 					{#each PRICING.features as item (item.title)}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SITE } from "#lib/marketing/content.ts";
+	import { copyText } from "#lib/format/nav.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
 	import { Icon } from "@yard/shared/ui";
 	import type { Snippet } from "svelte";
@@ -22,7 +23,7 @@
 	const headings = $derived(given ?? page.headings);
 
 	/** The heading being read: the last one scrolled past the sticky header. "On this page" marks it with an olive line. */
-	let reading = $state(0);
+	let reading = $state(0); // ui-state: the heading scrolled to
 	$effect(() => {
 		const ids = headings.map((heading) => heading.id);
 		const onscroll = () => {
@@ -56,12 +57,7 @@
 		const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-copy]");
 		const code = button?.closest(".code-block")?.querySelector("pre")?.innerText;
 		if (!button || code === undefined) return;
-		try {
-			await navigator.clipboard.writeText(code);
-			button.textContent = "Copied";
-		} catch {
-			button.textContent = "Select the text to copy it";
-		}
+		button.textContent = (await copyText(code)) ? "Copied" : "Select the text to copy it";
 		setTimeout(() => (button.textContent = "Copy"), 1600);
 	}
 </script>

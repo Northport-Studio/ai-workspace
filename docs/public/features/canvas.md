@@ -1,11 +1,11 @@
 ---
 title: "Docs, prototypes and canvases"
 slug: features/canvas
-description: The workspace holds its docs, prototypes, work and canvases directly; docs gather what a piece of work needs, listed with prototypes, canvases and research in the sidebar's Library, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
+description: The workspace holds its docs, prototypes, projects and canvases directly; docs gather what a piece of work needs, found from Home, Recents and Everything, one composer to start work from anywhere (⌘J), chats per doc, Uploads, and the canvases the workspace and its projects keep.
 section: How-to
 group: Plan in docs
 order: 1
-updated: 2026-11-11
+updated: 2026-12-09
 covers:
   - apps/web/src/lib/library/**
   - apps/api/src/lib/docs-merge.ts
@@ -40,36 +40,32 @@ A **doc** is where a piece of work is gathered: what people said, the
 screens as they are today, the code it touches. It is a page of text and
 blocks that grows downwards: pasted text, files, repositories, other docs,
 prototypes, projects and research. Nothing is opened for you: the workspace
-opens on **Home**, and you pick a doc from the sidebar or from the **Docs**
-page. Work starts from one **composer**, which **Start work** (or `⌘J`, from
-anywhere in the workspace) opens over whatever you are looking at. The
-projects that come out of it are listed under **Work**. What you ask is
+opens on **Home**, and you pick a doc from Home's **Docs** card, from
+**Recents** in the sidebar or from **Everything**. Work starts from one
+**composer**, which **Start work** (or `⌘J`, from anywhere in the workspace)
+opens over whatever you are looking at. The projects that come out of it are
+listed under **Projects** in the sidebar. What you ask is
 answered in the **chats** on the right, each kept with the doc it was started
 on. Everyone in the workspace sees the same docs, live.
 
-The sidebar is the same on every page: a rail of places (**Home**, **Work**,
-**Library**, **Chats**, **Files**, **Live**, **Feedback**; **Repositories**,
-**People** and **Settings** at its foot) and one list beside it with what is in
-the place you are in. A doc, a prototype, a canvas and an investigation
-are in the **Library**: its list has **Docs** (archived docs
-wait under **Archived**), **Prototypes**, **Canvases** and **Research** (an
-[investigation](investigations.md) is a doc named "Investigate: …"), a few rows
-of each with **All n** to its page, a **Filter the library** field and a chip
-per kind. **+** in its header makes a new doc, prototype or canvas.
-These are the workspace's kinds of things, side by side, held by the
-workspace itself: there are no boards. On a canvas the list is that canvas:
-**Find on this canvas** and **On this tab**, its blocks as a tree, with a link
-back to the Library. Under them, **From the Library** (folded at first) keeps
-the docs and prototypes at hand, to drag onto the canvas. **Customize sidebar** (in **More in workspace**) hides a
-folder of Resources (Docs, Prototypes, Sheets, Repos, Research) and puts them in
-your order; a hidden folder's things still open by their address and show in
-Files. The button in the list's header (or `⌘\`/`Ctrl+\`, and
-`⌘B`/`Ctrl+B`) hides the list, leaving the rail, and its right edge is dragged
-to make it wider. The keys `1` to `3` go to Home, Work and Monitors.
+The sidebar is the same on every page. At its top are **Search** (`⌘K`),
+**Home**, **Inbox** and [**Everything**](everything.md); under them are the
+sections **Recents** (what you opened last), **Projects**, **Messages** and
+**Unread**, and any section a mod adds. At its foot are **Mods**,
+**Computers**, workspace settings and **More in workspace** (Calendar, Plan,
+Pinned, Prototypes, Monitors, Feedback and the rest, **New doc**
+and **New prototype**, and **Customize sidebar**, which hides
+sections and puts them in your order). Docs, prototypes and research (an
+[investigation](investigations.md) is a doc named "Investigate: …") are the
+workspace's kinds of things, side by side, held by the workspace itself:
+there are no boards. Home has a card for each kind with its newest rows, and
+Everything lists them all, with a chip per kind. `⌘\`/`Ctrl+\` (or
+`⌘B`/`Ctrl+B`) hides the sidebar, and its right edge is dragged to make it
+wider. The keys `1` to `3` go to Home, Projects and Monitors.
 
-The **Docs**, **Prototypes** and **Canvases** pages show
-every item as a card with a search field and a **New …** button; a card has
-the same **⋯** menu as its sidebar row.
+The **Prototypes** page (in **More in workspace**) shows every prototype as a
+card with a search field and a **New …** button; a card has the same **⋯**
+menu as its sidebar row.
 
 Every row of a doc, prototype, project or research has a **⋯** menu, and a
 right-click on the same thing anywhere else (a row of Home's **Needs you** or
@@ -92,9 +88,13 @@ Then **Open in new tab**, **Pin to the sidebar** (**Unpin**), **Copy link**,
 **Tick the whole doc** (docs), **Archive** or **Restore** (docs; **Close
 project** for a project) and **Delete…** (docs and prototypes). A row can
 also be dragged onto the work composer, a chat's reply box, a doc, a canvas
-or a project to add it as context. A project's row in the sidebar takes docs,
-prototypes, blocks, files and repositories; what it does not take (another
-project, for one) is refused, and a note says why.
+or a project to add it as context. A project's row in the sidebar takes
+anything that can be context: docs, prototypes, blocks, files, repositories,
+monitors, and what [Everything](everything.md) lists (a task, a chart, a mod's
+kind). The row lights up while you hold something over it. Dropped, its files
+go into the project and a note says what was added, with **Undo**: that takes
+the links and the files back out. What it does not take (another project, or
+a thing set not to be context) is refused, and a note says why.
 
 Projects in the sidebar's **Active** list are grouped by what they wait for.
 Within a group, drag a project above or below another to put them in your
@@ -163,7 +163,7 @@ Click a card to select it: a picture or file pasted then goes in right after
 that card. With the Cards block selected, or the cursor inside it, pasted files
 go in as its last cards.
 
-Each doc is a Markdown file on the runner, `docs/<id prefix>-<slug>.md` (for
+Each doc is a Markdown file on the computer, `docs/<id prefix>-<slug>.md` (for
 example `docs/hhfs2a83-launch-plan.md`): its title as the
 heading, a placed block as `[[block:<id>]](label)`, another doc as
 `[[doc:<id>]](title)`, a Cards block as a ` ```cards ` fence of them, and a
@@ -178,7 +178,7 @@ before or after a rename (any file of `docs/` that starts with the doc's id
 prefix), still goes into the doc, merged with what was written meanwhile, and
 the old file is removed. `.yard/docs.json` lists each doc's file and the paths
 it had before. Files named before the prefix move to the new names once, the
-first time the runner writes the docs out.
+first time the computer writes the docs out.
 
 Canvases from before docs were moved once, for everyone: the workspace's first
 canvas became the doc "Main", a group a heading followed by a Cards block of
@@ -193,7 +193,7 @@ docs, with their pages, the files and prototypes placed in them and the chats
 started on them, joined the workspace's docs the first time it was opened
 after the change, keeping their addresses, so links, pins, chats, feedback and
 projects that pointed at them still open them. A board's other tabs became
-canvases, listed under **Canvases**. An old board address (`/b/<board>/…`)
+extra canvases, which are no longer shown (see [The canvas](#canvas)). An old board address (`/b/<board>/…`)
 opens the workspace's Docs, Uploads or the prototype it named.
 
 Nothing is restricted within a workspace: its docs are open to everyone in it,
@@ -229,7 +229,7 @@ reference is not part of it; there is no separate list to tick.
 **Add repo** in the header opens the list of the workspace's repositories on
 a new line at the end of the doc; picking one mentions it there (and puts its
 block on the workspace's canvas when it has none yet). **/** after a space in
-a line, **@**, or a drag from the Files panel does the same where you write.
+a line, **@**, or a drag from Everything does the same where you write.
 
 Work you start from the doc begins with these repositories: **Add this doc**
 in the work composer adds them as repository chips, and the doc's chat reads
@@ -260,18 +260,18 @@ chat that asked as one message, "You answered in the doc: …", so the agent
 carries on from all of them at once. Picks not sent yet are sent when you
 open another doc or leave the library. A question fence the doc cannot read
 stays a code block. Viewers see the questions without being able to answer.
-The agent asks in the doc on runners from version 0.31.0; on older ones it
+The agent asks in the doc on computers from version 0.31.0; on older ones it
 asks in the chat.
 
 ## Files of a doc {#files}
 
-The files of the workspace are in its [Files page](files.md#files-page)
-(**Files** in the sidebar): the docs,
+The files of the workspace are in [Everything](files.md#files-page)
+(the **Files** chip, then **Browse folders**): the docs,
 `prototypes/` and `research/`, then `uploads`, the repositories, monitors and
 sources.
 
 **Opening and ticking are separate.** A file opened from a doc block, the
-Files panel, Uploads, a chat or a prototype's page opens in the **file
+Files view, Uploads, a chat or a prototype's page opens in the **file
 dialog** over the page, which stays as it was beneath: the file itself (a PDF
 paged, a picture, a note's text), what it is, where it is, who added it and
 the docs it is placed in. **Use it:** offers what is open now: **Attach to
@@ -294,9 +294,9 @@ and a chat on the doc reads it anyway.
 Every box you write in to start something or to reply is the same composer, in
 one of two variants. Both have the same tools: the paperclip's **Attach**
 menu (this device, a workspace file with `@`, and, where they apply, blocks,
-a repository or a screenshot), `@` to add anything under **Resources** in the
-sidebar (docs, prototypes, sheets, repositories, research), a block of the
-page, or a file, `/` commands, the microphone, the model pill (the agent, model and
+a repository or a screenshot), `@` to add a pinned thing, a block of the
+page, any doc, prototype, sheet, repository or research of the workspace, or a
+file, `/` commands, the microphone, the model pill (the agent, model and
 effort), what the conversation used, and **Queue**, **Steer** and **Stop**
 while an agent works. Pasting or dropping files attaches them, up to 50 MB
 each; a file that is too large, or whose upload stops, stays out and the
@@ -351,14 +351,14 @@ spec**, **Build prototype**, **Investigate** or **Refine**. `/ask`, `/work`,
 canvas or monitor `⌘J` was pressed on. Add more with **+** (the context picker,
 see [below](#context-picker)), `@`, **Attach** (**Blocks** opens the same
 picker; **A repository** lists the workspace's repositories), a drag from the
-sidebar, the Files panel, a canvas or a chat tab, or **Add this doc**.
+sidebar, Everything, a canvas or a chat tab, or **Add this doc**.
 On a doc, what is ticked (or, on a canvas, selected) shows as chips too,
 and removing such a chip unticks it. Your sidebar **Pinned** items are not
 added by themselves: `@` offers them first. For **Work**, each repository chip shows where the project
 starts in it (`new from main` by default); see [the branch a project starts
 from](repositories-and-git.md#the-branch-a-project-starts-from).
 
-When the runner is offline, or for a viewer, the line under the composer says
+When the computer is offline, or for a viewer, the line under the composer says
 why and nothing can be started. Offline, what you wrote is kept as a draft in
 this browser and sent when the connection is back.
 
@@ -384,7 +384,7 @@ add here." **Add this doc** adds it, with the
 [repositories it references](#doc-repos); the **×** dismisses the banner.
 
 Drag a row of the sidebar (a doc, prototype, project or research), a row of
-the Files panel, a chat tab or blocks of a canvas onto it: it gets an accent
+Everything, a chat tab or blocks of a canvas onto it: it gets an accent
 border and "Drop to add as context", and what you drop becomes a chip.
 
 ## Chats belong to a doc {#chats}
@@ -432,7 +432,7 @@ first.
 Nothing is filed for you:
 **Move to…** suggests the folder where similar files already are and the
 kind's own group, lists the folders, and makes a new one. Moving keeps a
-block's id, so every doc and chat that uses it keeps working; on the runner
+block's id, so every doc and chat that uses it keeps working; on the computer
 its file moves to `files/<folder>/`. **Not moved yet** hides what was moved.
 
 **Delete** (the bin on a row, or on the selection) asks first and says which
@@ -455,29 +455,11 @@ have no canvas.
 
 ## A canvas in a doc {#a-canvas-in-a-doc}
 
-A canvas of the workspace (listed under **Canvases** in the sidebar) can be
-placed in a doc, as a block of its own: one row with the canvas's name, how
-many blocks it holds and when it last changed.
-
-- **Expand** shows a small, read-only copy of the canvas in the doc. Drag it
-  to pan; the buttons zoom and **Fit** shows every block again. **Collapse**
-  folds it back to one row. Whether it is expanded is kept in the doc, for
-  everyone, and after a reload.
-- **Full screen** shows the same read-only canvas in a window over the doc;
-  **Esc** or **Close** closes it.
-- **Open** (or the canvas's name) goes to the canvas itself, its page,
-  where it is edited.
-
-To place one, type `/canvas` in the doc and pick a canvas, or
-**New canvas** to make one there and then. Dragging a canvas from the sidebar
-onto a doc, or **Reference in…** in its ⋯ menu, places it too. In the doc's
-file it is `[[canvas:<id>]](label)` alone on a line. A canvas that was deleted,
-or that you may not open, reads "Not available".
-
-Agents make canvases for material that is spatial (code excerpts side by
-side, a diagram, groups) with `yard canvas create "<title>" --doc <doc>` and
-embed them in the doc they support; the explanation stays in the doc's text.
-An [investigation](investigations.md) does this when its evidence needs it.
+Docs used to embed extra canvases of the workspace. Those canvases are gone
+(see [The canvas](#canvas)), so nothing new can be placed, and an embed
+already in a doc's file (`[[canvas:<id>]](label)` alone on a line) reads
+"Not available". Agents put spatial material (code excerpts side by side, a
+diagram) on the workspace's canvas instead, and explain it in the doc's text.
 
 ## Prototypes and specs {#prototypes}
 
@@ -489,11 +471,11 @@ brings those screens' pictures and their comments.
 
 ## The canvas {#canvas}
 
-A sheet (a canvas) is a quick group of resources: paste reference files and images, drag anything in, and see them
-at a glance, each where you put it. The workspace's sheets are listed under **Sheets** in Resources, and a
-project keeps one of its own. Dragging a sheet onto a chat or a draft gives everything on it, nested sheets included,
-each thing once; what is cut off past ten links is listed in the draft. A canvas of the workspace is an item like a doc
-or a prototype: it opens as a page of its own, and it **gathers** what you put
+A canvas is a quick group of resources: paste reference files and images, drag anything in, and see them
+at a glance, each where you put it. A workspace has one canvas, its main one, and a
+project keeps one of its own. Extra canvases beside the main one (once called sheets) are gone: ones made
+before are kept in the workspace's data but no longer listed or opened, and what was on them stays in the
+workspace's [history](history.md). The workspace's canvas opens as a page of its own, and it **gathers** what you put
 on it rather than owning it (see [What a canvas gathers](#gathers)). What
 follows describes it. The workspace's docs
 from before docs can still be shown as their canvas by adding `?canvas=1` to
@@ -654,7 +636,7 @@ then `Esc` in it puts it away again. Viewers do not get it. While it is there,
 - Remove a chip with its **×** and that block is deselected. Nothing but the
   chips goes along.
 - **+** (or **Blocks** under **Attach**) opens the picker (below) to add
-  blocks from the docs' library and other canvases.
+  blocks from the docs' library and the canvas.
 - A prototype asked for here goes on the open tab, joined to the selected
   blocks.
 - Starting something clears the selection.
@@ -673,19 +655,15 @@ with **More** for what else the selection can do:
 ### Edit context: the picker {#context-picker}
 
 **+** in the work composer (or **Blocks** under its **Attach**) opens
-**Context for this work**. Its categories on the left (**Docs**, **Canvases**,
-**Prototypes**, **Work**, **Research**, **Repositories**, **Blocks**, **Files**)
-each list their things with a checkbox. A canvas ticked under **Canvases** is
-given whole, the way a doc is: the agent reads every block on it and whatever
-those blocks link or attach, so you need not pick its blocks one by one.
-**Blocks** shows a dialog with two sides.
+**Context for this work**. Its categories on the left (**Docs**,
+**Prototypes**, **Projects**, **Research projects**, **Repositories**, **Blocks**, **Files**)
+each list their things with a checkbox. **Blocks** shows a dialog with two sides.
 
 - Top: **Search by name** and **Selected only**. They narrow every list; on a
   canvas, the blocks they leave out are faded.
 
 - Left, **Docs**: the **Library** of the workspace's docs, with how many of its blocks you have chosen
-  ("2 selected"). Then **Canvases**, one row per canvas of the workspace.
-  Under them, **Whole things**: **Repositories**,
+  ("2 selected"). Under it, **Whole things**: **Repositories**,
   **Monitors** and **Insights**. Each lists every block of that kind, with
   where it is, as a row with a checkbox.
 - Right, for a library: its items as a list, each with a checkbox, its icon
@@ -694,9 +672,7 @@ those blocks link or attach, so you need not pick its blocks one by one.
 - Right, for a canvas: the canvas as it opens on its own page, with its name
   and how many items it holds, small and read-only. Click a block to choose
   it, or drag a box around several; an item the canvas links is chosen as the
-  workspace's own item. **Whole canvas** in its header gives the canvas
-  whole, as ticking it under **Canvases** does, and its row then reads
-  **Whole** (not in **Add blocks** on a project, which links blocks only). Scroll to pan, and use the zoom buttons or **Fit** at the
+  workspace's own item. Scroll to pan, and use the zoom buttons or **Fit** at the
   bottom right. A frame is chosen whole.
 - The foot lists what is **In context** as chips, each with an **×**, then
   **Cancel** and **Use N blocks**.
@@ -731,7 +707,7 @@ press **Link a block** and then the block, or drag from the small handle on
 the spec block's right edge to it.
 
 A spec is a draft until you press **Write spec**, on the block or in its
-panel. Nothing exists on the runner before that: no project, no branch. See
+panel. Nothing exists on the computer before that: no project, no branch. See
 [projects and specs](projects-and-specs.md#create-a-spec) for what happens
 then.
 
@@ -760,20 +736,10 @@ restore or archive.
 
 ### A canvas is a page of its own {#canvas-page}
 
-A canvas of the workspace is an item, like a doc or a prototype: it is
-opened from **Canvases** in the sidebar, the **Canvases** page, a doc it is
-placed in or a link, and there are no tabs beside the docs. The row above it
-starts with its head: the Canvases icon (back to the **Canvases** page), the
-canvas's name, how many items it holds ("3 items") and its **⋯** menu:
-
-- **Rename** (or double-click the name).
-- **Run all stats again**, while it holds stats.
-- **Delete…** removes it for everyone and goes to the Canvases page. What it
-  linked from the workspace stays there; its own blocks stay in the
-  workspace's [history](history.md).
-
-**New canvas** is the **+** on Canvases in the sidebar, or the button on the
-Canvases page. The open canvas is in the page's address, so a link opens it.
+The workspace's canvas opens as a page of its own, and its address is a link
+to it. The row above it starts with its head: the canvas's name, how many
+items it holds ("3 items") and its **⋯** menu, with **Run all stats again**
+while it holds stats. There is no **New canvas**: a workspace has the one.
 
 - A search icon marks an [investigation](investigations.md)'s canvas from
   before investigations answered in docs.
@@ -819,9 +785,8 @@ shows each where you put it:
   here is brought into view instead. A prototype opens on its own page.
 - **Remove from this canvas…** (in a block's **…** menu, or `Delete`) takes
   an item off this canvas only: it stays in the workspace, in Uploads and in
-  every doc or canvas that has it. **Undo** puts it back. A note you just
+  every doc that has it. **Undo** puts it back. A note you just
   made and left empty goes altogether.
-- Deleting the canvas leaves every item it gathered in the workspace.
 
 What only arranges the canvas is the canvas's own: frames, trees and
 connectors, and the blocks that stand for something running (repositories,
@@ -846,47 +811,47 @@ Everyone on the canvas sees the others live:
   person). Blocks
   an agent made have no marker.
 
-## When the runner is offline or the connection lags
+## When the computer is offline or the connection lags {#when-the-runner-is-offline-or-the-connection-lags}
 
-The canvas lives on the workspace's runner. When the runner goes offline, a
-red **Runner offline, read-only** pill shows at the top of the canvas. When
-only the connection lags (no reply for over 12 seconds, the runner silent
+The canvas lives on the workspace's computer. When the computer goes offline, a
+red **Computer offline, read-only** pill shows at the top of the canvas. When
+only the connection lags (no reply for over 12 seconds, the computer silent
 for over 20, or the connection being opened again), a yellow **Connection
 lagging, read-only** pill shows instead. Either way you can still look
 around, pan and zoom, but changes are refused with a message until it is
 back.
 
-The top bar says it too, on every page of the workspace: a red **Runner
+The top bar says it too, on every page of the workspace: a red **Computer
 offline** chip or a yellow **Connection lagging** chip, each with a
 **Read-only** badge and how long it has lasted. Click it for what it means
 and **Check again**. A lag usually clears by itself within seconds, and the
 chip goes with it.
 
-Edits that were already on their way when the runner went are not lost. The
-footer counts them as changes waiting for the runner. When it is back, Yard
-applies them, says "Applied N changes made while the runner was away", and
+Edits that were already on their way when the computer went are not lost. The
+footer counts them as changes waiting for the computer. When it is back, Yard
+applies them, says "Applied N changes made while the computer was away", and
 offers **Undo** if you would rather not keep them.
 
 The footer's right end shows one status for the workspace: **Connected**,
-**Under load**, **Lagging, read-only**, **Runner offline** or **Not set up**. Click it for the details:
-**Connection** (how long a round trip to the API and on to the runner takes,
-when the last reply came, and the recent round trips), **Runner** (online or
-offline, whether the workspace is read-only, and how busy the runner's
-machine is: CPU, memory and the disk the workspaces are on, with a warning
-from 75% and "near limit" from 90%; runners older than 0.8.1 do not report
+**Under load**, **Lagging, read-only**, **Computer offline** or **Not set up**. Click it for the details:
+**Connection** (how long a round trip to the API and on to the computer takes,
+when the last reply came, and the recent round trips), **Computer** (online or
+offline, whether the workspace is read-only, and how busy the computer
+is: CPU, memory and the disk the workspaces are on, with a warning
+from 75% and "near limit" from 90%; computers older than 0.8.1 do not report
 this) and **Storage** (whether
 the workspace is saved to storage, and when it last was).
 
 **Under load** (amber) means the workspace is close to a limit while the
-connection is fine: the runner's machine is at 90% or more of its CPU,
+connection is fine: the computer is at 90% or more of its CPU,
 memory or disk, or one of the workspace's containers uses 90% or more of the
 CPU or memory set under Settings, Resources. A short spike does not count:
 CPU is averaged over the last 30 seconds (one minute for containers). The
-Runner tab names the cause, such as "High CPU" or "At its CPU limit", shows
+Computer tab names the cause, such as "High CPU" or "At its CPU limit", shows
 the workspace's own use against its limits, and links to Resources
 in the settings. It is a warning only: nothing becomes read-only. The workspace
 list shows the same workspace as **Busy** instead of **Online**. Container
-numbers need a runner on Docker, version 0.13.1 or later.
+numbers need a computer on Docker, version 0.13.1 or later.
 
 Viewers always see the canvas read-only. See
 [sharing and roles](sharing-and-roles.md).

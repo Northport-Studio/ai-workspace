@@ -42,6 +42,7 @@ import {
 	type HostedAppRequest,
 	type SealedValue,
 } from "@yard/shared/protocol";
+import { escapeHtml } from "@yard/shared";
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { connect as tlsConnect } from "node:tls";
@@ -71,7 +72,7 @@ import { type BoxPorts, PublishedPorts } from "./published.ts";
 import { TunnelClient } from "./tunnel.ts";
 
 export const DEFAULT_MAX_APPS = 20;
-export { BEHIND_PROXY_PORT } from "./listen.ts";
+;
 
 /** What `hosting.json` in the hosting directory holds: the last settings and state, for the CLI. */
 export interface HostingSnapshot {
@@ -153,7 +154,7 @@ export interface HostingOptions {
 
 const page = (title: string, body: string) =>
 	`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><body style="font:15px/1.5 system-ui;background:#0b0b0c;color:#e8e8ea;display:grid;place-items:center;min-height:100vh;margin:0"><main style="max-width:520px;padding:24px"><h1 style="font-size:22px">${title}</h1><p>${body}</p></main>`;
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 const isLocalName = (d: string) => d === "localhost" || d.endsWith(".localhost") || d.endsWith(".test");
 
 export class Hosting {
@@ -321,9 +322,9 @@ export class Hosting {
 		// A stand-in Docker (tests) knows no container of this process unless the test names one.
 		const found = this.o.container ? this.o.container() : !this.o.docker && inContainer() ? { id: readOwnContainerId() } : null;
 		if (!found) return null;
-		if (!found.id) throw new Error("the runner runs in a container but cannot find its own id: /proc/self/mountinfo names no container and HOSTNAME is not set");
+		if (!found.id) throw new Error("the computer runs in a container but cannot find its own id: /proc/self/mountinfo names no container and HOSTNAME is not set");
 		const name = await containerName(this.docker, found.id);
-		if (!name) throw new Error(`the runner runs in a container but cannot find its own id: Docker knows no container ${found.id.slice(0, 12)} (is the mounted socket this machine's Docker?)`);
+		if (!name) throw new Error(`the computer runs in a container but cannot find its own id: Docker knows no container ${found.id.slice(0, 12)} (is the mounted socket this machine's Docker?)`);
 		return { id: found.id, name };
 	}
 
@@ -387,11 +388,11 @@ export class Hosting {
 					const free = await this.nextFreePort(start, host);
 					const suggestion = free ? `${host}:${free}` : null;
 					this.update({ listen: upstream, listenSuggestion: suggestion });
-					throw new Error(`${portTakenMessage(takenPort, taken.name, suggestion)} (this runner chose ${upstream} earlier, and the route in your proxy points at it, so it does not move by itself)`);
+					throw new Error(`${portTakenMessage(takenPort, taken.name, suggestion)} (this computer chose ${upstream} earlier, and the route in your proxy points at it, so it does not move by itself)`);
 				}
 			} else {
 				const free = await this.nextFreePort(BEHIND_PROXY_PORT, bindHost);
-				if (!free) throw new Error(`no free port from ${BEHIND_PROXY_PORT} to ${BEHIND_PROXY_PORT + 49} on ${bindHost}: set a listen address in the runner's Hosting settings`);
+				if (!free) throw new Error(`no free port from ${BEHIND_PROXY_PORT} to ${BEHIND_PROXY_PORT + 49} on ${bindHost}: set a listen address in the computer's Hosting settings`);
 				upstream = `${bindHost}:${free}`;
 				writeChosenListen(this.o.dataDir, upstream, `auto: ${owner.name} holds :${port}`);
 			}
@@ -401,7 +402,7 @@ export class Hosting {
 				ownerKind: owner.kind,
 				upstream,
 				bridgeUpstream: gateway ? `${gateway}:${upstream.slice(upstream.lastIndexOf(":") + 1)}` : null,
-				reason: `Port ${port} is held by ${named}, so this runner listens on ${upstream} and your proxy forwards to it.${upstream.startsWith("127.") && owner.kind === "container" ? " That is loopback: a proxy in a container cannot reach it." : ""}`,
+				reason: `Port ${port} is held by ${named}, so this computer listens on ${upstream} and your proxy forwards to it.${upstream.startsWith("127.") && owner.kind === "container" ? " That is loopback: a proxy in a container cannot reach it." : ""}`,
 			};
 		}
 		return null;
@@ -564,7 +565,7 @@ export class Hosting {
 	private reportProxy(proxy: HostingProxy): void {
 		const d = proxy.describe?.() ?? null;
 		this.update({ proxyInfo: d ? { id: d.id, name: d.name, network: d.network, image: d.image, dataDir: d.dataDir, adoptedLegacy: d.adoptedLegacy } : null });
-		this.setProblems(d?.nameConflict ? [{ kind: "name_conflict", message: `${d.nameConflict}, so this runner's proxy is ${d.name}.`, fix: `Nothing to do if that is right. To use the plain name, remove the other container (docker rm -f yard-proxy-${d.id}) or give this runner another id (RUNNER_HOSTING_PROXY_NAME).` }] : [], "name_conflict");
+		this.setProblems(d?.nameConflict ? [{ kind: "name_conflict", message: `${d.nameConflict}, so this computer's proxy is ${d.name}.`, fix: `Nothing to do if that is right. To use the plain name, remove the other container (docker rm -f yard-proxy-${d.id}) or give this computer another id (RUNNER_HOSTING_PROXY_NAME).` }] : [], "name_conflict");
 	}
 
 	/** Replaces the problems of one kind (or all of them, with no kind). */
@@ -661,7 +662,7 @@ export class Hosting {
 			await Bun.sleep(500);
 		}
 		if (this.settings !== s) return;
-		this.update({ lastError: `The proxy does not answer https on ${address}: the edge cannot reach this runner in proxy mode.` });
+		this.update({ lastError: `The proxy does not answer https on ${address}: the edge cannot reach this computer in proxy mode.` });
 	}
 
 	private startServer(hostname: string): void {
@@ -774,9 +775,9 @@ export class Hosting {
 		const headers = { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 		if (domain && (name === `yard.${domain}` || name === domain)) {
 			if (url.pathname === "/healthz") return Response.json({ hosting: "yard", version: RUNNER_VERSION, connected: this.o.runnerId() !== null, docker: this.hasDocker });
-			return new Response(page("Yard hosting", `This runner serves apps under <code>*.${escapeHtml(domain)}</code>. ${this.o.runnerId() ? "It is connected." : "It is not connected to Yard right now."}`), { headers });
+			return new Response(page("Yard hosting", `This computer serves apps under <code>*.${escapeHtml(domain)}</code>. ${this.o.runnerId() ? "It is connected." : "It is not connected to Yard right now."}`), { headers });
 		}
-		if (domain && name === `hello.${domain}`) return new Response(page("It works", `<code>${escapeHtml(name)}</code> reached this runner: the wildcard DNS record, the certificate and the routing are right.`), { headers });
+		if (domain && name === `hello.${domain}`) return new Response(page("It works", `<code>${escapeHtml(name)}</code> reached this computer: the wildcard DNS record, the certificate and the routing are right.`), { headers });
 		return new Response(page("No app here", `Nothing is published at <code>${escapeHtml(name || "this address")}</code>.`), { status: 404, headers });
 	}
 
@@ -788,8 +789,8 @@ export class Hosting {
 	 * waited for, so one slow probe at start-up does not keep apps off.
 	 */
 	private async needApps(): Promise<Apps> {
-		if (this.settings?.edge) throw new RpcError("edge_runs_no_apps", "this runner is the public edge: it forwards traffic and runs no apps");
-		if (!this.settings?.enabled) throw new RpcError("hosting_off", "hosting is off on this runner: turn it on in the runner's settings");
+		if (this.settings?.edge) throw new RpcError("edge_runs_no_apps", "this computer is the public edge: it forwards traffic and runs no apps");
+		if (!this.settings?.enabled) throw new RpcError("hosting_off", "hosting is off on this computer: turn it on in the computer's settings");
 		if (this.hasDocker && this.apps) return this.apps;
 		const wait = this.o.startWaitMs ?? START_WAIT_MS;
 		if (this.pending > 0) await Promise.race([this.chain.catch(() => {}), Bun.sleep(wait)]);
@@ -797,19 +798,19 @@ export class Hosting {
 		const probe = await dockerAvailable(this.docker);
 		if (!probe.ok) {
 			this.hasDocker = false;
-			throw new RpcError("no_docker", `this runner cannot run apps: Docker is not available on its machine: ${probe.reason} (yard runner hosting doctor)`);
+			throw new RpcError("no_docker", `this computer cannot run apps: Docker is not available on its machine: ${probe.reason} (yard runner hosting doctor)`);
 		}
 		if (!this.hasDocker) {
 			// The last configure saw no Docker and it answers now: what that configure could not do is done here.
 			await Promise.race([this.reapply().catch(() => {}), Bun.sleep(wait)]);
 			if (this.hasDocker && this.apps) return this.apps;
 		}
-		if (this.pending > 0) throw new RpcError("proxy_down", "hosting is still starting on this runner: try again in a moment (yard runner hosting doctor)");
-		throw new RpcError("proxy_down", `hosting could not start its proxy on this runner: ${this.current.lastError ?? "the proxy did not come up"} (yard runner hosting doctor)`);
+		if (this.pending > 0) throw new RpcError("proxy_down", "hosting is still starting on this computer: try again in a moment (yard runner hosting doctor)");
+		throw new RpcError("proxy_down", `hosting could not start its proxy on this computer: ${this.current.lastError ?? "the proxy did not come up"} (yard runner hosting doctor)`);
 	}
 
 	private async openSealed(value: SealedValue): Promise<string> {
-		if (!this.o.open) throw new RpcError("vault_missing", "This runner has no vault access.");
+		if (!this.o.open) throw new RpcError("vault_missing", "This computer has no vault access.");
 		return this.o.open(value);
 	}
 
@@ -870,7 +871,7 @@ export class Hosting {
 		try {
 			return await applyProposal(this.doctorEnv(), proposalId, {
 				setListen: async (listen) => {
-					if (!this.o.persistListen) throw new RpcError("listen_not_saved", "this runner cannot save its listen address; set it in the Hosting settings");
+					if (!this.o.persistListen) throw new RpcError("listen_not_saved", "this computer cannot save its listen address; set it in the Hosting settings");
 					this.o.persistListen(listen);
 					this.o.local.listen = listen;
 					this.o.local.listenFrom = "machine";
@@ -890,9 +891,9 @@ export class Hosting {
 
 	/** Published ports need hosting on (not the edge) and a way into the boxes. */
 	private needPublishing(): PublishedPorts {
-		if (this.settings?.edge) throw new RpcError("edge_runs_no_apps", "this runner is the public edge: it serves no ports");
-		if (!this.settings?.enabled) throw new RpcError("hosting_off", "hosting is off on this runner: turn it on in the runner's settings");
-		if (!this.o.boxes) throw new RpcError("no_boxes", "this runner cannot reach its boxes' ports");
+		if (this.settings?.edge) throw new RpcError("edge_runs_no_apps", "this computer is the public edge: it serves no ports");
+		if (!this.settings?.enabled) throw new RpcError("hosting_off", "hosting is off on this computer: turn it on in the computer's settings");
+		if (!this.o.boxes) throw new RpcError("no_boxes", "this computer cannot reach its boxes' ports");
 		return this.published;
 	}
 
@@ -914,7 +915,7 @@ export class Hosting {
 		r.method("hosting.doctor", () => this.doctor());
 		r.method("hosting.doctor.apply", (p) => this.doctorApply(p.proposalId));
 		r.method("edge.labels", (p) => {
-			if (!this.edge) throw new RpcError("not_the_edge", "this runner is not the public edge");
+			if (!this.edge) throw new RpcError("not_the_edge", "this computer is not the public edge");
 			this.edge.setLabels(p.full, p.set, p.remove);
 			return { ok: true as const };
 		});

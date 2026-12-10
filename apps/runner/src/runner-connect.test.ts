@@ -4,9 +4,9 @@
  * keeps about its connections (Yard for desktop's list of organizations) holds no token.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { connectRunner, forgetConnection, loadConnections, saveConnections } from "./cli/connect.ts";
 import { bootStack, type Person, type TestStack } from "./testing/stack.ts";
 
@@ -46,7 +46,7 @@ describe("connecting a runner from the machine", () => {
 		const runners = await alex.json<{ runners: { id: string; online: boolean }[] }>(`/v1/orgs/${orgId}/runners`);
 		expect(runners.runners.find((r) => r.id === org.runnerId)?.online).toBe(true);
 
-		const dir = mkdtempSync(join(tmpdir(), "yard-connect-"));
+		const dir = tempDir("yard-connect-");
 		saveConnections(dir, result.registrations.map((r, i) => ({ runnerId: r.runnerId, name: r.name, scope: r.scope, orgId: r.orgId, orgSlug: r.orgSlug, orgName: r.orgName, local: i === 0 ? "default" : r.orgId!, at: new Date().toISOString() })));
 		expect(readFileSync(join(dir, "connections.json"), "utf8")).not.toContain("yrs_");
 		expect(loadConnections(dir).map((c) => c.orgName)).toEqual([null, "Northport"]);

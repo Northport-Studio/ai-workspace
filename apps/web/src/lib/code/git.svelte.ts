@@ -62,7 +62,7 @@ async function inParallel<T>(items: T[], fn: (item: T) => Promise<void>): Promis
 function failure(err: unknown, what: string): string {
 	const e = err as { code?: string; status?: number; message?: string };
 	if (e.code === "github_not_connected") return "Connect GitHub under Account to do this as yourself.";
-	if (e.code === "runner_offline") return "The runner is offline.";
+	if (e.code === "runner_offline") return "The computer is offline.";
 	// The browser lost the response (the connection dropped, or a proxy in front answered without letting it through).
 	if (e.code === "network") return `${what} The connection to Yard dropped (it may have taken too long). Try again.`;
 	// What git refuses on purpose says itself what is in the way.

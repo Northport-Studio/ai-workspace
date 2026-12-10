@@ -1,12 +1,13 @@
 <script lang="ts">
 	/**
 	 * Overview: this computer at a glance. Who it is connected as, what needs the person (a problem, a request, an
-	 * update), then its two jobs side by side: the terminal (`yard` commands act as the person) and the runner (who may
-	 * run workspaces here, or the offer to start doing so), what runs now, and the server at the foot.
+	 * update), then its two jobs side by side: the terminal (`yard` commands act as the person) and the computer (who may
+	 * run workspaces here, or the offer to start doing so), what runs now, what the computer has and the agent sessions on it, and the server at the foot.
 	 */
+	import { timeAgo } from "@yard/shared";
 	import { Banner, Button, Icon, PageHeader, Status } from "@yard/shared/ui";
 	import { serverName } from "../desktop.svelte.ts";
-	import type { DesktopState, RunMode, ServerKind } from "../types.ts";
+	import type { DesktopState, RunMode, ServerKind } from "@yard/shared/desktop";
 	import ModeCard from "./ModeCard.svelte";
 	import ProblemBanner from "./ProblemBanner.svelte";
 	import ServerRow from "./ServerRow.svelte";
@@ -62,7 +63,27 @@
 	const connectTask = $derived(desk.task?.kind === "connect" ? desk.task : null);
 	const running = $derived(r?.workspaces.filter((w) => w.busy.length > 0) ?? []);
 	const firstName = $derived(desk.account?.user.name ?? "");
-	const lead = $derived(!hasRunner ? "The yard command works as you. No workspaces run on this computer." : !r ? "The runner does not run right now: start it to take work." : r.control.paused ? "Paused: nothing new starts on this computer." : r.connected ? `Online. It runs work for ${runnerFor === "you" ? "you" : runnerFor} and waits for agents' commands.` : "The runner is not connected to the server.");
+	/** The organization slug in Yard's addresses for a runner namespace (`default` or an extra organization's). */
+	const orgSlugOf = (local: string) => desk.connections.find((c) => c.local === local && c.orgSlug)?.orgSlug ?? desk.account?.orgs.find((o) => o.id === local || o.slug === local)?.slug ?? desk.account?.orgs[0]?.slug ?? null;
+	const homeOrg = $derived(orgSlugOf("default"));
+	/** Workspaces here that Yard has told the slug of, each with a link to its Mods. */
+	const modLinks = $derived((r?.workspaces ?? []).flatMap((w) => {
+		const slug = desk.workspaceSlugs?.[w.id];
+		const org = orgSlugOf(w.org);
+		return slug && org ? [{ id: w.id, name: wsName(w.id), path: `/${org}/w/${slug}/mods` }] : [];
+	}));
+	const caps = $derived(r?.capabilities ?? null);
+	const capLines = $derived(caps ? [
+		{ label: "System", value: `${caps.os} ${caps.arch}` },
+		{ label: "Docker", value: caps.docker ? `${caps.docker}${caps.sandboxedDocker ? " (sandboxed)" : ""}` : "Not installed" },
+		{ label: "Graphics", value: caps.gpu.length ? caps.gpu.join(", ") : "No GPU found" },
+		{ label: "Screen", value: caps.display ? "Has a display" : "No display" },
+		{ label: "Git", value: caps.git ?? "Not installed" },
+		{ label: "Agents", value: caps.agents.length ? caps.agents.join(", ") : "None installed" },
+	] : []);
+	const sessions = $derived(r?.sessions ?? []);
+
+	const lead = $derived(!hasRunner ? "The yard command works as you. No workspaces run on this computer." : !r ? "Yard does not run on this computer right now: start it to take work." : r.control.paused ? "Paused: nothing new starts on this computer." : r.connected ? `Online. It runs work for ${runnerFor === "you" ? "you" : runnerFor} and waits for agents' commands.` : "This computer is not connected to the server.");
 </script>
 
 <section class="flex flex-col gap-6" data-screen="computer">
@@ -82,7 +103,7 @@
 	{#if serviceFailed || tested || desk.connecting || desk.problem || engineProblem || pending || desk.updates.available || desk.updates.notice}
 		<div class="flex flex-col gap-3">
 			{#if serviceFailed}
-				<Banner tone="amber"><span data-service-failed>{serviceFailed.label === "Starting the runner" || serviceFailed.label === "Installing and starting the runner" ? "The runner did not start" : "The runner did not stop"}{serviceReason ? `: ${serviceReason.replace(/[.\s]+$/, "")}.` : "."} The Logs page shows what it said.</span></Banner>
+				<Banner tone="amber"><span data-service-failed>{serviceFailed.label.includes("tarting") ? "Yard did not start on this computer" : "Yard did not stop on this computer"}{serviceReason ? `: ${serviceReason.replace(/[.\s]+$/, "")}.` : "."} The Logs page shows what it said.</span></Banner>
 			{/if}
 			{#if desk.problem}<ProblemBanner problem={desk.problem} busy={busy} {onfix} />{/if}
 			{#if engineProblem}<ModeCard mode={desk.mode} platform={desk.platform} task={desk.task} engineProblem {onmode} />{/if}
@@ -135,7 +156,7 @@
 		<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-runner={hasRunner ? "on" : "off"}>
 			<div class="flex items-center gap-2">
 				<Icon name="server" size={16} class="text-fg-muted" />
-				<h2 class="m-0 flex-1 text-small font-semibold">{hasRunner ? `Runner for ${runnerFor}` : "Runner"}</h2>
+				<h2 class="m-0 flex-1 text-small font-semibold">{hasRunner ? `Computer for ${runnerFor}` : "Computer"}</h2>
 				{#if hasRunner}<Status label={runnerStatus.label} tone={runnerStatus.tone} variant="plain" />{:else}<Status label="Off" tone="neutral" variant="plain" />{/if}
 			</div>
 			{#if hasRunner}
@@ -180,9 +201,62 @@
 					{/each}
 				</div>
 			{:else}
-				<p class="m-0 rounded-panel border border-dashed border-line px-4 py-3 text-small text-fg-muted">{r ? "Nothing runs right now." : "Start the runner to see what runs on this computer."}</p>
+				<p class="m-0 rounded-panel border border-dashed border-line px-4 py-3 text-small text-fg-muted">{r ? "Nothing runs right now." : "Start Yard on this computer to see what runs here."}</p>
 			{/if}
 		</section>
+	{/if}
+
+	{#if r && (caps || sessions.length || modLinks.length || homeOrg)}
+		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-capabilities>
+				<div class="flex items-center gap-2">
+					<Icon name="monitor" size={16} class="text-fg-muted" />
+					<h2 class="m-0 flex-1 text-small font-semibold">What this computer has</h2>
+					{#if homeOrg}<Button size="sm" variant="ghost" onclick={() => onopen(`/${homeOrg}?runners`)} data-open-computers>Computers in Yard</Button>{/if}
+				</div>
+				{#if caps}
+					<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
+						{#each capLines as l (l.label)}
+							<dt class="text-fg-muted">{l.label}</dt>
+							<dd class="m-0 min-w-0 break-words">{l.value}</dd>
+						{/each}
+					</dl>
+				{:else}
+					<p class="m-0 text-small text-fg-muted">Shown once this computer has connected to Yard.</p>
+				{/if}
+				{#if modLinks.length}
+					<div class="flex flex-wrap items-center gap-2 border-t border-line pt-2" data-mod-links>
+						<span class="text-small text-fg-muted">Mods for</span>
+						{#each modLinks.slice(0, 4) as m (m.id)}
+							<Button size="sm" variant="ghost" onclick={() => onopen(m.path)}>{m.name}</Button>
+						{/each}
+					</div>
+				{/if}
+			</section>
+
+			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-sessions>
+				<div class="flex items-center gap-2">
+					<Icon name="folder" size={16} class="text-fg-muted" />
+					<h2 class="m-0 flex-1 text-small font-semibold">Agent sessions here</h2>
+					<span class="text-small text-fg-muted">{sessions.length}</span>
+				</div>
+				{#if sessions.length}
+					<div class="flex flex-col">
+						{#each sessions.slice(0, 5) as s, i (s.id)}
+							<div class="flex items-center gap-3 py-1.5 {i ? 'border-t border-line' : ''}" data-session={s.id}>
+								<div class="min-w-0 flex-1">
+									<p class="m-0 truncate font-mono text-small">{s.id}</p>
+									<p class="m-0 truncate text-small text-fg-muted">{s.repos.length ? s.repos.join(", ") : "No repositories"} · {timeAgo(s.usedAt, { units: "spaced" })}</p>
+								</div>
+								{#if s.running}<Status label="Working" tone="ok" variant="plain" />{:else}<Status label="Idle" tone="neutral" variant="plain" />{/if}
+							</div>
+						{/each}
+					</div>
+				{:else}
+					<p class="m-0 text-small text-fg-muted">No project's agent has worked on this computer yet.</p>
+				{/if}
+			</section>
+		</div>
 	{/if}
 
 	<ServerRow server={desk.server} runnerSetUp={desk.setUp} busy={switching} onuse={onserver} note={desk.updates.auto ? "Updates install by themselves" : "Updates wait for Update now"} />

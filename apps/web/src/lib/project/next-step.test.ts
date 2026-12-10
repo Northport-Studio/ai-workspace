@@ -108,11 +108,8 @@ describe("where Sign in again goes", () => {
 		expect(signInTarget({ ...base, accounts: [{ id: "k", provider: "claude", status: "expired", auth: "api_key" }] })).toEqual({ kind: "dialog", provider: "claude", accountId: null });
 	});
 
-	test("else the project's agent's own sign-in", () => {
+	test("else the project's agent's own sign-in, else Account → Agents over this page", () => {
 		expect(signInTarget(base)).toEqual({ kind: "dialog", provider: "claude", accountId: null });
-	});
-
-	test("else Account → Agents over this page", () => {
 		expect(signInTarget({ ...base, provider: null })).toEqual({ kind: "account" });
 		expect(signInTarget({ ...base, canSignInHere: false, refused: [{ id: "a1", provider: "codex" }] })).toEqual({ kind: "account" });
 	});

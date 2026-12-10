@@ -21,6 +21,7 @@ const ICON: Record<WorkRef["kind"], IconName> = {
 	file: "file",
 	repo: "repo",
 	chat: "chat",
+	entity: "puzzle",
 };
 const REPO_ICON = { pr: "pull-request", branch: "branch", commit: "commit", issue: "issue" } as const;
 

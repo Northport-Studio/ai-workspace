@@ -10,7 +10,7 @@
 	/** Where a drag of the top edge started: it reports what it moved since. */
 	let dragFrom = 0;
 	/** The person pressed in the panel: a terminal that comes with a tab they pick may take the keyboard. */
-	let touched = $state(false);
+	let touched = $state(false); // ui-state: the person pressed in the panel
 	const session = $derived(view.session);
 	const list = $derived(view.list);
 	const current = $derived(view.current);
@@ -83,7 +83,7 @@
 				{/if}
 			{/key}
 		{:else}
-			<TerminalFrame message="Runner offline. The terminal comes back when it reconnects." />
+			<TerminalFrame message="Computer offline. The terminal comes back when it reconnects." />
 		{/if}
 	{:else}
 		<div class="flex flex-col gap-[6px] px-[12px] py-[8px]" data-git-panel>

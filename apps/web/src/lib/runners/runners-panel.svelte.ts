@@ -71,7 +71,7 @@ export class RunnersPanelState {
 	}
 
 	get description(): string {
-		return "The machines your workspaces run on. Official runners are run by Yard; your own machines connect with the Yard app or the yard command.";
+		return "The machines your workspaces run on. Official computers are run by Yard; your own machines connect with the Yard app or the yard command.";
 	}
 
 	settingsHref(runner: Runner | { id: string }): string {
@@ -145,7 +145,7 @@ export class RunnersPanelState {
 		const ok = await this.runners.decideDevice(runner.id, action);
 		this.deviceBusy = null;
 		if (!ok) {
-			toasts.show(this.runners.error ?? "Could not change the runner's machine", "error");
+			toasts.show(this.runners.error ?? "Could not change the computer's machine", "error");
 			return;
 		}
 		toasts.show(action === "approve" ? `${runner.name} is pinned to its new machine` : action === "reject" ? `Refused the other machine. Rotate ${runner.name}'s token if it may have leaked.` : `${runner.name} will be pinned to the next machine it connects from`);
@@ -186,8 +186,8 @@ export class RunnersPanelState {
 		this.approveNotice = null;
 		if (!this.admin) this.approveNotice = "Only an org admin can approve vault access. Send this page's link to one of your organization's admins.";
 		else if (this.vault.candidate(wanted)) this.highlighted = wanted;
-		else if (status === "holder" || status === "unloaded" || status === "waiting") toasts.show(`${runner?.name ?? "That runner"} already has vault access. Retry the message in the chat.`);
-		else this.approveNotice = runner ? `${runner.name} is not waiting for vault access approval.` : "That runner is not one of this organization's runners.";
+		else if (status === "holder" || status === "unloaded" || status === "waiting") toasts.show(`${runner?.name ?? "That computer"} already has vault access. Retry the message in the chat.`);
+		else this.approveNotice = runner ? `${runner.name} is not waiting for vault access approval.` : "That computer is not one of this organization's computers.";
 		const url = new URL(page.url.href);
 		url.searchParams.delete(APPROVE_PARAM);
 		void goto(`${url.pathname}${url.search}${url.hash}`, { replace: true, reset: false });

@@ -1,6 +1,6 @@
 import { canEditWorkspace, effectiveWorkspaceRole, notFound, type PersonalRunnerPolicy, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
 import { posix } from "node:path";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { AuthContext } from "../auth/session.ts";
@@ -8,6 +8,7 @@ import type { Db } from "../db/client.ts";
 import { canvasSheet, org, orgMember, runner, user, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
+import { requireFeatureOn } from "./features.ts";
 import type { OrgRow } from "./scope.ts";
 
 export type WorkspaceRow = typeof workspace.$inferSelect;
@@ -77,12 +78,19 @@ export function sheetRoleFor(ws: { role: WorkspaceRole; userId: string }, sheet:
 }
 
 /**
- * A user's standing on one sheet (a canvas, or a document of docs), or null when they have no access to its workspace
- * or it is gone: everything in a workspace is open to its members. The workspace's own document has no row: it is the
- * workspace.
+ * Rows of `canvas_sheet` still in use: an investigation's record (or its tab, from before) and a document of docs kept
+ * apart. Extra canvases (kind `canvas`, from when a workspace could have sheets beside its own document) are gone as a
+ * feature: their rows and files are kept, but nothing reads them, as if they did not exist.
+ */
+const liveSheet = ne(canvasSheet.kind, "canvas");
+
+/**
+ * A user's standing on one sheet (an investigation, or a document of docs), or null when they have no access to its
+ * workspace or it is gone: everything in a workspace is open to its members. The workspace's own document has no row:
+ * it is the workspace.
  */
 export async function sheetAccess(db: Db, userId: string, sheetId: string, key?: ApiKeyAuth): Promise<SheetScope | null> {
-	const [sheet] = await db.select().from(canvasSheet).where(eq(canvasSheet.id, sheetId));
+	const [sheet] = await db.select().from(canvasSheet).where(and(eq(canvasSheet.id, sheetId), liveSheet));
 	if (!sheet) return null;
 	const ws = await workspaceAccess(db, userId, sheet.workspaceId, key);
 	if (!ws) return null;
@@ -92,7 +100,7 @@ export async function sheetAccess(db: Db, userId: string, sheetId: string, key?:
 
 /**
  * A user's standing on one chat: their standing on its workspace. A chat that lives on a sheet (`sheetId`: a block's,
- * an investigation's, a canvas's, or a doc's kept in a document of its own) needs that sheet to be there, in the same
+ * an investigation's, or a doc's kept in a document of its own) needs that sheet to be there, in the same
  * workspace. Null when they may not open it.
  */
 export async function chatAccess(db: Db, userId: string, chat: { workspaceId: string; sheetId: string | null }, key?: ApiKeyAuth): Promise<(Omit<WorkspaceScope, "auth"> & { chatRole: WorkspaceRole }) | null> {
@@ -139,7 +147,7 @@ export async function withoutHiddenSheets<T>(db: Db, userId: string, ws: { works
 
 /** The sheets of a workspace a person may see, in tab order, each with their standing on it. */
 export async function visibleSheets(db: Db, userId: string, ws: { workspaceId: string; role: WorkspaceRole }): Promise<{ sheet: SheetRow; role: WorkspaceRole; canManage: boolean }[]> {
-	const rows = await db.select().from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.workspaceId)).orderBy(canvasSheet.position, canvasSheet.createdAt);
+	const rows = await db.select().from(canvasSheet).where(and(eq(canvasSheet.workspaceId, ws.workspaceId), liveSheet)).orderBy(canvasSheet.position, canvasSheet.createdAt);
 	return rows.map((sheet) => ({ sheet, ...sheetRoleFor({ role: ws.role, userId }, sheet) }));
 }
 
@@ -154,6 +162,7 @@ export async function requireSheet(c: Context<AppEnv>, sheetId: string, need: "v
 
 	if (need === "edit" && !canEditWorkspace(access.sheetRole)) throw new RequestError(403, "forbidden", "You have view-only access to this canvas.");
 	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this canvas can delete it.");
+	await requireFeatureOn(c, { orgId: access.org.id, workspaceId: access.workspace.id, userId: auth.user.id }, access.sheet.kind);
 	return { auth, ...access };
 }
 
@@ -170,6 +179,8 @@ export async function requireWorkspace(c: Context<AppEnv>, workspaceId: string, 
 	if (!access) throw notFound("workspace_not_found");
 
 	if (!satisfies(access.role, need)) throw new RequestError(403, "forbidden", need === "own" ? "Only workspace owners can do this." : "You have view-only access to this workspace.");
+	// A route of one of Yard's features whose mod is off here answers 404 (`features.ts`).
+	await requireFeatureOn(c, { orgId: access.org.id, workspaceId: access.workspace.id, userId: auth.user.id });
 	return { auth, ...access };
 }
 
@@ -178,6 +189,6 @@ export function requireLive(scope: Pick<WorkspaceScope, "workspace">, isOnline: 
 	const { workspace: ws } = scope;
 	if (ws.status === "archived") throw new RequestError(409, "workspace_archived", "This workspace is archived.");
 	if (ws.status !== "ready" || !ws.runnerId) throw new RequestError(409, "workspace_not_ready", "This workspace is not ready yet.");
-	if (!isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so it is read-only.");
+	if (!isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so it is read-only.");
 	return ws.runnerId;
 }

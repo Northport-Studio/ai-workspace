@@ -11,7 +11,8 @@
 	import { markdownPath, workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import CodeEditor from "./CodeEditor.svelte";
 	import { rawFileUrl, type CodeRoot } from "./roots.ts";
-	import { formatSize, isMarkdownPath, type WorkbenchState } from "./workbench.svelte.ts";
+	import { formatBytes } from "@yard/shared";
+	import { isMarkdownPath, type WorkbenchState } from "./workbench.svelte.ts";
 
 	interface Props {
 		bench: WorkbenchState;
@@ -34,7 +35,7 @@
 	const markdown = $derived(file?.kind === "text" && isMarkdownPath(file.path) ? file.path : null);
 
 	/** Bumped when fenced code was highlighted: the preview is rendered again with it. */
-	let fenced = $state(0);
+	let fenced = $state(0); // ui-state: bumped to draw the preview again
 	const mdHtml = $derived.by(() => {
 		if (!markdown || view !== "preview") return "";
 		void fenced;
@@ -86,9 +87,9 @@
 	{:else}
 		<div class="px-[14px] py-[12px] text-small text-fg-muted" data-workbench-notice={file.kind}>
 			{#if file.kind === "binary"}
-				This is a binary file ({formatSize(file.size)}). There is no text to edit.
+				This is a binary file ({formatBytes(file.size)}). There is no text to edit.
 			{:else}
-				This file is too large to edit here ({formatSize(file.size)}). Open a terminal to work with it.
+				This file is too large to edit here ({formatBytes(file.size)}). Open a terminal to work with it.
 			{/if}
 		</div>
 	{/if}

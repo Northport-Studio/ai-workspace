@@ -5,9 +5,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { TestRun } from "@yard/shared/contract";
-import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
-import { chat, chatMessage, container, org, runner, testRunResult, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, container, org, testRunResult, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -49,9 +48,8 @@ beforeAll(async () => {
 	t = await createTestApp();
 	const { db } = t.deps;
 	const [o] = await db.insert(org).values({ slug: "northport", name: "Northport" }).returning();
-	const mk = async (name: string) => (await db.insert(runner).values({ scope: "org", orgId: o!.id, name, tokenHash: `h-${name}`, version: "0.25.0", capabilities: {} as RunnerCapabilities }).returning())[0]!.id;
-	ours = await mk("box-01");
-	other = await mk("box-02");
+	ours = await t.addRunner(o!.id);
+	other = await t.addRunner(o!.id, { name: "box-02" });
 	const [w] = await db.insert(workspace).values({ orgId: o!.id, slug: "assets", name: "Assets", runnerId: ours }).returning();
 	wsId = w!.id;
 	const [c] = await db.insert(container).values({ workspaceId: wsId, slug: "slow-suite", title: "Slow suite", instructions: "", status: "ready" }).returning();

@@ -1,4 +1,5 @@
 import { getContext, setContext } from "svelte";
+import { plural } from "@yard/shared";
 import type { NavMenuAction, NavMenuGroup, NavMenuItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { OrgSummary } from "#lib/state/auth.svelte.ts";
@@ -6,7 +7,7 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { errorText, ROLE_LABEL } from "#lib/format/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
 import { BucketsState } from "#lib/state/buckets.svelte.ts";
-import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 
 import type { HomeListRow } from "@yard/shared/ui";
@@ -15,7 +16,6 @@ import { needsYouEntries, sortNeedsYou, waitsOnYou } from "./home-lists.ts";
 /** The top bar's menus: the breadcrumb's two switchers, Settings, and the menus of a level (Runners; Projects, Files). */
 export type MenuName = "org" | "workspace" | "runners" | "settings" | "projects" | "files";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const matches = (query: string, ...text: (string | null | undefined)[]) => {
 	const q = query.trim().toLowerCase();
 	return !q || text.some((t) => t?.toLowerCase().includes(q));
@@ -187,14 +187,14 @@ export class WorkspaceNav {
 							? { label: "Working", tone: "info" as const }
 							: ws.runner?.online
 								? { label: "Ready", tone: "ok" as const }
-								: { label: "Runner offline", tone: "neutral" as const };
+								: { label: "Computer offline", tone: "neutral" as const };
 		return {
 			id: ws.id,
 			name: ws.name,
 			href: `/${orgSlug}/w/${ws.slug}`,
 			status,
 			detail: `${plural(ws.containerCount, "active project")}, ${plural(ws.repoCount, "repository", "repositories")}`,
-			meta: ws.runner ? `Runner ${ws.runner.name}` : "No runner",
+			meta: ws.runner ? `Computer ${ws.runner.name}` : "No computer",
 			current: ws.id === currentId,
 		};
 	}
@@ -234,6 +234,8 @@ export class WorkspaceNav {
 		try {
 			const created = await this.workspaces.create(name, runnerId, useGpu, storageBucketId);
 			this.newOpen = false;
+			// The workspace's state (and the editor and sync it brings) loads with the workspace, not with every page of the org.
+			const { handOver } = await import("#lib/state/workspace.svelte.ts");
 			handOver(this.orgSlug(), created);
 			return `/${this.orgSlug()}/w/${created.slug}`;
 		} catch (err) {

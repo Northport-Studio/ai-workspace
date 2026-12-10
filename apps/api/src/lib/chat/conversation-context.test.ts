@@ -4,7 +4,7 @@ import { runner, workspace } from "../../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../../testing/harness.ts";
 import { resolveContext } from "@yard/shared/entity";
 import { DocsHost } from "./context-host.ts";
-import { conversationContext, conversationMarkdown, slugOf, type WrittenMessage } from "./conversation-context.ts";
+import { conversationContext, conversationMarkdown, conversationSlug, type WrittenMessage } from "./conversation-context.ts";
 
 const msg = (seq: number, author: string, body: string, extra: Partial<WrittenMessage> = {}): WrittenMessage => ({
 	id: `m${seq}`,
@@ -30,7 +30,7 @@ describe("the conversation file", () => {
 	});
 
 	test("a name as a file name", () => {
-		expect(slugOf("#Design Review!")).toBe("design-review");
+		expect(conversationSlug("#Design Review!")).toBe("design-review");
 	});
 });
 
@@ -58,7 +58,7 @@ describe("a conversation given as context", () => {
 		};
 		mia = await join("mia@northport.dev", "Mia Chen");
 		sam = await join("sam@northport.dev", "Sam Ruiz");
-		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.23.0" }).returning();
+		const [host] = await t.deps.db.insert(runner).values({ orgId, scope: "org", name: "northport-01", tokenHash: "hash", version: "0.66.0" }).returning();
 		const [ws, other] = await t.deps.db
 			.insert(workspace)
 			.values([

@@ -1,5 +1,4 @@
 import {
-	ACTIONS_RUNNER_VERSION,
 	type ActionGitOp,
 	type MethodParams,
 	type MethodResult,
@@ -22,7 +21,7 @@ import {
 	defaultToolName,
 	manifestProblems,
 } from "@yard/shared/contract";
-import { actionsHref, compareVersions, newId, RequestError } from "@yard/shared";
+import { actionsHref, fullSlug, newId, RequestError } from "@yard/shared";
 import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { action, actionRun, actionSettings, actionTrigger, actionVersion, org, runner, user, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
@@ -79,14 +78,7 @@ export function starterManifest(title: string, kind: "action" | "workflow", desc
 	].join("\n");
 }
 
-export const slugify = (title: string) =>
-	title
-		.toLowerCase()
-		.normalize("NFKD")
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
-		.replace(/^[^a-z]+/, "")
-		.slice(0, 48) || "action";
+export const actionSlug = (title: string) => fullSlug(title.normalize("NFKD")).replace(/^[^a-z]+/, "").slice(0, 48) || "action";
 
 /**
  * Actions of workspaces (docs/public/features/actions.md). The files live on the runner (`actions/`, a git
@@ -111,7 +103,7 @@ export class Actions {
 	}
 
 	start(): void {
-		this.triggers.start((name, job) => this.deps.cluster.leader(name, job));
+		this.triggers.start();
 	}
 
 	stop(): void {
@@ -120,16 +112,13 @@ export class Actions {
 
 	// Runner -----------------------------------------------------------------
 
-	/** The runner actions run on: the settings' one, else the workspace's. 409 when it is offline or too old. */
+	/** The runner actions run on: the settings' one, else the workspace's. 409 when it is offline. */
 	async runnerOf(workspaceId: string, preferred?: string | null): Promise<string> {
 		const settings = await this.settings(workspaceId);
 		const [row] = await this.deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, workspaceId));
 		const runnerId = preferred && this.deps.links.isOnline(preferred) ? preferred : settings.runnerId && this.deps.links.isOnline(settings.runnerId) ? settings.runnerId : row?.runnerId;
-		if (!runnerId) throw new RequestError(409, "runner_offline", "This workspace has no runner, so actions cannot run.");
-		if (!this.deps.links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "This workspace's runner is offline, so actions cannot run.");
-		const [r] = await this.deps.db.select({ version: runner.version }).from(runner).where(eq(runner.id, runnerId));
-		const version = this.deps.links.version(runnerId) ?? r?.version;
-		if (version && compareVersions(version, ACTIONS_RUNNER_VERSION) < 0) throw outdated();
+		if (!runnerId) throw new RequestError(409, "runner_offline", "This workspace has no computer, so actions cannot run.");
+		if (!this.deps.links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "This workspace's computer is offline, so actions cannot run.");
 		return runnerId;
 	}
 
@@ -349,14 +338,14 @@ export class Actions {
 	/** A new action: a draft whose first version is a proposal on `draft/<slug>`, until someone applies it. */
 	async create(ws: { id: string; orgId: string }, body: CreateActionBody, by: ActionAuthor, from?: string): Promise<ActionRow> {
 		await this.assertAgentsMayEdit(ws.id, by);
-		const slug = await this.freeSlug(ws.id, body.slug ?? slugify(body.title));
+		const slug = await this.freeSlug(ws.id, body.slug ?? actionSlug(body.title));
 		const files: ActionFileWrite[] = [...body.files];
 		if (!from && !files.some((f) => f.path === "action.yaml")) files.push({ path: "action.yaml", content: starterManifest(body.title, body.kind, body.describe) });
 		if (!from && !files.some((f) => f.path !== "action.yaml")) files.push({ path: "run.sh", content: "#!/usr/bin/env bash\nset -euo pipefail\n# Write the steps of this action here. Inputs: $YARD_INPUTS (JSON), INPUT_<NAME> variables.\necho \"Nothing to do yet\"\n" });
 		const runnerId = await this.runnerOf(ws.id);
 		if (body.runnerId) {
 			const [r] = await this.deps.db.select({ orgId: runner.orgId }).from(runner).where(eq(runner.id, body.runnerId));
-			if (!r || r.orgId !== ws.orgId) throw new RequestError(404, "runner_not_found", "There is no such runner in this organization.");
+			if (!r || r.orgId !== ws.orgId) throw new RequestError(404, "runner_not_found", "There is no such computer in this organization.");
 		}
 		const [row] = await this.deps.db
 			.insert(action)
@@ -599,6 +588,6 @@ const EMPTY_TREE_REF = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 const versionRef = (v: VersionRow) => ({ id: v.id, number: v.number, commitSha: v.commitSha, summary: v.summary, createdAt: (v.appliedAt ?? v.createdAt).toISOString() });
 
-export const outdated = () => new RequestError(409, "runner_outdated", `This workspace's runner is too old to run actions: update the runner (${ACTIONS_RUNNER_VERSION} or newer).`);
+export const outdated = () => new RequestError(409, "runner_outdated", `This workspace's computer is too old to run actions: update the computer (yard update).`);
 
-export type { ActionTrigger };
+;

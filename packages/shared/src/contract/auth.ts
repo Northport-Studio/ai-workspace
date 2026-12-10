@@ -191,11 +191,32 @@ export const Preferences = z
 		pins: z.record(z.string().max(100), z.array(NavPin).max(200)),
 		/** What this person opened last, newest first, across workspaces. Replaced whole by a change. */
 		recent: z.array(RecentItem).max(60),
+		/**
+		 * The sidebar's sections as this person arranged them, the same in every workspace: `order` lists section ids
+		 * (`recent`, `active` (Projects), `messages`, `unread`, `view:<mod>/<view>`) first to last, a section not listed keeps its
+		 * place after those; `hidden` lists the ones the person took out (Customize sidebar brings them back).
+		 */
+		sidebar: z
+			.object({
+				order: z.array(z.string().max(200)).max(60),
+				hidden: z.array(z.string().max(200)).max(60),
+			})
+			.partial(),
 		/** How composers treat pasted text. */
 		composer: z
 			.object({
 				/** Pasted text this long or longer is attached as a file. Null: never by length. Not set: `PASTE_AS_FILE_DEFAULT`. */
 				pasteAsFileAt: z.number().int().min(PASTE_AS_FILE_MIN).max(PASTE_AS_FILE_MAX).nullable(),
+			})
+			.partial(),
+		/**
+		 * "This could be a mod" cards this person turned down, by topic (lowercase): `never` for good, `later` (Not now)
+		 * until the ISO time given. The chat's agent is told not to suggest them.
+		 */
+		modSuggest: z
+			.object({
+				never: z.array(z.string().max(40)).max(200),
+				later: z.record(z.string().max(40), z.string().max(40)),
 			})
 			.partial(),
 		/** Ports of a box (docs/previews.md). */

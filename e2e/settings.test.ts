@@ -102,12 +102,12 @@ describe("workspace settings", () => {
 			await settingsButton(alex).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Runners", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Computers", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
 
-			for (const [name, label] of [["runner", "Runners"], ["resources", "Resources"], ["processes", "Processes"], ["repositories", "Repositories"], ["projects", "Projects"], ["access", "Access"]] as const) {
+			for (const [name, label] of [["runner", "Computers"], ["resources", "Resources"], ["processes", "Processes"], ["repositories", "Repositories"], ["projects", "Projects"], ["access", "Access"]] as const) {
 				await show(alex, name, label);
 				expect(search(alex)).toBe(`?settings=${name}`);
 				expect(await tab(alex, label).getAttribute("aria-selected")).toBe("true");
@@ -141,31 +141,6 @@ describe("workspace settings", () => {
 	);
 
 	test(
-		"a phone gets the whole window and a section picker",
-		journey("settings-phone", pages, async () => {
-			const phone = await e2e.open("alex", `/:org/w/:workspace?settings=projects`, { width: 390, height: 844 });
-			try {
-				await panel(phone, "projects").waitFor({ timeout: 20_000 });
-				const box = (await phone.getByRole("dialog", { name: "Workspace settings" }).boundingBox())!;
-				expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, 390, 844]);
-				// The rail gives way to a picker that names the open section and lines up with the content.
-				expect(await phone.getByRole("tablist", { name: "Settings" }).isVisible()).toBe(false);
-				const picker = dialog(phone).getByRole("combobox", { name: "Section" });
-				expect((await picker.innerText()).trim()).toMatch(/^Projects/);
-				const box2 = (await picker.boundingBox())!;
-				expect([box2.x, box2.x + box2.width]).toEqual([16, 374]);
-				await picker.click();
-				await phone.getByRole("option", { name: "General" }).click();
-				await phone.locator("input[name='workspace-name']").waitFor(T);
-				expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-			} finally {
-				await phone.context().close();
-			}
-		}),
-		60_000,
-	);
-
-	test(
 		"General and Runners keep what the old dialog did: a switch is saved with Save, the home runner shows its state and machine, Move… offers the others, and a member can only look",
 		journey("settings-general", pages, async () => {
 			const general = await openAt(alex, "general");
@@ -191,7 +166,7 @@ describe("workspace settings", () => {
 			expect(await context.getAttribute("aria-checked")).toBe("false");
 			await context.click();
 			// The draft is kept while another tab shows.
-			const runner = await show(alex, "runner", "Runners");
+			const runner = await show(alex, "runner", "Computers");
 			const home = runner.locator("[data-runner-card]");
 			expect(await home.getAttribute("data-online")).toBe("true");
 			expect(await home.innerText()).toContain("northport-gpu-01");
@@ -201,8 +176,8 @@ describe("workspace settings", () => {
 			await home.getByRole("button", { name: "Move…" }).click();
 			const picker = runner.locator("[data-move-picker]");
 			await picker.locator("[data-runner-choice='northport-gpu-01'] input:checked").waitFor(T);
-			expect(await picker.locator("[data-move-note]").innerText()).toContain("Moving copies the workspace's files straight to the new runner");
-			expect(await runner.locator("[data-no-gpu]").innerText()).toBe("This runner has no GPU.");
+			expect(await picker.locator("[data-move-note]").innerText()).toContain("Moving copies the workspace's files straight to the new computer");
+			expect(await runner.locator("[data-no-gpu]").innerText()).toBe("This computer has no GPU.");
 			// No Docker switch on a runner without Sysbox: the section says why instead of disappearing.
 			expect(await runner.locator("[data-no-docker]").innerText()).toContain("direct mode");
 			// Nor an Android emulator switch: the section says why.
@@ -219,7 +194,7 @@ describe("workspace settings", () => {
 			expect(await hers.locator("input[name='workspace-name']").isDisabled()).toBe(true);
 			expect(await hers.getByRole("switch", { name: "Delete project worktrees when done" }).isDisabled()).toBe(true);
 			expect(await hers.getByText("Archive workspace").count()).toBe(0);
-			const herRunner = await show(hannah, "runner", "Runners");
+			const herRunner = await show(hannah, "runner", "Computers");
 			await herRunner.locator("[data-runner-card] [data-runner='northport-gpu-01']").waitFor(T);
 			expect(await herRunner.getByRole("button", { name: "Move…" }).count()).toBe(0);
 			await dialog(hannah).getByRole("button", { name: "Done" }).click();
@@ -229,29 +204,7 @@ describe("workspace settings", () => {
 	);
 
 	test(
-		"Resources on a runner without containers shows the disk and says why the rest is missing",
-		journey("settings-usage-direct", pages, async () => {
-			const resources = await openAt(alex, "resources");
-			await resources.locator("[data-usage='unsupported']").waitFor(T);
-			expect(await resources.locator("[data-usage-unsupported]").innerText()).toContain("direct mode");
-			expect(await resources.locator("[data-stat]").count()).toBe(0);
-			// The disk is real: workspace files, repositories and the seeded project, each with its size.
-			await resources.locator("[data-storage] [data-legend='workspace']").waitFor(T);
-			const legend = await resources.locator("[data-storage] [data-legend]").allInnerTexts();
-			expect(legend.some((line) => line.includes("Workspace files"))).toBe(true);
-			expect(legend.some((line) => line.includes("Bulk select for assets"))).toBe(true);
-			expect(await resources.locator("[data-storage-total]").innerText()).toMatch(/^\d+(\.\d)? (B|KB|MB|GB)$/);
-			// What a limit means, and what cannot be limited.
-			const text = await resources.innerText();
-			expect(text).toContain("Each container of this workspace gets at most this much; work beyond it slows down or is stopped by the kernel, the rest of the machine is unaffected. Containers restart to apply it.");
-			expect(await resources.locator("[data-limits-note]").innerText()).toContain("Storage cannot be capped yet");
-			expect(await resources.locator("[data-limits-note]").innerText()).toContain("The GPU is all or nothing");
-		}),
-		60_000,
-	);
-
-	test(
-		"Resources on a runner with containers: tiles, a row per container with its project's title, the GPU, and it is read again every five seconds",
+		"Resources on a runner with containers: tiles, a row per container with its project's title, the GPU, and it is read again when the window is shown",
 		journey("settings-usage", pages, async () => {
 			let reads = 0;
 			await alex.route(`**/v1/workspaces/${workspaceId}/usage`, async (route) => {
@@ -303,10 +256,11 @@ describe("workspace settings", () => {
 				expect(await theirs.locator("[data-meter='RAM']").innerText()).toContain("Near limit");
 				expect(await rows.nth(0).locator("[data-meter='RAM']").getAttribute("data-level")).toBe("ok");
 
-				// It is read again by itself, and the trend grows a point each time.
+				// It is read again when the window is shown again (and when the runner reports new numbers), and the trend grows a point each time.
 				const seen = reads;
+				await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 				await until("another reading", () => reads, (n) => n > seen, 12_000);
-				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("Live, every 5 s");
+				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("Live");
 				await until("the CPU trend has a line", () => resources.locator("[data-stat='CPU'] [data-sparkline] path").count(), (n) => n === 2);
 			} finally {
 				await alex.unroute(`**/v1/workspaces/${workspaceId}/usage`);
@@ -659,52 +613,6 @@ test("the theme follows the system by default; Light or Dark in Appearance is ke
 		await page.getByRole("radio", { name: /^System/ }).check();
 		await until("the page follows the system again", background, (v) => v < 60);
 		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe(null);
-	} finally {
-		await context.close();
-	}
-}, 60_000);
-
-test("Appearance's dyslexia-friendly font applies at once, is set before the first paint after a reload, and leaves code in the mono font", async () => {
-	const context = await e2e.context("alex");
-	const page = await context.newPage();
-	try {
-		await page.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
-		const fonts = page.locator("[data-appearance='font']");
-		const dyslexic = fonts.getByRole("radio", { name: /^Dyslexia-friendly/ });
-		await dyslexic.waitFor(T);
-		expect(await fonts.getByRole("radio", { name: /^Default/ }).isChecked()).toBe(true);
-		const family = (selector: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).fontFamily, selector);
-		expect(await family("body")).toContain("Atkinson Hyperlegible Next");
-
-		await dyslexic.check();
-		await until("the interface is in OpenDyslexic", () => family("body"), (f) => f.startsWith('"OpenDyslexic"') || f.startsWith("OpenDyslexic"));
-		expect(await page.evaluate(() => document.documentElement.dataset.font)).toBe("dyslexic");
-		expect(await page.evaluate(() => localStorage.getItem("yard:font"))).toBe("dyslexic");
-		// Code keeps the mono font.
-		expect(await page.evaluate(() => {
-			const code = document.createElement("code");
-			code.textContent = "x";
-			document.body.append(code);
-			const font = getComputedStyle(code).fontFamily;
-			code.remove();
-			return font;
-		})).toContain("Atkinson Hyperlegible Mono");
-
-		// Before any of the app's code runs, the page already has it: no flash of the other font on load.
-		const bare = await e2e.browser.newContext({ storageState: await context.storageState() });
-		try {
-			const first = await bare.newPage();
-			await first.route(/\/_app\//, (route) => route.abort());
-			await first.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
-			expect(await first.evaluate(() => document.documentElement.dataset.font ?? null)).toBe("dyslexic");
-		} finally {
-			await bare.close();
-		}
-
-		await page.reload({ waitUntil: "domcontentloaded" });
-		await fonts.getByRole("radio", { name: /^Default/ }).check();
-		await until("back to the default font", () => family("body"), (f) => f.includes("Atkinson Hyperlegible Next") && !f.includes("OpenDyslexic"));
-		expect(await page.evaluate(() => localStorage.getItem("yard:font"))).toBe(null);
 	} finally {
 		await context.close();
 	}

@@ -6,6 +6,7 @@
 	import { Banner, Button, Logo, Spinner } from "@yard/shared/ui";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import { hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
@@ -17,11 +18,14 @@
 	import RunnerSettingsDialog from "#lib/runners/RunnerSettingsDialog.svelte";
 	import { CONNECT_PARAM, connectUrl, parseRunnerTab, RUNNER_PARAM, RUNNER_TAB_PARAM, RUNNERS_PARAM, runnerSettingsUrl, runnersPanelUrl } from "#lib/runners/settings-param.ts";
 	import ConnectMachineDialog from "#lib/runners/ConnectMachineDialog.svelte";
+	import { ConnectMachineState } from "#lib/runners/connect-machine.svelte.ts";
 	import RunnersPanel from "#lib/runners/RunnersPanel.svelte";
 	import { RunnersPanelState } from "#lib/runners/runners-panel.svelte.ts";
 	import RunnerUpdateConfirm from "#lib/runners/RunnerUpdateConfirm.svelte";
 	import { ACCOUNT_PARAM, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
 	import OrgSettingsDialog from "#lib/org-settings/OrgSettingsDialog.svelte";
+	import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
+	import { OrgUsageState } from "#lib/settings/org-usage.svelte.ts";
 	import { closeOrgSettings, openOrgSettings, ORG_SETTINGS_PARAM, orgSettingsUrl, parseOrgSection } from "#lib/org-settings/tabs.ts";
 	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
@@ -117,11 +121,19 @@
 	// Connect a machine: over any page (`?connect`, `?connect=<workspace id>`).
 	const connectOpen = $derived(page.url.searchParams.has(CONNECT_PARAM));
 	const connectWorkspace = $derived(page.url.searchParams.get(CONNECT_PARAM) || null);
+	const connectShown = $derived(connectOpen && !!org.org);
+	/** The Connect a machine dialog's steps: new each time it opens, for the workspace named when it opened. */
+	const connectMachine = $derived(connectShown ? untrack(() => new ConnectMachineState(() => nav.runners.releases, connectWorkspace)) : null);
 	$effect(() => {
 		if (connectOpen && org.org?.id) untrack(() => void nav.runners.loadReleases());
 	});
 	// Organization settings: a dialog over any page of the organization, workspaces included (`?org-settings=members`).
 	const orgSection = $derived(parseOrgSection(page.url.searchParams.get(ORG_SETTINGS_PARAM)));
+	/** The Integrations and Usage sections' models: one each time the section is opened, as the section is drawn again. */
+	const orgIntegrationsShown = $derived(orgSection === "integrations" && !!org.org);
+	const orgIntegrations = $derived(orgIntegrationsShown ? untrack(() => new IntegrationsState(() => ({ kind: "org", orgId: org.org?.id ?? "", canEdit: org.isAdmin }))) : null);
+	const orgUsageShown = $derived(orgSection === "usage" && !!org.org);
+	const orgUsage = $derived(orgUsageShown ? untrack(() => new OrgUsageState(() => org.org?.id)) : null);
 	const onSettings = $derived(!!orgSection);
 	// Account settings: a dialog over any page of the organization, workspaces included (`?account=security`).
 	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
@@ -136,7 +148,7 @@
 	const managesRunner = (runner: { kind: string; mine?: boolean }) => (runner.kind === "org" && org.isAdmin) || (runner.kind === "personal" && !!runner.mine);
 	const links = $derived([
 		{ label: "All workspaces", href: base, current: path === base },
-		{ label: "Runners", href: runnersPanelUrl(page.url.href, true), count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
+		{ label: "Computers", href: runnersPanelUrl(page.url.href, true), count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
 		{ label: "Settings", href: orgSettingsUrl(page.url.href, "general"), current: onSettings },
 	]);
 
@@ -191,7 +203,7 @@
 			</div>
 		</main>
 	</div>
-	{#if !inWorkspace}<PaletteHost {palette} placeholder="Search workspaces, settings and actions" />{/if}
+	{#if !inWorkspace}<PaletteHost {palette} placeholder="Search workspaces, settings and actions" register={(rows) => hotkeys.register(rows)} />{/if}
 	{#if settingsRunner}
 		{#key settingsRunner.id}
 			<RunnerSettingsDialog
@@ -208,14 +220,14 @@
 		<RunnersPanel panel={runnersPanel} onclose={() => goto(runnersPanelUrl(page.url.href, false), { replace: true, reset: false })} />
 		<RunnerUpdateConfirm runners={nav.runners} />
 	{/if}
-	{#if connectOpen && org.org}
-		<ConnectMachineDialog releases={nav.runners.releases} workspaceId={connectWorkspace} onclose={() => goto(connectUrl(page.url.href, false), { replace: true, reset: false })} />
+	{#if connectOpen && org.org && connectMachine}
+		<ConnectMachineDialog state={connectMachine} onclose={() => goto(connectUrl(page.url.href, false), { replace: true, reset: false })} />
 	{/if}
 	{#if orgSection && org.org}
-		<OrgSettingsDialog orgState={org} section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} />
+		<OrgSettingsDialog orgState={org} section={orgSection} onsection={(section) => openOrgSettings(section)} onclose={() => closeOrgSettings()} integrations={orgIntegrations} usage={orgUsage} />
 	{/if}
 	{#if accountTab}
-		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
+		<AccountSettingsDialog user={auth.user} {appearance} tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} feedbackOpen={feedback.open} onfeedback={() => feedback.show({})} />
 	{/if}
 	{#if nav.newOpen}
 		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} connectHref={connectUrl(page.url.href, true)} buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />

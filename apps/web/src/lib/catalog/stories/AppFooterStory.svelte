@@ -32,9 +32,9 @@
 	const health: Record<string, Record<string, unknown>> = {
 		healthy: { apiMs: 24, runnerMs: 61, lastReply: "2 s ago", trips: [22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24], runner: "online", host, persisted: true, lastSync: "3m ago" },
 		lagging: { apiMs: 920, runnerMs: null, lastReply: "14 s ago", replyAge: "late", trips: [24, 26, 180, 420, 920], runner: "online", readOnly: true, lag: "no reply from the API", persisted: true, lastSync: "3m ago" },
-		"runner offline": { apiMs: 24, runnerMs: null, lastReply: "1 s ago", runner: "offline", readOnly: true, persisted: true, lastSync: "yesterday" },
+		"computer offline": { apiMs: 24, runnerMs: null, lastReply: "1 s ago", runner: "offline", readOnly: true, persisted: true, lastSync: "yesterday" },
 		"not synced": { apiMs: 24, runnerMs: 40, lastReply: "1 s ago", runner: "online", persisted: false },
-		"small machine": { apiMs: 24, runnerMs: 40, lastReply: "1 s ago", runner: "online", host: { ...host, cpuPercent: 31, load1: 0.9, memUsedBytes: 1.4 * GB, memTotalBytes: 2 * GB, diskUsedBytes: 12 * GB, diskTotalBytes: 40 * GB }, sizeWarning: "This runner has 2 GB of memory; agents need at least 4 GB.", persisted: true, lastSync: "1m ago" },
+		"small machine": { apiMs: 24, runnerMs: 40, lastReply: "1 s ago", runner: "online", host: { ...host, cpuPercent: 31, load1: 0.9, memUsedBytes: 1.4 * GB, memTotalBytes: 2 * GB, diskUsedBytes: 12 * GB, diskTotalBytes: 40 * GB }, sizeWarning: "This computer has 2 GB of memory; agents need at least 4 GB.", persisted: true, lastSync: "1m ago" },
 		busy: { apiMs: 31, runnerMs: 58, lastReply: "1 s ago", runner: "online", host: { ...host, cpuPercent: 94, load1: 7.4, memUsedBytes: 14.9 * GB, diskUsedBytes: 96 * GB, load: "pressured", queueLength: 12, runningTurns: 4 }, load: { level: "high", reasons: ["cpu", "memory"] }, persisted: true, lastSync: "1m ago" },
 		"at CPU limit": { apiMs: 28, runnerMs: 44, lastReply: "1 s ago", runner: "online", host: { ...host, cpuPercent: 31, load1: 2.1, memUsedBytes: 6.2 * GB, diskUsedBytes: 96 * GB }, load: { level: "critical", reasons: ["cpu-limit"], box: null }, boxes: [{ container: null, cpuPercent: 195, cpuLimit: 2, memBytes: 1.1 * GB, memLimitBytes: 2 * GB }], persisted: true, lastSync: "1m ago" },
 	};

@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "@yard/shared/testing";
 import { pingHeartbeat } from "./heartbeat.ts";
 import { serviceExtraEnv } from "./service.ts";
 import { runHousekeeping } from "./trash.ts";
@@ -33,21 +33,15 @@ async function logged(run: () => Promise<void>): Promise<string[]> {
 }
 
 describe("heartbeat ping", () => {
-	test("a run that returned posts to the URL, one that threw to <url>/fail", async () => {
+	// A trailing slash on the URL is dropped.
+	test.each([URL, `${URL}/`])("a run that returned posts to %s, one that threw to <url>/fail", async (url) => {
 		const r = recorder();
-		await pingHeartbeat(URL, "success", r);
-		await pingHeartbeat(URL, "fail", r);
+		await pingHeartbeat(url, "success", r);
+		await pingHeartbeat(url, "fail", r);
 		expect(r.calls).toEqual([
 			{ url: URL, method: "POST" },
 			{ url: `${URL}/fail`, method: "POST" },
 		]);
-	});
-
-	test("a trailing slash on the URL is dropped", async () => {
-		const r = recorder();
-		await pingHeartbeat(`${URL}/`, "success", r);
-		await pingHeartbeat(`${URL}/`, "fail", r);
-		expect(r.calls.map((c) => c.url)).toEqual([URL, `${URL}/fail`]);
 	});
 
 	test("no URL means no request", async () => {
@@ -72,7 +66,7 @@ describe("heartbeat ping", () => {
 
 describe("housekeeping run", () => {
 	const dirs = () => {
-		const root = mkdtempSync(join(tmpdir(), "yard-housekeeping-"));
+		const root = tempDir("yard-housekeeping-");
 		mkdirSync(join(root, "trash"));
 		mkdirSync(join(root, "archive"));
 		return { root, trash: join(root, "trash"), archive: join(root, "archive") };
@@ -90,7 +84,7 @@ describe("housekeeping run", () => {
 
 	test("a run that throws is logged as housekeeping_failed, pings <url>/fail once and does not throw", async () => {
 		// `trash` is a file: listing it throws.
-		const root = mkdtempSync(join(tmpdir(), "yard-housekeeping-"));
+		const root = tempDir("yard-housekeeping-");
 		writeFileSync(join(root, "trash"), "x");
 		const broken = { trash: join(root, "trash"), archive: join(root, "archive") };
 		const r = recorder();

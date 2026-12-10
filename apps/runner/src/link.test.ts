@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { loadConfig } from "./config.ts";
 import { loadDevice } from "./device.ts";
 import { hostExec } from "./exec.ts";
-import { Link } from "./link.ts";
+import { Link, type LinkOptions } from "./link.ts";
 import { loadPersistedConfig } from "./persist.ts";
 import { RpcRegistry } from "./rpc.ts";
 import { createTestRunner } from "./testing/harness.ts";
@@ -22,6 +22,28 @@ beforeAll(async () => {
 afterAll(() => stack.stop());
 
 const listRunners = async (who: Person, org = orgId) => (await who.json<{ runners: { id: string; name: string; online: boolean; kind: string; capabilities: { driver: string } | null }[] }>(`/v1/orgs/${org}/runners`)).runners;
+const caps = (hostname: string) => () => ({ os: "linux", arch: "x64", hostname, cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "process" as const, posixMode: "off" as const });
+
+/** A link dialled by hand (not a test runner's own) with the given token, started, and the reason it was refused if it was. */
+function dial(token: string, options: Partial<LinkOptions> = {}) {
+	let fatal = "";
+	const link = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps("second-mac"), backoffMinMs: 40, onFatal: (reason) => (fatal = reason), ...options });
+	link.start();
+	return { link, fatal: () => fatal };
+}
+
+/** A terminal on the runner, collecting what it prints. */
+async function terminal(runnerId: string, params: { workspaceId: string; terminalId: string; cols: number; rows: number; github?: { token: string } }) {
+	const stream = await stack.api.deps.links.openStream(runnerId, "pty.open", params);
+	let output = "";
+	let ended = false;
+	stream.onData((chunk) => {
+		const c = chunk as { type: string; data?: string };
+		if (c.type === "output" && c.data) output += Buffer.from(c.data, "base64").toString("utf8");
+	});
+	stream.onEnd(() => (ended = true));
+	return { type: (data: string) => stream.write({ type: "input", data }), output: () => output, ended: () => ended };
+}
 
 describe("runner link", () => {
 	test("a registered runner connects, reports capabilities and answers RPC", async () => {
@@ -57,41 +79,23 @@ describe("runner link", () => {
 		await links.call(runner!.id, "fs.write", { root, path: "canvas/hello.md", content: "hi", encoding: "utf8" });
 		expect((await links.call(runner!.id, "fs.read", { root, path: "canvas/hello.md" })).content).toBe("hi");
 
-		const stream = await links.openStream(runner!.id, "pty.open", { workspaceId: ws, terminalId: "trm_1", cols: 80, rows: 24 });
-		let output = "";
-		let ended: { code?: number } | null = null;
-		stream.onData((chunk) => {
-			const c = chunk as { type: string; data?: string };
-			if (c.type === "output" && c.data) output += Buffer.from(c.data, "base64").toString("utf8");
-		});
-		stream.onEnd((info) => {
-			ended = info;
-		});
-		stream.write({ type: "input", data: "cat canvas/hello.md; echo; echo DONE-$((40+2))\n" });
-		await until(() => output.includes("DONE-42"), 8000, "terminal output");
-		expect(output).toContain("hi");
-		stream.write({ type: "input", data: "exit\n" });
-		await until(() => ended !== null, 8000, "terminal exit");
+		const term = await terminal(runner!.id, { workspaceId: ws, terminalId: "trm_1", cols: 80, rows: 24 });
+		term.type("cat canvas/hello.md; echo; echo DONE-$((40+2))\n");
+		await until(() => term.output().includes("DONE-42"), 8000, "terminal output");
+		expect(term.output()).toContain("hi");
+		term.type("exit\n");
+		await until(term.ended, 8000, "terminal exit");
 	});
 
 	test("a terminal's shell reaches GitHub through its environment; the next shell without a token has none", async () => {
 		const [runner] = await listRunners(alex);
-		const links = stack.api.deps.links;
-		const ws = "ws_linktest00000000000000000";
 		const token = "ghu_shellOnlyToken0123456789abcdef";
 		const shell = async (terminalId: string, github?: { token: string }) => {
-			const stream = await links.openStream(runner!.id, "pty.open", { workspaceId: ws, terminalId, cols: 200, rows: 24, github });
-			let output = "";
-			let ended = false;
-			stream.onData((chunk) => {
-				const c = chunk as { type: string; data?: string };
-				if (c.type === "output" && c.data) output += Buffer.from(c.data, "base64").toString("utf8");
-			});
-			stream.onEnd(() => (ended = true));
+			const term = await terminal(runner!.id, { workspaceId: "ws_linktest00000000000000000", terminalId, cols: 200, rows: 24, github });
 			// askpass answers git's prompt for the GitHub host the API stamped on the token, and nothing for another host.
-			stream.write({ type: "input", data: `echo "LEN-\${#GH_TOKEN}-\${#GITHUB_TOKEN} ask=$([ -n "$GIT_ASKPASS" ] && "$GIT_ASKPASS" "Password for 'https://x-access-token@${links.gitHost}': " | wc -c) other=$([ -n "$GIT_ASKPASS" ] && "$GIT_ASKPASS" "Password for 'https://evil.example': " | wc -c)"; exit\n` });
-			await until(() => ended, 8000, "terminal exit");
-			return output;
+			term.type(`echo "LEN-\${#GH_TOKEN}-\${#GITHUB_TOKEN} ask=$([ -n "$GIT_ASKPASS" ] && "$GIT_ASKPASS" "Password for 'https://x-access-token@${stack.api.deps.links.gitHost}': " | wc -c) other=$([ -n "$GIT_ASKPASS" ] && "$GIT_ASKPASS" "Password for 'https://evil.example': " | wc -c)"; exit\n`);
+			await until(term.ended, 8000, "terminal exit");
+			return term.output();
 		};
 		expect(await shell("trm_gh", { token })).toContain(`LEN-${token.length}-${token.length} ask=${token.length + 1} other=0`);
 		expect(await shell("trm_nogh")).toContain("LEN-0-0 ask=");
@@ -111,13 +115,11 @@ describe("runner link", () => {
 		const { runnerId, token, test: first } = await stack.startRunner(alex, orgId, "shared-token");
 		// Both processes run on the first one's machine (the runner is pinned to it).
 		const device = () => loadDevice(first.dataDir, hostExec);
-		const caps = () => ({ os: "darwin", arch: "arm64", hostname: "second-mac", cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "process" as const, posixMode: "off" as const });
 		const links = stack.api.deps.links;
 		const before = links.capabilities(runnerId)!.hostname;
 
 		// Another process (the background service beside a terminal's `yard runner start`): refused, and the first keeps the link.
-		const second = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "another-process", backoffMinMs: 40, device });
-		second.start();
+		const second = dial(token, { instance: "another-process", device }).link;
 		await new Promise((resolve) => setTimeout(resolve, 1500));
 		expect(second.connected).toBe(false);
 		expect(links.capabilities(runnerId)!.hostname).toBe(before);
@@ -125,8 +127,7 @@ describe("runner link", () => {
 		second.stop();
 
 		// A runner older than 0.5.0 sends no instance: it still replaces the connection, as before.
-		const legacy = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, instance: "", backoffMinMs: 40, device });
-		legacy.start();
+		const legacy = dial(token, { instance: "", device }).link;
 		await legacy.waitUntilConnected(5000);
 		expect(links.capabilities(runnerId)!.hostname).toBe("second-mac");
 		legacy.stop();
@@ -152,12 +153,10 @@ describe("runner link", () => {
 		expect(loadConfig({ RUNNER_DATA_DIR: r.dataDir, RUNNER_TOKEN: "yrn_some_other_token", RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1" }).token).toBe("yrn_some_other_token");
 
 		// The old token no longer gets in.
-		let fatal = "";
-		const stale = new Link({ apiUrl: stack.url, token: old, registry: new RpcRegistry(), capabilities: () => r.runner.registry.dispatch("runner.info", {}) as never, instance: "stale", backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
-		stale.start();
-		await until(() => fatal !== "", 5000, "the old token to be refused");
-		expect(fatal).toContain("rejected");
-		stale.stop();
+		const stale = dial(old, { capabilities: () => r.runner.registry.dispatch("runner.info", {}) as never, instance: "stale" });
+		await until(() => stale.fatal() !== "", 5000, "the old token to be refused");
+		expect(stale.fatal()).toContain("rejected");
+		stale.link.stop();
 
 		// Dropped, the runner dials again with the new token and is back.
 		links.drop(runnerId, "test");
@@ -289,38 +288,28 @@ describe("runner device pinning", () => {
 	});
 
 	test("a runner that cannot prove a device connects unpinned, but never to a runner that is pinned", async () => {
-		const caps = () => ({ os: "linux", arch: "x64", hostname: "old-runner", cpus: 1, memBytes: 1, docker: null, gpu: [], display: false, driver: "process" as const, posixMode: "off" as const });
 		const fresh = await alex.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name: "legacy-01" } });
-		const legacy = new Link({ apiUrl: stack.url, token: fresh.token, registry: new RpcRegistry(), capabilities: caps, backoffMinMs: 40 });
-		legacy.start();
+		const legacy = dial(fresh.token, { capabilities: caps("old-runner") }).link;
 		await legacy.waitUntilConnected(5000);
 		expect((await runnerOf(fresh.runner.id)).device!.state).toBe("unpinned");
 		legacy.stop();
 
-		const { token } = await stack.startRunner(alex, orgId, "pinned-02");
-		let fatal = "";
-		const sneaky = new Link({ apiUrl: stack.url, token, registry: new RpcRegistry(), capabilities: caps, backoffMinMs: 40, onFatal: (reason) => (fatal = reason) });
-		sneaky.start();
-		await until(() => fatal !== "", 5000, "an unproven connection to a pinned runner to be refused");
-		sneaky.stop();
+		const sneaky = dial((await stack.startRunner(alex, orgId, "pinned-02")).token, { capabilities: caps("old-runner") });
+		await until(() => sneaky.fatal() !== "", 5000, "an unproven connection to a pinned runner to be refused");
+		sneaky.link.stop();
 	});
 
 	test("a forged proof is refused", async () => {
 		const { token, test: original } = await stack.startRunner(alex, orgId, "forged-01");
 		const real = await loadDevice(original.dataDir, hostExec);
 		let closed = 0;
-		const forger = new Link({
-			apiUrl: stack.url,
-			token,
-			registry: new RpcRegistry(),
+		const forger = dial(token, {
 			capabilities: () => original.runner.registry.dispatch("runner.info", {}) as never,
 			instance: "forger",
-			backoffMinMs: 40,
 			// Claims the pinned machine's key without holding it.
 			device: async () => ({ info: real.info, sign: async () => Buffer.alloc(64, 7).toString("base64") }),
 			onDisconnected: () => closed++,
-		});
-		forger.start();
+		}).link;
 		await until(() => closed > 0, 5000, "the forged proof to be refused");
 		expect(forger.connected).toBe(false);
 		forger.stop();
@@ -376,14 +365,15 @@ describe("keeping the link alive", () => {
 		});
 		return { url: `http://localhost:${server.port}`, connections: () => connections, stop: () => server.stop(true) };
 	}
-	const capabilities = () => ({ os: "linux", arch: "x64", hostname: "test", cpus: 1, memBytes: 1, docker: null, gpu: [], driver: "process" as const, posixMode: "off" as const }) as never;
-	const timings = { backoffMinMs: 20, pingEveryMs: 40, silenceMs: 200, watchdogEveryMs: 20 };
+	const linkTo = async (api: { url: string }) => {
+		const { link } = dial("t", { apiUrl: api.url, backoffMinMs: 20, pingEveryMs: 40, silenceMs: 200, watchdogEveryMs: 20 });
+		await link.waitUntilConnected(5000);
+		return link;
+	};
 
 	test("an idle link stays up on the runner's own pings", async () => {
 		const api = quietApi(true);
-		const link = new Link({ apiUrl: api.url, token: "t", registry: new RpcRegistry(), capabilities, ...timings });
-		link.start();
-		await link.waitUntilConnected(5000);
+		const link = await linkTo(api);
 		// Several silence windows pass with nothing to do.
 		await new Promise((resolve) => setTimeout(resolve, 900));
 		expect(link.connected).toBe(true);
@@ -394,9 +384,7 @@ describe("keeping the link alive", () => {
 
 	test("a link that went dead is dropped and dialled again", async () => {
 		const api = quietApi(false);
-		const link = new Link({ apiUrl: api.url, token: "t", registry: new RpcRegistry(), capabilities, ...timings });
-		link.start();
-		await link.waitUntilConnected(5000);
+		const link = await linkTo(api);
 		await until(() => api.connections() >= 3, 8000, "reconnects after silence");
 		link.stop();
 		api.stop();

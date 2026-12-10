@@ -1,0 +1,4 @@
+steps:
+  - type: kv
+    op: get
+    key: last

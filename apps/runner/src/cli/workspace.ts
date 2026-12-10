@@ -12,7 +12,7 @@ async function orgsOf(s: Session) {
 }
 
 /** The org a command is about: `--org`, the one `yard org use` picked, or the only one. */
-async function orgOf(s: Session): Promise<string> {
+export async function orgOf(s: Session): Promise<string> {
 	if (s.org) return s.org;
 	const orgs = await orgsOf(s);
 	if (orgs.length === 1) return orgs[0]!.slug;
@@ -20,11 +20,24 @@ async function orgOf(s: Session): Promise<string> {
 }
 
 /** A workspace by id (`ws_…`) or by its slug in the current org. */
-async function workspaceOf(s: Session, ref: string | undefined) {
+export async function workspaceOf(s: Session, ref: string | undefined) {
 	if (!ref) throw new Error("which workspace? Give its name as `yard workspace list` shows it");
 	if (ref.startsWith("ws_")) return unwrap(s.client.GET("/v1/workspaces/{ws}", { params: { path: { ws: ref } } }));
 	const org = await orgOf(s);
 	return unwrap(s.client.GET("/v1/orgs/{org}/workspaces/{slug}", { params: { path: { org, slug: ref } } }));
+}
+
+/** The workspace a command is about: `--workspace <slug|ws_…>`, or `$YARD_WORKSPACE` inside a workspace's box. */
+export async function currentWorkspace(s: Session) {
+	const ref = arg("workspace") ?? process.env.YARD_WORKSPACE;
+	if (!ref) throw new Error("which workspace? Give --workspace <slug>, as `yard workspace list` shows it");
+	return workspaceOf(s, ref);
+}
+
+/** A project of the workspace by its id (`ctr_…`) or its folder name, as the API takes it: the id. */
+export async function projectIdOf(s: Session, ws: string, ref: string): Promise<string> {
+	if (ref.startsWith("ctr_")) return ref;
+	return (await unwrap(s.client.GET("/v1/workspaces/{ws}/containers/by-slug/{slug}", { params: { path: { ws, slug: ref } } }))).id;
 }
 
 const run = async (work: () => Promise<number>): Promise<number> => {
@@ -72,7 +85,7 @@ export function workspaceCommand(): Promise<number> {
 			case "status": {
 				const w = await workspaceOf(s, rest[0]);
 				if (has("json")) say(JSON.stringify(w, null, 2));
-				else say(`${w.name} (${w.slug}) · ${w.status} · runner ${w.runner ? `${w.runner.name}${w.runner.online ? " online" : " offline"}` : "none"} · you are ${w.role}`);
+				else say(`${w.name} (${w.slug}) · ${w.status} · computer ${w.runner ? `${w.runner.name}${w.runner.online ? " online" : " offline"}` : "none"} · you are ${w.role}`);
 				return 0;
 			}
 			case "shell":
@@ -120,7 +133,7 @@ async function shell(s: Session, ws: Ws): Promise<number> {
 		});
 		socket.addEventListener("close", (event) => {
 			restore();
-			if (event.code !== 1000 && event.reason !== "process_exited") fail(event.reason === "runner_offline" ? "the workspace's runner is offline" : `the terminal closed (${event.code} ${event.reason})`);
+			if (event.code !== 1000 && event.reason !== "process_exited") fail(event.reason === "runner_offline" ? "the workspace's computer is offline" : `the terminal closed (${event.code} ${event.reason})`);
 			done(event.code === 1000 || event.reason === "process_exited" ? 0 : 1);
 		});
 	});

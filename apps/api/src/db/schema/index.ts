@@ -30,3 +30,5 @@ export * from "./search.ts";
 export * from "./conversation.ts";
 export * from "./plan.ts";
 export * from "./calendar.ts";
+export * from "./entity.ts";
+export * from "./mod.ts";

@@ -3,8 +3,8 @@ import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { container, containerRepo, cycle, cycleGoal, task, user } from "../db/schema/index.ts";
-import { linksGone, syncLinks } from "./links.ts";
-import { indexEntry, unindex } from "./search.ts";
+import { entityChanged, entityRemoved } from "./entities/systems.ts";
+import { syncLinks } from "./links.ts";
 import { follow, noteActivity } from "./subscriptions.ts";
 
 export type CycleRow = typeof cycle.$inferSelect;
@@ -126,14 +126,14 @@ export async function taskWritten(db: Db, row: TaskRow, userId: string | null): 
 	const targets = [...referencesOfMarkdown(row.body ?? "").map((ref) => ({ key: entityKey(ref) })), ...(row.containerId ? [{ key: `project:${row.containerId}`, relation: "started_from" as const }] : [])];
 	await syncLinks(db, { workspaceId: row.workspaceId, originKey: key, fromKey: key, targets, userId });
 	const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.createdBy));
-	await indexEntry(db, { workspaceId: row.workspaceId, key, kind: "task", title: `${taskRef(row.number)} ${row.title}`, body: row.body ?? "", by: author?.name ?? null, updatedAt: new Date() });
+	// Found by its number too (`T-12`): its event carries the title search keeps.
+	await entityChanged({ db }, { workspaceId: row.workspaceId, id: key, event: "component.set", search: { title: `${taskRef(row.number)} ${row.title}`, body: row.body ?? "", by: author?.name ?? null, updatedAt: new Date() } });
 	await follow(db, { workspaceId: row.workspaceId, userId: row.createdBy, key, reason: "owner", seen: true });
 	await noteActivity(db, { workspaceId: row.workspaceId, key, by: userId });
 }
 
 export async function taskRemoved(db: Db, row: TaskRow): Promise<void> {
-	await linksGone(db, row.workspaceId, `task:${row.id}`);
-	await unindex(db, row.workspaceId, `task:${row.id}`);
+	await entityRemoved({ db }, row.workspaceId, `task:${row.id}`);
 }
 
 /** A cycle's search entry: its name, key dates and goals; and who follows it (its maker), and that it changed (by `userId`). */
@@ -143,8 +143,9 @@ export async function cycleWritten(db: Db, row: CycleRow, userId: string | null 
 	const goals = await db.select().from(cycleGoal).where(eq(cycleGoal.cycleId, row.id));
 	const body = [`${row.startsOn} – ${row.endsOn}`, ...row.milestones.map((m) => `${m.label} ${m.on}`), ...goals.map((goal) => `${goal.area}: ${goal.title}`)].join("\n");
 	const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.createdBy));
-	await indexEntry(db, { workspaceId: row.workspaceId, key: `cycle:${row.id}`, kind: "cycle", title: row.name, body, by: author?.name ?? null, updatedAt: new Date() });
-	for (const goal of goals) await indexEntry(db, { workspaceId: row.workspaceId, key: `cycle-goal:${goal.id}`, kind: "cycle-goal", title: goal.title, body: `${goal.area} · ${row.name}`, by: author?.name ?? null, updatedAt: new Date() });
+	const by = author?.name ?? null;
+	await entityChanged({ db }, { workspaceId: row.workspaceId, id: `cycle:${row.id}`, event: "component.set", search: { title: row.name, body, by, updatedAt: new Date() } });
+	for (const goal of goals) await entityChanged({ db }, { workspaceId: row.workspaceId, id: `cycle-goal:${goal.id}`, event: "component.set", search: { title: goal.title, body: `${goal.area} · ${row.name}`, by, updatedAt: new Date() } });
 }
 
 // ── Importing a sprint sheet ────────────────────────────────────────────

@@ -5,6 +5,7 @@
  * Token colours are in `highlight.css`.
  */
 import type { HLJSApi, LanguageFn } from "highlight.js";
+import { escapeHtml } from "@yard/shared";
 
 /** Files larger than this are shown as plain text. */
 export const MAX_HIGHLIGHT_BYTES = 400 * 1024;
@@ -171,10 +172,6 @@ export function languageFor(path: string): string | null {
 	if (dot < 1) return null;
 	return EXTENSIONS[name.slice(dot + 1)] ?? null;
 }
-
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" };
-
-export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
 
 /** Lines of a file. A trailing newline does not make an extra, empty last line. */
 export function splitLines(code: string): string[] {

@@ -144,7 +144,7 @@ async function send(request: Record<string, unknown>, canvasDir: string = root.d
 		}
 		await Bun.sleep(250);
 	}
-	console.log(JSON.stringify({ ok: true, queued: true, note: "the runner will change the canvas shortly" }));
+	console.log(JSON.stringify({ ok: true, queued: true, note: "Yard will change the canvas shortly" }));
 	process.exit(0);
 }
 

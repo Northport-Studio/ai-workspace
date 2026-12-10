@@ -22,7 +22,7 @@ describe("yard runner config show", () => {
 		expect(lines[0]).toMatch(/^data directory {2}\/var\/lib\/yard +\(default\)$/);
 		expect(lines[1]).toMatch(/^api +https:\/\/api\.useyard\.app +\(saved\)$/);
 		expect(lines[2]).toMatch(/^token +yrn_…9f2c, confirmed 2026-10-05 +\(saved\)$/);
-		expect(lines[3]).toBe("runner          rnr_a");
+		expect(lines[3]).toBe("computer        rnr_a");
 		expect(lines[4]).toMatch(/^mode +docker +\(saved\)$/);
 		expect(lines[5]).toMatch(/^workspaces +\/var\/lib\/yard\/home +\(default\)$/);
 		expect(lines[6]).toMatch(/^debug +off +\(default\)$/);
@@ -60,7 +60,9 @@ describe("yard runner config show", () => {
 		expect(view.api).toEqual({ value: "https://yard.example.com", source: "environment" });
 		expect(envOverride("token", env)).toBe("RUNNER_TOKEN");
 		expect(envOverride("mode", {})).toBeNull();
-		expect(envWinsNotice("token", env, "the compose file")).toContain("RUNNER_TOKEN is set in this runner's environment (the compose file), and the environment wins");
+		// YARD_SERVER (runner-compose.yml from version 5) wins over RUNNER_API_URL, its older name.
+		expect(configView(input({ env: { ...env, YARD_SERVER: "https://new.example.com" } })).api).toEqual({ value: "https://new.example.com", source: "environment" });
+		expect(envWinsNotice("token", env, "the compose file")).toContain("RUNNER_TOKEN is set in this computer's environment (the compose file), and the environment wins");
 		expect(envWinsNotice("api", {}, null)).toBeNull();
 	});
 });

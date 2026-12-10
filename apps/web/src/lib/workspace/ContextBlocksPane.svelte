@@ -1,19 +1,18 @@
 <script lang="ts">
 	/*
 	 * The context dialog's "Blocks": where blocks are picked from, and what is there. Left: the docs' libraries (the
-	 * workspace's own, and one kept apart), the canvases, and "Whole things" (the repositories, the
+	 * workspace's own, and one kept apart), and "Whole things" (the repositories, the
 	 * monitors, the stats). Right: a library as the list of its items, a canvas as itself (its name,
 	 * its items, small and read-only: a click picks a block and a drag draws a box around several; an item it links is
 	 * picked as the workspace's own), or a whole thing as rows. The dialog's search and "Selected only" filter narrow the
 	 * lists and fade what a canvas does not match.
 	 */
 	import { tick, untrack } from "svelte";
-	import { docIds, contextual, linkable, type Block } from "@yard/shared/canvas";
-	import { Button, Checkbox, Icon, IconButton, ResourceRow, Spinner } from "@yard/shared/ui";
+	import { contextual, linkable, type Block } from "@yard/shared/canvas";
+	import { Button, Icon, IconButton, ResourceRow, Spinner } from "@yard/shared/ui";
 	import CanvasBlock from "#lib/canvas/CanvasBlock.svelte";
-	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import { MiniBoard } from "#lib/container/mini-board.svelte.ts";
-	import { pickerHost } from "#lib/container/picker-host.ts";
+	import { pickerCanvas } from "#lib/container/picker-canvas.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
 	import { blockIcon } from "#lib/library/library.svelte.ts";
 	import { placeName, tabName } from "#lib/format/sheets.ts";
@@ -30,20 +29,14 @@
 		/** Blocks that are in already (a project's linked blocks), and what to say on them. */
 		taken: ReadonlySet<string>;
 		takenLabel: string;
-		/** Canvases given whole; offered only when `wholeCanvas`. */
-		canvasIds: string[];
-		wholeCanvas: boolean;
-		ontogglecanvas: (id: string) => void;
 		onclearsearch: () => void;
 	}
 
-	let { session, choice, query, onlySelected, taken, takenLabel, canvasIds, wholeCanvas, ontogglecanvas, onclearsearch }: Props = $props();
+	let { session, choice, query, onlySelected, taken, takenLabel, onclearsearch }: Props = $props();
 
 	const sheets = $derived(session.sheets);
 	/** The documents of docs, whose libraries' items are picked one by one: the workspace's own first. */
 	const homes = $derived(sheets?.docHomes ?? []);
-	/** The workspace's canvases, each opened as itself. */
-	const canvasSheets = $derived((sheets?.canvases ?? []).flatMap((sheet) => (sheet.id ? [{ ...sheet, id: sheet.id }] : [])));
 	const index = $derived(session.blockIndex);
 
 	const filtering = $derived(query.trim() !== "" || onlySelected);
@@ -52,23 +45,21 @@
 	const pickAll = (refs: WorkRef[]) => choice.add(refs);
 
 	const view = $derived(choice.view);
-	const shownSheet = $derived(view.kind === "whole" ? null : view.kind === "canvas" ? canvasSheets.find((sheet) => sheet.id === view.sheetId) : homes.find((home) => home.id === view.sheetId));
+	const shownSheet = $derived(view.kind === "whole" ? null : view.kind === "canvas" ? sheets?.byId(view.sheetId) : homes.find((home) => home.id === view.sheetId));
 
 	// ── The library or canvas looked at: its live document, read-only ──
 	const board = new MiniBoard();
-	let canvas = $state.raw<CanvasState | null>(null);
 	$effect(() => {
-		if (view.kind === "whole" || !session.workspace) return;
-		const docId = docIds.sheet(session.workspace.id, view.sheetId);
-		const state = untrack(() => new CanvasState(pickerHost(session.canvasHost, docId)));
-		canvas = state;
-		untrack(() => board.refit());
-		return () => {
-			state.destroy();
-			canvas = null;
-		};
+		void view;
+		void session.workspace;
+		return untrack(() => {
+			const close = choice.openCanvas((sheetId) => pickerCanvas(session, sheetId));
+			board.refit();
+			return close;
+		});
 	});
-	let area = $state<HTMLElement>();
+	const canvas = $derived(choice.canvas);
+	let area = $state<HTMLElement>(); // ui-state: the area's element
 	$effect(() => {
 		const node = area;
 		if (!node) return;
@@ -90,7 +81,7 @@
 	$effect(() => board.settle(rects));
 
 	// Blocks that size to their content are measured, as on the canvas, so a picked block's outline is its real height.
-	let layer = $state<HTMLElement>();
+	let layer = $state<HTMLElement>(); // ui-state: the block layer's element
 	$effect(() => {
 		const root = layer;
 		const state = canvas;
@@ -195,18 +186,6 @@
 			{#if chosen > 0}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-small font-normal text-fg" data-picker-home-count>{chosen} selected</span>{/if}
 		</button>
 	{/each}
-	{#if canvasSheets.length > 0}
-		<h3 class="m-0 px-2 pb-1 pt-4 text-small font-semibold text-fg-muted">Canvases</h3>
-		{#each canvasSheets as sheet (sheet.id)}
-			{@const on = view.kind === "canvas" && view.sheetId === sheet.id}
-			{@const chosen = choice.countOn([sheet.id])}
-			<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-canvas={sheet.id} onclick={() => (choice.view = { kind: "canvas", sheetId: sheet.id })}>
-				<Icon name="grid" size={16} class="flex-none text-fg-muted" />
-				<span class="min-w-0 flex-1 truncate">{tabName(sheet)}</span>
-				{#if canvasIds.includes(sheet.id)}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-small font-normal text-fg">Whole</span>{:else if chosen > 0}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-small font-normal text-fg">{chosen} selected</span>{/if}
-			</button>
-		{/each}
-	{/if}
 	<h3 class="m-0 px-2 pb-1 pt-4 text-small font-semibold text-fg-muted">Whole things</h3>
 	{#each WHOLE_THINGS as thing (thing.id)}
 		{@const on = view.kind === "whole" && view.id === thing.id}
@@ -250,13 +229,6 @@
 			{#if canvas?.sync === "synced"}<span class="flex-none whitespace-nowrap text-small text-fg-muted" data-canvas-count>{itemCount === 1 ? "1 item" : `${itemCount} items`}</span>{/if}
 			<span class="min-w-0 flex-1"></span>
 			{#if candidates.length > 0}{@render selectAllButton(allOn, candidates.length, selectAll)}{/if}
-			{#if wholeCanvas}
-				<span class="h-5 w-px flex-none bg-line" aria-hidden="true"></span>
-				<label class="flex flex-none items-center gap-1 text-small text-fg" data-pick-canvas={view.sheetId} data-picked={canvasIds.includes(view.sheetId) || undefined}>
-					<Checkbox checked={canvasIds.includes(view.sheetId)} label="Whole canvas" onchange={() => ontogglecanvas(view.sheetId)} />
-					<span aria-hidden="true">Whole canvas</span>
-				</label>
-			{/if}
 		</div>
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div

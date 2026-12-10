@@ -38,6 +38,7 @@
 	 */
 	import type { Snippet } from "svelte";
 	import Button from "../Button.svelte";
+	import Dot from "../Dot.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 	import Modal from "../Modal.svelte";
@@ -101,7 +102,7 @@
 						<Segmented label="Preview or edit" items={[{ value: "preview", label: "Preview" }, { value: "edit", label: "Edit" }]} value={mode} onchange={(value) => onmode(value as "preview" | "edit")} />
 					</span>
 				{/if}
-				{#if dirty}<span class="inline-flex flex-none items-center gap-1 text-small font-medium text-warn-text" data-file-dialog-unsaved><span class="size-1.5 rounded-full bg-warn-text"></span>Unsaved</span>{/if}
+				{#if dirty}<span class="inline-flex flex-none items-center gap-1 text-small font-medium text-warn-text" data-file-dialog-unsaved><Dot tone="warn" size={6} />Unsaved</span>{/if}
 				{#if onsave}
 					<Button size="sm" variant="secondary" class="flex-none" loading={saving} disabled={!dirty} label="Save (⌘S)" onclick={onsave}>
 						{#if !saving}<Icon name="check" size={14} />{/if}Save<Kbd>⌘S</Kbd>

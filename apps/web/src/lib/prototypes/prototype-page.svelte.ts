@@ -10,7 +10,7 @@ import { type CommentAttachmentChip, type CommentItem, type ComposerAttachFind, 
 import { attachmentChips, attachmentName, CommentAttachments, type DraftAttachment } from "#lib/comments/comment-attachments.svelte.ts";
 import { attachables } from "#lib/chat/attachables.ts";
 import { pasteTextRule } from "#lib/chat/paste-text.ts";
-import type { PasteTextRule } from "@yard/shared";
+import { plural, type PasteTextRule } from "@yard/shared";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { DocChatsState } from "#lib/library/doc-chats.svelte.ts";
 import { blockContextChip, type LibraryState } from "#lib/library/library.svelte.ts";
@@ -43,8 +43,6 @@ export interface PrototypePageNav {
 	/** Shows a screen large, or the grid (null). */
 	show: (screenId: string | null) => void;
 }
-
-const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /** "Launch, Pricing and 3 images". */
 function listed(parts: string[]): string {
@@ -579,7 +577,6 @@ export class PrototypePageState {
 		const found = attachables({ kind: "project", id: null }, {
 			docs: this.library?.docs ?? [],
 			blocks: { entries: this.canvas.blocks.filter((b) => b.id !== this.blockId).map((block) => ({ block, title: this.canvas.titleOf(block) })), sheetId: sheet.id, sheetName: sheet.name },
-			canvases: [],
 			projects: [],
 		});
 		return { place: "In this workspace", items: found.items, onpick: (id) => this.attachRefs([found.refOf(id)].filter((ref): ref is WorkRef => !!ref), to) };
