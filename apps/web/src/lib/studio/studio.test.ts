@@ -16,7 +16,7 @@ const entity = (id: string, components: Record<string, unknown>): StoredEntity =
 
 const clip = (id: string, build: string, usedIn: string[] = []) => entity(`studio.clip:${id}`, { Title: { text: id }, Files: { paths: [`studio/clips/${id}.mp4`] }, Source: { build, commit: "abc1234" }, UsedIn: { places: usedIn.map((key) => ({ key, as: "live", at: "2026-12-01T10:00:00Z" })) } });
 const video = (id: string, state: string) => entity(`studio.video:${id}`, { Title: { text: id }, Status: { state } });
-const output = (id: string, videoId: string, state = "follows") => entity(`studio.output:${id}`, { Title: { text: id }, Status: { state }, Tags: { tags: ["format:9:16"] }, Link: { service: "studio", externalId: videoId } });
+const output = (id: string, videoId: string, state = "follows", clips: string[] = []) => entity(`studio.output:${id}`, { Title: { text: id }, Status: { state }, Tags: { tags: ["format:9:16", ...clips.map((c) => `clip:studio.clip:${c}`)] }, Link: { service: "studio", externalId: videoId } });
 
 describe("builds", () => {
 	test("versions compare by number, not text; the newest wins", () => {
@@ -63,6 +63,14 @@ describe("outdated footage", () => {
 		expect(plan.clips).toEqual([]);
 		expect(plan.outputs.map((o) => o.id)).toEqual(["studio.output:reel"]);
 		expect(outdatedPlan([tagged], videos, outputs, null)).toEqual({ clips: [], outputs: [] });
+	});
+
+	test("an output that records its clips is flagged only by those, even when the whole video uses an old one", () => {
+		const videos = [video("trailer", "drafting")];
+		const outputs = [output("reel", "studio.video:trailer", "follows", ["boss"]), output("square", "studio.video:trailer", "follows", ["caverns"]), output("wide", "studio.video:trailer")];
+		const caverns = entity("studio.clip:caverns", { Title: { text: "caverns" }, Source: { build: "v0.8.2" }, UsedIn: { places: [{ key: "studio.video:trailer", as: "live", at: "2026-12-01T10:00:00Z" }] } });
+		const plan = outdatedPlan([caverns, clip("boss", "v0.9.0")], videos, outputs, "v0.9.0");
+		expect(plan.outputs.map((o) => o.id)).toEqual(["studio.output:square", "studio.output:wide"]);
 	});
 });
 

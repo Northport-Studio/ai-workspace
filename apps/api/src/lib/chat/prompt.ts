@@ -1250,8 +1250,9 @@ const STUDIO_AGENT = `On the Studio you are the Studio agent: you make the studi
 - studio/clips/: footage, each a \`studio.clip\` with its Source (project, repo, commit, build, recipe). Add one with \`studio.add-clip\`.
 - studio/voice/: voice lines and their takes, each a \`studio.phrase\`. Keep a new line with \`studio.save-phrase\`; reuse a phrase before asking for a new recording.
 - studio/capture/: capture recipes (a script plus a seed) that film the game.
-- studio/graphics/: titles, lower thirds and end cards in the design brief's style.
-- studio/videos/<slug>/: a video's plan.md (script and shots), master and outputs (\`studio.video\`, \`studio.output\`).
+- studio/graphics/: titles, lower thirds and end cards in the design brief's style. Add one with \`studio.add-clip\` and \`type: graphic\`.
+- studio/music/: music tracks. Add one with \`studio.add-clip\` and \`type: music\`.
+- studio/videos/<slug>/: a video's plan.md (script and shots), master and outputs (\`studio.video\`, \`studio.output\`). Tag each output with \`clip:<id>\` for every clip, track or graphic it uses, so an outdated clip flags only the outputs that show it.
 Save a finished video's shape with \`studio.save-template\`. Footage from a build older than the newest tag is outdated: say so before using it.`;
 
 /**

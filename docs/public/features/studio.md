@@ -55,10 +55,15 @@ a draft video from it. Pick footage for each section from the Library.
 
 ## Library
 
+Filter it by **Clips**, **Music**, **Graphics** or **Voice**. A music track
+or a graphic is added like a clip, tagged `music` or `graphic`.
+
 **Clips** show where each one came from: the build, the commit, the project
 and how it was captured. When a clip shows a build older than the newest
 one, it gets an **Outdated** badge. Outputs of unpublished videos that use
-it are marked **Needs a look**.
+it are marked **Needs a look**. An output records the clips it uses, so only
+the outputs that show the old clip are marked; an output that records none
+is marked when its video uses the clip.
 
 The **Voice library** keeps recorded phrases, such as "Wishlist it now on
 Steam", with their takes, how often they've been used and until when they

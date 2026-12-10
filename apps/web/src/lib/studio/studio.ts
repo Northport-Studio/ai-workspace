@@ -221,6 +221,8 @@ export interface OutputRow {
 	family: string;
 	length: string | null;
 	file: string | null;
+	/** The clips it uses (tags `clip:<id>`); empty when it records none, and then a clip's Used in decides. */
+	clips: string[];
 }
 const familyOf = (format: string): string => (format === "9:16" || format === "1:1" || format === "4:5" ? "Reels and shorts" : format === "16:9" ? "Wide" : "Other");
 export const outputRow = (e: StoredEntity): OutputRow => {
@@ -236,6 +238,7 @@ export const outputRow = (e: StoredEntity): OutputRow => {
 		family: tagValue(e, "family") ?? familyOf(format),
 		length: tagValue(e, "length"),
 		file: filesOf(e)[0] ?? null,
+		clips: tagsOf(e).filter((t) => t.startsWith("clip:")).map((t) => t.slice(5)),
 	};
 };
 /** An output's thumbnail shape from its format: `9:16` → 9 / 16. */
@@ -397,7 +400,8 @@ export function outdatedPlan(clips: StoredEntity[], videos: StoredEntity[], outp
 	}
 	for (const o of outputs.map(outputRow)) {
 		if (!o.videoId || published.has(o.videoId) || o.state === "needs a look") continue;
-		const clip = rows.find((c) => c.usedIn.includes(o.id) || c.usedIn.includes(o.videoId!));
+		// An output that records its clips is flagged only by those; one that records none, by every clip its video uses.
+		const clip = o.clips.length ? rows.find((c) => o.clips.includes(c.id)) : rows.find((c) => c.usedIn.includes(o.id) || c.usedIn.includes(o.videoId!));
 		if (clip && !plan.outputs.some((p) => p.id === o.id)) plan.outputs.push({ id: o.id, reason: `“${clip.title}” is ${clip.source.build}; the newest build is ${newest}` });
 	}
 	return plan;

@@ -313,8 +313,14 @@ export async function seedStudio(seeded: Seeded, origin: string): Promise<void> 
 	await make("studio.showcase", { Title: { text: "Folders load twice as fast" }, Status: status("new", "New", "info"), Text: { markdown: "Opening a folder of 2,000 assets went from 1.8 s to 0.8 s. Side by side, before and after." }, Source: { build: "v0.9.0", commit: "b81d03aa" }, Tags: { tags: ["kind:improvement", "length:0:06"] } });
 	await make("studio.showcase", { Title: { text: "v0.9 tagged · 40 commits" }, Status: status("new", "New", "info"), Text: { markdown: "Enough for a devlog: bulk select, faster folders and the new importer. I can draft it like Devlog #11." }, Source: { build: "v0.9.0" }, Tags: { tags: ["kind:release"] } });
 
-	const out = (video: string) => (title: string, format: string, family: string, length: string, state: [string, string, string], extra: Record<string, unknown> = {}, tags: string[] = []) =>
-		make("studio.output", { Title: { text: title }, Status: status(...state), Tags: { tags: [`format:${format}`, `family:${family}`, `length:${length}`, ...tags] }, Link: { service: "studio", externalId: video }, ...extra });
+	/** Each output's tags, so a clip made later can add `clip:<id>` to the outputs that use it. */
+	const outputTags = new Map<string, string[]>();
+	const out = (video: string) => async (title: string, format: string, family: string, length: string, state: [string, string, string], extra: Record<string, unknown> = {}, tags: string[] = []) => {
+		const all = [`format:${format}`, `family:${family}`, `length:${length}`, ...tags];
+		const id = await make("studio.output", { Title: { text: title }, Status: status(...state), Tags: { tags: all }, Link: { service: "studio", externalId: video }, ...extra });
+		outputTags.set(id, all);
+		return id;
+	};
 	const follows: [string, string, string] = ["follows", "Follows master", "success"];
 
 	const video = await make("studio.video", { Title: { text: "Devlog #12: bulk select" }, Status: status("needs review", "Needs review", "warning"), Text: { markdown: "## Hook (0:03)\nForty assets gone in one click.\n\n## The feature (0:20)\nstudio/clips/grid-old.mp4\nSelect, delete, Undo.\n\n## Faster folders (0:12)\nBefore and after, side by side.\n\n## Call to action (0:05)\n\"Wishlist it now on Steam\"" }, Tags: { tags: ["devlog", ...project] } });
@@ -337,8 +343,16 @@ export async function seedStudio(seeded: Seeded, origin: string): Promise<void> 
 	await make("studio.template", { Title: { text: "Funny bug short" }, Text: { markdown: "## Setup (0:04)\n9:16\n\n## It breaks (0:05)\nCaption on top\n\n## Replay (0:04)\nSFX sting\n\n## \"Fixed\" (0:02)" }, Tags: { tags: [] } });
 	await call(apiUrl, origin, `${ws}/entities/${video}/components/Tags`, { method: "PATCH", json: { data: { tags: ["devlog", `template:${devlog}`, ...project] } }, cookie: cookies.alex });
 
-	const clip = (title: string, file: string, length: string | null, source: Record<string, unknown>, tags: string[], used: string[] = [], note?: string) =>
-		make("studio.clip", { Title: { text: title }, Files: { paths: [file] }, Source: source, Tags: { tags: [...tags, ...(length ? [`length:${length}`] : [])] }, ...(used.length ? { UsedIn: { places: used.map((key) => ({ key, as: "live", at })) } } : {}), ...(note ? { Text: { markdown: note } } : {}) });
+	const clip = async (title: string, file: string, length: string | null, source: Record<string, unknown>, tags: string[], used: string[] = [], note?: string) => {
+		const id = await make("studio.clip", { Title: { text: title }, Files: { paths: [file] }, Source: source, Tags: { tags: [...tags, ...(length ? [`length:${length}`] : [])] }, ...(used.length ? { UsedIn: { places: used.map((key) => ({ key, as: "live", at })) } } : {}), ...(note ? { Text: { markdown: note } } : {}) });
+		for (const key of used) {
+			const outputTagsOf = outputTags.get(key);
+			if (!outputTagsOf) continue;
+			outputTagsOf.push(`clip:${id}`);
+			await call(apiUrl, origin, `${ws}/entities/${key}/components/Tags`, { method: "PATCH", json: { data: { tags: outputTagsOf } }, cookie: cookies.alex });
+		}
+		return id;
+	};
 	await clip("Bulk select and Undo", "studio/clips/bulk-select-undo.mp4", "0:08", { build: "v0.9.0", commit: "4f2a9c1e", captured_by: "the agent", recipe: "Select 40 assets, Delete, Undo", project_id: container?.id }, ["ui", ...project], [master]);
 	await clip("Asset grid", "studio/clips/grid-old.mp4", "0:04", { build: "v0.8.2", commit: "e03b7712", captured_by: "Hannah", recipe: "capture/grid_scroll.ts · seed 1142" }, ["ui", "older than v0.9.0"], [short], "Shows the old toolbar; v0.9 moved Delete into the selection bar.");
 	await clip("Folder open, before", "studio/clips/folder-before.mp4", "0:05", { build: "v0.8.2", commit: "77c01d9e", captured_by: "the agent", recipe: "Open /textures with 2,000 files" }, ["perf"]);
