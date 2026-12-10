@@ -85,7 +85,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Docs and plans",
 		icon: "file-text",
 		blurb: "Write together, plan the work and prototype it.",
-		slugs: ["features/canvas", "features/notes", "features/plan", "features/prototypes", "features/calendar", "features/comments"],
+		slugs: ["features/canvas", "features/notes", "features/plan", "features/prototypes", "features/studio", "features/calendar", "features/comments"],
 	},
 	{
 		id: "ship",
