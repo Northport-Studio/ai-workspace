@@ -37,12 +37,16 @@ export function hostCwd(): string {
 	return home && enterable(home) ? home : "/";
 }
 
+/** A path rather than a name to look up: it has a slash, or a backslash as Windows writes paths (`C:\Users\…\yard.exe`). */
+export const isProgramPath = (program: string) => /[\\/]/.test(program);
+
 /**
  * The program of `argv` as an absolute path (`docker` → `/usr/bin/docker`), or null when it is on no `PATH` folder.
- * A path with a slash is taken as it is.
+ * A path is taken as it is. Looked up on `PATH` instead, a Windows path was "not found" whenever its file did not end
+ * in an extension of PATHEXT (`yard update`'s staged build, `.yard-<version>.new`).
  */
 export function resolveProgram(program: string, env: Record<string, string | undefined> = process.env): string | null {
-	if (program.includes("/")) return program;
+	if (isProgramPath(program)) return program;
 	return Bun.which(program, { PATH: env.PATH ?? "" });
 }
 
@@ -51,7 +55,7 @@ export function resolveProgram(program: string, env: Record<string, string | und
  * skips those, which would read as "not installed".
  */
 export function unrunnableOnPath(program: string, env: Record<string, string | undefined> = process.env): string | null {
-	if (program.includes("/")) return null;
+	if (isProgramPath(program)) return null;
 	for (const dir of (env.PATH ?? "").split(":").filter(Boolean)) {
 		const path = join(dir, program);
 		try {

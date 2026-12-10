@@ -20,8 +20,20 @@ const Manifest = z.object({
 });
 export type RunnerManifest = z.infer<typeof Manifest>;
 
-/** A runner download: an archive (from disk, or a link to it) or its `.sha256` sidecar, answered from the manifest. */
-export type RunnerFile = (ServedFile & { contentType: string }) | { inline: string; contentType: string };
+/**
+ * A runner download: an archive (from disk, or a link to it) or its `.sha256` sidecar, answered from the manifest.
+ * `sha256` is the archive's checksum in the manifest, which the download URLs carry (see `runnerDownloadUrl`).
+ */
+export type RunnerFile = ((ServedFile & { contentType: string }) | { inline: string; contentType: string }) & { sha256: string };
+
+/**
+ * Where a runner downloads an archive: its versioned path, plus the archive's checksum as `?sha256=`. A version
+ * published again with `--replace` keeps its path but gets new bytes; the checksum in the URL gives the new bytes a
+ * URL of their own, so a CDN that kept the old ones (cached as immutable) can never hand them out against the new
+ * manifest. The route ignores the query for what it serves, and caches for long only a URL whose checksum matches.
+ */
+export const runnerDownloadUrl = (base: string, version: string, file: { name: string; sha256: string }) =>
+	`${base}/v1/runner/releases/${version}/${file.name}?sha256=${file.sha256}`;
 
 /**
  * The compiled runner archives the API hands out, from the release store (lib/release-store.ts): every release with
@@ -64,9 +76,9 @@ export class RunnerDist {
 		const archiveName = sidecar ? name.slice(0, -".sha256".length) : name;
 		const entry = found.manifest.files.find((f) => f.name === archiveName);
 		if (!entry) return null;
-		if (sidecar) return { inline: `${entry.sha256}  ${entry.name}\n`, contentType: "text/plain; charset=utf-8" };
+		if (sidecar) return { inline: `${entry.sha256}  ${entry.name}\n`, contentType: "text/plain; charset=utf-8", sha256: entry.sha256 };
 		const served = await this.store.serve(found.release, entry.name);
-		return served && { ...served, contentType: entry.name.endsWith(".zip") ? "application/zip" : "application/gzip" };
+		return served && { ...served, contentType: entry.name.endsWith(".zip") ? "application/zip" : "application/gzip", sha256: entry.sha256 };
 	}
 }
 

@@ -8,7 +8,7 @@
  */
 
 /** What the desktop app's "Fix it" button does (`yard runner install <dep>` or a service action). */
-export type RunnerFix = "install-docker" | "start-docker" | "install-git" | "install-python" | "wsl-update" | "restart-runner" | "sign-in" | "rebuild-image" | "update";
+export type RunnerFix = "install-docker" | "start-docker" | "install-git" | "install-python" | "wsl-update" | "restart-runner" | "sign-in" | "rebuild-image" | "update" | "update-runner";
 
 export interface RunnerErrorDef {
 	title: string;
@@ -38,6 +38,7 @@ export const RUNNER_ERRORS = {
 	"YRD-ONLINE-001": { title: "This computer cannot reach Yard", explain: "The runner runs but has no connection to Yard. The network, a firewall or a proxy may be blocking it.", fix: "restart-runner", slug: "troubleshooting/offline" },
 	"YRD-DATADIR-001": { title: "The workspace folder cannot be used", explain: "The folder chosen for workspaces cannot be written, or the container engine cannot see it.", slug: "troubleshooting/data-folder" },
 	"YRD-UPDATE-001": { title: "An update did not start, so the previous version was put back", explain: "The new version did not come online in time. Yard went back to the version that worked and will try again later.", fix: "update", slug: "troubleshooting/update-rolled-back" },
+	"YRD-UPDATE-002": { title: "Yard on this computer is out of date", explain: "The Yard that runs workspaces here is older than this app, and the server may no longer accept it, so it stops right after it starts. Updating it keeps your workspaces and settings.", fix: "update-runner", slug: "troubleshooting/runner-outdated" },
 } as const satisfies Record<string, RunnerErrorDef>;
 
 export type RunnerErrorCode = keyof typeof RUNNER_ERRORS;

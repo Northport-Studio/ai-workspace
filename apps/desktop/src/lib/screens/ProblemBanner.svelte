@@ -19,6 +19,7 @@
 		"sign-in": "Connect again",
 		"rebuild-image": "Try again",
 		update: "Check for updates",
+		"update-runner": "Update Yard here",
 	};
 </script>
 

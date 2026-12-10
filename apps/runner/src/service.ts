@@ -146,6 +146,8 @@ export function serviceInstance(dataDir: string, t: ServiceTarget = currentTarge
 export interface InstalledService {
 	instance: ServiceInstance;
 	file: string;
+	/** The executable the service starts (`serviceProgram`), when its file names one. */
+	program: string | null;
 }
 
 /** Where the service files of this target live. */
@@ -161,7 +163,23 @@ export function serviceDataDir(text: string): string | null {
 	const unit = text.match(/^Environment=RUNNER_DATA_DIR=(.+)$/m);
 	if (unit) return unit[1]!.trim();
 	const plist = text.match(/<key>RUNNER_DATA_DIR<\/key>\s*<string>([^<]+)<\/string>/);
-	return plist ? plist[1]!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&") : null;
+	return plist ? unxml(plist[1]!) : null;
+}
+
+const unxml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+
+/**
+ * The program a unit file, plist or launcher starts (the first word of its command): the `yard` executable the
+ * service runs, which may be another file than the one asking (a terminal install in `~/.yard/bin`, the desktop app's
+ * copy in `<data dir>/bin`). Null when the file names none.
+ */
+export function serviceProgram(text: string): string | null {
+	const task = text.match(/^"([^"]+)"[^\r\n]* start >> /m);
+	if (task) return task[1]!.replace(/%%/g, "%");
+	const unit = text.match(/^ExecStart=(\S+)/m);
+	if (unit) return unit[1]!;
+	const plist = text.match(/<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/);
+	return plist ? unxml(plist[1]!) : null;
 }
 
 /** Every Yard runner service installed for this target (system or user), by its file. */
@@ -182,8 +200,11 @@ export function installedServices(t: ServiceTarget = currentTarget()): Installed
 		if (!m) continue;
 		const file = join(dir, name);
 		let dataDir: string | null = null;
+		let program: string | null = null;
 		try {
-			dataDir = serviceDataDir(readFileSync(file, "utf8"));
+			const text = readFileSync(file, "utf8");
+			dataDir = serviceDataDir(text);
+			program = serviceProgram(text);
 		} catch {
 			// Unreadable: skipped.
 		}
@@ -193,7 +214,7 @@ export function installedServices(t: ServiceTarget = currentTarget()): Installed
 		if (!dirOf) continue;
 		const suffix = manager !== "launchd" ? m[1]!.slice(UNIT.length) : m[1]!.slice(serviceLabel.length);
 		const slug = suffix.slice(1);
-		out.push({ file, instance: { dataDir: dirOf, unit: slug ? `${UNIT}-${slug}` : UNIT, label: slug ? `${serviceLabel}.${slug}` : serviceLabel, isDefault: !slug } });
+		out.push({ file, program, instance: { dataDir: dirOf, unit: slug ? `${UNIT}-${slug}` : UNIT, label: slug ? `${serviceLabel}.${slug}` : serviceLabel, isDefault: !slug } });
 	}
 	// The default runner first, then the others by name.
 	return out.sort((a, b) => Number(b.instance.isDefault) - Number(a.instance.isDefault) || a.instance.unit.localeCompare(b.instance.unit));

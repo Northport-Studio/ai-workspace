@@ -30,7 +30,7 @@ describe("runner downloads", () => {
 		const body = (await (await t.request("/v1/runner/releases")).json()) as { latest: { version: string; files: { url: string }[] }; installScript: { sh: string }; composeVersion: number };
 		expect(body.latest.version).toBe("0.2.0");
 		expect(body.composeVersion).toBe(RUNNER_COMPOSE_VERSION);
-		expect(body.latest.files[0]!.url).toBe("https://api.example.com/v1/runner/releases/0.2.0/yard-runner-darwin-arm64.tar.gz");
+		expect(body.latest.files[0]!.url).toBe(`https://api.example.com/v1/runner/releases/0.2.0/yard-runner-darwin-arm64.tar.gz?sha256=${sha}`);
 		expect(body.installScript.sh).toBe("https://api.example.com/install.sh");
 		// The install scripts come from the API origin and point back at it.
 		const sh = await t.request("/install.sh");
@@ -46,9 +46,17 @@ describe("runner downloads", () => {
 		expect(latest.status).toBe(200);
 		expect(latest.headers.get("content-disposition")).toContain("yard-runner-darwin-arm64.tar.gz");
 		expect(await latest.text()).toBe("archive 0.2.0");
-		const pinned = await t.request("/v1/runner/releases/0.1.0/yard-runner-darwin-arm64.tar.gz");
+		const pinned = await t.request(`/v1/runner/releases/0.1.0/yard-runner-darwin-arm64.tar.gz?sha256=${sha}`);
 		expect(await pinned.text()).toBe("archive 0.1.0");
 		expect(pinned.headers.get("cache-control")).toContain("immutable");
+		// A version published again (`--replace`) keeps its path: without the checksum that names these bytes, or with a
+		// stale one, a CDN may keep the answer for a minute only, never for a year against a newer manifest.
+		for (const query of ["", `?sha256=${"b".repeat(64)}`]) {
+			const res = await t.request(`/v1/runner/releases/0.1.0/yard-runner-darwin-arm64.tar.gz${query}`);
+			expect(await res.text()).toBe("archive 0.1.0");
+			expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+		}
+		expect((await t.request(`/v1/runner/releases/latest/yard-runner-darwin-arm64.tar.gz?sha256=${sha}`)).headers.get("cache-control")).toBe("public, max-age=60");
 		const sum = await t.request("/v1/runner/releases/latest/yard-runner-darwin-arm64.tar.gz.sha256");
 		expect(await sum.text()).toBe(`${sha}  yard-runner-darwin-arm64.tar.gz\n`);
 		// Only files named in a manifest are served; anything else under or beside the directory is not found.

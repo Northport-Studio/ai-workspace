@@ -4,7 +4,7 @@
 	 * update), then its two jobs side by side: the terminal (`yard` commands act as the person) and the computer (who may
 	 * run workspaces here, or the offer to start doing so), what runs now, what the computer has and the agent sessions on it, and the server at the foot.
 	 */
-	import { timeAgo } from "@yard/shared";
+	import { compareVersions, timeAgo, VERSION_RE } from "@yard/shared";
 	import { Banner, Button, Icon, PageHeader, Status } from "@yard/shared/ui";
 	import { serverName } from "../desktop.svelte.ts";
 	import type { DesktopState, RunMode, ServerKind } from "@yard/shared/desktop";
@@ -82,6 +82,8 @@
 		{ label: "Agents", value: caps.agents.length ? caps.agents.join(", ") : "None installed" },
 	] : []);
 	const sessions = $derived(r?.sessions ?? []);
+	/** The runner here is an older build than this app's (the window offers to update it when it does not run). */
+	const runnerBehind = $derived(!!desk.runnerVersion && VERSION_RE.test(desk.runnerVersion) && VERSION_RE.test(desk.version) && compareVersions(desk.runnerVersion, desk.version) < 0);
 
 	const lead = $derived(!hasRunner ? "The yard command works as you. No workspaces run on this computer." : !r ? "Yard does not run on this computer right now: start it to take work." : r.control.paused ? "Paused: nothing new starts on this computer." : r.connected ? `Online. It runs work for ${runnerFor === "you" ? "you" : runnerFor} and waits for agents' commands.` : "This computer is not connected to the server.");
 </script>
@@ -161,6 +163,11 @@
 			</div>
 			{#if hasRunner}
 				<p class="m-0 text-small text-fg-muted">{whoCanUse}</p>
+				{#if desk.runnerVersion}
+					<p class="m-0 text-small text-fg-muted" data-runner-version>
+						Version {desk.runnerVersion}{#if runnerBehind}<span class="text-danger-text"> · older than this app ({desk.version})</span>{/if}
+					</p>
+				{/if}
 				<div class="flex flex-wrap items-center gap-2">
 					<Button size="sm" onclick={onsettings}>Change</Button>
 					{#if r}

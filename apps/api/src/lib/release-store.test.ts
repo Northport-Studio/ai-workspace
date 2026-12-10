@@ -63,9 +63,9 @@ describe("a release published to a directory, served with RELEASE_STORE=dir:<pat
 	});
 
 	test("the runner's download and its checksum", async () => {
-		const body = (await (await t.request("/v1/runner/releases")).json()) as { latest: { version: string; files: { name: string; url: string; signature?: string }[] }; desktop: Record<string, string> | null };
+		const body = (await (await t.request("/v1/runner/releases")).json()) as { latest: { version: string; files: { name: string; url: string; sha256: string; signature?: string }[] }; desktop: Record<string, string> | null };
 		expect(body.latest.version).toBe(version);
-		expect(body.latest.files.map((f) => [f.name, f.url, f.signature])).toEqual([[archive, `https://api.example.com/v1/runner/releases/${version}/${archive}`, "c2ln"]]);
+		expect(body.latest.files.map((f) => [f.name, f.url, f.signature])).toEqual([[archive, `https://api.example.com/v1/runner/releases/${version}/${archive}?sha256=${body.latest.files[0]!.sha256}`, "c2ln"]]);
 		const file = await t.request(`/v1/runner/releases/latest/${archive}`);
 		expect(file.status).toBe(200);
 		expect(await file.text()).toBe(readFileSync(join(store, version, archive), "utf8"));

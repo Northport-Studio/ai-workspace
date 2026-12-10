@@ -4,7 +4,7 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, connect it to Yard with one code, and keep it up to date.
 section: Install
 order: 1
-updated: 2026-12-08
+updated: 2026-12-10
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
@@ -230,6 +230,18 @@ curl -fsSL https://api.useyard.app/install.sh | sh
 
 On a machine that is also a computer, `yard update` does the same and
 restarts every computer on it; see [Connect a computer](runner.md#updating).
+
+## yard update: the downloaded build does not run on this machine
+
+Before it replaces anything, `yard update` runs the downloaded build once
+(`<build> version`). If that does not answer with the new version, nothing
+is changed and the message says why: the build's platform (`darwin-arm64`,
+`linux-x64`, …), its exit code (132 means the processor lacks an
+instruction the build needs) and the first lines it printed. Older builds
+only say "does not run on this machine". Run the install
+script above to install the newest build without the old `yard`'s help.
+With Yard for desktop, **Update Yard here** on its computer screen does the
+same ([YRD-UPDATE-002](../troubleshooting/runner-outdated.md)).
 
 ## yard: command not found
 

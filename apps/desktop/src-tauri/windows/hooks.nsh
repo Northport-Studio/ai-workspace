@@ -8,7 +8,10 @@
 
 !macro YARD_STOP_BACKEND
   ; `$$_` is PowerShell's `$_` (NSIS would read `$_` as a variable of its own).
-  nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process -Name yard -ErrorAction SilentlyContinue | Where-Object { $$_.Path -eq '$INSTDIR\yard.exe' } | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700"`
+  ; The installer is a 32-bit program, so `powershell.exe` here is the 32-bit one, and its Get-Process leaves `Path`
+  ; empty for a 64-bit process: matched on it, no yard.exe was ever stopped. Win32_Process gives every process's path
+  ; whatever the caller's bitness.
+  nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$_.Name -eq 'yard.exe' -and $$_.ExecutablePath -eq '$INSTDIR\yard.exe' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 700"`
   Pop $0
 !macroend
 

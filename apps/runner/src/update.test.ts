@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { tempDir } from "@yard/shared/testing";
 import { hostExec } from "./exec.ts";
-import { checkForUpdate, installUpdate, pathNotice, type ReleaseFile, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
+import { buildCheckFailure, checkForUpdate, installUpdate, pathNotice, reportedVersion, type ReleaseFile, shadowingYard, shadowWarning, updateNotice } from "./update.ts";
 
 const platform = process.platform === "win32" ? "windows" : process.platform;
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
@@ -134,5 +134,29 @@ describe("updateNotice", () => {
 		const notice = updateNotice(update, "/home/me/ai-workspace");
 		expect(notice).toContain('cd "/home/me/ai-workspace" && git pull --ff-only && bun install');
 		expect(notice).not.toContain("Run: yard update");
+	});
+});
+
+describe("checking a downloaded build before it replaces the installed one", () => {
+	const file = { os: "darwin", arch: "arm64" } as const;
+
+	test("the version is read from the first line, with or without a 'yard' or 'v' in front", () => {
+		expect(reportedVersion("0.67.1\n")).toBe("0.67.1");
+		expect(reportedVersion("\n yard v0.67.1\nnotice")).toBe("0.67.1");
+		expect(reportedVersion("")).toBeNull();
+	});
+
+	test("a build that answers with its version passes", () => {
+		expect(buildCheckFailure({ code: 0, stdout: "0.67.1\n", stderr: "PATH notice" }, "0.67.1", file)).toBeNull();
+	});
+
+	test("a build that cannot run says why, so the person is not left with 'does not run'", () => {
+		const crash = buildCheckFailure({ code: 132, stdout: "", stderr: "" }, "0.67.1", file)!;
+		expect(crash).toContain("(darwin-arm64)");
+		expect(crash).toContain("code 132 (illegal instruction");
+		expect(crash).toContain("Nothing was changed");
+		expect(crash).toContain("install script");
+		expect(buildCheckFailure({ code: 1, stdout: "", stderr: "dyld: Library not loaded\nmore\n" }, "0.67.1", file)).toContain("dyld: Library not loaded / more");
+		expect(buildCheckFailure({ code: 0, stdout: "0.66.0", stderr: "" }, "0.67.1", file)).toContain('it says it is "0.66.0", not 0.67.1');
 	});
 });

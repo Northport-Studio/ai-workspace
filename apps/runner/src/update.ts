@@ -134,6 +134,29 @@ export function shadowWarning(path: string, version: string | null): string {
 
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
+/** The version a `yard version` printed: its first line, without a leading `yard ` or `v`. */
+export function reportedVersion(stdout: string): string | null {
+	const first = stdout.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+	return first ? first.replace(/^yard\s+/i, "").replace(/^v(?=\d)/, "") : null;
+}
+
+/**
+ * Why a downloaded build is not installed after it was run once (`<build> version`), or null when it answered with
+ * the version it should be. Says what happened (the exit code or signal, what it printed) and the build's platform, so
+ * a person or support can tell a CPU the build does not support from a build that crashes or prints something else.
+ */
+export function buildCheckFailure(check: { code: number; stdout: string; stderr: string }, expected: string, file: Pick<ReleaseFile, "os" | "arch">): string | null {
+	const got = reportedVersion(check.stdout);
+	if (check.code === 0 && got === expected) return null;
+	const said = (text: string) => text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 3).join(" / ").slice(0, 300);
+	const signal = check.code === 132 ? " (illegal instruction: this processor lacks an instruction the build needs)" : check.code === 137 ? " (killed by the system)" : check.code === 139 ? " (crashed)" : "";
+	const why =
+		check.code !== 0
+			? `it exited with code ${check.code}${signal}${said(check.stderr) ? `: ${said(check.stderr)}` : said(check.stdout) ? `: ${said(check.stdout)}` : ""}`
+			: `it says it is ${got ? `"${got.slice(0, 40)}"` : "nothing"}, not ${expected}`;
+	return `the downloaded ${expected} build (${file.os}-${file.arch}) does not run on this machine: ${why}. Nothing was changed. To install it another way, run the install script again (Computers page in Yard, Add a computer)`;
+}
+
 /**
  * Downloads `update` and replaces `target` (the running executable) with
  * it. The old file is renamed aside first, which works while it is running
@@ -172,15 +195,17 @@ export async function installUpdate(
 		const fresh = [exe("yard"), exe("yard-runner")].find((path) => existsSync(path));
 		if (!fresh) throw new Error("the download does not contain the yard executable");
 
-		// Stage next to the target so the final rename stays on one filesystem.
-		const staged = join(dirname(target), `.yard-${update.latest}.new`);
+		// Stage next to the target so the final rename stays on one filesystem. On Windows it must end in `.exe` to be run
+		// for its check below: Windows runs only files with an executable extension.
+		const staged = join(dirname(target), `.yard-${update.latest}.new${process.platform === "win32" ? ".exe" : ""}`);
 		const aside = `${target}.old`;
 		await Bun.write(staged, Bun.file(fresh));
 		chmodSync(staged, 0o755);
-		const check = await exec([staged, "version"]);
-		if (check.code !== 0 || check.stdout.trim() !== update.latest) {
+		const check = await exec([staged, "version"], { timeoutMs: 60_000 });
+		const refused = buildCheckFailure(check, update.latest, file);
+		if (refused) {
 			rmSync(staged, { force: true });
-			throw new Error("the downloaded build does not run on this machine; nothing was changed");
+			throw new Error(refused);
 		}
 		rmSync(aside, { force: true });
 		renameSync(target, aside);

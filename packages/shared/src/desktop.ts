@@ -157,6 +157,8 @@ export interface ActivityEntry {
 
 export interface DesktopState {
 	version: string;
+	/** The version of the runner here: what it says while it runs, else what its `yard` executable says; null when unknown. */
+	runnerVersion?: string | null;
 	platform: string;
 	account: { apiUrl: string; user: { id: string; name: string; email: string }; orgs: { id: string; slug: string; name: string }[] } | null;
 	server: ServerChoice | null;

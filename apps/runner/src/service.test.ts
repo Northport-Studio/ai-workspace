@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tempDir } from "@yard/shared/testing";
 import type { HostExec } from "./exec.ts";
+import { taskLauncher } from "./windows/task.ts";
 import {
 	controlCommands,
 	controlService,
@@ -18,6 +19,7 @@ import {
 	recentLogs,
 	type ServiceTarget,
 	serviceFile,
+	serviceProgram,
 	serviceInstance,
 	serviceState,
 	statusCommand,
@@ -171,6 +173,14 @@ describe("what gets installed", () => {
 		expect(unit).toContain("After=network-online.target docker.service");
 		expect(unit).toContain("WantedBy=multi-user.target");
 		expect(systemdUnit(env, linuxUser())).toContain("WantedBy=default.target");
+	});
+
+	test("the executable a service runs can be read back from its file, so the app updates the one that really starts", () => {
+		expect(serviceProgram(launchdPlist(env, macUser()))).toBe("/Users/alex/.yard/bin/yard");
+		expect(serviceProgram(systemdUnit(env, linuxUser()))).toBe("/Users/alex/.yard/bin/yard");
+		const task = taskLauncher(["C:\\Yard 100%\\bin\\yard.exe", "runner"], { RUNNER_DATA_DIR: "C:\\Users\\hen\\.yard" }, "C:\\Users\\hen\\.yard\\logs\\runner.log", EXIT_CONFIG);
+		expect(serviceProgram(task)).toBe("C:\\Yard 100%\\bin\\yard.exe");
+		expect(serviceProgram("nothing here")).toBeNull();
 	});
 });
 

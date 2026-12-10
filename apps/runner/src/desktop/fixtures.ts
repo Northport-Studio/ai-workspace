@@ -173,6 +173,7 @@ export function fixtureDeps(name: Fixture): DesktopDeps {
 		// `cli-runner`: a runner the CLI set up in the default folder, with no background service (not this app's).
 		existingRunners: () => (name === "cli-runner" ? [{ dataDir: "C:\\Users\\alex\\.yard", desktop: false, enrolled: true }] : setUp ? [{ dataDir: "C:\\Users\\alex\\yard", desktop: true, enrolled: true }] : []),
 		recentLogs: async () => LOG_LINES,
+		startWaitMs: 0,
 		updates: () => ({ notice: name === "computer" ? { to: "0.14.0", at: new Date().toISOString() } : null, entries: [{ from: "0.13.2", to: "0.14.0", at: new Date().toISOString(), outcome: "installed" }], auto, available: auto ? null : "0.15.0" }),
 		setAutoUpdate: (_dataDir, on) => {
 			auto = on;
