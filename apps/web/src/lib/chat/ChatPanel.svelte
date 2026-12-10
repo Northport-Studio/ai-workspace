@@ -441,7 +441,7 @@
 	}
 
 	/** The room as the composer says it; the workspace's reads what the account's defaults say (`place`), but not on a project's page, whose words are the project's. */
-	const shownRoom = $derived(room.kind === "project" && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
+	const shownRoom = $derived(room.kind === "project" && !room.ownReads && place && place !== "this project" ? { ...room, reads: { what: "this project", after: `: ${place}.` } } : room);
 	/** A project's page draws its context row over this chat (its chips, Add, drop): the composer does not say it again. */
 	const contextRow = $derived(!!pin?.project && !!pin.inline && shownRoom.kind === "project");
 

@@ -94,7 +94,7 @@
 					<div class="flex flex-col gap-2 p-3">
 						<span class="text-body font-semibold">{clip.title}</span>
 						<dl class="m-0 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-body">
-							<dt class="text-fg-muted">Build</dt><dd class="m-0">{#if clip.source.build}<span class={["rounded-control px-1.5", clip.outdated ? "bg-warn-bg text-warn-text" : "bg-ok-bg text-ok-text"]}>{clip.source.build}</span>{:else}—{/if} · {day(clip.capturedAt)}</dd>
+							<dt class="text-fg-muted">{clip.source.build ? "Build" : "Added"}</dt><dd class="m-0">{#if clip.source.build}<span class={["rounded-control px-1.5", clip.outdated ? "bg-warn-bg text-warn-text" : "bg-ok-bg text-ok-text"]}>{clip.source.build}</span> · {/if}{day(clip.capturedAt)}</dd>
 							{#if clip.source.commit}<dt class="text-fg-muted">Commit</dt><dd class="m-0 truncate font-mono text-small leading-6">{short(clip.source.commit)}</dd>{/if}
 							<dt class="text-fg-muted">Project</dt><dd class="m-0 truncate">{project?.title ?? (clip.source.project_id ? "A closed project" : "None")}</dd>
 							{#if clip.source.captured_by}<dt class="text-fg-muted">Captured</dt><dd class="m-0 truncate">by {clip.source.captured_by}</dd>{/if}
