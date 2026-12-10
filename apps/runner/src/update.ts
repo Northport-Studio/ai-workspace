@@ -195,8 +195,9 @@ export async function installUpdate(
 		const fresh = [exe("yard"), exe("yard-runner")].find((path) => existsSync(path));
 		if (!fresh) throw new Error("the download does not contain the yard executable");
 
-		// Stage next to the target so the final rename stays on one filesystem.
-		const staged = join(dirname(target), `.yard-${update.latest}.new`);
+		// Stage next to the target so the final rename stays on one filesystem. On Windows it must end in `.exe` to be run
+		// for its check below: Windows runs only files with an executable extension.
+		const staged = join(dirname(target), `.yard-${update.latest}.new${process.platform === "win32" ? ".exe" : ""}`);
 		const aside = `${target}.old`;
 		await Bun.write(staged, Bun.file(fresh));
 		chmodSync(staged, 0o755);
