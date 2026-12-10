@@ -125,6 +125,11 @@ export async function writeModPrefs(workspaceId: string, mod: string, viewKey: s
 	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key: prefsKey(viewKey) }, query: { scope: "member", project: projectId(project) } }, body: { value: prefs } }));
 }
 
+/** Keeps a value in the mod's cache (null removes it): a frame's `yard.kv.set`, a module's `mod.kv.set`. The API checks who may write where. */
+export async function writeModKv(workspaceId: string, mod: string, key: string, value: unknown, scope: "member" | "project" | "org", project?: unknown): Promise<void> {
+	await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key }, query: { scope, project: projectId(project) } }, body: { value } }));
+}
+
 /** A value the mod keeps (mod.json's `kv`, written by a `kv` step), for a view's `kv:` source: the person's, the project's or the org's. */
 export async function readModKv(workspaceId: string, mod: string, key: string, scope: "member" | "project" | "org", project?: unknown): Promise<unknown> {
 	const found = await unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: workspaceId, mod, key }, query: { scope, project: projectId(project) } } }));

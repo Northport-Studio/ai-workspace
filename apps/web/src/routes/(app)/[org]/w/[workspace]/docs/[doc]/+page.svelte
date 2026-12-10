@@ -1,9 +1,1 @@
-<script lang="ts">
-	import { page } from "$app/state";
-	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import SheetPage from "#lib/workspace/SheetPage.svelte";
-
-	const session = useSession();
-</script>
-
-<SheetPage {session} sheet={page.url.searchParams.get("sheet")} doc={page.params.doc ?? null} />
+<!-- A page of one of Yard's features: its mod's page view (mods/<mod>/views/page.json) draws it, in the workspace layout's PageSlot (#lib/views/PageSlot.svelte). The address stays a route so the router knows it. -->

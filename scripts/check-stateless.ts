@@ -6,7 +6,8 @@
  *   - a component in apps/web/src/lib imports global state (`#lib/state/…`); `#lib/state` holds what is live, and a
  *     pure helper or constant lives in `#lib/format/…`, which a component may import,
  *   - those two hold too for a route's own components (apps/web/src/routes, not its `+page`/`+layout`, which make the
- *     systems and hand them down),
+ *     systems and hand them down; nor a By Yard mod's page, apps/web/src/lib/mods/pages, which is a route's page
+ *     drawn by the mod's view),
  *   - a component in apps/web fetches, opens a socket or uses web storage itself, or copies a prop into a `$state`
  *     not marked `// ui-state: <why>`,
  *   - a component in apps/web keeps any other `$state` not marked `// ui-state: <why>` (unmarked-state), makes its own
@@ -36,6 +37,8 @@ const SHARED_UI = join(root, "packages/shared/ui");
 const ROUTES = join(root, "apps/web/src/routes");
 /** A route's page, layout or error page: these make the systems and hand them to components, so they may import them. */
 const ROUTE_FILE = /(^|\/)\+(page|layout|error)(@[^/]*)?\.svelte$/;
+/** A By Yard mod's page (`#lib/mods/modules.ts`): what a route's page was, drawn now by the mod's view, so it makes the systems too. */
+const MODULE_PAGE = /^apps\/web\/src\/lib\/mods\/pages\/[^/]+\/[A-Z][^/]*\.svelte$/;
 
 /** The components under a directory, and with `scripts` its modules too. */
 function components(files: SourceFile[], dir: string, scripts = false): SourceFile[] {
@@ -116,7 +119,8 @@ function violations(files: SourceFile[]): Set<string> {
 		if (PROVIDER_CHECK.test(text)) found.add(`provider-name ${rel}`);
 	}
 	const routeComponents = components(files, ROUTES).filter(({ rel }) => !ROUTE_FILE.test(rel));
-	for (const { path: file, rel, text: source } of [...components(files, WEB_LIB), ...routeComponents]) {
+	const libComponents = components(files, WEB_LIB).filter(({ rel }) => !MODULE_PAGE.test(rel));
+	for (const { path: file, rel, text: source } of [...libComponents, ...routeComponents]) {
 		for (const spec of specifiers(source)) {
 			const lib = libPath(spec, file);
 			if (!lib) continue;
