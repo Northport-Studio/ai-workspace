@@ -11,10 +11,12 @@ export interface RunModOptions {
 	/** An `ask` step stopped the run: asks the person its words; a yes runs it again with an approval. */
 	confirm?: (ask: string) => Promise<boolean>;
 	project?: string;
+	/** The mod whose view or frame called it: the API checks that mod's needs and its admin's consent. */
+	caller?: string;
 }
 
-async function approval(workspaceId: string, action: string, args: Record<string, unknown>, project?: string): Promise<string> {
-	const issued = await unwrap(api.POST("/v1/workspaces/{ws}/mod-actions/{action}/approvals", { params: { path: { ws: workspaceId, action } }, body: { with: args, project } }));
+async function approval(workspaceId: string, action: string, args: Record<string, unknown>, project?: string, caller?: string): Promise<string> {
+	const issued = await unwrap(api.POST("/v1/workspaces/{ws}/mod-actions/{action}/approvals", { params: { path: { ws: workspaceId, action } }, body: { with: args, project, caller } }));
 	return issued.id;
 }
 
@@ -24,7 +26,7 @@ export async function runModWithApproval(workspaceId: string, action: string, ar
 		unwrap(
 			api.POST("/v1/workspaces/{ws}/mod-actions/{action}/run", {
 				params: { path: { ws: workspaceId, action } },
-				body: { with: args, project: options.project, approval: approved ? await approval(workspaceId, action, args, options.project) : undefined },
+				body: { with: args, project: options.project, caller: options.caller, approval: approved ? await approval(workspaceId, action, args, options.project, options.caller) : undefined },
 			}),
 		);
 	const first = await send(!!options.approved);

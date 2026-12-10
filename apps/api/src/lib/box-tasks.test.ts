@@ -9,7 +9,7 @@ import { resolveContext } from "@yard/shared/entity";
 import { BoxCliOp } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { container, entityLink, repo, task, workspaceRepo } from "../db/schema/index.ts";
+import { container, entityLink, repo, task, workspaceAgent, workspaceRepo } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { BoxCli } from "./box-cli.ts";
 import { workspaceHost } from "./chat/context-host.ts";
@@ -88,6 +88,18 @@ describe("yard task in a box", () => {
 		expect(viewer.ok ? null : viewer.code).toBe("forbidden");
 		expect((await call({ op: "task.show", task: "T-1" }, { who: hannah })).ok).toBe(true);
 		expect(() => BoxCliOp.parse({ op: "task.show", task: "cth_1" })).toThrow();
+	});
+
+	test("add: a new task, handed to an agent or a rule by name; a viewer cannot", async () => {
+		const [agent] = await t.deps.db.insert(workspaceAgent).values({ workspaceId: wsId, provider: "claude", name: "Reviewer", position: 0 }).returning();
+		const made = await call({ op: "task.add", title: "Fix the menu", agent: "reviewer", whenFree: true }, { container: null });
+		expect(made.ok && made.data).toMatchObject({ title: "Fix the menu", status: "todo" });
+		const [row] = await t.deps.db.select({ agent: task.agent }).from(task).where(eq(task.title, "Fix the menu"));
+		expect(row!.agent).toEqual({ agentId: agent!.id, whenFree: true });
+		const missing = await call({ op: "task.add", title: "Nope", rule: "Nobody" }, { container: null });
+		expect(missing.ok ? null : missing.code).toBe("rule_not_found");
+		const viewer = await call({ op: "task.add", title: "Nope" }, { who: hannah, container: null });
+		expect(viewer.ok ? null : viewer.code).toBe("forbidden");
 	});
 });
 

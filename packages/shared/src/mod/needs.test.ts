@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mayCall } from "../view/bind.ts";
-import { agentNeeds, cliNeeds, mayRead, needLabel, parseNeed, readKinds, reauthAsks } from "./needs.ts";
+import { agentNeeds, cliNeeds, grantedNeeds, guardedNeeds, isGuardedNeed, mayRead, needLabel, parseNeed, readKinds, reauthAsks } from "./needs.ts";
 
 const oauth = (scopes: string[], scope: "person" | "org" = "person") => ({ authorize: "https://id.test/a", token: "https://id.test/t", clientId: "x", scopes, scope });
 
@@ -54,5 +54,20 @@ describe("read, agent and core needs", () => {
 		expect(mayCall("tickets", ["core.task.create"], "core.task.create")).toBe(true);
 		expect(mayCall("tickets", [], "core.project.approve")).toBe(false);
 		expect(mayCall("tickets", [], "core.entity.list")).toBe(true);
+	});
+});
+
+describe("consent", () => {
+	test("reading kinds, adding an agent and core actions on tasks and projects wait for an org admin; the rest do not", () => {
+		expect(isGuardedNeed("read: task")).toBe(true);
+		expect(isGuardedNeed("agent: local")).toBe(true);
+		expect(isGuardedNeed("core.task.start")).toBe(true);
+		expect(isGuardedNeed("core.project.reply")).toBe(true);
+		expect(isGuardedNeed("network: *.example.test")).toBe(false);
+		expect(isGuardedNeed("secret: KEY org")).toBe(false);
+		const needs = ["read: task", "network: models.test", "core.task.create", "core.project.approve"];
+		expect(guardedNeeds(needs)).toEqual(["read: task", "core.task.create", "core.project.approve"]);
+		expect(grantedNeeds(needs, [])).toEqual(["network: models.test"]);
+		expect(grantedNeeds(needs, ["read: task", "core.task.create"])).toEqual(["read: task", "network: models.test", "core.task.create"]);
 	});
 });

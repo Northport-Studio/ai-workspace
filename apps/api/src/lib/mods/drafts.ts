@@ -12,11 +12,11 @@
  */
 import { isOrgAdmin, RequestError, type OrgRole } from "@yard/shared";
 import type { ModDraftDto, ModFiles, ModProblem, ModRevisionDto } from "@yard/shared/contract";
-import { applyModChanges, rebaseModFiles, mergeModUpdate, modChanges, newModNeeds, parseNeed } from "@yard/shared/mod";
+import { applyModChanges, rebaseModFiles, mergeModUpdate, modChanges, guardedNeeds, newModNeeds, parseNeed } from "@yard/shared/mod";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modRevision, modSource, user, workspace } from "../../db/schema/index.ts";
-import { byYardMods, checkMod, findMod, type ModEntry, type ModPlace } from "./catalog.ts";
+import { allowedNeeds, byYardMods, checkMod, findMod, setAllowedNeeds, type ModEntry, type ModPlace } from "./catalog.ts";
 import { markReauth } from "./reauth.ts";
 
 type DraftRow = typeof modDraft.$inferSelect;
@@ -327,10 +327,15 @@ async function approveRow(db: Db, actor: ModPlace & { orgRole: OrgRole }, row: D
 	const after = rebaseModFiles(applyModChanges(before, own), row.modId);
 	const checked = checkMod(after, row.modId);
 	if (checked.problems.length > 0) throw new RequestError(400, "mod_has_problems", checked.problems.map((p) => `${p.path}: ${p.message}`).join("; "));
-	const widens = newModNeeds(entry?.checked.manifest ?? null, checked.manifest).some((need) => ["secret", "network", "oauth", "cli"].includes(parseNeed(need).type));
+	const asked = newModNeeds(entry?.checked.manifest ?? null, checked.manifest);
+	const widens = asked.some((need) => ["secret", "network", "oauth", "cli"].includes(parseNeed(need).type));
 	if (widens && (opts.auto || (home.home !== "org" && !isOrgAdmin(actor.orgRole) && home.home !== "user"))) {
 		throw new RequestError(403, "needs_admin", "This draft asks for secrets or network access; an org admin approves that.");
 	}
+	// Asks for new access to Yard (reading its kinds, an agent, core actions): allowed with the draft when an org admin
+	// approves it by hand; anyone else's approval leaves those needs waiting for an admin's consent on the setup page.
+	const consent = guardedNeeds(asked);
+	if (consent.length && !opts.auto && isOrgAdmin(actor.orgRole)) await setAllowedNeeds(db, actor.orgId, row.modId, [...(await allowedNeeds(db, actor.orgId, row.modId)), ...consent], actor.userId);
 	if (hasLive) await source.apply(actor, live, { since: row.createdAt });
 	// A By Yard mod changed here becomes a copy based on it; a copy taking Yard's update moves its base along.
 	const original = entry?.copiedFrom ? byYardMods().get(entry.copiedFrom.id) : undefined;

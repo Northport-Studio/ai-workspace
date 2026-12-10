@@ -1,8 +1,11 @@
-import type { CycleDto, CycleGoalDto, Milestone, TaskDto } from "@yard/shared/contract";
+import { RequestError } from "@yard/shared";
+import type { CreateTaskBody, CycleDto, CycleGoalDto, Milestone, TaskDto, UpdateTaskBody } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, eq, inArray, max, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { container, containerRepo, cycle, cycleGoal, task, user } from "../db/schema/index.ts";
+import { container, containerRepo, crewRule, cycle, cycleGoal, task, user, workspaceAgent } from "../db/schema/index.ts";
+import type { z } from "zod";
+import { workspaceAccess } from "./workspace-scope.ts";
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { syncLinks } from "./links.ts";
 import { follow, noteActivity } from "./subscriptions.ts";
@@ -106,6 +109,7 @@ export async function taskDtos(db: Db, rows: TaskRow[]): Promise<TaskDto[]> {
 			project: project
 				? { ...project, pulls: pulls.filter((pull) => pull.containerId === project.id && pull.number && pull.url && pull.state).map((pull) => ({ number: pull.number!, url: pull.url!, state: pull.state! })) }
 				: null,
+			agent: row.agent ?? null,
 			position: row.position,
 			createdBy: person(row.createdBy),
 			createdAt: row.createdAt.toISOString(),
@@ -216,4 +220,85 @@ export function parseSprintSheet(text: string): { goals: SheetGoal[]; milestones
 		goals.push({ area, title, driver: get("driver") || null, contributors: names(get("contributors")), informed: names(get("informed")), effort: score(get("effort")), impact: score(get("impact")) });
 	}
 	return { goals, milestones };
+}
+
+type TaskFields = z.infer<typeof UpdateTaskBody>;
+
+/** Everything a task points at belongs to its workspace; the assignee can open it; its agent or rule is the workspace's. */
+export async function checkTaskFields(db: Db, workspaceId: string, body: TaskFields, current?: TaskRow): Promise<void> {
+	const bad = (message: string) => new RequestError(400, "invalid_request", message);
+	if (body.assigneeId && !(await workspaceAccess(db, body.assigneeId, workspaceId))) throw new RequestError(400, "not_a_member", "The assignee must be in the workspace.");
+	if (body.cycleId) {
+		const [row] = await db.select({ ws: cycle.workspaceId }).from(cycle).where(eq(cycle.id, body.cycleId));
+		if (row?.ws !== workspaceId) throw bad("No such cycle in this workspace.");
+	}
+	if (body.cycleGoalId) {
+		const cycleId = body.cycleId !== undefined ? body.cycleId : current?.cycleId;
+		const [row] = await db.select({ cycleId: cycleGoal.cycleId }).from(cycleGoal).where(eq(cycleGoal.id, body.cycleGoalId));
+		if (!row || row.cycleId !== cycleId) throw bad("The goal must be one of the task's cycle.");
+	}
+	if (body.containerId) {
+		const [row] = await db.select({ ws: container.workspaceId }).from(container).where(eq(container.id, body.containerId));
+		if (row?.ws !== workspaceId) throw bad("No such project in this workspace.");
+	}
+	if (body.agent?.agentId) {
+		const [row] = await db.select({ ws: workspaceAgent.workspaceId }).from(workspaceAgent).where(eq(workspaceAgent.id, body.agent.agentId));
+		if (row?.ws !== workspaceId) throw bad("No such agent in this workspace.");
+	}
+	if (body.agent?.ruleId) {
+		const [row] = await db.select({ ws: crewRule.workspaceId }).from(crewRule).where(eq(crewRule.id, body.agent.ruleId));
+		if (row?.ws !== workspaceId) throw bad("No such crew rule in this workspace.");
+	}
+}
+
+/** Make a task: the workspace's next number, last in order. Checked first; its links and search entry written after. */
+export async function createTask(db: Db, workspaceId: string, userId: string, body: z.infer<typeof CreateTaskBody>): Promise<TaskRow> {
+	await checkTaskFields(db, workspaceId, body);
+	const [last] = await db.select({ n: max(task.position) }).from(task).where(eq(task.workspaceId, workspaceId));
+	let row: TaskRow | undefined;
+	// Two tasks made at once can want the same number: the unique index refuses one, which tries the next.
+	for (let attempt = 0; !row; attempt++) {
+		try {
+			[row] = await db
+				.insert(task)
+				.values({
+					workspaceId,
+					number: await nextTaskNumber(db, workspaceId),
+					title: body.title,
+					body: body.body ?? null,
+					status: body.status ?? "todo",
+					assigneeId: body.assigneeId ?? null,
+					cycleId: body.cycleId ?? null,
+					cycleGoalId: body.cycleGoalId ?? null,
+					area: body.area ?? null,
+					plannedOn: body.plannedOn ?? null,
+					dueOn: body.dueOn ?? null,
+					effort: body.effort ?? null,
+					impact: body.impact ?? null,
+					agent: body.agent ?? null,
+					position: (last?.n ?? -1) + 1,
+					createdBy: userId,
+					doneAt: body.status === "done" ? new Date() : null,
+				})
+				.returning();
+		} catch (err) {
+			if (attempt >= 4 || !String(err).includes("task_ws_number_unique")) throw err;
+		}
+	}
+	await taskWritten(db, row, userId);
+	return row;
+}
+
+/** Change a task. Leaving a cycle leaves its goal too; `doneAt` follows the status. */
+export async function updateTask(db: Db, row: TaskRow, userId: string, body: TaskFields): Promise<TaskRow> {
+	await checkTaskFields(db, row.workspaceId, body, row);
+	const leavesGoal = body.cycleId !== undefined && body.cycleId !== row.cycleId && body.cycleGoalId === undefined;
+	const doneAt = body.status === undefined || body.status === row.status ? {} : { doneAt: body.status === "done" ? new Date() : null };
+	const [next] = await db
+		.update(task)
+		.set({ ...body, ...(leavesGoal ? { cycleGoalId: null } : {}), ...doneAt })
+		.where(eq(task.id, row.id))
+		.returning();
+	await taskWritten(db, next!, userId);
+	return next!;
 }

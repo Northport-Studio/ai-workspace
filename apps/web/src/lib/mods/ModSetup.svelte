@@ -13,6 +13,7 @@
 	 * Logic: `mod-setup.svelte.ts`.
 	 */
 	import { Button, Icon, Segmented, Select, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
+	import { needLabel } from "@yard/shared/mod";
 	import type { ModSetupState } from "./mod-setup.svelte.ts";
 	import ReauthBanner from "./ReauthBanner.svelte";
 
@@ -94,7 +95,28 @@
 						<span class="flex size-6 flex-none items-center justify-center rounded-full bg-bg-subtle text-small font-semibold text-fg-muted">{n}</span>
 					{/if}
 					<div class="flex min-w-0 flex-1 flex-col gap-2">
-						{#if step.type === "text"}
+						{#if step.type === "consent"}
+							{@const consent = setup.consent}
+							<span class="font-semibold">What it may reach in Yard</span>
+							{#if step.text}<p class="m-0 max-w-[68ch] whitespace-pre-line text-small text-fg-muted">{step.text}</p>{/if}
+							{#if consent}
+								<ul class="m-0 flex flex-col gap-1 pl-4 text-small" data-consent>
+									{#each consent.needs as need (need)}<li>{needLabel(need)} <code class="text-fg-muted">{need}</code> {#if consent.allowed.includes(need)}<Status tone="ok" label="Allowed" />{/if}</li>{/each}
+								</ul>
+								<div class="flex flex-wrap items-center gap-2">
+									{#if model.consented}
+										<Status tone="ok" label="Allowed" />
+										<Button size="sm" variant="ghost" disabled={!canEdit} loading={busy === "consent"} onclick={() => void model.setConsent(false)}>Take back</Button>
+									{:else}
+										<Status tone="warn" label="Not allowed yet" />
+										<Button size="sm" variant="secondary" disabled={!canEdit} loading={busy === "consent"} onclick={() => void model.setConsent(true)}>Allow</Button>
+									{/if}
+								</div>
+								<p class="m-0 text-small text-fg-muted">Only org admins allow it. Until then the mod gets none of these, and a call outside them is refused.</p>
+							{:else}
+								<p class="m-0 text-small text-fg-muted">Yard's own mod: allowed what it lists.</p>
+							{/if}
+						{:else if step.type === "text"}
 							<p class="m-0 max-w-[68ch] whitespace-pre-line text-body">{step.text}</p>
 						{:else if step.type === "link"}
 							<a href={step.url} target="_blank" rel="noopener noreferrer" class="flex w-fit items-center gap-1.5 text-body">{step.label}<Icon name="external" size={16} /></a>

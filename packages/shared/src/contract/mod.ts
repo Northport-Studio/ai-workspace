@@ -185,6 +185,11 @@ export const ModSetupStep = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("secret"), name: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), label: z.string().max(80).optional(), help: z.string().max(500).optional() }),
 	/** Runs one of the mod's actions that only reads and shows its answer. */
 	z.object({ type: z.literal("test"), action: z.string().max(200), label: z.string().max(80).optional() }),
+	/**
+	 * Consent: what the mod asks to reach in Yard (its guarded needs: reading tasks, projects and agents, adding an
+	 * agent, acting on tasks and projects), which an org admin allows here. Placed first when the setup does not place it.
+	 */
+	z.object({ type: z.literal("consent"), text: z.string().max(2000).optional() }),
 	/** The webhook address of a system, to copy into the service, with its signing secret. */
 	z.object({ type: z.literal("webhook"), system: z.string().max(120), label: z.string().max(80).optional(), help: z.string().max(500).optional() }),
 	/**
@@ -497,9 +502,11 @@ export const RunModAction = z.object({
 	approval: z.string().max(64).optional(),
 	/** No longer trusted: `true` without `approval` is refused (409 `needs_approval`). */
 	approved: z.boolean().optional(),
+	/** The mod whose view or frame runs it: a core action (`core.task.start`) checks that mod lists it and was allowed it. */
+	caller: z.string().max(64).optional(),
 });
 /** Asks the API for an approval of one run: the same `with` and `project` the run will send. */
-export const RequestModApproval = z.object({ with: z.record(z.string(), z.unknown()).default({}), project: z.string().optional() });
+export const RequestModApproval = z.object({ with: z.record(z.string(), z.unknown()).default({}), project: z.string().optional(), caller: z.string().max(64).optional() });
 export const ModApproval = z
 	.object({
 		/** Send it as `approval` with the run. */
@@ -579,8 +586,15 @@ export const ModSetupDto = z
 		oauth: z.array(ModOAuthStatus).default([]),
 		/** What the field and mapping steps keep, by their `key` (absent when not answered yet). */
 		answers: z.record(z.string(), ModSetupAnswer).optional(),
+		/**
+		 * Its guarded needs (`isGuardedNeed`) and those an org admin allowed; null for Yard's own mods and mods that ask
+		 * for none. Until allowed, the mod runs as if it had not asked for them.
+		 */
+		consent: z.object({ needs: z.array(z.string()), allowed: z.array(z.string()) }).nullable().optional(),
 	})
 	.meta({ id: "ModSetup" });
+
+export const PutModConsent = z.object({ allow: z.boolean() }).meta({ id: "PutModConsent" });
 export type ModSetupDto = z.infer<typeof ModSetupDto>;
 
 export const PutModSecret = z.object({ scope: z.enum(["org", "person"]), sealed: SealedSecret.optional(), value: z.string().max(10_000).optional() });

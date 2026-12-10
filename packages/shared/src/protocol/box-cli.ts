@@ -152,6 +152,11 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("proposal.create"), kind: z.enum(["project", "change"]), payload: z.record(z.string(), z.unknown()) }),
 	/** `yard proposal update <id> --file <json>`: new fields for a proposal that waits; the card shows what changed. */
 	z.object({ op: z.literal("proposal.update"), id: z.string().min(1).max(64), payload: z.record(z.string(), z.unknown()) }),
+	/**
+	 * `yard task add "<title>" [--body "<text>"] [--agent <name>|--rule <name>] [--when-free]`: a new task in the workspace,
+	 * handed to a workspace agent or crew rule (by name or id) when given. Not for a viewer. Answered as `BoxTask`.
+	 */
+	z.object({ op: z.literal("task.add"), title: z.string().trim().min(1).max(200), body: z.string().max(20_000).optional(), agent: z.string().trim().min(1).max(120).optional(), rule: z.string().trim().min(1).max(120).optional(), whenFree: z.boolean().optional() }),
 	/** `yard task show <T-42>`: one of those tasks, with its notes and comments. Answered as `BoxTask`. */
 	z.object({ op: z.literal("task.show"), task: TaskRef }),
 	/** `yard task update <T-42> [--status <status>] [--note "<text>"]`: changes its status; `note` is added as a comment. Not for a viewer. */

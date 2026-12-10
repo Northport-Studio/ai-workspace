@@ -995,6 +995,13 @@
       "when": 1796742708383,
       "tag": "0141_parched_siren",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796929139743,
+      "tag": "0142_silent_the_anarchist",
+      "breakpoints": true
     }
   ]
 }

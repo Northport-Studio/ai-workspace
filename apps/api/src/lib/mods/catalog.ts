@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
 import type { ActiveMod, ModFiles, ModInstallDto, ModLink, ModSummary } from "@yard/shared/contract";
-import { checkModFiles, rebaseModFiles, FEATURES, featureOfMod, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
+import { checkModFiles, rebaseModFiles, FEATURES, featureOfMod, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
 import { MODULE_PREFIX, modFrames } from "@yard/shared/view";
 import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
@@ -283,7 +283,39 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 /** The mods that are on at a place, as a page or an agent loads them. */
 export async function activeMods(db: Db, place: ModPlace): Promise<ModEntry[]> {
 	const [entries, installs] = await Promise.all([visibleMods(db, place), installsOf(db, place.orgId)]);
-	return entries.filter((entry) => isOn(entry, installs, place));
+	const on = entries.filter((entry) => isOn(entry, installs, place));
+	return Promise.all(on.map((entry) => withGrant(db, place.orgId, entry)));
+}
+
+/**
+ * Consent: the org's grants are kept in `mod_kv` under this id (scope org, one key per mod), where no mod can write
+ * (a mod's steps write under their own id only).
+ */
+export const GRANTS_MOD_ID = "_grants";
+const grantPlace = (orgId: string): KvPlace => ({ orgId, modId: GRANTS_MOD_ID, scope: "org", userId: "" });
+
+/** The guarded needs an org admin allowed a mod (`isGuardedNeed`); none until one did. */
+export async function allowedNeeds(db: Db, orgId: string, modId: string): Promise<string[]> {
+	const value = (await getKv(db, grantPlace(orgId), modId))?.value as { needs?: unknown } | undefined;
+	return Array.isArray(value?.needs) ? value.needs.filter((n): n is string => typeof n === "string") : [];
+}
+
+/** An org admin allows (or, with an empty list, takes back) a mod's guarded needs. */
+export async function setAllowedNeeds(db: Db, orgId: string, modId: string, needs: string[], by: string): Promise<void> {
+	await setKv(db, grantPlace(orgId), modId, needs.length ? { needs: [...new Set(needs)], by, at: new Date().toISOString() } : null);
+}
+
+/**
+ * A mod as it runs: Yard's own get all their needs; any other gets its guarded ones (reading Yard's kinds, adding an
+ * agent, core actions on tasks and projects) only once an org admin allowed them. What it asked for is unchanged on
+ * `findMod`/`visibleMods`, where setup shows it.
+ */
+export async function withGrant(db: Db, orgId: string, entry: ModEntry): Promise<ModEntry> {
+	const manifest = entry.checked.manifest;
+	if (entry.source === "byyard" || !manifest || !guardedNeeds(manifest.needs).length) return entry;
+	const needs = grantedNeeds(manifest.needs, await allowedNeeds(db, orgId, entry.id));
+	if (needs.length === manifest.needs.length) return entry;
+	return { ...entry, checked: { ...entry.checked, manifest: { ...manifest, needs } } };
 }
 
 /** The feature a mod is (its `feature` field), when it checks clean: a mod with problems is never on. */

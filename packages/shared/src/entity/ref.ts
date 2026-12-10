@@ -6,7 +6,7 @@
  */
 
 /** The kinds of the registry (`kinds.ts`). Open for new kinds: a string that is not here is `unknown`. */
-export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "chat", "monitor", "stat", "action", "goal", "url", "file-lines", "upload", "branch", "commit", "message", "task", "cycle", "calendar-entry", "conversation", "conversation-message", "person", "date"] as const;
+export const ENTITY_KINDS = ["doc", "prototype", "project", "research", "canvas", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "repo-commit", "chat", "monitor", "stat", "action", "goal", "url", "file-lines", "upload", "branch", "commit", "message", "task", "cycle", "calendar-entry", "conversation", "conversation-message", "person", "date", "agent"] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 /** The core's kinds kept only in the entity store (`registerStoreKind`): no table, no descriptor of their own. */
 export const CORE_STORE_KINDS = ["chart", "folder"] as const;

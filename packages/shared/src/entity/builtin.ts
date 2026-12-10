@@ -75,6 +75,8 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "conversation", label: "Conversation", icon: "chat", accepts: ALL_OBJECTS, href: keyed("inbox", "c"), becomes: linked },
 	{ kind: "conversation-message", label: "Message", icon: "comment", accepts: NOTHING, keptAs: ["copy", "link"], href: keyed("inbox"), becomes: linked },
 	{ kind: "person", label: "Person", icon: "user", accepts: NOTHING, becomes: linked },
+	// An agent of the workspace's crew: free or busy now, as the crew lists it.
+	{ kind: "agent", label: "Agent", icon: "users", accepts: NOTHING, openable: false, becomes: linked },
 	{ kind: "date", label: "Date", icon: "clock", accepts: NOTHING, openable: false, href: keyed("calendar", "day"), becomes: linked },
 ];
 

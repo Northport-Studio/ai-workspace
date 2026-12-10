@@ -32,6 +32,7 @@ import {
 	NewMod,
 	PutModSecret,
 	PutModSetupAnswer,
+	PutModConsent,
 	ReportModBroken,
 	RotateModWebhook,
 	ModApproval,
@@ -43,7 +44,7 @@ import {
 	ModOAuthStart,
 	StartModOAuth,
 } from "@yard/shared/contract";
-import { checkSetupAnswer, isAnswerStep, networkHosts } from "@yard/shared/mod";
+import { checkSetupAnswer, guardedNeeds, isAnswerStep, networkHosts } from "@yard/shared/mod";
 import { and, eq } from "drizzle-orm";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Context } from "hono";
@@ -54,7 +55,7 @@ import { disconnectOAuth, finishOAuth, MOD_OAUTH_CALLBACK, modOAuthStates, oauth
 import type { App, AppEnv } from "../app.ts";
 import { container, modInstall } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { activeDto, activeMods, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
+import { activeDto, activeMods, allowedNeeds, setAllowedNeeds, clearKv, featuresOff, findMod, getKv, installsOf, isOn, kvChanged, listKv, neededByLinks, needsLinks, setKv, summarize, visibleMods, type ModEntry, type ModPlace } from "../lib/mods/catalog.ts";
 import { modRuns } from "../lib/mods/runs.ts";
 import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, historyOf, mayChange, pendingDraft, pendingDrafts, restoreRevision, type ModActor } from "../lib/mods/drafts.ts";
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
@@ -65,6 +66,7 @@ import { forgetProjectMods, forgetWorkspaceProjectMods, loadProjectMods, startPr
 import { reportBroken } from "../lib/mods/report.ts";
 import { actionOwner, runModAction, runModSystem } from "../lib/mods/runner.ts";
 import { consumeApproval, issueApproval } from "../lib/mods/approvals.ts";
+import { checkCoreCaller, coreAction, isCoreAction } from "../lib/mods/core-actions.ts";
 import { createWebhook, deleteWebhook, hasHookSecret, replayWebhookEvent, rotateWebhookSecret, webhookDto, webhookEvents, webhookRow, webhooksOf } from "../lib/mods/webhooks.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
@@ -112,6 +114,7 @@ const publishPlanRoute = createRoute({ method: "post", path: "/workspaces/{ws}/m
 const publishRoute = createRoute({ method: "post", path: "/workspaces/{ws}/mods/{mod}/publish", tags, summary: "Publish a mod to GitHub: commit its folder, tag <id>-v<version> and make a release", request: { params: ModParam, body: jsonBody(PublishMod) }, responses: { 200: jsonRes(ModPublished), ...errorResponses } });
 const setupGet = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/setup", tags, summary: "A mod's setup page: its steps, which secrets are set (never their values), its hosts and whether it is waiting out a rate limit", request: { params: ModParam, query: PlaceQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const setupAnswerPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/setup/{key}", tags, summary: "Keep an org admin's answer to a field or mapping step of a mod's setup (the Jira site, its status mapping) in the mod's org cache", request: { params: ModParam.extend({ key: z.string().min(1).max(64) }), query: PlaceQuery, body: jsonBody(PutModSetupAnswer) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
+const consentPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/consent", tags, summary: "An org admin allows (or takes back) what a mod asks to reach in Yard: reading tasks, projects and agents, adding an agent, core actions on tasks and projects", request: { params: ModParam, query: PlaceQuery, body: jsonBody(PutModConsent) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretPut = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Set a secret the mod lists, for the org (admins) or for me; sealed to the org's vault when it has one", request: { params: SecretParam, query: PlaceQuery, body: jsonBody(PutModSecret) }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const secretDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/mods/{mod}/secrets/{name}", tags, summary: "Remove a mod's secret, for the org (admins) or for me", request: { params: SecretParam, query: SecretScopeQuery }, responses: { 200: jsonRes(ModSetupDto), ...errorResponses } });
 const hookList = createRoute({ method: "get", path: "/workspaces/{ws}/mods/{mod}/webhooks", tags, summary: "A mod's webhooks: addresses, how each is checked, and refusals since the last good call", request: { params: ModParam }, responses: { 200: jsonRes(ModWebhookList), ...errorResponses } });
@@ -386,10 +389,11 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		// The request's own flag is never trusted: only an approval this server issued for this exact run counts.
 		if (body.approved && !body.approval) throw new RequestError(409, "needs_approval", "approved is not accepted on its own: confirm the run (POST …/approvals with the same inputs) and send the approval");
 		if (body.approval) {
-			await actionOwner(deps, actor, params.action);
+			if (isCoreAction(params.action)) coreAction(params.action);
+			else await actionOwner(deps, actor, params.action);
 			await consumeApproval(db, actor, actor.userId, params.action, body.with, body.approval);
 		}
-		const result = await runModAction(deps, { place: actor, by: actor.userId, action: params.action, args: body.with, approved: !!body.approval, canWrite: actor.canEditWorkspace });
+		const result = await runModAction(deps, { place: actor, by: actor.userId, action: params.action, args: body.with, approved: !!body.approval, canWrite: actor.canEditWorkspace, caller: body.caller });
 		return c.json(result, 200);
 	});
 
@@ -398,8 +402,12 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const body = c.req.valid("json");
 		const actor = await actorFor(c, params.ws, "view", body.project);
 		// Only someone who may run it gets a yes for it: the action is on here, and one that writes needs edit rights.
-		const entry = await actionOwner(deps, actor, params.action);
-		if (entry.checked.manifest!.actions[params.action]!.write && !actor.canEditWorkspace) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
+		let writes: boolean;
+		if (isCoreAction(params.action)) {
+			writes = coreAction(params.action).write;
+			if (body.caller) await checkCoreCaller(deps, actor, body.caller, params.action);
+		} else writes = (await actionOwner(deps, actor, params.action)).checked.manifest!.actions[params.action]!.write;
+		if (writes && !actor.canEditWorkspace) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
 		return c.json(await issueApproval(db, actor, actor.userId, params.action, body.with), 200);
 	});
 
@@ -473,7 +481,16 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			problems: entry.checked.problems,
 			oauth: await oauthStatus(deps, actor, entry, isOrgAdmin(actor.orgRole)),
 			answers,
+			consent: await consentOf(actor, entry),
 		};
+	}
+
+	/** What a mod asks to reach that an org admin allows, and what is allowed; null for Yard's own and for mods that ask for none. */
+	async function consentOf(actor: ModActor, entry: ModEntry): Promise<{ needs: string[]; allowed: string[] } | null> {
+		const needs = guardedNeeds(entry.checked.manifest?.needs ?? []);
+		if (entry.source === "byyard" || !needs.length) return null;
+		const allowed = await allowedNeeds(db, actor.orgId, entry.id);
+		return { needs, allowed: needs.filter((n) => allowed.includes(n)) };
 	}
 
 	/** An org secret or webhook is for org admins; a person's own needs only view rights. */
@@ -499,6 +516,18 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 		const place = { orgId: actor.orgId, workspaceId: actor.workspaceId, modId: entry.id, scope: "org" as const, userId: actor.userId, projectId: actor.projectId };
 		await setKv(db, place, step.key, checked.value);
 		kvChanged(deps.broker, place, step.key);
+		changed(actor, entry.id);
+		return c.json(await setupOf(actor, params.mod), 200);
+	});
+
+	v1.openapi(consentPut, async (c) => {
+		const params = c.req.valid("param");
+		const actor = await actorFor(c, params.ws, "view", c.req.valid("query").project);
+		mustAdmin(actor, "what a mod may reach");
+		const entry = await findMod(db, actor, params.mod);
+		const needs = guardedNeeds(entry.checked.manifest?.needs ?? []);
+		if (entry.source === "byyard" || !needs.length) throw new RequestError(400, "no_consent", "This mod asks for nothing an org admin allows.");
+		await setAllowedNeeds(db, actor.orgId, entry.id, c.req.valid("json").allow ? needs : [], actor.userId);
 		changed(actor, entry.id);
 		return c.json(await setupOf(actor, params.mod), 200);
 	});

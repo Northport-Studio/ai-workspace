@@ -11,6 +11,7 @@
 	import type { CycleDto, TaskDto, TaskStatus } from "@yard/shared/contract";
 	import { Avatar, Button, EmptyState, Icon, IconButton, PageHeader, Segmented, Select, TextArea, TextField, cx } from "@yard/shared/ui";
 	import { api, unwrap } from "@yard/web/lib/api.ts";
+	import { runModWithApproval } from "@yard/web/lib/mods/run-action.ts";
 	import { BOARD, PlanState, STATUS_LABEL, addDays, doneIn, today, weekIndex, weeksOf } from "@yard/web/lib/plan/plan.svelte.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
 	import type { LinkedRow } from "@yard/shared/ui";
@@ -101,10 +102,15 @@
 	async function startProject(task: TaskDto) {
 		if (!plan) return;
 		starting = task.id;
-		const text = [`Work on [[task:${task.id}]](${task.ref} ${task.title})`, task.body ?? ""].filter(Boolean).join("\n\n");
-		const made = await session.askNewProject(text, { title: task.title, open: false });
-		if (made) await plan.updateTask(task, { containerId: made.id, status: task.status === "todo" ? "doing" : task.status });
-		starting = null;
+		try {
+			// The person pressed Start: core.task.start makes the project with the task as context and links it back.
+			await runModWithApproval(workspaceId, "core.task.start", { task: task.id }, { approved: true, caller: "plan" });
+			await plan.loadTasks();
+		} catch (error) {
+			session.toast(error instanceof Error ? error.message : "The project could not be started.", "error");
+		} finally {
+			starting = null;
+		}
 	}
 	const unplanned = $derived((plan?.tasks ?? []).filter((t) => weekIndex(weeks, t.plannedOn) < 0 && t.status !== "dropped"));
 	const PR_TONE = { open: "text-fg", merged: "text-accent-text", closed: "text-fg-muted" } as const;

@@ -18,13 +18,15 @@ import { deliverOutbox } from "../entities/systems.ts";
 import { activeMods, getKv, kvChanged, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
 import { HttpStepError, runHttpStep } from "./outside.ts";
 import { AiStepError, runAiStep, runScriptStep } from "./steps.ts";
+import { checkCoreCaller, coreAction, isCoreAction, runCoreAction } from "./core-actions.ts";
 
 const MAX_DEPTH = 4;
 const MAX_STEPS = 50;
 /** Items one `create` with `each` makes or sets. */
 const MAX_EACH = 1000;
 
-export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults" | "agents" | "env">;
+/** Projects and chats are there where the API runs in full: core actions that start or answer projects need them. */
+export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults" | "agents" | "env"> & Partial<Pick<AppDeps, "containers" | "chats">>;
 
 /** Tokens the run's `ai` steps spent. */
 interface Spent {
@@ -47,6 +49,8 @@ export interface RunInput {
 	canWrite: boolean;
 	/** More values the steps can read: `$event` (a webhook's body), `$project`, `$from`. */
 	scope?: Record<string, unknown>;
+	/** The mod whose view or frame asked (`core` for Yard's own pages): a core action checks that mod's needs. */
+	caller?: string;
 }
 
 /** What runs: an action, or a system (which always may write: an admin turned the mod on). */
@@ -250,7 +254,13 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 				case "call": {
 					if (depth >= MAX_DEPTH) throw new StepFailure("Actions call each other too deeply");
 					const target = step.action;
-					if (!target.startsWith(`${entry.id}.`) && !manifest.needs.includes(target)) throw new StepFailure(`${entry.id} does not list ${target} under needs`);
+					if (!target.startsWith(`${entry.id}.`) && !manifest.needs.includes(target)) throw new StepFailure(`${entry.id} does not list ${target} under needs${isCoreAction(target) && entry.source !== "byyard" ? ", or an org admin has not allowed it" : ""}`);
+					if (isCoreAction(target)) {
+						const core = coreAction(target);
+						if (core.write && !unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot call ${target}, which changes data`);
+						out = await runCoreAction({ deps, place, by: input.by }, target, bindArgs(step.with, scope));
+						break;
+					}
 					const owner = await actionOwner(deps, place, target);
 					const called = actionUnit(owner, target);
 					// A write action is approved where it starts: an action that reads cannot reach one, or an agent could change data with no person asked.
@@ -359,6 +369,7 @@ async function runAndRecord(deps: RunDeps, input: RunInput, entry: ModEntry, uni
 
 /** Runs an action of a mod that is on at the place, and records the run. */
 export async function runModAction(deps: RunDeps, input: RunInput, trigger: string | null = null): Promise<ModRunResult> {
+	if (isCoreAction(input.action)) return runCore(deps, input);
 	const entry = await actionOwner(deps, input.place, input.action);
 	const def = entry.checked.manifest!.actions[input.action]!;
 	if (def.write && !input.canWrite) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
@@ -367,6 +378,20 @@ export async function runModAction(deps: RunDeps, input: RunInput, trigger: stri
 	if (unasked) input = { ...input, approved: true };
 	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label ?? input.action} changes data; a person confirms it first (an approval from POST …/mod-actions/${input.action}/approvals, sent as approval)`);
 	return runAndRecord(deps, input, entry, actionUnit(entry, input.action), trigger);
+}
+
+/**
+ * Yard's own action (`core-actions.ts`) run for a person: by a mod's view or frame (its `caller`, whose needs are
+ * checked), or Yard's own page. One that writes needs the person's approval, like a mod's.
+ */
+async function runCore(deps: RunDeps, input: RunInput): Promise<ModRunResult> {
+	const def = coreAction(input.action);
+	if (input.caller) await checkCoreCaller(deps, input.place, input.caller, input.action);
+	if (def.write && !input.canWrite) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
+	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label} changes data; a person confirms it first (an approval from POST …/mod-actions/${input.action}/approvals, sent as approval)`);
+	const started = Date.now();
+	const result = await runCoreAction({ deps, place: input.place, by: input.by }, input.action, input.args);
+	return { runId: "", status: "done", result: result ?? null, error: null, steps: [{ type: "call", id: null, ms: Date.now() - started, ok: true, note: input.action }], tokens: 0, ask: null };
 }
 
 /** Runs a system of a mod (a webhook's event, a schedule, Sync now) as `by`, and records the run. */

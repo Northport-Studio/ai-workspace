@@ -77,6 +77,21 @@ export type CycleDto = z.infer<typeof CycleDto>;
 export const TaskPull = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]) }).meta({ id: "TaskPull" });
 /** The project doing a task: its status (`ready`, `done`…), what its agent is doing, and its pull requests. */
 export const TaskProject = z.object({ id: z.string(), slug: z.string(), title: z.string(), status: z.string(), agentState: z.string(), pulls: z.array(TaskPull) }).meta({ id: "TaskProject" });
+/**
+ * Who a task is handed to: one workspace agent (`agentId`) or a crew rule (`ruleId`), never both. `whenFree` starts it
+ * once one of them is free (a mod's dispatcher does it, by `core.task.start`); `flow` is how it starts.
+ */
+export const TaskAgent = z
+	.object({
+		agentId: z.string().max(64).optional(),
+		ruleId: z.string().max(64).optional(),
+		whenFree: z.boolean().optional(),
+		flow: z.enum(["spec", "direct"]).optional(),
+	})
+	.refine((a) => !(a.agentId && a.ruleId), { message: "An agent or a rule, not both." })
+	.meta({ id: "TaskAgent" });
+export type TaskAgent = z.infer<typeof TaskAgent>;
+
 export const TaskDto = z
 	.object({
 		id: z.string(),
@@ -96,6 +111,8 @@ export const TaskDto = z
 		impact: Score.nullable(),
 		/** The project doing it, with its state. */
 		project: TaskProject.nullable(),
+		/** The agent or rule it is handed to. */
+		agent: TaskAgent.nullable(),
 		position: z.number().int(),
 		createdBy: PlanPerson,
 		createdAt: z.string(),
@@ -148,6 +165,7 @@ export const CreateTaskBody = z
 		dueOn: Day.nullable().optional(),
 		effort: Score.nullable().optional(),
 		impact: Score.nullable().optional(),
+		agent: TaskAgent.nullable().optional(),
 	})
 	.meta({ id: "CreateTaskBody" });
 export const UpdateTaskBody = z
@@ -165,6 +183,7 @@ export const UpdateTaskBody = z
 		impact: Score.nullable(),
 		/** The project started from this task: links them (`started_from`). */
 		containerId: z.string().nullable(),
+		agent: TaskAgent.nullable(),
 		position: z.number().int(),
 	})
 	.partial()

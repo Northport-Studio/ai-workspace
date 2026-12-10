@@ -3,7 +3,18 @@
  * built-in mods (plan 5).
  */
 import { api, unwrap } from "#lib/api.ts";
+import { runModWithApproval } from "#lib/mods/run-action.ts";
 import type { ViewRegistry } from "./registry.svelte.ts";
+
+/** Tasks and projects (`core.task.*`, `core.project.*`) run on the API, as the person, checked against the calling mod's needs. */
+const SERVER_ACTIONS: [string, string][] = [
+	["core.task.create", "Create task"],
+	["core.task.set", "Save task"],
+	["core.task.start", "Start task"],
+	["core.project.create", "Start project"],
+	["core.project.approve", "Approve plan"],
+	["core.project.reply", "Reply"],
+];
 
 const idOf = (value: unknown): string | null => (typeof value === "string" ? value : value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string" ? (value as { id: string }).id : null);
 
@@ -36,4 +47,13 @@ export function registerCoreActions(registry: ViewRegistry): void {
 		writes: false,
 		run: async (args, ctx) => (await unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: ctx.workspaceId }, query: { kind: args.kind ? String(args.kind) : undefined, limit: 100 } } }))).entities,
 	});
+	for (const [name, label] of SERVER_ACTIONS)
+		registry.registerAction(name, {
+			label,
+			writes: true,
+			run: async (args, ctx) => {
+				const out = await runModWithApproval(ctx.workspaceId, name, args, { approved: ctx.approved, confirm: ctx.confirm, caller: ctx.caller, project: idOf(ctx.project) ?? undefined });
+				return out.result;
+			},
+		});
 }

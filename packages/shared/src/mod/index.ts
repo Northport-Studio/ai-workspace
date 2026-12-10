@@ -5,7 +5,7 @@
 import { ModManifest, ModSetupFile, ModStepsFile, oauthSecretName, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
 import { checkView, componentRefs, MODULE_PREFIX, moduleRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
 
-import { hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
+import { guardedNeeds, hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
 
 export * from "./diagnose.ts";
 export * from "./features.ts";
@@ -202,6 +202,11 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 			}
 		}
 	}
+
+	// Consent comes first when the mod asks for what an org admin allows (reading Yard's kinds, an agent, core actions).
+	// Yard's own mods ship with Yard and are allowed what they list.
+	if (manifest.by !== "yard" && guardedNeeds(manifest.needs).length && !out.setup.some((step) => step.type === "consent")) out.setup = [{ type: "consent" }, ...out.setup];
+	if (!guardedNeeds(manifest.needs).length && out.setup.some((step) => step.type === "consent")) problems.push({ path: manifest.setup ?? "setup", message: "has a consent step, but the mod asks for nothing that needs consent (read:, agent:, core.task.*, core.project.*)" });
 
 	for (const path of Object.values(manifest.components)) read(files, path, parse, problems);
 	if (manifest.settings) read(files, manifest.settings, parse, problems);

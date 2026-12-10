@@ -254,3 +254,22 @@ export function maskSecrets(text: string, values: Readonly<Record<string, string
 	for (const value of Object.values(values)) if (value.length >= 4) out = out.split(value).join("••••");
 	return out;
 }
+
+/** Core actions a mod may call only when it lists them and an org admin allowed it: they act on tasks and projects. */
+export const GUARDED_CORE_ACTIONS = ["core.task.", "core.project."] as const;
+
+/**
+ * Needs an org admin allows before a mod that is not Yard's own gets them (consent): reading Yard's kinds, adding an
+ * agent, and the core actions on tasks and projects. Until then the mod runs as if it had not asked.
+ */
+export function isGuardedNeed(raw: string): boolean {
+	const need = parseNeed(raw);
+	if (need.type === "read" || need.type === "agent") return true;
+	return need.type === "action" && GUARDED_CORE_ACTIONS.some((prefix) => need.action.startsWith(prefix));
+}
+
+/** The guarded needs of a manifest's list. */
+export const guardedNeeds = (needs: readonly string[]): string[] => needs.filter(isGuardedNeed);
+
+/** A mod's needs as it gets them: every unguarded one, and the guarded ones in `allowed` (the org admin's grant). */
+export const grantedNeeds = (needs: readonly string[], allowed: readonly string[]): string[] => needs.filter((need) => !isGuardedNeed(need) || allowed.includes(need.trim()));
