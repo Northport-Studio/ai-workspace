@@ -12,6 +12,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import {
 	clipRows,
 	DEFAULT_SHOWCASE,
+	FILTER_OF,
 	KEPT,
 	newestBuild,
 	outdatedPlan,
@@ -88,13 +89,17 @@ export class StudioState {
 	readonly clips = $derived(clipRows(this.entities["studio.clip"], this.newest));
 	readonly phrases = $derived(this.entities["studio.phrase"].map((p) => phraseRow(p, this.today)));
 	readonly suggestions = $derived<Suggestion[]>(suggestions({ showcase: this.worthShowing, videos: this.videos, clips: this.clips, phrases: this.phrases }));
-	readonly clip = $derived(this.clips.find((c) => c.id === this.clipId) ?? this.clips.find((c) => c.outdated) ?? this.clips[0] ?? null);
+	/** The clips, music and graphics the Library's filter shows. */
+	readonly shown = $derived(this.clips.filter((c) => this.filter === "all" || FILTER_OF[c.asset] === this.filter));
+	readonly clip = $derived(this.shown.find((c) => c.id === this.clipId) ?? this.shown.find((c) => c.outdated) ?? this.shown[0] ?? null);
 	/** What the bottom line says: where the tab's things live and how many there are. */
 	readonly statusLine = $derived.by(() => {
 		const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 		if (this.tab === "videos" && this.video) return `studio/videos/ · ${this.video.title} · ${plural(this.video.outputs.length, "output")}`;
 		if (this.tab === "library" && this.filter === "voice") return `studio/voice/ · ${plural(this.phrases.length, "phrase")} · ${plural(this.phrases.reduce((n, p) => n + p.takes.length, 0), "take")}`;
-		if (this.tab === "library") return `studio/clips/ · ${plural(this.clips.length, "clip")}${this.newest ? ` · ${this.clips.filter((c) => c.outdated).length} older than ${this.newest}` : ""}`;
+		if (this.tab === "library" && this.filter === "music") return `studio/music/ · ${plural(this.shown.length, "track")}`;
+		if (this.tab === "library" && this.filter === "graphics") return `studio/graphics/ · ${plural(this.shown.length, "graphic")}`;
+		if (this.tab === "library") return `studio/clips/ · ${plural(this.shown.length, "item")}${this.newest ? ` · ${this.shown.filter((c) => c.outdated).length} older than ${this.newest}` : ""}`;
 		if (this.tab === "templates") return `studio/ · ${plural(this.videos.length, "video")} · ${plural(this.templates.length, "template")}`;
 		return `studio/ · ${plural(this.videos.length, "video")} · ${plural(this.clips.length + this.phrases.length, "asset")}`;
 	});

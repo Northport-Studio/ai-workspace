@@ -337,14 +337,17 @@ export async function seedStudio(seeded: Seeded, origin: string): Promise<void> 
 	await make("studio.template", { Title: { text: "Funny bug short" }, Text: { markdown: "## Setup (0:04)\n9:16\n\n## It breaks (0:05)\nCaption on top\n\n## Replay (0:04)\nSFX sting\n\n## \"Fixed\" (0:02)" }, Tags: { tags: [] } });
 	await call(apiUrl, origin, `${ws}/entities/${video}/components/Tags`, { method: "PATCH", json: { data: { tags: ["devlog", `template:${devlog}`, ...project] } }, cookie: cookies.alex });
 
-	const clip = (title: string, file: string, length: string, source: Record<string, unknown>, tags: string[], used: string[] = [], note?: string) =>
-		make("studio.clip", { Title: { text: title }, Files: { paths: [file] }, Source: source, Tags: { tags: [...tags, `length:${length}`] }, ...(used.length ? { UsedIn: { places: used.map((key) => ({ key, as: "live", at })) } } : {}), ...(note ? { Text: { markdown: note } } : {}) });
+	const clip = (title: string, file: string, length: string | null, source: Record<string, unknown>, tags: string[], used: string[] = [], note?: string) =>
+		make("studio.clip", { Title: { text: title }, Files: { paths: [file] }, Source: source, Tags: { tags: [...tags, ...(length ? [`length:${length}`] : [])] }, ...(used.length ? { UsedIn: { places: used.map((key) => ({ key, as: "live", at })) } } : {}), ...(note ? { Text: { markdown: note } } : {}) });
 	await clip("Bulk select and Undo", "studio/clips/bulk-select-undo.mp4", "0:08", { build: "v0.9.0", commit: "4f2a9c1e", captured_by: "the agent", recipe: "Select 40 assets, Delete, Undo", project_id: container?.id }, ["ui", ...project], [master]);
 	await clip("Asset grid", "studio/clips/grid-old.mp4", "0:04", { build: "v0.8.2", commit: "e03b7712", captured_by: "Hannah", recipe: "capture/grid_scroll.ts · seed 1142" }, ["ui", "older than v0.9.0"], [short], "Shows the old toolbar; v0.9 moved Delete into the selection bar.");
 	await clip("Folder open, before", "studio/clips/folder-before.mp4", "0:05", { build: "v0.8.2", commit: "77c01d9e", captured_by: "the agent", recipe: "Open /textures with 2,000 files" }, ["perf"]);
 	await clip("Folder open, after", "studio/clips/folder-after.mp4", "0:03", { build: "v0.9.0", commit: "b81d03aa", captured_by: "the agent", recipe: "Open /textures with 2,000 files" }, ["perf"]);
 	await clip("Importer drag and drop", "studio/clips/importer.mp4", "0:06", { build: "v0.9.0", commit: "c4e8a210", captured_by: "the agent" }, ["ui"]);
 	await clip("Title card", "studio/clips/title-card.mp4", "0:03", {}, ["graphics"]);
+	await clip("Logo, end card", "studio/graphics/logo-end.png", null, {}, ["graphic"]);
+	await clip("Upbeat loop", "studio/music/upbeat-loop.mp3", "1:12", { captured_by: "Hannah" }, ["music", "licensed"], [master]);
+	await clip("Calm piano", "studio/music/calm-piano.mp3", "2:05", {}, ["music"]);
 
 	const phrase = (text: string, tags: string[], takes: string[], length: string, from: string, used = 0, until?: string) =>
 		make("studio.phrase", { Title: { text }, Files: { paths: takes.map((t) => `studio/voice/${t}.wav`) }, Tags: { tags: [...tags, `length:${length}`] }, Text: { markdown: from }, ...(used ? { UsedIn: { places: Array.from({ length: used }, (_, i) => ({ key: i ? `studio:past-${i}` : video, as: "live", at })) } } : {}), ...(until ? { Due: { on: until } } : {}) });

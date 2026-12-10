@@ -45,10 +45,11 @@
     },
     "studio.add-clip": {
       "label": "Add a clip",
-      "description": "Adds footage to the Studio library with where it came from: project, repo, commit, build and capture recipe.",
+      "description": "Adds footage, music or a graphic to the Studio library with where it came from: project, repo, commit, build and capture recipe.",
       "params": {
         "title": { "type": "text", "required": true },
-        "path": { "type": "text", "required": true, "description": "The file, in studio/clips/" },
+        "path": { "type": "text", "required": true, "description": "The file, in studio/clips/, studio/music/ or studio/graphics/" },
+        "type": { "type": "choice", "options": ["clip", "music", "graphic"], "description": "What it is; a clip when left out" },
         "build": { "type": "text", "description": "The game's version or tag at capture: v0.8.2" },
         "commit": { "type": "text" },
         "repo": { "type": "text", "description": "owner/name" },

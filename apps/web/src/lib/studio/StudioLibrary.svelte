@@ -1,13 +1,13 @@
 <script lang="ts">
 	/*
-	 * Library: All, Clips or Voice. Clips as a grid of posters (an "Old build" badge on footage older than the newest
+	 * Library: All, Clips, Music, Graphics or Voice. Clips, music and graphics as a grid of posters (an "Old build" badge on footage older than the newest
 	 * build) with the chosen clip's Source at the right: build, commit, project, who captured it and how, where it is
 	 * used, and Re-capture or Keep as is. Voice: phrases cut from finished voice-overs, by group, each with play, its
 	 * length, its takes and how often it was used (or until when it may be).
 	 */
 	import { Button, Icon, IconButton } from "@yard/shared/ui";
 	import StudioPoster from "./StudioPoster.svelte";
-	import { phraseGroups, takeName, tintOf, type LibraryFilter } from "./studio.ts";
+	import { phraseGroups, takeName, tintOf, type AssetKind, type LibraryFilter } from "./studio.ts";
 	import type { StudioState } from "./studio.svelte.ts";
 
 	interface Props {
@@ -19,12 +19,22 @@
 	let playing = $state<string | null>(null); // ui-state: the phrase whose take is playing
 	let audio: HTMLAudioElement | null = null;
 
+	const count = (kind: AssetKind) => studio.clips.filter((c) => c.asset === kind).length;
 	const filters = $derived<{ value: LibraryFilter; label: string; count: number }[]>([
 		{ value: "all", label: "All", count: studio.clips.length + studio.phrases.length },
-		{ value: "clips", label: "Clips", count: studio.clips.length },
+		{ value: "clips", label: "Clips", count: count("clip") },
+		{ value: "music", label: "Music", count: count("music") },
+		{ value: "graphics", label: "Graphics", count: count("graphic") },
 		{ value: "voice", label: "Voice", count: studio.phrases.length },
 	]);
-	const outdated = $derived(studio.clips.filter((c) => c.outdated).length);
+	const outdated = $derived(studio.shown.filter((c) => c.outdated).length);
+	const none: Record<LibraryFilter, string> = {
+		all: "Nothing in the library yet. Agents capture clips from builds, and record where each came from.",
+		clips: "No clips yet. Agents capture them from builds, and record where each came from.",
+		music: "No music yet. Add a track, or ask the Studio agent for one.",
+		graphics: "No graphics yet. Title cards, logos and overlays land here.",
+		voice: "",
+	};
 	const clip = $derived(studio.clip);
 	const groups = $derived(phraseGroups(studio.phrases));
 	const short = (commit: string | undefined) => (commit ? commit.slice(0, 7) : null);
@@ -55,13 +65,13 @@
 	{/if}
 </div>
 
-{#if studio.filter !== "voice"}
+{#if studio.filter !== "voice" && (studio.filter !== "all" || studio.clips.length || !studio.phrases.length)}
 	<section class="grid grid-cols-[minmax(0,1fr)_20rem] items-start gap-3 max-lg:grid-cols-1" data-studio-clips>
-		{#if !studio.clips.length}
-			<p class="m-0 rounded-card border border-dashed border-line-strong px-4 py-6 text-body text-fg-muted">No clips yet. Agents capture them from builds, and record where each came from.</p>
+		{#if !studio.shown.length}
+			<p class="m-0 rounded-card border border-dashed border-line-strong px-4 py-6 text-body text-fg-muted">{none[studio.filter]}</p>
 		{:else}
 			<ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2 p-0">
-				{#each studio.clips as c (c.id)}
+				{#each studio.shown as c (c.id)}
 					{@const project = studio.project(c.source.project_id)}
 					<li data-studio-clip={c.id} data-outdated={c.outdated ? "" : undefined}>
 						<button type="button" class={["flex w-full flex-col overflow-hidden rounded-card border bg-bg p-0 text-left", c.id === clip?.id ? "border-2 border-accent" : c.outdated ? "border-2 border-warn/60" : "border-line"]} aria-pressed={c.id === clip?.id} onclick={() => (studio.clipId = c.id)}>
@@ -116,7 +126,7 @@
 	</section>
 {/if}
 
-{#if studio.filter !== "clips"}
+{#if studio.filter === "all" || studio.filter === "voice"}
 	<section class="flex flex-col gap-2" data-studio-voice>
 		{#if studio.filter === "all"}<h2 class="m-0 mt-2 text-body font-semibold">Voice library</h2>{/if}
 		{#if !studio.phrases.length}

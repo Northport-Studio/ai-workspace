@@ -25,7 +25,19 @@ export const STUDIO_LINES: Record<StudioTab | "voice", string> = {
 	brief: "How your videos look and sound. The Studio agent follows it for every video.",
 };
 
-export type LibraryFilter = "all" | "clips" | "voice";
+export type LibraryFilter = "all" | "clips" | "music" | "graphics" | "voice";
+
+/** What a Library item is: footage, a music track or a graphic (a title card, a lower third). */
+export type AssetKind = "clip" | "music" | "graphic";
+/** By its `music` or `graphic(s)` tag, else by its file: audio is music, a still image a graphic, the rest footage. */
+export function assetKindOf(tags: string[], file: string | null | undefined): AssetKind {
+	if (tags.includes("music")) return "music";
+	if (tags.includes("graphic") || tags.includes("graphics")) return "graphic";
+	if (/\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(file ?? "")) return "music";
+	return mediaOf(file) === "image" ? "graphic" : "clip";
+}
+/** The Library filter an asset shows under. */
+export const FILTER_OF: Record<AssetKind, LibraryFilter> = { clip: "clips", music: "music", graphic: "graphics" };
 export type VideoTab = "plan" | "outputs";
 
 /** A poster's tint, steady per id: the hue of the tile drawn when a clip has no picture of its own. */
@@ -334,6 +346,8 @@ export interface ClipRow {
 	/** What its pitch or note says (`Text`). */
 	note: string;
 	capturedAt: string;
+	/** Footage, music or a graphic. */
+	asset: AssetKind;
 }
 export function clipRows(clips: StoredEntity[], newest: string | null): ClipRow[] {
 	return clips.map((c) => {
@@ -349,6 +363,7 @@ export function clipRows(clips: StoredEntity[], newest: string | null): ClipRow[
 			length: tagValue(c, "length"),
 			note: textOf(c),
 			capturedAt: c.createdAt,
+			asset: assetKindOf(tagsOf(c), filesOf(c)[0]),
 		};
 	});
 }

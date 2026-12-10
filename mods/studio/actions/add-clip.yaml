@@ -5,7 +5,7 @@ steps:
     components:
       Title: { text: "{{ title }}" }
       Files: { paths: "{{ union(path) }}" }
-      Tags: { tags: "{{ union(default(project, $project.id) ? 'project:' + default(project, $project.id) : null) }}" }
+      Tags: { tags: "{{ union(default(project, $project.id) ? 'project:' + default(project, $project.id) : null, type == 'music' || type == 'graphic' ? type : null) }}" }
       Source: { project_id: "{{ default(project, $project.id) }}", repo: "{{ repo }}", commit: "{{ commit }}", build: "{{ build }}", recipe: "{{ recipe }}", captured_by: "{{ $me.id }}", captured_at: "{{ $now }}" }
   - type: return
     value: { id: $clip.id, title: $title }

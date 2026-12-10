@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { StoredEntity } from "@yard/shared/contract";
-import { aspectOf, briefParts, clipRows, compareBuilds, KEPT, lengthText, mediaOf, newestBuild, outdatedPlan, phraseGroups, phraseRow, planFromTemplate, sectionsOf, showcaseSetting, suggestions, takeName, templateFromPlan, tintOf, totalOf, videoRows } from "./studio.ts";
+import { aspectOf, assetKindOf, briefParts, clipRows, compareBuilds, KEPT, lengthText, mediaOf, newestBuild, outdatedPlan, phraseGroups, phraseRow, planFromTemplate, sectionsOf, showcaseSetting, suggestions, takeName, templateFromPlan, tintOf, totalOf, videoRows } from "./studio.ts";
 
 const entity = (id: string, components: Record<string, unknown>): StoredEntity => ({
 	id,
@@ -31,6 +31,17 @@ describe("builds", () => {
 		const rows = clipRows([clip("caverns", "v0.8.2"), clip("boss", "v0.9.0")], "v0.9.0");
 		expect(rows.map((r) => [r.id, r.outdated])).toEqual([["studio.clip:caverns", true], ["studio.clip:boss", false]]);
 		expect(rows[0]!.source).toMatchObject({ build: "v0.8.2", commit: "abc1234" });
+	});
+});
+
+describe("library filters", () => {
+	test("a tag says what an item is; else its file does", () => {
+		expect(assetKindOf(["music"], "studio/clips/x.mp4")).toBe("music");
+		expect(assetKindOf(["graphics"], "studio/clips/title-card.mp4")).toBe("graphic");
+		expect(assetKindOf([], "studio/music/loop.MP3")).toBe("music");
+		expect(assetKindOf([], "studio/graphics/logo.png")).toBe("graphic");
+		expect(assetKindOf(["ui"], "studio/clips/grid.mp4")).toBe("clip");
+		expect(assetKindOf([], null)).toBe("clip");
 	});
 });
 
