@@ -17,10 +17,14 @@
       "entry": [
         "*/pages/**/*.svelte",
         "*/scripts/**/*.ts",
+        "*/agent/**/*.ts",
         "*/api/*.ts"
       ],
       "project": [
         "**/*.{ts,svelte}"
+      ],
+      "ignoreDependencies": [
+        "@agentclientprotocol/sdk"
       ],
       "ignoreUnresolved": [
         "^\\$app/"

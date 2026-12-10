@@ -1,0 +1,27 @@
+{
+  "id": "local-models",
+  "name": "Local models",
+  "version": "1.0.0",
+  "by": "yard",
+  "icon": "cpu",
+  "description": "Models you serve yourself (Ollama, LM Studio, llama.cpp, vLLM: anything that speaks the OpenAI API) as an agent in the crew. It reads, writes and runs in the project like the others; a model without tool calls answers as a chat.",
+  "needs": ["agent: local", "network: setup server.url", "secret: OPENAI_COMPAT_KEY org"],
+  "kv": { "server": { "scope": "org" } },
+  "setup": "setup.yaml",
+  "agents": {
+    "local": {
+      "label": "Local model",
+      "command": ["bun", "agent/openai-acp.ts"],
+      "models": "local-models.models",
+      "keyEnv": "OPENAI_COMPAT_KEY",
+      "env": { "OPENAI_COMPAT_URL": "server.url" }
+    }
+  },
+  "actions": {
+    "local-models.models": {
+      "label": "List the local models",
+      "description": "The models the server offers, and whether each takes tool calls (true, false, or null when the server does not say). Reads only.",
+      "steps": "actions/models.yaml"
+    }
+  }
+}

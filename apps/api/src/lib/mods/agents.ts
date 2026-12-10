@@ -60,7 +60,7 @@ export async function modAgentTurnParams(deps: Pick<AppDeps, "db" | "links" | "s
 	let size = 0;
 	const files: Record<string, string> = {};
 	for (const [path, text] of Object.entries(entry.files)) {
-		if (!AGENT_FILE.test(path) || path.startsWith("views/")) continue;
+		if (!AGENT_FILE.test(path) || path.startsWith("views/") || /\.test\.[cm]?[jt]sx?$/.test(path)) continue;
 		size += text.length;
 		if (size > MAX_FILES_BYTES) throw new RequestError(413, "mod_too_large", `${entry.id}'s files are over 2 MB: its agent cannot be sent to the box`);
 		files[path] = text;

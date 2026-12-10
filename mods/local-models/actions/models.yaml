@@ -1,0 +1,12 @@
+# The server's models (GET <address>/v1/models), each with whether it takes tool calls, asked the way the server
+# kind answers it. No key is sent: Ollama and LM Studio list models without one; a server that needs one answers 401.
+steps:
+  - { type: kv, id: server, op: get, scope: org, key: server }
+  - { type: fail, if: "{{ !$server.url }}", text: "Set the server's address on the Local models setup page first." }
+  - type: script
+    id: found
+    run: scripts/models.ts
+    timeout: 60
+    with: { url: $server.url, kind: $server.kind }
+  - type: return
+    value: $found

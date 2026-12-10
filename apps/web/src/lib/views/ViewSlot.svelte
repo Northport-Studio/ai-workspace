@@ -8,7 +8,7 @@
 	import { onDestroy } from "svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
-	import { auth } from "#lib/state/auth.svelte.ts";
+
 	import { frameApi } from "./frame-api.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { moduleRef, type ModContext } from "#lib/mods/modules.ts";
@@ -87,7 +87,11 @@
 			mod: entry.mod,
 			needs: () => needs,
 			actions,
-			me: () => (auth.user ? { id: auth.user.id, name: auth.user.name, admin: auth.user.isAdmin } : null),
+			// The signed-in person, as the host's context gives them (every page and slot passes `me`).
+			me: () => {
+				const me = context.me as ({ id: string; name: string; isAdmin?: boolean } | null | undefined);
+				return me ? { id: me.id, name: me.name, admin: me.isAdmin === true } : null;
+			},
 			open: (href) => void goto(href),
 		});
 		found = { data, actions, mod, frame };
