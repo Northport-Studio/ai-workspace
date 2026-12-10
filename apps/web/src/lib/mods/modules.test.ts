@@ -10,7 +10,9 @@ const root = join(fileURLToPath(new URL(".", import.meta.url)), "../../../../../
 /** The modules of a folder of mods, as the app's glob finds them (`…/mods/<mod>/pages/<route>.svelte`). */
 function scan(dir: string) {
 	const files: Record<string, () => Promise<{ default: never }>> = {};
-	for (const mod of readdirSync(dir)) {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (!entry.isDirectory()) continue;
+		const mod = entry.name;
 		// @ts-expect-error Bun's global, from `bun test`.
 		for (const path of new Bun.Glob("pages/**/*.svelte").scanSync({ cwd: join(dir, mod) })) files[`../../../../../mods/${mod}/${path}`] = () => Promise.reject(new Error("not loaded"));
 	}

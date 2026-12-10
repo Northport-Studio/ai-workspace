@@ -13,9 +13,9 @@
 	import type { Flow, StepResult } from "@yard/shared/contract";
 	import { Button, ChangedFilesNotice, ConfirmDialog, EmptyState, HistoryBars, Icon, IconButton, Menu, MenuDivider, MenuItem, Spinner, Status, StepRow } from "@yard/shared/ui";
 	import { investigationHref } from "@yard/web/lib/workspace/investigations.ts";
-	import { askAgentToCheck, changedFiles } from "@yard/web/lib/monitors/changed.ts";
-	import { ChecksState, sinceText, stepAnswer } from "@yard/web/lib/monitors/checks.svelte.ts";
-	import { FlowRunsState, runCounts, runLine, runTime } from "@yard/web/lib/monitors/flow-runs.svelte.ts";
+	import { askAgentToCheck, changedFiles } from "../../../lib/changed.ts";
+	import { ChecksState, sinceText, stepAnswer } from "../../../lib/checks.svelte.ts";
+	import { FlowRunsState, runCounts, runLine, runTime } from "../../../lib/flow-runs.svelte.ts";
 	import { durationText, flowStatus, runStatus, scheduleLabel, schedulePhrase, stepStatus } from "@yard/web/lib/monitors/format.ts";
 	import LinkedFilesPanel from "@yard/web/lib/monitors/LinkedFilesPanel.svelte";
 	import { monitorsOf } from "@yard/web/lib/monitors/store.svelte.ts";

@@ -8,6 +8,7 @@ order: 17
 updated: 2026-12-06
 covers:
   - apps/web/src/lib/feedback/**
+  - mods/feedback/lib/**
   - packages/shared/ui/app/FeedbackDialog.svelte
   - apps/api/src/v1/feedback.ts
   - packages/shared/src/feedback.ts

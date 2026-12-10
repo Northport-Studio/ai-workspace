@@ -9,9 +9,9 @@
 	/** The address this page is at, read by the page slot (`[id]` in its file name is `params.id`). */
 	let { params }: { params: Record<string, string | undefined> } = $props();
 	import { Banner, Spinner } from "@yard/shared/ui";
-	import ActionEditor from "@yard/web/lib/actions/ActionEditor.svelte";
-	import { ActionEditorState } from "@yard/web/lib/actions/editor.svelte.ts";
-	import { resolveActionId } from "@yard/web/lib/actions/resolve.ts";
+	import ActionEditor from "../../../lib/ActionEditor.svelte";
+	import { ActionEditorState } from "../../../lib/editor.svelte.ts";
+	import { resolveActionId } from "../../../lib/resolve.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
 	import PageWithChat from "@yard/web/lib/workspace/PageWithChat.svelte";
 

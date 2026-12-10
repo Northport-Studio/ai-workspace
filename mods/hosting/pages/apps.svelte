@@ -7,7 +7,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { AppEnvList, AppRow, Banner, Button, Checkbox, ConfirmDialog, DeviceLinkDialog, DialogBody, DialogFooter, DialogHeader, DomainOptionRow, EmptyState, EnvEditor, EnvironmentRow, Icon, IconButton, LogView, Menu, MenuItem, Modal, Select, Spinner, TextField, WindowHeader } from "@yard/shared/ui";
-	import { AppsPage, appRunsFrom, appsLead, appSummary } from "@yard/web/lib/apps/apps-page.svelte.ts";
+	import { AppsPage, appRunsFrom, appsLead, appSummary } from "../lib/apps-page.svelte.ts";
 	import { hasDeviceLinks } from "@yard/web/lib/apps/device-links.svelte.ts";
 	import ConfigDialog from "@yard/web/lib/apps/ConfigDialog.svelte";
 	import { runnerSettingsUrl } from "@yard/web/lib/runners/settings-param.ts";

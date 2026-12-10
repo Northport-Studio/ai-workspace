@@ -9,8 +9,8 @@
 	/** The address this page is at, read by the page slot (`[id]` in its file name is `params.id`). */
 	let { params }: { params: Record<string, string | undefined> } = $props();
 	import { Banner, Spinner } from "@yard/shared/ui";
-	import RunPage from "@yard/web/lib/actions/RunPage.svelte";
-	import { RunPageState } from "@yard/web/lib/actions/run-page.svelte.ts";
+	import RunPage from "../../../../lib/RunPage.svelte";
+	import { RunPageState } from "../../../../lib/run-page.svelte.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
 	import { relativeTime } from "@yard/web/lib/workspace/time.ts";
 

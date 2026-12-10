@@ -28,15 +28,7 @@ export default defineConfig({
 		tailwindcss(),
 		sveltekit({
 			adapter: adapter({ fallback: "200.html" }),
-			// The mods' pages (repo-root mods/<mod>/pages/) import this app's code as `@yard/web/lib/*`, through the
-			// mods' package (its node_modules links here). TypeScript would see a second copy behind the link: the name
-			// goes straight to src/lib, as it does for the bundler, which follows the link.
-			typescript: {
-				// The generated tsconfig is node_modules/$app/tsconfig.json: its paths are from there.
-				config: (config: Record<string, any>) => {
-					config.compilerOptions.paths = { ...config.compilerOptions.paths, "@yard/web/lib/*": ["../../src/lib/*"] };
-				},
-			},
+
 			// A content security policy in the page itself, so it holds on any static host. Scripts are
 			// only the app's own files plus the one inline bootstrap, allowed by its hash; where the app
 			// may connect is set by the host's headers (see deploy/Caddyfile.web), since the API origin

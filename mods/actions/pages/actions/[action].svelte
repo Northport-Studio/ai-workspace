@@ -10,13 +10,13 @@
 	/** The address this page is at, read by the page slot (`[id]` in its file name is `params.id`). */
 	let { params }: { params: Record<string, string | undefined> } = $props();
 	import { Banner, Spinner } from "@yard/shared/ui";
-	import ActionPage from "@yard/web/lib/actions/ActionPage.svelte";
-	import { ACTION_PAGE_TABS, ActionPageState, type ActionPageTab } from "@yard/web/lib/actions/action-page.svelte.ts";
-	import { resolveActionId } from "@yard/web/lib/actions/resolve.ts";
+	import ActionPage from "../../lib/ActionPage.svelte";
+	import { ACTION_PAGE_TABS, ActionPageState, type ActionPageTab } from "../../lib/action-page.svelte.ts";
+	import { resolveActionId } from "../../lib/resolve.ts";
 	import { copyText } from "@yard/web/lib/format/nav.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
 	import PageWithChat from "@yard/web/lib/workspace/PageWithChat.svelte";
-	import { showActionChat } from "@yard/web/lib/actions/action-chat.ts";
+	import { showActionChat } from "../../lib/action-chat.ts";
 
 	const session = useSession();
 	const workspace = $derived(session.workspace!);

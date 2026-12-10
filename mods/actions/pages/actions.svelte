@@ -6,11 +6,11 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import ActionsPage from "@yard/web/lib/actions/ActionsPage.svelte";
-	import { ActionsPageState, parseActionsTab, type ActionsTab } from "@yard/web/lib/actions/actions-page.svelte.ts";
-	import { actionHref } from "@yard/web/lib/actions/rows.ts";
-	import { ActionSecretsState } from "@yard/web/lib/actions/secrets.svelte.ts";
-	import { ActionToolboxState } from "@yard/web/lib/actions/toolbox.svelte.ts";
+	import ActionsPage from "../lib/ActionsPage.svelte";
+	import { ActionsPageState, parseActionsTab, type ActionsTab } from "../lib/actions-page.svelte.ts";
+	import { actionHref } from "../lib/rows.ts";
+	import { ActionSecretsState } from "../lib/secrets.svelte.ts";
+	import { ActionToolboxState } from "../lib/toolbox.svelte.ts";
 	import { copyText } from "@yard/web/lib/format/nav.ts";
 	import { openSettings } from "@yard/web/lib/settings/tabs.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";

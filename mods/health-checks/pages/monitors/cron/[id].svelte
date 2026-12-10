@@ -7,16 +7,16 @@
 	/** The address this page is at, read by the page slot (`[id]` in its file name is `params.id`). */
 	let { params }: { params: Record<string, string | undefined> } = $props();
 	import { Button, ChangedFilesNotice, ConfirmDialog, EmptyState, HistoryBars, Icon, IconButton, LineChart, Menu, MenuDivider, MenuItem, PingUrl, Spinner, Status } from "@yard/shared/ui";
-	import { askAgentToCheck, changedFiles } from "@yard/web/lib/monitors/changed.ts";
+	import { askAgentToCheck, changedFiles } from "../../../lib/changed.ts";
 	import { lastRanLine } from "@yard/web/lib/monitors/draft-text.ts";
 	import LinkedFilesPanel from "@yard/web/lib/monitors/LinkedFilesPanel.svelte";
 	import { monitorsOf } from "@yard/web/lib/monitors/store.svelte.ts";
 	import { monitorUi } from "@yard/web/lib/monitors/ui.svelte.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
-	import { CronDetailState } from "@yard/web/lib/monitors/cron-detail.svelte.ts";
+	import { CronDetailState } from "../../../lib/cron-detail.svelte.ts";
 	import { barTone, cronStatus, durationText, scheduleLabel } from "@yard/web/lib/monitors/format.ts";
 	import { viewport } from "@yard/web/lib/state/viewport.svelte.ts";
-	import MonitorsRow from "@yard/web/lib/monitors/MonitorsRow.svelte";
+	import MonitorsRow from "../../../lib/MonitorsRow.svelte";
 	import { useShell } from "@yard/web/lib/workspace/shell.ts";
 	import { relativeTime } from "@yard/web/lib/workspace/time.ts";
 

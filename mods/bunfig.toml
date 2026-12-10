@@ -1,0 +1,3 @@
+[test]
+# The pages' code compiles `*.svelte.ts` runes as the web app's tests do (see apps/web/bunfig.toml).
+preload = ["../apps/web/src/lib/testing/runes.ts"]

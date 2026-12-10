@@ -8,6 +8,7 @@ order: 16
 updated: 2026-12-10
 covers:
   - mods/plan/pages/calendar.svelte
+  - mods/plan/lib/calendar.svelte.ts
   - apps/web/src/lib/calendar/**
   - apps/api/src/v1/calendar.ts
   - apps/api/src/lib/calendar.ts

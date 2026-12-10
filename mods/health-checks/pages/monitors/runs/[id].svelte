@@ -9,7 +9,7 @@
 	import { api, unwrap } from "@yard/web/lib/api.ts";
 	import { durationText, runStatus } from "@yard/web/lib/monitors/format.ts";
 	import { viewport } from "@yard/web/lib/state/viewport.svelte.ts";
-	import MonitorsRow from "@yard/web/lib/monitors/MonitorsRow.svelte";
+	import MonitorsRow from "../../../lib/MonitorsRow.svelte";
 	import { monitorsOf } from "@yard/web/lib/monitors/store.svelte.ts";
 	import { useShell } from "@yard/web/lib/workspace/shell.ts";
 

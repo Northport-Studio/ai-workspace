@@ -10,7 +10,7 @@
 	import { page } from "$app/state";
 	import type { CalendarDate, CalendarEntryDto } from "@yard/shared/contract";
 	import { Button, Checkbox, EmptyState, Icon, IconButton, PageHeader, Segmented, TextArea, TextField, cx } from "@yard/shared/ui";
-	import { CalendarState, dayLabel, datesOn, entriesOn, localDay, monthGrid, weekDays, type CalendarScope, type CalendarView } from "@yard/web/lib/calendar/calendar.svelte.ts";
+	import { CalendarState, dayLabel, datesOn, entriesOn, localDay, monthGrid, weekDays, type CalendarScope, type CalendarView } from "../lib/calendar.svelte.ts";
 	import { api, unwrap } from "@yard/web/lib/api.ts";
 	import { today } from "@yard/web/lib/plan/plan.svelte.ts";
 	import { entityHref } from "@yard/shared/entity";

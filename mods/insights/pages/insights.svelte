@@ -5,8 +5,8 @@
 	 * repository and blocks of the boards; what an agent reads of a stat follows the field access.
 	 */
 	import { untrack } from "svelte";
-	import InsightsPage from "@yard/web/lib/insights/InsightsPage.svelte";
-	import { InsightsState } from "@yard/web/lib/insights/insights.svelte.ts";
+	import InsightsPage from "../lib/InsightsPage.svelte";
+	import { InsightsState } from "../lib/insights.svelte.ts";
 	import { monitorsOf } from "@yard/web/lib/monitors/store.svelte.ts";
 	import { MonitorsViewState } from "@yard/web/lib/monitors/view.svelte.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";

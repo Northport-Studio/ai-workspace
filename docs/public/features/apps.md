@@ -20,6 +20,7 @@ covers:
   - apps/runner/src/hosting/**
   - apps/web/src/lib/apps/**
   - mods/hosting/pages/**
+  - mods/hosting/lib/**
   - packages/shared/src/contract/apps.ts
   - packages/shared/src/protocol/hosting.ts
   - docker/box/yard.ts

@@ -12,7 +12,7 @@
 	import { CanvasState, detachedCanvas } from "@yard/web/lib/canvas/canvas.svelte.ts";
 	import { holdCanvas } from "@yard/web/lib/library/canvas-hold.ts";
 	import { openLibraryScreen, type LibraryParts } from "@yard/web/lib/library/screen.svelte.ts";
-	import PrototypePage from "@yard/web/lib/prototypes/PrototypePage.svelte";
+	import PrototypePage from "../../lib/PrototypePage.svelte";
 	import { PrototypePageState } from "@yard/web/lib/prototypes/prototype-page.svelte.ts";
 	import { viewport } from "@yard/web/lib/state/viewport.svelte.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";

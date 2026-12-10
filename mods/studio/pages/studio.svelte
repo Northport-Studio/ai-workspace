@@ -2,8 +2,8 @@
 	/* Studio: the workspace's videos, clips and posts about what it makes (lib/studio). `?tab=` opens a tab. */
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
-	import StudioPage from "@yard/web/lib/studio/StudioPage.svelte";
-	import { StudioState } from "@yard/web/lib/studio/studio.svelte.ts";
+	import StudioPage from "../lib/StudioPage.svelte";
+	import { StudioState } from "../lib/studio.svelte.ts";
 	import { isStudioTab } from "@yard/web/lib/studio/studio.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
 	import type { ModuleProps } from "@yard/web/lib/mods/modules.ts";

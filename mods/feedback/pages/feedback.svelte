@@ -10,9 +10,9 @@
 	import { page } from "$app/state";
 	import { feedbackHeadline, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, Checkbox, DialogBody, DialogFooter, DialogHeader, Dot, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, PageHeader, RemovedRow, Segmented, Select, SelectionBar, Spinner, Status, Tag, TextArea, TextField, Toggle, collapse, contextMenuAt, flip, type MenuPoint, type StatusTone } from "@yard/shared/ui";
-	import MakeFeedbackDialog from "@yard/web/lib/feedback/MakeFeedbackDialog.svelte";
-	import { FeedbackMakeDialog } from "@yard/web/lib/feedback/make-dialog.svelte.ts";
-	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "@yard/web/lib/feedback/inbox.svelte.ts";
+	import MakeFeedbackDialog from "../lib/MakeFeedbackDialog.svelte";
+	import { FeedbackMakeDialog } from "../lib/make-dialog.svelte.ts";
+	import { FeedbackInbox, type FeedbackEntry, type FeedbackSourceFilter, type FeedbackStateFilter } from "../lib/inbox.svelte.ts";
 	import { UNDO_MS, undoDeletes } from "@yard/web/lib/state/undo-delete.svelte.ts";
 	import { useSession } from "@yard/web/lib/state/workspace.svelte.ts";
 	import { projectStatus } from "@yard/web/lib/workspace/project-groups.ts";

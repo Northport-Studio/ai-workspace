@@ -159,6 +159,7 @@ export const RULES: readonly Rule[] = [
 	},
 
 	// --- inside a workspace ----------------------------------------------------------------------------------------
+	{ why: "the Docs mod's page and its code (a doc open at its address)", paths: ["mods/docs/**"], run: ["docs"] },
 	{
 		why: "the Mods page, Make a mod, a mod's copy and its editor",
 		paths: ["apps/web/src/routes/(app)/*/w/*/mods/**", "apps/web/src/lib/mods/**", "packages/shared/src/mod/**", "mods/**", "apps/api/src/v1/{mods*,mod-*}.ts", "apps/api/src/lib/mods/**"],
@@ -181,7 +182,6 @@ export const RULES: readonly Rule[] = [
 		],
 		run: [...PAGES, "settings", "prototype-page", "prototype-project"],
 	},
-	{ why: "the Docs mod's page (a doc open at its address)", paths: ["mods/docs/**"], run: ["docs"] },
 	{ why: "comments on blocks and in the spec", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "two people changing the same file: merging and the conflict review", paths: ["apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/{v1,lib}/conflicts.ts", "apps/runner/src/conflicts/**"], run: ["files", "notes", "docs"] },
 	{ why: "link blocks and the pages they show", paths: ["apps/web/src/lib/canvas/blocks/Link.svelte", "apps/web/src/lib/canvas/LinkDialog.svelte", "packages/shared/ui/canvas/LinkBlock.svelte", "apps/web/scripts/preview-fixture.ts"], run: ["canvas"] },

@@ -55,6 +55,11 @@ export const parseModFile = (_path: string, text: string): unknown => Bun.YAML.p
  * database could not build it); a copy draws the module by name instead.
  */
 const PAGES_DIR = "pages";
+/**
+ * The folders of a shipped mod that are Yard's own code, built in rather than read as the mod's files: its pages, the
+ * code only they use (`lib/`) and its REST routes (`api/`).
+ */
+const BUILT_DIRS = new Set([PAGES_DIR, "lib", "api"]);
 
 let modulesCache: string[] | null = null;
 
@@ -92,7 +97,7 @@ const MODS_DIR = process.env.YARD_MODS_DIR ?? join(import.meta.dir, "../../../..
 function readFolder(dir: string, prefix = ""): ModFiles {
 	const out: ModFiles = {};
 	for (const name of readdirSync(dir).sort()) {
-		if (name.startsWith(".") || (prefix === "" && name === PAGES_DIR)) continue;
+		if (name.startsWith(".") || (prefix === "" && BUILT_DIRS.has(name))) continue;
 		const full = join(dir, name);
 		if (statSync(full).isDirectory()) Object.assign(out, readFolder(full, `${prefix}${name}/`));
 		else out[`${prefix}${name}`] = readFileSync(full, "utf8");

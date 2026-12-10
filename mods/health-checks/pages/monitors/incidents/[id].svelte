@@ -10,9 +10,9 @@
 	import { formatDuration, IMPACT, INCIDENT_STATUS } from "@yard/shared/status";
 	import { Banner, Button, Checkbox, ConfirmDialog, DraftReview, EmptyState, Icon, IconButton, IncidentTimeline, Menu, MenuDivider, MenuItem, PostmortemEditor, Select, Spinner, Status, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { shortDateTime } from "@yard/web/lib/monitors/format.ts";
-	import { IncidentState } from "@yard/web/lib/monitors/incident.svelte.ts";
+	import { IncidentState } from "../../../lib/incident.svelte.ts";
 	import { viewport } from "@yard/web/lib/state/viewport.svelte.ts";
-	import MonitorsRow from "@yard/web/lib/monitors/MonitorsRow.svelte";
+	import MonitorsRow from "../../../lib/MonitorsRow.svelte";
 	import { useShell } from "@yard/web/lib/workspace/shell.ts";
 	import { relativeTime } from "@yard/web/lib/workspace/time.ts";
 

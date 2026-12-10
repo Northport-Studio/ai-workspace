@@ -17,6 +17,7 @@ covers:
   - apps/runner/src/monitors.ts
   - docker/box/yard-check.ts
   - mods/health-checks/pages/**
+  - mods/health-checks/lib/**
   - apps/web/src/lib/monitors/**
   - apps/web/src/lib/canvas/monitor-blocks.svelte.ts
   - apps/web/src/lib/canvas/blocks/Flow.svelte

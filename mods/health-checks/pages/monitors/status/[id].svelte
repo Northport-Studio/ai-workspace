@@ -11,8 +11,8 @@
 	import { maintenanceStatus, pageStatus, shortDateTime } from "@yard/web/lib/monitors/format.ts";
 	import { plural } from "@yard/shared";
 	import { viewport } from "@yard/web/lib/state/viewport.svelte.ts";
-	import MonitorsRow from "@yard/web/lib/monitors/MonitorsRow.svelte";
-	import { StatusPageEditorState } from "@yard/web/lib/monitors/status-page.svelte.ts";
+	import MonitorsRow from "../../../lib/MonitorsRow.svelte";
+	import { StatusPageEditorState } from "../../../lib/status-page.svelte.ts";
 	import { monitorsOf } from "@yard/web/lib/monitors/store.svelte.ts";
 	import { useShell } from "@yard/web/lib/workspace/shell.ts";
 

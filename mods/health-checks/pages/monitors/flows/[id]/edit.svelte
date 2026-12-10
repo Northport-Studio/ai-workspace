@@ -9,7 +9,7 @@
 	import { AssertionEditor, Button, Checkbox, ConfirmDialog, EmptyState, Icon, IconButton, JsonTree, Menu, MenuDivider, MenuItem, Popover, RunTimeline, Segmented, Select, Spinner, Status, StepRow, Tabs, TemplatedField, Toggle } from "@yard/shared/ui";
 	import { durationText, flowStatus, runStatus, scheduleLabel, SCHEDULES, stepStatus, stepTarget } from "@yard/web/lib/monitors/format.ts";
 	import { FlowEditorState, stepSummary, type StepTab } from "@yard/web/lib/monitors/flow-editor.svelte.ts";
-	import MonitorsRow from "@yard/web/lib/monitors/MonitorsRow.svelte";
+	import MonitorsRow from "../../../../lib/MonitorsRow.svelte";
 	import { monitorsOf } from "@yard/web/lib/monitors/store.svelte.ts";
 	import { viewport } from "@yard/web/lib/state/viewport.svelte.ts";
 	import { useShell } from "@yard/web/lib/workspace/shell.ts";
