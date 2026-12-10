@@ -1,41 +1,61 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { yardModules } from "@yard/shared/mod";
-import { MODULE_PARTS, modulePart, modulesMissing, routePart } from "./modules.ts";
+import { matchRoute, modulePart, modulesOf, moduleRoutes, workspacePath } from "./modules.ts";
 
-const here = fileURLToPath(new URL(".", import.meta.url));
-const routes = join(here, "../../routes/(app)/[org]/w/[workspace]");
+const root = join(fileURLToPath(new URL(".", import.meta.url)), "../../../../../mods");
 
-describe("Yard's modules", () => {
-	test("every module the contract knows has its parts", () => {
-		expect(modulesMissing()).toEqual([]);
-		expect(Object.keys(MODULE_PARTS).sort()).toEqual([...yardModules()].sort());
+/** The modules of a folder of mods, as the app's glob finds them (`…/mods/<mod>/pages/<route>.svelte`). */
+function scan(dir: string) {
+	const files: Record<string, () => Promise<{ default: never }>> = {};
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (!entry.isDirectory()) continue;
+		const mod = entry.name;
+		// @ts-expect-error Bun's global, from `bun test`.
+		for (const path of new Bun.Glob("pages/**/*.svelte").scanSync({ cwd: join(dir, mod) })) files[`../../../../../mods/${mod}/${path}`] = () => Promise.reject(new Error("not loaded"));
+	}
+	return modulesOf(files);
+}
+
+describe("modules from the mods' own folders", () => {
+	const modules = scan(root);
+
+	test("each mod with a pages/ folder is a module named by its folder; the page itself comes first", () => {
+		expect(moduleRoutes(modules, "yard:plan")).toEqual(["/plan", "/calendar"]);
+		expect(moduleRoutes(modules, "yard:actions")[0]).toBe("/actions");
+		expect(moduleRoutes(modules, "yard:health-checks")[0]).toBe("/monitors");
+		expect(moduleRoutes(modules, "yard:health-checks")).toContain("/monitors/flows/[id]/edit");
+		expect(moduleRoutes(modules, "yard:sidebar")).toEqual([]);
 	});
 
-	test("each part is a page file and a route the router knows", () => {
-		for (const parts of Object.values(MODULE_PARTS)) {
-			for (const [part, load] of Object.entries(parts)) {
-				const file = /import\("\.\/(.+?)"\)/.exec(load.toString())?.[1];
-				expect(file && existsSync(join(here, file))).toBeTruthy();
-				expect(existsSync(join(routes, part, "+page.svelte"))).toBe(true);
-			}
-		}
+	test("a copied folder under another name is a module of its own, with the same addresses", () => {
+		const files = { "../../../../../mods/acme-plan/pages/plan.svelte": () => Promise.reject(new Error("x")), "../../../../../mods/acme-plan/pages/calendar.svelte": () => Promise.reject(new Error("x")) };
+		expect(Object.keys(modulesOf(files))).toEqual(["yard:acme-plan"]);
+		expect(moduleRoutes(modulesOf(files), "yard:acme-plan").sort()).toEqual(["/calendar", "/plan"]);
 	});
 
-	test("a route id names its part", () => {
-		expect(routePart("/(app)/[org]/w/[workspace]/monitors/flows/[id]")).toBe("/monitors/flows/[id]");
-		expect(routePart("/(app)/[org]/w/[workspace]")).toBe("/");
-		expect(routePart("/(app)/[org]")).toBeNull();
-		expect(routePart(null)).toBeNull();
+	test("an address under the workspace", () => {
+		expect(workspacePath("/northport/w/shop/monitors/flows/f1")).toBe("/monitors/flows/f1");
+		expect(workspacePath("/northport/w/shop/plan/")).toBe("/plan");
+		expect(workspacePath("/northport/w/shop")).toBe("/");
+		expect(workspacePath("/northport/settings")).toBeNull();
+		expect(workspacePath(null)).toBeNull();
 	});
 
-	test("a module draws the route's part, or its first", () => {
-		expect(modulePart("yard:actions", "/(app)/[org]/w/[workspace]/actions/[action]/edit")?.key).toBe("/actions/[action]/edit");
-		expect(modulePart("yard:actions", "/(app)/[org]/w/[workspace]/plan")?.key).toBe("/actions");
-		expect(modulePart("yard:actions", null)?.key).toBe("/actions");
-		expect(modulePart("yard:nope", null)).toBeNull();
+	test("a route matches its address and gives its params", () => {
+		expect(matchRoute("/actions/[action]/runs/[run]", "/actions/deploy/runs/r%201")).toEqual({ action: "deploy", run: "r 1" });
+		expect(matchRoute("/actions/[action]", "/actions/deploy/edit")).toBeNull();
+		expect(matchRoute("/plan", "/plan")).toEqual({});
+		expect(matchRoute("/plan", "/calendar")).toBeNull();
+	});
+
+	test("a module draws the address's part, or its first", () => {
+		const at = (src: string, path: string | null) => modulePart(modules, src, path);
+		expect(at("yard:actions", "/o/w/ws/actions/deploy/edit")).toMatchObject({ part: { route: "/actions/[action]/edit" }, params: { action: "deploy" } });
+		expect(at("yard:actions", "/o/w/ws/plan")).toMatchObject({ part: { route: "/actions" }, params: {} });
+		expect(at("yard:actions", null)).toMatchObject({ part: { route: "/actions" } });
+		expect(at("yard:nope", null)).toBeNull();
 	});
 });

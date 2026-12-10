@@ -10,9 +10,10 @@ covers:
   - packages/shared/src/contract/actions.ts
   - packages/shared/src/protocol/actions.ts
   - apps/api/src/lib/actions/**
-  - apps/api/src/v1/actions.ts
+  - mods/actions/api/actions.ts
   - apps/runner/src/actions/**
-  - apps/web/src/lib/mods/pages/actions/**
+  - mods/actions/pages/**
+  - mods/actions/lib/**
   - apps/web/src/lib/actions/**
 ---
 

@@ -7,7 +7,7 @@ group: Plan in docs
 order: 2
 updated: 2026-12-10
 covers:
-  - apps/web/src/lib/mods/pages/everything/**
+  - mods/everything/pages/**
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/files/**
   - apps/web/src/lib/everything/**
   - apps/web/src/lib/files/files-list.svelte.ts

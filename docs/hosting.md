@@ -752,7 +752,7 @@ network `yard-net-<workspace>`, the volumes, the database credentials
 Named sets of instances of the workspace's apps with no project behind them
 (roadmap (149), Hosting 7), for a staging copy or a branch pushed outside
 Yard. Made, changed and deleted on the Apps page or through
-`/v1/workspaces/{ws}/app-environments` (`apps/api/src/v1/app-environments.ts`,
+`/v1/workspaces/{ws}/app-environments` (`mods/hosting/api/app-environments.ts`,
 `apps/api/src/lib/apps/environments.ts`). The routes are not under
 `…/apps/environments`: the config routes `…/apps/{repo}/{name}` would match
 that too.

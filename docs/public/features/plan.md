@@ -7,10 +7,10 @@ group: Plan in docs
 order: 15
 updated: 2026-12-10
 covers:
-  - apps/web/src/lib/mods/pages/plan/Plan.svelte
+  - mods/plan/pages/plan.svelte
   - apps/web/src/lib/plan/**
-  - apps/api/src/v1/cycles.ts
-  - apps/api/src/v1/tasks.ts
+  - mods/plan/api/cycles.ts
+  - mods/plan/api/tasks.ts
   - apps/api/src/lib/plan.ts
 ---
 

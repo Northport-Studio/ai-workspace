@@ -24,6 +24,7 @@ import { entityHref } from "@yard/shared/entity";
 import type { ActiveMod } from "@yard/shared/contract";
 import type { FeatureKey } from "@yard/shared/mod";
 import type { WorkRef } from "@yard/shared/ui";
+import type { NavRow } from "#lib/workspace/mod-nav.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { rankFiles } from "#lib/code/search.ts";
 import { runModAction } from "#lib/everything/selection.ts";
@@ -49,12 +50,7 @@ const ACTION_ICON: Record<string, IconName> = {
 	projects: "layers",
 	canvas: "sheet",
 	repositories: "repo",
-	insights: "activity",
-	apps: "grid",
 	history: "history",
-	files: "folder",
-	monitors: "activity",
-	"feedback-inbox": "feedback",
 	shortcuts: "help",
 	signout: "logout",
 };
@@ -73,22 +69,17 @@ export interface PaletteContext {
 	workspaces?: () => WorkspaceDto[];
 	/** The mods that are on here: their own rows and actions (the Mods chip). */
 	mods?: () => ActiveMod[];
-	/** Yard's features whose mod is off here (plan 05): their "Go to" rows go. */
+	/** Yard's features whose mod is off here (plan 05): their doc and prototype rows go. */
 	featuresOff?: () => ReadonlySet<FeatureKey>;
+	/** The mods' nav rows (`mod.json` `nav`): one "Go to" row each. */
+	nav?: () => readonly NavRow[];
 	/** Inspect mode (⌥I): which mod fills each part of the page. */
 	inspect?: () => { on: boolean; toggle: () => void };
 }
 
-/** The feature (plan 05) each workspace command belongs to. */
-const COMMAND_FEATURE: Partial<Record<string, FeatureKey>> = {
-	"action:insights": "insights",
-	"action:apps": "hosting",
-	"action:monitors": "health",
-	"action:feedback-inbox": "feedback",
-};
 /** Rows of one kind that are a feature's: its docs and prototypes. */
 const KIND_FEATURE: Partial<Record<string, FeatureKey>> = { doc: "docs", prototype: "prototypes" };
-const commandFeature = (id: string): FeatureKey | undefined => COMMAND_FEATURE[id] ?? KIND_FEATURE[id.slice(0, id.indexOf(":"))];
+const commandFeature = (id: string): FeatureKey | undefined => KIND_FEATURE[id.slice(0, id.indexOf(":"))];
 
 /** At most this many files by name while searching (workspace files, uploads, project folders). */
 const FILE_ROWS = 12;
@@ -429,12 +420,11 @@ export class CommandPalette {
 		action("projects", "Go to projects", () => void goto(`${base}/projects`), { keywords: "projects containers work all", suggested: false });
 		action("canvas", "Go to the canvas", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : mainCanvasHref(base)), { keywords: "canvas sheet", suggested: false });
 		action("repositories", "Go to repositories", () => void goto(`${base}/repos`), { keywords: "repos manage github", suggested: false });
-		action("insights", "Go to insights", () => void goto(`${base}/insights`), { keywords: "insights boards stats", suggested: false });
-		action("apps", "Go to apps", () => void goto(`${base}/apps`), { keywords: "apps running ports", suggested: false });
 		action("history", "Go to history", () => void goto(`${base}/history`), { keywords: "history commits revert saved", suggested: false });
-		action("files", "Go to Everything", () => void goto(`${base}/everything`), { keywords: "everything files folder uploads search all", suggested: false });
-		action("monitors", "Go to monitors", () => void goto(`${base}/monitors`), { keywords: "monitors flows checks uptime cron insights environments alerts", suggested: false });
-		action("feedback-inbox", "Go to feedback", () => void goto(`${base}/feedback`), { keywords: "feedback inbox form ideas problems requests", suggested: false });
+		// The mods' own places: whatever their `nav` rows name, with their icons and words.
+		for (const row of this.context.nav?.() ?? []) {
+			action(`nav:${row.key}`, `Go to ${row.label}`, () => void goto(row.href), { icon: row.icon, keywords: [row.label.toLowerCase(), ...row.keywords].join(" "), suggested: false });
+		}
 		const inspecting = this.context.inspect?.();
 		if (inspecting) action("inspect", inspecting.on ? "Leave Inspect" : "Inspect: which mod fills each part of the page", () => inspecting.toggle(), { icon: "puzzle", hint: formatKeys(KEYS.inspect), keywords: "inspect mods slots layout customize outline", suggested: false });
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });

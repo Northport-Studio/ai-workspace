@@ -7,14 +7,14 @@
  */
 import { isOrgAdmin, RequestError } from "@yard/shared";
 import type { ModFiles, ModLockEntry, ModManifest, RepoModDto } from "@yard/shared/contract";
-import { bumpVersion, checkModFiles, folderFiles, formatLock, MODS_LOCK_PATH, missingMods, modTag, newerVersion, parseLock, parseNeeds, publishChecks, repoModFolders, suggestBump, mergeModUpdate, modChanges } from "@yard/shared/mod";
+import { bumpVersion, folderFiles, rebaseModFiles, formatLock, MODS_LOCK_PATH, missingMods, modTag, newerVersion, parseLock, parseNeeds, publishChecks, repoModFolders, suggestBump, mergeModUpdate, modChanges } from "@yard/shared/mod";
 import { compareVersions } from "@yard/shared";
 import { and, eq } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { githubInstallation, modInstall, modKv, modRevision, modSource, modWebhook } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { GithubError, githubRest } from "../github/rest.ts";
-import { findMod, parseModFile, visibleMods, type ModEntry, type ModPlace } from "./catalog.ts";
+import { checkMod, findMod, visibleMods, type ModEntry, type ModPlace } from "./catalog.ts";
 import { createDraft, mayChange, type ModActor } from "./drafts.ts";
 
 type Deps = Pick<AppDeps, "db" | "env" | "repos" | "githubUsers" | "links">;
@@ -67,7 +67,7 @@ const runsHere = (manifest: ModManifest | null) => !manifest?.yard || !/^\d+\.\d
 
 function describeFolder(read: RepoRead, folder: string, installed: ReadonlyMap<string, string>): RepoModDto & { files: ModFiles } {
 	const files = folderFiles(read.files, folder);
-	const checked = checkModFiles(files, parseModFile);
+	const checked = checkMod(files);
 	const m = checked.manifest;
 	return {
 		path: folder,
@@ -164,7 +164,7 @@ export async function installFromRepo(
 	deps: Deps,
 	actor: ModActor,
 	runnerId: string | null,
-	input: { repo: string; ref?: string; mods?: string[]; for: For; without: string[] },
+	input: { repo: string; ref?: string; mods?: string[]; for: For; without: string[]; as?: string },
 ): Promise<{ installed: string[]; lock: Awaited<ReturnType<typeof syncLock>> }> {
 	if (input.for === "org" && !isOrgAdmin(actor.orgRole)) throw new RequestError(403, "forbidden", "Only org admins install a mod for the whole org.");
 	if (input.for !== "me" && !actor.canEditWorkspace) throw new RequestError(403, "forbidden", "Installing a mod here needs edit rights in the workspace.");
@@ -174,6 +174,10 @@ export async function installFromRepo(
 	const all = read.folders.map((f) => describeFolder(read, f, installed));
 	const chosen = input.mods ? all.filter((m) => input.mods!.includes(m.path) || input.mods!.includes(m.id)) : all;
 	if (!chosen.length) throw new RequestError(400, "no_mods_chosen", "None of those folders is a mod in this repo");
+	if (input.as) {
+		if (chosen.length !== 1) throw new RequestError(400, "one_mod_to_rename", "Choose one mod to install under another name");
+		if (!/^[a-z][a-z0-9-]{1,39}$/.test(input.as)) throw new RequestError(400, "bad_mod_id", "A mod's name is lowercase letters, digits and dashes, 2–40 long");
+	}
 	// Dependencies: a `mod: x` need another folder of the same repo meets comes along.
 	for (let i = 0; i < chosen.length; i++) {
 		for (const need of parseNeeds(chosen[i]!.needs)) {
@@ -184,12 +188,15 @@ export async function installFromRepo(
 	}
 	const target = homeFor(actor, input.for);
 	const done: string[] = [];
-	for (const mod of chosen) {
+	const renamed = input.as ? chosen[0] : undefined;
+	for (const chosenMod of chosen) {
+		// Installed under its own id, or the name asked for: its kinds and actions move under that name with it.
+		const mod = chosenMod === renamed && input.as ? { ...chosenMod, id: input.as, files: rebaseModFiles(chosenMod.files, input.as) } : chosenMod;
 		const missing = mod.missing.filter((raw) => !chosen.some((m) => raw.split(/\s+/)[1] === m.id));
 		if (missing.length) throw new RequestError(400, "mod_needs_missing", `${mod.id} needs ${missing.join(", ")}, which is not installed here`);
 		if (mod.problems.length) throw new RequestError(400, "mod_has_problems", `${mod.id}: ${mod.problems.map((p) => `${p.path}: ${p.message}`).join("; ")}`);
-		const files = withoutNeeds(mod.files, input.without);
-		const asks = parseNeeds(checkModFiles(files, parseModFile).manifest?.needs ?? []).some((n) => n.type === "secret" || n.type === "network" || n.type === "oauth" || n.type === "cli");
+		const files = rebaseModFiles(withoutNeeds(mod.files, input.without), mod.id);
+		const asks = parseNeeds(checkMod(files).manifest?.needs ?? []).some((n) => n.type === "secret" || n.type === "network" || n.type === "oauth" || n.type === "cli");
 		if (asks && target.home === "workspace" && !isOrgAdmin(actor.orgRole)) throw new RequestError(403, "needs_admin", `${mod.id} asks for secrets or network access; an org admin installs it for the workspace (or install it for yourself).`);
 		const [existing] = await deps.db
 			.select({ origin: modSource.origin })
@@ -222,7 +229,8 @@ export async function updateFromRepo(deps: Deps, actor: ModActor, entry: ModEntr
 	const read = await readRepo(deps, await tokenFor(deps, actor, repo), repo, ref);
 	if (read.sha === entry.origin.sha) return { draft: null, conflicts: [] as string[] };
 	if (!read.folders.includes(path)) throw new RequestError(404, "mod_gone_from_repo", `${repo} no longer has ${path || "a mod at its root"}`);
-	const theirs = folderFiles(read.files, path);
+	// The repo's files under the name this mod was installed as.
+	const theirs = rebaseModFiles(folderFiles(read.files, path), entry.id);
 	const base = entry.baseFiles ?? entry.files;
 	const { files, conflicts } = mergeModUpdate(base, entry.files, theirs);
 	const changes: Record<string, string | null> = {};
@@ -233,7 +241,7 @@ export async function updateFromRepo(deps: Deps, actor: ModActor, entry: ModEntr
 		return { draft: null, conflicts: [] };
 	}
 	const from = entry.checked.manifest?.version ?? "?";
-	const to = checkModFiles(theirs, parseModFile).manifest?.version ?? "?";
+	const to = checkMod(theirs).manifest?.version ?? "?";
 	const summary = `Update from ${repo} ${from} → ${to} (${read.sha.slice(0, 7)})${conflicts.length ? `; kept yours where both changed: ${conflicts.map((c) => c.path).join(", ")}` : ""}`;
 	const draft = await createDraft(deps.db, actor, { modId: entry.id, summary, changes, by: actor.userId, origin: { repo, path, ref, sha: read.sha, files: theirs } });
 	return { draft, conflicts: conflicts.map((c) => c.path) };
@@ -260,7 +268,7 @@ export async function removeMod(deps: Deps, actor: ModActor, runnerId: string | 
 /** The version, changelog and checks a publish would use. */
 export function publishPlan(entry: ModEntry, input: { version?: string; changelog?: string }) {
 	const manifest = entry.checked.manifest;
-	const before = entry.origin && entry.baseFiles ? checkModFiles(entry.baseFiles, parseModFile).manifest : null;
+	const before = entry.origin && entry.baseFiles ? checkMod(entry.baseFiles).manifest : null;
 	const suggested = manifest ? suggestBump(before, manifest) : { bump: "patch" as const, lines: [] };
 	const current = manifest?.version ?? "0.0.0";
 	const version = input.version ?? (before && !newerVersion(current, before.version) ? bumpVersion(before.version, suggested.bump) : current);

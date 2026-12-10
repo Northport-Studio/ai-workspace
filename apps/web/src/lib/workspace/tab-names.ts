@@ -69,6 +69,6 @@ export function cardOf(tabs: OpenTabs | null, current: WorkspaceSession | null, 
 			const found = current?.sheets?.library.docs.find((doc) => doc.id === id);
 			return found ? { path: `${found.sheetId ? `sheets/${found.sheetId}/` : ""}docs/${docFileSlug(found.title)}.md`, created: found.createdAt ? relativeTime(found.createdAt) : undefined } : null;
 		},
-		feedbackNew: () => current?.feedbackNew,
+		navBadge: (page) => Object.entries(current?.navBadges ?? {}).find(([key]) => key.endsWith(`/${page}`))?.[1],
 	});
 }

@@ -533,14 +533,14 @@ export class SidebarState {
 		else this.tree.fold(id);
 	}
 
-	/** The New resource menu of Resources' "+". */
+	/** The New resource menu of Resources' "+"; each way goes with its feature's mod (`feature`). */
 	readonly newResource = $derived.by(() => {
 		const session = this.#session;
 		const base = this.#base();
 		const canStart = session.canEdit && !!session.work;
 		return [
-			...(session.canEdit && session.sheets?.loaded ? [{ id: "doc", label: "New doc", icon: "file-text" as const, onselect: () => void newDoc(session, base) }] : []),
-			...(canStart ? [{ id: "prototype", label: "New prototype", icon: "square-dashed" as const, onselect: () => session.work?.start({ mode: "prototype" }) }] : []),
+			...(session.canEdit && session.sheets?.loaded ? [{ id: "doc", label: "New doc", icon: "file-text" as const, feature: "docs" as const, onselect: () => void newDoc(session, base) }] : []),
+			...(canStart ? [{ id: "prototype", label: "New prototype", icon: "square-dashed" as const, feature: "prototypes" as const, onselect: () => session.work?.start({ mode: "prototype" }) }] : []),
 		];
 	});
 

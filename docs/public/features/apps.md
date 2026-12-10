@@ -11,15 +11,16 @@ covers:
   - apps/api/src/lib/hosting.ts
   - apps/api/src/lib/hosting-domains.ts
   - apps/api/src/v1/apps.ts
-  - apps/api/src/v1/app-config.ts
-  - apps/api/src/v1/app-env.ts
-  - apps/api/src/v1/app-environments.ts
-  - apps/api/src/v1/app-proposals.ts
+  - mods/hosting/api/app-config.ts
+  - mods/hosting/api/app-env.ts
+  - mods/hosting/api/app-environments.ts
+  - mods/hosting/api/app-proposals.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/v1/public-hosting.ts
   - apps/runner/src/hosting/**
   - apps/web/src/lib/apps/**
-  - apps/web/src/lib/mods/pages/hosting/**
+  - mods/hosting/pages/**
+  - mods/hosting/lib/**
   - packages/shared/src/contract/apps.ts
   - packages/shared/src/protocol/hosting.ts
   - docker/box/yard.ts

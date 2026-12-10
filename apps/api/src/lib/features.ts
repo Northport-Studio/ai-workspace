@@ -1,6 +1,7 @@
 /**
- * Yard's features answer 404 where their mod is off (plan 05, docs/public/mods/by-yard.md). Which routes are whose is
- * one table, `FEATURE_DEFS[…].routes` in `@yard/shared/mod`; the place is the one the tenant check already resolved
+ * Yard's features answer 404 where their mod is off (plan 05, docs/public/mods/by-yard.md). A route is a feature's when
+ * its mod added it (`mods/<mod>/api/`, `lib/mods/routes.ts`), or when `FEATURE_DEFS[…].routes` in `@yard/shared/mod`
+ * names it among the core's routes; the place is the one the tenant check already resolved
  * from the request's rows (the workspace, the org, the person, and the project for `/containers/{id}/…`), so a
  * request field never picks where a feature is on. `requireWorkspace`, `requireSheet` and `requireOrgMember` call
  * this after they authorised the caller; the public routes of a feature call it with their row's workspace.
@@ -11,6 +12,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { routePath } from "hono/route";
 import type { AppEnv } from "../app.ts";
 import { featuresOff, type ModPlace } from "./mods/catalog.ts";
+import { featureOfModRoute } from "./mods/routes.ts";
 
 /** What is off, once per request and place: a handler may pass the tenant check more than once. */
 const seen = new WeakMap<Request, Map<string, Promise<FeatureKey[]>>>();
@@ -36,13 +38,19 @@ const currentRoute = (c: Context<AppEnv>): string => {
 };
 
 /**
+ * The feature a route belongs to: the mod's that added it (`mods/<mod>/api/`), else `FEATURE_DEFS[…].routes` for the
+ * feature routes the core still serves (a feature's part of a shared resource, such as `/containers/{id}/apps`).
+ */
+export const featureOfApiRoute = (method: string, route: string): FeatureKey | null => featureOfModRoute(method, route) ?? featureOfRoute(method, route);
+
+/**
  * Refuses with 404 `feature_off` when the route being handled belongs to a feature that is off at `place`. A route of
  * the core passes without a lookup. `sheetKind`: the sheet a `/sheets/{id}` route acts on, which is its kind's.
  */
 export async function requireFeatureOn(c: Context<AppEnv>, place: Omit<ModPlace, "projectId"> & { projectId?: string | null }, sheetKind?: string): Promise<void> {
 	const route = currentRoute(c);
 	if (!route) return;
-	const feature = featureOfRoute(c.req.method, route) ?? (sheetKind && /^\/v1\/sheets\//.test(route) ? featureOfSheet(sheetKind) : null);
+	const feature = featureOfApiRoute(c.req.method, route) ?? (sheetKind && /^\/v1\/sheets\//.test(route) ? featureOfSheet(sheetKind) : null);
 	if (!feature) return;
 	// A project's routes are where its own installs decide too.
 	const projectId = place.projectId ?? (/^\/v1\/containers\/\{id\}(\/|$)/.test(route) ? (c.req.param("id") ?? null) : null);

@@ -4,13 +4,14 @@
  */
 import { ModManifest, ModSetupFile, ModStepsFile, oauthSecretName, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
 import { checkView, componentRefs, MODULE_PREFIX, moduleRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
-import { FEATURE_DEFS, isYardModule, yardModules } from "./features.ts";
+
 import { hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
 
 export * from "./diagnose.ts";
 export * from "./features.ts";
 export * from "./lock.ts";
 export * from "./needs.ts";
+export * from "./rebase.ts";
 export * from "./setup.ts";
 export * from "./studio-builds.ts";
 
@@ -60,7 +61,15 @@ function read(files: ModFiles, path: string, parse: ParseFile, problems: ModProb
 	}
 }
 
-export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: string): CheckedMod {
+export interface CheckOptions {
+	/**
+	 * The modules this Yard ships (`yard:<mod>` for each `mods/<mod>/pages/`), when the caller knows them: a view's
+	 * `module` must be one. Left out, modules are not checked here (the page says "no such module" when it draws one).
+	 */
+	modules?: readonly string[];
+}
+
+export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: string, options: CheckOptions = {}): CheckedMod {
 	const problems: ModProblem[] = [];
 	const out: CheckedMod = { manifest: null, problems, views: [], ui: [], steps: {}, rules: null, setup: [] };
 	const raw = read(files, "mod.json", parse, problems);
@@ -76,7 +85,7 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 	const own = (name: string, where: string) => {
 		if (!name.startsWith(`${manifest.id}.`)) problems.push({ path: where, message: `${name} must start with ${manifest.id}.` });
 	};
-	if (manifest.feature && FEATURE_DEFS[manifest.feature].mod !== manifest.id) problems.push({ path: "mod.json#feature", message: `${manifest.feature} is Yard's ${FEATURE_DEFS[manifest.feature].mod} mod; only it, or a copy of it, may say so` });
+
 	for (const kind of Object.keys(manifest.entities)) own(kind, `mod.json#entities.${kind}`);
 	for (const name of Object.keys(manifest.actions)) own(name, `mod.json#actions.${name}`);
 	for (const name of Object.keys(manifest.systems)) own(name, `mod.json#systems.${name}`);
@@ -102,6 +111,10 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 		if (system.on.includes("webhook") && !system.webhook) system.webhook = { verify: "hmac-sha256" };
 		if (system.webhook && !system.on.includes("webhook")) problems.push({ path: `mod.json#systems.${name}.webhook`, message: "a system with a webhook needs `on: [webhook]`" });
 	}
+	manifest.nav.forEach((row, i) => {
+		// A row's count reads the mod's own data only.
+		if (row.badge && !manifest.entities[`${manifest.id}.${row.badge.kind}`]) problems.push({ path: `mod.json#nav.${i}.badge.kind`, message: `${manifest.id}.${row.badge.kind} is not one of the mod's kinds (entities)` });
+	});
 	for (const [name, path] of Object.entries(manifest.ui)) {
 		const raw = read(files, path, parse, problems);
 		if (raw === undefined) continue;
@@ -116,9 +129,13 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 	const ownComponents = (nodes: ViewNode[], path: string) => {
 		for (const ref of componentRefs(nodes)) if (!ref.includes("/") && !manifest.ui[ref]) problems.push({ path, message: `uses component ${ref}, which mod.json does not list under ui` });
 	};
-	/** A `module` names one of Yard's own (`yardModules`); anything else would draw "no such module". */
+	/** A `module` names one this Yard ships (`options.modules`); anything else would draw "no such module". */
 	const knownModules = (nodes: ViewNode[], path: string) => {
-		for (const src of moduleRefs(nodes)) if (!isYardModule(src)) problems.push({ path, message: `uses ${src}, which is not one of Yard's modules (${yardModules().join(", ")}); a mod's own code runs in a frame` });
+		const { modules } = options;
+		for (const src of moduleRefs(nodes)) {
+			if (!src.startsWith(MODULE_PREFIX)) problems.push({ path, message: `uses ${src}: a module is one of Yard's (${MODULE_PREFIX}<mod>); a mod's own code runs in a frame` });
+			else if (modules && !modules.includes(src)) problems.push({ path, message: `uses ${src}, which is not one of Yard's modules (${modules.join(", ") || "none here"}); a mod's own code runs in a frame` });
+		}
 	};
 	for (const { name, component } of out.ui) {
 		ownComponents(component.body, manifest.ui[name]!);
@@ -134,13 +151,10 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 			knownModules(checked.view.body, path);
 		} else problems.push({ path: `${path}${checked.path ? `#${checked.path}` : ""}`, message: checked.message });
 	}
-	// A feature's page is its mod's `page` view: a copy without it would leave the feature on with "no page here".
-	if (manifest.feature && !FEATURE_DEFS[manifest.feature].noPage && !out.views.some((v) => v.view.id === "page" && v.view.slots.includes("pane.tab")))
-		problems.push({ path: "views/page.json", message: `${FEATURE_DEFS[manifest.feature].name} is a page of Yard: keep views/page.json (id page, slot pane.tab) and list it under views, or its page is gone` });
-	// The page view is what the page is: an empty body would draw an empty page.
+	// A mod's page (its `page` view in `pane.tab`) is what its addresses draw: an empty body would draw an empty page.
 	for (const { path, view } of out.views) {
-		if (view.id === "page" && view.slots.includes("pane.tab") && manifest.feature && view.body.length === 0)
-			problems.push({ path, message: `the page draws nothing: put Yard's page in its body (module: { src: "${MODULE_PREFIX}${FEATURE_DEFS[manifest.feature].mod}" }) or elements of your own` });
+		if (view.id === "page" && view.slots.includes("pane.tab") && view.body.length === 0)
+			problems.push({ path, message: `the page draws nothing: put a module in its body (module: { src: "${MODULE_PREFIX}<mod>" }) or elements of your own` });
 	}
 
 	const stepFiles = new Set([...Object.values(manifest.actions).map((a) => a.steps), ...Object.values(manifest.systems).map((s) => s.steps)]);

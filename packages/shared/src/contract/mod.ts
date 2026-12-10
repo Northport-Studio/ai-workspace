@@ -236,6 +236,38 @@ export type ModOAuthProvider = z.infer<typeof ModOAuthProvider>;
 export const oauthSecretName = (provider: string) => `OAUTH_${provider.toUpperCase().replace(/-/g, "_")}`;
 export const oauthRefreshName = (provider: string) => `${oauthSecretName(provider)}_REFRESH`;
 
+/**
+ * A row a mod adds to the workspace's navigation: the sidebar (its places at the top, or More), ⌘K's "Go to", and the
+ * phone's bar. It opens one of the mod's pages: an address under the workspace (`/calendar`).
+ */
+export const ModNavRow = z
+	.object({
+		id: z.string().regex(/^[a-z][a-z0-9-]*$/, "a row id: lowercase letters, digits and dashes"),
+		label: z.string().min(1).max(40),
+		/** An icon of Yard's set (`calendar`, `zap`…); the mod's own icon when left out. */
+		icon: z.string().max(40).optional(),
+		/** The address it opens under the workspace (`/calendar`); a query may follow (`/inbox?filter=messages`). */
+		page: z.string().regex(/^\/[\w\-/.~%]*(\?[\w\-=&.%]*)?$/, "an address under the workspace: /calendar").max(200),
+		/** `top`: one of the sidebar's places, under Search; `more`: a row of More in workspace (the default). */
+		where: z.enum(["top", "more"]).default("more"),
+		/** More's group it goes in: 1 the planning one (Calendar, Plan, Actions), 2 the workspace's (Monitors, Apps). */
+		group: z.number().int().min(1).max(2).default(1),
+		/** Rows sort by it, then by label. */
+		order: z.number().int().min(0).max(1000).default(100),
+		/** A tab of the phone's bar too. */
+		phone: z.boolean().default(false),
+		/** What else ⌘K finds it by. */
+		keywords: z.array(z.string().max(40)).max(20).default([]),
+		/**
+		 * The count beside it: how many entities of one of the mod's own kinds (`showcase`, for `<mod>.showcase`) there
+		 * are, of those matching `where` (`Status.state:new`), as the entity list reads it. A mod with code of its own
+		 * (`lib/Nav.svelte`) may say more.
+		 */
+		badge: z.object({ kind: z.string().regex(/^[a-z][a-z0-9-]*$/, "one of the mod's own kinds, without the mod: showcase"), where: z.string().max(200).optional() }).strict().optional(),
+	})
+	.strict();
+export type ModNavRow = z.infer<typeof ModNavRow>;
+
 export const ModManifest = z
 	.object({
 		id: ModId,
@@ -273,6 +305,12 @@ export const ModManifest = z
 		oauth: z.record(z.string().regex(OAUTH_PROVIDER, "a provider: lowercase letters, digits and dashes"), ModOAuthProvider).optional(),
 		/** The Yard feature this mod is (`mod/features.ts`): only that feature's own mod, or a copy of it, says so. */
 		feature: z.enum(FEATURES).optional(),
+		/** Its rows in the sidebar, ⌘K and the phone's bar (`ModNavRow`), shown while it is on. */
+		nav: z
+			.array(ModNavRow)
+			.max(10)
+			.default([])
+			.refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, "each nav row has an id of its own"),
 	})
 	.strict();
 export type ModManifest = z.infer<typeof ModManifest>;
@@ -317,6 +355,8 @@ export const ModSummary = z
 		projectId: z.string().nullable().optional(),
 		/** Whether it is on where the caller stands (the workspace, or the project given). */
 		on: z.boolean(),
+		/** The feature of Yard this mod is (its `feature`, when it checks clean), whatever the mod is called. */
+		feature: z.enum(FEATURES).nullable().default(null),
 		/** Where it was turned on or off; nothing said means By Yard's default (on). */
 		installs: z.array(ModInstallDto),
 		/** The slots and surfaces its views and actions show in, for the filter. */
@@ -393,6 +433,8 @@ export const ActiveMod = z
 		id: z.string(),
 		name: z.string(),
 		version: z.string(),
+		/** The feature of Yard this mod is (its `feature`), whatever the mod is called. */
+		feature: z.enum(FEATURES).nullable().default(null),
 		needs: z.array(z.string()),
 		kinds: z.array(z.object({ kind: z.string(), label: z.string(), components: z.array(z.string()) })),
 		actions: z.array(z.object({ name: z.string(), label: z.string(), description: z.string(), for: z.string().nullable(), write: z.boolean(), tool: z.boolean(), params: z.record(z.string(), z.unknown()) })),
@@ -402,6 +444,10 @@ export const ActiveMod = z
 		ui: z.array(z.object({ name: z.string(), component: z.unknown() })).default([]),
 		/** Custom element scripts by path, served from the mod's files. */
 		elements: z.array(z.string()),
+		/** Its icon (`mod.json`'s), for its nav rows that name none. */
+		icon: z.string().nullable().default(null),
+		/** Its rows in the sidebar, ⌘K and the phone's bar. */
+		nav: z.array(ModNavRow).default([]),
 	})
 	.meta({ id: "ActiveMod" });
 export type ActiveMod = z.infer<typeof ActiveMod>;
@@ -694,6 +740,8 @@ export const InstallModsFromRepo = z.object({
 	project: z.string().optional(),
 	/** Needs the person unticked: the install leaves them out of the manifest. */
 	without: z.array(z.string().max(200)).max(50).default([]),
+	/** The name to install one mod under, instead of its own id: a second copy beside one with that id. */
+	as: ModId.optional(),
 });
 export const ModLockEntry = z.object({ name: z.string(), repo: z.string(), path: z.string(), version: z.string(), sha: z.string() });
 export type ModLockEntry = z.infer<typeof ModLockEntry>;

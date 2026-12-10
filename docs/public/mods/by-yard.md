@@ -9,6 +9,11 @@ updated: 2026-12-10
 covers:
   - mods/*/mod.json
   - mods/*/views/page.json
+  - mods/*/pages/**
+  - mods/*/api/*.ts
+  - apps/api/src/lib/mods/routes.ts
+  - apps/api/scripts/mod-routes.ts
+  - packages/shared/src/mod/rebase.ts
   - packages/shared/src/mod/features.ts
   - apps/api/src/lib/features.ts
   - apps/web/src/lib/mods/FeatureOff.svelte
@@ -81,13 +86,19 @@ An agent that runs one of its commands is told the same. Turn the mod on again a
 
 ### Its pages are the mod's view {#page-view}
 
-A feature's page is a view of its mod: `views/page.json`, in the `pane.tab` slot, with the id `page`. Every mod in the table above that has a page declares one; Messages and Canvas live in the sidebar and a project, so they have none. The view's body draws Yard's page as a [module](views.md#modules), `{ "module": { "src": "yard:plan" } }`, and its code is loaded only then. The address itself draws nothing else: the page you see is the view.
+A feature's page is a view of its mod: `views/page.json`, in the `pane.tab` slot, with the id `page`. Every mod in the table above that has a page declares one; Messages and Canvas live in the sidebar and a project, so they have none. The view's body draws the page's code as a [module](views.md#modules), `{ "module": { "src": "yard:plan" } }`, and that code is loaded only then.
+
+The page's code is in the mod's own folder, under `pages/`. Each file's path is its address: `mods/plan/pages/plan.svelte` is `/plan` in a workspace, `mods/health-checks/pages/monitors/flows/[id].svelte` is a flow's page. Yard has no route of its own for any of them. A mod's page is at `/<its id>` and at the addresses of the modules its page view draws. Yard's own pages, such as projects or settings, always win over a mod's.
+
+A mod is its folder. Copy `mods/plan` to `mods/acme-plan` and it is a second mod, `acme-plan`: its kinds, actions and settings are renamed to `acme-plan.*` and kept apart from Plan's, and its page is at `/acme-plan`. It is still the Plan feature, because `feature` in its `mod.json` says so. The same holds when the folder is installed from GitHub under another name, or kept in a project's `.yard/mods/`.
 
 A copy of the mod can change that body. It can put its own elements around the module, such as a stat row over the Plan board, or drop the module and draw the page from elements and [frames](views.md#custom-elements) alone. A body must draw something, so the manifest check refuses an empty one.
 
-When the mod is off, the view is gone and the page says the feature is off, with **Open the … mod** to turn it on again. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here; its other parts still work.
+When the mod is off, the view is gone and the page says the mod is off, with **Open the … mod** to turn it on again. An address no mod's page has shows **No page here**. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here; its other parts still work.
 
 ### Its API answers 404 {#feature-off}
+
+A feature's REST routes are in the mod's folder too, under `api/`: each file there, such as `mods/plan/api/tasks.ts`, adds its routes to the API, and those routes belong to the mod's feature. Yard finds the files by folder, as it finds pages. Only the mods that ship with Yard run code in the API. A copied or imported mod's `api/` folder is never run. A few routes that a feature shares with Yard's own resources, such as a project's apps at `/v1/containers/{id}/apps`, stay in Yard's code and still belong to the feature.
 
 When a feature is off, every REST route that belongs to it answers `404` with the code `feature_off`, whoever calls it. This includes API keys and agents. Whether a feature is off is decided where the request's rows are: their workspace, their organization, the person calling, and the project for `/v1/containers/{id}/…` routes. Nothing in the request itself can turn it back on.
 

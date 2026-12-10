@@ -159,6 +159,7 @@ export const RULES: readonly Rule[] = [
 	},
 
 	// --- inside a workspace ----------------------------------------------------------------------------------------
+	{ why: "the Docs mod's page and its code (a doc open at its address)", paths: ["mods/docs/**"], run: ["docs"] },
 	{
 		why: "the Mods page, Make a mod, a mod's copy and its editor",
 		paths: ["apps/web/src/routes/(app)/*/w/*/mods/**", "apps/web/src/lib/mods/**", "packages/shared/src/mod/**", "mods/**", "apps/api/src/v1/{mods*,mod-*}.ts", "apps/api/src/lib/mods/**"],
@@ -168,7 +169,7 @@ export const RULES: readonly Rule[] = [
 		why: "features with no journey of their own (actions, insights, monitors, prototypes, apps, mods, the suite pages, feedback, crew, hosting)",
 		paths: [
 			"apps/web/src/routes/(app)/*/w/*/{actions,insights,monitors,prototypes,apps,feedback,plan,calendar,inbox,uploads,repos,b,g,pinned,git,conflicts}/**",
-			"apps/web/src/lib/{actions,insights,monitors,prototypes,apps,mods,views,plan,calendar,messages,crew,feedback,inspect,integrations,running,everything,search,review}/**",
+			"apps/web/src/lib/{actions,insights,monitors,prototypes,apps,mods,views,plan,calendar,messages,crew,feedback,inspect,integrations,running,everything,search,review,studio}/**",
 			"packages/shared/ui/{actions,monitors,board,draft}/**",
 			"packages/shared/src/{mod,status,review}/**",
 			"packages/monitors/**",

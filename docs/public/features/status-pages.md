@@ -5,11 +5,11 @@ description: A public status page built from a workspace's flows and cron monito
 section: How-to
 group: Connect and configure
 order: 21
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/api/src/lib/status/*.ts
-  - apps/api/src/v1/status-pages.ts
-  - apps/api/src/v1/incidents.ts
+  - mods/health-checks/api/status-pages.ts
+  - mods/health-checks/api/incidents.ts
   - apps/api/src/v1/status-public.ts
   - packages/shared/src/contract/status.ts
   - packages/shared/src/status/*.ts

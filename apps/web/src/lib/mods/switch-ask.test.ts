@@ -45,6 +45,7 @@ const mod = (over: Partial<ModSummary> = {}): ModSummary => ({
 	source: "byyard",
 	home: "byyard",
 	on: true,
+	feature: null,
 	installs: [],
 	surfaces: [],
 	copiedTo: null,

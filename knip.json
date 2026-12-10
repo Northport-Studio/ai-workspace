@@ -5,14 +5,25 @@
       "entry": [
         "scripts/*.ts",
         "e2e/**/*.ts",
-        "docker/box/*.ts",
-        "mods/**/*.ts"
+        "docker/box/*.ts"
       ],
       "project": [
         "scripts/**/*.ts",
         "e2e/**/*.ts",
-        "docker/box/**/*.ts",
-        "mods/**/*.ts"
+        "docker/box/**/*.ts"
+      ]
+    },
+    "mods": {
+      "entry": [
+        "*/pages/**/*.svelte",
+        "*/scripts/**/*.ts",
+        "*/api/*.ts"
+      ],
+      "project": [
+        "**/*.{ts,svelte}"
+      ],
+      "ignoreUnresolved": [
+        "^\\$app/"
       ]
     },
     "apps/api": {

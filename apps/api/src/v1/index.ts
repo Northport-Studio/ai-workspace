@@ -2,13 +2,13 @@ import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { registerAdminRoutes } from "./admin.ts";
 import { registerAdminInsightRoutes } from "./admin-insights.ts";
-import { registerAppConfigRoutes } from "./app-config.ts";
-import { registerAppProposalRoutes } from "./app-proposals.ts";
+
+
 import { registerTestRoutes } from "./tests.ts";
-import { registerAppEnvRoutes } from "./app-env.ts";
-import { registerAppEnvironmentRoutes } from "./app-environments.ts";
+
+
 import { registerAppRoutes } from "./apps.ts";
-import { registerPreviewRoutes } from "./previews.ts";
+
 import { registerRemoteRunRoutes } from "./remote-runs.ts";
 import { registerAgentAccountRoutes } from "./agent-accounts.ts";
 import { registerBucketRoutes } from "./buckets.ts";
@@ -17,9 +17,9 @@ import { registerLinkRoutes } from "./links.ts";
 import { registerSubscriptionRoutes } from "./subscriptions.ts";
 import { registerSearchRoutes } from "./search.ts";
 import { registerConversationRoutes } from "./conversations.ts";
-import { registerCycleRoutes } from "./cycles.ts";
-import { registerTaskRoutes } from "./tasks.ts";
-import { registerCalendarRoutes } from "./calendar.ts";
+
+
+
 import { registerApiKeyRoutes } from "./api-keys.ts";
 import { registerCliLoginRoutes } from "./cli-login.ts";
 import { registerDirectRoutes } from "./direct.ts";
@@ -31,7 +31,7 @@ import { registerWorkspaceAgentRoutes } from "./workspace-agents.ts";
 import { registerContainerRoutes } from "./containers.ts";
 import { registerMergeQueueRoutes } from "./merge-queue.ts";
 import { registerConflictRoutes } from "./conflicts.ts";
-import { registerDocEditRoutes } from "./doc-edits.ts";
+
 import { registerNotificationRoutes } from "./notifications.ts";
 import { registerFeedbackInboxRoutes } from "./feedback-inbox.ts";
 import { registerFeedbackRoutes } from "./feedback.ts";
@@ -58,6 +58,7 @@ import { registerEntityRoutes } from "./entities.ts";
 import { registerModHookRoutes } from "./mod-hooks.ts";
 import { registerModFileRoutes } from "./mod-files.ts";
 import { registerModRoutes } from "./mods.ts";
+import { installModRoutes } from "../lib/mods/routes.ts";
 import { registerModReauthRoutes } from "./mods-reauth.ts";
 import { registerInvestigationRoutes } from "./investigations.ts";
 
@@ -65,18 +66,7 @@ import { registerStorageRoutes } from "./storage.ts";
 import { registerTestSupportRoutes } from "./test-support.ts";
 import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
 import { registerWorkspaceRoutes } from "./workspaces.ts";
-import { registerMonitorEnvironmentRoutes } from "./monitors-environments.ts";
-import { registerMonitorFlowRoutes } from "./monitors-flows.ts";
-import { registerMonitorAlertRoutes } from "./monitors-alerts.ts";
-import { registerMonitorCronRoutes } from "./monitors-cron.ts";
-import { registerMonitorDraftRoutes } from "./monitors-sources.ts";
-import { registerActionRoutes } from "./actions.ts";
-import { registerStatusPageRoutes } from "./status-pages.ts";
-import { registerIncidentRoutes } from "./incidents.ts";
 import { registerStatusPublicRoutes } from "./status-public.ts";
-
-import { registerInsightRoutes } from "./insights.ts";
-import { registerMonitorProposalRoutes } from "./monitor-proposals.ts";
 
 /** One file per resource, each exporting `register<X>Routes(v1, deps)`. */
 export function installV1Routes(v1: App, deps: AppDeps): void {
@@ -119,36 +109,19 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerWorkspaceAgentRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerMergeQueueRoutes(v1, deps);
-	// Static segments (`env`, `settings`, `config`) before the `{repo}/{name}` routes they would otherwise look like.
-	registerAppEnvRoutes(v1, deps);
-	registerAppConfigRoutes(v1, deps);
-	registerAppProposalRoutes(v1, deps);
+	// Each By Yard mod's own routes (`mods/<mod>/api/`), here because Hosting's static segments (`env`, `settings`,
+	// `config`) go before the `{repo}/{name}` routes of `registerAppRoutes` that would otherwise look like them.
+	installModRoutes(v1, deps);
 	registerAppRoutes(v1, deps);
-	registerAppEnvironmentRoutes(v1, deps);
-	registerPreviewRoutes(v1, deps);
 	registerRemoteRunRoutes(v1, deps);
 	registerTestRoutes(v1, deps);
-	registerMonitorEnvironmentRoutes(v1, deps);
-	registerMonitorFlowRoutes(v1, deps);
-	registerMonitorAlertRoutes(v1, deps);
-	registerMonitorCronRoutes(v1, deps);
-	registerMonitorDraftRoutes(v1, deps);
-	registerActionRoutes(v1, deps);
-	registerStatusPageRoutes(v1, deps);
-	registerIncidentRoutes(v1, deps);
 	registerStatusPublicRoutes(v1, deps);
-	registerInsightRoutes(v1, deps);
-	registerMonitorProposalRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
-	registerDocEditRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerLinkRoutes(v1, deps);
 	registerSubscriptionRoutes(v1, deps);
 	registerSearchRoutes(v1, deps);
 	registerConversationRoutes(v1, deps);
-	registerCycleRoutes(v1, deps);
-	registerTaskRoutes(v1, deps);
-	registerCalendarRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);
 	registerFeedbackInboxRoutes(v1, deps);

@@ -14,13 +14,13 @@ covers:
   - apps/api/src/db/schema/feedback.ts
   - apps/api/src/lib/containers.ts
   - packages/shared/src/contract/feedback.ts
-  - apps/web/src/lib/feedback/inbox.svelte.ts
+  - mods/feedback/lib/inbox.svelte.ts
   - apps/web/src/lib/feedback/made.ts
-  - apps/web/src/lib/feedback/sources.ts
-  - apps/web/src/lib/feedback/make-dialog.svelte.ts
+  - mods/feedback/lib/sources.ts
+  - mods/feedback/lib/make-dialog.svelte.ts
   - apps/web/src/lib/library/make-prototype.svelte.ts
   - apps/web/src/lib/container/ReportCard.svelte
-  - apps/web/src/lib/mods/pages/feedback/**
+  - mods/feedback/pages/**
 ---
 
 Every workspace has a **Feedback** page: an inbox for what people tell you

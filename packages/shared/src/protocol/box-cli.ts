@@ -364,7 +364,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * propose a newer version as a draft, remove one, check a folder as a publish would, and publish (only with `yes`:
 	 * without it, the plan). An install is for the person unless they say otherwise.
 	 */
-	z.object({ op: z.literal("mods.add"), repo: z.string().max(201), ref: z.string().max(200).optional(), mods: z.array(z.string().max(200)).max(50).optional(), for: z.enum(["me", "workspace", "org"]).default("me") }),
+	z.object({ op: z.literal("mods.add"), repo: z.string().max(201), ref: z.string().max(200).optional(), mods: z.array(z.string().max(200)).max(50).optional(), for: z.enum(["me", "workspace", "org"]).default("me"), as: z.string().max(40).optional() }),
 	z.object({ op: z.literal("mods.update"), mod: z.string().max(64) }),
 	z.object({ op: z.literal("mods.remove"), mod: z.string().max(64) }),
 	z.object({ op: z.literal("mods.check"), mod: z.string().max(64), files: z.record(z.string().max(200), z.string().max(256 * 1024)) }),

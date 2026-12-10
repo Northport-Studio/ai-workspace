@@ -1,27 +1,30 @@
 <script lang="ts">
 	/**
-	 * Where a workspace page goes (plan 17). A page of one of Yard's features is its mod's view: the mod's
-	 * `views/page.json` (slot `pane.tab`, id `page`), drawn here like any view. A By Yard mod's body draws Yard's page
-	 * as a module (`module: { src: "yard:plan" }`, `#lib/mods/modules.ts`), loaded only now; a copy of the mod may draw
-	 * something else in its place. The route itself draws nothing. With the mod off here the view is gone and the slot
-	 * says the feature is off; turned on again, the page is back at the same URL. A page of the core shows as it is.
+	 * Where a mod's page goes (plan 17). A mod's page is its view `views/page.json` (slot `pane.tab`, id `page`), and its
+	 * addresses come from the mod alone: `/<mod id>`, plus the address of each part of the modules its page draws
+	 * (`module: { src: "yard:plan" }` draws `mods/plan/pages/`, so `/plan` and `/calendar`; `#lib/mods/modules.ts`). No
+	 * route reserves them: an address the app has no route for comes to the workspace's catch-all, and this slot draws
+	 * the page of the mod on here that has it. A copy of a mod under another name, or an imported one, gets its pages the
+	 * same way. The app's own routes always come first, so a mod cannot take one of them.
 	 *
-	 * While the mods are still loading, a feature's page is drawn from the view its By Yard mod ships (the same file the
-	 * API reads), so the page does not wait on the list of mods.
+	 * With no mod on here for the address, but one this build ships for it that is off, the slot says that mod is off
+	 * and links to it; turned on again, the page is back at the same URL. While the mods are still loading, the page is
+	 * drawn from the view the shipped mod has (the same file the API reads), so it does not wait on the list of mods.
 	 */
-	import { FEATURE_DEFS, type FeatureKey } from "@yard/shared/mod";
-	import { normalizeView } from "@yard/shared/view";
+	import { moduleRefs } from "@yard/shared/view";
 	import type { Snippet } from "svelte";
+	import { moduleRoutes, matchRoute, routeRank, workspacePath } from "#lib/mods/modules.ts";
+	import { MODULES } from "#lib/mods/shipped.ts";
 	import FeatureOff from "#lib/mods/FeatureOff.svelte";
 	import type { ViewContext } from "./data.svelte.ts";
 	import type { RegisteredView, ViewRegistry } from "./registry.svelte.ts";
 	import ViewSlot from "./ViewSlot.svelte";
 
 	interface Props {
-		/** The feature whose page this URL is, or null for the core's. */
-		feature: FeatureKey | null;
-		/** It is off here. */
-		off: boolean;
+		/** The address the person is at. */
+		pathname: string;
+		/** The app has a route of its own for it (not the catch-all): that route draws it. */
+		routed: boolean;
 		/** The mods here were read once (the registry holds what is on). */
 		loaded: boolean;
 		/** The workspace's base URL. */
@@ -30,54 +33,80 @@
 		registry: ViewRegistry;
 		workspaceId: string;
 		context?: ViewContext;
-		/** The mods on here, by id: a feature whose mod is not among them at all (a build without `mods/`) shows the view its By Yard mod ships. */
-		active: readonly { id: string }[];
 		open: (ref: unknown) => void;
 		theme?: "light" | "dark";
-		/** The core's page (the route); a feature's route draws nothing. */
+		/** The route's page: the app's own, or the catch-all's "no page here". */
 		children: Snippet;
 	}
-	let { feature, off, loaded, base, registry, workspaceId, context = {}, active, open, theme = "light", children }: Props = $props();
+	let { pathname, routed, loaded, base, registry, workspaceId, context = {}, open, theme = "light", children }: Props = $props();
 
-	/** `<mod>/page`, the view the feature's mod declared for its page. */
-	const key = $derived(feature ? `${FEATURE_DEFS[feature].mod}/page` : null);
-	const view = $derived(key ? (registry.forSlot("pane.tab").find((entry) => entry.key === key) ?? null) : null);
-	/** The feature's mod is on here (only then can it lack its page). */
-	const modHere = $derived(!!feature && active.some((mod) => mod.id === FEATURE_DEFS[feature].mod));
-	/** Until the mods are read (or in a build that does not list the feature's mod), the By Yard mod's own page view. */
-	const shown = $derived(view ?? (feature && (!loaded || !modHere) ? shippedPage(feature) : null));
+	const path = $derived(routed ? null : workspacePath(pathname));
+	/** The page views of the mods on here, by the mods the registry holds. */
+	const active = $derived(registry.forSlot("pane.tab").filter((entry) => entry.key === `${entry.mod}/page`));
+	const found = $derived(path ? pageAt(active, path) : null);
+	/** A mod this build ships has a page here: drawn while the mods load, and named when it is off. */
+	const shipped = $derived(path && !found ? pageAt(shippedPages(), path) : null);
+	const shown = $derived(found ?? (!loaded ? shipped : null));
 </script>
 
 <script lang="ts" module>
-	/** The page views the By Yard mods ship (mods/<mod>/views/page.json), read at build time. */
-	const SHIPPED = import.meta.glob<unknown>("../../../../../mods/*/views/page.json", { eager: true, import: "default" });
+	import { normalizeView } from "@yard/shared/view";
 
-	const shipped = new Map<FeatureKey, RegisteredView | null>();
+	/** The page's addresses: the mod's own, and those of the modules its page draws. */
+	export function pageRoutes(entry: RegisteredView): string[] {
+		return [`/${entry.mod}`, ...moduleRefs(entry.view.body).flatMap((src) => moduleRoutes(MODULES, src))];
+	}
 
-	function shippedPage(feature: FeatureKey): RegisteredView | null {
-		if (shipped.has(feature)) return shipped.get(feature)!;
-		const mod = FEATURE_DEFS[feature].mod;
-		const raw = Object.entries(SHIPPED).find(([path]) => path.endsWith(`/mods/${mod}/views/page.json`))?.[1];
-		let entry: RegisteredView | null = null;
-		try {
-			if (raw) entry = { key: `${mod}/page`, mod, view: { ...normalizeView(raw), id: `${mod}/page` } };
-		} catch {
-			// Checked by the shared tests; a broken file draws the "no page" state.
+	/** The page whose address `path` is (the most exact address wins; between equals, the first page). */
+	export function pageAt(entries: readonly RegisteredView[], path: string): RegisteredView | null {
+		let best: { entry: RegisteredView; rank: number } | null = null;
+		for (const entry of entries) {
+			for (const route of pageRoutes(entry)) {
+				if (!matchRoute(route, path)) continue;
+				const rank = routeRank(route);
+				if (!best || rank > best.rank) best = { entry, rank };
+			}
 		}
-		shipped.set(feature, entry);
-		return entry;
+		return best?.entry ?? null;
+	}
+
+	/** The page views and names the mods this build ships (mods/<mod>/views/page.json, mods/<mod>/mod.json), by folder. */
+	const PAGE_FILES = import.meta.glob<unknown>("../../../../../mods/*/views/page.json", { eager: true, import: "default" });
+	const MANIFESTS = import.meta.glob<{ name?: unknown }>("../../../../../mods/*/mod.json", { eager: true, import: "default" });
+	const folderOf = (file: string): string | null => /\/mods\/([^/]+)\//.exec(file)?.[1] ?? null;
+
+	let pages: RegisteredView[] | null = null;
+	function shippedPages(): RegisteredView[] {
+		if (pages) return pages;
+		pages = [];
+		for (const [file, raw] of Object.entries(PAGE_FILES)) {
+			const mod = folderOf(file);
+			if (!mod) continue;
+			try {
+				pages.push({ key: `${mod}/page`, mod, view: { ...normalizeView(raw), id: `${mod}/page` } });
+			} catch {
+				// Checked by the shared tests; a broken file has no page.
+			}
+		}
+		return pages;
+	}
+
+	/** A shipped mod's name (its `mod.json`), or its id. */
+	export function shippedName(mod: string): string {
+		const name = Object.entries(MANIFESTS).find(([file]) => folderOf(file) === mod)?.[1]?.name;
+		return typeof name === "string" && name ? name : mod;
 	}
 </script>
 
-{#if feature && off}
-	<FeatureOff {feature} {base} />
-{:else if feature && shown}
+{#if shown}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-page-view={shown.key} data-mod={shown.mod}>
 		<ViewSlot {registry} {workspaceId} slot="pane.tab" entries={[shown]} fill {context} {open} {theme} />
 	</div>
-{:else if feature}
-	<!-- A copy of the mod that claims the feature but has no page view: the feature is on, its page is not part of it. -->
-	<FeatureOff {feature} {base} reason="no-page" />
+{:else if shipped}
+	<FeatureOff mod={shipped.mod} name={shippedName(shipped.mod)} {base} />
+{:else if path && !loaded}
+	<!-- An address no route has, before the mods are read: an imported mod's page may be it. -->
+	<div class="flex-1"></div>
 {:else}
 	<div class="contents">{@render children()}</div>
 {/if}

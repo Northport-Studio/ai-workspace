@@ -122,6 +122,8 @@ function serverAssets(web: string, path: string): void {
 		const out: Record<string, string> = {};
 		const walk = (d: string) => {
 			for (const name of readdirSync(d)) {
+				// `mods/` is a workspace package too: its installed packages are not mod files.
+				if (name === "node_modules") continue;
 				const p = join(d, name);
 				if (statSync(p).isDirectory()) walk(p);
 				else out[relative(base, p).split("\\").join("/")] = readFileSync(p).toString("base64");
@@ -172,6 +174,8 @@ export function buildRunner(options: { targets: RunnerTarget[]; sign: boolean; o
 	try {
 		const assets = join(work, "yard-server-assets.gz");
 		serverAssets(ensureWeb(options.rebuildWeb), assets);
+		// The mods' API routes go into the executable through this static list (apps/api/src/generated/mod-routes.ts).
+		if (Bun.spawnSync(["bun", "run", "apps/api/scripts/mod-routes.ts"], { cwd: root, stdout: "inherit", stderr: "inherit" }).exitCode !== 0) throw new ReleaseError("could not list the mods' API routes");
 		for (const t of options.targets) {
 			const exe = t.os === "windows" ? "yard.exe" : "yard";
 			const buildDir = join(work, targetName(t));

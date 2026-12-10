@@ -1,5 +1,5 @@
 import { projectHref, slugify, workspaceHref } from "@yard/shared";
-import { FEATURE_DEFS } from "@yard/shared/mod";
+import { featureMods } from "@yard/shared/mod";
 import { api, unwrap } from "#lib/api.ts";
 import { AgentAccountsState, type AgentProvider } from "./agent-accounts.svelte.ts";
 import { auth } from "./auth.svelte.ts";
@@ -334,8 +334,17 @@ export class SetupWizard {
 		const ws = this.workspace;
 		if (!ws || this.modsApplied) return;
 		this.modsError = null;
-		const turns = [...this.mods.map((mod) => [mod, true] as const), ...this.picks.featuresOff.map((f) => [FEATURE_DEFS[f].mod, false] as const)];
 		const failed: string[] = [];
+		// A feature switched off is every mod here that is it (its `feature`), whatever it is called.
+		let here: { id: string; feature?: string | null; source?: string }[] = [];
+		if (this.picks.featuresOff.length) {
+			try {
+				here = (await unwrap(api.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws: ws.id }, query: {} } }))).mods;
+			} catch (err) {
+				failed.push(errorText(err));
+			}
+		}
+		const turns = [...this.mods.map((mod) => [mod, true] as const), ...this.picks.featuresOff.flatMap((f) => featureMods(here, f).map((mod) => [mod.id, false] as const))];
 		for (const [mod, enabled] of turns) {
 			try {
 				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws: ws.id, mod } }, body: enabled ? { scope: "workspace", enabled, withNeeded: true } : { scope: "workspace", enabled, confirm: true } }));

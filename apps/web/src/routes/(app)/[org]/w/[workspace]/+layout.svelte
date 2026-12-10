@@ -45,8 +45,8 @@
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import { WorkDraft } from "#lib/workspace/work-draft.svelte.ts";
 	import { chatLocationOf, chatPlaceLabel } from "#lib/workspace/chat-place.ts";
-	import { featureOfPath, homeHref, placeOf } from "#lib/workspace/places.ts";
-	import { shellParts, type FeatureKey } from "@yard/shared/mod";
+	import { homeHref, itemOf, placeOf } from "#lib/workspace/places.ts";
+	import { featureMods, shellParts, type FeatureKey } from "@yard/shared/mod";
 	import PageSlot from "#lib/views/PageSlot.svelte";
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { shareRequest } from "#lib/workspace/home.svelte.ts";
@@ -63,7 +63,8 @@
 	import SidebarHost from "#lib/workspace/SidebarHost.svelte";
 	import WorkspaceFooter from "#lib/workspace/WorkspaceFooter.svelte";
 	import PhoneTabBar from "#lib/workspace/PhoneTabBar.svelte";
-	import { runningCount } from "#lib/running/running.ts";
+	import ModNavHooks from "#lib/workspace/ModNavHooks.svelte";
+	import { navRows } from "#lib/workspace/mod-nav.ts";
 	import TerminalPanel from "#lib/terminal/TerminalPanel.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
@@ -295,46 +296,29 @@
 		void session?.openContainerDto?.id;
 		if (untrack(() => inspect.on)) untrack(() => void inspect.load());
 	});
-	// A page of one of Yard's features is its mod's page view; with the mod off here it says so instead (plan 17).
 	const featuresOff = $derived(mods?.featuresOff ?? new Set<FeatureKey>());
+	/** The mod that is the Studio here (its `feature`), whatever it is called: its kinds are `<id>.*`. */
+	const studioMod = $derived(featureMods(mods?.mods ?? [], "studio")[0]?.id ?? null);
 	// The whole app as mods: which parts of this frame show. With the Sidebar off, a compact switcher at the top.
 	const parts = $derived(shellParts(featuresOff));
-	const pageFeature = $derived(featureOfPath(page.url.pathname, viewBase));
+	// A mod's page is drawn at an address no route of the app has (the catch-all); PageSlot finds it from the mods (plan 17).
+	const routed = $derived(!page.route.id?.endsWith("/[...path]"));
 	let frameEl = $state<HTMLElement>();
 	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
 	const chatDocked = $derived(chatDocks(viewport.width));
 	/** A doc's page has its chats as a column of its own (`ChatPanel`): no chat button or panel over it. */
-	// The sidebar's Feedback row: how many inbox entries are new. Read again on every move between places.
-	$effect(() => {
-		void place;
-		const id = workspaceId;
-		const current = session;
-		if (!id || !current) return;
-		let stale = false;
-		api.GET("/v1/workspaces/{ws}/feedback", { params: { path: { ws: id }, query: { archived: "false" } } })
-			.then((res) => {
-				if (stale || !res.data) return;
-				current.feedbackNew = res.data.entries.filter((entry) => entry.status === "new").length;
-			})
-			.catch(() => {});
-		return () => (stale = true);
-	});
+	// The rows the mods on here add to the sidebar, ⌘K and the phone's bar, with what each mod says beside them.
+	const navList = $derived(navRows(mods?.mods ?? [], viewBase, page.url.pathname.startsWith(viewBase) ? page.url.pathname.slice(viewBase.length).replace(/\/$/, "") || "/" : null, session?.navBadges));
 
-	// The sidebar's Studio row: how many Worth showing items are new. Read again on every move between places.
+	// What `@Studio` offers in chat: the assets an agent can link to a project. Read again on every move between places.
 	$effect(() => {
 		void place;
 		const id = workspaceId;
 		const current = session;
-		if (!id || !current || featuresOff.has("studio")) return;
+		const mod = studioMod;
+		if (!id || !current || !mod || featuresOff.has("studio")) return;
 		let stale = false;
-		api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind: "studio.showcase", where: "Status.state:new", limit: 200 } } })
-			.then((res) => {
-				if (stale || !res.data) return;
-				current.studioNew = res.data.entities.length;
-			})
-			.catch(() => {});
-		// What `@Studio` offers in chat: the assets an agent can link to a project.
-		Promise.all(STUDIO_ASSET_KINDS.map((kind) => api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind, limit: 200 } } })))
+		Promise.all(STUDIO_ASSET_KINDS.map((kind) => api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind: `${mod}.${kind}`, limit: 200 } } })))
 			.then((lists) => {
 				if (stale) return;
 				current.studioAssets = lists.flatMap((res) => res.data?.entities ?? []).map((e) => ({ id: e.id, kind: e.kind, title: (e.components.Title?.data as { text?: string } | undefined)?.text ?? e.id }));
@@ -375,7 +359,7 @@
 		const current = session;
 		if (!current) return;
 		const project = place === "project" && containerSlug ? current.containerState?.bySlug(containerSlug) : null;
-		current.chatLocation = chatLocationOf({ place, containerSlug, projectTitle: project?.title, docId: page.params.doc ?? null, block: page.params.block, sheetId: current.sheetId, sheet: current.sheet });
+		current.chatLocation = chatLocationOf({ place, containerSlug, projectTitle: project?.title, docId: itemOf(page.url.pathname, viewBase, "docs") ?? null, block: itemOf(page.url.pathname, viewBase, "prototypes"), sheetId: current.sheetId, sheet: current.sheet });
 		// A canvas's tabs exist before anything derives from them (`setChatScope`): state made inside a derived is not followed by it.
 		untrack(() => void current.chatTabs);
 	});
@@ -457,6 +441,9 @@
 		const id = workspace?.status === "ready" ? workspace.id : null;
 		if (id) return untrack(() => runningApps.follow(id));
 	});
+	$effect(() => {
+		if (session) session.appsRunning = runningApps.count;
+	});
 	// "People" in the sidebar says how many can open the workspace.
 	const people = new PeopleCount();
 	$effect(() => {
@@ -481,6 +468,7 @@
 		newWorkspace: () => nav.openNew(),
 		share: () => (shareOpen = true),
 		mods: () => mods?.mods ?? [],
+		nav: () => navList,
 		featuresOff: () => featuresOff,
 		inspect: () => inspect,
 		signOut: async () => {
@@ -742,6 +730,7 @@
 					base={viewBase}
 					{place}
 					{featuresOff}
+					navRows={navList}
 					registry={viewRegistry}
 					{variant}
 					width={variant === "beside" ? navSidebarWidth(rowWidth, layout!.sidebarWidth) : undefined}
@@ -803,7 +792,7 @@
 								<WorkspaceSetupState view={setup} retrying={session!.retrying} resetting={session!.resetting} onretry={() => session!.retry()} onreset={() => (confirmReset = true)} onsettings={() => void openSettings("general")} />
 							{:else}
 								{#key panes?.reloads[paneId] ?? 0}
-									<PageSlot feature={pageFeature} off={!!pageFeature && featuresOff.has(pageFeature)} loaded={!!mods?.loaded} base={viewBase} registry={viewRegistry} workspaceId={workspace!.id} context={{ project: session!.openContainerDto, me: session!.user }} active={mods?.mods ?? []} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)}>
+									<PageSlot pathname={page.url.pathname} {routed} loaded={!!mods?.loaded} base={viewBase} registry={viewRegistry} workspaceId={workspace!.id} context={{ project: session!.openContainerDto, me: session!.user }} open={(ref) => typeof ref === "object" && ref && "href" in ref && typeof ref.href === "string" && void goto(ref.href)}>
 										{@render children()}
 									</PageSlot>
 								{/key}
@@ -846,7 +835,7 @@
 						{/if}
 						<WorkspaceFooter {session} {nav} {orgSlug} admin={orgAdmin} base={viewBase} {place} {canTerminal} appsRunning={runningApps.count} chats={{ unread: chats.unread, open: chatBoxes.listOpen, toggle: () => (chatBoxes.listOpen = !chatBoxes.listOpen) }} onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })} />
 						{#if viewport.phone}
-							<PhoneTabBar base={viewBase} {place} {parts} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} running={session ? runningCount(session.containers, runningApps.count) : 0} />
+							<PhoneTabBar base={viewBase} {place} rows={navList.filter((row) => row.phone)} chats={page.url.searchParams.get("filter") === "messages" || page.url.searchParams.has("c")} />
 						{/if}
 					{/if}
 				</div>
@@ -880,6 +869,7 @@
 			/>
 
 			<MonitorHost {session} {monitorUi} />
+			<ModNavHooks {session} mods={mods?.mods ?? []} {place} />
 			{#if connectReposOpen && org.org && session.workspace}
 				<ConnectReposDialog
 					orgId={org.org.id}

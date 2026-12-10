@@ -207,6 +207,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 				home,
 				projectId: null,
 				on: false,
+				feature: null,
 				installs: [],
 				surfaces: [],
 				copiedTo: null,

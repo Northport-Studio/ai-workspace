@@ -15,7 +15,10 @@ import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { createEntity } from "../lib/entities/store.ts";
-import { FEATURE_DEFS, FEATURES, featureOfRoute, featureOfSheet, type FeatureKey } from "@yard/shared/mod";
+import { byYardMods } from "../lib/mods/catalog.ts";
+import { FEATURE_DEFS, FEATURES, featureOfSheet, type FeatureKey } from "@yard/shared/mod";
+import { featureOfApiRoute } from "../lib/features.ts";
+import { featuresWithModRoutes } from "../lib/mods/routes.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
 type Policy =
@@ -1253,27 +1256,33 @@ describe("authorization matrix", () => {
 
 /**
  * Plan 17: a By Yard feature that is off answers 404 on every route of it, whoever calls; on again, the same calls get
- * what they got before. Which routes are whose is `FEATURE_DEFS[…].routes`; the sample requests are the ones above.
+ * what they got before. Which routes are whose is the mod that added them (`mods/<mod>/api/`), else
+ * `FEATURE_DEFS[…].routes`; the sample requests are the ones above.
  */
 describe("a feature that is off", () => {
 	const routesOf = (feature: FeatureKey) =>
 		Object.entries(ROUTES).filter(([key]) => {
 			const [method, path] = key.split(" ") as [string, string];
 			// The sheet in the samples is a `tab`: its routes are Docs'.
-			return (featureOfRoute(method, path) ?? (path.startsWith("/v1/sheets/") ? featureOfSheet("tab") : null)) === feature;
+			return (featureOfApiRoute(method, path) ?? (path.startsWith("/v1/sheets/") ? featureOfSheet("tab") : null)) === feature;
 		});
 	const callerOf = (route: Route): Actor | null => {
 		if (route.policy === "public") return "anon";
 		const ok = (["admin", "member", "viewer", "outsider"] as Actor[]).find((a) => EXPECT[route.policy as Exclude<Policy, "public">][a] === "ok");
 		return ok ?? null;
 	};
+	// The By Yard mod that claims the feature (its `feature` field): no table names it.
+	const modOf = (feature: FeatureKey) => [...byYardMods().values()].find((mod) => mod.checked.manifest?.feature === feature)!.id;
 	const turn = async (feature: FeatureKey, enabled: boolean) => {
-		const res = await people.admin.put(`/v1/workspaces/${ids.ws}/mods/${FEATURE_DEFS[feature].mod}/enabled`, { scope: "org", enabled });
+		const res = await people.admin.put(`/v1/workspaces/${ids.ws}/mods/${modOf(feature)}/enabled`, { scope: "org", enabled });
 		expect(res.status).toBe(200);
 	};
 
 	test("every feature with routes has some in the table", () => {
-		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length) expect(routesOf(feature).length).toBeGreaterThan(0);
+		const fromMods = featuresWithModRoutes();
+		// The mods' own routes went in (`mods/<mod>/api/`), each its mod's feature.
+		for (const feature of ["actions", "insights", "health", "hosting", "plan", "docs"] as const) expect(fromMods.has(feature)).toBe(true);
+		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length || fromMods.has(feature)) expect(routesOf(feature).length).toBeGreaterThan(0);
 	});
 
 	for (const feature of FEATURES) {

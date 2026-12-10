@@ -9,7 +9,7 @@ updated: 2026-12-07
 covers:
   - apps/web/src/lib/prototypes/stage.ts
   - apps/web/src/lib/prototypes/projects.ts
-  - apps/web/src/lib/prototypes/PrototypePage.svelte
+  - mods/prototypes/lib/PrototypePage.svelte
   - apps/web/src/lib/library/work-place.ts
   - packages/shared/ui/canvas/PrototypeHeader.svelte
   - packages/shared/ui/canvas/ScreenComments.svelte

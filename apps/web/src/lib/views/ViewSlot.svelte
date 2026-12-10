@@ -9,6 +9,7 @@
 	import { page } from "$app/state";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { moduleRef, type ModContext } from "#lib/mods/modules.ts";
+	import { MODULES } from "#lib/mods/shipped.ts";
 	import { ViewActions } from "./actions.svelte.ts";
 	import { ViewData, type ViewContext } from "./data.svelte.ts";
 	import { readModKv, readModPrefs, writeModKv, writeModPrefs } from "./mods.svelte.ts";
@@ -93,7 +94,7 @@
 			frameNetwork: registry.network(entry.mod),
 			component: (name) => registry.component(name, entry.mod),
 			// Yard's own pages, by dynamic import; the part for the address the person is at.
-			module: (src, args) => moduleRef(src, page.route.id, it.mod, args),
+			module: (src, args) => moduleRef(MODULES, src, page.url.pathname, it.mod, args),
 			// Yard's own views keep nothing in a mod's cache: they have none.
 			kv: entry.mod === "core" ? undefined : { get: (key, scope) => it.mod.kv.get(key, scope), set: (key, value, scope) => it.mod.kv.set(key, value, scope) },
 			theme,

@@ -391,7 +391,7 @@ of a prompt, stats given as context of a chat message
 (`lib/monitors/context.ts`, which also writes the "Read: … Not read: …"
 line under the answer), and the `insights.list` box operation behind `yard
 insight list` (`lib/monitors/box-ops.ts`). The browser gets the full result
-from `v1/insights.ts`. Queries are not checked for the columns they name: a
+from `mods/insights/api/insights.ts`. Queries are not checked for the columns they name: a
 person approves every query before it runs.
 
 Nothing waits for a browser. Turns run between the API and the runner;

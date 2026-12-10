@@ -28,6 +28,7 @@ export default defineConfig({
 		tailwindcss(),
 		sveltekit({
 			adapter: adapter({ fallback: "200.html" }),
+
 			// A content security policy in the page itself, so it holds on any static host. Scripts are
 			// only the app's own files plus the one inline bootstrap, allowed by its hash; where the app
 			// may connect is set by the host's headers (see deploy/Caddyfile.web), since the API origin
@@ -46,7 +47,7 @@ export default defineConfig({
 			},
 		}),
 	],
-	// The legal pages are built from docs/legal at the repository root.
+	// The legal pages are built from docs/legal at the repository root; the mods' pages from mods/.
 	server: { port: 5173, strictPort: true, allowedHosts, proxy: apiProxy, fs: { allow: ["../.."] } },
 	preview: { port: 4173, strictPort: true, allowedHosts },
 });

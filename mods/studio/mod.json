@@ -5,6 +5,7 @@
   "by": "yard",
   "icon": "film",
   "feature": "studio",
+  "nav": [{ "id": "studio", "label": "Studio", "page": "/studio", "where": "top", "order": 40, "keywords": ["videos", "clips", "templates", "showcase"], "badge": { "kind": "showcase", "where": "Status.state:new" } }],
   "description": "Videos for the studio's games in one workspace page: work projects flag as worth showing, videos with their outputs, templates, and a library of clips and voice lines that knows which build each came from.",
   "entities": {
     "studio.video": ["Title", "Status", "Text", "Tags", "Files"],

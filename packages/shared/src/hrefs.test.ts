@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ADMIN_RUNNERS_HREF, APP_HOME_HREF, orgRunnersHref, orgSettingsHref,conflictHref, cronHref, docHref, flowHref, feedbackHref, planHref, projectHref, workspaceHref } from "./hrefs.ts";
 
@@ -30,6 +30,11 @@ describe("hrefs", () => {
 		expect(page(join(app, "[org]/settings/[[section]]")) || existsSync(join(app, "[org]/[[section]]"))).toBe(true);
 		expect(page(join(routes, APP_HOME_HREF.slice(1)))).toBe(true);
 		expect(page(join(app, ADMIN_RUNNERS_HREF.slice(1)))).toBe(true);
-		for (const dir of ["c/[container]", "plan", "feedback", "conflicts", "monitors/flows/[id]", "monitors/cron/[id]", "canvases/[sheet]", "docs/[doc]", "actions/[action]/runs/[run]"]) expect(existsSync(join(app, "[org]/w/[workspace]", dir))).toBe(true);
+		for (const dir of ["c/[container]", "conflicts", "canvases/[sheet]"]) expect(existsSync(join(app, "[org]/w/[workspace]", dir))).toBe(true);
+		// A mod's pages are its own: they are files in its folder, drawn by the workspace's catch-all route.
+		expect(existsSync(join(app, "[org]/w/[workspace]/[...path]/+page.svelte"))).toBe(true);
+		const mods = join(import.meta.dir, "../../../mods");
+		const modPage = (route: string) => readdirSync(mods).some((mod) => existsSync(join(mods, mod, "pages", `${route}.svelte`)));
+		for (const route of ["plan", "feedback", "monitors/flows/[id]", "monitors/cron/[id]", "docs/[doc]", "actions/[action]/runs/[run]"]) expect(modPage(route), route).toBe(true);
 	});
 });

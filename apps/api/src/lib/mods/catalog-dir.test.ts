@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FEATURE_DEFS, FEATURES } from "@yard/shared/mod";
+import { FEATURES } from "@yard/shared/mod";
 import { byYardMods } from "./catalog.ts";
 
 const repo = join(import.meta.dir, "../../../../..");
@@ -14,13 +14,13 @@ const read = (path: string) => readFileSync(join(repo, path), "utf8");
 
 describe("Yard's own mods", () => {
 	test("every feature's mod is there, without problems, with its page view", () => {
-		const mods = byYardMods();
+		const mods = [...byYardMods().values()];
 		for (const feature of FEATURES) {
-			const entry = mods.get(FEATURE_DEFS[feature].mod);
+			const entry = mods.find((mod) => mod.checked.manifest?.feature === feature);
 			expect(entry, `mod of ${feature}`).toBeDefined();
 			expect(entry!.checked.problems).toEqual([]);
 		}
-		expect(mods.get("docs")!.checked.views.some(({ path }) => path === "views/page.json")).toBe(true);
+		expect(mods.find((mod) => mod.id === "docs")!.checked.views.some(({ path }) => path === "views/page.json")).toBe(true);
 	});
 
 	test("a missing folder lists no mods and says so on stderr", () => {

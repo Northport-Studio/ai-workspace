@@ -205,15 +205,15 @@ When the elements aren't enough, such as a 3D viewer or a map, a mod can ship a 
 
 ## Yard's modules {#modules}
 
-`module: { src: "yard:plan" }` draws one of Yard's own pages in the view. This is how the [By Yard mods](by-yard.md#page-view) draw their pages: Plan's `views/page.json` is
+`module: { src: "yard:plan" }` draws a page that ships with Yard: the `.svelte` files in `mods/plan/pages/`. This is how the [By Yard mods](by-yard.md#page-view) draw their pages: Plan's `views/page.json` is
 
 ```json
 { "id": "page", "title": "Plan", "slot": "pane.tab", "body": [{ "module": { "src": "yard:plan" } }] }
 ```
 
-The page's code is loaded only when a view draws it, so a mod that is off loads none of it. A page with addresses under it (a monitor's flow, an action's run) draws the part for the address it is open at. A copy of the mod can put its own elements around the module, or leave it out and draw the page from elements alone.
+The page's code is loaded only when a view draws it, so a mod that is off loads none of it. Each file under `pages/` is a part of the module, at the address of its path: `pages/plan.svelte` is `/plan`, `pages/calendar.svelte` is `/calendar`, and a `[name]` folder or file takes any one segment, passed to the page as `params.name`. A module draws the part for the address it is open at, or its first part (the file named like the folder) anywhere else. It is also given the view's mod (`mod.id`, `mod.kv`, `mod.run`), so a copy of the mod under another name keeps its own data. A copy of the mod can put its own elements around the module, or leave it out and draw the page from elements alone.
 
-Only Yard's own pages are modules: `src` is `yard:` and the name of a By Yard mod that has a page, and the manifest check refuses any other. A mod's own code runs in a [frame](#custom-elements), never in Yard's page.
+Only the folders that ship with Yard are modules: `src` is `yard:` and the name of a folder in Yard's `mods/` that has `pages/`, and the manifest check refuses any other. They are compiled into Yard when it is built. A mod added at runtime (from GitHub, a project, or made in Yard) can draw them, but its own code runs in a [frame](#custom-elements), never in Yard's page. So a mod you add can change your own workspace, but cannot run code in Yard's page or reach another organization's data.
 
 ## Views in a chat {#chat}
 

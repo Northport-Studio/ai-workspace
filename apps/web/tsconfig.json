@@ -4,8 +4,12 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // The mods' code (repo-root mods/<mod>/pages/ and lib/) imports this app's code as `@yard/web/lib/*`, through the
+    // mods' package, whose node_modules links here. The bundler follows the link; TypeScript would see a second copy
+    // behind it, so the name goes straight to src/lib.
+    "paths": { "@yard/web/lib/*": ["./src/lib/*"] }
   },
-  "include": ["src", "*"],
+  "include": ["src", "*", "../../mods/*/pages", "../../mods/*/lib"],
   "exclude": ["src/service-worker"]
 }

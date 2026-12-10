@@ -12,11 +12,12 @@ covers:
   - apps/api/src/lib/monitors/**
   - apps/api/src/lib/one-shot.ts
   - apps/api/src/v1/monitors-*.ts
-  - apps/api/src/v1/insights.ts
-  - apps/api/src/v1/monitor-proposals.ts
+  - mods/insights/api/insights.ts
+  - mods/health-checks/api/monitor-proposals.ts
   - apps/runner/src/monitors.ts
   - docker/box/yard-check.ts
-  - apps/web/src/lib/mods/pages/health-checks/**
+  - mods/health-checks/pages/**
+  - mods/health-checks/lib/**
   - apps/web/src/lib/monitors/**
   - apps/web/src/lib/canvas/monitor-blocks.svelte.ts
   - apps/web/src/lib/canvas/blocks/Flow.svelte
