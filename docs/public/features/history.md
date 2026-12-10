@@ -5,7 +5,7 @@ description: How a workspace saves every change to git, and how to save by hand,
 section: How-to
 group: Run a project
 order: 11
-updated: 2026-12-06
+updated: 2026-12-10
 covers:
   - apps/web/src/routes/(app)/*/w/*/history/**
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte

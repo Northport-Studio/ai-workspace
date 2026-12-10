@@ -105,7 +105,7 @@ export async function runAsFromEnv(): Promise<number> {
 	secretW.fill(0);
 	if (!ok) {
 		const code = k.GetLastError();
-		const why = code === 1326 ? "the workspace account's password was refused (set it up again in Yard for desktop)" : code === 1385 ? "the workspace account may not log on here" : code === 2 ? `${app} was not found` : code === 5 ? `access denied starting ${app} (the workspace account may not read it)` : `Windows error ${code}`;
+		const why = code === 1326 ? "the workspace account's password was refused (set it up again in Yard Desktop)" : code === 1385 ? "the workspace account may not log on here" : code === 2 ? `${app} was not found` : code === 5 ? `access denied starting ${app} (the workspace account may not read it)` : `Windows error ${code}`;
 		console.error(`yard: could not start ${app} as ${user}: ${why}`);
 		return 126;
 	}

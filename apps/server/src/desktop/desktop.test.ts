@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { join } from "node:path";
 import { hostDesktopDeps, LOCAL_API_URL, normalizeApiUrl, serverKind } from "./host.ts";
 
-describe("Yard for desktop's backend", () => {
+describe("Yard Desktop's backend", () => {
 	test("Connect runs `yard server connect` with one code for the browser: no key or token passes through the window, and the account is read from the saved key", async () => {
 		const calls: { args: string[]; stdin?: string; argv?: string[] }[] = [];
 		const prepared: unknown[] = [];
@@ -138,7 +138,7 @@ describe("Yard for desktop's backend", () => {
 
 	test("support details hold version, OS, checks and log lines, with tokens taken out", async () => {
 		const text = await new DesktopBackend(fixtureDeps("problem")).supportDetails();
-		for (const part of ["Yard for desktop 0.14.0 on win32", "YRD-DOCKER-002", "runner_link_up"]) expect(text).toContain(part);
+		for (const part of ["Yard Desktop 0.14.0 on win32", "YRD-DOCKER-002", "runner_link_up"]) expect(text).toContain(part);
 		expect(text).not.toContain("yrn_abcdefghijklmnop");
 	});
 

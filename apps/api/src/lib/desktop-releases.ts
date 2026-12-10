@@ -5,7 +5,7 @@ export const DESKTOP_INSTALLERS = ["Yard-macos-arm64.dmg", "Yard-macos-x64.dmg",
 export const DESKTOP_UPDATER_JSON = "latest.json";
 
 /**
- * Yard for desktop's installers and updates, from the release store (lib/release-store.ts): the newest release that
+ * Yard Desktop's installers and updates, from the release store (lib/release-store.ts): the newest release that
  * holds the updater's `latest.json`. A directory's files are streamed from it; a bucket's or GitHub's are a redirect
  * to a short-lived signed link, so nothing is stored here.
  */

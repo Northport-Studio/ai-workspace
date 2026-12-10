@@ -1,7 +1,7 @@
 /**
  * `yard server connect` against a real API: the machine shows a code, the person confirms it in the browser and picks
  * who may use the machine, and the machine gets its setup tokens, which then connect a real runner. What the machine
- * keeps about its connections (Yard for desktop's list of organizations) holds no token.
+ * keeps about its connections (Yard Desktop's list of organizations) holds no token.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";

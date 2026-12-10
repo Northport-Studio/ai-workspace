@@ -17,7 +17,7 @@ import { githubRest } from "./github/rest.ts";
  *                           with the deployment's GitHub App so the repository may be private
  *
  * RELEASE_STORE picks one for both. Unset: the runner archives come from RUNNER_DIST_DIR (default `dist/runner` at
- * the repository root, the API image's `/app/dist/runner`), and Yard for desktop from DESKTOP_RELEASES_REPO's
+ * the repository root, the API image's `/app/dist/runner`), and Yard Desktop from DESKTOP_RELEASES_REPO's
  * GitHub releases when it is set, else from that same directory.
  */
 export interface StoredRelease {
@@ -262,7 +262,7 @@ export function releaseStoreFrom(spec: string, env: Env, github: GithubApp): Rel
 	throw new Error(`RELEASE_STORE: ${spec} is not dir:<path>, s3://<bucket>/<prefix> or github:<owner>/<repo>`);
 }
 
-/** The runner's store and Yard for desktop's (often the same one); see the comment at the top. */
+/** The runner's store and Yard Desktop's (often the same one); see the comment at the top. */
 export function openReleaseStores(env: Env, github: GithubApp, spec: string | undefined): { runner: ReleaseStore; desktop: ReleaseStore | null } {
 	if (spec?.trim()) {
 		const store = releaseStoreFrom(spec.trim(), env, github);

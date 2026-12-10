@@ -1,5 +1,5 @@
 /**
- * Yard for desktop's backend: everything its window does, served on 127.0.0.1 by `yard desktop` (`server.ts`) and
+ * Yard Desktop's backend: everything its window does, served on 127.0.0.1 by `yard desktop` (`server.ts`) and
  * nothing in the window itself but showing it. Connecting the computer (`yard server connect --json --no-browser --service`:
  * one code confirmed in the browser gives the `yard` command its key and, when the person chose to run workspaces
  * here, the runner its registrations), checking and installing what the computer lacks (`yard server check|install
@@ -618,7 +618,7 @@ export class DesktopBackend {
 		const checks = this.checks ?? (await this.check());
 		const logs = await this.d.recentLogs(this.dataDir).catch(() => []);
 		const lines = [
-			`Yard for desktop ${this.d.version} on ${this.d.platform}`,
+			`Yard Desktop ${this.d.version} on ${this.d.platform}`,
 			`data directory: ${this.dataDir}`,
 			`server: ${this.server ? `${this.server.kind} ${this.server.apiUrl}${this.server.reachable ? "" : " (not answering)"}` : "unknown"}`,
 			`mode: ${this.mode === "direct" ? "direct (no containers)" : "docker"}`,

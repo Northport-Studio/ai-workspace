@@ -1,13 +1,13 @@
 ---
 title: A server
 slug: computers/server
-description: Run Yard itself on your own machine with yard server, and point the desktop app and the yard command line at it.
+description: Run Yard itself on your own machine with yard server instance, and point the desktop app and the yard command line at it.
 section: How-to
 group: Connect and configure
 order: 2
-updated: 2026-12-08
+updated: 2026-12-10
 covers:
-  - apps/server/src/cli/server.ts
+  - apps/server/src/cli/instance.ts
   - apps/desktop/src/lib/screens/ServerChoice.svelte
   - apps/desktop/src/lib/screens/Settings.svelte
 ---
@@ -18,10 +18,10 @@ A server is not the same as a computer. A computer runs workspaces for a Yard; a
 
 ## Start one
 
-`yard server` comes with the `yard` command line. See [Connect a computer](../install/runner.md#install) to install it.
+`yard server instance` comes with the `yard` command line. See [Connect a computer](../install/runner.md#install) to install it.
 
 ```sh
-yard server
+yard server instance
 ```
 
 This starts Yard at `http://localhost:8080`, with its API on port 8787. Only this machine can reach it. Open the address and create your account.
@@ -42,7 +42,7 @@ The database and keys are kept in `~/.yard-server`, or in `/var/lib/yard-server`
 For a team, give it real addresses:
 
 ```sh
-yard server --host 0.0.0.0 --public-url https://yard.example.com --api-url https://api.yard.example.com --runner
+yard server instance --host 0.0.0.0 --public-url https://yard.example.com --api-url https://api.yard.example.com --runner
 ```
 
 > **Note**
@@ -54,16 +54,16 @@ In the Yard app, open **Settings**, **Server**. You can pick:
 
 - **Yard (official)**: useyard.app, the default.
 - **Your own Yard server**: enter the address of its API, then **Use this server**.
-- **Yard on this computer**: **Start it and use it** runs `yard server` here, with this computer as its only computer. It is for trying Yard, or a team on one machine.
+- **Yard on this computer**: **Start it and use it** runs `yard server instance` here, with this computer as its only computer. It is for trying Yard, or a team on one machine.
 
-Each server has its own accounts, so you sign in again after switching. A computer that is already set up stays with the server it was set up with. To run workspaces for the new server, connect it again. See [Yard for desktop](../install/desktop.md#server).
+Each server has its own accounts, so you sign in again after switching. A computer that is already set up stays with the server it was set up with. To run workspaces for the new server, connect it again. See [Yard Desktop](../install/desktop.md#server).
 
 ## Use it from the command line
 
 Point `yard` at your server's API when you connect a computer:
 
 ```sh
-yard connect --server https://api.yard.example.com
+yard server connect --server https://api.yard.example.com
 ```
 
-`yard login` is the same command. See [Connect a computer](../install/runner.md#connect).
+See [Connect a computer](../install/runner.md#connect).

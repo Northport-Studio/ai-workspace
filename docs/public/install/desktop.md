@@ -1,10 +1,10 @@
 ---
-title: Yard for desktop
+title: Yard Desktop
 slug: install/desktop
 description: Use your own Mac or Windows PC as your Yard computer, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/server/src/cli/connect.ts
   - apps/desktop/src/**
@@ -17,7 +17,7 @@ covers:
   - packages/shared/src/protocol/control.ts
 ---
 
-Yard for desktop turns the computer you work on into your own Yard computer: your
+Yard Desktop turns the computer you work on into your own Yard computer: your
 workspaces, their files and the agents working in them run on it, not on a
 server. There is no terminal to open and nothing to install by hand.
 
@@ -55,7 +55,7 @@ once it is installed. The installer for your system is listed first.
    admin, organizations whose members may put workspaces on it; **allow it
    in workspaces** lets the ones you pick send it remote runs. Press
    **Connect**. Nothing is copied: the app gets what it needs from Yard
-   (the same as `yard connect` in a terminal), sets the computer up and
+   (the same as `yard server connect` in a terminal), sets the computer up and
    starts it in the background.
 5. Back in the browser, **Get started** sees the computer online and goes
    on to **AI**: sign in to Claude, ChatGPT or Cursor on this computer. The
@@ -83,7 +83,7 @@ once it is installed. The installer for your system is listed first.
 
 **Logs** follows the computer's log as it is written, with a filter for
 warnings and errors and **Copy for support**. Keys and tokens are taken out.
-It is the same log as `yard runner service logs -f`: the app works through the
+It is the same log as `yard server service logs -f`: the app works through the
 `yard` command line it installs, which you can also use in a terminal.
 
 Yard keeps running in the background after you close the window, and starts
@@ -110,7 +110,7 @@ Linux has an AppImage; the [yard CLI](/docs/install/runner) is the usual
 way there. The app installs Docker Engine with `get.docker.com` through your
 desktop's password prompt.
 
-### Already ran `yard runner up` here?
+### Already ran `yard server up` here?
 
 The app finds the Yard service the CLI installed on this computer and offers
 **Manage it here**, rather than installing a second one.
@@ -141,7 +141,7 @@ needs your yes, under **Privacy & control**:
   on this computer.
 - Only you, on this computer, can change any of this. Yard has no way to: the
   setting is kept in Yard's own folder on the computer and changed only through the
-  app (or `yard runner config set control`).
+  app (or `yard server config set control`).
 
 What this does not cover: who asked is what Yard's servers say. A server that
 lied about it could get past "anyone but you". See [the computer's trust
@@ -162,7 +162,7 @@ computer uses next to its name, and **How workspaces run here** switches it
 (workspaces running there must be stopped first; Yard restarts in the
 background). When Docker is the problem (stopped, missing, WSL or
 virtualization), that card sits right under the error with **Run without
-containers**. The same switch on the command line is `yard runner config set
+containers**. The same switch on the command line is `yard server config set
 mode direct` ([the computer's direct mode](/docs/install/runner)).
 
 ## Updates
@@ -176,7 +176,7 @@ previous one is put back ([YRD-UPDATE-001](/docs/troubleshooting/update-rolled-b
 **Help & logs** lists past updates.
 
 To decide yourself when to update, turn off **Automatic updates** in **Help &
-logs** (or run `yard runner config set auto-update off`). Yard still checks
+logs** (or run `yard server config set auto-update off`). Yard still checks
 for new versions, but only says "Yard 0.15.0 is available" with an **Update
 now** button; nothing installs until you press it. Updates carry security
 fixes, and a version that is too old may stop connecting, so keep this on
@@ -193,7 +193,7 @@ foot of the overview and in **Settings → Server**. Press **Change** and pick:
   for example `https://api.yard.example.com`; the app checks that it answers
   before switching.
 - **Yard on this computer**: the app starts Yard's API, web app and
-  database here (`yard server`) and keeps them running. Accounts and data stay
+  database here (`yard server instance`) and keeps them running. Accounts and data stay
   on this computer, and only you can reach it, at `http://127.0.0.1:8080`.
   Create your account there when you sign in.
 

@@ -1,4 +1,4 @@
-# A Yard release: the runner for every platform and Yard for desktop for macOS, Windows and Linux, one version (the
+# A Yard release: the runner for every platform and Yard Desktop for macOS, Windows and Linux, one version (the
 # root VERSION file) and one tag, v<version>. Every step is `bun run release …` (scripts/release.ts), which runs the
 # same on a laptop; this workflow adds only what needs a hosted Mac or Windows machine, or GitHub's token.
 #

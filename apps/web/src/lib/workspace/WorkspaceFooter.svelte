@@ -72,7 +72,7 @@
 
 
 {#if open?.what === "desktop" && bar.downloads}
-	<Popover anchor={open.anchor} placement="top-end" gap={8} width={300} padding={12} label="Download Yard for desktop" onclose={bar.close}>
+	<Popover anchor={open.anchor} placement="top-end" gap={8} width={300} padding={12} label="Download Yard Desktop" onclose={bar.close}>
 		<div class="flex flex-col gap-3" data-footer-desktop-panel>
 			<p class="m-0 text-small">Runs workspaces on this computer and keeps it connected.</p>
 			<DesktopDownloadButtons downloads={bar.downloads} stacked />

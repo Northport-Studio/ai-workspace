@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-09
+updated: 2026-12-10
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte

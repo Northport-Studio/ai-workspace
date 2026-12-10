@@ -5,7 +5,7 @@ description: Put web pages on a canvas as preview cards, or show the live page i
 section: How-to
 group: Plan in docs
 order: 4
-updated: 2026-12-06
+updated: 2026-12-10
 covers:
   - apps/web/src/lib/canvas/LinkDialog.svelte
   - apps/web/src/lib/canvas/blocks/Link.svelte

@@ -338,7 +338,7 @@ export const RunnerReleases = z
 		composeFile: z.string(),
 		/** The version of that compose file. A runner deployed from an older one (`capabilities.composeFile`) is told to redeploy it. */
 		composeVersion: z.number().int(),
-		/** Yard for desktop's installers, by system (DESKTOP_DOWNLOAD_URL); null when this instance publishes none. */
+		/** Yard Desktop's installers, by system (DESKTOP_DOWNLOAD_URL); null when this instance publishes none. */
 		desktop: z
 			.object({ macArm: z.string(), macIntel: z.string(), windows: z.string(), linux: z.string() })
 			.nullable()

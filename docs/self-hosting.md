@@ -8,20 +8,20 @@ option:
 
 | Way | What runs where | For |
 | --- | --- | --- |
-| Small install: `yard server` | API, web app and database (PGlite) in one process from the `yard` executable; optionally a runner next to it | one person or a small team on one machine |
+| Small install: `yard server instance` | API, web app and database (PGlite) in one process from the `yard` executable; optionally a runner next to it | one person or a small team on one machine |
 | Team install: compose | API, web server and Postgres as containers ([compose.yml](../compose.yml) with the `server` profile, [deploy.md](deploy.md)) | a team server with a domain and TLS |
 | Your own runner, hosted Yard | only the runner on your machine; accounts and data on useyard.app | when you do not want to run a server |
 
-Both sizes run the same API and web app from the same release; `yard server`
+Both sizes run the same API and web app from the same release; `yard server instance`
 also takes a `postgres://` `DATABASE_URL` when you outgrow PGlite.
 
-## `yard server`
+## `yard server instance`
 
 The `yard` executable (from the release archives, or the desktop app) holds
 the runner, the API, the web app and the database migrations. On one machine:
 
 ```sh
-./yard server --runner
+./yard server instance --runner
 ```
 
 Then open <http://localhost:8080>, create an account, and make yourself the
@@ -58,10 +58,10 @@ repositories needs your own GitHub App ([github-app.md](github-app.md)).
 Behind a reverse proxy with TLS, give the public addresses:
 
 ```sh
-./yard server --host 0.0.0.0 --public-url https://yard.example.com --api-url https://api.yard.example.com
+./yard server instance --host 0.0.0.0 --public-url https://yard.example.com --api-url https://api.yard.example.com
 ```
 
-`yard server` runs in the foreground; keep it running with your service
+`yard server instance` runs in the foreground; keep it running with your service
 manager (a systemd unit running the same command, for instance). Back up the
 data folder while it is stopped.
 
@@ -72,8 +72,8 @@ does the same with the files of the checkout.
 
 `bun run release build runner` (scripts/release/runner.ts) builds the web app
 into `dist/web` (when it is missing, or with `--rebuild-web`) and packs it with `apps/api/drizzle` into
-one gzipped bundle embedded in the executable. `yard server`
-([apps/server/src/cli/server.ts](../apps/server/src/cli/server.ts)) serves the
+one gzipped bundle embedded in the executable. `yard server instance`
+([apps/server/src/cli/instance.ts](../apps/server/src/cli/instance.ts)) serves the
 web files from memory, unpacks the migrations into the data folder at every
 start, and gives PGlite its WebAssembly from the executable
 ([apps/api/src/db/pglite-embedded.ts](../apps/api/src/db/pglite-embedded.ts)).
@@ -83,10 +83,10 @@ start, and gives PGlite its WebAssembly from the executable
 - **Desktop app:** Help & logs → **Server** (or **Advanced** on the sign-in
   screen): the hosted Yard (the default), another Yard server (its API
   address), or **a Yard server on this computer**, which the app starts in the
-  background with `yard server` (web app on <http://127.0.0.1:8080>, its log in
+  background with `yard server instance` (web app on <http://127.0.0.1:8080>, its log in
   `~/.yard-server/server.log`). A runner already set up on the computer stays
   with the server it was set up with.
 - **CLI:** `yard login --server https://api.yard.example.com`.
 - **A runner on another machine:** Admin → Runners (shared with every
   organization) or an organization's Settings → Runners, then the
-  `yard runner up --server … --token …` command it shows.
+  `yard server up --server … --token …` command it shows.

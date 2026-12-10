@@ -114,7 +114,7 @@ describe("the register dialog's steps", () => {
 	});
 });
 
-describe("Yard for desktop's downloads", () => {
+describe("Yard Desktop's downloads", () => {
 	const desktop = { macArm: "m-arm", macIntel: "m-x64", windows: "win", linux: "lin" };
 	test("the visitor's system first, a Mac with both processors, and nothing when none is published", () => {
 		expect(desktopDownloads(desktop, "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")?.primary.map((d) => d.href)).toEqual(["win"]);

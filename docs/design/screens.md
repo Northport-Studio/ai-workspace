@@ -133,7 +133,7 @@ cards under their row. Foot: "Connect a machine" (primary).
 **Connect a machine** (`Modal`, 640px, `?connect` or `?connect=<workspace>`):
 two steps. 1 Install Yard: a `Segmented` of Desktop app, macOS and Linux,
 Windows, Docker; downloads or one command each, never with a token. 2 Connect:
-`yard connect` (with `--server` on a self-hosted Yard) and a field for the code
+`yard server connect` (with `--server` on a self-hosted Yard) and a field for the code
 it shows, which opens `/connect?code=`. That page (`AuthShell`) shows the
 machine and the server, then what it may do: use Yard from its terminal
 (always), and a toggle to run workspaces on it with who can use it and the

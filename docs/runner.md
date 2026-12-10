@@ -13,23 +13,24 @@ port, no public IP and no TLS certificate.
 Yard reaches a machine in three steps: **install** `yard` (it asks for
 nothing), **connect** the machine with one code confirmed in the browser,
 and **choose** there what it may do. The same tool is the terminal client
-(`yard workspace …`), the computer's service (`yard runner …`) and a whole instance
-(`yard server`); `yard update` updates it. Computers installed as
-`yard-runner` keep working: the installer leaves a `yard-runner` link to
-`yard`, and the old commands (`yard-runner start`, …) mean the same as
-`yard runner start`.
+(`yard workspace …`), the computer's service (`yard server …`) and a whole instance
+(`yard server instance`); `yard update` updates it. Yard Desktop is the
+window around the same command. Services and Compose containers set up
+before `yard runner …` became `yard server …` keep running: the exact
+forms they run (`runner start`, `runner up|status|connect`) are forwarded,
+not offered; `yard server service install` rewrites a unit in the new form.
 
 ```sh
 curl -fsSL https://api.useyard.app/install.sh | sh     # or on Windows: irm https://api.useyard.app/install.ps1 | iex
-yard connect                                           # shows a code and a link; confirm it in the browser
+yard server connect                                           # shows a code and a link; confirm it in the browser
 yard status                                            # which Yard, who you are, the runner's state
 ```
 
-`yard connect` prints the server, the code and the link, opens the browser
+`yard server connect` prints the server, the code and the link, opens the browser
 (not with `--no-browser`) and waits:
 
 ```
-Server   useyard.app (official · another: yard connect --server yard.example.com)
+Server   useyard.app (official · another: yard server connect --server yard.example.com)
 Code     K7QM-4P2X
 Open     https://useyard.app/connect?code=K7QM-4P2X  (opened in your browser)
 ✓ Confirmed
@@ -54,12 +55,11 @@ do:
 The CLI key is kept in the macOS Keychain or libsecret where there is one,
 else in `~/.config/yard/credentials.json` (0600); `YARD_CREDENTIAL_STORE=file`
 forces the file, `YARD_CONFIG_DIR` moves it. One profile per server. When
-you chose to run workspaces, `yard connect` goes on with the computer's
-guided setup (`yard runner up`, [Install](#install)); on a machine that
+you chose to run workspaces, `yard server connect` goes on with the computer's
+guided setup (`yard server up`, [Install](#install)); on a machine that
 runs already it adds the new organizations to the computer there.
-`--json` prints one event per line for Yard for desktop
-([JSON events](#json-events)). `yard login` and `yard runner connect` are
-the same command; `yard login --with-key` reads an existing key from stdin
+`--json` prints one event per line for Yard Desktop
+([JSON events](#json-events)). `yard login --with-key` reads an existing key from stdin
 or `YARD_API_KEY` instead (CI). The code expires after 15 minutes.
 
 **Which server.** `--server <url>` picks a self-hosted Yard; a bare host
@@ -73,12 +73,12 @@ before version 5 set it, and those containers install the newest runner each
 start.
 
 A token is only needed by scripts that enrol a computer without a browser
-(`yard runner up --token …`, from Yard → Computers, in the workspace sidebar); one-time
+(`yard server up --token …`, from Yard → Computers, in the workspace sidebar); one-time
 connect keys for headless machines are on the [roadmap](roadmap.md).
 
 ### JSON events
 
-`yard connect --json` writes one JSON object per line on stdout (people's
+`yard server connect --json` writes one JSON object per line on stdout (people's
 text goes to stderr):
 
 | Event | Fields |
@@ -86,13 +86,13 @@ text goes to stderr):
 | `connect` | `code`, `verifyUrl`, `expiresAt`: show them, open the link |
 | `connected` | `runners` (`name`, `scope`, `orgName` each; empty when the machine only got the terminal), `cliKey` (`"keychain"`, `"file"`, or null when no key was kept), `server` |
 | `next` | `text`, `error`: why it stopped |
-| `step`, `detail`, `progress` | the computer's setup steps, as `yard runner up --json` |
+| `step`, `detail`, `progress` | the computer's setup steps, as `yard server up --json` |
 | `done` | `ok`, `exitCode`, always last |
 
 ### Working with workspaces from a terminal
 
 ```sh
-yard connect                                # once (--server <url> for a self-hosted Yard)
+yard server connect                                # once (--server <url> for a self-hosted Yard)
 yard whoami
 yard org list && yard org use northport
 yard workspace list
@@ -180,7 +180,7 @@ to be on the machine.
    Installed ~/.yard/bin/yard
    Add ~/.yard/bin to PATH in ~/.bashrc? (Enter for yes, n for no):
    ! Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard
-   Next: yard connect   (shows a code: confirm it in the browser where you use Yard)
+   Next: yard server connect   (shows a code: confirm it in the browser where you use Yard)
    ```
 
    The PATH question appears only when the folder is not on `PATH` and
@@ -189,16 +189,16 @@ to be on the machine.
    to add instead. The warning names another `yard` that the shell would
    find first (`yard version --json`), say an older root install. From a
    self-hosted server, or with `--server` / `YARD_SERVER`, the last line
-   says `yard connect --server <url>`; `--data-dir` (or `YARD_DATA_DIR`) is
+   says `yard server connect --server <url>`; `--data-dir` (or `YARD_DATA_DIR`) is
    passed on to it too. Running the script again updates `yard` (on
    Windows it also restarts the runner's scheduled task).
 
-2. **Connect.** `yard connect` (see [The `yard` CLI](#the-yard-cli)) shows a
+2. **Connect.** `yard server connect` (see [The `yard` CLI](#the-yard-cli)) shows a
    code; confirm it in the browser and choose what the machine may do. With
    **run workspaces on it**, it carries on with the guided setup,
-   `yard runner up`.
+   `yard server up`.
 
-3. **The runner sets itself up.** `yard runner up` prints one header line,
+3. **The runner sets itself up.** `yard server up` prints one header line,
    then numbered steps (data directory, token, mode, Docker, box image,
    service, online), each marked done or failed:
 
@@ -222,7 +222,7 @@ to be on the machine.
    (`--data-dir` picks another) unless the default cannot be used. The
    runner's setup token from the connect page is checked with a handshake
    and saved first, before anything that can fail, so a failed install is
-   carried on with a plain `yard runner up`.
+   carried on with a plain `yard server up`.
 
    Before that, a short pre-flight warns about what would
    fail later: a working directory the account cannot enter (a plain `su
@@ -258,43 +258,42 @@ to be on the machine.
 
 By hand: download the archive for the platform from the Computers page (or
 from `https://api.useyard.app/v1/runner/releases`), unpack it and run
-`./yard connect`.
+`./yard server connect`.
 
 Everything the setup does is a subcommand, so each step can be repeated
 on its own:
 
 ```sh
-yard connect [--server <url>] [--mode docker|direct] [--service] [--no-browser] [--json]
-yard connect --add                 # runners only: more organizations for the runner here
-yard connect --no-start            # save what was confirmed; the service or container starts the runner
-yard runner up [--mode docker|direct] [--service|--no-service]
+yard server connect [--server <url>] [--mode docker|direct] [--service] [--no-browser] [--json]
+yard server connect --add                 # runners only: more organizations for the runner here
+yard server connect --no-start            # save what was confirmed; the service or container starts the runner
+yard server up [--mode docker|direct] [--service|--no-service]
                [--install-docker|--no-install-docker] [--wait <s>] [--replace] [--yes]   # the guided setup, carried on
-yard runner setup [--rebuild]      # check Docker (offers to install it on Linux), build or pull the box image
-yard runner start                  # run in the foreground
-yard runner service install        # launchd (macOS) or systemd (Linux), then wait until online; `service uninstall` removes it
-yard runner service status [--json]  # installed? running (pid, since)? link up? last log lines
-yard runner service start | stop | restart [--no-wait]
-yard runner service logs [-f] [-n <lines>]
-yard runner list [--json]          # every runner service on this machine: data directory, service, state
-yard runner config show [--json]   # token (masked), API, mode, data directory, service, and where each comes from
-yard runner config set token|mode|api|data-dir|home-root|debug|gpu|display <value> [--no-restart]
-yard runner doctor                 # what this machine offers: docker, GPU, posix mode, box image
-yard runner status                 # where it is enrolled, what runs, and whether a newer build exists (JSON)
+yard server setup [--rebuild]      # check Docker (offers to install it on Linux), build or pull the box image
+yard server start                  # run in the foreground
+yard server service install        # launchd (macOS) or systemd (Linux), then wait until online; `service uninstall` removes it
+yard server service status [--json]  # installed? running (pid, since)? link up? last log lines
+yard server service start | stop | restart [--no-wait]
+yard server service logs [-f] [-n <lines>]
+yard server list [--json]          # every runner service on this machine: data directory, service, state
+yard server config show [--json]   # token (masked), API, mode, data directory, service, and where each comes from
+yard server config set token|mode|api|data-dir|home-root|debug|gpu|display <value> [--no-restart]
+yard server doctor                 # what this machine offers: docker, GPU, posix mode, box image
+yard server status                 # where it is enrolled, what runs, and whether a newer build exists (JSON)
 yard status [--json]               # the server, who you are, and the runner's state, in three lines
 yard update [--check]       # install the newest build and restart every runner service (no enrolment needed)
 ```
 
 Scripts that enrol with a token from Yard → Runners → Register runner still
-can: `yard runner up --token <token> [--server <url>]`,
-`yard runner enroll --token <token>`, and the install scripts' `--token`
-(`YARD_TOKEN` in PowerShell), which hand over to `yard runner up`.
+can: `yard server up --token <token> [--server <url>]`,
+`yard server enroll --token <token>`, and the install scripts' `--token`
+(`YARD_TOKEN` in PowerShell), which hand over to `yard server up`.
 Every runner command takes `--data-dir <path>` (the same as
 `RUNNER_DATA_DIR`) to pick the runner. It must be absolute after resolving,
 and either new, empty, or a Yard data directory already (`config.json` or
-`state/owner.json`); a folder with other files in it is refused. The older
-`yard-runner <command>` (without `runner`) still works.
+`state/owner.json`); a folder with other files in it is refused.
 
-`yard runner config set token` and `set api` check the token with a
+`yard server config set token` and `set api` check the token with a
 handshake before saving it, so a refused one leaves the old token and the
 running service alone; `set mode` runs the Docker and box image steps (or
 the direct-mode confirmation) first and is refused while workspaces run;
@@ -306,14 +305,14 @@ says to change it there.
 
 ### The background service
 
-`yard runner up --service` (what the installer runs) and `yard runner
+`yard server up --service` (what the installer runs) and `yard server
 service install` install the runner as a service: a launchd job on macOS
 (a user LaunchAgent in `~/Library/LaunchAgents`, or a LaunchDaemon in
 `/Library/LaunchDaemons` as root) or a systemd unit on Linux (a user unit in
 `~/.config/systemd/user`, or a system unit as root). It starts now and at
 every login (LaunchAgent, user unit with lingering on) or boot.
 
-`yard runner service status` puts together what the service manager says
+`yard server service status` puts together what the service manager says
 (`launchctl print`, `systemctl show`: loaded, running, pid, since when,
 restarts, last exit code), what the running runner says about itself (it
 writes `<dataDir>/runner.status.json`: whether its link to the API is up,
@@ -328,7 +327,7 @@ login or boot (or `service start`) brings it back. On Linux `stop` is
 `systemctl stop`: the unit stays enabled and starts at the next boot.
 `uninstall` removes the service for good.
 
-Logs: `yard runner service logs -f`. That is `tail -f
+Logs: `yard server service logs -f`. That is `tail -f
 <dataDir>/logs/runner.log` on macOS and `journalctl [--user] -u yard-runner
 -f` on Linux.
 
@@ -339,7 +338,7 @@ data directory gets `yard-runner-<slug>` / `app.useyard.runner.<slug>`, the
 slug made from its folder name (`/var/lib/yard/runner-2` →
 `yard-runner-runner-2`), with a short hash of the path added when two
 directories share a folder name. The unit carries `RUNNER_DATA_DIR` and
-`YARD_SERVICE_NAME`; `yard runner list` finds the machine's runners from the
+`YARD_SERVICE_NAME`; `yard server list` finds the machine's runners from the
 unit and plist files, and every `service` command addresses the one of its
 `--data-dir`. `service install` and `start` refuse on a runner that is not
 enrolled (its service would only exit with 78), and `install`, `start` and
@@ -350,9 +349,9 @@ The service is restarted after a crash and after an update (exit 75), but
 not when restarting cannot help: when the API refused the token or the
 runner is not enrolled it exits 78 (systemd has `RestartPreventExitStatus=78`)
 or, under launchd, 0 (the job's `KeepAlive` is `SuccessfulExit = false`).
-Its log says why; fix it with `yard runner config set token <token>` (or `yard runner up --server … --token …`).
+Its log says why; fix it with `yard server config set token <token>` (or `yard server up --server … --token …`).
 A service installed by an earlier build restarts on every exit until it is
-installed again (`yard runner service install`).
+installed again (`yard server service install`).
 
 **macOS notes.** Docker Desktop shares `/Users` with containers by default,
 which is where the runner keeps workspaces (`~/.yard/home`). While it runs,
@@ -361,14 +360,14 @@ Mac that dozes off takes its workspaces offline; closing the lid still
 sleeps it, and the runner reconnects on wake. `RUNNER_KEEP_AWAKE=0` turns
 the assertion off. If you download
 the archive with a browser instead of the script, macOS quarantines it:
-`xattr -d com.apple.quarantine yard-runner` before running it.
+`xattr -d com.apple.quarantine yard` before running it.
 
 **Windows notes.** In Docker mode boxes are Linux containers under Docker
 Desktop (WSL 2). To run Windows programs (a game, a desktop app) and take
 screenshots of them, use [direct mode on Windows](#direct-mode-on-windows)
 instead: no Docker, agents run on the PC itself.
 
-**Linux servers.** As root, `yard runner up` creates one POSIX user per
+**Linux servers.** As root, `yard server up` creates one POSIX user per
 workspace (`host` mode) and installs a system-wide systemd unit. As an
 ordinary user it behaves like the desktop install. The container install
 below works too.
@@ -408,8 +407,8 @@ for the token, and the step fails with what root runs:
 ```
   6. Service        ✗ no systemd user session for runner-nps (this shell came from su)
        As root:  loginctl enable-linger runner-nps
-       Then:     yard runner up   (or log in over SSH / machinectl shell runner-nps@)
-Next: run "loginctl enable-linger runner-nps" as root, then "yard runner up"
+       Then:     yard server up   (or log in over SSH / machinectl shell runner-nps@)
+Next: run "loginctl enable-linger runner-nps" as root, then "yard server up"
 ```
 
 `--verbose` adds what systemd said.
@@ -464,7 +463,7 @@ services:
       - -c
       - |
         # …fetches the Docker CLI and the newest yard from your server, then
-        # connect, up (connects first when nothing is saved), or yard runner <words>
+        # connect, up (connects first when nothing is saved), or yard server <words>
       - runner
     command: ["up"]
 ```
@@ -567,7 +566,7 @@ pass `--data-dir`. Each runner gets its own service (see above).
 
 ### Direct mode (no containers)
 
-`yard runner up --mode direct` (or answering `2` at the question) runs
+`yard server up --mode direct` (or answering `2` at the question) runs
 workspaces as ordinary processes on the machine. It is there for machines
 that cannot run Docker, and it is discouraged: the runner prints what it
 gives up and asks you to type `direct` before it continues (`--yes` skips
@@ -586,7 +585,7 @@ the question in scripts).
   signed in there (the macOS keychain, for example) — one more reason to
   prefer Docker, where every sign-in starts from an empty directory.
 
-The choice is saved in `config.json`; `yard runner up --mode docker`
+The choice is saved in `config.json`; `yard server up --mode docker`
 switches back.
 
 In direct mode the setup writes launchers for `yard`, `yard-canvas`,
@@ -598,7 +597,7 @@ runner's executable with `BUN_BE_BUN=1`.
 
 ### Direct mode on Windows
 
-`yard runner up --mode direct` on Windows 10 or 11 (no Docker, no WSL) runs
+`yard server up --mode direct` on Windows 10 or 11 (no Docker, no WSL) runs
 workspaces as Windows programs as the person's own account. The code is in
 `apps/server/src/windows/`.
 
@@ -617,16 +616,16 @@ workspaces as Windows programs as the person's own account. The code is in
 - **Workspace folder.** `--home-root <folder>` (or the question on the first
   direct `up`, default `%USERPROFILE%\yard`) is saved as `homeRoot` in
   `config.json`; `RUNNER_HOME_ROOT` wins over it and is carried into the
-  service. `yard runner config set home-root <folder>` changes it for new
+  service. `yard server config set home-root <folder>` changes it for new
   workspaces (existing ones are not moved).
-- **Logon task, not a service.** `yard runner up` registers `\Yard\<unit>`
+- **Logon task, not a service.** `yard server up` registers `\Yard\<unit>`
   in Task Scheduler: at logon of this user, `InteractiveToken`, no admin
   rights, no time limit. It runs `%LOCALAPPDATA%\Yard\tasks\<unit>.cmd`,
   which sets the runner's environment, appends its output to
   `<dataDir>\logs\runner.log` and starts it again after a crash (not after
   exit 0 or 78). On Windows 10 1809 and later the task starts it under
   `conhost --headless`, so there is no console window. A Windows service
-  would run in session 0, which has no desktop. `yard runner service
+  would run in session 0, which has no desktop. `yard server service
   status|start|stop|logs` use `schtasks` and PowerShell's `Get-Content`;
   `stop` also ends the launcher's process tree by its command line, since
   `schtasks /End` ends only the task's own process.
@@ -681,7 +680,7 @@ workspaces as Windows programs as the person's own account. The code is in
 
 A runner checks the API it is enrolled with for a newer build when it starts
 and every few hours. When there is one it logs `update_available`,
-`yard runner status` says so, and the Computers page shows it next to the
+`yard server status` says so, and the Computers page shows it next to the
 runner. Then:
 
 ```sh
@@ -784,7 +783,7 @@ Computers page asks the person to redeploy a runner whose file is older.
 ## Personal runners
 
 A **personal runner** is a runner that belongs to one person, for the PC under
-their desk. Anyone signed in makes one: `yard connect` on the machine and
+their desk. Anyone signed in makes one: `yard server connect` on the machine and
 **run workspaces on it → only me** on the connect page (or Runners →
 Register runner → Personal, or `POST /v1/me/runners`). It belongs to the
 account, not to an organization: it shows
@@ -868,7 +867,7 @@ removes or reuses a box labelled with another one.
 
 Two runners must never share `RUNNER_DATA_DIR` or `RUNNER_HOME_ROOT`.
 Give a second runner on one machine its own directory
-(`--data-dir /var/lib/yard/runner-2`, or `RUNNER_DATA_DIR`). `yard runner
+(`--data-dir /var/lib/yard/runner-2`, or `RUNNER_DATA_DIR`). `yard server
 up` does that for you: with a token that is not the one saved in the data
 directory (a saved token or a claimed `owner.json` there), it first checks
 the token without the device key (so another runner's token is never pinned
@@ -879,7 +878,7 @@ replace the one there. Without a terminal, or when the token has no org, it
 changes nothing and prints the commands; `--replace` chooses replacing up
 front.
 When a runner really takes over a directory for good (the old one was
-deleted), stop it and run `yard runner adopt-data-dir --yes`; the next
+deleted), stop it and run `yard server adopt-data-dir --yes`; the next
 runner to connect claims it. The setup refuses a token whose runner is not
 the directory's owner rather than ending in a refused handshake.
 
@@ -1158,12 +1157,12 @@ A box image built on this machine carries the `yard.box-context` label: a
 hash of the build context the runner executable embeds. When the runner
 starts and finds an image built from another context (it was built before an
 update brought a new tool such as `yard-canvas`), it builds it again in the
-background; `yard runner setup` does the same in the foreground, and
+background; `yard server setup` does the same in the foreground, and
 `--rebuild` builds even when the label matches. A running box keeps its
 image; a stopped box made from an older image is replaced the next time it
 starts (its files live in the mounted home, so nothing is lost). Registry
 images are used as published, and a GPU image is rebuilt only by
-`yard runner setup --rebuild`.
+`yard server setup --rebuild`.
 
 The tools do not wait for that. A running box is never restarted for an
 update, and an image may stay behind (a registry or GPU image, a build that
@@ -1181,7 +1180,7 @@ package, still needs the image.
 ## GPU and desktop machines
 
 If the machine has an NVIDIA GPU and Docker's `nvidia` runtime
-(`nvidia-container-toolkit`), the runner reports it: `yard runner doctor`
+(`nvidia-container-toolkit`), the runner reports it: `yard server doctor`
 lists it under `gpu`. A workspace can then switch **Use GPU** on, and its
 boxes start with `--gpus all`. Changing the setting restarts the workspace's
 boxes.
@@ -1230,10 +1229,10 @@ session other than 0 (`tasklist`), which the logon task always is.
 should not offer it), the machine's owner says so on the machine:
 
 ```sh
-yard runner config set gpu "NVIDIA GeForce RTX 3080"   # direct mode only
-yard runner config set gpu off                         # report no GPU (any mode)
-yard runner config set display on|off
-yard runner config set gpu auto                        # detect again (also: display auto)
+yard server config set gpu "NVIDIA GeForce RTX 3080"   # direct mode only
+yard server config set gpu off                         # report no GPU (any mode)
+yard server config set display on|off
+yard server config set gpu auto                        # detect again (also: display auto)
 ```
 
 `RUNNER_GPU` and `RUNNER_DISPLAY` in the runner's environment win over what is
@@ -1404,7 +1403,7 @@ containers.
 image (`docker run --rm --network none --cap-drop ALL --device /dev/kvm
 --entrypoint stat <box image> -c %g /dev/kvm`), so a runner deployed with
 Docker Compose sees the host's device, not its own container's `/dev`. When
-that works it reports `kvm: { gid }` (`yard runner doctor` lists it under
+that works it reports `kvm: { gid }` (`yard server doctor` lists it under
 `capabilities`). A workspace can then switch **Android emulator (KVM)** on in
 its Runner settings: its boxes start with `--device /dev/kvm --group-add
 <gid>` and nothing else changes (every capability is still dropped,
@@ -1512,12 +1511,12 @@ their own workspace's part of it under Settings → Resources.
 | `YARD_SERVER` (or `RUNNER_API_URL`, its older name), `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
 | `RUNNER_HOSTING_*` | see [Hosting](#hosting) | the machine-local hosting settings |
 
-`yard runner up` flags and the settings they save: `--data-dir` (which
+`yard server up` flags and the settings they save: `--data-dir` (which
 runner), `--token`/`--server` (`config.json`: `token`, `apiUrl`, and
 `enrolledAt` once Yard confirmed it), `--mode` (`mode`), `--service` /
 `--no-service`, `--install-docker` / `--no-install-docker`, `--wait`,
-`--replace`, `--yes`. To change a saved one later: `yard runner config set
-token|mode|api|data-dir`, which shows the same in `yard runner config
+`--replace`, `--yes`. To change a saved one later: `yard server config set
+token|mode|api|data-dir`, which shows the same in `yard server config
 show`.
 
 ## Docker inside containers
@@ -1538,8 +1537,8 @@ distribution, then check that Docker lists the runtime:
 
 ```sh
 docker info --format '{{json .Runtimes}}'   # lists "sysbox-runc"
-yard runner doctor                          # capabilities.sandboxedDocker: true
-yard runner setup                           # builds yard-docker:latest (Dockerfile.docker)
+yard server doctor                          # capabilities.sandboxedDocker: true
+yard server setup                           # builds yard-docker:latest (Dockerfile.docker)
 ```
 
 The runner reports `sandboxedDocker` to Yard. Only then does the Runner tab
@@ -1632,7 +1631,7 @@ itself (`apps/server/src/control/`, `packages/shared/src/protocol/control.ts`):
 | `approved` (the desktop app's default) | putting a workspace here that is not on the allowlist (`workspace.provision`, `restore`, `unarchive`, `recover`); a terminal (`pty.open`) of anyone but the owner; every agent sign-in (`agent.login`) | anything for a workspace the owner removed |
 | `ask` | the above, plus agent turns and test runs of anyone but the owner (or of Yard itself, such as a baseline run) | the same |
 
-- **Set on the machine only.** `yard runner config set control <ask|approved|org>`
+- **Set on the machine only.** `yard server config set control <ask|approved|org>`
   or the desktop app. It is saved in `config.json` under `control`; no RPC
   method or API route changes it (a runner test checks the method list). The
   runner tells the API its level and whether it is paused (`runner.control`),
@@ -1684,7 +1683,7 @@ token and revokes the old one (org admins; `POST
   resolves to the new token after a restart.
 - **Offline, or older than this feature:** the old token is revoked all the
   same (and a connection that did not take the new one is closed). The dialog
-  shows the commands to reconnect the machine: `yard runner up --server …
+  shows the commands to reconnect the machine: `yard server up --server …
   --token … --service` on a machine that has the CLI, the installer one-liner,
   or the compose variables. The new token is shown only once.
 
@@ -1764,11 +1763,11 @@ runner can also answer browsers on an https address of its own; terminals
 and file downloads then go straight to it, and everything else (documents,
 presence, chat) stays on the API, which remains their authority.
 
-1. On the machine: `yard runner direct set --listen 127.0.0.1:7443` behind
+1. On the machine: `yard server direct set --listen 127.0.0.1:7443` behind
    your own reverse proxy or tunnel that terminates https, or
    `--listen 0.0.0.0:443 --cert cert.pem --key key.pem`; then restart the
-   runner (`yard runner service restart`). `yard runner doctor` shows the
-   listener; `yard runner direct off` stops it.
+   runner (`yard server service restart`). `yard server doctor` shows the
+   listener; `yard server direct off` stops it.
 2. On the Computers page → the runner's **Settings** → **Own address**:
    `https://runner-1.example.com`. The API fetches
    `/.well-known/yard-runner?nonce=…` there and checks the answer is signed
@@ -1855,7 +1854,7 @@ same name; starting one never touches another's.
 - **Healing.** A removed or replaced proxy is set up again on the health
   check and the project networks are re-joined, without restarting apps. A
   container of the proxy's name that another runner owns is never removed.
-- **Doctor.** `yard runner hosting doctor` prints the proxy's name, network,
+- **Doctor.** `yard server hosting doctor` prints the proxy's name, network,
   listen address (with its source), published port from `docker inspect` and
   data directory, what to put in your front proxy (domain and upstream), and
   tests the upstream with a request from a container: any HTTP answer counts,
@@ -1889,7 +1888,7 @@ until the apps are reset. **Use for workspaces** off makes it a hosting-only
 runner that never gets workspaces.
 
 **Settings that stay on the machine** (`config.json` → `hosting`, or the
-environment; `yard runner hosting set` changes them, then restart the
+environment; `yard server hosting set` changes them, then restart the
 runner):
 
 | Variable | `set` flag | Default | Meaning |
@@ -1906,9 +1905,9 @@ The runner writes `<data>/hosting/hosting.json` (the last settings minus the
 edge key, and the state) for the CLI:
 
 ```sh
-yard runner hosting status    # what the runner last reported, and the local settings (JSON)
-yard runner hosting doctor    # DNS, the TXT record, Docker, the runner's own view, the proxy image, ports, the clash, the tunnel
-yard runner hosting set --listen 0.0.0.0:443 --acme-email ops@example.com
+yard server hosting status    # what the runner last reported, and the local settings (JSON)
+yard server hosting doctor    # DNS, the TXT record, Docker, the runner's own view, the proxy image, ports, the clash, the tunnel
+yard server hosting set --listen 0.0.0.0:443 --acme-email ops@example.com
 ```
 
 The doctor checks that `<domain>` and a random `*.<domain>` resolve to the
@@ -1919,13 +1918,13 @@ doctor's own probe), the proxy image, that 443 (and 80 for http-01) are free
 or the proxy's (a container that publishes one is named), the clash with
 a direct address, that `dns01` has its token file, the edge tunnel's state
 (or, in proxy mode, the certificate the edge pins), and the last error.
-`yard runner doctor` includes `hosting: { listen, clash, doctor }`.
+`yard server doctor` includes `hosting: { listen, clash, doctor }`.
 
 **Ports.** The proxy needs `listen` (443 by default) open to the internet
 for a domain of its own, and 80 for http-01. A **direct address** and hosting
-cannot share a port: with both on 443, `yard runner doctor` and
-`yard runner hosting doctor` report the clash; move one
-(`yard runner direct set --listen …` or `yard runner hosting set --listen …`).
+cannot share a port: with both on 443, `yard server doctor` and
+`yard server hosting doctor` report the clash; move one
+(`yard server direct set --listen …` or `yard server hosting set --listen …`).
 Putting the direct address behind the same Traefik is not built.
 
 **Tunnel.** With a free subdomain on yrd.sh in tunnel mode (the default) the
@@ -1973,18 +1972,18 @@ it. The chat of a turn that was cut off names the cause the API knows (see
 is down are kept (the last 50) and reported when it is back.
 
 **One runner per token.** Two processes with the same runner token (the
-background service and a `yard runner start` typed in a terminal, or a copy
+background service and a `yard server start` typed in a terminal, or a copy
 of `~/.yard` on a second machine) would each replace the other's link and
 neither would stay reachable: the old symptom was `link_closed` with
 `4009 superseded by a newer connection` about every 30 seconds. Since 0.5.0
-a second runner on the same data directory does not start: `yard runner
-start` and `yard runner up` say a runner is already running (its pid, whether
+a second runner on the same data directory does not start: `yard server
+start` and `yard server up` say a runner is already running (its pid, whether
 it is the background service or one in a terminal, and how to see its status
 and logs or stop it) and exit 0. The lock records the process's start time
 as well as its pid, so a restarted runner container, whose runner is pid 1
 again, takes over the lock its previous run left on the volume instead of
 refusing itself (up to 0.7.0 it refused and exited, and
-`restart: unless-stopped` started it again every minute). `yard runner up
+`restart: unless-stopped` started it again every minute). `yard server up
 --service` while the service runs moves the service to the new settings instead (it stops it when
 the API URL or token changed, enrols, and installs it again, which restarts
 it; if the new token does not work the service is started again on the old
@@ -1997,8 +1996,8 @@ starts the new container before the old one has stopped: the lock records the
 host or container name, the running runner refreshes the file every 10 seconds,
 and a lock written elsewhere counts as held until it has gone 30 seconds
 without a refresh. The new container logs `runner_waiting` and takes over then,
-whether it was started with `yard runner start` or, as in the compose file,
-`yard runner up` (up to 0.9.0 `up` refused and exited instead, and
+whether it was started with `yard server start` or, as in the compose file,
+`yard server up` (up to 0.9.0 `up` refused and exited instead, and
 `restart: unless-stopped` started it again in a loop, downloading the runner
 every time),
 rather than two runners rewriting each other's state files. Since 0.9.2 the
@@ -2006,15 +2005,15 @@ lock also names its runner (the first 16 hex digits of its token's sha256,
 rewritten after a token rotation), so a runner whose data directory is held
 by a *different* runner, such as a second organization's runner deployed
 with the same compose file on the same server, logs `data_dir_taken`
-(`yard runner up` prints it) with the fix: its own `RUNNER_DATA_DIR`. A second machine on the same token is refused by the API while the
+(`yard server up` prints it) with the fix: its own `RUNNER_DATA_DIR`. A second machine on the same token is refused by the API while the
 first one answers (`link_duplicate` in its log, close code 4011); it asks
 again every minute and takes over once the first is gone. Give each machine
 its own runner from Runners → Register runner.
 
 ### Several orgs in one runner process
 
-`yard runner add-org <org-id> <token>` stores another org's token in the
-runner's persisted config; `yard runner remove-org <org-id>` removes it and
+`yard server add-org <org-id> <token>` stores another org's token in the
+runner's persisted config; `yard server remove-org <org-id>` removes it and
 keeps its data under `<dataDir>/orgs/<org-id>/`. With the service running
 both take effect within a few seconds, with no restart: the process opens (or
 closes) a session for that org, each with its own link, vault, directory,
@@ -2031,10 +2030,10 @@ POSIX accounts, boxes and hosted apps. `default` is the first org's own name.
   device refused, directory owned by another runner) is saved on its entry as
   `failed: { reason, at, token, owner }` (token hash, owner runner id then).
   `sync()` does not open it again while both are unchanged, so it never
-  loops; a new token or `yard runner adopt-data-dir --org <id> --yes` lets it
+  loops; a new token or `yard server adopt-data-dir --org <id> --yes` lets it
   open again, and a connection clears `failed`. The open sessions' links are
-  in `runner.status.json` (`orgs`), and `yard runner status` lists every org.
-- **Owner refusal.** For an added org the refusal names `yard runner add-org
+  in `runner.status.json` (`orgs`), and `yard server status` lists every org.
+- **Owner refusal.** For an added org the refusal names `yard server add-org
   <id> <token>` and `adopt-data-dir --org <id>`, not `RUNNER_DATA_DIR`.
 
 - **One proxy, one address.** The first org's hosting owns the proxy container
@@ -2057,7 +2056,7 @@ POSIX accounts, boxes and hosted apps. `default` is the first org's own name.
   and removes this runner's own boxes once (their homes moved; they are made
   again on next use). Hosting, the proxy, `config.json`, the lock and the
   runner id stay at the top. **Rollback:** stop the runner, run
-  `yard runner org-layout rollback`, start the previous version.
+  `yard server org-layout rollback`, start the previous version.
 
 **Not a hard security boundary.** All orgs of one process share one Docker
 daemon, one proxy and one listen address. Isolation is by labels, name

@@ -18,7 +18,7 @@ const SECRET_NAME = "runner-connect-tokens";
 const CLI_SCOPES = ["read", "write", "runners"];
 
 /**
- * The routes, once per prefix: `/connect` is the one flow (`yard server connect`, Yard for desktop); `/runners/connect` is
+ * The routes, once per prefix: `/connect` is the one flow (`yard server connect`, Yard Desktop); `/runners/connect` is
  * what older `yard server connect` binaries call. Same handlers, same rows.
  */
 function routes(prefix: "/connect" | "/runners/connect") {
@@ -57,7 +57,7 @@ const unseal = (raw: string): Sealed => {
 };
 
 /**
- * Connecting a machine (docs/runner.md → Connect): `yard server connect`, Yard for desktop's Connect, and older
+ * Connecting a machine (docs/runner.md → Connect): `yard server connect`, Yard Desktop's Connect, and older
  * `yard server connect`. A device-code flow: the machine shows a code, the person confirms it in the browser and
  * chooses what the machine may do, and the machine picks up its CLI key and setup tokens once. Nothing to copy.
  */

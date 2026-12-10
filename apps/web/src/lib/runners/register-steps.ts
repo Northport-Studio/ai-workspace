@@ -243,7 +243,7 @@ export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "las
 	};
 }
 
-/** Yard for desktop's guide, which also lists every download. */
+/** Yard Desktop's guide, which also lists every download. */
 export const DESKTOP_DOCS = "/docs/install/desktop";
 
 export interface DesktopDownload {
@@ -252,7 +252,7 @@ export interface DesktopDownload {
 }
 
 /**
- * Yard for desktop's download for the visitor's system first (from the browser's user agent), then the others.
+ * Yard Desktop's download for the visitor's system first (from the browser's user agent), then the others.
  * Apple silicon cannot be told from Intel by the user agent, so a Mac gets both, Apple silicon first.
  */
 export function desktopDownloads(desktop: { macArm: string; macIntel: string; windows: string; linux: string } | null | undefined, userAgent: string): { primary: DesktopDownload[]; others: DesktopDownload[] } | null {

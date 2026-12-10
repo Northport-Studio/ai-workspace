@@ -2,7 +2,7 @@
 
 There is one deploy path, in two sizes:
 
-- **Small install:** `yard server`, one executable with the API, the web app
+- **Small install:** `yard server instance`, one executable with the API, the web app
   and an embedded database (PGlite) on one machine:
   [self-hosting.md](self-hosting.md).
 - **Team install:** `compose.yml` at the repository root with the `server`
@@ -319,7 +319,7 @@ from your web origin, because browsers upload straight to it.
 Connect one from the app (**Computers** in the sidebar → **Connect a machine**): install Yard
 on the machine (the desktop app, the one-line installer, or the compose file
 `GET /runner-compose.yml` for Coolify and other compose hosts; none of them
-carries a token), then run `yard connect` there and confirm its code in the
+carries a token), then run `yard server connect` there and confirm its code in the
 browser. Details and the manual routes are in [runner.md](runner.md). Official
 runners, shared by every organization, are registered by an instance admin.
 
@@ -327,7 +327,7 @@ The API hands out the runner builds itself, so the repository can stay
 private: `GET /install.sh`, `GET /install.ps1`, `GET /runner-compose.yml` and
 `/v1/runner/releases` are public and serve what `RUNNER_DIST_DIR` holds
 (`bun run release build runner --sign` output), or the release store
-`RELEASE_STORE` names (see Yard for desktop below). By default the images
+`RELEASE_STORE` names (see Yard Desktop below). By default the images
 build from the checkout: the web image builds the web app, and the API image
 builds the runner archives for every platform, unsigned (the archives add
 about 150 MB to the API image). The build argument
@@ -336,7 +336,7 @@ about 150 MB to the API image). The build argument
 `YARD_RELEASE_SIGNING_KEY` is set, and passes `DIST=prebuilt` so the images
 copy `dist/runner` and `dist/web` instead.
 
-### Yard for desktop
+### Yard Desktop
 
 Connect a machine offers the desktop app's installers once there are
 some to offer. The API serves them itself from its release store:

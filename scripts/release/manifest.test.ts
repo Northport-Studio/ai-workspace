@@ -55,7 +55,7 @@ describe("the desktop updater's latest.json", () => {
 		const m = writeUpdaterManifest(dir, "0.70.0", "https://github.com/o/r/releases/download/v0.70.0/", new Date("2026-12-01T00:00:00Z"));
 		expect(m).toEqual({
 			version: "0.70.0",
-			notes: "Yard for desktop 0.70.0",
+			notes: "Yard Desktop 0.70.0",
 			pub_date: "2026-12-01T00:00:00.000Z",
 			platforms: { "linux-x86_64": { signature: "sig-linux", url: "https://github.com/o/r/releases/download/v0.70.0/Yard-linux-x64.AppImage" } },
 		});

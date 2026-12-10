@@ -150,7 +150,7 @@ keep a computer's hosting when they make that computer official.
   wildcard certificate through Cloudflare; needs a token file on the machine),
   `manual` (your own certificate files), or `off` (something in front serves
   https). The machine's side is set with
-  [`yard runner hosting set`](../reference/cli.md#hosting).
+  [`yard server hosting set`](../reference/cli.md#hosting).
 - **Free subdomain on yrd.sh.** No domain needed: each app gets
   `https://<app>-<id>.yrd.sh`. Choose **Tunnel (no open port)**, where the
   computer connects out to Yard's edge, or **Proxy to this address**, where the

@@ -1,4 +1,4 @@
-// Yard for desktop's shell. Everything the window does is in TypeScript: the bundled `yard desktop` serves the window
+// Yard Desktop's shell. Everything the window does is in TypeScript: the bundled `yard desktop` serves the window
 // and its API on 127.0.0.1 (apps/server/src/desktop/). This file only starts it, opens a window on its address, keeps
 // a tray icon, starts with the computer, and installs updates of itself without asking, unless the person turned
 // automatic updates off in the window (Help & logs).
@@ -123,7 +123,7 @@ fn main() {
             let address = address.ok_or("yard desktop did not start")?;
             let hidden = std::env::args().any(|a| a == "--hidden");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(address.parse()?))
-                .title("Yard")
+                .title("Yard Desktop")
                 .inner_size(1040.0, 760.0)
                 .min_inner_size(400.0, 560.0)
                 .visible(!hidden)
@@ -134,7 +134,7 @@ fn main() {
             let menu = Menu::with_items(app, &[&open, &quit])?;
             TrayIconBuilder::with_id("yard")
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Yard")
+                .tooltip("Yard Desktop")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show(app),
@@ -173,7 +173,7 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("Yard for desktop did not start")
+        .expect("Yard Desktop did not start")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 stop_backend(app);

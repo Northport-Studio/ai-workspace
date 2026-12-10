@@ -4,7 +4,7 @@ slug: install/coolify
 description: Deploy a Yard computer as a Docker Compose resource on a Coolify server, and host apps on it next to Coolify's own proxy.
 section: Install
 order: 3
-updated: 2026-12-08
+updated: 2026-12-10
 covers:
   - compose.yml
   - apps/api/src/lib/install-scripts.ts
@@ -237,7 +237,7 @@ Run the doctor inside the computer's container. In Coolify, open the
 resource's **Terminal**:
 
 ```sh
-yard runner hosting doctor
+yard server hosting doctor
 ```
 
 The doctor prints the listen address in use and where it came from: the
@@ -252,7 +252,7 @@ Common causes:
 | Test route says *HTTP 502/503* | The router matched but Traefik cannot reach the computer. See [step 5](#upstream). |
 | The browser warns *Did you mean …?* | The app name resembles a domain. See [Names](behind-proxy.md#names). |
 | `port 8443 is taken by …` | Another resource or computer holds the port this computer chose earlier. The settings suggest the next free one: apply it, save, and copy the updated file. |
-| The **Listen address** hint says the machine sets another one | The resource's environment has `RUNNER_HOSTING_LISTEN`, or someone ran `yard runner hosting set --listen` on the machine. The machine's value wins. Remove the variable and redeploy, or run `yard runner hosting set --listen yard` and restart the computer's Yard service. |
+| The **Listen address** hint says the machine sets another one | The resource's environment has `RUNNER_HOSTING_LISTEN`, or someone ran `yard server hosting set --listen` on the machine. The machine's value wins. Remove the variable and redeploy, or run `yard server hosting set --listen yard` and restart the computer's Yard service. |
 | The hint says the computer's Yard is too old | Restart the resource. Yard fetches the newest build when it starts. Or set `RUNNER_HOSTING_LISTEN=127.0.0.1:8443` in Coolify and redeploy. |
 | *Tunnel: Cannot reach the edge* | The server must be able to make outgoing https connections to `edge.yrd.sh`. |
 

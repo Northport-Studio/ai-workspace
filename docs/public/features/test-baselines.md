@@ -5,7 +5,7 @@ description: What already fails on the base branch, so agents fix only the failu
 section: How-to
 group: Run a project
 order: 19
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/lib/test-runs.ts

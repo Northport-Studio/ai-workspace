@@ -1,6 +1,6 @@
 /**
  * Puts one version's release where the API reads it (apps/api/src/lib/release-store.ts, RELEASE_STORE): the runner's
- * archives, .sha256 files and manifest.json from dist/runner/<version>, and Yard for desktop's installers, updater
+ * archives, .sha256 files and manifest.json from dist/runner/<version>, and Yard Desktop's installers, updater
  * files, .sig files and latest.json from dist/desktop/<version>, side by side.
  *
  *   bun run release publish --to dir <path>                  <path>/<version>/ (RELEASE_STORE=dir:<path>)

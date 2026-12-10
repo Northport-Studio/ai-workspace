@@ -4,7 +4,7 @@ slug: install/behind-nginx
 description: Run Yard hosting behind nginx that holds ports 80 and 443.
 section: Install
 order: 5
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/server/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts

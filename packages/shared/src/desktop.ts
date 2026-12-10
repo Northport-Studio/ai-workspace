@@ -1,5 +1,5 @@
 /**
- * Yard for desktop, as the runner serves it (`yard desktop`, apps/server/src/desktop/backend.ts) and the window reads
+ * Yard Desktop, as the runner serves it (`yard desktop`, apps/server/src/desktop/backend.ts) and the window reads
  * it (apps/desktop): `GET /api/state` and what it is made of. Types only; the runner fills them.
  */
 import type { ControlLevel, RequestedBy, RunnerControlState } from "./protocol/control.ts";

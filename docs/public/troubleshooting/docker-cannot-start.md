@@ -4,7 +4,7 @@ slug: troubleshooting/docker-cannot-start
 description: A docker program was found, but this account cannot run it.
 section: Reference
 order: 33
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/server/src/docker-install.ts

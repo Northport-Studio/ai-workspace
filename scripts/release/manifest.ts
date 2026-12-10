@@ -41,7 +41,7 @@ export function writeUpdaterManifest(dir: string, version: string, baseUrl: stri
 		if (!existsSync(join(dir, b.update)) || !existsSync(sig)) throw new ReleaseError(`${b.update} or its .sig is missing from ${dir}`);
 		platforms[b.platform] = { signature: readFileSync(sig, "utf8").trim(), url: baseUrl ? `${baseUrl.replace(/\/$/, "")}/${b.update}` : b.update };
 	}
-	const manifest = { version, notes: `Yard for desktop ${version}`, pub_date: now.toISOString(), platforms };
+	const manifest = { version, notes: `Yard Desktop ${version}`, pub_date: now.toISOString(), platforms };
 	writeFileSync(join(dir, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 	return manifest;
 }

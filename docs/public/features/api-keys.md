@@ -5,7 +5,7 @@ description: Create, rotate and revoke personal and organization API keys, choos
 section: How-to
 group: Connect and configure
 order: 14
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
@@ -85,7 +85,7 @@ requests a minute.
 
 ## Sign in the yard CLI
 
-`yard connect` (also `yard login`) makes a personal key for the CLI without
+`yard server connect` makes a personal key for the CLI without
 you copying anything:
 
 1. The CLI prints a code and opens the connect page in your browser
@@ -94,7 +94,7 @@ you copying anything:
    connects to, and what the machine may do: use Yard from the terminal
    (always), and run workspaces on it if you choose.
 3. Check that the code matches the one in your terminal, then confirm. If
-   you did not just run `yard connect`, refuse it.
+   you did not just run `yard server connect`, refuse it.
 
 The CLI receives its key (scopes `read`, `write` and `runners`) and the key
 appears under **Account settings**, **API keys**, where you can revoke it

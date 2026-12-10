@@ -31,7 +31,7 @@ function fixture(distDir: string): void {
 	writeFileSync(join(desktop, "desktop-darwin-arm64.json"), "{}");
 	writeFileSync(
 		join(desktop, "latest.json"),
-		JSON.stringify({ version, notes: `Yard for desktop ${version}`, pub_date: "2026-12-01T00:00:00Z", platforms: { "darwin-aarch64": { signature: "sig", url: "Yard-macos-arm64.app.tar.gz" } } }),
+		JSON.stringify({ version, notes: `Yard Desktop ${version}`, pub_date: "2026-12-01T00:00:00Z", platforms: { "darwin-aarch64": { signature: "sig", url: "Yard-macos-arm64.app.tar.gz" } } }),
 	);
 }
 

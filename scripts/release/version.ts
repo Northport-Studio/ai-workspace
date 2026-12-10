@@ -1,5 +1,5 @@
 /**
- * One version for the runner and Yard for desktop, in the root `VERSION` file. `apps/server/src/version.ts` and the
+ * One version for the runner and Yard Desktop, in the root `VERSION` file. `apps/server/src/version.ts` and the
  * `version` of `apps/desktop/src-tauri/tauri.conf.json` are generated from it, and a release is tagged `v<version>`.
  *
  *   bun run release version              print it

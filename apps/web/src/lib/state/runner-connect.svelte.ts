@@ -5,7 +5,7 @@ import { errorText } from "#lib/format/nav.ts";
 type RunnerConnectRequest = components["schemas"]["RunnerConnectRequest"];
 
 /**
- * `/connect?code=…`: the one page every machine connection ends on (`yard server connect`, Yard for desktop's Connect, older
+ * `/connect?code=…`: the one page every machine connection ends on (`yard server connect`, Yard Desktop's Connect, older
  * `yard server connect`). The person checks the code, and chooses what the machine may do: use Yard from its terminal
  * (always, for `yard server connect`), and, if they want, run workspaces as a runner: their own, and of organizations they
  * administer, allowed in the workspaces they tick (`?workspace=<id>` ticks one from the start).
@@ -33,7 +33,7 @@ export class RunnerConnectState {
 		return this.request?.purpose === "add";
 	}
 
-	/** `yard server connect` (or Yard for desktop): the terminal is part of it, the runner a choice. */
+	/** `yard server connect` (or Yard Desktop): the terminal is part of it, the runner a choice. */
 	get unified(): boolean {
 		return this.request?.purpose === "connect";
 	}

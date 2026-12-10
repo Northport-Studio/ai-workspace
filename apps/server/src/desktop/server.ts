@@ -1,5 +1,5 @@
 /**
- * `yard desktop`: serves Yard for desktop's window on 127.0.0.1 — its built pages (`apps/desktop/dist`) and a small
+ * `yard desktop`: serves Yard Desktop's window on 127.0.0.1 — its built pages (`apps/desktop/dist`) and a small
  * JSON API over `DesktopBackend`. The Tauri shell starts it, reads the address from `--port-file`, and opens its
  * window there. Every API call carries the session key the shell got with the address (in the URL fragment, which no
  * request sends), so another program or a web page on this computer cannot drive it.

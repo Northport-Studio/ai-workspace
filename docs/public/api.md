@@ -4,7 +4,7 @@ slug: api
 description: Yard's HTTP API, generated from its OpenAPI document; authenticating with API keys, scopes, limits and errors.
 section: Reference
 order: 1
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/api/src/app.ts
   - apps/api/src/lib/api-keys.ts
@@ -38,7 +38,7 @@ curl -H "Authorization: Bearer $YARD_API_KEY" https://api.useyard.app/v1/orgs
 
 A key is shown once when it is created; only a hash is stored. Keys can
 expire, be rotated (the old secret keeps working for a grace period) and be
-revoked. The `yard` CLI gets its own key when you run `yard login`.
+revoked. The `yard` CLI gets its own key when you run `yard server connect`.
 
 ### Scopes
 

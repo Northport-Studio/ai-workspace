@@ -10,7 +10,7 @@ import { fail, say, selfArgv } from "./runner-shared.ts";
 import { arg } from "./util.ts";
 
 /**
- * `yard desktop [--ui <dir>] [--port-file <file>] [--port <n>]`: Yard for desktop's backend, started by its window
+ * `yard desktop [--ui <dir>] [--port-file <file>] [--port <n>]`: Yard Desktop's backend, started by its window
  * (apps/desktop). Serves the window's pages and its API on 127.0.0.1 until stopped (`desktop/server.ts`).
  */
 export async function desktopCommand(): Promise<number> {
@@ -34,7 +34,7 @@ export async function desktopCommand(): Promise<number> {
 					boxImage: () => loadConfig().boxImage,
 				}),
 	);
-	backend.note(`Yard for desktop ${RUNNER_VERSION} on ${process.platform}, data folder ${backend.dataDir}`);
+	backend.note(`Yard Desktop ${RUNNER_VERSION} on ${process.platform}, data folder ${backend.dataDir}`);
 	await backend.refreshAccount();
 	// After an update of the app: the service's copy of yard is brought up to this build, and started if it is not running.
 	if (!fixture) void backend.upgradeRunner().catch(() => {});

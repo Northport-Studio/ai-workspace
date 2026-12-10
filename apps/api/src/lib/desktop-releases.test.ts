@@ -54,7 +54,7 @@ afterAll(async () => {
 	gh.stop(true);
 });
 
-describe("Yard for desktop served from a private repository's releases", () => {
+describe("Yard Desktop served from a private repository's releases", () => {
 	test("the Register runner dialog links to this API once a published release holds every installer", async () => {
 		const body = (await (await t.request("/v1/runner/releases")).json()) as { desktop: Record<string, string> | null };
 		expect(body.desktop).toEqual({

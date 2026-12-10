@@ -5,7 +5,7 @@ description: The machines your workspaces, projects and agents run on, the Compu
 section: How-to
 group: Connect and configure
 order: 1
-updated: 2026-12-06
+updated: 2026-12-10
 covers:
   - "apps/web/src/routes/(app)/[org]/w/[workspace]/computers/+page.svelte"
   - apps/web/src/lib/computers/computers.ts
@@ -15,10 +15,10 @@ covers:
 A computer is a machine that Yard runs work on. A workspace's files, containers and terminals live on one computer, and its agents run there. A computer can be:
 
 - **A server of your organization**, connected with the `yard` command line. See [Connect a computer](../install/runner.md).
-- **Your own laptop or desktop**, with the Yard app. See [Yard for desktop](../install/desktop.md).
+- **Your own laptop or desktop**, with the Yard app. See [Yard Desktop](../install/desktop.md).
 - **One of Yard's own**, when Yard offers it.
 
-The `yard` command line still calls a computer a runner: `yard runner up`, `yard runner status` and so on.
+The `yard` command line still calls a computer a runner: `yard server up`, `yard server status` and so on.
 
 ## The Computers page
 

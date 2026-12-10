@@ -4,7 +4,7 @@ slug: troubleshooting/offline
 description: The computer runs but has no connection to Yard.
 section: Reference
 order: 44
-updated: 2026-12-06
+updated: 2026-12-10
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/server/src/link.ts
@@ -19,4 +19,4 @@ covers:
 - A VPN that just connected or dropped can leave the old connection hanging: press **Restart Yard**.
 - After a laptop wakes from sleep the computer reconnects within a minute.
 
-`yard runner service logs` shows why the last connection attempt failed.
+`yard server service logs` shows why the last connection attempt failed.

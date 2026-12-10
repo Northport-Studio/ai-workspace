@@ -1,5 +1,5 @@
 /**
- * Yard for desktop, for one target: `bun run release build desktop --target <target>`. It wraps `tauri build`:
+ * Yard Desktop, for one target: `bun run release build desktop --target <target>`. It wraps `tauri build`:
  *
  *   1. puts this release's `yard` for that platform (dist/runner/<version>, built when missing) where Tauri's sidecar
  *      wants it (apps/desktop/src-tauri/binaries/yard-<rust target>);

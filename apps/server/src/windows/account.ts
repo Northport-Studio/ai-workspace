@@ -149,7 +149,7 @@ export function revealCommand(saved: SavedAccounts): { argv: string[]; stdin: st
 export function loadWindowsAccounts(dataDir: string, run: (argv: string[], stdin: string) => { code: number; stdout: string } = spawnText): WindowsAccount[] | null {
 	const saved = loadSavedAccounts(dataDir);
 	if (!saved) {
-		if (existsSync(accountFile(dataDir))) throw new Error(`${accountFile(dataDir)} is not readable: set up the workspace accounts again (Yard for desktop → Settings → Your files), or remove it to run workspaces as you`);
+		if (existsSync(accountFile(dataDir))) throw new Error(`${accountFile(dataDir)} is not readable: set up the workspace accounts again (Yard Desktop → Settings → Your files), or remove it to run workspaces as you`);
 		return null;
 	}
 	const reveal = revealCommand(saved);
@@ -160,7 +160,7 @@ export function loadWindowsAccounts(dataDir: string, run: (argv: string[], stdin
 	} catch {
 		accounts = [];
 	}
-	if (out.code !== 0 || accounts.length !== saved.accounts.length) throw new Error("the passwords of the workspace accounts could not be read back: set them up again in Yard for desktop (Settings → Your files)");
+	if (out.code !== 0 || accounts.length !== saved.accounts.length) throw new Error("the passwords of the workspace accounts could not be read back: set them up again in Yard Desktop (Settings → Your files)");
 	return accounts;
 }
 
@@ -212,7 +212,7 @@ export class WorkspaceAccounts {
 	forWorkspace(workspace: string): WindowsAccount {
 		const live = this.live();
 		const got = assignAccount(loadAssignments(this.dataDir), this.accounts.map((a) => a.name), workspace, live ? new Set(live) : null);
-		if (!got) throw new Error(`all ${this.accounts.length} workspace accounts are in use by other workspaces: add more in Yard for desktop (Settings → Your files), or run: yard server isolate more`);
+		if (!got) throw new Error(`all ${this.accounts.length} workspace accounts are in use by other workspaces: add more in Yard Desktop (Settings → Your files), or run: yard server isolate more`);
 		writeFileAtomic(join(this.dataDir, ASSIGN_FILE), `${JSON.stringify(got.assignments, null, 2)}\n`, 0o600);
 		return this.accounts.find((a) => a.name === got.name)!;
 	}

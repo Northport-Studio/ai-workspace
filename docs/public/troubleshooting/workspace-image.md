@@ -4,7 +4,7 @@ slug: troubleshooting/workspace-image
 description: Downloading or building the image every workspace starts from failed.
 section: Reference
 order: 41
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/server/src/cli.ts
@@ -14,8 +14,8 @@ covers:
 
 ## Fix it
 
-- **Yard for desktop:** press **Try again**. The parts already downloaded are kept.
-- **In a terminal:** `yard runner setup --rebuild`.
+- **Yard Desktop:** press **Try again**. The parts already downloaded are kept.
+- **In a terminal:** `yard server setup --rebuild`.
 
 ## If it keeps failing
 

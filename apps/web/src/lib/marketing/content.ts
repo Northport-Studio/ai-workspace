@@ -47,10 +47,10 @@ export const LIVE = {
 	],
 };
 
-/** Under the hero: a quiet line to Yard for desktop's downloads (in the docs; no account needed to download). */
+/** Under the hero: a quiet line to Yard Desktop's downloads (in the docs; no account needed to download). */
 export const DESKTOP = {
 	lead: "Run it on your own computer:",
-	link: { label: "Yard for desktop", href: "/docs/install/desktop#download" },
+	link: { label: "Yard Desktop", href: "/docs/install/desktop#download" },
 	tail: "for Mac, Windows and Linux.",
 };
 
