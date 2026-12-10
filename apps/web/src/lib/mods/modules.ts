@@ -1,77 +1,109 @@
 /**
- * Yard's own modules: what a view's `module: { src: "yard:<mod>" }` draws. Each is a By Yard mod's page, its code
- * loaded by dynamic import only when a view draws it, so the page is the mod's view (mods/<mod>/views/page.json): a
- * mod that is off loads none of it, and a copy of the mod may draw it next to elements of its own, or not at all.
+ * Yard's modules: what a view's `module: { src: "yard:<mod>" }` draws. A module is a mod's own `pages/` folder
+ * (`mods/<mod>/pages/**.svelte`), found here by glob, so nothing outside the mod's folder names it: a mod that ships a
+ * `pages/` folder has a module `yard:<its folder>`, and one that does not has none. Its code is loaded by dynamic import
+ * only when a view draws it, so a mod that is off loads none of it, and a copy of the mod (or an imported one) may
+ * draw it next to elements of its own, or not at all.
  *
- * A page with addresses under it (a flow, an incident) picks the part for the address it is at, by the route's id: the
- * routes stay so the router knows the addresses, and draw nothing themselves.
+ * A file's path under `pages/` is the address it draws under the workspace: `pages/plan.svelte` is `/plan`,
+ * `pages/monitors/flows/[id].svelte` is `/monitors/flows/<id>` (`[id]` is the page's `params.id`). The module's first
+ * part is the page itself, drawn at any address the module has no part for (its mod's own `/<mod id>`, a copy's slot):
+ * the file named like its folder (`plan/pages/plan.svelte`), else the shortest address.
+ *
+ * The files themselves are found by the app's glob (`./shipped.ts`); what is here only reads a list of them, so it runs
+ * the same in the tests.
  */
-import { yardModules } from "@yard/shared/mod";
 import type { ViewModuleRef } from "@yard/shared/ui";
+import { MODULE_PREFIX } from "@yard/shared/view";
 import type { Component } from "svelte";
 
-type Load = () => Promise<{ default: Component<any> }>;
+export type Load = () => Promise<{ default: Component<any> }>;
 
-/** The workspace's routes start with this; a part is named by what follows. */
-const WORKSPACE_ROUTE = "/(app)/[org]/w/[workspace]";
+/** One file of a module's `pages/` folder: the address it draws and how to load it. */
+export interface ModulePart {
+	/** `/monitors/flows/[id]`: the address under the workspace, with `[name]` for a part of it the page reads. */
+	route: string;
+	load: Load;
+}
 
-/** Each module's parts, by the route under the workspace they draw. */
-export const MODULE_PARTS: Record<string, Record<string, Load>> = {
-	"yard:plan": {
-		"/plan": () => import("./pages/plan/Plan.svelte"),
-		"/calendar": () => import("./pages/plan/Calendar.svelte"),
-	},
-	"yard:actions": {
-		"/actions": () => import("./pages/actions/Actions.svelte"),
-		"/actions/[action]": () => import("./pages/actions/Action.svelte"),
-		"/actions/[action]/edit": () => import("./pages/actions/ActionEdit.svelte"),
-		"/actions/[action]/runs/[run]": () => import("./pages/actions/ActionRun.svelte"),
-	},
-	"yard:insights": { "/insights": () => import("./pages/insights/Insights.svelte") },
-	"yard:health-checks": {
-		"/monitors": () => import("./pages/health-checks/Monitors.svelte"),
-		"/monitors/flows/[id]": () => import("./pages/health-checks/Flow.svelte"),
-		"/monitors/flows/[id]/edit": () => import("./pages/health-checks/FlowEdit.svelte"),
-		"/monitors/cron/[id]": () => import("./pages/health-checks/Cron.svelte"),
-		"/monitors/incidents/[id]": () => import("./pages/health-checks/Incident.svelte"),
-		"/monitors/insights/[id]": () => import("./pages/health-checks/Insight.svelte"),
-		"/monitors/runs/[id]": () => import("./pages/health-checks/Run.svelte"),
-		"/monitors/status/[id]": () => import("./pages/health-checks/StatusPage.svelte"),
-	},
-	"yard:feedback": { "/feedback": () => import("./pages/feedback/Feedback.svelte") },
-	"yard:prototypes": {
-		"/prototypes": () => import("./pages/prototypes/Prototypes.svelte"),
-		"/prototypes/[block]": () => import("./pages/prototypes/Prototype.svelte"),
-	},
-	"yard:hosting": { "/apps": () => import("./pages/hosting/Apps.svelte") },
-	"yard:running": { "/running": () => import("./pages/running/Running.svelte") },
-	"yard:everything": { "/everything": () => import("./pages/everything/Everything.svelte") },
-	"yard:docs": { "/docs/[doc]": () => import("./pages/docs/Doc.svelte") },
-	"yard:studio": { "/studio": () => import("./pages/studio/Studio.svelte") },
-};
+/** Each module, by its source (`yard:<mod>`): its parts, the page itself first. */
+export type Modules = Record<string, ModulePart[]>;
 
-/** The part of the workspace a route id is (`/plan`), or null outside a workspace. */
-export function routePart(routeId: string | null | undefined): string | null {
-	if (!routeId?.startsWith(WORKSPACE_ROUTE)) return null;
-	return routeId.slice(WORKSPACE_ROUTE.length) || "/";
+/** Builds the modules from the files a glob found (`…/mods/<mod>/pages/<route>.svelte`). */
+export function modulesOf(files: Record<string, Load>): Modules {
+	const out: Modules = {};
+	for (const [path, load] of Object.entries(files)) {
+		const match = /\/mods\/([^/]+)\/pages\/(.+)\.svelte$/.exec(path);
+		if (!match) continue;
+		const src = `${MODULE_PREFIX}${match[1]}`;
+		(out[src] ??= []).push({ route: `/${match[2]}`, load });
+	}
+	for (const [src, parts] of Object.entries(out)) {
+		const own = `/${src.slice(MODULE_PREFIX.length)}`;
+		const order = (route: string) => (route === own ? 0 : route.split("/").length);
+		parts.sort((a, b) => order(a.route) - order(b.route) || a.route.localeCompare(b.route));
+	}
+	return out;
+}
+
+/** The address under the workspace a pathname is (`/plan`), or null outside a workspace (`/<org>/w/<workspace>`). */
+export function workspacePath(pathname: string | null | undefined): string | null {
+	const match = /^\/[^/]+\/w\/[^/]+(\/.*)?$/.exec(pathname ?? "");
+	if (!match) return null;
+	return (match[1] ?? "/").replace(/(.)\/$/, "$1");
 }
 
 /**
- * The part of a module to draw at a route: the route's own, or, at an address the module has no part for (its page
- * drawn in another mod's slot, say), its first part, the page itself.
+ * The params of `route` at `path` (`/actions/[action]` at `/actions/deploy` is `{ action: "deploy" }`), or null when
+ * it is not that address.
  */
-export function modulePart(src: string, routeId: string | null | undefined): { key: string; load: Load } | null {
-	const parts = MODULE_PARTS[src];
-	if (!parts) return null;
-	const part = routePart(routeId);
-	const key = part && parts[part] ? part : Object.keys(parts)[0]!;
-	return { key, load: parts[key]! };
+export function matchRoute(route: string, path: string): Record<string, string> | null {
+	const want = route.split("/").filter(Boolean);
+	const have = path.split("/").filter(Boolean);
+	if (want.length !== have.length) return null;
+	const params: Record<string, string> = {};
+	for (let i = 0; i < want.length; i++) {
+		const name = /^\[([a-zA-Z_][\w]*)\]$/.exec(want[i]!)?.[1];
+		if (name) {
+			try {
+				params[name] = decodeURIComponent(have[i]!);
+			} catch {
+				return null;
+			}
+		} else if (want[i] !== have[i]) return null;
+	}
+	return params;
 }
 
-/** What a module is drawn with: the view's mod (its id, its key–value cache, its actions) and the view's arguments. */
+/** How exact a route is: a fixed part of the address counts over a `[name]` one, so `/a/new` wins over `/a/[id]`. */
+export const routeRank = (route: string): number => route.split("/").filter((p) => p && !p.startsWith("[")).length;
+
+/**
+ * The part of a module to draw at a pathname, and the address's params: the part whose address it is (the most exact
+ * one), or, at an address the module has no part for, its first part, the page itself.
+ */
+export function modulePart(modules: Modules, src: string, pathname: string | null | undefined): { part: ModulePart; params: Record<string, string> } | null {
+	const parts = modules[src];
+	if (!parts?.length) return null;
+	const path = workspacePath(pathname);
+	let best: { part: ModulePart; params: Record<string, string> } | null = null;
+	if (path) {
+		for (const part of parts) {
+			const params = matchRoute(part.route, path);
+			if (params && (!best || routeRank(part.route) > routeRank(best.part.route))) best = { part, params };
+		}
+	}
+	return best ?? { part: parts[0]!, params: {} };
+}
+
+/** The addresses a module draws (`/plan`, `/calendar`). */
+export const moduleRoutes = (modules: Modules, src: string): string[] => (modules[src] ?? []).map((part) => part.route);
+
+/** What a module is drawn with: the view's mod (its id, its key–value cache, its actions), the view's arguments, the address's params. */
 export interface ModuleProps {
 	mod: ModContext;
 	with: Record<string, unknown>;
+	params: Record<string, string>;
 }
 
 /**
@@ -92,16 +124,17 @@ const loaded = new Map<string, Promise<Component<any>>>();
 const refs = new Map<string, { ref: ViewModuleRef; props: ModuleProps }>();
 
 /**
- * The ref the renderer draws for `src` at a route: the same object (and the same import) for the same module, part,
- * mod and arguments, so drawing again does not load again. Null for a module this app does not have.
+ * The ref the renderer draws for `src` at a pathname: the same object (and the same import) for the same module, part,
+ * params, mod and arguments, so drawing again does not load again. Null for a module this app does not have.
  */
-export function moduleRef(src: string, routeId: string | null | undefined, mod: ModContext, args: Record<string, unknown>): ViewModuleRef | null {
-	const part = modulePart(src, routeId);
-	if (!part) return null;
-	const key = `${src}${part.key}|${mod.workspaceId}|${mod.id}|${JSON.stringify(args)}`;
-	const found = refs.get(key);
-	if (found && found.props.mod === mod) return found.ref;
-	const importKey = `${src}${part.key}`;
+export function moduleRef(modules: Modules, src: string, pathname: string | null | undefined, mod: ModContext, args: Record<string, unknown>): ViewModuleRef | null {
+	const found = modulePart(modules, src, pathname);
+	if (!found) return null;
+	const { part, params } = found;
+	const importKey = `${src}${part.route}`;
+	const key = `${importKey}|${JSON.stringify(params)}|${mod.workspaceId}|${mod.id}|${JSON.stringify(args)}`;
+	const cached = refs.get(key);
+	if (cached && cached.props.mod === mod) return cached.ref;
 	const load = () => {
 		let promise = loaded.get(importKey);
 		if (!promise) {
@@ -112,11 +145,8 @@ export function moduleRef(src: string, routeId: string | null | undefined, mod: 
 		}
 		return promise;
 	};
-	const props: ModuleProps = { mod, with: args };
+	const props: ModuleProps = { mod, with: args, params };
 	const ref: ViewModuleRef = { load, props: props as unknown as Record<string, unknown> };
 	refs.set(key, { ref, props });
 	return ref;
 }
-
-/** Every module the shared contract knows has its parts here (checked by the tests). */
-export const modulesMissing = (): string[] => yardModules().filter((src) => !MODULE_PARTS[src]);

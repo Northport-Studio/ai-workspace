@@ -1,9 +1,9 @@
 /**
  * `yard mod …` and `yard feature …`: a workspace's mods from a terminal, through the API's mod routes
- * (docs/public/mods/). A feature is a By Yard mod (`@yard/shared/mod` FEATURE_DEFS): turning it off is turning its mod off.
+ * (docs/public/mods/). A feature is any mod whose `mod.json` names it under `feature`: turning it off is turning those mods off.
  * Connecting a mod's OAuth service needs a browser session (an API key may not), so `yard mod connect` opens its setup page.
  */
-import { FEATURE_DEFS, FEATURES, type FeatureKey } from "@yard/shared/mod";
+import { FEATURE_DEFS, FEATURES, featureMods, type FeatureKey } from "@yard/shared/mod";
 import { explain, type Session, session, unwrap } from "./api.ts";
 import { openBrowser } from "./login.ts";
 import { arg, fail, has, positionals, say } from "./util.ts";
@@ -25,11 +25,11 @@ const USAGE = `usage:
   yard mod connect <mod> [--no-browser]               Opens its setup page to connect its service (OAuth runs in the browser)
   yard mod webhooks <mod> [--json]
   yard mod report <mod> [--run <id>] [--entity <key>] [--webhook <id>] [--note "<what went wrong>"]
-  yard mod add <owner/repo> [--ref <ref>] [--mod <folder>]… [--for me|workspace|project|org] [--project <slug>]
+  yard mod add <owner/repo> [--ref <ref>] [--mod <folder>]… [--as <name>] [--for me|workspace|project|org] [--project <slug>]
   yard mod remove <mod>                               Remove a mod installed from GitHub
 The workspace is --workspace <slug|ws_…>, or $YARD_WORKSPACE inside a workspace's box.`;
 const FEATURE_USAGE = `usage:
-  yard feature list [--json]                          Yard's features (By Yard mods) and whether each is on here
+  yard feature list [--json]                          Yard's features, the mods here that are each, and whether it is on
   yard feature on|off <feature> [--for workspace|org] Turn one on or off: ${FEATURES.join(", ")}
 The workspace is --workspace <slug|ws_…>, or $YARD_WORKSPACE inside a workspace's box.`;
 
@@ -259,7 +259,8 @@ export function modCommand(): Promise<number> {
 				if (!["org", "project", "me", "workspace"].includes(forWho)) throw new Error("--for is me, workspace, project or org");
 				if (forWho === "project" && !project) throw new Error("name the project: --project <slug>");
 				const mods = flagValues("mod");
-				const d = await unwrap(s.client.POST("/v1/workspaces/{ws}/mod-repos/install", { params: { path: { ws } }, body: { repo, ref: arg("ref"), ...(mods.length ? { mods } : {}), for: forWho, project, without: [] } }));
+				const as = arg("as");
+				const d = await unwrap(s.client.POST("/v1/workspaces/{ws}/mod-repos/install", { params: { path: { ws } }, body: { repo, ref: arg("ref"), ...(mods.length ? { mods } : {}), ...(as ? { as } : {}), for: forWho, project, without: [] } }));
 				if (json) say(JSON.stringify(d, null, 2));
 				else {
 					say(d.installed.length ? `Added ${d.installed.join(", ")} (for ${forWho}).` : "Nothing new to add.");
@@ -291,22 +292,28 @@ export function featureCommand(): Promise<number> {
 		const s = await session();
 		const ws = (await currentWorkspace(s)).id;
 		if (action === "list" || action === "ls") {
-			const data = await unwrap(s.client.GET("/v1/workspaces/{ws}/active-mods", { params: { path: { ws } } }));
+			const [data, list] = await Promise.all([unwrap(s.client.GET("/v1/workspaces/{ws}/active-mods", { params: { path: { ws } } })), unwrap(s.client.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws }, query: {} } }))]);
 			const off = new Set<string>(data.featuresOff);
-			const rows = FEATURES.map((key) => ({ feature: key, name: FEATURE_DEFS[key].name, mod: FEATURE_DEFS[key].mod, on: !off.has(key) }));
+			const rows = FEATURES.map((key) => ({ feature: key, name: FEATURE_DEFS[key].name, mods: featureMods(list.mods, key).map((m) => m.id), on: !off.has(key) }));
 			if (has("json")) say(JSON.stringify(rows, null, 2));
-			else for (const r of rows) say(`${r.on ? "on " : "off"}  ${r.feature.padEnd(12)} ${r.name.padEnd(16)} (mod ${r.mod})`);
+			else for (const r of rows) say(`${r.on ? "on " : "off"}  ${r.feature.padEnd(12)} ${r.name.padEnd(16)} ${r.mods.length ? `(mod ${r.mods.join(", ")})` : "(no mod here)"}`);
 			return 0;
 		}
 		if (action !== "on" && action !== "off") {
 			say(FEATURE_USAGE);
 			return 1;
 		}
-		const key = FEATURES.find((f) => f === name || FEATURE_DEFS[f].mod === name || FEATURE_DEFS[f].name.toLowerCase() === name?.toLowerCase()) as FeatureKey | undefined;
+		const { mods } = await unwrap(s.client.GET("/v1/workspaces/{ws}/mods", { params: { path: { ws }, query: {} } }));
+		// A feature by its key or name, or by the id of a mod here that is it.
+		const key = FEATURES.find((f) => f === name || FEATURE_DEFS[f].name.toLowerCase() === name?.toLowerCase() || mods.some((m) => m.id === name && m.feature === f)) as FeatureKey | undefined;
 		if (!key) throw new Error(`which feature? One of ${FEATURES.join(", ")}`);
+		const claims = featureMods(mods, key);
+		if (!claims.length) throw new Error(`no mod here is ${FEATURE_DEFS[key].name}; add one (yard mod add) first`);
 		const scope = scopeOf(arg("for"), ["workspace", "org"]);
-		await unwrap(s.client.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws, mod: FEATURE_DEFS[key].mod } }, body: { scope, enabled: action === "on" } }));
-		say(`${FEATURE_DEFS[key].name} is ${action} for ${scopeLabel(scope)}.`);
+		// Off: every mod that is it. On: the one named, or the first (one of this workspace's own before Yard's).
+		const turn = action === "off" ? claims : [claims.find((m) => m.id === name) ?? claims[0]!];
+		for (const mod of turn) await unwrap(s.client.PUT("/v1/workspaces/{ws}/mods/{mod}/enabled", { params: { path: { ws, mod: mod.id } }, body: { scope, enabled: action === "on" } }));
+		say(`${FEATURE_DEFS[key].name} is ${action} for ${scopeLabel(scope)} (${turn.map((m) => m.id).join(", ")}).`);
 		return 0;
 	});
 }

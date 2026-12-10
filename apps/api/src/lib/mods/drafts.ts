@@ -12,11 +12,11 @@
  */
 import { isOrgAdmin, RequestError, type OrgRole } from "@yard/shared";
 import type { ModDraftDto, ModFiles, ModProblem, ModRevisionDto } from "@yard/shared/contract";
-import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, newModNeeds, parseNeed } from "@yard/shared/mod";
+import { applyModChanges, rebaseModFiles, mergeModUpdate, modChanges, newModNeeds, parseNeed } from "@yard/shared/mod";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modRevision, modSource, user, workspace } from "../../db/schema/index.ts";
-import { byYardMods, findMod, parseModFile, type ModEntry, type ModPlace } from "./catalog.ts";
+import { byYardMods, checkMod, findMod, type ModEntry, type ModPlace } from "./catalog.ts";
 import { markReauth } from "./reauth.ts";
 
 type DraftRow = typeof modDraft.$inferSelect;
@@ -102,8 +102,8 @@ export async function draftDto(db: Db, place: ModPlace, row: DraftRow, current?:
 	const source = fileSources.get(row.modId);
 	// A decided draft of a file source is shown against its mod's own files: the live ones have moved on since.
 	const before = source && (row.status === "open" || row.status === "refining") ? await liveFiles(draftPlace(place, row), row.modId, entry) : (entry?.files ?? {});
-	const after = applyModChanges(before, row.changes);
-	const checked = checkModFiles(after, parseModFile, row.modId);
+	const after = rebaseModFiles(applyModChanges(before, row.changes), row.modId);
+	const checked = checkMod(after, row.modId);
 	const problems = source ? [...checked.problems, ...source.check(after)] : checked.problems;
 	const [author] = row.by && !row.by.startsWith("agent:") ? await db.select({ name: user.name }).from(user).where(eq(user.id, row.by)) : [];
 	return {
@@ -323,8 +323,9 @@ async function approveRow(db: Db, actor: ModPlace & { orgRole: OrgRole }, row: D
 		const moved = Object.keys(own).filter((path) => (base[path] ?? null) !== (before[path] ?? null));
 		if (moved.length > 0) throw new RequestError(409, "draft_stale", `Changed since this draft was made: ${moved.join(", ")}`);
 	}
-	const after = applyModChanges(before, own);
-	const checked = checkModFiles(after, parseModFile, row.modId);
+	// Stored under the mod's own name: files written (or pasted) for another id are renamed to this one.
+	const after = rebaseModFiles(applyModChanges(before, own), row.modId);
+	const checked = checkMod(after, row.modId);
 	if (checked.problems.length > 0) throw new RequestError(400, "mod_has_problems", checked.problems.map((p) => `${p.path}: ${p.message}`).join("; "));
 	const widens = newModNeeds(entry?.checked.manifest ?? null, checked.manifest).some((need) => ["secret", "network", "oauth", "cli"].includes(parseNeed(need).type));
 	if (widens && (opts.auto || (home.home !== "org" && !isOrgAdmin(actor.orgRole) && home.home !== "user"))) {

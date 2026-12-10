@@ -113,4 +113,4 @@ export function checkTask(tool: { group: string; name: string }): string {
 }
 
 /** Yard's features as the tools step lists them: all on, each with a switch. */
-export const FEATURE_ROWS = FEATURES.map((key) => ({ key, name: FEATURE_DEFS[key].name, mod: FEATURE_DEFS[key].mod }));
+export const FEATURE_ROWS = FEATURES.map((key) => ({ key, name: FEATURE_DEFS[key].name }));

@@ -86,11 +86,12 @@ export function resourceMentions(source: ResourceSource | null | undefined, opti
 	return out;
 }
 
-const STUDIO_ICONS: Record<string, IconName> = { "studio.clip": "film", "studio.phrase": "mic", "studio.template": "copy", "studio.video": "film" };
+/** By the kind's name after the mod's id (`<mod>.clip`), so a renamed copy of the Studio shows the same icons. */
+const STUDIO_ICONS: Record<string, IconName> = { clip: "film", phrase: "mic", template: "copy", video: "film" };
 
 /**
  * The Studio's assets as `@` entries, group "Studio": each an `entity` ref, so the agent can link it to the project
  * (`studio.link`) and the project's Uses from Studio lists it.
  */
 export const studioMentions = (assets: readonly { id: string; kind: string; title: string }[]): ResourceMention[] =>
-	assets.map((a) => ({ id: `entity:${a.id}`, label: a.title, group: "Studio", icon: STUDIO_ICONS[a.kind] ?? "film", ref: { kind: "entity", id: a.id, label: a.title } }));
+	assets.map((a) => ({ id: `entity:${a.id}`, label: a.title, group: "Studio", icon: STUDIO_ICONS[a.kind.slice(a.kind.indexOf(".") + 1)] ?? "film", ref: { kind: "entity", id: a.id, label: a.title } }));

@@ -122,6 +122,8 @@ function serverAssets(web: string, path: string): void {
 		const out: Record<string, string> = {};
 		const walk = (d: string) => {
 			for (const name of readdirSync(d)) {
+				// `mods/` is a workspace package too: its installed packages are not mod files.
+				if (name === "node_modules") continue;
 				const p = join(d, name);
 				if (statSync(p).isDirectory()) walk(p);
 				else out[relative(base, p).split("\\").join("/")] = readFileSync(p).toString("base64");

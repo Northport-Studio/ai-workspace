@@ -17,7 +17,7 @@
 
 	const cards = $derived(
 		studio.templates.map((t) => {
-			const entity = studio.entities["studio.template"].find((e) => e.id === t.id);
+			const entity = studio.entities.template.find((e) => e.id === t.id);
 			const from = (entity?.components.Tags?.data as { tags?: string[] } | undefined)?.tags?.find((x) => x.startsWith("from:"))?.slice(5);
 			const sections = sectionsOf(t.sections);
 			const total = totalOf(sections);

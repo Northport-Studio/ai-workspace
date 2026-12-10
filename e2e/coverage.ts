@@ -168,7 +168,7 @@ export const RULES: readonly Rule[] = [
 		why: "features with no journey of their own (actions, insights, monitors, prototypes, apps, mods, the suite pages, feedback, crew, hosting)",
 		paths: [
 			"apps/web/src/routes/(app)/*/w/*/{actions,insights,monitors,prototypes,apps,feedback,plan,calendar,inbox,uploads,repos,b,g,pinned,git,conflicts}/**",
-			"apps/web/src/lib/{actions,insights,monitors,prototypes,apps,mods,views,plan,calendar,messages,crew,feedback,inspect,integrations,running,everything,search,review}/**",
+			"apps/web/src/lib/{actions,insights,monitors,prototypes,apps,mods,views,plan,calendar,messages,crew,feedback,inspect,integrations,running,everything,search,review,studio}/**",
 			"packages/shared/ui/{actions,monitors,board,draft}/**",
 			"packages/shared/src/{mod,status,review}/**",
 			"packages/monitors/**",
@@ -181,6 +181,7 @@ export const RULES: readonly Rule[] = [
 		],
 		run: [...PAGES, "settings", "prototype-page", "prototype-project"],
 	},
+	{ why: "the Docs mod's page (a doc open at its address)", paths: ["mods/docs/**"], run: ["docs"] },
 	{ why: "comments on blocks and in the spec", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "two people changing the same file: merging and the conflict review", paths: ["apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/{v1,lib}/conflicts.ts", "apps/runner/src/conflicts/**"], run: ["files", "notes", "docs"] },
 	{ why: "link blocks and the pages they show", paths: ["apps/web/src/lib/canvas/blocks/Link.svelte", "apps/web/src/lib/canvas/LinkDialog.svelte", "packages/shared/ui/canvas/LinkBlock.svelte", "apps/web/scripts/preview-fixture.ts"], run: ["canvas"] },

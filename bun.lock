@@ -100,6 +100,14 @@
         "vite": "^8.3.2",
       },
     },
+    "mods": {
+      "name": "@yard/mods",
+      "dependencies": {
+        "@yard/shared": "workspace:*",
+        "@yard/web": "workspace:*",
+        "svelte": "^5.57.1",
+      },
+    },
     "packages/monitors": {
       "name": "@yard/monitors",
     },
@@ -516,6 +524,8 @@
     "@yard/api": ["@yard/api@workspace:apps/api"],
 
     "@yard/desktop": ["@yard/desktop@workspace:apps/desktop"],
+
+    "@yard/mods": ["@yard/mods@workspace:mods"],
 
     "@yard/monitors": ["@yard/monitors@workspace:packages/monitors"],
 

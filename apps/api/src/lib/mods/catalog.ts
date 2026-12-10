@@ -9,11 +9,12 @@
  * Project mods (plan 16) are the folders under `.yard/mods/` in a project's repos, read through the workspace's
  * computer (`project-mods.ts`) and kept here a short while: seen and on in that project only, never edited here.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
 import type { ActiveMod, ModFiles, ModInstallDto, ModLink, ModSummary } from "@yard/shared/contract";
-import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
+import { checkModFiles, rebaseModFiles, FEATURES, featureOfMod, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
+import { MODULE_PREFIX } from "@yard/shared/view";
 import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
@@ -48,12 +49,50 @@ export interface ModPlace {
 
 export const parseModFile = (_path: string, text: string): unknown => Bun.YAML.parse(text);
 
+/**
+ * The folder a shipped mod keeps its Svelte pages in (`mods/<mod>/pages/`): Yard's own code, built into the web app as
+ * the module `yard:<mod>`. It is not one of the mod's files here (the API runs no mod code, and a copy kept in the
+ * database could not build it); a copy draws the module by name instead.
+ */
+const PAGES_DIR = "pages";
+
+let modulesCache: string[] | null = null;
+
+/** The modules this Yard ships: `yard:<mod>` for each `mods/<mod>/pages/`. */
+export function shippedModules(): string[] {
+	if (modulesCache) return modulesCache;
+	const out: string[] = [];
+	for (const name of modFolders()) {
+		try {
+			if (statSync(join(MODS_DIR, name, PAGES_DIR)).isDirectory()) out.push(`${MODULE_PREFIX}${name}`);
+		} catch {
+			// No pages: a mod of views and actions only.
+		}
+	}
+	return (modulesCache = out);
+}
+
+/** The folders of `mods/` that are a mod (they have a `mod.json`); anything else there (`package.json`, `node_modules`) is not. */
+function modFolders(): string[] {
+	try {
+		return readdirSync(MODS_DIR)
+			.filter((name) => !name.startsWith(".") && name !== "node_modules" && existsSync(join(MODS_DIR, name, "mod.json")))
+			.sort();
+	} catch {
+		// No mods folder: no mods (said once by `byYardMods`).
+		return [];
+	}
+}
+
+/** A mod's folder checked as this Yard runs it, under the id it is kept as. */
+export const checkMod = (files: ModFiles, id?: string): CheckedMod => checkModFiles(files, parseModFile, id, { modules: shippedModules() });
+
 const MODS_DIR = process.env.YARD_MODS_DIR ?? join(import.meta.dir, "../../../../../mods");
 
 function readFolder(dir: string, prefix = ""): ModFiles {
 	const out: ModFiles = {};
 	for (const name of readdirSync(dir).sort()) {
-		if (name.startsWith(".")) continue;
+		if (name.startsWith(".") || (prefix === "" && name === PAGES_DIR)) continue;
 		const full = join(dir, name);
 		if (statSync(full).isDirectory()) Object.assign(out, readFolder(full, `${prefix}${name}/`));
 		else out[`${prefix}${name}`] = readFileSync(full, "utf8");
@@ -67,17 +106,13 @@ let byYardCache: Map<string, ModEntry> | null = null;
 export function byYardMods(): Map<string, ModEntry> {
 	if (byYardCache) return byYardCache;
 	const out = new Map<string, ModEntry>();
-	let ids: string[] = [];
-	try {
-		ids = readdirSync(MODS_DIR).filter((name) => statSync(join(MODS_DIR, name)).isDirectory());
-	} catch {
-		ids = [];
-	}
+	const ids = modFolders();
 	// Without them the Mods list is empty and no mod's views load: say so once, loudly (the core's pages still show).
 	if (ids.length === 0) console.error(`[mods] no Yard mods at ${MODS_DIR}: copy the repo's mods/ folder there, or set YARD_MODS_DIR`);
-	for (const id of ids.sort()) {
-		const files = readFolder(join(MODS_DIR, id));
-		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkModFiles(files, parseModFile, id), copiedFrom: null, baseFiles: null });
+	for (const id of ids) {
+		// The folder's name is the mod's id: a copy of a folder under another name is a mod of its own.
+		const files = rebaseModFiles(readFolder(join(MODS_DIR, id)), id);
+		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkMod(files, id), copiedFrom: null, baseFiles: null });
 	}
 	byYardCache = out;
 	for (const entry of out.values()) ensureKinds(entry);
@@ -88,15 +123,16 @@ type SourceRow = typeof modSource.$inferSelect;
 
 export function localEntry(row: SourceRow): ModEntry {
 	const byYard = row.copiedFrom ? byYardMods().get(row.copiedFrom) : undefined;
+	const files = rebaseModFiles(row.files, row.modId);
 	return {
 		id: row.modId,
 		source: row.origin ? "github" : "local",
 		home: row.home,
 		homeId: row.homeId,
 		origin: row.origin ?? null,
-		files: row.files,
+		files,
 		rev: row.rev,
-		checked: checkModFiles(row.files, parseModFile, row.modId),
+		checked: checkMod(files, row.modId),
 		copiedFrom: row.copiedFrom ? { id: row.copiedFrom, version: row.baseVersion ?? byYard?.checked.manifest?.version ?? "0.0.0" } : null,
 		baseFiles: row.baseFiles ?? null,
 	};
@@ -226,6 +262,7 @@ export async function summarize(db: Db, place: ModPlace, entries: ModEntry[], in
 			projectId: entry.home === "project" ? entry.homeId : null,
 			origin: entry.origin,
 			on: isOn(entry, all, place),
+			feature: featureOfEntry(entry),
 			installs: relevant(all, entry.id, place).map(installDto),
 			surfaces: modSurfaces(entry.checked),
 			copiedTo: entry.source === "byyard" ? (copies.find((c) => c.copiedFrom === entry.id && homeVisible(c, place))?.modId ?? null) : null,
@@ -244,17 +281,23 @@ export async function activeMods(db: Db, place: ModPlace): Promise<ModEntry[]> {
 	return entries.filter((entry) => isOn(entry, installs, place));
 }
 
+/** The feature a mod is (its `feature` field), when it checks clean: a mod with problems is never on. */
+const featureOfEntry = (entry: ModEntry): FeatureKey | null => (entry.checked.problems.length ? null : featureOfMod(entry.checked.manifest?.feature));
+
 /**
- * Yard's features that are off at a place: those whose mod (By Yard, or a copy of it) is there and off. A feature
- * whose mod is not there at all (a build without `mods/`) stays on: the core never loses a page to a missing folder.
+ * Yard's features that are off at a place: those that some mod is (By Yard's, a copy under any name, an imported one)
+ * and none of those mods is on here. A mod only counts where it is seen (its org, workspace, person or project), so
+ * one person's mod never turns a feature on or off for anyone else. A feature no mod is stays on (a build without
+ * `mods/`: the core never loses a page to a missing folder), unless Yard ships a mod that is it and a copy took its
+ * place without saying so.
  */
 export async function featuresOff(db: Db, place: ModPlace): Promise<FeatureKey[]> {
 	const [entries, installs] = await Promise.all([visibleMods(db, place), installsOf(db, place.orgId)]);
+	const shipped = new Set([...byYardMods().values()].map(featureOfEntry));
 	return FEATURES.filter((key) => {
-		const entry = entries.find((e) => e.id === FEATURE_DEFS[key].mod);
-		if (!entry) return false;
-		// A copy that no longer says it is the feature (or has problems) is off as the feature.
-		return featureOfMod(entry.id, entry.checked.manifest?.feature) !== key || !isOn(entry, installs, place);
+		const claims = entries.filter((e) => featureOfEntry(e) === key);
+		if (!claims.length) return shipped.has(key);
+		return !claims.some((entry) => isOn(entry, installs, place));
 	});
 }
 
@@ -269,6 +312,7 @@ export function activeDto(entry: ModEntry): ActiveMod {
 		id: entry.id,
 		name: manifest.name,
 		version: manifest.version,
+		feature: featureOfEntry(entry),
 		needs: manifest.needs,
 		kinds: Object.entries(manifest.entities).map(([kind, components]) => ({ kind, label: humanize(kind), components })),
 		actions: Object.entries(manifest.actions).map(([name, action]) => ({ name, label: action.label ?? name, description: action.description ?? "", for: action.for ?? null, write: action.write, tool: action.tool, params: action.params })),

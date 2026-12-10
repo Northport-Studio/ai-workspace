@@ -1,10 +1,10 @@
 import { canEditWorkspace, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
-import { checkModFiles, publishChecks } from "@yard/shared/mod";
+import { publishChecks, rebaseModFiles } from "@yard/shared/mod";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import { orgMember, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { activeDto, activeMods, findMod, parseModFile } from "./catalog.ts";
+import { activeDto, activeMods, checkMod, findMod } from "./catalog.ts";
 import { createDraft, draftDto, pendingDraft, type ModActor } from "./drafts.ts";
 import { forgetProjectMods, forgetWorkspaceProjectMods, loadProjectMods } from "./project-mods.ts";
 import { installFromRepo, publishMod, publishPlan, removeMod, updateFromRepo } from "./github.ts";
@@ -55,8 +55,8 @@ export async function modBoxOp(deps: AppDeps, caller: Caller, request: ModOp): P
 				return row;
 			});
 			if ("modId" in entry) {
-				const files = Object.fromEntries(Object.entries(entry.changes).filter((pair): pair is [string, string] => pair[1] !== null));
-				return { id: entry.modId, source: "local", home: entry.home ?? "workspace", rev: 0, files, problems: checkModFiles(files, parseModFile, entry.modId).problems, pending: true };
+				const files = rebaseModFiles(Object.fromEntries(Object.entries(entry.changes).filter((pair): pair is [string, string] => pair[1] !== null)), entry.modId);
+				return { id: entry.modId, source: "local", home: entry.home ?? "workspace", rev: 0, files, problems: checkMod(files, entry.modId).problems, pending: true };
 			}
 			return { id: entry.id, source: entry.source, home: entry.home, rev: entry.rev, files: entry.files, problems: entry.checked.problems };
 		}
@@ -73,8 +73,10 @@ export async function modBoxOp(deps: AppDeps, caller: Caller, request: ModOp): P
 			return { draft: await draftDto(deps.db, place, row, entry) };
 		}
 		case "mods.check": {
-			const checked = checkModFiles(request.files, parseModFile, request.mod);
-			const { problems, warnings } = publishChecks(request.files, checked.manifest, checked.problems);
+			// The folder's name is the mod's id, so a copied folder checks as the mod it will be.
+			const files = rebaseModFiles(request.files, request.mod);
+			const checked = checkMod(files, request.mod);
+			const { problems, warnings } = publishChecks(files, checked.manifest, checked.problems);
 			return { id: request.mod, version: checked.manifest?.version ?? null, problems, warnings };
 		}
 	}
@@ -85,7 +87,7 @@ export async function modBoxOp(deps: AppDeps, caller: Caller, request: ModOp): P
 	const runnerId = ws?.runnerId ?? null;
 	switch (request.op) {
 		case "mods.add": {
-			const out = await installFromRepo(deps, actor, runnerId, { repo: request.repo, ...(request.ref ? { ref: request.ref } : {}), ...(request.mods ? { mods: request.mods } : {}), for: request.for, without: [] });
+			const out = await installFromRepo(deps, actor, runnerId, { repo: request.repo, ...(request.ref ? { ref: request.ref } : {}), ...(request.mods ? { mods: request.mods } : {}), ...(request.as ? { as: request.as } : {}), for: request.for, without: [] });
 			for (const id of out.installed) announce(id);
 			return out;
 		}

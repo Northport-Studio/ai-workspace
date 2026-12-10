@@ -1,0 +1,11 @@
+{
+  "name": "@yard/mods",
+  "private": true,
+  "type": "module",
+  "description": "The mods Yard builds in: each folder here is one mod, found by its folder (mod.json, views/, pages/). This file only lets the pages resolve what they import (svelte, @yard/shared, the web app's code as @yard/web/lib/*); it names no mod.",
+  "dependencies": {
+    "@yard/shared": "workspace:*",
+    "@yard/web": "workspace:*",
+    "svelte": "^5.57.1"
+  }
+}

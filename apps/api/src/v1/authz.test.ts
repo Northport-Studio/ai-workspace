@@ -15,6 +15,7 @@ import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { createEntity } from "../lib/entities/store.ts";
+import { byYardMods } from "../lib/mods/catalog.ts";
 import { FEATURE_DEFS, FEATURES, featureOfRoute, featureOfSheet, type FeatureKey } from "@yard/shared/mod";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
@@ -1267,8 +1268,10 @@ describe("a feature that is off", () => {
 		const ok = (["admin", "member", "viewer", "outsider"] as Actor[]).find((a) => EXPECT[route.policy as Exclude<Policy, "public">][a] === "ok");
 		return ok ?? null;
 	};
+	// The By Yard mod that claims the feature (its `feature` field): no table names it.
+	const modOf = (feature: FeatureKey) => [...byYardMods().values()].find((mod) => mod.checked.manifest?.feature === feature)!.id;
 	const turn = async (feature: FeatureKey, enabled: boolean) => {
-		const res = await people.admin.put(`/v1/workspaces/${ids.ws}/mods/${FEATURE_DEFS[feature].mod}/enabled`, { scope: "org", enabled });
+		const res = await people.admin.put(`/v1/workspaces/${ids.ws}/mods/${modOf(feature)}/enabled`, { scope: "org", enabled });
 		expect(res.status).toBe(200);
 	};
 

@@ -6,6 +6,6 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src", "*"],
+  "include": ["src", "*", "../../mods/*/pages"],
   "exclude": ["src/service-worker"]
 }

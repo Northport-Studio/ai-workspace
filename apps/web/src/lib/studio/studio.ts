@@ -123,8 +123,8 @@ export function briefParts(markdown: string): BriefPart[] {
 	return parts;
 }
 
-/** What `@Studio` offers in chat, to link to a project: the Library's clips and phrases, templates and videos. */
-export const STUDIO_ASSET_KINDS = ["studio.clip", "studio.phrase", "studio.template", "studio.video"] as const;
+/** What `@Studio` offers in chat, to link to a project: the Library's clips and phrases, templates and videos (`<mod>.<kind>`). */
+export const STUDIO_ASSET_KINDS = ["clip", "phrase", "template", "video"] as const;
 
 export type ShowcaseLevel = "off" | "notable" | "everything";
 /** The org's Showcase setting (mod kv `showcase`, scope org). */

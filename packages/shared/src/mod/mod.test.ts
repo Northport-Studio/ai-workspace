@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ModFiles } from "../contract/mod.ts";
 import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, modSurfaces, newModNeeds } from "./index.ts";
@@ -23,7 +23,7 @@ const minimal = (extra: Record<string, unknown> = {}): ModFiles => ({
 describe("checkModFiles", () => {
 	test("the By Yard mods in the repo check clean", () => {
 		const root = join(import.meta.dir, "../../../../mods");
-		for (const id of readdirSync(root)) {
+		for (const id of readdirSync(root).filter((name) => existsSync(join(root, name, "mod.json")))) {
 			const checked = checkModFiles(readFolder(join(root, id)), parse, id);
 			expect(checked.problems).toEqual([]);
 			expect(checked.manifest?.id).toBe(id);

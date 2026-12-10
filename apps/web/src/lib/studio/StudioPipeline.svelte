@@ -20,7 +20,7 @@
 	const CARD = "overflow-hidden rounded-card border border-line bg-bg";
 	const kindLabel = (kind: string) => kind[0]!.toUpperCase() + kind.slice(1);
 	const fromTemplate = (v: VideoRow) => studio.templates.find((t) => t.id === v.templateId)?.title;
-	const savedAsTemplate = (v: VideoRow) => studio.entities["studio.template"].some((t) => (t.components.Tags?.data as { tags?: string[] } | undefined)?.tags?.includes(`from:${v.id}`));
+	const savedAsTemplate = (v: VideoRow) => studio.entities.template.some((t) => (t.components.Tags?.data as { tags?: string[] } | undefined)?.tags?.includes(`from:${v.id}`));
 	const groups = $derived([
 		{ name: "Needs review", videos: studio.videos.filter((v) => v.state === "needs review") },
 		{ name: "Drafting", videos: studio.videos.filter((v) => v.state === "drafting" || v.state === "idea") },

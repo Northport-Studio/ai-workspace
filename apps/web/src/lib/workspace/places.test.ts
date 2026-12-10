@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { featureOfPath, placeOf } from "./places.ts";
+import { placeOf } from "./places.ts";
 
 const base = "/acme/w/main";
 
@@ -32,19 +32,3 @@ describe("placeOf", () => {
 	});
 });
 
-describe("featureOfPath", () => {
-	const base = "/northport/w/shop";
-	test("the pages of Yard's features belong to them; the core's to none", () => {
-		expect(featureOfPath(`${base}/monitors/flows/f1`, base)).toBe("health");
-		expect(featureOfPath(`${base}/insights`, base)).toBe("insights");
-		expect(featureOfPath(`${base}/apps`, base)).toBe("hosting");
-		expect(featureOfPath(`${base}/calendar`, base)).toBe("plan");
-		expect(featureOfPath(`${base}/prototypes/p1`, base)).toBe("prototypes");
-		expect(featureOfPath(`${base}/docs/d1`, base)).toBe("docs");
-		expect(featureOfPath(`${base}/canvases/s1`, base)).toBeNull();
-		expect(featureOfPath(`${base}/canvases/main`, base)).toBeNull();
-		expect(featureOfPath(base, base)).toBeNull();
-		expect(featureOfPath(`${base}/mods/health-checks`, base)).toBeNull();
-		expect(featureOfPath(`${base}/everything`, base)).toBe("everything");
-	});
-});

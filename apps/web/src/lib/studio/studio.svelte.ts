@@ -1,7 +1,10 @@
 /**
- * The Studio page's state: the `studio.*` entities, the org's Showcase setting and design brief (mod kv, scope org),
- * the tab, the open video, and the writes (Showcase, Start a video, Dismiss, Save as template, Make one like this,
- * the outdated check when the Library opens). Agents write the same entities through the mod's actions.
+ * The Studio page's state: the mod's `<mod>.*` entities, the org's Showcase setting and design brief (mod kv, scope
+ * org), the tab, the open video, and the writes (Showcase, Start a video, Dismiss, Save as template, Make one like
+ * this, the outdated check when the Library opens). Agents write the same entities through the mod's actions.
+ *
+ * Every name is the mod's own, from the id it runs under: a copy of the Studio folder under another name keeps its
+ * own videos, clips and settings, and By Yard's Studio never sees them.
  */
 import type { StoredEntity } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
@@ -33,18 +36,19 @@ import {
 	type Suggestion,
 } from "./studio.ts";
 
-const KINDS = ["studio.showcase", "studio.video", "studio.output", "studio.template", "studio.clip", "studio.phrase"] as const;
+/** The mod's kinds, without its id: `video` is `<mod>.video`. */
+const KINDS = ["showcase", "video", "output", "template", "clip", "phrase"] as const;
 type Kind = (typeof KINDS)[number];
 
 export class StudioState {
 	tab = $state<StudioTab>("pipeline");
 	loaded = $state(false);
 	error = $state<string | null>(null);
-	entities = $state.raw<Record<Kind, StoredEntity[]>>({ "studio.showcase": [], "studio.video": [], "studio.output": [], "studio.template": [], "studio.clip": [], "studio.phrase": [] });
+	entities = $state.raw<Record<Kind, StoredEntity[]>>({ showcase: [], video: [], output: [], template: [], clip: [], phrase: [] });
 	showcase = $state.raw<ShowcaseSetting>(DEFAULT_SHOWCASE);
 	brief = $state("");
 	briefSaved = $state("");
-	/** The tags pushed to the workspace's repositories since the Studio was on (org kv `builds`, kept by `studio.new-build`). */
+	/** The tags pushed to the workspace's repositories since the Studio was on (org kv `builds`, kept by `<mod>.new-build`). */
 	builds = $state.raw<string[]>([]);
 	/** The video whose outputs show; null: the list. */
 	videoId = $state<string | null>(null);
@@ -63,9 +67,17 @@ export class StudioState {
 	#checked = false;
 
 	readonly #session: WorkspaceSession;
+	/** The id of the mod the page is drawn for. */
+	readonly mod: string;
 
-	constructor(session: WorkspaceSession) {
+	constructor(session: WorkspaceSession, mod: string) {
 		this.#session = session;
+		this.mod = mod;
+	}
+
+	/** One of the mod's names: `video` → `<mod>.video`. */
+	#name(name: string): string {
+		return `${this.mod}.${name}`;
 	}
 
 	get session(): WorkspaceSession {
@@ -81,15 +93,15 @@ export class StudioState {
 	}
 
 	readonly today = new Date().toISOString().slice(0, 10);
-	readonly worthShowing = $derived(this.entities["studio.showcase"].map(showcaseRow).filter((s) => s.state === "new"));
-	readonly inTheWorks = $derived(videoRows(this.entities["studio.video"], this.entities["studio.output"]).filter((v) => v.state !== "done"));
-	readonly videos = $derived(videoRows(this.entities["studio.video"], this.entities["studio.output"]));
+	readonly worthShowing = $derived(this.entities.showcase.map(showcaseRow).filter((s) => s.state === "new"));
+	readonly inTheWorks = $derived(videoRows(this.entities.video, this.entities.output).filter((v) => v.state !== "done"));
+	readonly videos = $derived(videoRows(this.entities.video, this.entities.output));
 	readonly video = $derived(this.videos.find((v) => v.id === this.videoId) ?? null);
-	readonly templates = $derived(this.entities["studio.template"].map((t) => ({ id: t.id, title: titleOf(t), sections: textOf(t) })));
+	readonly templates = $derived(this.entities.template.map((t) => ({ id: t.id, title: titleOf(t), sections: textOf(t) })));
 	/** The newest build: a tag pushed, or one a clip or flagged item was captured on. Footage older than it is outdated. */
-	readonly newest = $derived(newestBuild([...this.builds, ...[...this.entities["studio.clip"], ...this.entities["studio.showcase"]].map((e) => sourceOf(e).build)]));
-	readonly clips = $derived(clipRows(this.entities["studio.clip"], this.newest));
-	readonly phrases = $derived(this.entities["studio.phrase"].map((p) => phraseRow(p, this.today)));
+	readonly newest = $derived(newestBuild([...this.builds, ...[...this.entities.clip, ...this.entities.showcase].map((e) => sourceOf(e).build)]));
+	readonly clips = $derived(clipRows(this.entities.clip, this.newest));
+	readonly phrases = $derived(this.entities.phrase.map((p) => phraseRow(p, this.today)));
 	readonly suggestions = $derived<Suggestion[]>(suggestions({ showcase: this.worthShowing, videos: this.videos, clips: this.clips, phrases: this.phrases }));
 	/** The clips, music and graphics the Library's filter shows. */
 	readonly shown = $derived(this.clips.filter((c) => this.filter === "all" || FILTER_OF[c.asset] === this.filter));
@@ -114,9 +126,9 @@ export class StudioState {
 
 	async load(): Promise<void> {
 		try {
-			const lists = await Promise.all(KINDS.map((kind) => unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: this.#ws }, query: { kind, limit: 200 } } }))));
+			const lists = await Promise.all(KINDS.map((kind) => unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: this.#ws }, query: { kind: this.#name(kind), limit: 200 } } }))));
 			this.entities = Object.fromEntries(KINDS.map((kind, i) => [kind, lists[i]!.entities])) as Record<Kind, StoredEntity[]>;
-			const [setting, brief, builds] = await Promise.all(["showcase", "brief", "builds"].map((key) => unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: "studio", key }, query: { scope: "org" } } }))));
+			const [setting, brief, builds] = await Promise.all(["showcase", "brief", "builds"].map((key) => unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: this.mod, key }, query: { scope: "org" } } }))));
 			this.showcase = showcaseSetting(setting!.value);
 			this.builds = Array.isArray(builds!.value) ? builds!.value.filter((b): b is string => typeof b === "string") : [];
 			this.brief = this.briefSaved = typeof brief!.value === "string" ? brief!.value : "";
@@ -184,7 +196,7 @@ export class StudioState {
 		this.showcase = value;
 		await this.#do("showcase", async () => {
 			try {
-				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: "studio", key: "showcase" }, query: { scope: "org" } }, body: { value } }));
+				await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: this.mod, key: "showcase" }, query: { scope: "org" } }, body: { value } }));
 			} catch (err) {
 				this.showcase = before;
 				throw err;
@@ -195,7 +207,7 @@ export class StudioState {
 	async saveBrief(): Promise<void> {
 		const value = this.brief;
 		await this.#do("brief", async () => {
-			await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: "studio", key: "brief" }, query: { scope: "org" } }, body: { value } }));
+			await unwrap(api.PUT("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: this.mod, key: "brief" }, query: { scope: "org" } }, body: { value } }));
 			this.briefSaved = value;
 		}, "Design brief saved");
 	}
@@ -206,7 +218,7 @@ export class StudioState {
 		if (!item) return;
 		await this.#do(id, async () => {
 			const plan = `## ${item.title}\n\n${item.pitch}${item.clip ? `\n\nShot: ${item.clip}` : ""}`;
-			await this.#create("studio.video", { Title: { text: item.title }, Status: { state: "drafting", label: "Drafting", tone: "info" }, Text: { markdown: plan }, Tags: { tags: [`showcase:${id}`, ...(item.projectId ? [`project:${item.projectId}`] : [])] } });
+			await this.#create(this.#name("video"), { Title: { text: item.title }, Status: { state: "drafting", label: "Drafting", tone: "info" }, Text: { markdown: plan }, Tags: { tags: [`showcase:${id}`, ...(item.projectId ? [`project:${item.projectId}`] : [])] } });
 			await this.#set(id, "Status", { state: "drafting", label: "Drafting", tone: "info" });
 			await this.load();
 		}, `Started a video: ${item.title}`);
@@ -219,12 +231,12 @@ export class StudioState {
 		});
 	}
 
-	/** Keeps the video's shape as a template (through `studio.save-template`, as the Studio agent does). */
+	/** Keeps the video's shape as a template (through `<mod>.save-template`, as the Studio agent does). */
 	async saveTemplate(videoId: string): Promise<void> {
 		const video = this.videos.find((v) => v.id === videoId);
 		if (!video) return;
 		await this.#do(`template:${videoId}`, async () => {
-			await runModWithApproval(this.#ws, "studio.save-template", { video: videoId, title: video.title, sections: templateFromPlan(video.plan) });
+			await runModWithApproval(this.#ws, this.#name("save-template"), { video: videoId, title: video.title, sections: templateFromPlan(video.plan) });
 			await this.load();
 		}, `Saved “${video.title}” as a template`);
 	}
@@ -232,7 +244,7 @@ export class StudioState {
 	/** + New video: an empty draft, opened on its plan. */
 	async newVideo(): Promise<void> {
 		await this.#do("new", async () => {
-			const made = await this.#create("studio.video", { Title: { text: "New video" }, Status: { state: "idea", label: "Idea", tone: "neutral" }, Text: { markdown: "## Hook (0:03)\n\n## The point (0:20)\n\n## Call to action (0:05)" } });
+			const made = await this.#create(this.#name("video"), { Title: { text: "New video" }, Status: { state: "idea", label: "Idea", tone: "neutral" }, Text: { markdown: "## Hook (0:03)\n\n## The point (0:20)\n\n## Call to action (0:05)" } });
 			await this.load();
 			this.tab = "videos";
 			this.openVideo(made.id, "plan");
@@ -252,7 +264,7 @@ export class StudioState {
 
 	/** Keep as is: the clip stays on its build, and is no longer marked outdated. */
 	async keepClip(clipId: string): Promise<void> {
-		const clip = this.entities["studio.clip"].find((c) => c.id === clipId);
+		const clip = this.entities.clip.find((c) => c.id === clipId);
 		if (!clip) return;
 		const tags = ((clip.components.Tags?.data as { tags?: string[] } | undefined)?.tags ?? []).filter((t) => !t.startsWith("older than"));
 		await this.#do(clipId, async () => {
@@ -266,7 +278,7 @@ export class StudioState {
 		const template = this.templates.find((t) => t.id === templateId);
 		if (!template) return;
 		await this.#do(templateId, async () => {
-			const made = await this.#create("studio.video", { Title: { text: `New ${template.title}` }, Status: { state: "drafting", label: "Drafting", tone: "info" }, Text: { markdown: planFromTemplate(template.title, template.sections) }, Tags: { tags: [`template:${templateId}`] } });
+			const made = await this.#create(this.#name("video"), { Title: { text: `New ${template.title}` }, Status: { state: "drafting", label: "Drafting", tone: "info" }, Text: { markdown: planFromTemplate(template.title, template.sections) }, Tags: { tags: [`template:${templateId}`] } });
 			await this.load();
 			this.tab = "videos";
 			this.openVideo(made.id, "plan");
@@ -281,7 +293,7 @@ export class StudioState {
 	async checkOutdated(): Promise<void> {
 		if (this.#checked || !this.canEdit) return;
 		this.#checked = true;
-		const plan = outdatedPlan(this.entities["studio.clip"], this.entities["studio.video"], this.entities["studio.output"], this.newest);
+		const plan = outdatedPlan(this.entities.clip, this.entities.video, this.entities.output, this.newest);
 		if (!plan.clips.length && !plan.outputs.length) return;
 		try {
 			for (const clip of plan.clips) await this.#set(clip.id, "Tags", { tags: clip.tags });

@@ -317,6 +317,8 @@ export const ModSummary = z
 		projectId: z.string().nullable().optional(),
 		/** Whether it is on where the caller stands (the workspace, or the project given). */
 		on: z.boolean(),
+		/** The feature of Yard this mod is (its `feature`, when it checks clean), whatever the mod is called. */
+		feature: z.enum(FEATURES).nullable().default(null),
 		/** Where it was turned on or off; nothing said means By Yard's default (on). */
 		installs: z.array(ModInstallDto),
 		/** The slots and surfaces its views and actions show in, for the filter. */
@@ -393,6 +395,8 @@ export const ActiveMod = z
 		id: z.string(),
 		name: z.string(),
 		version: z.string(),
+		/** The feature of Yard this mod is (its `feature`), whatever the mod is called. */
+		feature: z.enum(FEATURES).nullable().default(null),
 		needs: z.array(z.string()),
 		kinds: z.array(z.object({ kind: z.string(), label: z.string(), components: z.array(z.string()) })),
 		actions: z.array(z.object({ name: z.string(), label: z.string(), description: z.string(), for: z.string().nullable(), write: z.boolean(), tool: z.boolean(), params: z.record(z.string(), z.unknown()) })),
@@ -694,6 +698,8 @@ export const InstallModsFromRepo = z.object({
 	project: z.string().optional(),
 	/** Needs the person unticked: the install leaves them out of the manifest. */
 	without: z.array(z.string().max(200)).max(50).default([]),
+	/** The name to install one mod under, instead of its own id: a second copy beside one with that id. */
+	as: ModId.optional(),
 });
 export const ModLockEntry = z.object({ name: z.string(), repo: z.string(), path: z.string(), version: z.string(), sha: z.string() });
 export type ModLockEntry = z.infer<typeof ModLockEntry>;

@@ -4,7 +4,8 @@
   "type": "module",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "mods"
   ],
   "engines": {
     "bun": ">=1.3.5"

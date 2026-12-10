@@ -7,13 +7,13 @@
  * `.yard/mods/` in the project, or its checkout moving (a turn ending, a pull, a commit), forgets the read
  * (`startProjectModsWatch`), and the Mods page's Reload (`POST /mods/reload`, `yard mod reload`) does it by hand.
  */
-import { checkModFiles } from "@yard/shared/mod";
+import { rebaseModFiles } from "@yard/shared/mod";
 import type { ModFiles } from "@yard/shared/contract";
 import type { RootRef } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import { container, containerRepo, repo, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { parseModFile, projectModsOf, setProjectMods, type ModEntry, type ModPlace } from "./catalog.ts";
+import { checkMod, projectModsOf, setProjectMods, type ModEntry, type ModPlace } from "./catalog.ts";
 
 const DIR = ".yard/mods";
 const TTL_MS = 60_000;
@@ -152,7 +152,9 @@ async function readProject(deps: Pick<AppDeps, "db" | "links">, workspaceId: str
 					// A file that went away between the list and the read.
 				}
 			}
-			out.set(id, { id, source: "project", home: "project", homeId: projectId, origin: null, files, rev: 0, checked: checkModFiles(files, parseModFile, id), copiedFrom: null, baseFiles: null });
+			// `.yard/mods/<id>/` is the mod's id, whatever its manifest says: a copied folder works under its new name.
+			const own = rebaseModFiles(files, id);
+			out.set(id, { id, source: "project", home: "project", homeId: projectId, origin: null, files: own, rev: 0, checked: checkMod(own, id), copiedFrom: null, baseFiles: null });
 		}
 	}
 	return [...out.values()];
