@@ -19,7 +19,7 @@ covers:
   - apps/api/src/v1/public-hosting.ts
   - apps/runner/src/hosting/**
   - apps/web/src/lib/apps/**
-  - apps/web/src/lib/mods/pages/hosting/**
+  - mods/hosting/pages/**
   - packages/shared/src/contract/apps.ts
   - packages/shared/src/protocol/hosting.ts
   - docker/box/yard.ts

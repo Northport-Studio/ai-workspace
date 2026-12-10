@@ -5,11 +5,11 @@ description: Turn what your agents build into videos, clips and posts. Agents fl
 section: How-to
 group: Work together
 order: 19
-updated: 2026-12-09
+updated: 2026-12-10
 covers:
   - mods/studio/**
   - apps/web/src/lib/studio/**
-  - apps/web/src/lib/mods/pages/studio/**
+  - mods/studio/pages/**
 ---
 
 The **Studio** is where a workspace makes content about what it builds:

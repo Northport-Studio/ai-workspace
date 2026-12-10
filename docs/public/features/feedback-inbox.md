@@ -20,7 +20,7 @@ covers:
   - apps/web/src/lib/feedback/make-dialog.svelte.ts
   - apps/web/src/lib/library/make-prototype.svelte.ts
   - apps/web/src/lib/container/ReportCard.svelte
-  - apps/web/src/lib/mods/pages/feedback/**
+  - mods/feedback/pages/**
 ---
 
 Every workspace has a **Feedback** page: an inbox for what people tell you

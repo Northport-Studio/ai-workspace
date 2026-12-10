@@ -14,8 +14,8 @@ covers:
   - packages/shared/ui/canvas/StatBlock.svelte
   - packages/shared/ui/canvas/StatForm.svelte
   - packages/shared/ui/app/FirstRun.svelte
-  - apps/web/src/lib/mods/pages/insights/**
-  - apps/web/src/lib/mods/pages/health-checks/Insight.svelte
+  - mods/insights/pages/**
+  - mods/health-checks/pages/monitors/insights/**
   - apps/api/src/v1/insights.ts
   - apps/api/src/lib/monitors/insights.ts
   - apps/web/src/lib/insights/**

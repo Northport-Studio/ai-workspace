@@ -12,7 +12,7 @@ covers:
   - apps/api/src/lib/actions/**
   - apps/api/src/v1/actions.ts
   - apps/runner/src/actions/**
-  - apps/web/src/lib/mods/pages/actions/**
+  - mods/actions/pages/**
   - apps/web/src/lib/actions/**
 ---
 

@@ -50,7 +50,7 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 
 | Field | Required | What it is |
 | --- | --- | --- |
-| `id` | yes | Lowercase letters, digits and dashes, 2 to 40 long, starting with a letter. It must match the mod's folder name. |
+| `id` | yes | Lowercase letters, digits and dashes, 2 to 40 long, starting with a letter. The mod runs under the name of its folder (or the name it was installed as): a different `id` here, and every `<id>.` name the manifest declares, is renamed to it. |
 | `name` | yes | Up to 60 characters. |
 | `version` | yes | `1.2.3`. |
 | `description` | | Up to 300 characters. Shown on the Mods page and when adding from GitHub. |
@@ -68,7 +68,7 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 | `needs` | | What it may use beyond its own data, up to 50. See [Needs](#needs). |
 | `oauth` | | Services a person signs in to. See [OAuth](#oauth). |
 | `writes` | | Up to 30 components of other kinds the mod may set. Its own kinds it always may. |
-| `feature` | | Only for Yard's own feature mods and copies of them. See [Mods by Yard](by-yard.md). |
+| `feature` | | The Yard feature this mod is, such as `plan`. Any mod may say so, whatever its id; turning it off turns that feature off. See [Mods by Yard](by-yard.md). |
 
 Any other field is a problem.
 

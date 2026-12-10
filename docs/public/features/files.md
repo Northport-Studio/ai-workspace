@@ -18,7 +18,7 @@ covers:
   - apps/web/src/lib/canvas/blocks/File.svelte
   - packages/shared/ui/canvas/FilePreview.svelte
   - apps/web/src/lib/chat/MarkdownPictures.svelte
-  - apps/web/src/lib/mods/pages/everything/Everything.svelte
+  - mods/everything/pages/everything.svelte
   - packages/shared/ui/app/FileDialog.svelte
   - packages/shared/ui/app/FilePeek.svelte
   - packages/shared/ui/canvas/FilePreview.svelte
