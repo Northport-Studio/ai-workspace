@@ -16,5 +16,5 @@ body:
       empty: Nothing from Studio yet. Mention @Studio in the project chat to use a clip, a voice line or a template.
       columns:
         - { field: Title.text, label: Asset, link: entity }
-        - { field: kind, label: Kind }
+        - { field: kind, label: Kind, labels: { studio.clip: Clip, studio.phrase: Voice line, studio.template: Template, studio.video: Video } }
         - { field: Source.build, label: Build }

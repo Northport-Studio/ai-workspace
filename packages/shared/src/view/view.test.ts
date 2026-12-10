@@ -60,6 +60,8 @@ describe("views", () => {
 		const bad = (body: unknown[]) => checkView({ title: "x", slot: "home.card", body });
 		expect(bad([{ tabel: {} }])).toMatchObject({ ok: false, path: "body.0" });
 		expect(bad([{ table: { rows: "x", columns: [] } }])).toMatchObject({ ok: false, path: "body.0.table.columns" });
+		expect(bad([{ table: { rows: "x", columns: [{ field: "kind", labels: { "studio.clip": "Clip" } }] } }])).toMatchObject({ ok: true });
+		expect(bad([{ table: { rows: "x", columns: [{ field: "kind", labels: { "studio.clip": 3 } }] } }])).toMatchObject({ ok: false });
 		expect(bad([{ text: { text: "x", colour: "#f00" } }])).toMatchObject({ ok: false, path: "body.0.text" });
 		expect(bad([{ text: "hi", badge: "x" }])).toMatchObject({ ok: false });
 		expect(bad([{ divider: [{ text: "x" }] }])).toMatchObject({ ok: false, message: expect.stringContaining("holds no elements") });
