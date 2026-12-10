@@ -35,6 +35,8 @@ export const TOPICS: readonly DocTopic[] = [
 			"features/projects-and-specs",
 			"features/chat",
 			"features/agents",
+			"features/tickets",
+			"features/local-models",
 			"projects/agents-calling-agents",
 			"projects/another-computer",
 			"features/start-from-a-selection",

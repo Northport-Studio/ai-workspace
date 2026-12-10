@@ -193,14 +193,17 @@ A button, a menu item, a row action or a form calls an action:
 
 ## Custom elements
 
-When the elements aren't enough, such as a 3D viewer or a map, a mod can ship a script and show it with `frame: { src: elements/map.js }`, or write the page in the view with `frame: { html: "…" }`. Give one of them, not both. The page runs in a sandboxed frame:
+When the elements aren't enough, such as a 3D viewer, a map or a whole board, a mod can ship a script and show it with `frame: { src: elements/map.js }`, ship a page with `frame: { src: frames/board.html }`, or write the page in the view with `frame: { html: "…" }`. Give one of them, not both. An `.html` file's `<script src>` and `<link rel="stylesheet">` that name the mod's own files (relative to the page) are put inline; any other script or stylesheet is dropped. This works the same for a mod in Yard's folder and one imported at runtime: nothing is built. `fill: true` makes the frame fill a page's pane instead of fitting its content. The page runs in a sandboxed frame:
 
 - The sandbox is `allow-scripts` only, so the frame has its own origin and can't reach your cookies, Yard's storage or the page around it.
 - It loads Yard's frame page (`/view-frame.html`), which is then sent your page: inline `<script>` in `html` runs, as do your mod's files. If you host Yard yourself, serve that page with its own headers (see the deploy guide), not the app's content security policy.
 - Its content security policy allows only its own code and the mod's files. It has no network, unless the mod lists hosts in its `needs` (`"network: api.example.com"`, see [the reference](reference.md)); then it can reach those hosts over https and nothing else.
 - It is sent `data` (an expression; without it, the view's data) as plain JSON: `yard.on("data", (d) => …)` gets it when the frame is ready and again whenever it changes.
 - It sets its own height: it is resized to fit its content, or it calls `yard.resize(px)`. `height` is the height until then.
-- It calls actions with `yard.call(action, args)`, under the same rules as a button.
+- It calls actions with `yard.call(action, args)`, under the same rules as a button: the promise resolves with the action's answer, or with `{ needs_approval: true }` when the person must approve it first, and fails with the reason it was refused. Yard's own actions (`core.task.create`…) are open to it only when the mod lists them under `needs`.
+- It reads with `await yard.query(kind, { where, sort, limit })`: entities of the mod's own kinds or of a kind it lists as `read: <kind>`, as the person looking sees them, up to 200. `where` takes `{ "Review.state": ["plan", "work"] }` (a list matches any value); `sort` is a field (`Title.text`), with `-` first for the other way (`-Due.on`, latest first). `yard.watch(kind, f)` calls `f` whenever one of that kind changes, and returns a function that stops it.
+- `yard.open(href)` opens a page of the app (an address starting with `/`). `yard.me` is who is looking (`{ id, name }`), and `yard.theme` is `light` or `dark`, also set as `data-theme` on its `<html>`.
+- The app's colors, radii and fonts are CSS variables in the frame (`var(--surface)`, `var(--text-muted)`, `var(--accent)`, `var(--warn-bg)`, `var(--radius-control)`, `var(--font-ui)`…), and change with the theme, so a frame that uses them looks like the rest of Yard in light and dark. See [the Tickets board](../features/tickets.md) for a whole page made this way.
 - It keeps values in the mod's cache with `await yard.kv.get(key, scope)` and `await yard.kv.set(key, value, scope)`, as the person looking at it. `scope` is `member` (the default), `project` or `org`, with the same rights as `PUT …/mods/{mod}/kv/{key}`: a project value needs edit rights on the project, an org value an org admin. A value is plain JSON, up to 64 KB. Both return a promise that fails with the API's message.
 
 ## Yard's modules {#modules}

@@ -231,6 +231,8 @@ describe("frames from mod files (SDK v2)", () => {
 	test("modFrames collects every frame the views name", () => {
 		const views = [{ view: { root: { stack: [{ frame: { src: "frames/board.html", fill: true } }, { frame: { src: "nope.html" } }] } } }];
 		expect(Object.keys(modFrames(files, views))).toEqual(["frames/board.html"]);
+		// The checked shape too (what the API hands it): `{ type: "frame", src }`.
+		expect(Object.keys(modFrames(files, [{ view: normalizeView({ id: "page", title: "Board", slot: "pane.tab", body: [{ frame: { src: "frames/board.html" } }] }) }]))).toEqual(["frames/board.html"]);
 	});
 
 	test("theme tokens: only known names and plain values", () => {

@@ -162,7 +162,9 @@ export function modFrames(files: Readonly<Record<string, string>>, views: readon
 	const visit = (node: unknown): void => {
 		if (!node || typeof node !== "object") return;
 		if (Array.isArray(node)) return node.forEach(visit);
-		const frame = (node as { frame?: { src?: unknown } }).frame;
+		// As written (`frame: { src }`) or as checked (`{ type: "frame", src }`).
+		const raw = node as { frame?: { src?: unknown }; type?: unknown; src?: unknown };
+		const frame = raw.type === "frame" ? raw : raw.frame;
 		if (frame && typeof frame === "object" && typeof frame.src === "string" && !(frame.src in out)) {
 			const html = inlineFrameFile(files, frame.src);
 			if (html != null) out[frame.src] = html;
@@ -201,7 +203,7 @@ const KV_SCOPES: readonly FrameKvScope[] = ["member", "project", "org"];
 export const FRAME_KV_MAX = 64_000;
 /** A frame sends at most this much with one call or query (as JSON). */
 export const FRAME_ARGS_MAX = 32_000;
-/** An entity kind a frame names: `task`, `project`, `tickets.board`. */
+/** An entity kind a frame names: `task`, `project`, `notes.board`. */
 const KIND = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
 
 const isId = (id: unknown): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0;

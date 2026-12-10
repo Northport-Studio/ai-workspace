@@ -6,8 +6,9 @@ import { z as zod } from "zod";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
-import { adaptedId, entityAdapter, entityAdapters, type EntityAdapter } from "../lib/entities/adapters.ts";
-import { createEntity, deleteEntity, embedEntity, entityRow, getEntity, listStoreEntities, removeComponent, setComponent, type ListInput } from "../lib/entities/store.ts";
+import { adaptedId, entityAdapter } from "../lib/entities/adapters.ts";
+import { createEntity, deleteEntity, embedEntity, entityRow, getEntity, removeComponent, setComponent, type ListInput } from "../lib/entities/store.ts";
+import { listEntities } from "../lib/entities/list.ts";
 import { searchEntities } from "../lib/entities/search.ts";
 import { activeMods } from "../lib/mods/catalog.ts";
 import { mayRead } from "@yard/shared/mod";
@@ -115,12 +116,8 @@ export function registerEntityRoutes(v1: App, deps: AppDeps): void {
 		if (q.caller && q.caller !== "core") await checkCallerReads(db, scope, q.caller, q.kind);
 		const input: ListInput = { workspaceId: scope.workspace.id, kind: q.kind, has: q.has?.split(",").map((s) => s.trim()).filter(Boolean), where: parseWhere(q.where), q: q.q, place: q.place, before: q.cursor ? new Date(q.cursor) : undefined, limit: q.limit + 1 };
 		if (input.before && Number.isNaN(input.before.getTime())) throw new RequestError(400, "invalid_cursor");
-		const viewer = { userId: scope.auth.user.id };
 		// A kind an adapter shows lists its table's rows, and any the store holds of that kind too (made before it had one).
-		const fits = (a: EntityAdapter) => (input.has ?? []).every((type) => a.provides.includes(type)) && (input.where ?? []).every((w) => a.provides.includes(w.type)) && (!input.place || a.provides.includes("UsedIn"));
-		const sources = q.kind ? [...(entityAdapter(q.kind) && fits(entityAdapter(q.kind)!) ? [entityAdapter(q.kind)] : []), undefined] : [undefined, ...entityAdapters().filter(fits)];
-		const pages = await Promise.all(sources.map((adapter) => (adapter ? adapter.list(db, input, viewer) : listStoreEntities(db, input, viewer))));
-		const merged = pages.flat().sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+		const merged = await listEntities(db, input, { userId: scope.auth.user.id });
 		const entities = merged.slice(0, q.limit);
 		return c.json({ entities, cursor: merged.length > q.limit ? (entities.at(-1)?.createdAt ?? null) : null }, 200);
 	});

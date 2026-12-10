@@ -90,7 +90,7 @@ function modFolders(): string[] {
 }
 
 /** A mod's folder checked as this Yard runs it, under the id it is kept as. */
-export const checkMod = (files: ModFiles, id?: string): CheckedMod => checkModFiles(files, parseModFile, id, { modules: shippedModules() });
+export const checkMod = (files: ModFiles, id?: string, shipped = false): CheckedMod => checkModFiles(files, parseModFile, id, { modules: shippedModules(), shipped });
 
 const MODS_DIR = process.env.YARD_MODS_DIR ?? join(import.meta.dir, "../../../../../mods");
 
@@ -117,7 +117,7 @@ export function byYardMods(): Map<string, ModEntry> {
 	for (const id of ids) {
 		// The folder's name is the mod's id: a copy of a folder under another name is a mod of its own.
 		const files = rebaseModFiles(readFolder(join(MODS_DIR, id)), id);
-		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkMod(files, id), copiedFrom: null, baseFiles: null });
+		out.set(id, { id, source: "byyard", home: "byyard", homeId: null, origin: null, files, rev: 0, checked: checkMod(files, id, true), copiedFrom: null, baseFiles: null });
 	}
 	byYardCache = out;
 	for (const entry of out.values()) ensureKinds(entry);

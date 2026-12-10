@@ -15,6 +15,8 @@ import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
 import type { AppDeps } from "../../deps.ts";
 import { createEntity, deleteEntity, entityRow, getEntity, listStoreEntities, setComponent } from "../entities/store.ts";
 import { deliverOutbox } from "../entities/systems.ts";
+import { mayRead } from "@yard/shared/mod";
+import { listEntities } from "../entities/list.ts";
 import { activeMods, getKv, kvChanged, setKv, type ModEntry, type ModPlace } from "./catalog.ts";
 import { HttpStepError, runHttpStep } from "./outside.ts";
 import { AiStepError, runAiStep, runScriptStep } from "./steps.ts";
@@ -103,13 +105,19 @@ const systemUnit = (entry: ModEntry, system: string): Unit => {
 	return { name: system, steps: entry.checked.steps[def.steps] ?? [], write: true, params: {} };
 };
 
-function whereFilters(where: Record<string, unknown> | undefined, scope: Scope): { type: string; field: string; value: string }[] {
-	const out: { type: string; field: string; value: string }[] = [];
+function whereFilters(where: Record<string, unknown> | undefined, scope: Scope): { type: string; field: string; value: string; anyOf?: string[] }[] {
+	const out: { type: string; field: string; value: string; anyOf?: string[] }[] = [];
 	for (const [path, raw] of Object.entries(where ?? {})) {
 		const value = bindValue(raw, scope);
 		if (value === undefined || value === null || value === "") continue;
 		const match = path.match(/^((?:[a-z][a-z0-9-]*\.)?[A-Z][A-Za-z0-9]*)\.([A-Za-z0-9_.]+)$/);
 		if (!match) throw new StepFailure(`"${path}" is not Component.field`);
+		// A list matches any of its values (`Review.state: [plan, work]`), as a view's query does.
+		if (Array.isArray(value)) {
+			const anyOf = value.filter((v) => v !== undefined && v !== null && v !== "").map(String);
+			if (anyOf.length) out.push({ type: match[1]!, field: match[2]!, value: anyOf[0]!, anyOf });
+			continue;
+		}
 		out.push({ type: match[1]!, field: match[2]!, value: String(value) });
 	}
 	return out;
@@ -152,7 +160,10 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 			switch (step.type) {
 				case "query": {
 					const kind = step.kind ? String(bindValue(step.kind, scope)) : undefined;
-					out = await listStoreEntities(db, { workspaceId: place.workspaceId, kind, where: whereFilters(step.where, scope), limit: step.limit ?? 50 }, { userId: input.by });
+					// Its own kinds, and Yard's that it lists as `read: <kind>` and an org admin allowed (as its views read).
+					if (kind && !mayRead(entry.id, manifest.needs, kind)) throw new StepFailure(`${entry.id} does not list read: ${kind} under needs${entry.source !== "byyard" ? ", or an org admin has not allowed it" : ""}`);
+					const limit = step.limit ?? 50;
+					out = (await listEntities(db, { workspaceId: place.workspaceId, kind, where: whereFilters(step.where, scope), limit }, { userId: input.by })).slice(0, limit);
 					break;
 				}
 				case "create": {

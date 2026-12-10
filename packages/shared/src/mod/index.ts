@@ -67,6 +67,12 @@ export interface CheckOptions {
 	 * `module` must be one. Left out, modules are not checked here (the page says "no such module" when it draws one).
 	 */
 	modules?: readonly string[];
+	/**
+	 * Whether the files ship with this Yard (its `mods/` folder), when the caller knows: only those are allowed what
+	 * they list without an org admin's consent. Left out, a manifest's `by: "yard"` says so (a checker with no source).
+	 * An imported copy is never shipped, whatever its manifest says.
+	 */
+	shipped?: boolean;
 }
 
 export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: string, options: CheckOptions = {}): CheckedMod {
@@ -228,8 +234,8 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 	}
 
 	// Consent comes first when the mod asks for what an org admin allows (reading Yard's kinds, an agent, core actions).
-	// Yard's own mods ship with Yard and are allowed what they list.
-	if (manifest.by !== "yard" && guardedNeeds(manifest.needs).length && !out.setup.some((step) => step.type === "consent")) out.setup = [{ type: "consent" }, ...out.setup];
+	// Yard's own mods ship with Yard and are allowed what they list; an imported copy of one asks like any other.
+	if (!(options.shipped ?? manifest.by === "yard") && guardedNeeds(manifest.needs).length && !out.setup.some((step) => step.type === "consent")) out.setup = [{ type: "consent" }, ...out.setup];
 	if (!guardedNeeds(manifest.needs).length && out.setup.some((step) => step.type === "consent")) problems.push({ path: manifest.setup ?? "setup", message: "has a consent step, but the mod asks for nothing that needs consent (read:, agent:, core.task.*, core.project.*)" });
 
 	// `network: setup server.url`: a field of the setup, with that box, holds the address.

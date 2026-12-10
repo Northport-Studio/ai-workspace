@@ -39,7 +39,7 @@ export interface NavRow {
 	hover?: string;
 }
 
-/** The registry key of a mod's view at `path` in its folder: `views/hover.json` of `tickets` is `tickets/hover`. */
+/** The registry key of a mod's view at `path` in its folder: `views/hover.json` of `notes` is `notes/hover`. */
 export const viewKey = (mod: string, path: string): string => `${mod}/${path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, "")}`;
 
 /**

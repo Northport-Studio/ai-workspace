@@ -82,7 +82,7 @@ export const readKinds = (needs: readonly string[]) => parseNeeds(needs).flatMap
 /** The agents a mod adds that it asked for (`agent: local`): only these are offered. */
 export const agentNeeds = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "agent" ? [n.name] : []));
 
-/** Whether a mod may read entities of a kind: its own (`tickets.board`), or one it lists as `read: <kind>`. */
+/** Whether a mod may read entities of a kind: its own (`notes.board`), or one it lists as `read: <kind>`. */
 export function mayRead(mod: string, needs: readonly string[], kind: string): boolean {
 	return kind.startsWith(`${mod}.`) || readKinds(needs).includes(kind);
 }
