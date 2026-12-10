@@ -210,7 +210,8 @@ describe("local control in a running runner", () => {
 		expect(outcomes).toContain(windows ? "workspace.provision:error" : "workspace.provision:approved");
 		expect(outcomes).toContain("box.ensure:refused");
 		control.close();
-	});
+		// Making the workspace for real takes well under a second on Linux but brushes past Bun's 5 s default on Windows.
+	}, 30_000);
 });
 
 describe("the control socket", () => {
