@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { tempDir } from "@yard/shared/testing";
-import { DesktopBackend } from "./backend.ts";
+import { DesktopBackend, newLogLines, startFailureReason } from "./backend.ts";
 import { fixtureDeps } from "./fixtures.ts";
 import { serveDesktop } from "./server.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -362,5 +362,69 @@ describe("choosing the server", () => {
 		await backend.useServer("custom", "https://api.yard.example.com");
 		expect(used).toEqual([["custom", "https://api.yard.example.com"]]);
 		expect((await backend.state()).server).toMatchObject({ apiUrl: "https://api.yard.example.com" });
+	});
+});
+
+describe("a runner older than this app (a terminal install from before, say)", () => {
+	const OUTDATED = "2026-12-10T09:00:01Z yard: Not connected: the server closed the link (runner_outdated: Runner v0.51.0 is older than 0.60.0, the oldest supported. Update it: yard update)";
+
+	test("the reason a start failed is read from the lines the runner wrote since, the server's own sentence first", () => {
+		expect(startFailureReason(["2026-12-10T09:00:00Z yard: connecting", OUTDATED])).toBe("Runner v0.51.0 is older than 0.60.0, the oldest supported. Update it: yard update");
+		expect(startFailureReason(["yard: error: the token was refused by the server"])).toBe("the token was refused by the server");
+		expect(startFailureReason(["yard: connecting", "yard: connected"])).toBeNull();
+		expect(newLogLines(["a", "b", "c"], ["b", "c", "d", "e"])).toEqual(["d", "e"]);
+		expect(newLogLines(["a"], ["x", "y"])).toEqual(["x", "y"]);
+		expect(newLogLines(["a", "b"], ["a", "b"])).toEqual([]);
+	});
+
+	test("the window shows its version and leads with the problem, whose button updates it", async () => {
+		const backend = new DesktopBackend({ ...fixtureDeps("stopped"), runnerYard: async () => ({ path: "/usr/local/bin/yard", version: "0.12.0" }) });
+		const state = await backend.state();
+		expect(state.runnerVersion).toBe("0.12.0");
+		expect(state.problem).toMatchObject({ code: "YRD-UPDATE-002", fix: "update-runner", detail: "/usr/local/bin/yard is 0.12.0; this app has 0.14.0" });
+		// As new as this app: no problem.
+		const current = new DesktopBackend({ ...fixtureDeps("stopped"), runnerYard: async () => ({ path: "/usr/local/bin/yard", version: "0.14.0" }) });
+		expect((await current.state()).problem?.code).not.toBe("YRD-UPDATE-002");
+	});
+
+	test("a Start the server refuses fails with the server's reason, not a quiet Not running", async () => {
+		let started = false;
+		const backend = new DesktopBackend({
+			...fixtureDeps("stopped"),
+			yard: async (args: string[]) => ((started ||= args[0] === "service" && args[1] === "start"), 0),
+			recentLogs: async () => (started ? ["old line", OUTDATED] : ["old line"]),
+			startWaitMs: 2_000,
+		});
+		expect(await backend.service("start")).toBe(false);
+		const { task, problem } = await backend.state();
+		expect(task).toMatchObject({ kind: "service", running: false, ok: false, error: { code: "YRD-UPDATE-002", fix: "update-runner" } });
+		expect(task!.events.at(-1)).toEqual({ type: "detail", text: "Runner v0.51.0 is older than 0.60.0, the oldest supported. Update it: yard update" });
+		expect(problem?.code).toBe("YRD-UPDATE-002");
+	});
+
+	test("an old line in the log does not fail a Start that may still be coming up", async () => {
+		const backend = new DesktopBackend({ ...fixtureDeps("stopped"), yard: async () => 0, recentLogs: async () => [OUTDATED], startWaitMs: 50 });
+		expect(await backend.service("start")).toBe(true);
+	});
+
+	test("Update Yard here replaces its yard, then starts it; a yard it may not replace fails with why", async () => {
+		const calls: string[][] = [];
+		let refreshed = 0;
+		const yard = async (args: string[]) => (calls.push(args), 0);
+		const backend = new DesktopBackend({ ...fixtureDeps("stopped"), yard, refreshYard: async () => (refreshed++, true) });
+		await backend.fix("update-runner");
+		await Bun.sleep(5);
+		expect(refreshed).toBeGreaterThanOrEqual(1);
+		expect(calls.map((a) => a.slice(0, 2))).toEqual([["service", "start"]]);
+
+		const denied = new DesktopBackend({
+			...fixtureDeps("stopped"),
+			yard,
+			refreshYard: async () => {
+				throw new Error("cannot replace /usr/local/bin/yard (EACCES); update it with: yard update, or run the install script again");
+			},
+		});
+		expect(await denied.updateRunner()).toBe(false);
+		expect((await denied.state()).task).toMatchObject({ ok: false, error: { code: "YRD-UPDATE-002" }, events: [{ type: "detail", text: expect.stringContaining("EACCES") }] });
 	});
 });

@@ -7,7 +7,7 @@
  * local control and support details all go through here. No key or token passes through the window, and every side
  * effect comes in through `DesktopDeps` so it is tested without a machine.
  */
-import { type RunnerErrorReport, runnerError } from "@yard/shared";
+import { compareVersions, type RunnerErrorReport, runnerError, VERSION_RE } from "@yard/shared";
 import { redactSecrets } from "@yard/shared/redact";
 import type { CheckResult, Connection, Isolation, RunMode, ServerChoice, ServerKind, Task } from "@yard/shared/desktop";
 import type { RequestedBy } from "@yard/shared/protocol";
@@ -52,6 +52,13 @@ export interface DesktopDeps {
 	 * it was set up with). True when it was replaced; the runner uses it from its next start.
 	 */
 	refreshYard?(dataDir: string): Promise<boolean>;
+	/**
+	 * The `yard` the runner of `dataDir` starts (its service's program, or the copy in the data folder) and the version it
+	 * says it is (null when it does not run); null when there is none.
+	 */
+	runnerYard?(dataDir: string): Promise<{ path: string; version: string | null } | null>;
+	/** How long Start waits for the runner to answer, or to say in its log why it stopped (default 20 s). */
+	startWaitMs?: number;
 	/** What this computer has and lacks for workspaces run in `mode`. */
 	checks(dataDir: string, mode: RunMode): Promise<CheckResult[]>;
 	/** The mode saved in the folder's `config.json` (or set by RUNNER_MODE); null before a runner was set up there. */
@@ -110,6 +117,37 @@ export interface TraceLine {
 	text: string;
 }
 
+/** A runner refused for its version: the server's `runner_outdated` sentence, or what older runners say about it. */
+const OUTDATED_RE = /runner_outdated|is older than [\d.]+|too old for the API|versionMismatch/i;
+/** A token the server refused: starting again does not help. */
+const REFUSED_RE = /token (was )?(refused|rejected)|tokenRejected|not enrolled/i;
+
+/**
+ * Why a runner stopped right after it started, from its last log lines: the newest line that says it was refused for
+ * its version or its token. Null when the log shows neither (it may still be starting).
+ */
+export function startFailureReason(lines: string[]): string | null {
+	for (const raw of [...lines].reverse()) {
+		const line = redactSecrets(raw).trim();
+		if (!OUTDATED_RE.test(line) && !REFUSED_RE.test(line)) continue;
+		// The API's own sentence when there is one: `runner_outdated: Runner v0.51.0 is older than 0.60.0, …`.
+		const said = /runner_outdated: ([^)]*)/.exec(line)?.[1] ?? line.replace(/^.*?\b(error|fatal|warn)\b[:\s]*/i, "");
+		return said.replace(/^yard:\s*/, "").slice(0, 300);
+	}
+	return null;
+}
+
+/**
+ * The lines of `after` that were not in `before` (two reads of a log's last lines): what follows the longest end of
+ * `before` that `after` starts with. All of `after` when they do not overlap.
+ */
+export function newLogLines(before: string[], after: string[]): string[] {
+	for (let k = Math.min(before.length, after.length); k > 0; k--) {
+		if (after.slice(0, k).every((line, i) => line === before[before.length - k + i])) return after.slice(k);
+	}
+	return after;
+}
+
 /** A task's event as one line of the trace. */
 function eventLine(e: SetupEvent): string | null {
 	switch (e.type) {
@@ -161,6 +199,11 @@ export class DesktopBackend {
 	readonly trace: TraceLine[] = [];
 	private traceN = 0;
 	private answered = false;
+	/** The `yard` the runner here starts and its version (`runnerYard`), asked at most every minute and after Start or a fix. */
+	private build: { path: string; version: string | null } | null = null;
+	private buildAt = 0;
+	/** Why the last Start did not bring the runner up, from its log: shown until it runs. */
+	private startFailure: string | null = null;
 
 	note(text: string): void {
 		const line = { n: ++this.traceN, at: new Date().toISOString(), text };
@@ -258,10 +301,14 @@ export class DesktopBackend {
 		await this.step("Checking the Yard server", () => this.refreshServer(false));
 		const connections = await this.step("Reading who this computer runs for", () => this.d.connections(this.dataDir));
 		const names = this.namesFor(((running as { workspaces?: { id: string }[] } | null)?.workspaces ?? []).map((w) => w.id));
+		if (running) this.startFailure = null;
+		else await this.step("Asking the runner's yard which version it is", () => this.refreshBuild(false)).catch(() => null);
 		if (!this.answered) this.note("Ready: showing the window");
 		this.answered = true;
 		return {
 			version: this.d.version,
+			/** The version of the runner here: what it says while it runs, else what its executable says; null when unknown. */
+			runnerVersion: (running as { version?: string } | null)?.version ?? this.build?.version ?? null,
 			platform: this.d.platform,
 			account: this.account,
 			server: this.server,
@@ -303,6 +350,10 @@ export class DesktopBackend {
 	problem(running: { connected?: boolean } | null, updates: { outcome?: string; at?: string; to?: string; from?: string }[] = []): RunnerErrorReport | null {
 		const failing = this.checks?.find((c) => c.error && (c.state === "failed" || c.state === "missing") && c.id !== "image");
 		if (failing?.error) return failing.error;
+		// A runner that does not run because it is older than this app (and likely than the server accepts): the press
+		// that fixes it puts this app's build in its place.
+		const outdated = this.outdated(running);
+		if (outdated) return runnerError("YRD-UPDATE-002", outdated);
 		if (running && running.connected === false) return runnerError("YRD-ONLINE-001");
 		const last = updates.at(-1);
 		if (last?.outcome === "rolled_back" && last.at && Date.now() - Date.parse(last.at) < 24 * 3600_000) return runnerError("YRD-UPDATE-001", `${last.to} did not come online; ${last.from} runs again`);
@@ -391,6 +442,8 @@ export class DesktopBackend {
 				return this.run("fix", "Restarting Yard", ["service", "restart", "--data-dir", this.dataDir]);
 			case "sign-in":
 				return this.connect();
+			case "update-runner":
+				return this.updateRunner();
 			default:
 				return false;
 		}
@@ -542,7 +595,7 @@ export class DesktopBackend {
 	async service(action: "start" | "stop"): Promise<boolean> {
 		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
 		// Start runs this app's build: a copy left from before an update would only do what it did before.
-		if (action === "start") await this.d.refreshYard?.(this.dataDir).catch(() => false);
+		if (action === "start") await this.refreshRunnerYard().catch(() => false);
 		// A runner set up in a terminal (`yard runner up` without a service) has no background service yet: Start installs
 		// one, run from a copy of yard in the data folder (never the app's own file, which an update replaces).
 		if (action === "start" && this.d.serviceInstalled?.(this.dataDir) === false) {
@@ -551,7 +604,102 @@ export class DesktopBackend {
 			return this.run("service", "Installing and starting Yard on this computer", ["service", "install", "--data-dir", this.dataDir], undefined, argv);
 		}
 		const argv = this.d.installedYard?.(this.dataDir) ?? undefined;
-		return this.run("service", action === "start" ? "Starting Yard on this computer" : "Stopping Yard on this computer", ["service", action, "--data-dir", this.dataDir], undefined, argv);
+		// The log as it was, so only what the runner writes from now on can explain a failed start.
+		const before = action === "start" ? await this.d.recentLogs(this.dataDir, 80).catch(() => []) : [];
+		const ok = await this.run("service", action === "start" ? "Starting Yard on this computer" : "Stopping Yard on this computer", ["service", action, "--data-dir", this.dataDir], undefined, argv);
+		return ok && action === "start" ? this.confirmStarted(before) : ok;
+	}
+
+	/** "Update Yard on this computer": this app's build in place of the runner's older one, then Start. */
+	async updateRunner(): Promise<boolean> {
+		if (this.task?.running) throw new Error("something is already being set up; wait for it to finish");
+		const task: Task = { kind: "service", label: "Updating Yard on this computer", running: true, ok: null, events: [], error: null };
+		this.task = task;
+		try {
+			await this.refreshRunnerYard();
+		} catch (err) {
+			const text = err instanceof Error ? err.message : String(err);
+			Object.assign(task, { running: false, ok: false, events: [{ type: "detail", text }], error: runnerError("YRD-UPDATE-002", text) });
+			return false;
+		}
+		task.running = false;
+		task.ok = true;
+		// Stopped first when it runs (or is stuck restarting), so the service starts the new build.
+		if (await this.ask({ op: "status" })) await this.service("stop");
+		return this.service("start");
+	}
+
+	/** Replaces the runner's `yard` with this app's when it is older, and says so in the trace; errors are thrown. */
+	private async refreshRunnerYard(): Promise<boolean> {
+		const before = this.build?.version;
+		try {
+			const replaced = (await this.d.refreshYard?.(this.dataDir)) ?? false;
+			if (replaced) {
+				this.note(`Replaced the runner's yard${before ? ` ${before}` : ""} with this app's ${this.d.version}`);
+				this.startFailure = null;
+			}
+			return replaced;
+		} catch (err) {
+			this.note(`Could not replace the runner's yard: ${err instanceof Error ? err.message : String(err)}`);
+			throw err;
+		} finally {
+			await this.refreshBuild(true).catch(() => null);
+		}
+	}
+
+	private async refreshBuild(force: boolean): Promise<void> {
+		if (!this.d.runnerYard || (!force && Date.now() - this.buildAt < 60_000)) return;
+		this.buildAt = Date.now();
+		this.build = await this.d.runnerYard(this.dataDir);
+	}
+
+	/**
+	 * Why the runner here does not run because of its version, or null: the reason its last Start gave (the server's
+	 * `runner_outdated` sentence), else its `yard` being older than this app's while it does not run.
+	 */
+	private outdated(running: { connected?: boolean } | null): string | null {
+		if (running) return null;
+		if (this.startFailure && OUTDATED_RE.test(this.startFailure)) return this.startFailure;
+		const v = this.build?.version;
+		if (v && VERSION_RE.test(v) && VERSION_RE.test(this.d.version) && compareVersions(v, this.d.version) < 0) return `${this.build!.path} is ${v}; this app has ${this.d.version}`;
+		return null;
+	}
+
+	/**
+	 * After `service start` said yes: waits for the runner to answer on this computer. A runner that stops at once (the
+	 * server refused its version or its token) says why in its log; that line becomes the failed Start's reason, which
+	 * the window shows, instead of a quiet "Not running".
+	 */
+	private async confirmStarted(before: string[], waitMs = this.d.startWaitMs ?? 20_000): Promise<boolean> {
+		const task = this.task;
+		if (!task) return true;
+		task.running = true;
+		const until = Date.now() + waitMs;
+		let reason: string | null = null;
+		try {
+			while (Date.now() < until) {
+				if (await this.ask({ op: "status" })) {
+					this.startFailure = null;
+					return true;
+				}
+				reason = startFailureReason(newLogLines(before, await this.d.recentLogs(this.dataDir, 80).catch(() => [])));
+				if (reason) break;
+				await Bun.sleep(1_000);
+			}
+			if (!reason) {
+				this.note("Yard's service started but the runner does not answer yet: it may still be starting");
+				return true;
+			}
+			this.startFailure = reason;
+			this.note(`Yard stopped right after it started: ${reason}`);
+			task.events = [...task.events, { type: "detail", text: reason }];
+			task.ok = false;
+			task.error = runnerError(OUTDATED_RE.test(reason) ? "YRD-UPDATE-002" : "YRD-SERVICE-001", reason);
+			await this.refreshBuild(true).catch(() => null);
+			return false;
+		} finally {
+			task.running = false;
+		}
 	}
 
 	/** "Test connection": the runner answers here, is linked to the server, and the server answers this computer too. */
