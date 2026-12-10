@@ -24,7 +24,7 @@ export const VIEW_ELEMENT_GROUPS = {
 	media: ["image", "file", "embed", "frame", "svg", "canvas"],
 	input: ["button", "menu", "form", "input", "textarea", "select", "toggle", "filter"],
 	feedback: ["empty", "loading", "error"],
-	reuse: ["component"],
+	reuse: ["component", "module"],
 } as const;
 export const VIEW_ELEMENTS = Object.values(VIEW_ELEMENT_GROUPS).flat() as string[];
 export type ViewElement = (typeof VIEW_ELEMENT_GROUPS)[keyof typeof VIEW_ELEMENT_GROUPS][number];
@@ -39,6 +39,24 @@ export const TEXT_STYLES = ["display", "title", "heading", "body", "small", "mon
 export const TEXT_TONES = ["default", "muted", "info", "success", "warning", "danger", "accent"] as const;
 /** Font families a view may ask for: the system face, the product face, mono, and a font the mod ships (`mod:<file>`). */
 export const FONT_FAMILIES = ["system", "product", "mono", "serif"] as const;
+
+/** A `module` element's `src`: one of Yard's own modules, by name. */
+export const MODULE_PREFIX = "yard:";
+export const MODULE_SRC = /^yard:[a-z][a-z0-9-]*$/;
+
+/** The modules a view draws (`yard:<name>`), depth first. */
+export function moduleRefs(nodes: readonly ViewNode[]): string[] {
+	const found: string[] = [];
+	const walk = (list: readonly ViewNode[]) => {
+		for (const node of list) {
+			if (node.type === "module" && typeof node.src === "string" && !found.includes(node.src)) found.push(node.src);
+			if (node.children) walk(node.children);
+			if (node.type === "tabs") for (const tab of node.tabs as { body: ViewNode[] }[]) walk(tab.body);
+		}
+	};
+	walk(nodes);
+	return found;
+}
 
 /** What a button, a menu item or a row action calls, and with what. */
 export const ViewAction = z.object({
@@ -142,6 +160,12 @@ const ELEMENT_PROPS: Record<string, z.ZodObject> = {
 	canvas: z.object({ width: z.number().int().min(1).max(4000).default(300), height: z.number().int().min(1).max(4000).default(150), title: z.string().max(120).optional(), background: z.enum(["none", "surface", "subtle", "bg"]).optional(), shapes: z.array(CanvasShape).min(1).max(200) }),
 	/** A named component (`name` from this mod, `mod/name` from another), with its params. */
 	component: z.object({ name: z.string().regex(/^([a-z][a-z0-9-]*\/)?[a-zA-Z][\w-]*$/, "a component is name or mod/name"), with: z.record(z.string().regex(/^[a-zA-Z_]\w*$/), z.unknown()).optional() }),
+	/**
+	 * Yard's own code by name (`yard:plan`, `MODULE_PREFIX`): a page of Yard's, loaded only when it is drawn and given
+	 * the view's mod (its key–value cache, its actions). It is how a By Yard mod's page is its view rather than a page
+	 * Yard draws on its own. A mod's own code never runs in Yard's document: it runs in a `frame`.
+	 */
+	module: z.object({ src: z.string().regex(MODULE_SRC, "a module is yard:<name>; a mod's own code runs in a frame"), with: z.record(z.string().regex(/^[a-zA-Z_]\w*$/), z.unknown()).optional() }),
 	button: ViewAction.extend({ label: looseString, variant: z.enum(["primary", "secondary", "ghost", "danger"]).optional() }),
 	menu: z.object({ label: looseString, items: z.array(ViewAction).max(30) }),
 	form: z.object({ submit: ViewAction, fields: z.array(z.object({ name: z.string().max(80), label: z.string().max(120), input: z.enum(["input", "textarea", "select", "multiselect", "toggle", "date", "secret", "number"]).default("input"), options: z.array(z.string().max(120)).max(100).optional(), required: z.boolean().optional(), placeholder: z.string().max(200).optional(), value: z.unknown().optional() })).max(40) }),

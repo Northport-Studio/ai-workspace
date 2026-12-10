@@ -20,6 +20,7 @@
 	import StatTile from "../settings/StatTile.svelte";
 	import ViewCanvas from "./ViewCanvas.svelte";
 	import ViewFrame from "./ViewFrame.svelte";
+	import ViewModule from "./ViewModule.svelte";
 	import Self from "./ViewNode.svelte";
 	import ViewStat from "./ViewStat.svelte";
 	import ViewSvg from "./ViewSvg.svelte";
@@ -349,7 +350,7 @@
 		{#if p.html || script}
 			<!-- Only what `data` names is sent; without it, the view's data (never the host or the session). -->
 			<div class="flex min-w-0 flex-col gap-1">
-				<ViewFrame {script} html={p.html} data={p.data ? run(p.data, scope) : scope} network={host.frameNetwork ?? []} theme={host.theme ?? "light"} title={p.title ?? "Custom element"} height={p.height ?? 240} oncall={(action, args) => call({ action, with: args })} />
+				<ViewFrame {script} html={p.html} data={p.data ? run(p.data, scope) : scope} network={host.frameNetwork ?? []} theme={host.theme ?? "light"} title={p.title ?? "Custom element"} height={p.height ?? 240} oncall={(action, args) => call({ action, with: args })} kv={host.kv} />
 				<span class="text-small text-fg-muted">Drawn by the {p.html ? "view" : "mod"} in a sandbox</span>
 			</div>
 		{:else}
@@ -363,6 +364,8 @@
 		<ViewSvg markup={p.markup} {scope} title={p.title} width={p.width} height={p.height} />
 	{:else if node.type === "canvas"}
 		<ViewCanvas ops={canvasOps(p.shapes as CanvasShape[], scope)} width={p.width ?? 300} height={p.height ?? 150} title={p.title} background={p.background} />
+	{:else if node.type === "module"}
+		<ViewModule src={p.src} found={host.module?.(p.src, bindArgs(p.with ?? {}, scope)) ?? null} />
 	{:else if node.type === "component"}
 		{@const def = depth < 8 ? host.component?.(p.name) : null}
 		{#if def}

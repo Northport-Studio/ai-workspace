@@ -6,7 +6,8 @@
 	 * message (`oncall`). A new document loads a new frame. Stateless: the height goes straight onto the element, and
 	 * `data-frame-ready` once its document is up.
 	 */
-	import { FRAME_SANDBOX, FRAME_SHELL, frameData, frameDocument, frameShellMessage, readFrameMessage } from "../../src/view/index.ts";
+	import { FRAME_SANDBOX, FRAME_SHELL, frameData, frameDocument, frameReply, frameShellMessage, readFrameMessage } from "../../src/view/index.ts";
+	import type { ViewKv } from "./host.ts";
 
 	interface Props {
 		/** The mod's script, by URL, with the origin its files come from. */
@@ -22,9 +23,11 @@
 		/** Its height until it says its own. */
 		height?: number;
 		oncall?: (action: string, args: Record<string, unknown>) => void;
+		/** Its mod's key–value cache (`yard.kv`), read and written as the person; without it, a frame's kv calls fail. */
+		kv?: ViewKv;
 	}
 
-	let { script = null, html, data, network = [], theme = "light", title = "Custom element", height = 240, oncall }: Props = $props();
+	let { script = null, html, data, network = [], theme = "light", title = "Custom element", height = 240, oncall, kv }: Props = $props();
 
 	const doc = $derived(frameDocument({ scriptUrl: script?.url, html: script ? undefined : (html ?? ""), assetOrigin: script?.origin ?? null, theme, network }));
 
@@ -50,6 +53,17 @@
 				el.dataset.frameReady = "";
 				send();
 			} else if (msg?.type === "call") oncall?.(msg.action, msg.with);
+			else if (msg?.type === "kv") {
+				// The frame waits for its answer by id; the window that asked gets it, nothing else.
+				const target = el.contentWindow;
+				const answer = (reply: ReturnType<typeof frameReply>) => target?.postMessage(reply, "*");
+				if (!kv) answer(frameReply(msg.id, { ok: false, error: "This frame has no key–value cache here." }));
+				else
+					(msg.op === "get" ? kv.get(msg.key, msg.scope) : kv.set(msg.key, msg.value, msg.scope).then(() => msg.value)).then(
+						(value) => answer(frameReply(msg.id, { ok: true, value })),
+						(err: unknown) => answer(frameReply(msg.id, { ok: false, error: (err as Error)?.message || "It could not be kept." })),
+					);
+			}
 		};
 		addEventListener("message", listen);
 		return {

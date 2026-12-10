@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, featureOfOp, featureOffMessage, featureOfPlace, featureOfRoute, featureOfSheet, shellParts } from "./index.ts";
+import { checkModFiles, FEATURE_DEFS, FEATURES, featureOfMod, featureOfModule, featureOfOp, featureOffMessage, featureOfPlace, featureOfRoute, featureOfSheet, isYardModule, shellParts, yardModules } from "./index.ts";
 
 const parse = (_path: string, text: string) => Bun.YAML.parse(text);
 
@@ -37,9 +37,32 @@ describe("Yard's features as mods (plan 05)", () => {
 		expect(featureOfMod("health-checks", undefined)).toBeNull();
 		const claimed = checkModFiles({ "mod.json": JSON.stringify({ id: "my-checks", name: "Mine", version: "1.0.0", feature: "health" }) }, parse, "my-checks");
 		expect(claimed.problems.map((p) => p.path)).toContain("mod.json#feature");
-		const page = JSON.stringify({ id: "page", title: "Monitors", slot: "pane.tab", body: [] });
+		const page = JSON.stringify({ id: "page", title: "Monitors", slot: "pane.tab", body: [{ module: { src: "yard:health-checks" } }] });
 		const copy = checkModFiles({ "mod.json": JSON.stringify({ id: "health-checks", name: "Health checks", version: "1.0.1", feature: "health", views: ["views/page.json"] }), "views/page.json": page }, parse, "health-checks");
 		expect(copy.problems).toEqual([]);
+	});
+
+	test("a feature's page view draws its page: an empty body is refused, a module must be one of Yard's", () => {
+		const manifest = JSON.stringify({ id: "health-checks", name: "Health checks", version: "1.0.1", feature: "health", views: ["views/page.json"] });
+		const check = (body: unknown[]) => checkModFiles({ "mod.json": manifest, "views/page.json": JSON.stringify({ id: "page", title: "Monitors", slot: "pane.tab", body }) }, parse, "health-checks").problems;
+		expect(check([]).map((p) => p.message).join()).toContain("the page draws nothing");
+		expect(check([{ module: { src: "yard:nope" } }]).map((p) => p.message).join()).toContain("not one of Yard's modules");
+		// Elements of its own in place of Yard's page, or around it.
+		expect(check([{ text: "Our own monitors page" }])).toEqual([]);
+		expect(check([{ text: "Above" }, { module: { src: "yard:health-checks" } }])).toEqual([]);
+		// A mod's own code is never a module: it runs in a frame.
+		expect(check([{ module: { src: "https://evil.example/x.js" } }]).map((p) => p.message).join()).toContain("runs in a frame");
+	});
+
+	test("Yard's modules are the pages of its features, named by their mods", () => {
+		expect(yardModules()).toContain("yard:plan");
+		expect(yardModules()).toContain("yard:health-checks");
+		expect(yardModules()).not.toContain("yard:sidebar");
+		expect(yardModules()).not.toContain("yard:messages");
+		expect(isYardModule("yard:docs")).toBe(true);
+		expect(featureOfModule("yard:health-checks")).toBe("health");
+		expect(featureOfModule("yard:composer")).toBeNull();
+		expect(featureOfModule("plan")).toBeNull();
 	});
 
 	test("a copy of a feature with a page keeps its page view; a part of the frame has none to keep", () => {
@@ -79,6 +102,8 @@ describe("Yard's features as mods (plan 05)", () => {
 			const checked = checkModFiles(files, parse, FEATURE_DEFS[key].mod);
 			expect(checked.problems).toEqual([]);
 			expect(checked.views.map((v) => ({ path: v.path, id: v.view.id, slots: v.view.slots }))).toEqual([{ path: "views/page.json", id: "page", slots: ["pane.tab"] }]);
+			// The view is the page: it draws Yard's page module, by its mod's name.
+			expect(checked.views[0]!.view.body).toEqual([{ type: "module", src: `yard:${FEATURE_DEFS[key].mod}` }]);
 		}
 	});
 

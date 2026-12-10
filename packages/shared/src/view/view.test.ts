@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { actionReady, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameShellMessage, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
+import { actionReady, applyQuery, bindArgs, bindValue, chartData, checkView, FRAME_KV_MAX, FRAME_SANDBOX, FRAME_SHELL, fieldOf, formatValue, frameCsp, frameDocument, frameReply, frameShellMessage, interpolate, mayCall, normalizeView, queryParams, readFrameMessage, run } from "./index.ts";
 
 const issue = (id: string, title: string, state: string, due: string | null, level = "low") => ({ id: `jira.issue:${id}`, kind: "jira.issue", components: { Title: { data: { text: title } }, Status: { data: { state } }, ...(due ? { Due: { data: { on: due } } } : {}), "jira.Priority": { data: { level } } } });
 const issues = [issue("a", "Refunds fail", "todo", "2026-12-20", "high"), issue("b", "Slow export", "doing", "2026-12-10"), issue("c", "Old bug", "done", null)];
@@ -117,6 +117,40 @@ describe("custom elements", () => {
 		expect(readFrameMessage({ yard: 1, type: "call", action: "jira.move", with: { to: "done" } })).toEqual({ type: "call", action: "jira.move", with: { to: "done" } });
 		expect(readFrameMessage({ yard: 1, type: "eval", code: "x" })).toBeNull();
 		expect(readFrameMessage({ type: "call", action: "x" })).toBeNull();
+	});
+
+	test("keep values in their mod's cache by message: only get and set, a known scope, a key and plain JSON of a bounded size", () => {
+		expect(readFrameMessage({ yard: 1, type: "kv", id: 1, op: "get", key: "board.zoom", scope: "member" })).toEqual({ type: "kv", id: 1, op: "get", key: "board.zoom", scope: "member", value: null });
+		expect(readFrameMessage({ yard: 1, type: "kv", id: 2, op: "set", key: "k", scope: "project", value: { a: [1, 2] } })).toEqual({ type: "kv", id: 2, op: "set", key: "k", scope: "project", value: { a: [1, 2] } });
+		expect(readFrameMessage({ yard: 1, type: "kv", id: 3, op: "delete", key: "k", scope: "member" })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "kv", id: 3, op: "get", key: "k", scope: "everyone" })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "kv", id: "3", op: "get", key: "k", scope: "member" })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "kv", id: 4, op: "get", key: "", scope: "member" })).toBeNull();
+		expect(readFrameMessage({ yard: 1, type: "kv", id: 5, op: "set", key: "k", scope: "member", value: "x".repeat(FRAME_KV_MAX) })).toBeNull();
+		expect(frameReply(7, { ok: true, value: { at: new Date(0) } })).toEqual({ yard: 1, type: "reply", id: 7, ok: true, value: { at: "1970-01-01T00:00:00.000Z" } });
+		expect(frameReply(8, { ok: false, error: "nope" })).toEqual({ yard: 1, type: "reply", id: 8, ok: false, error: "nope" });
+	});
+
+	test("the bridge asks for a value by message and resolves with the parent's reply", async () => {
+		const doc = frameDocument({ html: "", assetOrigin: null, theme: "light" });
+		const script = /<script>([\s\S]*?)<\/script>/.exec(doc)?.[1] ?? "";
+		const sent: { id: number; op: string; key: string; scope: string; value: unknown }[] = [];
+		const listeners: ((e: { source: unknown; data: unknown }) => void)[] = [];
+		const parent = { postMessage: (m: { type: string }) => m.type === "kv" && sent.push(m as never) };
+		const win: { yard?: { kv: { get: (k: string, s?: string) => Promise<unknown>; set: (k: string, v: unknown) => Promise<unknown> } } } = {};
+		new Function("window", "parent", "addEventListener", "document", script)(win, parent, (_t: string, f: (e: { source: unknown; data: unknown }) => void) => listeners.push(f), { documentElement: { scrollHeight: 10 } });
+		const reading = win.yard!.kv.get("zoom", "project");
+		const writing = win.yard!.kv.set("zoom", 2);
+		expect(sent.map(({ op, key, scope, value }) => ({ op, key, scope, value }))).toEqual([
+			{ op: "get", key: "zoom", scope: "project", value: null },
+			{ op: "set", key: "zoom", scope: "member", value: 2 },
+		]);
+		// A reply from anyone but the parent is ignored.
+		for (const f of listeners) f({ source: {}, data: frameReply(sent[0]!.id, { ok: true, value: 99 }) });
+		for (const f of listeners) f({ source: parent, data: frameReply(sent[0]!.id, { ok: true, value: 1.5 }) });
+		for (const f of listeners) f({ source: parent, data: frameReply(sent[1]!.id, { ok: false, error: "Only org admins" }) });
+		expect(await reading).toBe(1.5);
+		await expect(writing).rejects.toThrow("Only org admins");
 	});
 });
 
