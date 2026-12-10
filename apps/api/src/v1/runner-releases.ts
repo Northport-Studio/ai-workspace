@@ -8,7 +8,7 @@ import { DESKTOP_INSTALLERS, DESKTOP_UPDATER_JSON, DesktopReleases } from "../li
 import { RUNNER_COMPOSE_VERSION } from "../lib/install-scripts.ts";
 import { errorResponses, jsonRes } from "../lib/openapi.ts";
 import { openReleaseStores, type ServedFile } from "../lib/release-store.ts";
-import { RunnerDist } from "../lib/runner-dist.ts";
+import { RunnerDist, runnerDownloadUrl } from "../lib/runner-dist.ts";
 
 const tags = ["runners"];
 
@@ -53,7 +53,7 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 		return c.json(
 			{
 				latest: latest
-					? { version: latest.version, builtAt: latest.builtAt, files: latest.files.map((f) => ({ ...f, url: `${base}/v1/runner/releases/${latest.version}/${f.name}` })) }
+					? { version: latest.version, builtAt: latest.builtAt, files: latest.files.map((f) => ({ ...f, url: runnerDownloadUrl(base, latest.version, f) })) }
 					: null,
 				installScript: { sh: `${base}/install.sh`, ps1: `${base}/install.ps1` },
 				composeFile: `${base}/runner-compose.yml`,
@@ -73,7 +73,10 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 		if (!file) throw new RequestError(404, "release_not_found");
 		if ("redirect" in file) return redirectTo(c, file.redirect);
 		c.header("Content-Type", file.contentType);
-		c.header("Cache-Control", version === "latest" ? "public, max-age=60" : "public, max-age=31536000, immutable");
+		// Immutable only at the URL that names these exact bytes (`?sha256=`, runnerDownloadUrl): a version published again
+		// with `--replace` gets new bytes under the same path, and a CDN holding the old ones for a year broke `yard update`.
+		const exact = version !== "latest" && c.req.query("sha256") === file.sha256;
+		c.header("Cache-Control", exact ? "public, max-age=31536000, immutable" : "public, max-age=60");
 		if ("inline" in file) {
 			c.header("Content-Length", String(file.inline.length));
 			return c.body(file.inline, 200);
