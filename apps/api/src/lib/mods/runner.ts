@@ -24,6 +24,10 @@ const MAX_DEPTH = 4;
 const MAX_STEPS = 50;
 /** Items one `create` with `each` makes or sets. */
 const MAX_EACH = 1000;
+/** Items one `call` with `each` runs for: each is a whole action. */
+const MAX_CALLS = 200;
+/** An `if` that binds to something true; an empty list is not. */
+const holds = (value: unknown): boolean => !!value && !(Array.isArray(value) && value.length === 0);
 
 /** Projects and chats are there where the API runs in full: core actions that start or answer projects need them. */
 export type RunDeps = Pick<AppDeps, "db" | "broker" | "links" | "sealed" | "secrets" | "vaults" | "agents" | "env"> & Partial<Pick<AppDeps, "containers" | "chats">>;
@@ -255,19 +259,49 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 					if (depth >= MAX_DEPTH) throw new StepFailure("Actions call each other too deeply");
 					const target = step.action;
 					if (!target.startsWith(`${entry.id}.`) && !manifest.needs.includes(target)) throw new StepFailure(`${entry.id} does not list ${target} under needs${isCoreAction(target) && entry.source !== "byyard" ? ", or an org admin has not allowed it" : ""}`);
+					let callOne: (itemScope: Scope) => Promise<{ status: ModRunResult["status"]; result: unknown; ask: string | null }>;
 					if (isCoreAction(target)) {
 						const core = coreAction(target);
 						if (core.write && !unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot call ${target}, which changes data`);
-						out = await runCoreAction({ deps, place, by: input.by }, target, bindArgs(step.with, scope));
+						callOne = async (itemScope) => ({ status: "done", result: await runCoreAction({ deps, place, by: input.by }, target, bindArgs(step.with, itemScope)), ask: null });
+					} else {
+						const owner = await actionOwner(deps, place, target);
+						const called = actionUnit(owner, target);
+						// A write action is approved where it starts: an action that reads cannot reach one, or an agent could change data with no person asked.
+						if (called.write && !unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot call ${target}, which changes data`);
+						callOne = (itemScope) => runSteps(deps, input, owner, called, bindArgs(step.with, itemScope), depth + 1, log, touched, spent);
+					}
+					if (step.each === undefined) {
+						if (step.if !== undefined && !holds(bindValue(step.if, scope))) {
+							out = null;
+							note = `${target}: skipped`;
+							break;
+						}
+						const inner = await callOne(scope);
+						if (inner.status !== "done") return inner;
+						out = inner.result;
 						break;
 					}
-					const owner = await actionOwner(deps, place, target);
-					const called = actionUnit(owner, target);
-					// A write action is approved where it starts: an action that reads cannot reach one, or an agent could change data with no person asked.
-					if (called.write && !unit.write) throw new StepFailure(`${unit.name} is not marked write, so it cannot call ${target}, which changes data`);
-					const inner = await runSteps(deps, input, owner, called, bindArgs(step.with, scope), depth + 1, log, touched, spent);
-					if (inner.status !== "done") return inner;
-					out = inner.result;
+					const items = bindValue(step.each, scope) ?? [];
+					if (!Array.isArray(items)) throw new StepFailure(`each: ${step.each} is not a list`);
+					if (items.length > MAX_CALLS) throw new StepFailure(`each: ${items.length} items, more than ${MAX_CALLS}`);
+					const ran: unknown[] = [];
+					const results: unknown[] = [];
+					const failed: { item: unknown; error: string }[] = [];
+					for (const item of items) {
+						const itemScope: Scope = { ...scope, item, $item: item, $done: ran };
+						if (step.if !== undefined && !holds(bindValue(step.if, itemScope))) continue;
+						ran.push(item);
+						try {
+							const inner = await callOne(itemScope);
+							if (inner.status === "done") results.push(inner.result);
+							else failed.push({ item, error: inner.status === "waiting" ? "waits for a person's yes" : "failed" });
+						} catch (err) {
+							failed.push({ item, error: err instanceof Error ? err.message : String(err) });
+						}
+					}
+					out = { ran: ran.length, results, failed };
+					note = `${target} × ${ran.length}${failed.length ? `: ${failed.length} failed` : ""}`;
 					break;
 				}
 				case "ask": {

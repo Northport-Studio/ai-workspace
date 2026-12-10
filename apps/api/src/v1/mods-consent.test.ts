@@ -4,9 +4,9 @@
  * starts runs with that person's rights and only with their approval; Plan's tasks still work through the same code.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ModRunResult, ModSetupDto, TaskDto } from "@yard/shared/contract";
+import type { ModRunResult, ModSetupDto, StoredEntityList, TaskDto } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { modSource, task } from "../db/schema/index.ts";
+import { crewRule, modSource, task } from "../db/schema/index.ts";
 import { reviewState } from "../lib/entities/adapters.ts";
 import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -28,6 +28,7 @@ describe("consent and core actions for an imported mod", () => {
 	let alex: TestUser;
 	let mia: TestUser;
 	let base: string;
+	let wsId: string;
 	const json = okJson;
 	const run = (who: TestUser, action: string, args: Record<string, unknown>, extra: Record<string, unknown> = {}) => who.post(`${base}/mod-actions/${action}/run`, { with: args, ...extra });
 	const approved = async (who: TestUser, action: string, args: Record<string, unknown>, caller?: string) => {
@@ -42,7 +43,7 @@ describe("consent and core actions for an imported mod", () => {
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
 		const orgId = await t.createOrg(alex, "Northport");
 		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
-		const wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		base = `/v1/workspaces/${wsId}`;
 		await t.deps.db.insert(modSource).values({ orgId, modId: "notes", home: "workspace", homeId: wsId, files: FILES, rev: 1 });
 		await json(alex.put(`${base}/mods/notes/enabled`, { scope: "workspace", enabled: true }));
@@ -87,6 +88,16 @@ describe("consent and core actions for an imported mod", () => {
 		const set = await json<ModRunResult>(approved(mia, "core.task.set", { task: made.ref, status: "doing" }, "core"));
 		expect(set.result).toMatchObject({ id: made.id, status: "doing" });
 		expect((await mia.patch(`/v1/tasks/${made.id}`, { agent: { ruleId: "crw_missing" } })).status).toBe(400);
+	});
+
+	test("crew rules are agent entities too, so a mod that reads agents can hand work to a rule", async () => {
+		const [rule] = await t.deps.db.insert(crewRule).values({ workspaceId: wsId, name: "Writing code", agentIds: ["wag_missing"], isDefault: true, position: 0 }).returning();
+		const list = await json<StoredEntityList>(mia.get(`${base}/entities?kind=agent`));
+		const found = list.entities.find((e) => e.id === `agent:${rule!.id}`);
+		expect(found?.components.Title?.data).toEqual({ text: "Writing code" });
+		expect(found?.components.Status?.data).toMatchObject({ state: "off" });
+		expect(found?.components.Tags?.data).toEqual({ tags: ["rule", "default", "agent:wag_missing"] });
+		expect(found?.source).toBe("crew_rule");
 	});
 
 	test("Review.state reads a project's state", () => {

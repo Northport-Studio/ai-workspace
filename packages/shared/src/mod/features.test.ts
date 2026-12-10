@@ -98,8 +98,10 @@ describe("Yard's features as mods (plan 05)", () => {
 			expect({ dir, problems: checked.problems }).toEqual({ dir, problems: [] });
 			const page = checked.views.find((v) => v.path === "views/page.json");
 			expect(page?.view.slots).toEqual(["pane.tab"]);
-			expect(page?.view.body).toEqual([{ type: "module", src: `yard:${dir}` }]);
-			expect([...new Bun.Glob("pages/**/*.svelte").scanSync({ cwd: join(root, dir) })].length).toBeGreaterThan(0);
+			const built = [...new Bun.Glob("pages/**/*.svelte").scanSync({ cwd: join(root, dir) })].length > 0;
+			// A mod with built pages draws its own folder's module; one without (Tickets) draws plain files, a frame.
+			if (built) expect(page?.view.body).toEqual([{ type: "module", src: `yard:${dir}` }]);
+			else expect(page?.view.body.every((node) => node.type !== "module")).toBe(true);
 		}
 	});
 

@@ -1,0 +1,34 @@
+# A ticket is a task of the workspace. Handed to an agent (agentId) or a rule (ruleId), it waits in Ready; with
+# whenFree, systems/dispatch.yaml starts it once the agent, or one of the rule's, is free.
+# `$none` is a name nothing binds: a field bound to it is left out.
+steps:
+  - type: fail
+    if: "{{ $flow && $flow != 'spec' && $flow != 'direct' }}"
+    text: "flow is spec or direct, not {{ flow }}"
+  - type: call
+    id: pick
+    action: tickets.agent
+    if: "{{ $agent }}"
+    with: { agent: $agent }
+  - type: fail
+    if: "{{ $agent && !$pick }}"
+    text: "No agent or rule here is called {{ agent }}"
+  - type: call
+    id: inbox
+    action: core.task.create
+    if: "{{ !$pick }}"
+    with: { title: $title, body: $body }
+  - type: call
+    id: handed
+    action: core.task.create
+    if: "{{ $pick }}"
+    with:
+      title: $title
+      body: $body
+      agent:
+        ruleId: "{{ includes($pick.Tags.tags, 'rule') ? last(split($pick.id, ':')) : $none }}"
+        agentId: "{{ includes($pick.Tags.tags, 'rule') ? $none : last(split($pick.id, ':')) }}"
+        whenFree: "{{ $whenFree == true }}"
+        flow: "{{ $flow ? $flow : $none }}"
+  - type: return
+    value: "{{ default($handed, $inbox) }}"

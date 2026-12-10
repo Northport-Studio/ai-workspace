@@ -66,7 +66,19 @@ export const ModStep = z.discriminatedUnion("type", [
 	/** The mod's key–value cache. */
 	z.object({ type: z.literal("kv"), id: z.string().max(40).optional(), op: z.enum(["get", "set", "delete"]), key: z.string().max(200), scope: z.enum(KV_SCOPES).default("member"), value: z.unknown().optional(), ttl: z.number().int().min(1).max(31_536_000).optional() }),
 	/** Another action, its own mod's or one it needs. */
-	z.object({ type: z.literal("call"), id: z.string().max(40).optional(), action: z.string().max(200), with: z.record(z.string(), z.unknown()).optional() }),
+	z.object({
+		type: z.literal("call"),
+		id: z.string().max(40).optional(),
+		action: z.string().max(200),
+		with: z.record(z.string(), z.unknown()).optional(),
+		/**
+		 * A list (bound, up to 200 items): the call runs once per item, each read as `$item`, with `$done` the items it
+		 * already ran for. One that fails is kept with why, and the others still run.
+		 */
+		each: z.string().max(200).optional(),
+		/** The call runs only when this binds to something true; with `each`, it is asked of each item. */
+		if: z.string().max(500).optional(),
+	}),
 	/** Stops the run until a person approves (shown as a card; the person who started it answers in step 1). */
 	z.object({ type: z.literal("ask"), id: z.string().max(40).optional(), text: z.string().max(500) }),
 	/** The answer of the action: what a view or an agent gets back. */

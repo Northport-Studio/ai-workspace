@@ -253,22 +253,47 @@ function agentEntity(row: AgentRow, working: number, rules: string[]): StoredEnt
 	};
 }
 
+type RuleRow = Pick<typeof crewRule.$inferSelect, "id" | "workspaceId" | "name" | "agentIds" | "isDefault">;
+/**
+ * A rule of the crew, listed with the agents (a task is handed to either): `free` when one of its agents is, `busy`
+ * when all are working, `off` when none is on. `Tags` are `rule`, `default` for the workspace's default, and
+ * `agent:<id>` for each agent it lists.
+ */
+function ruleEntity(row: RuleRow, agents: readonly StoredEntity[]): StoredEntity {
+	const at = new Date(0);
+	const states = row.agentIds.map((id) => (agents.find((a) => a.id === `agent:${id}`)?.components.Status?.data as { state?: string } | undefined)?.state ?? "off");
+	const state = states.includes("free") ? "free" : states.includes("busy") ? "busy" : "off";
+	return {
+		id: `agent:${row.id}`,
+		kind: "agent",
+		workspaceId: row.workspaceId,
+		ownerMod: "core",
+		source: "crew_rule",
+		createdBy: null,
+		createdAt: at.toISOString(),
+		components: {
+			Title: derived({ text: row.name }, null, at),
+			Status: derived({ state, label: state === "busy" ? "All its agents are working" : state === "free" ? "Free" : "Off", tone: state === "busy" ? "info" : state === "free" ? "success" : "neutral" }, null, at),
+			Tags: derived({ tags: ["rule", ...(row.isDefault ? ["default"] : []), ...row.agentIds.map((id) => `agent:${id}`)] }, null, at),
+			Context: contextOf("agent", at),
+		},
+	};
+}
+
 async function agentEntities(db: Db, workspaceId: string, only?: string): Promise<StoredEntity[]> {
-	const rows = await db
-		.select()
-		.from(workspaceAgent)
-		.where(and(eq(workspaceAgent.workspaceId, workspaceId), ...(only ? [eq(workspaceAgent.id, only)] : [])))
-		.orderBy(asc(workspaceAgent.position));
-	if (!rows.length) return [];
+	const rows = await db.select().from(workspaceAgent).where(eq(workspaceAgent.workspaceId, workspaceId)).orderBy(asc(workspaceAgent.position));
+	const rules = await db.select({ id: crewRule.id, workspaceId: crewRule.workspaceId, name: crewRule.name, agentIds: crewRule.agentIds, isDefault: crewRule.isDefault }).from(crewRule).where(eq(crewRule.workspaceId, workspaceId)).orderBy(asc(crewRule.position));
+	if (!rows.length && !rules.length) return [];
 	const working = await agentsWorking(db, workspaceId);
-	const rules = await db.select({ id: crewRule.id, agentIds: crewRule.agentIds }).from(crewRule).where(eq(crewRule.workspaceId, workspaceId));
-	return rows.map((row) =>
+	const agents = rows.map((row) =>
 		agentEntity(
 			row,
 			working.get(row.id) ?? 0,
 			rules.filter((r) => r.agentIds.includes(row.id)).map((r) => `rule:${r.id}`),
 		),
 	);
+	const all = [...agents, ...rules.map((r) => ruleEntity(r, agents))];
+	return only ? all.filter((e) => e.id === `agent:${only}`) : all;
 }
 
 registerEntityAdapter({

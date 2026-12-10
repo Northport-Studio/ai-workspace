@@ -1,0 +1,26 @@
+{
+  "id": "hover",
+  "title": "Tickets",
+  "slot": "nav.hover",
+  "data": {
+    "needs": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] }, "limit": 200 } },
+    "next": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] }, "limit": 1 } },
+    "working": { "query": { "kind": "project", "where": { "Review.state": "working" }, "limit": 200 } },
+    "handed": { "query": { "kind": "task", "has": ["Agent"], "where": { "Status.state": ["todo", "doing"] }, "limit": 200 } }
+  },
+  "body": [
+    {
+      "row": {
+        "gap": "md",
+        "children": [
+          { "stat": { "value": "{{ len(needs) }}", "label": "Need you" } },
+          { "stat": { "value": "{{ len(working) }}", "label": "Working" } },
+          { "stat": { "value": "{{ count(handed, 'Project') }}", "label": "Ready" } }
+        ]
+      }
+    },
+    { "text": { "text": "Next for you", "style": "small", "tone": "muted" }, "when": "{{ len(needs) > 0 }}" },
+    { "list": { "rows": "next", "title": "Title.text", "status": "Review.state" }, "when": "{{ len(needs) > 0 }}" },
+    { "text": { "text": "Nothing waits on you.", "style": "small", "tone": "muted" }, "when": "{{ len(needs) == 0 }}" }
+  ]
+}
