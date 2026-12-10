@@ -5,6 +5,7 @@ import { blockTitle, contextual, type Block, type CanvasSnapshot } from "@yard/s
 import { ReportReader } from "#lib/container/report-reader.svelte.ts";
 import type { AgentAccountsState } from "./agent-accounts.svelte.ts";
 import { goto } from "$app/navigation";
+import { untrack } from "svelte";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import type { ContainerInfo, MountOptions, RepoOption } from "#lib/canvas/host.ts";
 import { ChatRegistry, type ChatScope } from "#lib/chat/chat.svelte.ts";
@@ -168,10 +169,16 @@ export abstract class WorkspaceSessionCore {
 	navBadges = $state.raw<Record<string, NavBadge>>({});
 	/** How many of the workspace's own apps run now (the layout follows them). */
 	appsRunning = $state(0);
-	/** A mod's row says this beside it now; null says nothing. */
+	/**
+	 * A mod's row says this beside it now; null says nothing. Mods call it from their effects, so it reads the badges
+	 * untracked and writes only a change: otherwise the write would run the calling effect again, without end.
+	 */
 	setNavBadge(key: string, badge: NavBadge | null): void {
-		const { [key]: _, ...rest } = this.navBadges;
-		this.navBadges = badge ? { ...rest, [key]: badge } : rest;
+		untrack(() => {
+			const { [key]: was, ...rest } = this.navBadges;
+			if (was?.count === badge?.count && was?.note === badge?.note && was?.tone === badge?.tone) return;
+			this.navBadges = badge ? { ...rest, [key]: badge } : rest;
+		});
 	}
 	/**
 	 * Counts the entities of each row's `<mod>.<kind>` matching `where`, and says the count beside the row. The returned
