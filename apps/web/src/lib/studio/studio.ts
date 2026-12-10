@@ -4,6 +4,9 @@
  * (`studio.svelte.ts`) fetches and writes; this shapes.
  */
 import type { StoredEntity } from "@yard/shared/contract";
+import { clipsOfOutput, isOutdated } from "@yard/shared/mod";
+
+export { compareBuilds, KEPT, newestBuild, outdatedPlan, outdatedTag, versionOf, type OutdatedPlan } from "@yard/shared/mod";
 
 export type StudioTab = "pipeline" | "videos" | "templates" | "library" | "brief";
 export const STUDIO_TABS: { value: StudioTab; label: string }[] = [
@@ -238,7 +241,7 @@ export const outputRow = (e: StoredEntity): OutputRow => {
 		family: tagValue(e, "family") ?? familyOf(format),
 		length: tagValue(e, "length"),
 		file: filesOf(e)[0] ?? null,
-		clips: tagsOf(e).filter((t) => t.startsWith("clip:")).map((t) => t.slice(5)),
+		clips: clipsOfOutput(e),
 	};
 };
 /** An output's thumbnail shape from its format: `9:16` → 9 / 16. */
@@ -310,30 +313,7 @@ export function phraseGroups(phrases: PhraseRow[]): { name: string; phrases: Phr
 
 // ── Builds and outdated footage ──────────────────────────────────────
 
-/** A build's version as numbers: `v0.8.2` → [0, 8, 2]; null when it has none. */
-export function versionOf(build: string | null | undefined): number[] | null {
-	const match = /(\d+(?:\.\d+)*)/.exec(build ?? "");
-	return match ? match[1]!.split(".").map(Number) : null;
-}
-
-/** Below zero when `a` is older than `b`; builds without a version compare equal. */
-export function compareBuilds(a: string, b: string): number {
-	const x = versionOf(a);
-	const y = versionOf(b);
-	if (!x || !y) return 0;
-	for (let i = 0; i < Math.max(x.length, y.length); i++) {
-		const d = (x[i] ?? 0) - (y[i] ?? 0);
-		if (d) return d;
-	}
-	return 0;
-}
-
-/** The newest of these builds, or null. */
-export function newestBuild(builds: (string | null | undefined)[]): string | null {
-	let best: string | null = null;
-	for (const b of builds) if (b && versionOf(b) && (!best || compareBuilds(b, best) > 0)) best = b;
-	return best;
-}
+// Versions, the newest build and the outdated check itself are shared with the server (`@yard/shared/mod`).
 
 export interface ClipRow {
 	id: string;
@@ -361,7 +341,7 @@ export function clipRows(clips: StoredEntity[], newest: string | null): ClipRow[
 			file: filesOf(c)[0] ?? null,
 			source,
 			tags: tagsOf(c).filter((t) => !t.startsWith("project:") && !t.startsWith("length:")),
-			outdated: !!newest && !!source.build && compareBuilds(source.build, newest) < 0 && !tagsOf(c).includes(KEPT),
+			outdated: isOutdated(c, newest),
 			usedIn: data<{ places: { key: string }[] }>(c, "UsedIn")?.places.map((p) => p.key) ?? [],
 			length: tagValue(c, "length"),
 			note: textOf(c),
@@ -371,41 +351,6 @@ export function clipRows(clips: StoredEntity[], newest: string | null): ClipRow[
 	});
 }
 
-/** The tag a clip gets when it is outdated: what changed since (`older than v0.9.0`). */
-export const outdatedTag = (newest: string): string => `older than ${newest}`.slice(0, 60);
-/** A clip someone chose to keep on its old build (Keep as is): it is not outdated any more. */
-export const KEPT = "kept as is";
-
-export interface OutdatedPlan {
-	/** Clips to tag, with their tags after. */
-	clips: { id: string; tags: string[] }[];
-	/** Outputs of unpublished videos to set to Needs a look, with why. */
-	outputs: { id: string; reason: string }[];
-}
-
-/**
- * What the outdated check changes: each outdated clip not yet tagged gets the tag; every output of an unpublished
- * video that uses one (the clip's `UsedIn` names the output, or its video) and does not need a look yet does, with a
- * reason. Published videos are left alone.
- */
-export function outdatedPlan(clips: StoredEntity[], videos: StoredEntity[], outputs: StoredEntity[], newest: string | null): OutdatedPlan {
-	if (!newest) return { clips: [], outputs: [] };
-	const rows = clipRows(clips, newest).filter((c) => c.outdated);
-	const tag = outdatedTag(newest);
-	const published = new Set(videos.filter((v) => stateOf(v) === "done").map((v) => v.id));
-	const plan: OutdatedPlan = { clips: [], outputs: [] };
-	for (const clip of rows) {
-		const entity = clips.find((c) => c.id === clip.id)!;
-		if (!tagsOf(entity).includes(tag)) plan.clips.push({ id: clip.id, tags: [...tagsOf(entity), tag] });
-	}
-	for (const o of outputs.map(outputRow)) {
-		if (!o.videoId || published.has(o.videoId) || o.state === "needs a look") continue;
-		// An output that records its clips is flagged only by those; one that records none, by every clip its video uses.
-		const clip = o.clips.length ? rows.find((c) => o.clips.includes(c.id)) : rows.find((c) => c.usedIn.includes(o.id) || c.usedIn.includes(o.videoId!));
-		if (clip && !plan.outputs.some((p) => p.id === o.id)) plan.outputs.push({ id: o.id, reason: `“${clip.title}” is ${clip.source.build}; the newest build is ${newest}` });
-	}
-	return plan;
-}
 
 // ── Templates ────────────────────────────────────────────────────────
 

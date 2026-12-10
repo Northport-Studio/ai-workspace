@@ -105,7 +105,7 @@
 			<p class="m-0 text-small text-fg-muted">How much agents flag as worth showing, for the whole organization.</p>
 			<Segmented items={SHOWCASE_LEVELS.map((l) => ({ value: l.value, label: l.label }))} value={studio.showcase.level} size="sm" label="Showcase" disabled={!studio.canEdit} onchange={(v) => void studio.setShowcase({ level: v as typeof studio.showcase.level })} />
 			<p class="m-0 text-small text-fg-muted">{level.about}</p>
-			<Toggle label="Draft a devlog when a project is done" checked={studio.showcase.devlog} disabled={!studio.canEdit} onchange={(devlog) => void studio.setShowcase({ devlog })} />
+			<Toggle label="Draft a devlog on each new tag" checked={studio.showcase.devlog} disabled={!studio.canEdit} onchange={(devlog) => void studio.setShowcase({ devlog })} />
 			<Toggle label="Capture a clip with what's flagged" checked={studio.showcase.clip} disabled={!studio.canEdit} onchange={(clip) => void studio.setShowcase({ clip })} />
 			<Toggle label="Weekly digest of what's worth showing" checked={studio.showcase.digest} disabled={!studio.canEdit} onchange={(digest) => void studio.setShowcase({ digest })} />
 		</div>

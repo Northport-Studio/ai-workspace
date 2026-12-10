@@ -12,6 +12,7 @@ export * from "./features.ts";
 export * from "./lock.ts";
 export * from "./needs.ts";
 export * from "./setup.ts";
+export * from "./studio-builds.ts";
 
 export type ParseFile = (path: string, text: string) => unknown;
 

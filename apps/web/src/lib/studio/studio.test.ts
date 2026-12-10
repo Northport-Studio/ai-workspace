@@ -62,7 +62,8 @@ describe("outdated footage", () => {
 		const plan = outdatedPlan([tagged], videos, outputs, "v0.9.0");
 		expect(plan.clips).toEqual([]);
 		expect(plan.outputs.map((o) => o.id)).toEqual(["studio.output:reel"]);
-		expect(outdatedPlan([tagged], videos, outputs, null)).toEqual({ clips: [], outputs: [] });
+		expect(plan.videos).toEqual(["studio.video:trailer"]);
+		expect(outdatedPlan([tagged], videos, outputs, null)).toEqual({ clips: [], outputs: [], videos: [] });
 	});
 
 	test("an output that records its clips is flagged only by those, even when the whole video uses an old one", () => {

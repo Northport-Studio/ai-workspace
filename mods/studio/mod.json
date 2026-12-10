@@ -87,9 +87,18 @@
     },
     "studio.draft-from-tag": {
       "label": "Draft a devlog",
-      "description": "When a project is done and the Showcase setting drafts a devlog on each tag, adds a Devlog draft for it.",
-      "on": ["project.done"],
+      "description": "When a tag is pushed and the Showcase setting drafts a devlog on each tag, adds one Devlog draft for that tag.",
+      "on": ["repo.tag"],
       "steps": "actions/draft-from-tag.yaml",
+      "write": true,
+      "asks": false,
+      "tool": false
+    },
+    "studio.new-build": {
+      "label": "Record the newest build",
+      "description": "When a tag is pushed, keeps it as the newest build, so footage from older builds shows as outdated.",
+      "on": ["repo.tag"],
+      "steps": "actions/new-build.yaml",
       "write": true,
       "asks": false,
       "tool": false

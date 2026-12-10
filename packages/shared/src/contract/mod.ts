@@ -23,6 +23,9 @@ export const KV_SCOPES = ["member", "project", "org"] as const;
 /** Project events a mod's action may run on (`on`). */
 export const PROJECT_EVENTS = ["project.ready", "project.done"] as const;
 export type ProjectEvent = (typeof PROJECT_EVENTS)[number];
+/** Repository events a mod's action may run on: `repo.tag`, a tag pushed to a GitHub repository of the workspace. */
+export const REPO_EVENTS = ["repo.tag"] as const;
+export type RepoEvent = (typeof REPO_EVENTS)[number];
 
 /** One step of an action or system (`actions/*.yaml`, `systems/*.yaml`). Strings are `{{ }}`-bound from the run's scope. */
 export const ModStep = z.discriminatedUnion("type", [
@@ -140,10 +143,11 @@ export const ModActionDef = z.object({
 	/** Agents may call it as a tool (`yard mod run`). Default: yes. */
 	tool: z.boolean().default(true),
 	/**
-	 * Project events it runs on by itself (`project.ready`, `project.done`), with `$project` and `$from` (the thing the
-	 * project was started from) in its scope. It runs as the person who started the project, approved by their start.
+	 * Events it runs on by itself. Project events (`project.ready`, `project.done`) put `$project` and `$from` (the thing
+	 * the project was started from) in its scope; it runs as the person who started the project, approved by their
+	 * start. `repo.tag` puts `$tag` (`name`, `version`, `repo`) in it; it runs as an owner of the org.
 	 */
-	on: z.array(z.enum(PROJECT_EVENTS)).max(4).default([]),
+	on: z.array(z.enum([...PROJECT_EVENTS, ...REPO_EVENTS])).max(4).default([]),
 });
 export type ModActionDef = z.infer<typeof ModActionDef>;
 

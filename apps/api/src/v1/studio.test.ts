@@ -1,12 +1,14 @@
 /**
  * Studio (feature mod `studio`): its actions write without asking, flag follows the org's Showcase setting, link
- * tags the asset with the project for Uses from Studio, a phrase keeps its takes and end date, the devlog draft
- * runs on project.done, and nothing Studio keeps goes when a project closes.
+ * tags the asset with the project for Uses from Studio, a phrase keeps its takes and end date, nothing Studio keeps
+ * goes when a project closes, and a tag pushed to the workspace's repository records the build, drafts one devlog
+ * for it and marks footage from older builds.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModRunResult, StoredEntityList } from "@yard/shared/contract";
-import { container } from "../db/schema/index.ts";
+import { container, repo, workspaceRepo } from "../db/schema/index.ts";
 import { runProjectEvent } from "../lib/mods/project-events.ts";
+import { runRepoTag } from "../lib/mods/repo-events.ts";
 import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("studio", () => {
@@ -89,13 +91,40 @@ describe("studio", () => {
 		expect(template!.components.Tags?.data).toEqual({ tags: [`from:${video.id}`] });
 	});
 
-	test("when the project is done, a devlog draft is made; closing it leaves every Studio item in place", async () => {
-		const before = { showcase: (await list("studio.showcase")).length, clips: (await list("studio.clip")).length };
+	test("when the project is done, every Studio item stays in place and no devlog is drafted", async () => {
+		const before = { showcase: (await list("studio.showcase")).length, clips: (await list("studio.clip")).length, videos: (await list("studio.video")).length };
 		const [row] = await t.deps.db.update(container).set({ status: "done" }).returning();
-		expect(await runProjectEvent(t.deps, row!, orgId)).toContain("studio.draft-from-tag");
-		const drafts = (await list("studio.video")).filter((v) => (v.components.Tags?.data as { tags: string[] } | undefined)?.tags.includes("devlog"));
-		expect(drafts.map((d) => d.components.Title?.data)).toEqual([{ text: "Devlog: Boss phase 2" }]);
+		expect(await runProjectEvent(t.deps, row!, orgId)).not.toContain("studio.draft-from-tag");
 		expect((await list("studio.showcase")).length).toBe(before.showcase);
 		expect((await list("studio.clip")).length).toBe(before.clips);
+		expect((await list("studio.video")).length).toBe(before.videos);
+	});
+
+	test("a tag pushed to the workspace's repository records the build, drafts one devlog and marks older footage", async () => {
+		const [rp] = await t.deps.db.insert(repo).values({ orgId, slug: "lanternfall", fullName: "Northport-Studio/lanternfall", cloneUrl: "https://github.com/Northport-Studio/lanternfall.git", defaultBranch: "main" }).returning();
+		await t.deps.db.insert(workspaceRepo).values({ workspaceId: wsId, repoId: rp!.id, status: "ready", head: "1111111" });
+		const caverns = (await list("studio.clip")).find((c) => (c.components.Title?.data as { text: string }).text === "Caverns flythrough")!;
+		const fresh = await json<ModRunResult>(run(mia, "studio.add-clip", { title: "Boss intro", path: "studio/clips/boss.mp4", build: "v0.9.1" }));
+		const video = await json<{ id: string }>(mia.post(`${base}/entities`, { kind: "studio.video", components: { Title: { text: "Trailer" }, Status: { state: "drafting" } } }));
+		const output = (title: string, clip: string) => json<{ id: string }>(mia.post(`${base}/entities`, { kind: "studio.output", components: { Title: { text: title }, Status: { state: "follows" }, Tags: { tags: ["format:9:16", `clip:${clip}`] }, Link: { service: "studio", externalId: video.id } } }));
+		const old = await output("Reel", caverns.id);
+		const current = await output("Square", (fresh.result as { id: string }).id);
+
+		const [ran] = await runRepoTag(t.deps, "Northport-Studio/lanternfall", "v0.9.1");
+		expect(ran!.ran).toEqual(expect.arrayContaining(["studio.draft-from-tag", "studio.new-build", "studio"]));
+		await runRepoTag(t.deps, "Northport-Studio/lanternfall", "v0.9.1");
+
+		const drafts = (await list("studio.video")).filter((v) => (v.components.Tags?.data as { tags: string[] } | undefined)?.tags.includes("devlog"));
+		expect(drafts.map((d) => d.components.Title?.data)).toEqual([{ text: "Devlog: v0.9.1" }]);
+		expect(drafts[0]!.components.Tags?.data).toEqual({ tags: ["devlog", "build:v0.9.1"] });
+		expect((await json<{ value: unknown }>(alex.get(`${base}/mods/studio/kv/builds?scope=org`))).value).toEqual(["v0.9.1"]);
+
+		const clips = await list("studio.clip");
+		expect((clips.find((c) => c.id === caverns.id)!.components.Tags?.data as { tags: string[] }).tags).toContain("older than v0.9.1");
+		const outputs = await list("studio.output");
+		expect(outputs.find((o) => o.id === old.id)!.components.Status?.data).toMatchObject({ state: "needs a look" });
+		expect(outputs.find((o) => o.id === old.id)!.components.Text?.data).toEqual({ markdown: "“Caverns flythrough” is v0.8.2; the newest build is v0.9.1" });
+		expect(outputs.find((o) => o.id === current.id)!.components.Status?.data).toMatchObject({ state: "follows" });
+		expect((await list("studio.video")).find((v) => v.id === video.id)!.components.Status?.data).toMatchObject({ state: "needs review" });
 	});
 });

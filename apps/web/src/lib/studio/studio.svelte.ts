@@ -44,6 +44,8 @@ export class StudioState {
 	showcase = $state.raw<ShowcaseSetting>(DEFAULT_SHOWCASE);
 	brief = $state("");
 	briefSaved = $state("");
+	/** The tags pushed to the workspace's repositories since the Studio was on (org kv `builds`, kept by `studio.new-build`). */
+	builds = $state.raw<string[]>([]);
 	/** The video whose outputs show; null: the list. */
 	videoId = $state<string | null>(null);
 	/** ✦ Suggestions is open: closed until asked for. */
@@ -84,8 +86,8 @@ export class StudioState {
 	readonly videos = $derived(videoRows(this.entities["studio.video"], this.entities["studio.output"]));
 	readonly video = $derived(this.videos.find((v) => v.id === this.videoId) ?? null);
 	readonly templates = $derived(this.entities["studio.template"].map((t) => ({ id: t.id, title: titleOf(t), sections: textOf(t) })));
-	/** The newest build any clip or flagged item was captured on: footage older than it is outdated. */
-	readonly newest = $derived(newestBuild([...this.entities["studio.clip"], ...this.entities["studio.showcase"]].map((e) => sourceOf(e).build)));
+	/** The newest build: a tag pushed, or one a clip or flagged item was captured on. Footage older than it is outdated. */
+	readonly newest = $derived(newestBuild([...this.builds, ...[...this.entities["studio.clip"], ...this.entities["studio.showcase"]].map((e) => sourceOf(e).build)]));
 	readonly clips = $derived(clipRows(this.entities["studio.clip"], this.newest));
 	readonly phrases = $derived(this.entities["studio.phrase"].map((p) => phraseRow(p, this.today)));
 	readonly suggestions = $derived<Suggestion[]>(suggestions({ showcase: this.worthShowing, videos: this.videos, clips: this.clips, phrases: this.phrases }));
@@ -114,8 +116,9 @@ export class StudioState {
 		try {
 			const lists = await Promise.all(KINDS.map((kind) => unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: this.#ws }, query: { kind, limit: 200 } } }))));
 			this.entities = Object.fromEntries(KINDS.map((kind, i) => [kind, lists[i]!.entities])) as Record<Kind, StoredEntity[]>;
-			const [setting, brief] = await Promise.all(["showcase", "brief"].map((key) => unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: "studio", key }, query: { scope: "org" } } }))));
+			const [setting, brief, builds] = await Promise.all(["showcase", "brief", "builds"].map((key) => unwrap(api.GET("/v1/workspaces/{ws}/mods/{mod}/kv/{key}", { params: { path: { ws: this.#ws, mod: "studio", key }, query: { scope: "org" } } }))));
 			this.showcase = showcaseSetting(setting!.value);
+			this.builds = Array.isArray(builds!.value) ? builds!.value.filter((b): b is string => typeof b === "string") : [];
 			this.brief = this.briefSaved = typeof brief!.value === "string" ? brief!.value : "";
 			this.session.studioNew = this.worthShowing.length;
 			this.error = null;
@@ -272,7 +275,8 @@ export class StudioState {
 
 	/**
 	 * The outdated check, when the Library opens: clips older than the newest build get a tag, and the outputs of
-	 * unpublished videos that use them need a look, with the reason.
+	 * unpublished videos that use them need a look, with the reason. The server runs the same check when a tag is
+	 * pushed (`repo.tag`); this catches what a tag did not, such as a clip added from an older build since.
 	 */
 	async checkOutdated(): Promise<void> {
 		if (this.#checked || !this.canEdit) return;
@@ -285,8 +289,7 @@ export class StudioState {
 				await this.#set(output.id, "Status", { state: "needs a look", label: "Needs a look", tone: "warning" });
 				await this.#set(output.id, "Text", { markdown: output.reason });
 			}
-			for (const videoId of new Set(plan.outputs.map((o) => this.entities["studio.output"].find((e) => e.id === o.id)?.components.Link?.data).map((l) => (l as { externalId?: string } | undefined)?.externalId).filter((id): id is string => !!id)))
-				await this.#set(videoId, "Status", { state: "needs review", label: "Needs review", tone: "warning" });
+			for (const videoId of plan.videos) await this.#set(videoId, "Status", { state: "needs review", label: "Needs review", tone: "warning" });
 			await this.load();
 			if (plan.outputs.length) toasts.show(`${plan.outputs.length} ${plan.outputs.length === 1 ? "output needs" : "outputs need"} a look: footage from an older build`);
 		} catch (err) {
