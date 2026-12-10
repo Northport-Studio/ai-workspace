@@ -2,14 +2,14 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound } from "@yard/shared";
 import { CreateCronMonitorBody, CronExecutionList, CronMonitor, CronMonitorList, CronPingBody, CronPingList, Ok, PatchCronMonitorBody } from "@yard/shared/contract";
 import type { Context } from "hono";
-import type { App, AppEnv } from "../app.ts";
-import { cronMonitor } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { requireMonitorRow } from "../lib/monitors/scope.ts";
+import type { App, AppEnv } from "@yard/api/app.ts";
+import { cronMonitor } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { requireMonitorRow } from "@yard/api/lib/monitors/scope.ts";
 import { registerMonitorSourceRoutes } from "./monitors-sources.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
-import { clientIp } from "../middleware/auth.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
+import { clientIp } from "@yard/api/middleware/auth.ts";
 
 const tags = ["monitors"];
 const WsParam = z.object({ ws: z.string() });
@@ -58,7 +58,7 @@ async function pingBody(c: Context<AppEnv>): Promise<z.infer<typeof CronPingBody
 	}
 }
 
-export function registerMonitorCronRoutes(v1: App, deps: AppDeps): void {
+export default function registerMonitorCronRoutes(v1: App, deps: AppDeps): void {
 	const cron = () => deps.monitors.cron;
 
 	v1.openapi(list, async (c) => {

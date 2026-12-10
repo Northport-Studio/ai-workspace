@@ -2,13 +2,13 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { AppConfig, ChatMessage, ConfirmAppProposalBody } from "@yard/shared/contract";
 import type { Context } from "hono";
-import type { App, AppEnv } from "../app.ts";
-import type { AppDeps } from "../deps.ts";
-import { type ConfigOwner, configsChanged, configToDto, saveConfig } from "../lib/apps/configs.ts";
-import { saveProposedSecrets } from "../lib/apps/env.ts";
-import { projectRepoBySlug, workspaceRepoBySlug } from "../lib/apps/scope.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App, AppEnv } from "@yard/api/app.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { type ConfigOwner, configsChanged, configToDto, saveConfig } from "@yard/api/lib/apps/configs.ts";
+import { saveProposedSecrets } from "@yard/api/lib/apps/env.ts";
+import { projectRepoBySlug, workspaceRepoBySlug } from "@yard/api/lib/apps/scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["apps"];
 const Params = z.object({ id: z.string(), messageId: z.string(), index: z.coerce.number().int().min(0).max(100) });
@@ -31,7 +31,7 @@ const skip = createRoute({
 });
 
 /** App setups the agent proposes as chat cards (`app` chat actions): nothing is saved until a person confirms one. */
-export function registerAppProposalRoutes(v1: App, deps: AppDeps): void {
+export default function registerAppProposalRoutes(v1: App, deps: AppDeps): void {
 	const { db, chats, containers, apps } = deps;
 
 	/** The chat is reached through its workspace, taken from its row: no access, no chat (404). */

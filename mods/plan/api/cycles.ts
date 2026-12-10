@@ -3,13 +3,13 @@ import { notFound, RequestError } from "@yard/shared";
 import { CreateCycleBody, CycleDto, CycleList, GoalBody, ImportCycleBody, Ok, ReorderBody, templateMilestones, UpdateCycleBody } from "@yard/shared/contract";
 import { and, asc, eq, isNotNull, isNull, max, sql } from "drizzle-orm";
 import type { Context } from "hono";
-import type { App, AppEnv } from "../app.ts";
-import { cycle, cycleGoal, orgMember, task, user } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { cycleDtos, cycleWritten, parseSprintSheet, type CycleRow } from "../lib/plan.ts";
-import { entityRemoved } from "../lib/entities/systems.ts";
-import { requireWorkspace, workspaceAccess, type WorkspaceScope } from "../lib/workspace-scope.ts";
+import type { App, AppEnv } from "@yard/api/app.ts";
+import { cycle, cycleGoal, orgMember, task, user } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { cycleDtos, cycleWritten, parseSprintSheet, type CycleRow } from "@yard/api/lib/plan.ts";
+import { entityRemoved } from "@yard/api/lib/entities/systems.ts";
+import { requireWorkspace, workspaceAccess, type WorkspaceScope } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["plan"];
 const WsParam = z.object({ ws: z.string() });
@@ -25,7 +25,7 @@ const orderGoals = createRoute({ method: "post", path: "/cycles/{id}/goals/order
 const updateGoal = createRoute({ method: "patch", path: "/cycle-goals/{id}", tags, summary: "Change a goal", request: { params: IdParam, body: jsonBody(GoalBody) }, responses: { 200: jsonRes(CycleDto), ...errorResponses } });
 const removeGoal = createRoute({ method: "delete", path: "/cycle-goals/{id}", tags, summary: "Remove a goal; its tasks stay in the cycle", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
-export function registerCycleRoutes(v1: App, deps: AppDeps): void {
+export default function registerCycleRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 
 	async function open(c: Context<AppEnv>, id: string, need: "view" | "edit" = "view"): Promise<{ row: CycleRow; scope: WorkspaceScope }> {

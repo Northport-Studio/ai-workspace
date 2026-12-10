@@ -3,7 +3,8 @@
  * permissions and computers. A feature is the part of the core a mod switches: any mod whose `mod.json` says
  * `feature: <key>` is it, whatever the mod is called (By Yard's, a copy under another name, an imported one), and the
  * feature is on wherever one of those mods is on. This table names no mod: it holds only what the core itself serves
- * for the feature (its REST routes and `yard` commands, since the API runs no mod code), so turning the mod off takes
+ * for the feature (its `yard` commands, and the REST routes of it that the core's own files serve; the routes a By
+ * Yard mod adds from `mods/<mod>/api/` are its feature's without a line here), so turning the mod off takes
  * them away and turning it on brings them back. Its data stays either way. Pages, addresses and modules are the mod's
  * own (`mods/<mod>/views/page.json`, `mods/<mod>/pages/`).
  *
@@ -19,7 +20,8 @@ export interface FeatureDef {
 	ops: readonly string[];
 
 	/**
-	 * Its REST routes, as the OpenAPI document writes them without `/v1`: a path that holds every route under it
+	 * Its REST routes that the core serves (in `apps/api/src/v1/`, a feature's part of a shared resource such as
+	 * `/containers/{id}/apps`; those in `mods/<mod>/api/` need no line), as the OpenAPI document writes them without `/v1`: a path that holds every route under it
 	 * (`/actions` is `/actions/{id}/runs` too), or `METHOD /path` for that one route alone. With the feature off where
 	 * a request's rows are, they answer 404 (`apps/api/src/lib/features.ts`). A sheet (`/sheets/{id}`) belongs to the
 	 * feature of its kind instead (`featureOfSheet`).
@@ -32,26 +34,14 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 		name: "Actions",
 		ops: ["actions."],
 
-		routes: ["/workspaces/{ws}/actions", "/actions", "/action-versions", "/workspaces/{ws}/action-runs", "/action-runs", "/workspaces/{ws}/action-secrets", "/action-secrets", "/workspaces/{ws}/action-toolbox", "/workspaces/{ws}/action-settings", "/workspaces/{ws}/action-tools"],
+		routes: [],
 	},
-	insights: { name: "Insights", ops: ["insights."], routes: ["/workspaces/{ws}/insights", "/insights", "/workspaces/{ws}/stats"] },
+	insights: { name: "Insights", ops: ["insights."], routes: [] },
 	health: {
 		name: "Health checks",
 		ops: ["monitors.", "incidents."],
 
 		routes: [
-			"/workspaces/{ws}/monitors",
-			"/monitors",
-			"/hooks/flows",
-			"/chats/{id}/messages/{messageId}/monitors",
-			"/workspaces/{ws}/incidents",
-			"/incidents",
-			"/incident-drafts",
-			"/workspaces/{ws}/status-pages",
-			"/status-pages",
-			"/status-components",
-			"/maintenance",
-			"/status-subscribers",
 			// The public page by its slug. The links in subscribers' emails (`/status/confirm/…`, `/status/unsubscribe/…`) keep working.
 			"/status/{slug}",
 		],
@@ -64,16 +54,16 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 		ops: ["apps.", "previews."],
 
 		// Not `/hosted/auth/ticket`: it also signs a box's own port previews, which are the core's.
-		routes: ["/workspaces/{ws}/apps", "/workspaces/{ws}/app-environments", "/containers/{id}/apps", "/containers/{id}/previews", "/orgs/{org}/repos/{repo}/apps", "/chats/{id}/messages/{messageId}/apps"],
+		routes: ["/workspaces/{ws}/apps", "/containers/{id}/apps"],
 	},
-	plan: { name: "Plan", ops: ["task."], routes: ["/workspaces/{ws}/tasks", "/tasks", "/workspaces/{ws}/cycles", "/cycles", "/cycle-goals", "/workspaces/{ws}/calendar", "/calendar-entries"] },
+	plan: { name: "Plan", ops: ["task."], routes: [] },
 	// Its parts are the sidebar's rows and the conversations' chats: no page of its own.
 	messages: { name: "Messages", ops: ["conversation."], routes: ["/workspaces/{ws}/conversations", "/conversations", "/conversation-messages", "/workspaces/{ws}/message-files", "/containers/{id}/conversation"] },
 	docs: {
 		name: "Docs",
 		ops: ["docs."],
 
-		routes: ["/workspaces/{ws}/docs", "/workspaces/{ws}/doc-shares", "/orgs/{org}/doc-shares", "/workspaces/{ws}/doc-edits", "/doc-edits", "/workspaces/{ws}/doc-edit-batches", "/workspaces/{ws}/migrate-docs"],
+		routes: ["/workspaces/{ws}/docs", "/workspaces/{ws}/doc-shares", "/orgs/{org}/doc-shares", "/workspaces/{ws}/migrate-docs"],
 	},
 	// The workspace shell's own parts (the whole app as mods, so it can go back to a plain chat). They own no data and
 	// no routes: off, the part leaves the screen and a minimal stand-in takes its place (`shellParts` below).

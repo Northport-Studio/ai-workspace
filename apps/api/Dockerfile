@@ -43,14 +43,19 @@ COPY apps/runner/package.json apps/runner/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
 COPY packages/monitors/package.json packages/monitors/
+# The mods' API routes (mods/<mod>/api/) import hono, drizzle and @yard/api from mods/node_modules.
+COPY mods/package.json mods/
 RUN bun install --frozen-lockfile --ignore-scripts --production
 
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
 COPY apps/api apps/api
-# Yard's own mods (catalog.ts reads /app/mods). Without them the Mods list is
-# empty and every By Yard feature page says `No mod "<id>"`.
+# Yard's own mods (catalog.ts reads /app/mods, lib/mods/routes.ts loads their
+# api/). Without them the Mods list is empty, every By Yard feature page says
+# `No mod "<id>"` and the features' REST routes are missing.
 COPY mods mods
+# The static list of those api/ files the API imports (not committed).
+RUN bun run apps/api/scripts/mod-routes.ts
 COPY --from=dist /app/dist/runner /app/dist/runner
 
 ENV NODE_ENV=production \

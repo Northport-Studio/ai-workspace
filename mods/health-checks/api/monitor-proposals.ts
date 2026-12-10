@@ -3,12 +3,12 @@ import { RequestError } from "@yard/shared";
 import { ChatMessage, ConfirmMonitorProposalBody } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
-import type { App, AppEnv } from "../app.ts";
-import { monitorEnvironment } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { createEnvironment, declareVariable, putVariable } from "../lib/monitors/environments.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App, AppEnv } from "@yard/api/app.ts";
+import { monitorEnvironment } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { createEnvironment, declareVariable, putVariable } from "@yard/api/lib/monitors/environments.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["monitors"];
 const Params = z.object({ id: z.string(), messageId: z.string(), index: z.coerce.number().int().min(0).max(100) });
@@ -33,7 +33,7 @@ const skip = createRoute({
 });
 
 /** Monitors the agent proposes as chat cards (`monitor` chat actions), following `app-proposals.ts`. */
-export function registerMonitorProposalRoutes(v1: App, deps: AppDeps): void {
+export default function registerMonitorProposalRoutes(v1: App, deps: AppDeps): void {
 	const { db, chats, monitors, containers } = deps;
 
 	const open = async (c: Context<AppEnv>, chatId: string) => {

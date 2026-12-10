@@ -2,14 +2,14 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { ApproveStatBody, AskInsightBody, AskStatBody, CreateInsightBoardBody, CreateInsightSourceBody, CreateStatBody, FixStatBody, InsightBoard, InsightBoardList, InsightCard, InsightSource, InsightSourceList, Ok, PatchCardColumnsBody, PatchInsightBoardBody, PatchInsightCardBody, PatchInsightSourceBody, RunStatsBody, StatAsked, StatList } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import type { App } from "../app.ts";
-import { insightBoard, insightCard, insightSource } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { requireMonitorRow } from "../lib/monitors/scope.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { LIMITS } from "../lib/rate-limit.ts";
-import { sheetPlace } from "../lib/sheets.ts";
-import { requireWorkspace, visibleSheets } from "../lib/workspace-scope.ts";
+import type { App } from "@yard/api/app.ts";
+import { insightBoard, insightCard, insightSource } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { requireMonitorRow } from "@yard/api/lib/monitors/scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { LIMITS } from "@yard/api/lib/rate-limit.ts";
+import { sheetPlace } from "@yard/api/lib/sheets.ts";
+import { requireWorkspace, visibleSheets } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["insights"];
 const WsParam = z.object({ ws: z.string() });
@@ -42,7 +42,7 @@ const deleteCard = createRoute({ method: "delete", path: "/insights/cards/{id}",
 /** Questions per person: each one is a model turn on their own account and a query on the customer's database. */
 const ASK_LIMIT = { max: 30, windowMs: 60 * 60_000 };
 
-export function registerInsightRoutes(v1: App, deps: AppDeps): void {
+export default function registerInsightRoutes(v1: App, deps: AppDeps): void {
 	const insights = () => deps.monitors.insights;
 	const { db } = deps;
 

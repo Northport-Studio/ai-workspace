@@ -2,14 +2,14 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { CreateMonitorEnvironmentBody, EnvVarName, MonitorEnvironment, MonitorEnvironmentList, Ok, PatchMonitorEnvironmentBody, PutMonitorEnvVarBody } from "@yard/shared/contract";
 import { and, eq, ne } from "drizzle-orm";
-import type { App } from "../app.ts";
-import { monitorEnvironment } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { createEnvironment, deleteEnvironment, deleteVariable, getEnvironment, listEnvironments, putVariable, turnOnEnvironment } from "../lib/monitors/environments.ts";
-import { requireMonitorRow } from "../lib/monitors/scope.ts";
+import type { App } from "@yard/api/app.ts";
+import { monitorEnvironment } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { createEnvironment, deleteEnvironment, deleteVariable, getEnvironment, listEnvironments, putVariable, turnOnEnvironment } from "@yard/api/lib/monitors/environments.ts";
+import { requireMonitorRow } from "@yard/api/lib/monitors/scope.ts";
 import { registerMonitorSourceRoutes } from "./monitors-sources.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["monitors"];
 const WsParam = z.object({ ws: z.string() });
@@ -25,7 +25,7 @@ const turnOn = createRoute({ method: "post", path: "/monitors/environments/{id}/
 const putVar = createRoute({ method: "put", path: "/monitors/environments/{id}/vars/{name}", tags, summary: "Set a variable; a secret's value is sealed and never shown again", request: { params: VarParam, body: jsonBody(PutMonitorEnvVarBody) }, responses: { 200: jsonRes(MonitorEnvironment), ...errorResponses } });
 const deleteVar = createRoute({ method: "delete", path: "/monitors/environments/{id}/vars/{name}", tags, summary: "Remove a variable", request: { params: VarParam }, responses: { 200: jsonRes(MonitorEnvironment), ...errorResponses } });
 
-export function registerMonitorEnvironmentRoutes(v1: App, deps: AppDeps): void {
+export default function registerMonitorEnvironmentRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 	const changed = (workspaceId: string, id: string) => deps.broker.publish(`ws:${workspaceId}`, "monitor.changed", { workspaceId, kind: "environment", id });
 	const answer = async (id: string) => {

@@ -15,11 +15,11 @@ import {
 	Postmortem,
 	PutPostmortemBody,
 } from "@yard/shared/contract";
-import type { App } from "../app.ts";
-import type { AppDeps } from "../deps.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireDraft, requireIncident, requirePage } from "../lib/status/scope.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App } from "@yard/api/app.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireDraft, requireIncident, requirePage } from "@yard/api/lib/status/scope.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 /**
  * Incidents on status pages, their updates and postmortems, and AI drafts of a brief or a postmortem
@@ -47,7 +47,7 @@ const getDraft = createRoute({ method: "get", path: "/incident-drafts/{id}", tag
 const reviewDraft = createRoute({ method: "post", path: "/incident-drafts/{id}/review", tags, summary: "Mark a ready draft as reviewed", request: { params: IdParam }, responses: { 200: jsonRes(IncidentDraft), ...errorResponses } });
 const applyDraft = createRoute({ method: "post", path: "/incident-drafts/{id}/apply", tags, summary: "Copy the chosen fields of a draft into the postmortem (it stays unpublished)", request: { params: IdParam, body: jsonBody(ApplyIncidentDraftBody) }, responses: { 200: jsonRes(IncidentDraft), ...errorResponses } });
 
-export function registerIncidentRoutes(v1: App, deps: AppDeps): void {
+export default function registerIncidentRoutes(v1: App, deps: AppDeps): void {
 	const status = () => deps.status;
 
 	v1.openapi(wsList, async (c) => {

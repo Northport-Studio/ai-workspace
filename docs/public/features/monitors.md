@@ -12,8 +12,8 @@ covers:
   - apps/api/src/lib/monitors/**
   - apps/api/src/lib/one-shot.ts
   - apps/api/src/v1/monitors-*.ts
-  - apps/api/src/v1/insights.ts
-  - apps/api/src/v1/monitor-proposals.ts
+  - mods/insights/api/insights.ts
+  - mods/health-checks/api/monitor-proposals.ts
   - apps/runner/src/monitors.ts
   - docker/box/yard-check.ts
   - mods/health-checks/pages/**

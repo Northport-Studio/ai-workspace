@@ -10,7 +10,7 @@ covers:
   - mods/plan/pages/calendar.svelte
   - mods/plan/lib/calendar.svelte.ts
   - apps/web/src/lib/calendar/**
-  - apps/api/src/v1/calendar.ts
+  - mods/plan/api/calendar.ts
   - apps/api/src/lib/calendar.ts
 ---
 

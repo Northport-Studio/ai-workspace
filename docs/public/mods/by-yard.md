@@ -10,6 +10,9 @@ covers:
   - mods/*/mod.json
   - mods/*/views/page.json
   - mods/*/pages/**
+  - mods/*/api/*.ts
+  - apps/api/src/lib/mods/routes.ts
+  - apps/api/scripts/mod-routes.ts
   - packages/shared/src/mod/rebase.ts
   - packages/shared/src/mod/features.ts
   - apps/api/src/lib/features.ts
@@ -94,6 +97,8 @@ A copy of the mod can change that body. It can put its own elements around the m
 When the mod is off, the view is gone and the page says the mod is off, with **Open the … mod** to turn it on again. An address no mod's page has shows **No page here**. If a copy of the mod drops `views/page.json`, the feature stays on but its page says it has no page here; its other parts still work.
 
 ### Its API answers 404 {#feature-off}
+
+A feature's REST routes are in the mod's folder too, under `api/`: each file there, such as `mods/plan/api/tasks.ts`, adds its routes to the API, and those routes belong to the mod's feature. Yard finds the files by folder, as it finds pages. Only the mods that ship with Yard run code in the API. A copied or imported mod's `api/` folder is never run. A few routes that a feature shares with Yard's own resources, such as a project's apps at `/v1/containers/{id}/apps`, stay in Yard's code and still belong to the feature.
 
 When a feature is off, every REST route that belongs to it answers `404` with the code `feature_off`, whoever calls it. This includes API keys and agents. Whether a feature is off is decided where the request's rows are: their workspace, their organization, the person calling, and the project for `/v1/containers/{id}/…` routes. Nothing in the request itself can turn it back on.
 

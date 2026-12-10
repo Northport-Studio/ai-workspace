@@ -10,7 +10,7 @@ covers:
   - packages/shared/src/contract/actions.ts
   - packages/shared/src/protocol/actions.ts
   - apps/api/src/lib/actions/**
-  - apps/api/src/v1/actions.ts
+  - mods/actions/api/actions.ts
   - apps/runner/src/actions/**
   - mods/actions/pages/**
   - mods/actions/lib/**

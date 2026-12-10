@@ -4,16 +4,16 @@ import { AppConfig, AppConfigList, Ok, PutAppConfigBody, PutWorkspaceAppsSetting
 import type { AppSpec } from "@yard/shared/protocol";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
-import type { App, AppEnv } from "../app.ts";
-import { appConfig, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { configsChanged, type ConfigOwner, configToDto, findConfig, ownerWhere, saveConfig } from "../lib/apps/configs.ts";
-import type { AppConfigRow } from "../lib/apps/resolve.ts";
-import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
+import type { App, AppEnv } from "@yard/api/app.ts";
+import { appConfig, repo, workspace, workspaceRepo } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { configsChanged, type ConfigOwner, configToDto, findConfig, ownerWhere, saveConfig } from "@yard/api/lib/apps/configs.ts";
+import type { AppConfigRow } from "@yard/api/lib/apps/resolve.ts";
+import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "@yard/api/lib/apps/scope.ts";
 
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireOrgAdmin, requireOrgMember } from "@yard/api/lib/scope.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["apps"];
 const WsApp = z.object({ ws: z.string(), repo: z.string(), name: z.string() });
@@ -38,7 +38,7 @@ const orgDelete = createRoute({ method: "delete", path: "/orgs/{org}/repos/{repo
 type Owner = ConfigOwner;
 
 /** Config layers: org defaults per repository, the workspace's (the source of truth), and a project's. */
-export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
+export default function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 	const { db, apps } = deps;
 
 	const toDto = (row: AppConfigRow) => configToDto(db, row);

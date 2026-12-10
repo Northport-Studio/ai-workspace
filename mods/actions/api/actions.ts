@@ -29,12 +29,12 @@ import {
 	RunActionBody,
 } from "@yard/shared/contract";
 
-import type { App } from "../app.ts";
-import { action, actionRun, actionSecret, actionVersion } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { requireMonitorRow } from "../lib/monitors/scope.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App } from "@yard/api/app.ts";
+import { action, actionRun, actionSecret, actionVersion } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { requireMonitorRow } from "@yard/api/lib/monitors/scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 /**
  * Actions (docs/public/features/actions.md): a workspace's repeatable scripts and workflows, their versions, files,
@@ -89,7 +89,7 @@ const r = {
 	pull: createRoute({ method: "post", path: "/workspaces/{ws}/action-settings/pull", tags, summary: "Fetch the actions repository's remote: commits made elsewhere become versions as the settings say", request: { params: WsParam }, responses: { 200: jsonRes(Pulled), ...errorResponses } }),
 };
 
-export function registerActionRoutes(v1: App, deps: AppDeps): void {
+export default function registerActionRoutes(v1: App, deps: AppDeps): void {
 	const actions = () => deps.actions;
 	const authorOf = (scope: { auth: { user: { id: string } } }) => ({ userId: scope.auth.user.id });
 

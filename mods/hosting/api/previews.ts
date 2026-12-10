@@ -1,12 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { PreviewOpen, PreviewOpenBody, PreviewPorts, PublishedPort, PublishPortBody } from "@yard/shared/contract";
-import type { App } from "../app.ts";
-import type { AppDeps } from "../deps.ts";
-import { requireProject } from "../lib/apps/scope.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { satisfies } from "../lib/workspace-scope.ts";
-import { requireAuth } from "../middleware/auth.ts";
+import type { App } from "@yard/api/app.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { requireProject } from "@yard/api/lib/apps/scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { satisfies } from "@yard/api/lib/workspace-scope.ts";
+import { requireAuth } from "@yard/api/middleware/auth.ts";
 
 const tags = ["previews"];
 const IdParam = z.object({ id: z.string() });
@@ -47,7 +47,7 @@ const unpublish = createRoute({
 });
 
 /** Private previews of servers running in a project's box, and publishing them (docs/previews.md). */
-export function registerPreviewRoutes(v1: App, deps: AppDeps): void {
+export default function registerPreviewRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const { row, scope } = await requireProject(c, c.req.valid("param").id, "view");
 		return c.json(await deps.previews.ports(row, satisfies(scope.role, "edit")), 200);

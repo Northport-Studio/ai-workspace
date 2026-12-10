@@ -2,14 +2,14 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { AlertChannel, AlertChannelList, CreateAlertChannelBody, MonitorAlertList, MonitorSettings, Ok, PatchAlertChannelBody } from "@yard/shared/contract";
 import { asc, eq } from "drizzle-orm";
-import type { App } from "../app.ts";
-import { monitorAlertChannel, monitorSettings } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { alertSecretName, detectChannelKind } from "../lib/monitors/alerts.ts";
-import { requireMonitorRow } from "../lib/monitors/scope.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { deleteCustomerSecret, putCustomerSecret, secretNotSealed } from "../lib/vault.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App } from "@yard/api/app.ts";
+import { monitorAlertChannel, monitorSettings } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { alertSecretName, detectChannelKind } from "@yard/api/lib/monitors/alerts.ts";
+import { requireMonitorRow } from "@yard/api/lib/monitors/scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { deleteCustomerSecret, putCustomerSecret, secretNotSealed } from "@yard/api/lib/vault.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["monitors"];
 const WsParam = z.object({ ws: z.string() });
@@ -27,7 +27,7 @@ const putSettings = createRoute({ method: "put", path: "/workspaces/{ws}/monitor
 
 const dto = (row: typeof monitorAlertChannel.$inferSelect): AlertChannel => ({ id: row.id, workspaceId: row.workspaceId, kind: row.kind, name: row.name, target: row.target, enabled: row.enabled, createdAt: row.createdAt.toISOString() });
 
-export function registerMonitorAlertRoutes(v1: App, deps: AppDeps): void {
+export default function registerMonitorAlertRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 
 	v1.openapi(listChannels, async (c) => {

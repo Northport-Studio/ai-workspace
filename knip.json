@@ -16,7 +16,8 @@
     "mods": {
       "entry": [
         "*/pages/**/*.svelte",
-        "*/scripts/**/*.ts"
+        "*/scripts/**/*.ts",
+        "*/api/*.ts"
       ],
       "project": [
         "**/*.{ts,svelte}"

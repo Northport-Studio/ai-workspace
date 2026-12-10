@@ -15,12 +15,12 @@ import {
 	StatusSubscriberList,
 } from "@yard/shared/contract";
 import { desc, eq } from "drizzle-orm";
-import type { App } from "../app.ts";
-import { statusSubscriber } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireComponent, requireMaintenance, requirePage, requireSubscriber } from "../lib/status/scope.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App } from "@yard/api/app.ts";
+import { statusSubscriber } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireComponent, requireMaintenance, requirePage, requireSubscriber } from "@yard/api/lib/status/scope.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 /**
  * Status pages of a workspace (docs/public/features/status-pages.md): the page, its components (made of the
@@ -46,7 +46,7 @@ const removeMaintenance = createRoute({ method: "delete", path: "/maintenance/{i
 const listSubscribers = createRoute({ method: "get", path: "/status-pages/{id}/subscribers", tags, summary: "A page's email subscribers (confirmed or waiting)", request: { params: IdParam }, responses: { 200: jsonRes(StatusSubscriberList), ...errorResponses } });
 const removeSubscriber = createRoute({ method: "delete", path: "/status-subscribers/{id}", tags, summary: "Remove a subscriber", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
-export function registerStatusPageRoutes(v1: App, deps: AppDeps): void {
+export default function registerStatusPageRoutes(v1: App, deps: AppDeps): void {
 	const status = () => deps.status;
 
 	v1.openapi(list, async (c) => {

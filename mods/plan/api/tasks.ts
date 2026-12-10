@@ -3,12 +3,12 @@ import { notFound, RequestError } from "@yard/shared";
 import { CreateTaskBody, Ok, TaskDto, TaskList, TaskStatus, UpdateTaskBody } from "@yard/shared/contract";
 import { and, asc, eq, isNull, max, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
-import type { App, AppEnv } from "../app.ts";
-import { container, cycle, cycleGoal, task } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { nextTaskNumber, taskDtos, taskRemoved, taskWritten, type TaskRow } from "../lib/plan.ts";
-import { requireWorkspace, workspaceAccess, type WorkspaceScope } from "../lib/workspace-scope.ts";
+import type { App, AppEnv } from "@yard/api/app.ts";
+import { container, cycle, cycleGoal, task } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { nextTaskNumber, taskDtos, taskRemoved, taskWritten, type TaskRow } from "@yard/api/lib/plan.ts";
+import { requireWorkspace, workspaceAccess, type WorkspaceScope } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["plan"];
 const WsParam = z.object({ ws: z.string() });
@@ -30,7 +30,7 @@ const remove = createRoute({ method: "delete", path: "/tasks/{id}", tags, summar
 
 type Fields = z.infer<typeof UpdateTaskBody>;
 
-export function registerTaskRoutes(v1: App, deps: AppDeps): void {
+export default function registerTaskRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 
 	async function open(c: Context<AppEnv>, id: string, need: "view" | "edit" = "view"): Promise<{ row: TaskRow; scope: WorkspaceScope }> {

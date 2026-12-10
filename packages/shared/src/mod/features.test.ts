@@ -68,18 +68,19 @@ describe("Yard's features as mods (plan 05)", () => {
 		expect(check([{ module: { src: "https://evil.example/x.js" } }]).map((p) => p.message).join()).toContain("runs in a frame");
 	});
 
-	test("a REST route belongs to its feature; the core's and look-alikes belong to none (plan 17)", () => {
-		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/actions")).toBe("actions");
-		expect(featureOfRoute("post", "/v1/actions/{id}/runs")).toBe("actions");
-		expect(featureOfRoute("GET", "/v1/workspaces/:ws/monitors/flows")).toBe("health");
+	test("a REST route the core serves belongs to its feature; the core's and look-alikes belong to none (plan 17)", () => {
+		expect(featureOfRoute("GET", "/v1/workspaces/:ws/conversations")).toBe("messages");
+		expect(featureOfRoute("post", "/v1/conversations/{id}/read")).toBe("messages");
 		expect(featureOfRoute("GET", "/v1/status/{slug}/history")).toBe("health");
 		expect(featureOfRoute("GET", "/v1/status/unsubscribe/{token}")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/containers/{id}/apps")).toBe("hosting");
-		expect(featureOfRoute("PATCH", "/v1/tasks/{id}")).toBe("plan");
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/sheets")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/docs")).toBe("docs");
+		// A route in a mod's `api/` is its feature's by the mod that added it (the API's `lib/mods/routes.ts`): no line here.
+		expect(featureOfRoute("PATCH", "/v1/tasks/{id}")).toBeNull();
+		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/actions")).toBeNull();
 		// A prefix holds what is under it, not a longer name.
-		expect(featureOfRoute("GET", "/v1/actions-library")).toBeNull();
+		expect(featureOfRoute("GET", "/v1/conversations-archive")).toBeNull();
 		expect(featureOfRoute("POST", "/v1/feedback")).toBeNull();
 		expect(featureOfRoute("GET", "/v1/workspaces/{ws}/containers")).toBeNull();
 		expect(featureOfSheet("canvas")).toBeNull();

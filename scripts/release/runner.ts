@@ -174,6 +174,8 @@ export function buildRunner(options: { targets: RunnerTarget[]; sign: boolean; o
 	try {
 		const assets = join(work, "yard-server-assets.gz");
 		serverAssets(ensureWeb(options.rebuildWeb), assets);
+		// The mods' API routes go into the executable through this static list (apps/api/src/generated/mod-routes.ts).
+		if (Bun.spawnSync(["bun", "run", "apps/api/scripts/mod-routes.ts"], { cwd: root, stdout: "inherit", stderr: "inherit" }).exitCode !== 0) throw new ReleaseError("could not list the mods' API routes");
 		for (const t of options.targets) {
 			const exe = t.os === "windows" ? "yard.exe" : "yard";
 			const buildDir = join(work, targetName(t));

@@ -1,11 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { newId } from "@yard/shared";
 import { AppActionBody, AppEnvironment, AppEnvironmentApps, AppEnvironmentList, AppLogs, CreateAppEnvironmentBody, Ok, PatchAppEnvironmentBody, Terminal } from "@yard/shared/contract";
-import type { App } from "../app.ts";
-import type { AppDeps } from "../deps.ts";
-import { AppEnvironments } from "../lib/apps/environments.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App } from "@yard/api/app.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { AppEnvironments } from "@yard/api/lib/apps/environments.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 // Under `app-environments`, not `apps/environments`: `/workspaces/{ws}/apps/{repo}/{name}` (an app config) would match
 // `apps/environments/{env}` as well.
@@ -42,7 +42,7 @@ const logs = createRoute({
 const terminal = createRoute({ method: "post", path: `${base}/{env}/apps/{repo}/{name}/terminal`, tags, summary: "Open a shell in an environment app's container (it must be running)", request: { params: EnvAppParam }, responses: { 200: jsonRes(Terminal), ...errorResponses } });
 
 /** App environments of a workspace (docs/hosting.md, Environments). Viewers see them; editors make, change, start and delete them. */
-export function registerAppEnvironmentRoutes(v1: App, deps: AppDeps): void {
+export default function registerAppEnvironmentRoutes(v1: App, deps: AppDeps): void {
 	const { apps } = deps;
 	const environments = new AppEnvironments(deps);
 

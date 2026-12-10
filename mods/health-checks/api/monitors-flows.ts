@@ -2,16 +2,16 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
 import { CreateFlowBody, Flow, FlowList, FlowRunDetail, FlowRunList, ImportFlowBody, ImportFlowResult, Ok, PatchFlowBody, RunFlowBody, StepResult, TestStepBody } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import type { App } from "../app.ts";
-import { flow, flowRun } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { requireFeatureAt } from "../lib/features.ts";
-import { importFlow } from "../lib/monitors/import/index.ts";
-import { requireMonitorRow } from "../lib/monitors/scope.ts";
+import type { App } from "@yard/api/app.ts";
+import { flow, flowRun } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { requireFeatureAt } from "@yard/api/lib/features.ts";
+import { importFlow } from "@yard/api/lib/monitors/import/index.ts";
+import { requireMonitorRow } from "@yard/api/lib/monitors/scope.ts";
 import { registerMonitorSourceRoutes } from "./monitors-sources.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { clientIp } from "../middleware/auth.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { clientIp } from "@yard/api/middleware/auth.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["monitors"];
 const WsParam = z.object({ ws: z.string() });
@@ -35,7 +35,7 @@ const hook = createRoute({ method: "post", path: "/hooks/flows/{token}", tags, s
 /** Webhook triggers per token, so a leaked URL cannot be turned into a flood of runs. */
 const HOOK_LIMIT = { max: 30, windowMs: 60_000 };
 
-export function registerMonitorFlowRoutes(v1: App, deps: AppDeps): void {
+export default function registerMonitorFlowRoutes(v1: App, deps: AppDeps): void {
 	const flows = () => deps.monitors.flows;
 
 	v1.openapi(list, async (c) => {

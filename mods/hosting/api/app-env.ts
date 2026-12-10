@@ -2,16 +2,16 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { AppEnvList, AppName, AppResolvedEnv, PutAppEnvBody, PutAppEnvVarBody } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
-import type { App } from "../app.ts";
-import { appEnv, repo, workspaceRepo } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { envSecretName, storedSecretRows } from "../lib/apps/env.ts";
-import { AppEnvironments } from "../lib/apps/environments.ts";
-import { type AppEnvRow, envOwnerWhere, envRows } from "../lib/apps/resolve.ts";
-import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
-import { deleteCustomerSecret, putCustomerSecret } from "../lib/vault.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App } from "@yard/api/app.ts";
+import { appEnv, repo, workspaceRepo } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { envSecretName, storedSecretRows } from "@yard/api/lib/apps/env.ts";
+import { AppEnvironments } from "@yard/api/lib/apps/environments.ts";
+import { type AppEnvRow, envOwnerWhere, envRows } from "@yard/api/lib/apps/resolve.ts";
+import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "@yard/api/lib/apps/scope.ts";
+import { deleteCustomerSecret, putCustomerSecret } from "@yard/api/lib/vault.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["apps"];
 
@@ -46,7 +46,7 @@ const ctrVarDelete = createRoute({ method: "delete", path: "/containers/{id}/app
  * own defaults, the project's last; nobody's personal values take part, so
  * everyone who starts an app gets the same env.
  */
-export function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
+export default function registerAppEnvRoutes(v1: App, deps: AppDeps): void {
 	const { db, apps } = deps;
 
 	const list = async (orgId: string, workspaceId: string, containerId: string | null, environmentId: string | null = null) => {

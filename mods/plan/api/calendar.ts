@@ -3,13 +3,13 @@ import { notFound, RequestError } from "@yard/shared";
 import { CalendarDto, CalendarEntryDto, CalendarQuery, CreateCalendarEntryBody, Ok, UpdateCalendarEntryBody } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import type { Context } from "hono";
-import type { App, AppEnv } from "../app.ts";
-import { calendarEntry } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { canSeeEntry, computedDates, entriesBetween, entryDtos, entryRemoved, entryWritten, registerCalendarGuard, type EntryRow } from "../lib/calendar.ts";
-import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireAuth } from "../middleware/auth.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App, AppEnv } from "@yard/api/app.ts";
+import { calendarEntry } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { canSeeEntry, computedDates, entriesBetween, entryDtos, entryRemoved, entryWritten, registerCalendarGuard, type EntryRow } from "@yard/api/lib/calendar.ts";
+import { errorResponses, jsonBody, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireAuth } from "@yard/api/middleware/auth.ts";
+import { requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["calendar"];
 const WsParam = z.object({ ws: z.string() });
@@ -21,7 +21,7 @@ const get = createRoute({ method: "get", path: "/calendar-entries/{id}", tags, s
 const update = createRoute({ method: "patch", path: "/calendar-entries/{id}", tags, summary: "Change my entry, or share it with the workspace", request: { params: IdParam, body: jsonBody(UpdateCalendarEntryBody) }, responses: { 200: jsonRes(CalendarEntryDto), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/calendar-entries/{id}", tags, summary: "Delete my entry", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
-export function registerCalendarRoutes(v1: App, deps: AppDeps): void {
+export default function registerCalendarRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 	registerCalendarGuard();
 

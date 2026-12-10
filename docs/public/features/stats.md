@@ -17,7 +17,7 @@ covers:
   - mods/insights/pages/**
   - mods/insights/lib/**
   - mods/health-checks/pages/monitors/insights/**
-  - apps/api/src/v1/insights.ts
+  - mods/insights/api/insights.ts
   - apps/api/src/lib/monitors/insights.ts
   - apps/web/src/lib/insights/**
   - apps/web/src/lib/settings/FieldAccessTab.svelte

@@ -2,12 +2,12 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { DocEdit, DocEditList } from "@yard/shared/contract";
 import { and, desc, eq } from "drizzle-orm";
-import type { App } from "../app.ts";
-import { docEdit } from "../db/schema/index.ts";
-import type { AppDeps } from "../deps.ts";
-import { acceptDocEdit, acceptDocEditBatch, docEditDtos, undoDocEdit } from "../lib/doc-edits.ts";
-import { errorResponses, jsonRes } from "../lib/openapi.ts";
-import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
+import type { App } from "@yard/api/app.ts";
+import { docEdit } from "@yard/api/db/schema/index.ts";
+import type { AppDeps } from "@yard/api/deps.ts";
+import { acceptDocEdit, acceptDocEditBatch, docEditDtos, undoDocEdit } from "@yard/api/lib/doc-edits.ts";
+import { errorResponses, jsonRes } from "@yard/api/lib/openapi.ts";
+import { requireLive, requireWorkspace } from "@yard/api/lib/workspace-scope.ts";
 
 const tags = ["docs"];
 const IdParam = z.object({ id: z.string() });
@@ -16,7 +16,7 @@ const accept = createRoute({ method: "post", path: "/doc-edits/{id}/accept", tag
 const undo = createRoute({ method: "post", path: "/doc-edits/{id}/undo", tags, summary: "Decline a proposed edit, or take back an accepted or applied one", request: { params: IdParam }, responses: { 200: jsonRes(DocEdit), ...errorResponses } });
 const acceptBatch = createRoute({ method: "post", path: "/workspaces/{ws}/doc-edit-batches/{batch}/accept", tags, summary: "Apply every proposed edit of one request to its doc, in the order they were made: all of them or none", request: { params: z.object({ ws: z.string(), batch: z.string().min(1).max(200) }) }, responses: { 200: jsonRes(DocEditList), ...errorResponses } });
 
-export function registerDocEditRoutes(v1: App, deps: AppDeps): void {
+export default function registerDocEditRoutes(v1: App, deps: AppDeps): void {
 	const { db, links } = deps;
 
 	const open = async (c: Parameters<typeof requireWorkspace>[0], id: string) => {
