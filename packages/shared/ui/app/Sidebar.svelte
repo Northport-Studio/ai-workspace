@@ -673,7 +673,7 @@
 	{@const look = [ROW, row, "border-none text-left", place.current ? CURRENT : ["font-medium", place.menu?.open ? SELECTED : ["bg-transparent", OTHER]]]}
 	{@const keys = place.keys ? place.keys.replace("⌘", "Meta+").replace(/^Ctrl /, "Control+") : undefined}
 	{#if place.href && !place.onselect}
-		<a {...place.data} href={place.href} class={look} aria-current={place.current ? "page" : undefined} aria-keyshortcuts={keys} data-sidebar-nav={place.id} data-current={place.current ? "" : undefined} onclick={(event) => placeClick(event, place)}>{@render placeInner(place)}</a>
+		<a {...place.data} href={place.href} class={look} aria-current={place.current ? "page" : undefined} aria-keyshortcuts={keys} data-sidebar-nav={place.id} data-current={place.current ? "" : undefined} onclick={(event) => placeClick(event, place)} onpointerenter={(event) => place.onhover?.(event.currentTarget)} onpointerleave={() => place.onhover?.(null)} onfocus={(event) => place.onhover?.(event.currentTarget)} onblur={() => place.onhover?.(null)}>{@render placeInner(place)}</a>
 	{:else}
 		<button {...place.data} type="button" class={look} aria-current={place.current ? "page" : undefined} aria-haspopup={place.menu ? "menu" : undefined} aria-expanded={place.menu ? place.menu.open : undefined} aria-keyshortcuts={keys} data-sidebar-nav={place.id} data-current={place.current ? "" : undefined} onclick={(event) => placeClick(event, place)}>{@render placeInner(place)}</button>
 	{/if}

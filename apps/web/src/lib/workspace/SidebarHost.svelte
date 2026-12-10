@@ -14,6 +14,8 @@
 	import { withMessages } from "./messages-section.ts";
 	import { HoldSheet } from "./hold-sheet.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
+	import { portal } from "@yard/shared/ui";
+	import { floating } from "@yard/shared/ui/controls/floating.ts";
 
 
 	let props: SidebarHostProps = $props();
@@ -212,6 +214,13 @@
 {/if}
 
 <ProjectBulkDialogs bulk={sidebar.bulk} waitForChecks={!!workspace.mergeQueueWaitForChecks} queueBusy={!!store?.busy?.startsWith("queue:")} onsettings={() => host.openSettings("general")} />
+
+{#if host.navHover}
+	<!-- A mod's row's card (`hover` in its `mod.json`): its `nav.hover` view, drawn beside the row. -->
+	<div use:portal use:floating={{ anchor: host.navHover.anchor, placement: "right-start", gap: 6 }} role="tooltip" class="pointer-events-none z-[80] flex w-72 max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-control border border-line-strong bg-surface p-3 text-small text-fg shadow-overlay" data-nav-hover={host.navHover.view}>
+		<ViewSlot {registry} workspaceId={workspace.id} slot="nav.hover" only={host.navHover.view} context={{ me: session.user }} open={() => {}} />
+	</div>
+{/if}
 
 {#if moreAnchor}
 	<Menu anchor={moreAnchor} placement="top-start" width={248} label="More" onclose={() => (host.moreAnchor = null)}>

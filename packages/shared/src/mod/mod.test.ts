@@ -20,6 +20,25 @@ const minimal = (extra: Record<string, unknown> = {}): ModFiles => ({
 	"mod.json": JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0", ...extra }),
 });
 
+describe("checkModFiles: a nav row's badge query and hover", () => {
+	const hover = (slot: string) => JSON.stringify({ id: "hover", title: "Hover", slot, body: [{ text: "Hi" }] });
+	const nav = (badge: unknown, extra: Record<string, unknown> = {}) => [{ id: "board", label: "Board", page: "/board", badge, ...extra }];
+	const messages = (files: ModFiles) => checkModFiles(files, parse).problems.map((p) => p.message).join("\n");
+
+	test("a query of a core kind the mod reads counts", () => {
+		expect(messages(minimal({ needs: ["read: project"], nav: nav({ query: { kind: "project", where: { "Review.state": ["plan", "work"] } }, tone: "warn" }) }))).toBe("");
+	});
+	test("a query of a kind the mod does not read is a problem", () => {
+		expect(messages(minimal({ nav: nav({ query: { kind: "project" } }) }))).toContain('list "read: project" under needs');
+	});
+	test("a hover is one of the mod's views, in the nav.hover slot", () => {
+		const badge = { query: { kind: "project" } };
+		expect(messages({ ...minimal({ needs: ["read: project"], views: ["views/hover.json"], nav: nav(badge, { hover: "views/hover.json" }) }), "views/hover.json": hover("nav.hover") })).toBe("");
+		expect(messages(minimal({ needs: ["read: project"], nav: nav(badge, { hover: "views/hover.json" }) }))).toContain("is not one of the mod's views");
+		expect(messages({ ...minimal({ needs: ["read: project"], views: ["views/hover.json"], nav: nav(badge, { hover: "views/hover.json" }) }), "views/hover.json": hover("pane.tab") })).toContain("nav.hover slot");
+	});
+});
+
 describe("checkModFiles", () => {
 	test("the By Yard mods in the repo check clean", () => {
 		const root = join(import.meta.dir, "../../../../mods");

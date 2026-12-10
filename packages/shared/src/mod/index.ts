@@ -5,7 +5,7 @@
 import { ModManifest, ModSetupFile, ModStepsFile, oauthSecretName, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
 import { checkView, componentRefs, MODULE_PREFIX, moduleRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
 
-import { guardedNeeds, hostAllowed, hostOf, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
+import { guardedNeeds, hostAllowed, hostOf, mayRead, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
 
 export * from "./diagnose.ts";
 export * from "./features.ts";
@@ -112,8 +112,11 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 		if (system.webhook && !system.on.includes("webhook")) problems.push({ path: `mod.json#systems.${name}.webhook`, message: "a system with a webhook needs `on: [webhook]`" });
 	}
 	manifest.nav.forEach((row, i) => {
-		// A row's count reads the mod's own data only.
-		if (row.badge && !manifest.entities[`${manifest.id}.${row.badge.kind}`]) problems.push({ path: `mod.json#nav.${i}.badge.kind`, message: `${manifest.id}.${row.badge.kind} is not one of the mod's kinds (entities)` });
+		// A row's count reads the mod's own data, or a kind it lists under `read:`.
+		if (row.badge?.kind && !manifest.entities[`${manifest.id}.${row.badge.kind}`]) problems.push({ path: `mod.json#nav.${i}.badge.kind`, message: `${manifest.id}.${row.badge.kind} is not one of the mod's kinds (entities)` });
+		const kind = row.badge?.query?.kind;
+		if (row.badge?.query && !kind) problems.push({ path: `mod.json#nav.${i}.badge.query`, message: "a badge's query names its kind" });
+		if (kind && !mayRead(manifest.id, manifest.needs, kind)) problems.push({ path: `mod.json#nav.${i}.badge.query.kind`, message: `the mod does not read ${kind}: list "read: ${kind}" under needs` });
 	});
 	for (const [name, path] of Object.entries(manifest.ui)) {
 		const raw = read(files, path, parse, problems);
@@ -151,6 +154,13 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 			knownModules(checked.view.body, path);
 		} else problems.push({ path: `${path}${checked.path ? `#${checked.path}` : ""}`, message: checked.message });
 	}
+	// A row's hover box is one of the mod's views, in the `nav.hover` slot.
+	manifest.nav.forEach((row, i) => {
+		if (!row.hover) return;
+		const view = out.views.find((v) => v.path === row.hover);
+		if (!view) problems.push({ path: `mod.json#nav.${i}.hover`, message: `${row.hover} is not one of the mod's views: list it under views` });
+		else if (!view.view.slots.includes("nav.hover")) problems.push({ path: row.hover, message: `a nav row's hover box goes in the nav.hover slot (slot: nav.hover)` });
+	});
 	// A mod's page (its `page` view in `pane.tab`) is what its addresses draw: an empty body would draw an empty page.
 	for (const { path, view } of out.views) {
 		if (view.id === "page" && view.slots.includes("pane.tab") && view.body.length === 0)

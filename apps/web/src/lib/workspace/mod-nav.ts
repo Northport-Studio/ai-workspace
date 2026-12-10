@@ -35,7 +35,12 @@ export interface NavRow {
 	/** The person is at its page, or under it. */
 	current: boolean;
 	badge?: NavBadge;
+	/** The view (`<mod>/<id>`, slot `nav.hover`) shown in a card while the row is hovered. */
+	hover?: string;
 }
+
+/** The registry key of a mod's view at `path` in its folder: `views/hover.json` of `tickets` is `tickets/hover`. */
+export const viewKey = (mod: string, path: string): string => `${mod}/${path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, "")}`;
 
 /**
  * What a mod's `lib/Nav.svelte` is drawn with (it draws nothing): the mod it speaks for (a copy's own id), the
@@ -86,6 +91,7 @@ export function navRows(mods: readonly ActiveMod[], base: string, path: string |
 				keywords: row.keywords,
 				current: atPage(row.page, path),
 				badge: badges[key],
+				...(row.hover ? { hover: viewKey(mod.id, row.hover) } : {}),
 			});
 		}
 	}

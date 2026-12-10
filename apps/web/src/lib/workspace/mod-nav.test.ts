@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import { ActiveMod, ModNavRow } from "@yard/shared/contract";
-import { atPage, badgeText, modulesUsed, navKey, navRows } from "./mod-nav.ts";
+import { atPage, badgeText, modulesUsed, navKey, navRows, viewKey } from "./mod-nav.ts";
 
 const row = (fields: Record<string, unknown>) => ModNavRow.parse({ label: "Row", page: "/row", ...fields });
 const mod = (id: string, nav: ModNavRow[], extra: Record<string, unknown> = {}) => ActiveMod.parse({ id, name: id, version: "1.0.0", needs: [], kinds: [], actions: [], views: [], elements: [], nav, ...extra });
@@ -39,6 +39,14 @@ describe("navRows", () => {
 });
 
 describe("modulesUsed", () => {
+	test("a row with a hover names its view by the registry's key", () => {
+		const [one] = navRows([mod("tickets", [row({ id: "board", hover: "views/hover.json", badge: { query: { kind: "project" }, tone: "warn" } })])], "/w", null);
+		expect(one!.hover).toBe("tickets/hover");
+		expect(viewKey("m", "views/deep/card.yaml")).toBe("m/deep/card");
+		const [plain] = navRows([mod("m", [row({ id: "x" })])], "/w", null);
+		expect(plain!.hover).toBeUndefined();
+	});
+
 	test("the modules a mod's views draw", () => {
 		const views = [{ id: "v", view: { body: [{ type: "module", src: "yard:studio" }] } }];
 		expect(modulesUsed({ views } as unknown as ActiveMod)).toEqual(["yard:studio"]);

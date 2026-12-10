@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FEATURES } from "../mod/features.ts";
+import { ViewQuery } from "../view/schema.ts";
 import { SealedSecret } from "./vault.ts";
 
 /**
@@ -265,10 +266,23 @@ export const ModNavRow = z
 		keywords: z.array(z.string().max(40)).max(20).default([]),
 		/**
 		 * The count beside it: how many entities of one of the mod's own kinds (`showcase`, for `<mod>.showcase`) there
-		 * are, of those matching `where` (`Status.state:new`), as the entity list reads it. A mod with code of its own
-		 * (`lib/Nav.svelte`) may say more.
+		 * are, of those matching `where` (`Status.state:new`), as the entity list reads it; or how many a view `query`
+		 * finds (`{ kind: "project", where: { "Review.state": ["plan", "work"] } }`), of a kind the mod may read. `tone`
+		 * marks a count that waits on the person (`warn`). A mod with code of its own (`lib/Nav.svelte`) may say more.
 		 */
-		badge: z.object({ kind: z.string().regex(/^[a-z][a-z0-9-]*$/, "one of the mod's own kinds, without the mod: showcase"), where: z.string().max(200).optional() }).strict().optional(),
+		badge: z
+			.object({
+				kind: z.string().regex(/^[a-z][a-z0-9-]*$/, "one of the mod's own kinds, without the mod: showcase").optional(),
+				where: z.string().max(200).optional(),
+				query: ViewQuery.optional(),
+				tone: z.enum(["ok", "warn", "danger", "info", "neutral"]).optional(),
+			})
+			.strict()
+			.refine((b) => !!b.kind !== !!b.query, { message: "a kind of the mod's own, or a query: one of them" })
+			.refine((b) => !(b.query && b.where), { message: "where goes in the query" })
+			.optional(),
+		/** A view of the mod in the `nav.hover` slot, shown while the pointer rests on the row: quick counts, what is next. */
+		hover: z.string().regex(/^[\w\-./]+\.(json|ya?ml)$/, "a view file of the mod: views/hover.json").max(200).optional(),
 	})
 	.strict();
 export type ModNavRow = z.infer<typeof ModNavRow>;

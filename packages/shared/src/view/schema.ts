@@ -11,7 +11,7 @@ import { CanvasShape } from "./canvas.ts";
 import { checkSvg, SvgError } from "./svg.ts";
 
 /** Where a view can be shown. */
-export const VIEW_SLOTS = ["sidebar.section", "pane.tab", "project.tab", "project.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "everything.view"] as const;
+export const VIEW_SLOTS = ["sidebar.section", "pane.tab", "project.tab", "project.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "everything.view", "nav.hover"] as const;
 export type ViewSlot = (typeof VIEW_SLOTS)[number];
 
 /** Every element, by group, as `/design-system` shows them. */
