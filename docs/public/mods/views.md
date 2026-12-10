@@ -174,6 +174,8 @@ A view uses it with `component: { name: statRow, with: { opened: "{{ len(issues)
 
 Values can be formatted as `number`, `percent`, `money` (or `money:EUR`), `bytes`, `date`, `datetime` or `relative`.
 
+A table column can name its values with `labels`, so a raw id reads as words: `{ field: kind, label: Kind, labels: { studio.clip: Clip, studio.phrase: Voice line } }`. A value without a label shows as it is.
+
 On a phone, or in any place narrower than 480 px, a `table` shows each row as a card: the first column as its title, the others under it. `mobile` changes that: `mobile: { as: table }` keeps the table (it scrolls sideways), and `mobile: { fields: [Title.text, Status.state] }` picks which columns a card shows. A `grid` keeps each column at least 8rem wide, so `columns: 3` wraps to fewer columns on a phone.
 
 If you make a mistake, such as an unknown element, a prop that element doesn't take, or a column without a field, the view isn't loaded. The error gives the path to the mistake, for example `body.0.table.columns`.

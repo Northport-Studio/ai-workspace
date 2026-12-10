@@ -1,0 +1,24 @@
+# Runs on repo.tag. One draft per tag, and only when the Showcase setting drafts a devlog on each tag: `each` is one
+# item when it does and there is no draft for this tag yet, and none otherwise, as steps have no if.
+steps:
+  - type: kv
+    id: setting
+    op: get
+    key: showcase
+    scope: org
+  - type: query
+    id: existing
+    kind: studio.video
+    where: { Tags.tags: "{{ 'build:' + $tag.name }}" }
+    limit: 1
+  - type: create
+    id: drafts
+    kind: studio.video
+    each: "{{ $setting.devlog && $setting.level != 'off' && len($existing) == 0 ? union('devlog') : union() }}"
+    components:
+      Title: { text: "{{ 'Devlog: ' + $tag.name }}" }
+      Status: { state: drafting, label: Drafting, tone: info }
+      Text: { markdown: "{{ '## Changelog\n\nWhat changed in ' + $tag.name + ' (' + $tag.repo + '), for the devlog script. Check it against the tag before recording.' }}" }
+      Tags: { tags: "{{ union('devlog', 'build:' + $tag.name) }}" }
+  - type: return
+    value: $drafts

@@ -47,6 +47,7 @@ export const MODULE_PARTS: Record<string, Record<string, Load>> = {
 	"yard:running": { "/running": () => import("./pages/running/Running.svelte") },
 	"yard:everything": { "/everything": () => import("./pages/everything/Everything.svelte") },
 	"yard:docs": { "/docs/[doc]": () => import("./pages/docs/Doc.svelte") },
+	"yard:studio": { "/studio": () => import("./pages/studio/Studio.svelte") },
 };
 
 /** The part of the workspace a route id is (`/plan`), or null outside a workspace. */

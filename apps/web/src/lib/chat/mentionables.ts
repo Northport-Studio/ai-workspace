@@ -85,3 +85,12 @@ export function resourceMentions(source: ResourceSource | null | undefined, opti
 	for (const { item, folder } of rows) push(entry(item, folder));
 	return out;
 }
+
+const STUDIO_ICONS: Record<string, IconName> = { "studio.clip": "film", "studio.phrase": "mic", "studio.template": "copy", "studio.video": "film" };
+
+/**
+ * The Studio's assets as `@` entries, group "Studio": each an `entity` ref, so the agent can link it to the project
+ * (`studio.link`) and the project's Uses from Studio lists it.
+ */
+export const studioMentions = (assets: readonly { id: string; kind: string; title: string }[]): ResourceMention[] =>
+	assets.map((a) => ({ id: `entity:${a.id}`, label: a.title, group: "Studio", icon: STUDIO_ICONS[a.kind] ?? "film", ref: { kind: "entity", id: a.id, label: a.title } }));

@@ -28,6 +28,7 @@ describe("Yard's features as mods (plan 05)", () => {
 		expect(featureOfPlace("monitors")).toBe("health");
 		expect(featureOfPlace("calendar")).toBe("plan");
 		expect(featureOfPlace("prototype")).toBe("prototypes");
+		expect(featureOfPlace("studio")).toBe("studio");
 		expect(featureOfPlace("home")).toBeNull();
 		expect(featureOfPlace("mods")).toBeNull();
 	});
@@ -98,12 +99,14 @@ describe("Yard's features as mods (plan 05)", () => {
 			const dir = join(root, FEATURE_DEFS[key].mod);
 			const manifest = JSON.parse(readFileSync(join(dir, "mod.json"), "utf8")) as { views?: string[] };
 			expect(manifest.views).toContain("views/page.json");
-			const files = { "mod.json": readFileSync(join(dir, "mod.json"), "utf8"), "views/page.json": readFileSync(join(dir, "views/page.json"), "utf8") };
+			// Every file of the mod: a feature may add actions, rules and other views beside its page (Studio does).
+			const files = Object.fromEntries([...new Bun.Glob("**/*").scanSync({ cwd: dir })].map((path) => [path, readFileSync(join(dir, path), "utf8")]));
 			const checked = checkModFiles(files, parse, FEATURE_DEFS[key].mod);
 			expect(checked.problems).toEqual([]);
-			expect(checked.views.map((v) => ({ path: v.path, id: v.view.id, slots: v.view.slots }))).toEqual([{ path: "views/page.json", id: "page", slots: ["pane.tab"] }]);
+			const pages = checked.views.filter((v) => v.path === "views/page.json");
+			expect(pages.map((v) => ({ path: v.path, id: v.view.id, slots: v.view.slots }))).toEqual([{ path: "views/page.json", id: "page", slots: ["pane.tab"] }]);
 			// The view is the page: it draws Yard's page module, by its mod's name.
-			expect(checked.views[0]!.view.body).toEqual([{ type: "module", src: `yard:${FEATURE_DEFS[key].mod}` }]);
+			expect(pages[0]!.view.body).toEqual([{ type: "module", src: `yard:${FEATURE_DEFS[key].mod}` }]);
 		}
 	});
 

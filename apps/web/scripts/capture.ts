@@ -36,7 +36,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, THEMES, VIEWPORTS } from "../src/lib/catalog/targets.ts";
-import type { Seeded } from "./seed.ts";
+import { seedStudio, type Seeded } from "./seed.ts";
 import { servePreviewFixture } from "./preview-fixture.ts";
 import { serveBuild } from "./serve.ts";
 import { bootDemoStack, type DemoStack } from "./stack.ts";
@@ -85,6 +85,8 @@ if (withStack) {
 	// The served build reads the API origin from /config.js.
 	webConfig.apiUrl = stack.apiUrl;
 	seeded = stack.seeded;
+	// The Studio's shots need its content; the browser tests' stack goes without it.
+	await seedStudio(seeded, baseUrl!);
 }
 
 // A page for link blocks to preview, for the targets that put its address (`{fixture}`) on a canvas.

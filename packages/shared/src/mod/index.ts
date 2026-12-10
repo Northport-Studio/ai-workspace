@@ -12,6 +12,7 @@ export * from "./features.ts";
 export * from "./lock.ts";
 export * from "./needs.ts";
 export * from "./setup.ts";
+export * from "./studio-builds.ts";
 
 export type ParseFile = (path: string, text: string) => unknown;
 
@@ -38,6 +39,9 @@ export function modSecrets(manifest: Pick<Manifest, "needs" | "oauth">): { name:
 
 /** The secret names a step reads (`{{ secrets.NAME }}`). */
 export const stepSecrets = (step: ModStep): string[] => [...new Set([...JSON.stringify(step).matchAll(/secrets\.([A-Z][A-Z0-9_]{0,63})/g)].map((m) => m[1]!))];
+
+/** The steps an action with `asks: false` may run: they keep to the store and the mod's own kv. */
+const STORE_STEPS = new Set<ModStep["type"]>(["query", "create", "set", "kv", "fail", "return"]);
 
 const zodProblems = (path: string, issues: { path: PropertyKey[]; message: string }[]): ModProblem[] => issues.slice(0, 10).map((i) => ({ path: [path, ...i.path.map(String)].join(path.endsWith(".json") ? "#" : ".").replace(/#$/, ""), message: i.message }));
 
@@ -140,6 +144,11 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 	}
 
 	const stepFiles = new Set([...Object.values(manifest.actions).map((a) => a.steps), ...Object.values(manifest.systems).map((s) => s.steps)]);
+	/** The step files of actions that write without asking: they may only keep to the store. */
+	const unasked = new Set(Object.values(manifest.actions).filter((a) => !a.asks).map((a) => a.steps));
+	for (const [name, action] of Object.entries(manifest.actions)) {
+		if (!action.asks && !action.write) problems.push({ path: `mod.json#actions.${name}.asks`, message: "asks: false is for an action that writes; one that reads never asks" });
+	}
 	for (const path of stepFiles) {
 		const steps = read(files, path, parse, problems);
 		if (steps === undefined) continue;
@@ -149,6 +158,7 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 			out.steps[path] = result.data.steps;
 			for (const step of result.data.steps) {
 				if (step.type === "script" && files[step.run] === undefined) problems.push({ path, message: `script ${step.run} is not in the mod` });
+				if (unasked.has(path) && !STORE_STEPS.has(step.type)) problems.push({ path, message: `a ${step.type} step cannot run in an action with asks: false; it may only query, create, set, kv, fail and return` });
 				if (step.type === "call" && !step.action.startsWith(`${manifest.id}.`) && !step.action.startsWith("core.") && !needsAction(manifest.needs, step.action)) problems.push({ path, message: `calls ${step.action}, which the mod does not list under needs` });
 				if (step.type === "ai" && stepSecrets(step).length) problems.push({ path, message: "an ai step cannot read secrets: what it is given goes to the agent" });
 				for (const name of stepSecrets(step)) if (!secrets.has(name)) problems.push({ path, message: `reads secrets.${name}, which the mod does not list under needs (secret: ${name})` });

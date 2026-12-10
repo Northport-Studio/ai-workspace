@@ -934,7 +934,7 @@ export type ChatAdded = z.infer<typeof ChatAdded>;
  */
 export const ChatPlace = z
 	.object({
-		page: z.enum(["workspace", "docs", "doc", "prototypes", "prototype", "projects", "project", "investigate", "investigation", "canvas", "monitors", "files", "other"]),
+		page: z.enum(["workspace", "docs", "doc", "prototypes", "prototype", "projects", "project", "investigate", "investigation", "canvas", "monitors", "files", "studio", "other"]),
 		/** The item the page shows: a doc id, a prototype block id, a project slug. */
 		id: z.string().max(200).optional(),
 		/** The canvas tab (sheet) on screen; null: the first tab. */

@@ -98,7 +98,7 @@ Names of kinds, actions and systems must start with the mod's id and a dot: `jir
 | `steps` | The steps file. Required. |
 | `write` | `true` when it changes data or spends money. Default `false`. |
 | `tool` | `false` keeps it away from agents. Default `true`. |
-| `on` | `project.ready` or `project.done`: run by itself on that project event. |
+| `on` | `project.ready`, `project.done` or `repo.tag`: run by itself on that event. |
 
 ### Write actions
 
@@ -117,6 +117,8 @@ An action without `write: true` cannot create, set or delete anything. Its steps
 ### Project events
 
 An action with `on: ["project.ready"]` runs by itself when a project starts, in projects where the mod is on. With `on: ["project.done"]` it runs when the project is done. With `for`, it runs only for projects started from a thing of that kind. It runs as the person who started the project. Its steps can read `$project` and `$from`, the thing the project was started from.
+
+An action with `on: ["repo.tag"]` runs by itself when a tag is pushed to a GitHub repository of the workspace. Its steps can read `$tag`: its `name` (`v0.9.1`), its `version` (`0.9.1`) and the `repo` (`owner/name`). There is no project and no one who asked, so it runs as an owner of the org.
 
 ## Systems {#systems}
 
