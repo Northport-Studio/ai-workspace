@@ -19,8 +19,7 @@
         ]
       }
     },
-    { "text": { "text": "Next for you", "style": "small", "tone": "muted" }, "when": "{{ len(needs) > 0 }}" },
-    { "list": { "rows": "next", "title": "Title.text", "status": "Review.state" }, "when": "{{ len(needs) > 0 }}" },
-    { "text": { "text": "Nothing waits on you.", "style": "small", "tone": "muted" }, "when": "{{ len(needs) == 0 }}" }
+    { "text": { "text": "Next for you", "style": "small", "tone": "muted" } },
+    { "list": { "rows": "next", "title": "Title.text", "status": "Review.state", "empty": "Nothing waits on you." } }
   ]
 }

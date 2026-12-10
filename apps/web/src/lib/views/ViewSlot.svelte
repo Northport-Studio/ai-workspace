@@ -59,9 +59,20 @@
 		let found = live.get(entry.key);
 		if (found && sameView(found.data.view, entry.view)) return found;
 		found?.data.destroy();
-		// What the mod lists in its manifest and what the view adds: a frame calls and reads under both.
-		const needs = [...new Set([...registry.needs(entry.mod), ...(entry.view.needs ?? [])])];
-		const actions = new ViewActions({ workspaceId, mod: entry.mod, needs, entity: () => context.entity, project: () => context.project, open, askAgent });
+		// What the mod lists in its manifest and what the view adds: a frame calls and reads under both. Read at each
+		// call, not kept: the view is kept across reloads of the mods, and its mod's needs are set again on each.
+		const needs = () => [...new Set([...registry.needs(entry.mod), ...(entry.view.needs ?? [])])];
+		const actions = new ViewActions({
+			workspaceId,
+			mod: entry.mod,
+			get needs() {
+				return needs();
+			},
+			entity: () => context.entity,
+			project: () => context.project,
+			open,
+			askAgent,
+		});
 		// A mod's view keeps the person's picks in the mod's cache, so they follow them; Yard's own keep them here.
 		const store =
 			entry.mod === "core"
@@ -85,7 +96,7 @@
 		const frame = frameApi({
 			workspaceId,
 			mod: entry.mod,
-			needs: () => needs,
+			needs,
 			actions,
 			// The signed-in person, as the host's context gives them (every page and slot passes `me`).
 			me: () => {

@@ -53,11 +53,19 @@
 			byId[rawId(p.id)] = p;
 		});
 		var out = { inbox: [], ready: [], working: [], needs: [], done: [] };
+		var ticketed = {};
 		(tasks || []).forEach(function (task) {
 			var link = data(task, "Project");
 			var project = link ? byId[link.id] || null : null;
+			if (project) ticketed[rawId(project.id)] = true;
 			var column = columnOf(task, project);
 			if (column) out[column].push({ task: task, project: project });
+		});
+		// A project that waits on you but was not started from a ticket (from a selection, a chat) is under Needs you
+		// too, so the board says what the sidebar row counts.
+		(projects || []).forEach(function (project) {
+			var review = data(project, "Review") || {};
+			if (NEEDS[review.state] && !ticketed[rawId(project.id)]) out.needs.push({ task: null, project: project });
 		});
 		var number = function (item) {
 			var label = (data(item.task, "Status") || {}).label || "";
@@ -262,7 +270,24 @@
 			return !state.filter || agentKey(item.task) === state.filter;
 		};
 
+		// A project with no ticket: its card says what it waits for and opens the project.
+		var projectCard = function (project) {
+			var review = data(project, "Review") || {};
+			var href = (data(project, "Preview") || {}).href;
+			var meta = h("div", { className: "card-meta" }, h("span", { className: "tag warn" }, NEEDS[review.state]));
+			if (review.criteriaTotal) meta.appendChild(h("span", null, review.criteriaDone + "/" + review.criteriaTotal + " criteria"));
+			if (review.pr) meta.appendChild(h("span", { className: "diff" }, h("span", { className: "add" }, "+" + review.pr.additions), " ", h("span", { className: "del" }, "−" + review.pr.deletions)));
+			return h(
+				"button",
+				{ type: "button", className: "card", "data-project": project.id, disabled: !href, onclick: function () { if (href) yard.open(href); } },
+				h("div", { className: "card-top" }, h("span", { className: "ref" }, "Project")),
+				h("div", { className: "card-title" }, (data(project, "Title") || {}).text || "Untitled"),
+				meta,
+			);
+		};
+
 		var card = function (item) {
+			if (!item.task) return projectCard(item.project);
 			var task = item.task;
 			var status = data(task, "Status") || {};
 			var review = item.project ? data(item.project, "Review") : null;

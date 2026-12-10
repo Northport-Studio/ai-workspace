@@ -25,7 +25,7 @@ The board has five columns. A ticket moves between them on its own: you never dr
 | **Inbox** | Tickets that nobody has yet. |
 | **Ready** | Tickets handed to an agent or a rule, not started. **Starts when free** marks those that start once their agent is free. |
 | **Agents working** | Started tickets whose agent is on them. |
-| **Needs you** | A plan to review, finished work to review, or a question from the agent. |
+| **Needs you** | A plan to review, finished work to review, or a question from the agent. A project started some other way (from a selection or a chat) that waits on you shows here too; click it to open the project. |
 | **Done** | Finished tickets, the 30 most recent. |
 
 Above the columns, a chip for each agent and rule shows whether it is free (a filled dot) or working, and how many open tickets it has. Click a chip to see only its tickets; click it again, or **All**, to see every ticket.

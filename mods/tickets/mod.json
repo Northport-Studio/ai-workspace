@@ -13,6 +13,8 @@
       "label": "Tickets",
       "page": "/tickets",
       "icon": "ticket",
+      "where": "top",
+      "order": 35,
       "keywords": ["board", "kanban", "issues", "review", "agents"],
       "badge": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] } }, "tone": "warn" },
       "hover": "views/hover.json"
