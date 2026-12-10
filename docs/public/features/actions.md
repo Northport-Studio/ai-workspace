@@ -5,14 +5,14 @@ description: Repeatable scripts, forms and workflows that run on your workspace'
 section: How-to
 group: Run a project
 order: 21
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - packages/shared/src/contract/actions.ts
   - packages/shared/src/protocol/actions.ts
   - apps/api/src/lib/actions/**
   - apps/api/src/v1/actions.ts
   - apps/runner/src/actions/**
-  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/actions/**
+  - apps/web/src/lib/mods/pages/actions/**
   - apps/web/src/lib/actions/**
 ---
 

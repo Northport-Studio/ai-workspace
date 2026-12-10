@@ -5,9 +5,9 @@ description: One page for everything in a workspace — projects, docs, files, c
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
-  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/everything/**
+  - apps/web/src/lib/mods/pages/everything/**
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/files/**
   - apps/web/src/lib/everything/**
   - apps/web/src/lib/files/files-list.svelte.ts

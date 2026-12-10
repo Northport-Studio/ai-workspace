@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a workspace, through a hos
 section: How-to
 group: Work together
 order: 18
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -20,7 +20,7 @@ covers:
   - apps/web/src/lib/feedback/make-dialog.svelte.ts
   - apps/web/src/lib/library/make-prototype.svelte.ts
   - apps/web/src/lib/container/ReportCard.svelte
-  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/feedback/**
+  - apps/web/src/lib/mods/pages/feedback/**
 ---
 
 Every workspace has a **Feedback** page: an inbox for what people tell you

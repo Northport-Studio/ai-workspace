@@ -5,7 +5,7 @@ description: Ask your database a question on a canvas, approve the query an agen
 section: How-to
 group: Plan in docs
 order: 22
-updated: 2026-12-06
+updated: 2026-12-10
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
@@ -14,8 +14,8 @@ covers:
   - packages/shared/ui/canvas/StatBlock.svelte
   - packages/shared/ui/canvas/StatForm.svelte
   - packages/shared/ui/app/FirstRun.svelte
-  - apps/web/src/routes/(app)/*/w/*/insights/**
-  - apps/web/src/routes/(app)/*/w/*/monitors/insights/**
+  - apps/web/src/lib/mods/pages/insights/**
+  - apps/web/src/lib/mods/pages/health-checks/Insight.svelte
   - apps/api/src/v1/insights.ts
   - apps/api/src/lib/monitors/insights.ts
   - apps/web/src/lib/insights/**

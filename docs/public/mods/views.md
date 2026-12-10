@@ -5,11 +5,12 @@ description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, 
 section: Reference
 group: Mods
 order: 4
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/web/src/lib/chat/AgentReply.svelte
   - scripts/lib/stateless.ts
   - packages/shared/src/view/*.ts
+  - apps/web/src/lib/mods/modules.ts
   - packages/shared/ui/view/*
   - apps/web/src/lib/views/*
   - packages/shared/src/doc/view-block.ts
@@ -102,7 +103,7 @@ Any element can take `when: <expression>`, and it shows only while the expressio
 | Charts | `chart`: `line`, `area`, `bar`, `stacked`, `pie`, `donut`, `number` (with a delta), `sparkline`, `heatmap`, `funnel`, `scatter`, `table`; `stat` (a stat box) |
 | Status | `status`, `badge`, `progress`, `meter`, `avatar`, `person`, `date` |
 | Media | `image`, `file`, `embed`, `svg` (a drawing), `canvas` (declared shapes), `frame` (a custom element) |
-| Reuse | `component` (a named component of this mod or another) |
+| Reuse | `component` (a named component of this mod or another), `module` (one of Yard's own pages, see [below](#modules)) |
 | Input | `button`, `menu`, `form`, `input`, `textarea`, `select`, `toggle`, `filter` |
 | Feedback | `empty`, `loading`, `error` |
 
@@ -198,6 +199,19 @@ When the elements aren't enough, such as a 3D viewer or a map, a mod can ship a 
 - It is sent `data` (an expression; without it, the view's data) as plain JSON: `yard.on("data", (d) => …)` gets it when the frame is ready and again whenever it changes.
 - It sets its own height: it is resized to fit its content, or it calls `yard.resize(px)`. `height` is the height until then.
 - It calls actions with `yard.call(action, args)`, under the same rules as a button.
+- It keeps values in the mod's cache with `await yard.kv.get(key, scope)` and `await yard.kv.set(key, value, scope)`, as the person looking at it. `scope` is `member` (the default), `project` or `org`, with the same rights as `PUT …/mods/{mod}/kv/{key}`: a project value needs edit rights on the project, an org value an org admin. A value is plain JSON, up to 64 KB. Both return a promise that fails with the API's message.
+
+## Yard's modules {#modules}
+
+`module: { src: "yard:plan" }` draws one of Yard's own pages in the view. This is how the [By Yard mods](by-yard.md#page-view) draw their pages: Plan's `views/page.json` is
+
+```json
+{ "id": "page", "title": "Plan", "slot": "pane.tab", "body": [{ "module": { "src": "yard:plan" } }] }
+```
+
+The page's code is loaded only when a view draws it, so a mod that is off loads none of it. A page with addresses under it (a monitor's flow, an action's run) draws the part for the address it is open at. A copy of the mod can put its own elements around the module, or leave it out and draw the page from elements alone.
+
+Only Yard's own pages are modules: `src` is `yard:` and the name of a By Yard mod that has a page, and the manifest check refuses any other. A mod's own code runs in a [frame](#custom-elements), never in Yard's page.
 
 ## Views in a chat {#chat}
 

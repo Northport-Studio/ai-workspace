@@ -5,7 +5,7 @@ description: Every field of mod.json, every kind of step in an action or a syste
 section: Reference
 group: Mods
 order: 3
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - packages/shared/src/contract/mod.ts
   - packages/shared/src/mod/index.ts

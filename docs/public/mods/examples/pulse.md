@@ -5,7 +5,7 @@ description: A whole mod to copy into a project's .yard/mods, with a script step
 section: How-to
 group: Examples and tips
 order: 38
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - docs/public/mods/examples/pulse/**
   - apps/api/src/lib/mods/steps.ts
