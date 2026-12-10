@@ -2,7 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@yard/shared/testing";
-import { hostCwd, hostExec } from "./exec.ts";
+import { hostCwd, hostExec, resolveProgram, unrunnableOnPath } from "./exec.ts";
+
+test("a path is run as it is, also a Windows path with backslashes; only a bare name is looked up on PATH", () => {
+	for (const path of ["/opt/yard/yard", "./yard", "C:\\Users\\h\\AppData\\Local\\Yard\\bin\\.yard-0.67.1.new.exe", "bin\\yard.exe"]) {
+		expect(resolveProgram(path, { PATH: "" })).toBe(path);
+		expect(unrunnableOnPath(path, { PATH: "" })).toBeNull();
+	}
+	expect(resolveProgram("no-such-program-anywhere", { PATH: "" })).toBeNull();
+});
 
 const startedIn = process.cwd();
 const dirs: string[] = [];
