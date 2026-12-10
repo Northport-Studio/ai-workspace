@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus, hostname, totalmem } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { compareVersions, VERSION_RE } from "@yard/shared";
 import { loadAssignments, loadSavedAccounts, loadSharedFolders } from "../windows/account.ts";
 import { createApiClient } from "@yard/shared/client";
@@ -17,6 +17,7 @@ import { startDockerDesktop } from "../docker-install.ts";
 import { hostExec } from "../exec.ts";
 import { loadPersistedConfig, updatePersistedConfig } from "../persist.ts";
 import { installedServices, recentLogs } from "../service.ts";
+import { reportedVersion } from "../update.ts";
 import type { SetupEvent } from "../setup-steps.ts";
 import { defaultServerDataDir } from "../cli/server.ts";
 import { loadConnections } from "../cli/connect.ts";
@@ -95,6 +96,30 @@ async function launchLocalServer(serverArgv: string[]): Promise<void> {
 
 export function hostDesktopDeps(input: { version: string; compiled: boolean; defaultDataDir: string; yardArgv: string[]; serverArgv: string[]; probe: () => Probe; boxImage: () => string }): DesktopDeps {
 	const yardCopy = (dataDir: string) => join(dataDir, "bin", process.platform === "win32" ? "yard.exe" : "yard");
+	const sameDir = (a: string, b: string) => (process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
+	/**
+	 * The `yard` the runner of `dataDir` starts: its service's program when that is a `yard` build (a terminal install's
+	 * `~/.yard/bin/yard`, `/usr/local/bin/yard`), else the desktop copy in the data folder; null when there is neither.
+	 */
+	const runnerExe = (dataDir: string): string | null => {
+		const program = installedServices().find((s) => sameDir(s.instance.dataDir, dataDir))?.program ?? null;
+		if (program && /^yard(\.exe)?$/i.test(basename(program)) && existsSync(program)) return program;
+		return existsSync(yardCopy(dataDir)) ? yardCopy(dataDir) : null;
+	};
+	/** What `<bin> version` says (every build knows it), or null when it does not run or says something else. */
+	const versionOf = async (bin: string): Promise<string | null> => {
+		const res = await hostExec([bin, "version"], { timeoutMs: 15_000 }).catch(() => null);
+		let v = res?.code === 0 ? reportedVersion(res.stdout) : null;
+		// A build or wrapper that answers as JSON (`{"version":"…"}`).
+		if (v?.startsWith("{")) {
+			try {
+				v = (JSON.parse(v) as { version?: string }).version ?? null;
+			} catch {
+				v = null;
+			}
+		}
+		return v && VERSION_RE.test(v) ? v : null;
+	};
 	const url = () => apiUrl();
 	/** Where "Open Yard" and new workspaces go: what the API says, else the guess from its address. */
 	const webUrlOf = async (api: string) => (await health(api))?.webUrl ?? (api === LOCAL_API_URL ? LOCAL_WEB_URL : webOrigin(api));
@@ -151,29 +176,29 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 			if (existsSync(file) && statSync(file).size > 1_000_000) writeFileSync(file, "");
 			appendFileSync(file, `${line}\n`);
 		},
+		async runnerYard(dataDir) {
+			const bin = runnerExe(dataDir);
+			return bin ? { path: bin, version: await versionOf(bin) } : null;
+		},
 		async refreshYard(dataDir) {
 			if (!input.compiled) return false;
-			const bin = yardCopy(dataDir);
-			if (!existsSync(bin)) return false;
-			// The copy's own version; one that cannot say (broken, or too old to know `--json`) is replaced too.
-			let theirs: string | null = null;
-			try {
-				const proc = Bun.spawn([bin, "version", "--json"], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
-				const timer = setTimeout(() => proc.kill(), 15_000);
-				const text = await new Response(proc.stdout as ReadableStream<Uint8Array>).text();
-				clearTimeout(timer);
-				const v = (JSON.parse(text.trim().split("\n").pop() ?? "") as { version?: string }).version;
-				theirs = v && VERSION_RE.test(v) ? v : null;
-			} catch {
-				theirs = null;
-			}
+			// The file the service starts: the desktop copy, or the `yard` a terminal install put in its bin folder.
+			const bin = runnerExe(dataDir);
+			if (!bin) return false;
+			// Its own version; one that cannot say (broken) is replaced too.
+			const theirs = await versionOf(bin);
 			// Never downgrade: the runner updates its copy itself, and that build may be newer than this app's.
 			if (theirs && compareVersions(input.version, theirs) <= 0) return false;
 			// A running executable cannot be overwritten on Windows, but it can be renamed: the runner on it keeps running
 			// until the service restarts it from the new copy.
 			const old = `${bin}.old`;
-			rmSync(old, { force: true });
-			renameSync(bin, old);
+			try {
+				rmSync(old, { force: true });
+				renameSync(bin, old);
+			} catch (err) {
+				// `/usr/local/bin/yard` from an install as root, say: this account may not replace it.
+				throw new Error(`cannot replace ${bin} (${err instanceof Error ? err.message : String(err)}); update it with: yard update, or run the install script again`);
+			}
 			try {
 				copyFileSync(process.execPath, bin);
 			} catch (err) {
