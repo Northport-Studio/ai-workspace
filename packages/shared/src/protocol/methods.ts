@@ -11,7 +11,7 @@ import { ProjectProgress } from "../contract/agent.ts";
 import { ContextManifestEntry } from "../contract/context.ts";
 import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
 import { RUN_FORMATS } from "../tests/types.ts";
-import { BackgroundProcess } from "../contract/agent-events.ts";
+import { AgentProvider, BackgroundProcess } from "../contract/agent-events.ts";
 import { TestRun, TestRunDir } from "../contract/test-runs.ts";
 import { BoxPort } from "../contract/previews.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
@@ -856,7 +856,22 @@ export const AgentTurnParams = z.object({
 	/** Container slug; omit for the workspace agent. */
 	container: z.string().optional(),
 	turnId: z.string(),
-	provider: z.enum(["claude", "codex", "cursor", "grok", "fake"]),
+	provider: AgentProvider,
+	/**
+	 * A mod's agent (`provider` is `mod:<mod>.<name>`): the mod's files, written into the box for the turn, and the
+	 * command among them that speaks ACP (run through `yard-acp`). Its key, from the secret `keyEnv` names, comes in
+	 * `apiKey` / `sealedApiKey` like any other. A runner from before refuses the turn's params, so it never runs.
+	 */
+	modAgent: z
+		.object({
+			mod: z.string().max(40),
+			command: z.array(z.string().max(500)).min(1).max(20),
+			keyEnv: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/).optional(),
+			/** Variables from the mod's setup answers, as `env` in its `mod.json` names them. */
+			env: z.record(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/), z.string().max(2000)).optional(),
+			files: z.record(z.string().max(200), z.string().max(256_000)),
+		})
+		.optional(),
 	model: z.string().optional(),
 	effort: z.string().optional(),
 	prompt: z.string(),

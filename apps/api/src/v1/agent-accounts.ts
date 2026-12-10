@@ -6,12 +6,14 @@ import { toAgentAccount } from "../lib/agents.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { requireAuth } from "../middleware/auth.ts";
+import { workspaceModAgents } from "../lib/mods/agents.ts";
+import { requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["agent accounts"];
 const IdParam = z.object({ id: z.string() });
-const CatalogEntry = z.object({ provider: AgentProvider, name: z.string(), login: z.enum(["code", "device", "none"]), experimental: z.boolean().optional(), models: z.array(z.object({ id: z.string(), name: z.string() })), defaultModel: z.string(), efforts: z.array(z.string()) });
+const CatalogEntry = z.object({ provider: AgentProvider, name: z.string(), mod: z.string().optional().openapi({ description: "The mod that adds this agent (`agents` in its mod.json): it needs no account, its key is the mod's secret" }), login: z.enum(["code", "device", "none"]), experimental: z.boolean().optional(), models: z.array(z.object({ id: z.string(), name: z.string() })), defaultModel: z.string(), efforts: z.array(z.string()) });
 
-const catalog = createRoute({ method: "get", path: "/agent/catalog", tags, summary: "Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account.", responses: { 200: jsonRes(z.object({ agents: z.array(CatalogEntry) })), ...errorResponses } });
+const catalog = createRoute({ method: "get", path: "/agent/catalog", tags, request: { query: z.object({ workspace: z.string().optional().openapi({ description: "Also list the agents this workspace's mods add" }) }) }, summary: "Agents that can be connected, with their models: for Codex, the ones its CLI offers the caller's account, once it said. An empty defaultModel: the CLI's own default for the account.", responses: { 200: jsonRes(z.object({ agents: z.array(CatalogEntry) })), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/agent-accounts", tags, summary: "The caller's agent accounts", responses: { 200: jsonRes(z.object({ accounts: z.array(AgentAccount) })), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/agent-accounts", tags, summary: "Add an agent account (then sign it in)", request: { body: jsonBody(CreateAgentAccountBody) }, responses: { 200: jsonRes(AgentAccount), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/agent-accounts/{id}", tags, summary: "Remove an agent account and its stored credentials", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -31,7 +33,12 @@ export function registerAgentAccountRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(catalog, async (c) => {
 		const auth = requireAuth(c);
 		// Codex lists what its CLI offers the caller's account, once it said (a ChatGPT plan offers fewer models than an API key).
-		return c.json({ agents: await agents.catalogFor(auth.user.id, !!env.YARD_ENABLE_FAKE_AGENT) }, 200);
+		const builtin = await agents.catalogFor(auth.user.id, !!env.YARD_ENABLE_FAKE_AGENT);
+		const ws = c.req.valid("query").workspace;
+		if (!ws) return c.json({ agents: builtin }, 200);
+		const scope = await requireWorkspace(c, ws);
+		const fromMods = await workspaceModAgents(deps, { orgId: scope.org.id, workspaceId: scope.workspace.id, userId: auth.user.id });
+		return c.json({ agents: [...builtin, ...fromMods.map((a) => ({ provider: a.provider, name: a.label, mod: a.mod, login: "none" as const, models: [], defaultModel: "", efforts: [] }))] }, 200);
 	});
 
 	v1.openapi(list, async (c) => {

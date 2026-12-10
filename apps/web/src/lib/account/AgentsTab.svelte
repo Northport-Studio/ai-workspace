@@ -22,7 +22,7 @@
 	</SettingsHeading>
 	{#if addOpen}
 		<Menu anchor={addAnchor} placement="bottom-end" width={220} label="Add agent" onclose={() => (addOpen = false)}>
-			{#each agents.catalog as agent (agent.provider)}
+			{#each agents.accountAgents as agent (agent.provider)}
 				<MenuItem onselect={() => agents.startAdd(agent.provider)}>{agent.name}</MenuItem>
 			{/each}
 		</Menu>

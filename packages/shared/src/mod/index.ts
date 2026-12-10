@@ -5,7 +5,7 @@
 import { ModManifest, ModSetupFile, ModStepsFile, oauthSecretName, type ModFileChange, type ModFiles, type ModManifest as Manifest, type ModProblem, type ModSetupStep, type ModStep } from "../contract/mod.ts";
 import { checkView, componentRefs, MODULE_PREFIX, moduleRefs, normalizeComponent, ViewError, type ComponentDef, type ViewDef, type ViewNode } from "../view/index.ts";
 
-import { guardedNeeds, hostAllowed, hostOf, mayRead, networkHosts, parseNeeds, secretNeeds, needsAction } from "./needs.ts";
+import { agentNeeds, guardedNeeds, hostAllowed, hostOf, mayRead, networkHosts, parseNeeds, secretNeeds, setupNetworkNeeds, needsAction } from "./needs.ts";
 
 export * from "./diagnose.ts";
 export * from "./features.ts";
@@ -107,6 +107,20 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 		if (def.clientSecret && !/\{\{\s*secrets\./.test(def.clientSecret)) problems.push({ path: `${where}.clientSecret`, message: "a client secret is a mod secret: {{ secrets.NAME }}, never written in the mod" });
 	}
 	for (const provider of providers) if (!manifest.oauth?.[provider]) problems.push({ path: "mod.json#needs", message: `oauth: ${provider} needs a provider under oauth.${provider} (authorize, token, scopes, clientId)` });
+	// Its agents: each asked for (`agent: <name>`), run from a file of its own, its key a secret it lists, its models a read action.
+	const asked = new Set(agentNeeds(manifest.needs));
+	for (const [name, agent] of Object.entries(manifest.agents)) {
+		const where = `mod.json#agents.${name}`;
+		if (!asked.has(name)) problems.push({ path: where, message: `list "agent: ${name}" under needs` });
+		if (!agent.command.some((arg) => files[arg] !== undefined)) problems.push({ path: `${where}.command`, message: "runs one of the mod's files: name it in the command (bun agent/main.ts)" });
+		if (agent.keyEnv && !secrets.has(agent.keyEnv)) problems.push({ path: `${where}.keyEnv`, message: `its key is the secret ${agent.keyEnv}: list "secret: ${agent.keyEnv}" under needs` });
+		if (agent.models) {
+			const action = manifest.actions[agent.models];
+			if (!action) problems.push({ path: `${where}.models`, message: `${agent.models} is not one of the mod's actions` });
+			else if (action.write) problems.push({ path: `${where}.models`, message: `${agent.models} lists models, so it reads (write: false)` });
+		}
+	}
+	for (const name of asked) if (!manifest.agents[name]) problems.push({ path: "mod.json#needs", message: `agent: ${name} needs an agent under agents.${name} (label, command)` });
 	for (const [name, system] of Object.entries(manifest.systems)) {
 		if (system.on.includes("webhook") && !system.webhook) system.webhook = { verify: "hmac-sha256" };
 		if (system.webhook && !system.on.includes("webhook")) problems.push({ path: `mod.json#systems.${name}.webhook`, message: "a system with a webhook needs `on: [webhook]`" });
@@ -217,6 +231,21 @@ export function checkModFiles(files: ModFiles, parse: ParseFile, expectId?: stri
 	// Yard's own mods ship with Yard and are allowed what they list.
 	if (manifest.by !== "yard" && guardedNeeds(manifest.needs).length && !out.setup.some((step) => step.type === "consent")) out.setup = [{ type: "consent" }, ...out.setup];
 	if (!guardedNeeds(manifest.needs).length && out.setup.some((step) => step.type === "consent")) problems.push({ path: manifest.setup ?? "setup", message: "has a consent step, but the mod asks for nothing that needs consent (read:, agent:, core.task.*, core.project.*)" });
+
+	// `network: setup server.url`: a field of the setup, with that box, holds the address.
+	for (const { key, input } of setupNetworkNeeds(manifest.needs)) {
+		const field = out.setup.find((step): step is Extract<ModSetupStep, { type: "field" }> => step.type === "field" && step.key === key);
+		if (!field || !field.inputs.some((i) => i.name === input)) problems.push({ path: "mod.json#needs", message: `network: setup ${key}.${input} names no setup field ${key} with a box ${input}` });
+	}
+
+	// A mod agent's `env`: each names a setup field's box.
+	for (const [name, def] of Object.entries(manifest.agents)) {
+		for (const [variable, ref] of Object.entries(def.env ?? {})) {
+			const [key, input] = ref.split(".");
+			const field = out.setup.find((step): step is Extract<ModSetupStep, { type: "field" }> => step.type === "field" && step.key === key);
+			if (!field || !field.inputs.some((i) => i.name === input)) problems.push({ path: `mod.json#agents.${name}.env.${variable}`, message: `${ref} names no setup field ${key} with a box ${input}` });
+		}
+	}
 
 	for (const path of Object.values(manifest.components)) read(files, path, parse, problems);
 	if (manifest.settings) read(files, manifest.settings, parse, problems);

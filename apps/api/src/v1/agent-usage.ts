@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { AgentUsageView, type AgentAccountUsage, type AgentUsageWaiting } from "@yard/shared/contract";
+import { AgentUsageView, isModProvider, type AgentAccountUsage, type AgentUsageWaiting } from "@yard/shared/contract";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { agentAccount, agentLimitSnapshot, agentUsageLimit, chat, chatQueue, container, workspaceAgent } from "../db/schema/index.ts";
@@ -46,7 +46,7 @@ export function registerAgentUsageRoutes(v1: App, deps: AppDeps): void {
 		};
 		for (const a of accounts) entry(a.id, a.provider);
 		for (const s of snaps) Object.assign(entry(s.key, s.provider), { windows: s.windows, observedAt: s.observedAt.toISOString() });
-		for (const l of holding.values()) entry(l.key, l.provider);
+		for (const l of holding.values()) if (!isModProvider(l.provider)) entry(l.key, l.provider); // A mod's agent has no account to show.
 
 		const held = await db
 			.select({ chatId: chatQueue.chatId, heldBy: chatQueue.heldBy, blockTitle: chat.blockTitle, title: container.title, slug: container.slug })

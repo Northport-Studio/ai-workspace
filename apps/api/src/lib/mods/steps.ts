@@ -12,13 +12,13 @@
  */
 import { compareVersions, RequestError } from "@yard/shared";
 import type { ModStep } from "@yard/shared/contract";
-import { cliNeeds, networkHosts, secretsIn } from "@yard/shared/mod";
+import { cliNeeds, secretsIn } from "@yard/shared/mod";
 import { MODS_CLI_RUNNER_VERSION, MODS_EGRESS_RUNNER_VERSION, MODS_STEP3_RUNNER_VERSION } from "@yard/shared/protocol";
 import { bindArgs, bindValue, type Scope } from "@yard/shared/view";
 import type { AppDeps } from "../../deps.ts";
 import { askOnce, firstJsonObject } from "../one-shot.ts";
 import type { ModEntry, ModPlace } from "./catalog.ts";
-import { gatherSecrets, HttpStepError, modsRunner, secretScope } from "./outside.ts";
+import { gatherSecrets, HttpStepError, modHosts, modsRunner, secretScope } from "./outside.ts";
 
 export type ScriptStep = Extract<ModStep, { type: "script" }>;
 export type AiStep = Extract<ModStep, { type: "ai" }>;
@@ -52,7 +52,7 @@ export async function runScriptStep(deps: Pick<AppDeps, "db" | "links" | "sealed
 	const manifest = entry.checked.manifest!;
 	const input = JSON.stringify(bindArgs(step.with ?? {}, secretScope(manifest, scope)));
 	if (input.length > MAX_OUTPUT) throw new HttpStepError("The script's input is over 1 MB", null);
-	const allow = networkHosts(manifest.needs);
+	const allow = await modHosts(deps.db, place, entry);
 	const network = allow.length > 0;
 	const clis = cliNeeds(manifest.needs);
 	const target = await modsRunner(deps, place.workspaceId).catch((err: unknown) => {

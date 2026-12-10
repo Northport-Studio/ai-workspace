@@ -7,6 +7,7 @@ import { gitToolingEnv } from "../git/tooling-env.ts";
 import { log, redact } from "../log.ts";
 import type { AgentAdapter, TurnRequest } from "./adapter.ts";
 import { TurnCredentials } from "./creds.ts";
+import { writeModAgent } from "./mod-agent.ts";
 import type { ReturnResult } from "./returns.ts";
 
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the session ends. */
@@ -103,7 +104,9 @@ export class AgentSetup {
 		if (params.chatId && credsDir && adapter.transcriptDirs?.length) this.sessionsDir = await this.creds.linkSessions(params.chatId, params.provider, adapter.transcriptDirs);
 		// A project's agent keeps its CLI's scratchpad in the project, where people see it (the Files tab), not on the box's /tmp.
 		const scratchDir = spec.container ? driver.boxPath(spec, join(spec.workdir, SCRATCH_DIR)) : undefined;
-		this.request = { model: params.model, effort: params.effort, resume: params.resume, credsDir, apiKey: params.apiKey, toolsDir: driver.toolsDir, tools: params.tools, scratchDir };
+		// A mod's agent: its files go into the box first, and its command runs from there.
+		const modDir = params.modAgent ? await writeModAgent(driver, spec, params.modAgent) : undefined;
+		this.request = { model: params.model, effort: params.effort, resume: params.resume, credsDir, apiKey: params.apiKey, toolsDir: driver.toolsDir, tools: params.tools, scratchDir, ...(modDir ? { modDir } : {}) };
 		// Every process the session starts inherits both tags: what it leaves running is found by them (`background.ts`).
 		const env: Record<string, string> = { ...adapter.env(this.request), YARD_TURN: params.turnId, YARD_BOX: spec.id, ...(options.headless ? { CI: "1", NO_COLOR: "1" } : {}) };
 		// The `yard` command in the box acts for this session's person, in this workspace (and project) only.

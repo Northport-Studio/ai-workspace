@@ -50,7 +50,7 @@ export class SettingsForm {
 	/** Which bucket the files are in, and moving them (org admins). */
 	readonly storage: WorkspaceStorageState;
 	/** The person's own agent accounts, for "Your account here". Pinning applies at once: it is not part of Save. */
-	readonly accounts = new AgentAccountsState();
+	readonly accounts: AgentAccountsState;
 	pinning = $state(false);
 
 	constructor(private readonly session: WorkspaceSession) {
@@ -74,8 +74,9 @@ export class SettingsForm {
 		// Only someone who may change the remote needs the list; it also tells the host GitHub is on.
 		if (session.isOwner) void this.repos.loadAvailable();
 		this.agentDefaults = { defaultAgent: workspace.defaultAgent, defaultModel: workspace.defaultModel, defaultEffort: workspace.defaultEffort };
+		this.accounts = new AgentAccountsState(workspace.id);
 		void this.accounts.load();
-		void loadAgentCatalog().then(
+		void loadAgentCatalog(workspace.id).then(
 			(agents) => (this.catalog = agents),
 			() => {},
 		);

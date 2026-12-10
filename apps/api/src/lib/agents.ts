@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { newId, notFound, RequestError } from "@yard/shared";
-import type { AgentAccount, AgentChoice, AgentLoginEvent, BoundAccount, AgentLoginState, AgentModelInfo, AgentProvider } from "@yard/shared/contract";
-import { AGENT_CATALOG, capabilitiesOf, modelFor } from "@yard/shared/contract";
+import type { AgentAccount, AgentChoice, AgentLoginEvent, BoundAccount, AgentLoginState, AgentModelInfo, AgentProvider, BuiltinProvider } from "@yard/shared/contract";
+import { AGENT_CATALOG, capabilitiesOf, isModProvider, modelFor } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray, notExists, or } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, org, orgMember, orgVault as orgVaultTable, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { ApiKeyAuth } from "./api-keys.ts";
 import type { CrewFallback, CrewPick } from "./crew.ts";
 import type { RunnerStreamHandle } from "./link-registry.ts";
+import { modAgentTurnParams } from "./mods/agents.ts";
 import type { TerminalRecord } from "./terminals.ts";
 import type { AgentTurnParams, SealedBundle, SealedCopy } from "@yard/shared/protocol";
 import { forRunner, requireOpener as requireOpenerFor, type SealedRow } from "./vault.ts";
@@ -81,6 +82,8 @@ export interface ResolvedAgent {
 	agentName?: string | null;
 	ruleId?: string | null;
 	ruleName?: string | null;
+	/** A mod's agent (`mod:<mod>.<name>`): the workspace whose mod it is, where its files and key come from. */
+	modWorkspaceId?: string;
 	/** Who the walk went past to get here. */
 	skipped?: CrewPick["skipped"];
 	/** Everyone is out of usage: this account is the first of them, and the turn waits as the workspace says. */
@@ -96,7 +99,7 @@ const MODELS_STALE_MS = 24 * 3600_000;
 interface LoginSession {
 	accountId: string;
 	userId: string;
-	provider: AgentProvider;
+	provider: BuiltinProvider;
 	/** The attempt's id on the runner: a new stream after a dropped link attaches to it. */
 	loginId: string;
 	runnerId: string;
@@ -175,7 +178,7 @@ export class Agents {
 	 * When none of this person's unpinned, signed-in accounts of `provider` is the one in use, the one used last
 	 * becomes it. Pinned accounts never are: they run only in their workspaces.
 	 */
-	private async promoteNext(userId: string, provider: AgentProvider): Promise<void> {
+	private async promoteNext(userId: string, provider: BuiltinProvider): Promise<void> {
 		const { db } = this.deps;
 		const unpinned = notExists(db.select({ id: agentAccountWorkspace.accountId }).from(agentAccountWorkspace).where(eq(agentAccountWorkspace.accountId, agentAccount.id)));
 		const candidates = await db
@@ -198,7 +201,7 @@ export class Agents {
 	 * Adds an account. An API key comes `sealedKey`, sealed in the browser for each of the person's org vaults
 	 * (decision 22); `apiKey` in plain only from a client older than the vault.
 	 */
-	async create(userId: string, provider: AgentProvider, label?: string, apiKey?: string, sealedKey?: SealedCopy[]): Promise<AgentAccountRow> {
+	async create(userId: string, provider: BuiltinProvider, label?: string, apiKey?: string, sealedKey?: SealedCopy[]): Promise<AgentAccountRow> {
 		if (sealedKey?.length) apiKey = undefined;
 		else if (apiKey && this.deps.env.CUSTOMER_SECRETS_SEALED) throw new RequestError(400, "secret_not_sealed", "Keys are sealed before they are sent: reload the page and add it again.");
 		const isKey = !!apiKey || !!sealedKey?.length;
@@ -207,7 +210,7 @@ export class Agents {
 		const existing = await this.list(userId);
 		if (existing.length >= 12) throw new RequestError(409, "too_many_accounts", "Remove an agent account before adding another.");
 		const n = existing.filter((a) => a.provider === provider).length;
-		const names: Record<AgentProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", grok: "Grok", fake: "Scripted agent" };
+		const names: Record<BuiltinProvider, string> = { claude: "Claude", codex: "Codex", cursor: "Cursor", grok: "Grok", fake: "Scripted agent" };
 		const [row] = await this.deps.db
 			.insert(agentAccount)
 			.values({ userId, provider, label: label || (isKey ? `${names[provider]} API key` : n ? `${names[provider]} ${n + 1}` : names[provider]), ...(isKey ? { auth: "api_key" as const, status: "active" as const } : {}) })
@@ -333,6 +336,8 @@ export class Agents {
 				noOneLeft: pick.noOneLeft,
 			};
 			const caps = capabilitiesOf(provider);
+			// A mod's agent runs the model the agent was given (its models come from the mod), and its key comes from the mod.
+			if (isModProvider(provider)) return { provider, model: pick.model, effort: null, accountId: null, credentials: undefined, ...(fallback.workspaceId ? { modWorkspaceId: fallback.workspaceId } : {}), ...shared };
 			if (!account) return { provider, model: modelFor(provider, null), effort: null, accountId: null, credentials: undefined, ...shared };
 			// A model the account's CLI does not offer (a ChatGPT plan has fewer than an API key) would fail with a 400: the
 			// CLI's own default runs instead. Only the CLIs that say what they offer are checked; until one said, it is held
@@ -449,7 +454,7 @@ export class Agents {
 
 	/** `turnSecrets` for a turn in a workspace. */
 	async turnSecretsIn(agent: ResolvedAgent, userId: string, workspaceId: string, runnerId: string) {
-		if (!agent.sealed) return this.turnSecrets(agent, userId, "", runnerId);
+		if (!agent.sealed && !isModProvider(agent.provider)) return this.turnSecrets(agent, userId, "", runnerId);
 		const [ws] = await this.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, workspaceId));
 		if (!ws) throw notFound("workspace_not_found");
 		return this.turnSecrets(agent, userId, ws.orgId, runnerId);
@@ -460,7 +465,12 @@ export class Agents {
 	 * (sealed again from another vault of the person's when it has no copy yet), with the vaults refreshed tokens go
 	 * to; or, for an account from before the vault, its value.
 	 */
-	async turnSecrets(agent: ResolvedAgent, userId: string, orgId: string, runnerId: string): Promise<Pick<AgentTurnParams, "credentials" | "apiKey" | "sealedCredentials" | "sealedApiKey" | "sealTo" | "accountId">> {
+	async turnSecrets(agent: ResolvedAgent, userId: string, orgId: string, runnerId: string): Promise<Pick<AgentTurnParams, "credentials" | "apiKey" | "sealedCredentials" | "sealedApiKey" | "sealTo" | "accountId" | "modAgent">> {
+		// A mod's agent: its files, its command and the mod's key for it, rather than an account's.
+		if (isModProvider(agent.provider)) {
+			if (!agent.modWorkspaceId) throw new RequestError(412, "agent_not_connected", "A mod's agent runs in the workspace whose mod it is.");
+			return modAgentTurnParams(this.deps, { orgId, workspaceId: agent.modWorkspaceId, userId }, agent.provider, runnerId);
+		}
 		if (!agent.sealed) return { credentials: agent.credentials, apiKey: agent.apiKey, accountId: agent.credentials ? (agent.accountId ?? undefined) : undefined };
 		const { vaults, sealed, links } = this.deps;
 		const accountId = agent.accountId!;
@@ -687,13 +697,15 @@ export class Agents {
 		const account = await this.owned(userId, accountId);
 		if (account.auth === "api_key") throw new RequestError(409, "api_key_account", "This account is an API key: there is nothing to sign in. Remove it and add the key again to replace it.");
 		if (AGENT_CATALOG.find((a) => a.provider === account.provider)?.login === "none") throw new RequestError(409, "api_key_required", "This agent has no sign-in: add an API key.");
+		if (isModProvider(account.provider)) throw new RequestError(409, "mod_agent", "A mod's agent has no sign-in: it takes its key from the mod's setup.");
+		const provider = account.provider;
 		const { runner: on, runners } = await this.loginRunner(userId, by);
 		this.cancelLogin(account.id);
 
 		const session: LoginSession = {
 			accountId: account.id,
 			userId,
-			provider: account.provider,
+			provider,
 			loginId: newId("evc"),
 			runnerId: on.id,
 			state: { accountId: account.id, phase: "starting", url: null, userCode: null, error: null, runner: on, runners },

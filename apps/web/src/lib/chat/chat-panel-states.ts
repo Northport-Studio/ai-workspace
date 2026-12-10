@@ -26,7 +26,7 @@ export function chatPanelStatesOf(session: WorkspaceSession, org?: PanelOrg): Ch
 	const found = made.get(session);
 	if (found?.workspaceId === workspaceId) return found.states;
 	const toast = (text: string, tone?: "default" | "error") => session.toast(text, tone);
-	const accounts = new AgentAccountsState();
+	const accounts = new AgentAccountsState(workspaceId);
 	const states = { actions: new ChatActionsState(chatActionsHost(session, accounts, org)), crew: new CrewState({ workspaceId, toast }), together: new Together(toast), accounts };
 	made.set(session, { workspaceId, states });
 	return states;

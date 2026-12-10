@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentLimitWindow, AgentProvider } from "./agent-events.ts";
+import { AgentLimitWindow, AgentProvider, BuiltinProvider } from "./agent-events.ts";
 
 /**
  * How much one of the caller's agent accounts has left: the plan-limit windows its CLI last reported during a turn
@@ -10,7 +10,7 @@ export const AgentAccountUsage = z
 	.object({
 		key: z.string(),
 		accountId: z.string().nullable(),
-		provider: AgentProvider,
+		provider: BuiltinProvider,
 		windows: z.array(AgentLimitWindow),
 		/** When the windows were reported; null when none were. */
 		observedAt: z.string().nullable(),

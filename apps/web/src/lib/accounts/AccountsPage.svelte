@@ -37,7 +37,7 @@
 	</PageHeader>
 	{#if accounts.addOpen}
 		<Menu anchor={addAnchor} placement="bottom-end" width={240} label="Sign in to another account" onclose={() => (accounts.addOpen = false)}>
-			{#each agents.catalog as agent (agent.provider)}
+			{#each agents.accountAgents as agent (agent.provider)}
 				<MenuItem onselect={() => accounts.add(agent.provider)}><span class="inline-flex items-center gap-2"><AgentLogo provider={agent.provider} size={16} />{agent.name}</span></MenuItem>
 			{/each}
 		</Menu>

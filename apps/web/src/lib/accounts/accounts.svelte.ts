@@ -67,7 +67,8 @@ export class AccountsState {
 	async #readUsage(): Promise<boolean> {
 		try {
 			const usage = await unwrap(api.GET("/v1/workspaces/{ws}/agent-usage", { params: { path: { ws: this.#options.workspaceId } } }));
-			this.usage = usage;
+			// The API types a mod's agent id as a plain string; the contract's is `mod:<mod>.<name>`.
+			this.usage = usage as AgentUsageView;
 			usageBadge.set(this.#options.workspaceId, highestPercent(usage.accounts));
 			return true;
 		} catch (err) {

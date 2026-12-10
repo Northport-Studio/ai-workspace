@@ -1,4 +1,5 @@
 import type { AgentLimits, AgentLimitWindow, ChatUsage } from "@yard/shared/contract";
+import { isModProvider } from "@yard/shared/contract";
 import { and, desc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { agentLimitSnapshot, agentUsage, agentUsageLimit, chatMessage, chatQueue, container, workspace } from "../../../db/schema/index.ts";
 import type { ResolvedAgent } from "../../agents.ts";
@@ -144,16 +145,18 @@ export abstract class ChatEngineUsage extends ChatEngineQueue {
 
 	/** The account's plan-limit windows the CLI just reported: kept on the turn and for the account, and told to its owner. */
 	protected async noteLimits(turn: LiveTurn, windows: AgentLimitWindow[]): Promise<void> {
-		if (!turn.agent || !windows.length) return;
+		// Plan limits are an account's: a mod's agent has none.
+		if (!turn.agent || !windows.length || isModProvider(turn.agent.provider)) return;
+		const provider = turn.agent.provider;
 		turn.limits = windows;
 		const observedAt = new Date();
 		const key = usageKey(turn.userId, turn.agent);
 		await this.deps.db
 			.insert(agentLimitSnapshot)
-			.values({ key, userId: turn.userId, provider: turn.agent.provider, windows, observedAt })
-			.onConflictDoUpdate({ target: agentLimitSnapshot.key, set: { windows, observedAt, provider: turn.agent.provider } })
+			.values({ key, userId: turn.userId, provider, windows, observedAt })
+			.onConflictDoUpdate({ target: agentLimitSnapshot.key, set: { windows, observedAt, provider } })
 			.catch((err) => console.error(JSON.stringify({ tag: "limit_snapshot_failed", chatId: turn.chat.id, error: String(err) })));
-		const limits: AgentLimits = { provider: turn.agent.provider, accountId: turn.agent.accountId ?? null, windows, observedAt: observedAt.toISOString() };
+		const limits: AgentLimits = { provider, accountId: turn.agent.accountId ?? null, windows, observedAt: observedAt.toISOString() };
 		// The person's own channel: someone else's plan limits are not theirs to see.
 		this.deps.broker.publish(`user:${turn.userId}`, "agent.limits", { chatId: turn.chat.id, limits });
 	}

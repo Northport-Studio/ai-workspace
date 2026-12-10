@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentProvider } from "./agent-events.ts";
+import { AgentProvider, BuiltinProvider } from "./agent-events.ts";
 import { AgentChoice, Chat, ChatStepRun, ChatSummary } from "./agent.ts";
 import { AskBefore } from "./ask-before.ts";
 
@@ -48,7 +48,7 @@ export const WorkspaceAgentList = z.object({ agents: z.array(WorkspaceAgent) }).
 
 /** One of the caller's own accounts bound to a workspace. `allowedRules` null: it serves every rule. */
 export const BoundAccount = z
-	.object({ accountId: z.string(), provider: AgentProvider, label: z.string(), status: z.enum(["pending", "active", "expired"]), position: z.number().int(), allowedRules: z.array(z.string()).nullable() })
+	.object({ accountId: z.string(), provider: BuiltinProvider, label: z.string(), status: z.enum(["pending", "active", "expired"]), position: z.number().int(), allowedRules: z.array(z.string()).nullable() })
 	.meta({ id: "BoundAccount" });
 export type BoundAccount = z.infer<typeof BoundAccount>;
 export const BoundAccountList = z.object({ accounts: z.array(BoundAccount) }).meta({ id: "BoundAccountList" });

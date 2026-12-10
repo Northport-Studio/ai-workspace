@@ -8,7 +8,7 @@ import { log } from "../log.ts";
 import { type AgentAdapter, newParseState, type TurnRequest } from "./adapter.ts";
 import { recordKill } from "../box/kills.ts";
 import { listTurnProcesses, portsOf, readBoxPorts, roots, stopProcesses, toBackground, withPorts, yardRunWork } from "./background.ts";
-import { ADAPTERS } from "./adapters/index.ts";
+import { adapterFor } from "./adapters/index.ts";
 import { AgentSetup, type AgentSessionParams } from "./setup.ts";
 import type { ReturnResult } from "./returns.ts";
 
@@ -293,7 +293,7 @@ export class TurnRunner {
 	 * cancelled) and exactly one `done` goes out. A headless turn and a terminal session are both such a session.
 	 */
 	runSession(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentSessionParams, send: (event: AgentEvent) => void, body: (ctx: SessionContext) => Promise<number>, options: { headless?: boolean } = {}): SessionHandle {
-		const adapter = ADAPTERS[params.provider];
+		const adapter = adapterFor(params);
 		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
 		// So is the person's API key: what a tool prints goes into the chat and stays there.
 		const secrets = [params.github?.token, params.apiKey].filter((s): s is string => !!s);

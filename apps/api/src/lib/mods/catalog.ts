@@ -12,8 +12,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RequestError } from "@yard/shared";
-import type { ActiveMod, ModFiles, ModInstallDto, ModLink, ModSummary } from "@yard/shared/contract";
-import { checkModFiles, rebaseModFiles, FEATURES, featureOfMod, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
+import { type ActiveMod, type ModFiles, type ModInstallDto, type ModLink, type ModSummary, modProvider } from "@yard/shared/contract";
+import { agentNeeds, checkModFiles, rebaseModFiles, FEATURES, featureOfMod, grantedNeeds, guardedNeeds, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
 import { MODULE_PREFIX, modFrames } from "@yard/shared/view";
 import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
@@ -359,7 +359,18 @@ export function activeDto(entry: ModEntry): ActiveMod {
 		frames: modFrames(entry.files, entry.checked.views),
 		icon: manifest.icon ?? null,
 		nav: manifest.nav,
+		agents: modAgents(entry).map(({ provider, name, def }) => ({ provider, name, label: def.label, models: def.models ?? null })),
 	};
+}
+
+/** The agents a mod adds that it may (`agent: <name>`, granted): `entry` as `withGrant` gives it. */
+export function modAgents(entry: ModEntry): { provider: `mod:${string}.${string}`; name: string; def: NonNullable<ModEntry["checked"]["manifest"]>["agents"][string] }[] {
+	const manifest = entry.checked.manifest;
+	if (!manifest) return [];
+	return agentNeeds(manifest.needs).flatMap((name) => {
+		const def = manifest.agents[name];
+		return def ? [{ provider: modProvider(entry.id, name), name, def }] : [];
+	});
 }
 
 const registeredKinds = new Map<string, string>();

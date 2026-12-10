@@ -1,8 +1,26 @@
 import { z } from "zod";
 import { SealedBundle } from "../protocol/vault.ts";
 
-export const AgentProvider = z.enum(["claude", "codex", "cursor", "grok", "fake"]);
+/** The agents Yard runs itself, each with an adapter of its own in the runner. */
+export const BuiltinProvider = z.enum(["claude", "codex", "cursor", "grok", "fake"]);
+export type BuiltinProvider = z.infer<typeof BuiltinProvider>;
+/** An agent a mod adds (`agents` in its `mod.json`): `mod:<mod>.<name>`. */
+export const MOD_PROVIDER = /^mod:[a-z][a-z0-9-]{1,39}\.[a-z][a-z0-9-]{0,39}$/;
+export type ModProvider = `mod:${string}.${string}`;
+/** Who runs a turn: a built-in agent, or one a mod adds. Stored as text, so a mod's needs no migration. */
+export const AgentProvider = z.union([BuiltinProvider, z.templateLiteral(["mod:", z.string(), ".", z.string()]).refine((value) => MOD_PROVIDER.test(value), "an agent: claude, codex, cursor, grok, or mod:<mod>.<name>")]);
 export type AgentProvider = z.infer<typeof AgentProvider>;
+/** Whether a provider is one a mod adds. */
+export const isModProvider = (provider: string | null | undefined): provider is ModProvider => !!provider && MOD_PROVIDER.test(provider);
+/** The provider id of a mod's agent. */
+export const modProvider = (mod: string, name: string): ModProvider => `mod:${mod}.${name}`;
+/** The mod and the agent's name in it, from `mod:<mod>.<name>`. */
+export function modProviderParts(provider: string): { mod: string; name: string } | null {
+	if (!MOD_PROVIDER.test(provider)) return null;
+	const rest = provider.slice(4);
+	const dot = rest.indexOf(".");
+	return { mod: rest.slice(0, dot), name: rest.slice(dot + 1) };
+}
 
 export const AgentTodo = z.object({ text: z.string(), status: z.enum(["pending", "in_progress", "completed"]) });
 export type AgentTodo = z.infer<typeof AgentTodo>;

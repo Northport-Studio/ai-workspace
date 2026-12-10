@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentProvider } from "@yard/shared/contract";
+import type { BuiltinProvider } from "@yard/shared/contract";
 
 export interface LoginIdentity {
 	email: string | null;
@@ -51,7 +51,7 @@ function codex(dir: string): LoginIdentity | null {
 	return accountId ? { email: text(id?.email), accountId } : null;
 }
 
-export function readLoginIdentity(provider: AgentProvider, dir: string): LoginIdentity | null {
+export function readLoginIdentity(provider: BuiltinProvider, dir: string): LoginIdentity | null {
 	switch (provider) {
 		case "claude":
 		case "fake":

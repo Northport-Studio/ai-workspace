@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mayCall } from "../view/bind.ts";
-import { agentNeeds, cliNeeds, grantedNeeds, guardedNeeds, isGuardedNeed, mayRead, needLabel, parseNeed, readKinds, reauthAsks } from "./needs.ts";
+import { agentNeeds, cliNeeds, grantedNeeds, guardedNeeds, isGuardedNeed, mayRead, needLabel, networkHosts, parseNeed, readKinds, reauthAsks, setupHost, setupNetworkNeeds } from "./needs.ts";
 
 const oauth = (scopes: string[], scope: "person" | "org" = "person") => ({ authorize: "https://id.test/a", token: "https://id.test/t", clientId: "x", scopes, scope });
 
@@ -54,6 +54,26 @@ describe("read, agent and core needs", () => {
 		expect(mayCall("tickets", ["core.task.create"], "core.task.create")).toBe(true);
 		expect(mayCall("tickets", [], "core.project.approve")).toBe(false);
 		expect(mayCall("tickets", [], "core.entity.list")).toBe(true);
+	});
+});
+
+describe("network: setup", () => {
+	test("names a setup field's address, not a host", () => {
+		expect(parseNeed("network: setup server.url")).toMatchObject({ type: "network", setup: { key: "server", input: "url" } });
+		expect(parseNeed("network: setup server").type).toBe("unknown");
+		expect(parseNeed("network: setup server.url extra").type).toBe("unknown");
+		const needs = ["network: api.example.com", "network: setup server.url"];
+		expect(networkHosts(needs)).toEqual(["api.example.com"]);
+		expect(setupNetworkNeeds(needs)).toEqual([{ key: "server", input: "url" }]);
+		expect(needLabel("network: setup server.url")).toContain("server");
+	});
+
+	test("the host of a typed address", () => {
+		expect(setupHost("http://localhost:11434")).toBe("localhost:11434");
+		expect(setupHost("localhost:1234/v1")).toBe("localhost:1234");
+		expect(setupHost("https://llm.example.com")).toBe("llm.example.com");
+		expect(setupHost("")).toBeNull();
+		expect(setupHost("not an address")).toBeNull();
 	});
 });
 

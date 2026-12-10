@@ -287,6 +287,33 @@ export const ModNavRow = z
 	.strict();
 export type ModNavRow = z.infer<typeof ModNavRow>;
 
+/**
+ * An agent a mod adds (`agents.<name>`): its provider id is `mod:<mod>.<name>`, and it stands beside Claude Code and
+ * Codex in pickers, rules and crews. `command` runs in the project's box from the mod's files and speaks ACP on its
+ * stdio (through `yard-acp`); `keyEnv` is the variable it reads its key from, the secret of that name under `needs`.
+ */
+export const ModAgentDef = z
+	.object({
+		label: z.string().min(1).max(60),
+		command: z.array(z.string().min(1).max(500)).min(1).max(20),
+		/** A read action of the mod answering `[{ id, label, tools }]`: the models the agent offers. */
+		models: z.string().regex(/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-.]*$/, "an action: <mod>.<name>").optional(),
+		keyEnv: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "an environment variable: A_KEY").optional(),
+		/** Environment variables the agent starts with, each the answer to a setup field's box: `{ "BASE_URL": "server.url" }`. */
+		env: z
+			.record(
+				z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "an environment variable: A_NAME"),
+				z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}\.[a-z][a-zA-Z0-9_]{0,39}$/, "a setup field's box: <key>.<input>"),
+			)
+			.refine((env) => !Object.keys(env).some((name) => reservedEnv(name)), "sets a variable Yard or the box sets itself (PATH, HOME, LD_*, NODE_*, BUN_*, YARD_* and the like)")
+			.optional(),
+	})
+	.strict();
+export type ModAgentDef = z.infer<typeof ModAgentDef>;
+
+/** Names a mod agent's `env` may not set: what the box, Bun or Yard itself depends on. */
+export const reservedEnv = (name: string) => ["PATH", "HOME", "USER", "SHELL", "TMPDIR", "PWD"].includes(name) || /^(LD_|DYLD_|NODE_|BUN_|YARD_)/.test(name);
+
 export const ModManifest = z
 	.object({
 		id: ModId,
@@ -330,6 +357,8 @@ export const ModManifest = z
 			.max(10)
 			.default([])
 			.refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, "each nav row has an id of its own"),
+		/** Agents it adds (`ModAgentDef`), each listed under `needs` as `agent: <name>`. */
+		agents: z.record(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "an agent's name: lowercase letters, digits and dashes"), ModAgentDef).default({}),
 	})
 	.strict();
 export type ModManifest = z.infer<typeof ModManifest>;
@@ -469,6 +498,8 @@ export const ActiveMod = z
 		icon: z.string().nullable().default(null),
 		/** Its rows in the sidebar, ⌘K and the phone's bar. */
 		nav: z.array(ModNavRow).default([]),
+		/** The agents it adds that it asked for (`agent: <name>`), as pickers show them. */
+		agents: z.array(z.object({ provider: z.string(), name: z.string(), label: z.string(), models: z.string().nullable() })).default([]),
 	})
 	.meta({ id: "ActiveMod" });
 export type ActiveMod = z.infer<typeof ActiveMod>;
