@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { cliNeeds, needLabel, parseNeed, reauthAsks } from "./needs.ts";
+import { mayCall } from "../view/bind.ts";
+import { agentNeeds, cliNeeds, mayRead, needLabel, parseNeed, readKinds, reauthAsks } from "./needs.ts";
 
 const oauth = (scopes: string[], scope: "person" | "org" = "person") => ({ authorize: "https://id.test/a", token: "https://id.test/t", clientId: "x", scopes, scope });
 
@@ -31,5 +32,27 @@ describe("reauthAsks", () => {
 		expect(reauthAsks(null, m)).toEqual([]);
 		expect(reauthAsks(m, m)).toEqual([]);
 		expect(reauthAsks(m, { ...m, oauth: { jira: oauth(["a"]) } })).toEqual([]);
+	});
+});
+
+describe("read, agent and core needs", () => {
+	test("read: <kind> and agent: <name> parse; a mod reads its own kinds and the ones it lists", () => {
+		expect(parseNeed("read: task")).toMatchObject({ type: "read", kind: "task" });
+		expect(parseNeed("agent: local")).toMatchObject({ type: "agent", name: "local" });
+		expect(readKinds(["read: task", "read: project", "core.task.create"])).toEqual(["task", "project"]);
+		expect(agentNeeds(["agent: local"])).toEqual(["local"]);
+		expect(mayRead("tickets", ["read: task"], "task")).toBe(true);
+		expect(mayRead("tickets", ["read: task"], "project")).toBe(false);
+		expect(mayRead("tickets", [], "tickets.note")).toBe(true);
+		expect(mayRead("tickets", [], "jira.issue")).toBe(false);
+		expect(needLabel("read: task")).toContain("task");
+		expect(needLabel("agent: local")).toContain("local");
+	});
+
+	test("task and project actions must be listed; entity ones need not", () => {
+		expect(mayCall("tickets", [], "core.task.create")).toBe(false);
+		expect(mayCall("tickets", ["core.task.create"], "core.task.create")).toBe(true);
+		expect(mayCall("tickets", [], "core.project.approve")).toBe(false);
+		expect(mayCall("tickets", [], "core.entity.list")).toBe(true);
 	});
 });

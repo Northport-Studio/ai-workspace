@@ -349,12 +349,14 @@
 		{@const ref = bindData(p.ref, scope) ?? p.ref}
 		<button type="button" class="flex min-w-0 items-center gap-2 rounded-panel border border-line bg-surface p-2 text-left text-small hover:bg-surface-hover" onclick={() => host.onopen?.(ref)}>{p.label ? bindText(p.label, scope) : titleOf(ref) || String(ref)}</button>
 	{:else if node.type === "frame"}
-		{@const script = p.src ? host.frameScript?.(bindText(p.src, scope)) : null}
-		{#if p.html || script}
+		{@const src = p.src ? bindText(p.src, scope) : null}
+		{@const fileHtml = src ? (host.frameHtml?.(src) ?? null) : null}
+		{@const script = src && fileHtml == null ? host.frameScript?.(src) : null}
+		{#if p.html || fileHtml != null || script}
 			<!-- Only what `data` names is sent; without it, the view's data (never the host or the session). -->
-			<div class="flex min-w-0 flex-col gap-1">
-				<ViewFrame {script} html={p.html} data={p.data ? run(p.data, scope) : scope} network={host.frameNetwork ?? []} theme={host.theme ?? "light"} title={p.title ?? "Custom element"} height={p.height ?? 240} oncall={(action, args) => call({ action, with: args })} kv={host.kv} />
-				<span class="text-small text-fg-muted">Drawn by the {p.html ? "view" : "mod"} in a sandbox</span>
+			<div class={["flex min-w-0 flex-col gap-1", p.fill && "h-full min-h-0 flex-1"]}>
+				<ViewFrame {script} html={fileHtml ?? p.html} data={p.data ? run(p.data, scope) : scope} network={host.frameNetwork ?? []} theme={host.theme ?? "light"} title={p.title ?? "Custom element"} height={p.height ?? 240} fill={p.fill ?? false} api={host.frameApi} oncall={(action, args) => call({ action, with: args })} kv={host.kv} />
+				{#if !p.fill}<span class="text-small text-fg-muted">Drawn by the {p.html ? "view" : "mod"} in a sandbox</span>{/if}
 			</div>
 		{:else}
 			<EmptyState>This element's file is not in the mod.</EmptyState>

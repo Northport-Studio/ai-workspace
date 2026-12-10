@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { RequestError } from "@yard/shared";
 import type { ActiveMod, ModFiles, ModInstallDto, ModLink, ModSummary } from "@yard/shared/contract";
 import { checkModFiles, rebaseModFiles, FEATURES, featureOfMod, modSurfaces, parseNeeds, type CheckedMod, type FeatureKey } from "@yard/shared/mod";
-import { MODULE_PREFIX } from "@yard/shared/view";
+import { MODULE_PREFIX, modFrames } from "@yard/shared/view";
 import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { modDraft, modInstall, modKv, modSource } from "../../db/schema/index.ts";
@@ -324,6 +324,7 @@ export function activeDto(entry: ModEntry): ActiveMod {
 		views: entry.checked.views.map(({ path, view }) => ({ path, view })),
 		ui: entry.checked.ui.map(({ name, component }) => ({ name, component })),
 		elements: Object.keys(entry.files).filter((path) => path.startsWith("elements/") && path.endsWith(".js")),
+		frames: modFrames(entry.files, entry.checked.views),
 		icon: manifest.icon ?? null,
 		nav: manifest.nav,
 	};

@@ -1,0 +1,107 @@
+/**
+ * What a frame's `yard` object reaches, for one view: `call` an action the mod lists under needs (asked about first
+ * unless the person just clicked inside the frame), `query` and `watch` entities of a kind it may read, `open` an
+ * address in the app, who `me` is and the theme's `tokens`. The API checks the same needs again (`caller`).
+ */
+import type { FrameApi } from "@yard/shared/ui";
+import { FRAME_TOKENS, type FrameMe, type FrameQuery } from "@yard/shared/view";
+import { mayRead } from "@yard/shared/mod";
+import { api, unwrap } from "#lib/api.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import type { ViewActions } from "./actions.svelte.ts";
+
+export interface FrameRow {
+	id: string;
+	kind: string;
+	/** Each component's data, by type. */
+	components: Record<string, unknown>;
+}
+
+export interface FrameApiInput {
+	workspaceId: string;
+	mod: string;
+	needs: () => readonly string[];
+	actions: ViewActions;
+	me: () => FrameMe | null;
+	open: (href: string) => void;
+}
+
+/** `{ "Review.state": ["plan", "work"] }` → `Review.state:plan|work` (the list route's `where`). */
+export function whereParam(where: FrameQuery["where"]): string | undefined {
+	if (!where) return undefined;
+	const parts = Object.entries(where).flatMap(([path, value]) => {
+		const values = (Array.isArray(value) ? value : [value]).filter((v) => v !== undefined && v !== null).map(String);
+		if (!/^[A-Z][A-Za-z0-9]*\.[A-Za-z0-9_.]+$/.test(path) || values.length === 0) return [];
+		return [`${path}:${values.map((v) => v.replace(/[|,]/g, " ")).join("|")}`];
+	});
+	return parts.length ? parts.join(",") : undefined;
+}
+
+const at = (row: FrameRow, path: string): unknown => {
+	const [type, ...rest] = path.split(".");
+	let value: unknown = row.components[type ?? ""];
+	for (const key of rest) value = value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+	return value;
+};
+
+/** `Type.field` ascending, `-Type.field` descending; rows without the field go last. */
+export function sortRows(rows: FrameRow[], sort: string | undefined): FrameRow[] {
+	if (!sort) return rows;
+	const desc = sort.startsWith("-");
+	const path = desc ? sort.slice(1) : sort;
+	return [...rows].sort((a, b) => {
+		const x = at(a, path);
+		const y = at(b, path);
+		if (x === y) return 0;
+		if (x === undefined || x === null) return 1;
+		if (y === undefined || y === null) return -1;
+		const order = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+		return desc ? -order : order;
+	});
+}
+
+/** The theme's token values as the page draws them now, for the frame's `:root`. */
+export function themeTokens(): Record<string, string> {
+	if (typeof document === "undefined") return {};
+	const style = getComputedStyle(document.documentElement);
+	const out: Record<string, string> = {};
+	for (const name of FRAME_TOKENS) {
+		const value = style.getPropertyValue(`--${name}`).trim();
+		if (value) out[name] = value;
+	}
+	return out;
+}
+
+/** The person pressed something inside the frame just now (activation reaches the page from a click in the frame). */
+const clicked = (): boolean => typeof navigator !== "undefined" && !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
+
+export function frameApi(input: FrameApiInput): FrameApi {
+	const may = (kind: string) => {
+		if (!mayRead(input.mod, input.needs(), kind)) throw new Error(`This mod may not read ${kind}: it does not list read: ${kind} under needs.`);
+	};
+	return {
+		call: (action, args) => input.actions.frameCall(action, args, clicked()),
+		async query(kind, opts) {
+			may(kind);
+			const limit = Math.min(Math.max(opts.limit ?? 200, 1), 200);
+			const found = await unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: input.workspaceId }, query: { kind, where: whereParam(opts.where), limit, caller: input.mod } } }));
+			const rows: FrameRow[] = found.entities.map((e) => ({ id: e.id, kind: e.kind, components: Object.fromEntries(Object.entries(e.components).map(([type, c]) => [type, c.data])) }));
+			return sortRows(rows, opts.sort);
+		},
+		watch(kind, onchange) {
+			may(kind);
+			return hub.subscribe(`ws:${input.workspaceId}`, (event) => {
+				if (event.name !== "entity.changed") return;
+				const changed = (event.payload as { kind?: string } | null)?.kind;
+				if (!changed || changed === kind) onchange({ kind });
+			});
+		},
+		open: (href) => {
+			if (href.startsWith("/") && !href.startsWith("//")) input.open(href);
+		},
+		get me() {
+			return input.me();
+		},
+		tokens: themeTokens,
+	};
+}

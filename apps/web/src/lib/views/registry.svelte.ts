@@ -56,6 +56,27 @@ export class ViewRegistry {
 		const prefix = `${mod}/`;
 		if ([...this.#components.keys()].some((k) => k.startsWith(prefix))) this.#components = new Map([...this.#components].filter(([k]) => !k.startsWith(prefix)));
 		this.#network.delete(mod);
+		this.#frames.delete(mod);
+		this.#needs.delete(mod);
+	}
+
+	readonly #frames = new Map<string, Record<string, string>>();
+	readonly #needs = new Map<string, string[]>();
+
+	/** A mod's frame files, inlined by the API (`frames` of the active mod), and what it lists under `needs`. */
+	setMod(mod: string, input: { frames: Record<string, string>; needs: string[] }): void {
+		this.#frames.set(mod, input.frames);
+		this.#needs.set(mod, input.needs);
+	}
+
+	/** A mod's frame file as HTML (`frame: { src }`), or null when the mod has none by that path. */
+	frame(mod: string, src: string): string | null {
+		return this.#frames.get(mod)?.[src.replace(/^\.\//, "")] ?? null;
+	}
+
+	/** What a mod lists under `needs` (its manifest's): what its frames may read and call. */
+	needs(mod: string): string[] {
+		return this.#needs.get(mod) ?? [];
 	}
 
 	#components = $state.raw(new Map<string, ComponentDef>());

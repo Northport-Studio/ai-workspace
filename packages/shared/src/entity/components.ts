@@ -239,6 +239,37 @@ export const Source = defineComponent({
 	}),
 });
 
+/** The project a task was started as (its container): what the task links to once work began. */
+export const Project = defineComponent({ type: "Project", about: "The project it was started as", indexed: ["id"], schema: z.object({ id: z.string().min(1).max(64), slug: z.string().max(200).optional(), href: z.string().max(500).optional() }) });
+/** Who a task is handed to: a rule of the crew, or one agent of the workspace. Unset: nobody yet. */
+export const Agent = defineComponent({
+	type: "Agent",
+	about: "The rule or agent it is handed to",
+	indexed: ["agentId", "ruleId", "whenFree"],
+	schema: z.object({ agentId: z.string().max(64).optional(), ruleId: z.string().max(64).optional(), whenFree: z.boolean().optional(), label: z.string().max(120).optional() }),
+});
+/**
+ * Where a project stands for whoever reviews it: `plan` (a spec waits for Work), `working`, `question` (the agent waits
+ * for an answer), `work` (ready to push, a pull request open or ready to merge) or `done`; with its criteria, its pull
+ * request and a short summary.
+ */
+export const Review = defineComponent({
+	type: "Review",
+	about: "Where a project stands for review: plan, working, question, work or done",
+	indexed: ["state"],
+	schema: z.object({
+		state: z.enum(["plan", "working", "question", "work", "done"]),
+		criteriaDone: z.number().int().min(0),
+		criteriaTotal: z.number().int().min(0),
+		pr: z
+			.object({ number: z.number().int(), url: z.string().max(2000), state: z.string().max(40), additions: z.number().int(), deletions: z.number().int(), checks: z.string().max(40).nullable() })
+			.nullable()
+			.optional(),
+		summary: z.string().max(2000).optional(),
+		question: z.string().max(2000).optional(),
+	}),
+});
+
 export type TitleValue = z.infer<typeof Title.schema>;
 export type MembersValue = z.infer<typeof Members.schema>;
 export type TextValue = z.infer<typeof Text.schema>;
@@ -246,4 +277,4 @@ export type StatusValue = z.infer<typeof Status.schema>;
 export type ContextValue = z.infer<typeof Context.schema>;
 
 /** The core types, in the order Inspect lists them. */
-export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members, UsedIn, RunLog, Source].map((def) => def.type);
+export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members, UsedIn, RunLog, Source, Project, Agent, Review].map((def) => def.type);

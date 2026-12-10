@@ -150,8 +150,12 @@ const ELEMENT_PROPS: Record<string, z.ZodObject> = {
 	image: z.object({ src: looseString, alt: z.string().max(300).optional(), height: z.number().int().max(1200).optional() }),
 	file: z.object({ ref: looseString, label: looseString.optional() }),
 	embed: z.object({ ref: looseString }),
-	/** A sandboxed page: the mod's script (`src`) or HTML written in the view (`html`), sent `data` by message. */
-	frame: z.object({ src: looseString.optional(), html: z.string().max(200_000).optional(), data: looseString.optional(), height: z.number().int().min(40).max(2000).optional(), title: z.string().max(120).optional() }),
+	/**
+	 * A sandboxed page: the mod's file (`src`: an `.html` page with its own scripts and styles, or a `.js` script) or
+	 * HTML written in the view (`html`), sent `data` by message. `fill` makes it take the whole height of where it is
+	 * drawn (a page), instead of following its content.
+	 */
+	frame: z.object({ src: looseString.optional(), html: z.string().max(200_000).optional(), data: looseString.optional(), height: z.number().int().min(40).max(2000).optional(), fill: z.boolean().optional(), title: z.string().max(120).optional() }),
 	/** One number that matters, with its label, change and a trend line. */
 	stat: z.object({ value: looseString, label: looseString, delta: looseString.optional(), format: z.enum(["number", "percent", "money", "bytes", "text"]).optional(), trend: looseString.optional(), trendField: z.string().max(200).optional(), good: z.enum(["up", "down"]).optional(), caption: looseString.optional(), href: looseString.optional() }),
 	/** A drawing in SVG markup, checked and bound to data (`{{ }}`, `data-each`). */

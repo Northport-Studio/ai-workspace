@@ -13,6 +13,8 @@ export type ModNeed =
 	| { type: "cli"; name: string; raw: string }
 	| { type: "mod"; id: string; range: string | null; raw: string }
 	| { type: "action"; action: string; raw: string }
+	| { type: "read"; kind: string; raw: string }
+	| { type: "agent"; name: string; raw: string }
 	| { type: "unknown"; raw: string; message: string };
 
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -47,6 +49,12 @@ export function parseNeed(raw: string): ModNeed {
 			case "cli":
 				if (words.length > 1 || !CLI_NAME.test(words[0]!) || /^\.+$/.test(words[0]!)) return { type: "unknown", raw, message: "a command's name: `cli: stripe`" };
 				return { type: "cli", name: words[0]!, raw };
+			case "read":
+				if (words.length > 1 || !/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/.test(words[0]!)) return { type: "unknown", raw, message: "a kind: `read: task`, `read: project`, `read: agent`" };
+				return { type: "read", kind: words[0]!, raw };
+			case "agent":
+				if (words.length > 1 || !/^[a-z][a-z0-9-]{0,39}$/.test(words[0]!)) return { type: "unknown", raw, message: "an agent the mod adds: `agent: local`" };
+				return { type: "agent", name: words[0]!, raw };
 			case "mod": {
 				const [id, ...range] = words;
 				const r = range.join(" ") || null;
@@ -58,8 +66,29 @@ export function parseNeed(raw: string): ModNeed {
 		}
 	}
 	if (/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-.]*$/.test(text)) return { type: "action", action: text, raw };
-	return { type: "unknown", raw, message: "not a need: secret:, network:, oauth:, cli:, mod:, or an action" };
+	return { type: "unknown", raw, message: "not a need: secret:, network:, oauth:, cli:, mod:, read:, agent:, or an action" };
 }
+
+/** The kinds a mod may read besides its own (`read: task`). */
+export const readKinds = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "read" ? [n.kind] : []));
+/** The agents a mod adds that it asked for (`agent: local`): only these are offered. */
+export const agentNeeds = (needs: readonly string[]) => parseNeeds(needs).flatMap((n) => (n.type === "agent" ? [n.name] : []));
+
+/** Whether a mod may read entities of a kind: its own (`tickets.board`), or one it lists as `read: <kind>`. */
+export function mayRead(mod: string, needs: readonly string[], kind: string): boolean {
+	return kind.startsWith(`${mod}.`) || readKinds(needs).includes(kind);
+}
+
+/** Yard's own actions on tasks and projects, in words, for setup and Asks for new access. */
+const CORE_ACTION_WORDS: Record<string, string> = {
+	"core.task.create": "Adds tasks",
+	"core.task.set": "Changes tasks: status, assignee, agent, title, text",
+	"core.task.start": "Starts projects from tasks",
+	"core.project.create": "Starts projects",
+	"core.project.approve": "Approves plans (presses Work)",
+	"core.project.reply": "Writes in projects' chats",
+};
+const KIND_WORDS: Record<string, string> = { task: "tasks", project: "projects and where they stand", agent: "the workspace's agents and rules" };
 
 export const parseNeeds = (needs: readonly string[]): ModNeed[] => needs.map(parseNeed);
 
@@ -83,7 +112,11 @@ export function needLabel(raw: string): string {
 		case "mod":
 			return `Builds on ${need.id}${need.range ? ` ${need.range}` : ""}`;
 		case "action":
-			return `Uses ${need.action}`;
+			return CORE_ACTION_WORDS[need.action] ?? `Uses ${need.action}`;
+		case "read":
+			return `Reads ${KIND_WORDS[need.kind] ?? need.kind}`;
+		case "agent":
+			return `Adds the agent ${need.name}`;
 		default:
 			return raw;
 	}

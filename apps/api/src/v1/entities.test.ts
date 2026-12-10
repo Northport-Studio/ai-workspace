@@ -121,6 +121,13 @@ describe("entity store", () => {
 		expect(withDue.entities.map((e) => e.id)).toEqual([`task:${tsk!.id}`]);
 		expect((await mia.get(`${base}?where=Text.markdown:x`)).status).toBe(400);
 
+		// Any of several values; a mod reads a kind only when it is on and lists `read: <kind>` (Yard's own reads all).
+		const either = await json<StoredEntityList>(mia.get(`${base}?where=${encodeURIComponent("Status.state:todo|done")}`));
+		expect(either.entities.map((e) => e.id).sort()).toEqual([done.id, `task:${tsk!.id}`].sort());
+		expect((await mia.get(`${base}?kind=task&caller=core`)).status).toBe(200);
+		expect((await mia.get(`${base}?kind=task&caller=nobody`)).status).toBe(403);
+		expect((await mia.get(`${base}?caller=nobody`)).status).toBe(400);
+
 		const page = await json<StoredEntityList>(mia.get(`${base}?limit=2`));
 		expect(page.entities).toHaveLength(2);
 		expect(page.cursor).not.toBeNull();

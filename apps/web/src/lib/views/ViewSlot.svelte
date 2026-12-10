@@ -3,10 +3,13 @@
 	 * A slot of the app (`sidebar.section`, `project.tab`, `doc.block`, …): draws every view registered for it, each
 	 * with its own data and action runner. Pages place it; mods fill it.
 	 */
-	import { ConfirmDialog, ViewRenderer, type ViewHost } from "@yard/shared/ui";
+	import { ConfirmDialog, ViewRenderer, type FrameApi, type ViewHost } from "@yard/shared/ui";
 	import type { ViewSlot as Slot } from "@yard/shared/view";
 	import { onDestroy } from "svelte";
 	import { page } from "$app/state";
+	import { goto } from "$app/navigation";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import { frameApi } from "./frame-api.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { moduleRef, type ModContext } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
@@ -47,6 +50,8 @@
 		actions: ViewActions;
 		/** The mod as its modules and frames see it: its key–value cache and its actions, as the person. */
 		mod: ModContext;
+		/** What its frames reach (`yard.query`, `yard.call`, …). */
+		frame: FrameApi;
 	}
 	const live = new Map<string, Live>();
 
@@ -54,7 +59,9 @@
 		let found = live.get(entry.key);
 		if (found && sameView(found.data.view, entry.view)) return found;
 		found?.data.destroy();
-		const actions = new ViewActions({ workspaceId, mod: entry.mod, needs: entry.view.needs, entity: () => context.entity, project: () => context.project, open, askAgent });
+		// What the mod lists in its manifest and what the view adds: a frame calls and reads under both.
+		const needs = [...new Set([...registry.needs(entry.mod), ...(entry.view.needs ?? [])])];
+		const actions = new ViewActions({ workspaceId, mod: entry.mod, needs, entity: () => context.entity, project: () => context.project, open, askAgent });
 		// A mod's view keeps the person's picks in the mod's cache, so they follow them; Yard's own keep them here.
 		const store =
 			entry.mod === "core"
@@ -75,7 +82,15 @@
 			},
 			run: (action, args = {}) => actions.run({ action }, args),
 		};
-		found = { data, actions, mod };
+		const frame = frameApi({
+			workspaceId,
+			mod: entry.mod,
+			needs: () => needs,
+			actions,
+			me: () => (auth.user ? { id: auth.user.id, name: auth.user.name, admin: auth.user.isAdmin } : null),
+			open: (href) => void goto(href),
+		});
+		found = { data, actions, mod, frame };
 		live.set(entry.key, found);
 		return found;
 	}
@@ -91,6 +106,8 @@
 			onbind: (name, value) => it.data.bind(name, value),
 			markdown: (text) => renderMarkdown(text),
 			frameScript: (src) => frameScript?.(entry.mod, src) ?? null,
+			frameHtml: (src) => registry.frame(entry.mod, src),
+			frameApi: it.frame,
 			frameNetwork: registry.network(entry.mod),
 			component: (name) => registry.component(name, entry.mod),
 			// Yard's own pages, by dynamic import; the part for the address the person is at.

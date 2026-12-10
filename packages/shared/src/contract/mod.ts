@@ -444,6 +444,8 @@ export const ActiveMod = z
 		ui: z.array(z.object({ name: z.string(), component: z.unknown() })).default([]),
 		/** Custom element scripts by path, served from the mod's files. */
 		elements: z.array(z.string()),
+		/** The frame files its views name (`frame: { src }`), each inlined into one page of HTML (`inlineFrameFile`). */
+		frames: z.record(z.string(), z.string()).default({}),
 		/** Its icon (`mod.json`'s), for its nav rows that name none. */
 		icon: z.string().nullable().default(null),
 		/** Its rows in the sidebar, ⌘K and the phone's bar. */

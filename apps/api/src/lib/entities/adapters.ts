@@ -54,7 +54,8 @@ function passes(entity: StoredEntity, input: ListInput): boolean {
 	if (input.has?.some((type) => !entity.components[type])) return false;
 	for (const filter of input.where ?? []) {
 		const value = (entity.components[filter.type]?.data as Record<string, unknown> | undefined)?.[filter.field];
-		if (Array.isArray(value) ? !value.includes(filter.value) : String(value ?? "") !== filter.value) return false;
+		const wanted = filter.anyOf?.length ? filter.anyOf : [filter.value];
+		if (!wanted.some((one) => (Array.isArray(value) ? value.includes(one) : String(value ?? "") === one))) return false;
 	}
 	if (input.q?.trim()) {
 		const title = (entity.components.Title?.data as { text?: string } | undefined)?.text ?? "";

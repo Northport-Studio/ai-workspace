@@ -2,17 +2,19 @@
 	/**
 	 * A view's `frame`: a sandboxed page (`sandbox="allow-scripts"`, never same-origin) with a CSP and no network unless
 	 * the mod lists hosts. It loads the shell page (`FRAME_SHELL`), which is sent the frame's document by message; then
-	 * it is sent `data` by message whenever that changes, sets its own height by message, and asks for actions by
-	 * message (`oncall`). A new document loads a new frame. Stateless: the height goes straight onto the element, and
-	 * `data-frame-ready` once its document is up.
+	 * it is sent `data` by message whenever that changes, sets its own height by message (unless it fills its place),
+	 * and asks for actions, queries, watches and pages by message (the frame SDK, answered by `api`). A new document
+	 * loads a new frame; a new theme is sent to the one there. Stateless: the height goes straight onto the element,
+	 * and `data-frame-ready` once its document is up.
 	 */
-	import { FRAME_SANDBOX, FRAME_SHELL, frameData, frameDocument, frameReply, frameShellMessage, readFrameMessage } from "../../src/view/index.ts";
-	import type { ViewKv } from "./host.ts";
+	import { untrack } from "svelte";
+	import { FRAME_SANDBOX, FRAME_SHELL, frameChange, frameData, frameDocument, frameReply, frameShellMessage, frameTheme, readFrameMessage } from "../../src/view/index.ts";
+	import type { FrameApi, ViewKv } from "./host.ts";
 
 	interface Props {
 		/** The mod's script, by URL, with the origin its files come from. */
 		script?: { url: string; origin: string | null } | null;
-		/** Or HTML written in the view (or by the AI in a chat). */
+		/** Or HTML: written in the view (or by the AI in a chat), or a mod's frame file inlined. */
 		html?: string;
 		/** What the frame is sent: plain JSON. */
 		data?: unknown;
@@ -22,60 +24,96 @@
 		title?: string;
 		/** Its height until it says its own. */
 		height?: number;
+		/** Take the whole height of its place, and ignore the height the frame says. */
+		fill?: boolean;
+		/** The frame SDK as the host answers it. */
+		api?: FrameApi;
 		oncall?: (action: string, args: Record<string, unknown>) => void;
 		/** Its mod's key–value cache (`yard.kv`), read and written as the person; without it, a frame's kv calls fail. */
 		kv?: ViewKv;
 	}
 
-	let { script = null, html, data, network = [], theme = "light", title = "Custom element", height = 240, oncall, kv }: Props = $props();
+	let { script = null, html, data, network = [], theme = "light", title = "Custom element", height = 240, fill = false, api, oncall, kv }: Props = $props();
 
-	const doc = $derived(frameDocument({ scriptUrl: script?.url, html: script ? undefined : (html ?? ""), assetOrigin: script?.origin ?? null, theme, network }));
+	// The theme it starts with is in its document; a later one is sent by message, so the page keeps its state.
+	const doc = $derived(frameDocument({ scriptUrl: script?.url, html: script ? undefined : (html ?? ""), assetOrigin: script?.origin ?? null, theme: untrack(() => theme), tokens: untrack(() => api?.tokens()), me: api?.me ?? null, network }));
 
-	function messages(el: HTMLIFrameElement, input: { doc: string; data: unknown }) {
+	const errorOf = (err: unknown): string => (err as Error)?.message || String(err || "It failed.");
+
+	function messages(el: HTMLIFrameElement, input: { doc: string; data: unknown; theme: "light" | "dark" }) {
 		const { doc } = input;
 		let current = input.data;
+		let shownTheme = input.theme;
 		// Opaque origin: the target can only be "*". The shell is sent its document once; data goes only after the
 		// document's bridge says it is ready.
 		let written = false;
 		let ready = false;
+		const watches = new Map<number, () => void>();
+		const post = (msg: unknown) => el.contentWindow?.postMessage(msg, "*");
 		const send = () => {
-			if (ready) el.contentWindow?.postMessage(frameData(current), "*");
+			if (ready) post(frameData(current));
+		};
+		const sendTheme = (next: "light" | "dark") => {
+			if (!ready || next === shownTheme) return;
+			shownTheme = next;
+			// The app's tokens change with the theme once its styles have; read them on the next frame.
+			requestAnimationFrame(() => post(frameTheme(next, api?.tokens())));
+		};
+		const answer = (id: number, work: Promise<unknown>) => {
+			// The frame waits for its answer by id; the window that asked gets it, nothing else.
+			const target = el.contentWindow;
+			work.then(
+				(value) => target?.postMessage(frameReply(id, { ok: true, value }), "*"),
+				(err: unknown) => target?.postMessage(frameReply(id, { ok: false, error: errorOf(err) }), "*"),
+			);
 		};
 		const listen = (e: MessageEvent) => {
 			if (e.source !== el.contentWindow) return;
 			const msg = readFrameMessage(e.data);
-			if (msg?.type === "shell" && !written) {
+			if (!msg) return;
+			if (msg.type === "shell" && !written) {
 				written = true;
-				el.contentWindow?.postMessage(frameShellMessage(doc), "*");
-			} else if (msg?.type === "resize") el.style.height = `${msg.height}px`;
-			else if (msg?.type === "ready") {
+				post(frameShellMessage(doc));
+			} else if (msg.type === "resize") {
+				if (!fill) el.style.height = `${msg.height}px`;
+			} else if (msg.type === "ready") {
 				ready = true;
 				el.dataset.frameReady = "";
 				send();
-			} else if (msg?.type === "call") oncall?.(msg.action, msg.with);
-			else if (msg?.type === "kv") {
-				// The frame waits for its answer by id; the window that asked gets it, nothing else.
-				const target = el.contentWindow;
-				const answer = (reply: ReturnType<typeof frameReply>) => target?.postMessage(reply, "*");
-				if (!kv) answer(frameReply(msg.id, { ok: false, error: "This frame has no key–value cache here." }));
-				else
-					(msg.op === "get" ? kv.get(msg.key, msg.scope) : kv.set(msg.key, msg.value, msg.scope).then(() => msg.value)).then(
-						(value) => answer(frameReply(msg.id, { ok: true, value })),
-						(err: unknown) => answer(frameReply(msg.id, { ok: false, error: (err as Error)?.message || "It could not be kept." })),
-					);
+			} else if (msg.type === "call") {
+				if (api && msg.id !== undefined) answer(msg.id, api.call(msg.action, msg.with));
+				else {
+					oncall?.(msg.action, msg.with);
+					if (msg.id !== undefined) answer(msg.id, Promise.resolve(null));
+				}
+			} else if (msg.type === "query") answer(msg.id, api ? api.query(msg.kind, msg.opts) : Promise.reject(new Error("This frame cannot read data here.")));
+			else if (msg.type === "watch") {
+				if (api && !watches.has(msg.id)) watches.set(msg.id, api.watch(msg.kind, (change) => post(frameChange(msg.id, change))));
+			} else if (msg.type === "unwatch") {
+				watches.get(msg.id)?.();
+				watches.delete(msg.id);
+			} else if (msg.type === "open") api?.open(msg.href);
+			else if (msg.type === "kv") {
+				if (!kv) answer(msg.id, Promise.reject(new Error("This frame has no key–value cache here.")));
+				else answer(msg.id, msg.op === "get" ? kv.get(msg.key, msg.scope) : kv.set(msg.key, msg.value, msg.scope).then(() => msg.value));
 			}
 		};
 		addEventListener("message", listen);
 		return {
-			update(next: { doc: string; data: unknown }) {
+			update(next: { doc: string; data: unknown; theme: "light" | "dark" }) {
 				current = next.data;
 				send();
+				sendTheme(next.theme);
 			},
-			destroy: () => removeEventListener("message", listen),
+			destroy: () => {
+				removeEventListener("message", listen);
+				for (const stop of watches.values()) stop();
+				watches.clear();
+			},
 		};
 	}
 </script>
 
 {#key doc}
-	<iframe class="block w-full rounded-panel border border-line" {title} sandbox={FRAME_SANDBOX} referrerpolicy="no-referrer" src={FRAME_SHELL} style={`height:${height}px`} use:messages={{ doc, data }} data-view-frame></iframe>
+	<iframe class={["block w-full rounded-panel border border-line", fill && "min-h-0 flex-1"]} {title} sandbox={FRAME_SANDBOX} referrerpolicy="no-referrer" src={FRAME_SHELL} style={fill ? "height:100%" : `height:${height}px`} use:messages={{ doc, data, theme }} data-view-frame></iframe>
 {/key}

@@ -151,7 +151,7 @@ export interface ListInput {
 	/** Only entities that have every one of these components. */
 	has?: string[];
 	/** `Type.field` equals a value, on an indexed field. */
-	where?: { type: string; field: string; value: string }[];
+	where?: { type: string; field: string; value: string; anyOf?: string[] }[];
 	/** Words in the `Title`. */
 	q?: string;
 	/** Only entities put into this place (`doc:…`, `conversation:…`): their `UsedIn` lists it. */
@@ -174,7 +174,12 @@ export async function listStoreEntities(db: Db, input: ListInput, viewer: Viewer
 		if (!def?.indexed.includes(filter.field)) throw new RequestError(400, "not_indexed", `${filter.type}.${filter.field} is not a field lists can filter on`);
 		const path = `{${filter.field.split(".").join(",")}}`;
 		// An array field matches when it holds the value (`Tags.tags:urgent`), a plain one when it equals it.
-		conditions.push(sql`exists (select 1 from ${entityComponent} c where c.entity_id = ${entity.id} and c.type = ${filter.type} and ${visible} and (c.data #>> ${path} = ${filter.value} or (jsonb_typeof(c.data #> ${path}) = 'array' and c.data #> ${path} ? ${filter.value})))`);
+		const values = filter.anyOf?.length ? filter.anyOf : [filter.value];
+		const matches = sql.join(
+			values.map((value) => sql`(c.data #>> ${path} = ${value} or (jsonb_typeof(c.data #> ${path}) = 'array' and c.data #> ${path} ? ${value}))`),
+			sql` or `,
+		);
+		conditions.push(sql`exists (select 1 from ${entityComponent} c where c.entity_id = ${entity.id} and c.type = ${filter.type} and ${visible} and (${matches}))`);
 	}
 	if (input.place) conditions.push(sql`exists (select 1 from ${entityComponent} c where c.entity_id = ${entity.id} and c.type = 'UsedIn' and ${visible} and c.data->'places' @> ${JSON.stringify([{ key: input.place }])}::jsonb)`);
 	if (input.q?.trim()) {
