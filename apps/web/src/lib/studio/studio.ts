@@ -15,6 +15,99 @@ export const STUDIO_TABS: { value: StudioTab; label: string }[] = [
 ];
 export const isStudioTab = (value: string | null): value is StudioTab => STUDIO_TABS.some((tab) => tab.value === value);
 
+/** The line under the Studio's head, per tab (the Library's by its filter). */
+export const STUDIO_LINES: Record<StudioTab | "voice", string> = {
+	pipeline: "Lives in studio/ on the workspace, not in a project. Projects come and go; videos, assets and the brief stay.",
+	videos: "One master per video. Every format is made from it and follows each change, unless you adjust one by hand.",
+	templates: "A template is a finished video's shape: its sections, pacing, music, graphics and voice. Not its footage.",
+	library: "Every clip remembers where it came from: build, commit, project and how it was captured.",
+	voice: "Phrases are cut from your finished voice-overs. Reuse one instead of recording it again.",
+	brief: "How your videos look and sound. The Studio agent follows it for every video.",
+};
+
+export type LibraryFilter = "all" | "clips" | "voice";
+export type VideoTab = "plan" | "outputs";
+
+/** A poster's tint, steady per id: the hue of the tile drawn when a clip has no picture of its own. */
+export function tintOf(id: string): number {
+	let h = 0;
+	for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+	return h;
+}
+
+/** What a file shows as: a picture, a video, or neither (a tinted tile then). */
+export const mediaOf = (path: string | null | undefined): "image" | "video" | null => (!path ? null : /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(path) ? "image" : /\.(mp4|webm|mov|m4v)$/i.test(path) ? "video" : null);
+
+/** `0:08`, `1:30` → seconds; null when it is not a length. */
+export function secondsOf(length: string | null | undefined): number | null {
+	const m = /^(\d+):(\d{2})$/.exec(length?.trim() ?? "");
+	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+export const lengthText = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
+
+export interface Section {
+	name: string;
+	/** Its length in seconds, when the heading gives one (`## Hook (0:03)`). */
+	seconds: number | null;
+	/** The lines under it. */
+	body: string;
+}
+/** A plan's or a template's sections: its `##` headings, each with its length and what is under it. */
+export function sectionsOf(markdown: string): Section[] {
+	const out: Section[] = [];
+	for (const line of markdown.split("\n")) {
+		const head = /^##\s+(.+?)\s*(?:\((\d+:\d{2})\))?\s*$/.exec(line);
+		if (head) out.push({ name: head[1]!, seconds: secondsOf(head[2]), body: "" });
+		else if (out.length) out[out.length - 1]!.body = `${out[out.length - 1]!.body}\n${line}`.trim();
+	}
+	return out;
+}
+/** The sum of the sections' lengths, or null when none has one. */
+export function totalOf(sections: Section[]): number | null {
+	const known = sections.map((s) => s.seconds).filter((s): s is number => s !== null);
+	return known.length ? known.reduce((a, b) => a + b, 0) : null;
+}
+
+// ── The design brief ─────────────────────────────────────────────────
+
+export interface Swatch {
+	name: string;
+	hex: string;
+	use: string;
+}
+export interface BriefPart {
+	title: string;
+	/** Colour: its swatches (`- Night #0D1B2A background`). */
+	swatches: Swatch[];
+	/** Tone: its words (`- Moody`), and its Do / Don't lines. */
+	words: string[];
+	dos: string[];
+	donts: string[];
+	/** The rest of what is under the heading. */
+	text: string;
+}
+/** The brief's `##` sections, with colours as swatches and a tone's words and do's and don'ts picked out. */
+export function briefParts(markdown: string): BriefPart[] {
+	const parts: BriefPart[] = [];
+	for (const line of markdown.split("\n")) {
+		const head = /^##\s+(.+?)\s*$/.exec(line);
+		if (head) {
+			parts.push({ title: head[1]!, swatches: [], words: [], dos: [], donts: [], text: "" });
+			continue;
+		}
+		const part = parts[parts.length - 1];
+		if (!part) continue;
+		const swatch = /^[-*]\s+(.+?)\s+(#[0-9a-f]{6}|#[0-9a-f]{3})\b\s*(.*)$/i.exec(line);
+		const dos = /^(do|don'?t):\s*(.+)$/i.exec(line.replace(/^[-*]\s+/, ""));
+		const word = /^[-*]\s+(\S[^,.]{0,24})$/.exec(line);
+		if (swatch) part.swatches.push({ name: swatch[1]!, hex: swatch[2]!, use: swatch[3]!.replace(/^[·:—-]\s*/, "") });
+		else if (dos) (dos[1]!.toLowerCase() === "do" ? part.dos : part.donts).push(dos[2]!);
+		else if (word && /tone|mood|voice/i.test(part.title)) part.words.push(word[1]!);
+		else part.text = `${part.text}\n${line}`.trim();
+	}
+	return parts;
+}
+
 /** What `@Studio` offers in chat, to link to a project: the Library's clips and phrases, templates and videos. */
 export const STUDIO_ASSET_KINDS = ["studio.clip", "studio.phrase", "studio.template", "studio.video"] as const;
 
@@ -74,6 +167,8 @@ export interface ShowcaseRow {
 	clip: string | null;
 	projectId: string | null;
 	build: string | null;
+	/** `0:08`, from its `length:` tag. */
+	length: string | null;
 	at: string;
 }
 export const showcaseRow = (e: StoredEntity): ShowcaseRow => ({
@@ -85,6 +180,7 @@ export const showcaseRow = (e: StoredEntity): ShowcaseRow => ({
 	clip: filesOf(e)[0] ?? null,
 	projectId: tagValue(e, "project") ?? sourceOf(e).project_id ?? null,
 	build: sourceOf(e).build || null,
+	length: tagValue(e, "length"),
 	at: e.createdAt,
 });
 
@@ -107,15 +203,34 @@ export interface OutputRow {
 	state: string;
 	reason: string;
 	videoId: string | null;
+	/** The cut everything else is made from (tag `master`). */
+	master: boolean;
+	/** Where it sits on the Outputs view: `Reels`, `Store page` (tag `family:`); by its format when it has none. */
+	family: string;
+	length: string | null;
+	file: string | null;
 }
-export const outputRow = (e: StoredEntity): OutputRow => ({
-	id: e.id,
-	title: titleOf(e),
-	format: tagValue(e, "format") ?? "",
-	state: stateOf(e) || "follows",
-	reason: textOf(e),
-	videoId: data<{ externalId: string }>(e, "Link")?.externalId ?? null,
-});
+const familyOf = (format: string): string => (format === "9:16" || format === "1:1" || format === "4:5" ? "Reels and shorts" : format === "16:9" ? "Wide" : "Other");
+export const outputRow = (e: StoredEntity): OutputRow => {
+	const format = tagValue(e, "format") ?? "";
+	return {
+		id: e.id,
+		title: titleOf(e),
+		format,
+		state: stateOf(e) || "follows",
+		reason: textOf(e),
+		videoId: data<{ externalId: string }>(e, "Link")?.externalId ?? null,
+		master: tagsOf(e).includes("master"),
+		family: tagValue(e, "family") ?? familyOf(format),
+		length: tagValue(e, "length"),
+		file: filesOf(e)[0] ?? null,
+	};
+};
+/** An output's thumbnail shape from its format: `9:16` → 9 / 16. */
+export function aspectOf(format: string): number {
+	const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(format);
+	return m ? Number(m[1]) / Number(m[2]) : 16 / 9;
+}
 
 export interface VideoRow {
 	id: string;
@@ -126,12 +241,19 @@ export interface VideoRow {
 	outputs: OutputRow[];
 	/** How many of its outputs need a look. */
 	needsLook: number;
+	/** Its length: the master's, else the sum of its plan's sections. */
+	length: string | null;
+	/** The master's file, for its poster. */
+	file: string | null;
+	updatedAt: string;
 }
 export function videoRows(videos: StoredEntity[], outputs: StoredEntity[]): VideoRow[] {
 	const rows = outputs.map(outputRow);
 	return videos.map((v) => {
 		const mine = rows.filter((o) => o.videoId === v.id);
-		return { id: v.id, title: titleOf(v), state: stateOf(v) || "idea", plan: textOf(v), templateId: tagValue(v, "template"), outputs: mine, needsLook: mine.filter((o) => o.state === "needs a look").length };
+		const master = mine.find((o) => o.master);
+		const total = totalOf(sectionsOf(textOf(v)));
+		return { id: v.id, title: titleOf(v), state: stateOf(v) || "idea", plan: textOf(v), templateId: tagValue(v, "template"), outputs: mine, needsLook: mine.filter((o) => o.state === "needs a look").length, length: master?.length ?? tagValue(v, "length") ?? (total ? lengthText(total) : null), file: master?.file ?? null, updatedAt: Object.values(v.components).reduce((a, c) => (c.updatedAt > a ? c.updatedAt : a), v.createdAt) };
 	});
 }
 
@@ -147,11 +269,29 @@ export interface PhraseRow {
 	until: string | null;
 	/** Past its end date (`today`, YYYY-MM-DD). */
 	expired: boolean;
+	length: string | null;
+	/** Where it was cut from: `From Devlog #3`. */
+	from: string;
 }
 export const phraseRow = (e: StoredEntity, today: string): PhraseRow => {
 	const until = data<{ on: string }>(e, "Due")?.on ?? null;
-	return { id: e.id, text: titleOf(e), takes: filesOf(e), tags: tagsOf(e).filter((t) => !t.startsWith("project:")), used: data<{ places: unknown[] }>(e, "UsedIn")?.places.length ?? 0, until, expired: !!until && until < today };
+	const tags = tagsOf(e).filter((t) => !t.startsWith("project:") && !t.startsWith("length:"));
+	return { id: e.id, text: titleOf(e), takes: filesOf(e), tags, used: data<{ places: unknown[] }>(e, "UsedIn")?.places.length ?? 0, until, expired: !!until && until < today, length: tagValue(e, "length"), from: textOf(e) };
 };
+
+/** A take's name from its file: `studio/voice/wishlist-calm.wav` → `calm`. */
+export const takeName = (path: string): string => path.split("/").pop()!.replace(/\.[a-z0-9]+$/i, "").split(/[-_]/).pop() || path;
+
+/** The voice library's groups, by a phrase's first tag: "Calls to action", "Openers and sign-offs", … */
+export function phraseGroups(phrases: PhraseRow[]): { name: string; phrases: PhraseRow[] }[] {
+	const NAMES: Record<string, string> = { "call to action": "Calls to action", opener: "Openers and sign-offs", "sign-off": "Openers and sign-offs", launch: "Launches and news", name: "Names, said right" };
+	const groups = new Map<string, PhraseRow[]>();
+	for (const p of phrases) {
+		const name = NAMES[p.tags[0] ?? ""] ?? (p.tags[0] ? p.tags[0][0]!.toUpperCase() + p.tags[0].slice(1) : "Other");
+		groups.set(name, [...(groups.get(name) ?? []), p]);
+	}
+	return [...groups].map(([name, list]) => ({ name, phrases: list }));
+}
 
 // ── Builds and outdated footage ──────────────────────────────────────
 
@@ -190,6 +330,10 @@ export interface ClipRow {
 	outdated: boolean;
 	/** The outputs and videos it is used in (`UsedIn` keys). */
 	usedIn: string[];
+	length: string | null;
+	/** What its pitch or note says (`Text`). */
+	note: string;
+	capturedAt: string;
 }
 export function clipRows(clips: StoredEntity[], newest: string | null): ClipRow[] {
 	return clips.map((c) => {
@@ -199,15 +343,20 @@ export function clipRows(clips: StoredEntity[], newest: string | null): ClipRow[
 			title: titleOf(c),
 			file: filesOf(c)[0] ?? null,
 			source,
-			tags: tagsOf(c).filter((t) => !t.startsWith("project:")),
-			outdated: !!newest && !!source.build && compareBuilds(source.build, newest) < 0,
+			tags: tagsOf(c).filter((t) => !t.startsWith("project:") && !t.startsWith("length:")),
+			outdated: !!newest && !!source.build && compareBuilds(source.build, newest) < 0 && !tagsOf(c).includes(KEPT),
 			usedIn: data<{ places: { key: string }[] }>(c, "UsedIn")?.places.map((p) => p.key) ?? [],
+			length: tagValue(c, "length"),
+			note: textOf(c),
+			capturedAt: c.createdAt,
 		};
 	});
 }
 
 /** The tag a clip gets when it is outdated: what changed since (`older than v0.9.0`). */
 export const outdatedTag = (newest: string): string => `older than ${newest}`.slice(0, 60);
+/** A clip someone chose to keep on its old build (Keep as is): it is not outdated any more. */
+export const KEPT = "kept as is";
 
 export interface OutdatedPlan {
 	/** Clips to tag, with their tags after. */

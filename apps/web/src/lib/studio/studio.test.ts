@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { StoredEntity } from "@yard/shared/contract";
-import { clipRows, compareBuilds, newestBuild, outdatedPlan, phraseRow, planFromTemplate, showcaseSetting, suggestions, templateFromPlan, videoRows } from "./studio.ts";
+import { aspectOf, briefParts, clipRows, compareBuilds, KEPT, lengthText, mediaOf, newestBuild, outdatedPlan, phraseGroups, phraseRow, planFromTemplate, sectionsOf, showcaseSetting, suggestions, takeName, templateFromPlan, tintOf, totalOf, videoRows } from "./studio.ts";
 
 const entity = (id: string, components: Record<string, unknown>): StoredEntity => ({
 	id,
@@ -81,7 +81,45 @@ describe("videos, phrases and templates", () => {
 	});
 
 	test("suggestions follow what the Studio holds", () => {
-		const ids = suggestions({ showcase: [{ id: "s", title: "Boss intro", pitch: "", kind: "visual", state: "new", clip: null, projectId: null, build: null, at: "" }], videos: [], clips: clipRows([clip("caverns", "v0.8.2")], "v0.9.0"), phrases: [] }).map((s) => s.id);
+		const ids = suggestions({ showcase: [{ id: "s", title: "Boss intro", pitch: "", kind: "visual", state: "new", clip: null, projectId: null, build: null, length: null, at: "" }], videos: [], clips: clipRows([clip("caverns", "v0.8.2")], "v0.9.0"), phrases: [] }).map((s) => s.id);
 		expect(ids).toEqual(["reel", "recapture", "devlog", "trailer"]);
+	});
+});
+
+describe("how the Studio page draws things", () => {
+	test("a plan's sections, with their lengths and what is under them", () => {
+		const sections = sectionsOf("Intro text\n## Hook (0:03)\nForty assets gone.\n\n## The feature (1:20)\n## Outro");
+		expect(sections.map((s) => [s.name, s.seconds, s.body])).toEqual([["Hook", 3, "Forty assets gone."], ["The feature", 80, ""], ["Outro", null, ""]]);
+		expect(totalOf(sections)).toBe(83);
+		expect(lengthText(83)).toBe("1:23");
+		expect(totalOf(sectionsOf("## A\n## B"))).toBeNull();
+	});
+
+	test("the brief: colours as swatches, a tone's words and its do's and don'ts", () => {
+		const [colour, tone, sound] = briefParts("## Colour\n- Night #0D1B2A background\n- Gold #F7C548 · accent\n\n## Tone\n- Moody\n- Quiet\nDo: slow pushes\nDon't: memes\n\n## Sound\nOwn soundtrack only.");
+		expect(colour!.swatches).toEqual([{ name: "Night", hex: "#0D1B2A", use: "background" }, { name: "Gold", hex: "#F7C548", use: "accent" }]);
+		expect([tone!.words, tone!.dos, tone!.donts]).toEqual([["Moody", "Quiet"], ["slow pushes"], ["memes"]]);
+		expect(sound!.text).toBe("Own soundtrack only.");
+	});
+
+	test("posters: picture or video by extension, a steady tint, the shape from the format", () => {
+		expect([mediaOf("a/b.MP4"), mediaOf("x.png"), mediaOf("x.wav"), mediaOf(null)]).toEqual(["video", "image", null, null]);
+		expect(tintOf("clip:1")).toBe(tintOf("clip:1"));
+		expect(tintOf("clip:1")).toBeLessThan(360);
+		expect([aspectOf("9:16"), aspectOf("")]).toEqual([9 / 16, 16 / 9]);
+	});
+
+	test("voice: takes by name, phrases by group", () => {
+		expect(takeName("studio/voice/wishlist-calm.wav")).toBe("calm");
+		const p = (id: string, tag: string) => phraseRow(entity(`studio.phrase:${id}`, { Title: { text: id }, Tags: { tags: [tag, "length:1.6 s"] } }), "2026-12-10");
+		const groups = phraseGroups([p("a", "call to action"), p("b", "opener"), p("c", "sign-off"), p("d", "call to action")]);
+		expect(groups.map((g) => [g.name, g.phrases.length])).toEqual([["Calls to action", 2], ["Openers and sign-offs", 2]]);
+		expect(p("e", "opener").length).toBe("1.6 s");
+		expect(p("e", "opener").tags).toEqual(["opener"]);
+	});
+
+	test("a clip kept as is is not outdated", () => {
+		const kept = entity("studio.clip:k", { Title: { text: "Old" }, Source: { build: "v0.8.2" }, Tags: { tags: [KEPT] } });
+		expect(clipRows([kept], "v0.9.0")[0]!.outdated).toBe(false);
 	});
 });

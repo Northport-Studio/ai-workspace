@@ -12,6 +12,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import {
 	clipRows,
 	DEFAULT_SHOWCASE,
+	KEPT,
 	newestBuild,
 	outdatedPlan,
 	phraseRow,
@@ -24,8 +25,10 @@ import {
 	textOf,
 	titleOf,
 	videoRows,
+	type LibraryFilter,
 	type ShowcaseSetting,
 	type StudioTab,
+	type VideoTab,
 	type Suggestion,
 } from "./studio.ts";
 
@@ -45,6 +48,14 @@ export class StudioState {
 	/** ✦ Suggestions is open: closed until asked for. */
 	suggestionsOpen = $state(false);
 	busy = $state<string | null>(null);
+	/** The Library's chips: All, Clips or Voice. */
+	filter = $state<LibraryFilter>("all");
+	/** The clip whose Source panel shows; null: the first outdated one, else the first. */
+	clipId = $state<string | null>(null);
+	/** An open video's tab: its plan or its outputs. */
+	videoTab = $state<VideoTab>("outputs");
+	/** The design brief shows as text to edit, not as swatches and words. */
+	briefEditing = $state(false);
 	/** The outdated check already ran for this load of the Library. */
 	#checked = false;
 
@@ -77,6 +88,16 @@ export class StudioState {
 	readonly clips = $derived(clipRows(this.entities["studio.clip"], this.newest));
 	readonly phrases = $derived(this.entities["studio.phrase"].map((p) => phraseRow(p, this.today)));
 	readonly suggestions = $derived<Suggestion[]>(suggestions({ showcase: this.worthShowing, videos: this.videos, clips: this.clips, phrases: this.phrases }));
+	readonly clip = $derived(this.clips.find((c) => c.id === this.clipId) ?? this.clips.find((c) => c.outdated) ?? this.clips[0] ?? null);
+	/** What the bottom line says: where the tab's things live and how many there are. */
+	readonly statusLine = $derived.by(() => {
+		const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+		if (this.tab === "videos" && this.video) return `studio/videos/ · ${this.video.title} · ${plural(this.video.outputs.length, "output")}`;
+		if (this.tab === "library" && this.filter === "voice") return `studio/voice/ · ${plural(this.phrases.length, "phrase")} · ${plural(this.phrases.reduce((n, p) => n + p.takes.length, 0), "take")}`;
+		if (this.tab === "library") return `studio/clips/ · ${plural(this.clips.length, "clip")}${this.newest ? ` · ${this.clips.filter((c) => c.outdated).length} older than ${this.newest}` : ""}`;
+		if (this.tab === "templates") return `studio/ · ${plural(this.videos.length, "video")} · ${plural(this.templates.length, "template")}`;
+		return `studio/ · ${plural(this.videos.length, "video")} · ${plural(this.clips.length + this.phrases.length, "asset")}`;
+	});
 
 	/** A project by id, for "From Boss phase 2"; a closed project is not among them, and only its id is kept. */
 	project(id: string | null | undefined): { title: string; slug: string } | null {
@@ -104,11 +125,19 @@ export class StudioState {
 	setTab(tab: StudioTab): void {
 		this.tab = tab;
 		this.videoId = null;
+		this.suggestionsOpen = false;
 		if (tab === "library" && this.loaded) void this.checkOutdated();
 	}
 
-	openVideo(id: string | null): void {
+	openVideo(id: string | null, tab: VideoTab = "outputs"): void {
 		this.videoId = id;
+		this.videoTab = tab;
+	}
+
+	/** Asks the Studio agent: the text on the chat's composer, to edit and send. */
+	ask(prompt: string): void {
+		this.suggestionsOpen = false;
+		this.session.draftInChat(prompt);
 	}
 
 	toggleSuggestions(open = !this.suggestionsOpen): void {
@@ -192,6 +221,38 @@ export class StudioState {
 		}, `Saved “${video.title}” as a template`);
 	}
 
+	/** + New video: an empty draft, opened on its plan. */
+	async newVideo(): Promise<void> {
+		await this.#do("new", async () => {
+			const made = await this.#create("studio.video", { Title: { text: "New video" }, Status: { state: "idea", label: "Idea", tone: "neutral" }, Text: { markdown: "## Hook (0:03)\n\n## The point (0:20)\n\n## Call to action (0:05)" } });
+			await this.load();
+			this.tab = "videos";
+			this.openVideo(made.id, "plan");
+		});
+	}
+
+	/** Approve all: every output that needs a look follows the master again, as it is now. */
+	async approveAll(videoId: string): Promise<void> {
+		const video = this.videos.find((v) => v.id === videoId);
+		if (!video) return;
+		await this.#do(`approve:${videoId}`, async () => {
+			for (const o of video.outputs.filter((o) => o.state === "needs a look")) await this.#set(o.id, "Status", { state: "follows", label: "Follows master", tone: "success" });
+			if (video.state === "needs review") await this.#set(videoId, "Status", { state: "drafting", label: "Drafting", tone: "info" });
+			await this.load();
+		}, `Approved the outputs of “${video.title}”`);
+	}
+
+	/** Keep as is: the clip stays on its build, and is no longer marked outdated. */
+	async keepClip(clipId: string): Promise<void> {
+		const clip = this.entities["studio.clip"].find((c) => c.id === clipId);
+		if (!clip) return;
+		const tags = ((clip.components.Tags?.data as { tags?: string[] } | undefined)?.tags ?? []).filter((t) => !t.startsWith("older than"));
+		await this.#do(clipId, async () => {
+			await this.#set(clipId, "Tags", { tags: [...tags, KEPT] });
+			await this.load();
+		}, "Kept as is");
+	}
+
 	/** Make one like this: a draft video with the template's sections. */
 	async makeFromTemplate(templateId: string): Promise<void> {
 		const template = this.templates.find((t) => t.id === templateId);
@@ -200,7 +261,7 @@ export class StudioState {
 			const made = await this.#create("studio.video", { Title: { text: `New ${template.title}` }, Status: { state: "drafting", label: "Drafting", tone: "info" }, Text: { markdown: planFromTemplate(template.title, template.sections) }, Tags: { tags: [`template:${templateId}`] } });
 			await this.load();
 			this.tab = "videos";
-			this.videoId = made.id;
+			this.openVideo(made.id, "plan");
 		}, `Made a draft from “${template.title}”`);
 	}
 
