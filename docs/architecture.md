@@ -53,6 +53,8 @@ workspace home mounted at `/home/<workspace user>`.
   actions/                          the workspace's actions, a git repo: one folder per action
     <slug>/action.yaml              (its manifest) and its scripts; .toolbox/ holds install scripts
   files/                            folders actions, projects and agents share (files/builds/, …)
+  studio/                           the Studio agent's work: clips/, voice/, capture/, graphics/,
+    videos/<slug>/                  and one folder per video (plan.md, renders); media is left out of history
   .yard/toolbox/                    programs the toolbox installed (bin/ on every step's PATH)
   .yard/action-runs/<run>/          a run: action/ (its version's files), inputs/, home/
   .yard/action-state/<slug>/<step>/ folders a step keeps between runs (a sign-in)
@@ -272,6 +274,19 @@ before they answer; a leader-elected worker delivers the rest every 5 s, in orde
 an event dead after five failures. Kinds with a table of their own (projects, tasks) show through
 read-only adapters (`adapters.ts`) instead of being copied. Routes: `/v1/workspaces/{ws}/entities`
 and `/v1/component-types`.
+
+### Studio (a feature mod on the store)
+
+The Studio (`mods/studio`, feature `studio`) has no tables or routes of its own: its six kinds
+(`studio.showcase`, `video`, `output`, `template`, `clip`, `phrase`) are entities, and the core
+`Source` component records where footage came from (build, commit, project, recipe). Its actions set
+`asks: false`, which a By Yard mod may use only for actions whose steps stay in the store (`query`,
+`create`, `set`, `kv`, `fail`, `return`): they run without an approval. The org's Showcase setting
+and design brief are mod kv (`scope: org`); `studio.flag` reads the setting and refuses with
+Showcase off. Projects link assets by tag (`project:<id>`), never by copy, and the `project.tab`
+view lists them. The web page (`apps/web/src/lib/studio`) marks outdated footage when the Library
+opens: clips on a build older than the newest get a tag, and the outputs of unpublished videos that
+use them need a look, with the reason.
 
 ## Links, search, messages, plan and calendar
 

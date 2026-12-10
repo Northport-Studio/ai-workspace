@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxManager } from "../box/manager.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
-import { WORKSPACE_DIRS, WORKSPACE_EXCLUDE } from "../fs/layout.ts";
+import { STUDIO_DIRS, WORKSPACE_DIRS, WORKSPACE_EXCLUDE } from "../fs/layout.ts";
 import type { GitOps } from "../git/ops.ts";
 import type { PosixAccounts } from "../posix/accounts.ts";
 import { RpcError } from "../rpc.ts";
@@ -40,7 +40,7 @@ export async function provisionWorkspace(
 	if (dockerChanged && !input.docker) await deps.boxes.sidecars?.stop(input.workspaceId).catch(() => {});
 	else if (shape.projects.length) await deps.boxes.stopProjects(input.workspaceId, shape.projects);
 	const owner = deps.owner(account);
-	for (const dir of [...WORKSPACE_DIRS, "repos", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, dir, owner);
+	for (const dir of [...WORKSPACE_DIRS, ...STUDIO_DIRS, "repos", ".yard/canvas", ".yard/docs", ".yard/attachments"]) ensureDir(account.home, dir, owner);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
 	await deps.gitOps.initHistoryRepo(spec, account.home, WORKSPACE_EXCLUDE);
 	// The exclude file and anything else the runner wrote as root belongs to the workspace user.

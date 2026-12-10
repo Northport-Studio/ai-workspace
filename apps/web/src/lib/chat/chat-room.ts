@@ -23,6 +23,8 @@ export interface ChatRoom {
 	subtitle?: string;
 	/** What the chat reads, as the line under the composer says it: "Reads **this project**" and `after` (": 2 repositories."). */
 	reads: { what: string; after: string };
+	/** A page's room that says what it reads itself (the Studio): the account's defaults do not replace the line. */
+	ownReads?: boolean;
 	/** The words in the empty composer: "Message the Fix invite emails project…". */
 	placeholder: string;
 	/** Opened from a block's chat button: the band has a back arrow to the room it was opened from. */
@@ -46,6 +48,18 @@ export interface ChatRoomInput {
 	doc?: { id: string; title: string; path?: string[] } | null;
 	/** A block's or investigation's chat shown in place of the room (`blockLog`). */
 	log?: ChatRoomLog | null;
+	/** A page whose questions start projects of its own agent (Studio): how its room reads instead of "New project". */
+	page?: ChatPageRoom | null;
+}
+
+/** How a page with no chat of its own names it (`ChatPin.room`): Studio's "Studio agent · works in studio/". */
+export interface ChatPageRoom {
+	tag: string;
+	name: string;
+	subtitle?: string;
+	reads?: ChatRoom["reads"];
+	/** The line in the empty chat: who answers and what asking does. */
+	intro: string;
 }
 
 const tail = (name: string) => name.trim() || "Untitled";
@@ -83,6 +97,8 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 		return { kind: "doc", tag: "Doc", id: input.doc.id, name, path: [{ label: ws }, ...(input.doc.path ?? ["Docs"]).map((label) => ({ label })), { label: name }], reads: { what: "this doc", after: "." }, placeholder: `Message the ${name} doc…`, back: false, intro: `Doc agent for "${name}". I read and edit this doc, and what you attach to the message.` };
 	}
 	// A page with no chat of its own (Insights): what is asked becomes a project.
+	const page = input.page;
+	if (page) return { kind: "project", tag: page.tag, id: null, name: page.name, path: [], ...(page.subtitle ? { subtitle: page.subtitle } : {}), ...(page.reads ? { reads: page.reads, ownReads: true } : { reads: { what: "what you add", after: ". Your question starts a project." } }), placeholder: "Ask, and it starts a project…", back: false, intro: page.intro };
 	return { kind: "project", tag: "New project", id: null, name: ws, path: [], reads: { what: "what you add", after: ". Your question starts a project." }, placeholder: "Ask, and it starts a project…", back: false, intro: "" };
 }
 

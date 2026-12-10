@@ -39,6 +39,23 @@ describe("checkModFiles", () => {
 		expect(modSurfaces(checked)).toEqual(["agent.rules", "agent.tools", "doc.block", "project.tab", "sidebar.section"]);
 	});
 
+	test("an action that writes without asking keeps to the store", () => {
+		const files = (steps: string, write = true) => ({ ...minimal({ actions: { "demo.go": { steps: "go.yaml", write, asks: false } } }), "go.yaml": steps });
+		const store = "steps:\n  - type: kv\n    op: get\n    key: s\n    scope: org\n  - type: fail\n    if: \"{{ $last.level == 'off' }}\"\n    text: Off\n  - type: create\n    kind: demo.thing\n    components: {}\n";
+		expect(checkModFiles(files(store), parse).problems).toEqual([]);
+		expect(checkModFiles(files("steps:\n  - type: http\n    url: https://example.com\n"), parse).problems.map((p) => p.message).join("\n")).toContain("cannot run in an action with asks: false");
+		expect(checkModFiles(files("steps: []", false), parse).problems[0]?.message).toContain("one that reads never asks");
+	});
+
+	test("the studio mod's actions do not ask first, and its page and Uses from Studio views are there", () => {
+		const checked = checkModFiles(readFolder(join(import.meta.dir, "../../../../mods/studio")), parse, "studio");
+		expect(checked.problems).toEqual([]);
+		expect(Object.entries(checked.manifest?.actions ?? {}).filter(([, a]) => a.asks).map(([name]) => name)).toEqual([]);
+		expect(Object.keys(checked.manifest?.entities ?? {}).sort()).toEqual(["studio.clip", "studio.output", "studio.phrase", "studio.showcase", "studio.template", "studio.video"]);
+		expect(checked.views.map((v) => v.path).sort()).toEqual(["views/page.json", "views/uses.yaml"]);
+		expect(checked.rules).toContain("studio.link");
+	});
+
 	test("a manifest that does not parse or does not fit is a problem with a path", () => {
 		expect(checkModFiles({ "mod.json": "{" }, parse).problems[0]?.path).toBe("mod.json");
 		expect(checkModFiles({}, parse).problems[0]?.message).toContain("not in the mod");

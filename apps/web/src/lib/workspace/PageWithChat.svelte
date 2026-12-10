@@ -10,11 +10,14 @@
 	import { onDestroy, untrack } from "svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { ChatPin } from "./chat-pin.ts";
+	import type { ChatPageRoom } from "#lib/chat/chat-room.ts";
 
 	interface Props {
 		session: WorkspaceSession;
 		/** The chat's head instead of the agent's name. */
 		title?: string;
+		/** How the room reads on a page whose questions start projects of its own agent (Studio). */
+		room?: ChatPageRoom;
 		/** A word beside it: "Investigation". */
 		mark?: string;
 		/** The state of what the chat is about, at the right of its head: a project's "Working". */
@@ -47,10 +50,10 @@
 		children: Snippet;
 	}
 
-	let { session, title, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, project = false, inline = false, head, fill = false, big = false, pane, children }: Props = $props();
+	let { session, title, room, mark, status, placeholder, sendLabel, single = false, chips, onremovechip, oneditcontext, ask, contextCount = 0, context, project = false, inline = false, head, fill = false, big = false, pane, children }: Props = $props();
 
 	$effect(() => {
-		const pin = { title, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, project, inline, head, fill, big, pane };
+		const pin = { title, room, mark, status, placeholder, sendLabel, single, chips, onremovechip, oneditcontext, ask, context: context ? { count: contextCount, body: context } : undefined, project, inline, head, fill, big, pane };
 		untrack(() => (session.chatPin = pin));
 	});
 	onDestroy(() => (session.chatPin = null));

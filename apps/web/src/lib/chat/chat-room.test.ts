@@ -11,6 +11,12 @@ describe("roomOf", () => {
 		expect(room.placeholder).toBe("Ask, and it starts a project…");
 	});
 
+	test("a page with an agent of its own names the room", () => {
+		const room = roomOf({ workspace, page: { tag: "Studio agent", name: "Studio", subtitle: "Works in studio/", intro: "The Studio agent answers." } });
+		expect(room).toMatchObject({ kind: "project", id: null, tag: "Studio agent", name: "Studio", subtitle: "Works in studio/", intro: "The Studio agent answers." });
+		expect(roomOf({ workspace, project: { id: "ctr_1", title: "Fix" }, page: { tag: "Studio agent", name: "Studio", intro: "" } })).toMatchObject({ tag: "Project", id: "ctr_1" });
+	});
+
 	test("a project is its own room", () => {
 		const project = { id: "ctr_1", title: "Fix invite emails", repos: 2, blocks: 1 };
 		const room = roomOf({ workspace, project });

@@ -8,7 +8,7 @@
  * A leaf module: the contract, the API and the web app all read it.
  */
 
-export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything"] as const;
+export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything", "studio"] as const;
 export type FeatureKey = (typeof FEATURES)[number];
 
 export interface FeatureDef {
@@ -93,6 +93,10 @@ export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
 	running: { mod: "running", name: "Running", ops: [], places: ["running"], routes: [] },
 	// The one place to browse anything (Files and Search redirect to it). ⌘K search stays the core's.
 	everything: { mod: "everything", name: "Everything", ops: [], places: ["files"], routes: [] },
+	// The workspace's content studio: videos, clips, voice and templates are entities of the studio mod's kinds, read
+	// and changed through the entity store and its actions, and its agent works in `studio/` of the home. No routes of
+	// its own.
+	studio: { mod: "studio", name: "Studio", ops: [], places: ["studio"], routes: [] },
 };
 
 /** The parts of the workspace shell each shell feature draws; what the layout hides when its feature is off. */

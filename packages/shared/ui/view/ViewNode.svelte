@@ -167,13 +167,16 @@
 		{:else}
 			{@const cards = p.mobile?.as !== "table"}
 			{@const cardColumns = p.mobile?.fields?.length ? p.columns.filter((col: { field: string }) => p.mobile.fields.includes(col.field)) : p.columns}
-			{#snippet tableCell(row: unknown, col: { field: string; as?: string; link?: string })}
+			{#snippet tableCell(row: unknown, col: { field: string; as?: string; link?: string; labels?: Record<string, string> })}
 				{#if col.as === "status"}
 					{@const st = statusOf(fieldOf(row, col.field))}
 					{#if st.label}<Status label={st.label} tone={st.tone} variant="plain" />{/if}
 				{:else if col.as === "person"}
 					{@const name = cell(row, col.field, "text")}
 					{#if name}<span class="inline-flex items-center gap-1.5"><Avatar {name} size={18} />{name}</span>{/if}
+				{:else if col.labels}
+					{@const value = cell(row, col.field, "text")}
+					{#if col.as === "badge" && value}<Tag>{col.labels[value] ?? value}</Tag>{:else}{col.labels[value] ?? value}{/if}
 				{:else if col.as === "badge"}
 					{#if cell(row, col.field, "text")}<Tag>{cell(row, col.field, "text")}</Tag>{/if}
 				{:else if col.link === "entity" && host.onopen}

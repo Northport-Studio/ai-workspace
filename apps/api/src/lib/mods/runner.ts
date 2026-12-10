@@ -127,7 +127,7 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 	}
 	const { db } = deps;
 	const { place } = input;
-	const scope: Scope = { $project: place.projectId ? { id: place.projectId } : null, $workspace: { id: place.workspaceId }, ...input.scope, ...args, $args: args, $me: { id: input.by } };
+	const scope: Scope = { $project: place.projectId ? { id: place.projectId } : null, $workspace: { id: place.workspaceId }, ...input.scope, ...args, $args: args, $me: { id: input.by }, $now: new Date().toISOString() };
 	for (const [key, value] of Object.entries(args)) scope[`$${key}`] = value;
 	const writer = `mod:${entry.id}`;
 	const needWrite = () => {
@@ -199,15 +199,29 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 				}
 				case "set": {
 					needWrite();
-					const id = String(bindValue(step.entity, scope) ?? "");
-					const row = await entityRow(db, id);
-					if (!row || row.workspaceId !== place.workspaceId) throw new StepFailure(`No entity ${id}`);
-					const components = bindArgs(step.components, scope);
-					const refused = maySetOn(entry, row.kind, Object.keys(components));
-					if (refused) throw new StepFailure(refused);
-					for (const [type, data] of Object.entries(components)) await setComponent(db, place.workspaceId, id, { type, data, by: writer });
-					touched.push(id);
-					out = await getEntity(db, place.workspaceId, id, { userId: input.by });
+					// `$current` is the entity as it was, so a step can add to a list (`union($current.Tags.tags, "x")`).
+					const setOne = async (itemScope: Scope) => {
+						const id = String(bindValue(step.entity, itemScope) ?? "");
+						const row = await entityRow(db, id);
+						if (!row || row.workspaceId !== place.workspaceId) throw new StepFailure(`No entity ${id}`);
+						const current = await getEntity(db, place.workspaceId, id, { userId: input.by });
+						const components = bindArgs(step.components, { ...itemScope, $current: current });
+						const refused = maySetOn(entry, row.kind, Object.keys(components));
+						if (refused) throw new StepFailure(refused);
+						for (const [type, data] of Object.entries(components)) await setComponent(db, place.workspaceId, id, { type, data, by: writer });
+						touched.push(id);
+						return getEntity(db, place.workspaceId, id, { userId: input.by });
+					};
+					if (step.each === undefined) {
+						out = await setOne(scope);
+						break;
+					}
+					const items = bindValue(step.each, scope) ?? [];
+					if (!Array.isArray(items)) throw new StepFailure(`each: ${step.each} is not a list`);
+					if (items.length > MAX_EACH) throw new StepFailure(`each: ${items.length} items, more than ${MAX_EACH}`);
+					for (const item of items) await setOne({ ...scope, item, $item: item });
+					out = { set: items.length };
+					note = `set × ${items.length}`;
 					break;
 				}
 				case "delete": {
@@ -258,6 +272,12 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 					const value = bindArgs({ v: step.value }, scope).v;
 					record(true, null);
 					return { status: "done", result: value, ask: null };
+				}
+				case "fail": {
+					const hit = step.if === undefined ? true : bindValue(step.if, scope);
+					if (hit && !(Array.isArray(hit) && hit.length === 0)) throw new StepFailure(String(bindValue(step.text, scope)));
+					out = null;
+					break;
 				}
 				case "http": {
 					const done = await runHttpStep(deps, place, input.by, entry, step, scope);
@@ -342,6 +362,9 @@ export async function runModAction(deps: RunDeps, input: RunInput, trigger: stri
 	const entry = await actionOwner(deps, input.place, input.action);
 	const def = entry.checked.manifest!.actions[input.action]!;
 	if (def.write && !input.canWrite) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
+	/** A By Yard action that keeps to the store may write without asking (`asks: false`; checkModFiles holds it to that). */
+	const unasked = def.asks === false && entry.source === "byyard";
+	if (unasked) input = { ...input, approved: true };
 	if (def.write && !input.approved) throw new RequestError(409, "needs_approval", `${def.label ?? input.action} changes data; a person confirms it first (an approval from POST …/mod-actions/${input.action}/approvals, sent as approval)`);
 	return runAndRecord(deps, input, entry, actionUnit(entry, input.action), trigger);
 }

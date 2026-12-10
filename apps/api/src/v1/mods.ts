@@ -60,6 +60,7 @@ import { createDraft, decideDraft, draftDto, draftRow, draftsOf, draftUpdate, hi
 import { deleteModSecret, putModSecret, RATE_LIMIT_KEY, secretStatus } from "../lib/mods/outside.ts";
 import { inspectRepo as inspectModRepo, installFromRepo, publishMod, publishPlan, removeMod, searchModRepos, syncLock, updateFromRepo } from "../lib/mods/github.ts";
 import { startProjectEvents } from "../lib/mods/project-events.ts";
+import { startRepoEvents } from "../lib/mods/repo-events.ts";
 import { forgetProjectMods, forgetWorkspaceProjectMods, loadProjectMods, startProjectModsWatch } from "../lib/mods/project-mods.ts";
 import { reportBroken } from "../lib/mods/report.ts";
 import { actionOwner, runModAction, runModSystem } from "../lib/mods/runner.ts";
@@ -140,6 +141,7 @@ const kvSet = createRoute({ method: "put", path: "/workspaces/{ws}/mods/{mod}/kv
 export function registerModRoutes(v1: App, deps: AppDeps): void {
 	const { db } = deps;
 	startProjectEvents(deps);
+	startRepoEvents(deps);
 	startProjectModsWatch(deps);
 
 	/** The project id from `ctr_…` or `project:ctr_…`, checked to be in the workspace. */

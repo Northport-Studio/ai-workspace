@@ -1,0 +1,10 @@
+steps:
+  - type: create
+    id: template
+    kind: studio.template
+    components:
+      Title: { text: "{{ title }}" }
+      Text: { markdown: "{{ sections }}" }
+      Tags: { tags: "{{ union('from:' + video) }}" }
+  - type: return
+    value: { id: $template.id, title: $title }

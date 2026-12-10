@@ -220,6 +220,25 @@ export const RunLog = defineComponent({
 	}),
 });
 
+/**
+ * Where a thing was made: the project, repo, commit and game build a clip was captured from, by whom, with which
+ * capture recipe. Studio reads `build` to tell footage that shows an old version.
+ */
+export const Source = defineComponent({
+	type: "Source",
+	about: "Where it was made (project, repo, commit, build, who, recipe, when): Studio marks footage of an old build",
+	indexed: ["build", "project_id"],
+	schema: z.object({
+		project_id: z.string().max(64).optional(),
+		repo: z.string().max(200).optional(),
+		commit: z.string().max(64).optional(),
+		build: z.string().max(80).optional(),
+		captured_by: z.string().max(120).optional(),
+		recipe: z.string().max(200).optional(),
+		captured_at: z.iso.datetime().optional(),
+	}),
+});
+
 export type TitleValue = z.infer<typeof Title.schema>;
 export type MembersValue = z.infer<typeof Members.schema>;
 export type TextValue = z.infer<typeof Text.schema>;
@@ -227,4 +246,4 @@ export type StatusValue = z.infer<typeof Status.schema>;
 export type ContextValue = z.infer<typeof Context.schema>;
 
 /** The core types, in the order Inspect lists them. */
-export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members, UsedIn, RunLog].map((def) => def.type);
+export const CORE_COMPONENT_TYPES = [Title, Text, Status, Context, Chat, Preview, PersonalData, Schedule, Link, Assignee, Due, Tags, Owner, Files, Chart, Query, Actions, View, Capabilities, Members, UsedIn, RunLog, Source].map((def) => def.type);

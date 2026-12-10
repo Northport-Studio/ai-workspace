@@ -1,0 +1,8 @@
+steps:
+  - type: set
+    id: linked
+    entity: $asset
+    components:
+      Tags: { tags: "{{ union($current.Tags.tags, 'project:' + default(project, $project.id)) }}" }
+  - type: return
+    value: { asset: $asset, project: "{{ default(project, $project.id) }}" }

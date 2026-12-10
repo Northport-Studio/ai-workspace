@@ -89,7 +89,7 @@ export interface ViewNode {
 	[prop: string]: unknown;
 }
 
-const Column = z.object({ field: z.string().max(200), label: z.string().max(80).optional(), as: z.enum(["text", "status", "person", "date", "relative", "number", "money", "percent", "badge", "tags", "link", "bytes"]).optional(), link: z.enum(["entity", "href"]).optional(), width: z.string().max(20).optional(), align: z.enum(["start", "end", "center"]).optional() });
+const Column = z.object({ field: z.string().max(200), label: z.string().max(80).optional(), as: z.enum(["text", "status", "person", "date", "relative", "number", "money", "percent", "badge", "tags", "link", "bytes"]).optional(), link: z.enum(["entity", "href"]).optional(), width: z.string().max(20).optional(), align: z.enum(["start", "end", "center"]).optional(), labels: z.record(z.string().max(120), z.string().max(80)).optional() });
 
 const looseString = z.string().max(4000);
 /** The props each element accepts, beyond `type`, `children` and `when`. Unknown props are refused. */

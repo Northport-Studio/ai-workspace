@@ -1,0 +1,16 @@
+# Runs on repo.tag: adds the tag to the builds the Studio knows (org kv `builds`). The newest of them, and of the
+# builds clips were captured on, is the build older footage is measured against. The outdated check itself runs on
+# the server right after, for the same tag.
+steps:
+  - type: kv
+    id: builds
+    op: get
+    key: builds
+    scope: org
+  - type: kv
+    op: set
+    key: builds
+    scope: org
+    value: "{{ union(default($builds, union()), $tag.name) }}"
+  - type: return
+    value: { build: $tag.name }

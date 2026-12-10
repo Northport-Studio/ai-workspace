@@ -85,6 +85,7 @@
 	import DockedConversation from "#lib/messages/DockedConversation.svelte";
 	import { followable, unreadFor } from "#lib/workspace/unread.svelte.ts";
 	import { ModLoader } from "#lib/views/mods.svelte.ts";
+	import { STUDIO_ASSET_KINDS } from "#lib/studio/studio.ts";
 
 	let { children } = $props();
 
@@ -314,6 +315,29 @@
 			.then((res) => {
 				if (stale || !res.data) return;
 				current.feedbackNew = res.data.entries.filter((entry) => entry.status === "new").length;
+			})
+			.catch(() => {});
+		return () => (stale = true);
+	});
+
+	// The sidebar's Studio row: how many Worth showing items are new. Read again on every move between places.
+	$effect(() => {
+		void place;
+		const id = workspaceId;
+		const current = session;
+		if (!id || !current || featuresOff.has("studio")) return;
+		let stale = false;
+		api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind: "studio.showcase", where: "Status.state:new", limit: 200 } } })
+			.then((res) => {
+				if (stale || !res.data) return;
+				current.studioNew = res.data.entities.length;
+			})
+			.catch(() => {});
+		// What `@Studio` offers in chat: the assets an agent can link to a project.
+		Promise.all(STUDIO_ASSET_KINDS.map((kind) => api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: id }, query: { kind, limit: 200 } } })))
+			.then((lists) => {
+				if (stale) return;
+				current.studioAssets = lists.flatMap((res) => res.data?.entities ?? []).map((e) => ({ id: e.id, kind: e.kind, title: (e.components.Title?.data as { text?: string } | undefined)?.text ?? e.id }));
 			})
 			.catch(() => {});
 		return () => (stale = true);

@@ -183,6 +183,10 @@ const FUNCTIONS: Record<string, (...args: unknown[]) => unknown> = {
 	where: (v, field, value) => list(v).filter((item) => valueAt(item, String(field)) === value),
 	first: (v) => list(v)[0],
 	last: (v) => list(v).at(-1),
+	/** `split("a, b")`: a comma-separated text as a list, trimmed, without empty items. */
+	split: (v, sep) => String(v ?? "").split(sep === undefined ? "," : String(sep)).map((s) => s.trim()).filter(Boolean),
+	/** `union(Tags.tags, "outdated")`: the first list with the others' items added, each once. */
+	union: (...lists) => [...new Set(lists.flatMap((v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v])))],
 	includes: (v, value) => (typeof v === "string" ? v.includes(String(value)) : list(v).includes(value)),
 	format: (v, how) => formatValue(v, how === undefined ? "text" : String(how)),
 	upper: (v) => String(v ?? "").toUpperCase(),
