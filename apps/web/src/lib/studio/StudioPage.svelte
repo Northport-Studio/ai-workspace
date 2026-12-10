@@ -30,9 +30,10 @@
 	const counts = $derived<Record<string, number | undefined>>({ pipeline: studio.worthShowing.length + studio.inTheWorks.length, videos: studio.videos.length, templates: studio.templates.length, library: studio.clips.length + studio.phrases.length });
 	const tabs = $derived(STUDIO_TABS.map((t) => ({ value: t.value, label: t.label, count: studio.loaded ? counts[t.value] : undefined, data: { "data-studio-tab": t.value } })));
 	const line = $derived(STUDIO_LINES[studio.tab === "library" && studio.filter === "voice" ? "voice" : studio.tab]);
+	const room = { tag: "Studio agent", name: "Studio", subtitle: "Works in studio/", reads: { what: "the Studio", after: ": its videos, library, templates and design brief." }, intro: "The Studio agent makes videos from what your projects made, in studio/. What you ask here starts a Studio project, and the agent answers there." };
 </script>
 
-<PageWithChat session={studio.session} title="Studio agent" placeholder="Ask the Studio…">
+<PageWithChat session={studio.session} title="Studio agent" {room} placeholder="Ask the Studio…">
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="studio">
 		<header class="flex flex-col gap-2 px-4 pt-3 max-sm:px-3">
 			<div class="flex flex-wrap items-center gap-2">

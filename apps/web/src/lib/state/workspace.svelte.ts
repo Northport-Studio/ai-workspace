@@ -430,6 +430,7 @@ export class WorkspaceSession extends WorkspaceSessionCore {
 			workspace: { name: this.workspace?.name ?? "Workspace", org },
 			project: this.chatScope ? { id: this.chatScope.containerId, title: project?.title ?? this.chatScope.title, repos: project?.repos.filter((repo) => !repo.worktreeRemoved).length ?? 0, blocks: project?.links.length ?? 0 } : null,
 			log: log ? { blockId: log.blockId, kind: log.kind, title: log.title } : null,
+			page: this.chatPin?.room ?? null,
 		});
 	}
 

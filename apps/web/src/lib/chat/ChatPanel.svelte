@@ -664,7 +664,7 @@
 		</ChatHead>
 		<DocChatsHead chats={doc.chats} library={doc.library} {session} {oncollapse} {collapseShortcut} top={headHeight} />
 	{:else if pin?.head}{@render pin.head()}{:else}
-	<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.id === null ? (pin?.title ?? room.subtitle) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
+	<ChatHead kind={room.kind} tag={room.tag} name={room.name} path={room.path} placeId={room.id} subtitle={room.id === null ? (room.subtitle ?? pin?.title) : room.subtitle} live={!!chat?.running} {sheet} onback={room.back ? () => session.closeBlockLog() : undefined}>
 		{#snippet extra()}
 			{#if pin?.mark && pin.mark !== room.tag}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
 			{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
@@ -691,7 +691,7 @@
 		<ChatList tabs={tabList} selected={selectedTab} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? newChat : undefined} />
 	{:else if !chat}
 		<div class="flex flex-1 items-center justify-center text-fg-muted" data-chat-loading>
-			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else if !log && room.id === null}<span class="px-[16px] text-center text-small" data-chat-none>What you ask here starts a project of its own, and its agent answers there.</span>{:else if !log && tabs.loaded}<span class="px-[16px] text-center text-small" data-chat-none>Nothing to talk to here yet. Start a project and its agent answers there.</span>{:else}<Spinner size={12} />{/if}
+			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else if !log && room.id === null}<span class="px-[16px] text-center text-small" data-chat-none>{room.intro || "What you ask here starts a project of its own, and its agent answers there."}</span>{:else if !log && tabs.loaded}<span class="px-[16px] text-center text-small" data-chat-none>Nothing to talk to here yet. Start a project and its agent answers there.</span>{:else}<Spinner size={12} />{/if}
 		</div>
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->
