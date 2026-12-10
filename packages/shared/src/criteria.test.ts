@@ -3,8 +3,8 @@ import { criteriaAreas, criterionKey, criterionMeta, tickCriterion } from "./cri
 
 describe("criterionKey", () => {
 	test("the Markdown source and the rendered text match", () => {
-		const source = "`apps/runner/src/version.ts` has a **minor** bump, see [the docs](https://x.dev) and [[file:a.md]](A)";
-		expect(criterionKey(source)).toBe(criterionKey("apps/runner/src/version.ts has a minor bump, see the docs and A"));
+		const source = "`apps/server/src/version.ts` has a **minor** bump, see [the docs](https://x.dev) and [[file:a.md]](A)";
+		expect(criterionKey(source)).toBe(criterionKey("apps/server/src/version.ts has a minor bump, see the docs and A"));
 	});
 
 	test("a clipped copy matches the whole, and snake_case survives", () => {

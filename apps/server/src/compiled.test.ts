@@ -8,8 +8,8 @@ describe("compiled build or checkout", () => {
 		expect(isCompiledUrl("file:///B:/%7EBUN/root/yard.exe")).toBe(true);
 		expect(isCompiledUrl("file:///B:/%7eBUN/root/yard.exe")).toBe(true);
 		expect(isCompiledUrl("B:\\~BUN\\root\\yard.exe")).toBe(true);
-		expect(isCompiledUrl("file:///C:/src/ai-workspace/apps/runner/src/cli.ts")).toBe(false);
-		expect(isCompiledUrl("file:///home/hen/ai-workspace/apps/runner/src/cli.ts")).toBe(false);
+		expect(isCompiledUrl("file:///C:/src/ai-workspace/apps/server/src/cli.ts")).toBe(false);
+		expect(isCompiledUrl("file:///home/hen/ai-workspace/apps/server/src/cli.ts")).toBe(false);
 		expect(isCompiledUrl("file:///C:/Users/hen/~BUNDLE/cli.ts")).toBe(false);
 	});
 
@@ -19,9 +19,9 @@ describe("compiled build or checkout", () => {
 	});
 
 	test("either signal is enough; a checkout run with bun is neither", () => {
-		expect(isCompiled("file:///C:/src/ai-workspace/apps/runner/src/cli.ts", "C:\\Users\\hen\\AppData\\Local\\Yard\\bin\\yard.exe")).toBe(true);
+		expect(isCompiled("file:///C:/src/ai-workspace/apps/server/src/cli.ts", "C:\\Users\\hen\\AppData\\Local\\Yard\\bin\\yard.exe")).toBe(true);
 		expect(isCompiled("file:///B:/~BUN/root/yard.exe", "C:\\weird\\name.exe")).toBe(true);
-		expect(isCompiled("file:///C:/src/ai-workspace/apps/runner/src/cli.ts", "C:\\Users\\hen\\.bun\\bin\\bun.exe")).toBe(false);
+		expect(isCompiled("file:///C:/src/ai-workspace/apps/server/src/cli.ts", "C:\\Users\\hen\\.bun\\bin\\bun.exe")).toBe(false);
 	});
 
 	test("these tests run from a checkout", () => {

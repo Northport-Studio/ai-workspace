@@ -14,7 +14,7 @@ covers:
   - apps/api/src/v1/monitors-*.ts
   - apps/api/src/v1/insights.ts
   - apps/api/src/v1/monitor-proposals.ts
-  - apps/runner/src/monitors.ts
+  - apps/server/src/monitors.ts
   - docker/box/yard-check.ts
   - apps/web/src/lib/mods/pages/health-checks/**
   - apps/web/src/lib/monitors/**

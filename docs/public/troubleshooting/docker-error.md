@@ -7,7 +7,7 @@ order: 34
 updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/docker-install.ts
+  - apps/server/src/docker-install.ts
 ---
 
 **Error `YRD-DOCKER-005`.** Docker answered `docker version` with an error Yard has no specific guide for. Yard shows Docker's own words under the error.

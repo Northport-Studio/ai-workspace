@@ -13,7 +13,7 @@
     "dev": "bun run scripts/dev.ts",
     "dev:api": "bun --filter @yard/api dev",
     "dev:web": "bun --filter @yard/web dev",
-    "dev:runner": "bun --filter @yard/runner dev",
+    "dev:server": "bun --filter @yard/server dev",
     "build:web": "bun --filter @yard/web build",
     "build:runner": "bun run scripts/release.ts build runner",
     "release": "bun run scripts/release.ts",

@@ -208,7 +208,7 @@ export class TestRunTracker {
 		}
 		box.unreadable.delete(name);
 		const repo = text(meta.repo, 100);
-		// `yard run` in `apps/runner` of the checkout: where the same command runs again on the base (`yard tests base`).
+		// `yard run` in `apps/server` of the checkout: where the same command runs again on the base (`yard tests base`).
 		const inRepo = TestRunDir.safeParse(typeof meta.dir === "string" ? meta.dir.replace(/\/+$/, "") : null);
 		const turn = text(meta.turn, 100);
 		const pid = typeof meta.pid === "number" && Number.isInteger(meta.pid) ? meta.pid : null;

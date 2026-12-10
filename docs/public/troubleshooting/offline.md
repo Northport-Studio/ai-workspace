@@ -7,7 +7,7 @@ order: 44
 updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/link.ts
+  - apps/server/src/link.ts
 ---
 
 **Error `YRD-ONLINE-001`.** The computer is running but cannot connect to Yard. It keeps trying by itself and reconnects as soon as it can.

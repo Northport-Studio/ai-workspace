@@ -17,7 +17,7 @@ covers:
   - apps/api/src/v1/app-proposals.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/v1/public-hosting.ts
-  - apps/runner/src/hosting/**
+  - apps/server/src/hosting/**
   - apps/web/src/lib/apps/**
   - apps/web/src/lib/mods/pages/hosting/**
   - packages/shared/src/contract/apps.ts

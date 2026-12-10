@@ -31,7 +31,7 @@ covers:
   - apps/web/src/lib/terminal/TerminalPanel.svelte
   - apps/web/src/lib/project/diff-review.svelte.ts
   - apps/api/src/lib/comments-box.ts
-  - apps/runner/src/git/hunk.ts
+  - apps/server/src/git/hunk.ts
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
   - packages/shared/ui/container/WorktreeChecklist.svelte

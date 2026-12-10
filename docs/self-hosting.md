@@ -65,7 +65,7 @@ Behind a reverse proxy with TLS, give the public addresses:
 manager (a systemd unit running the same command, for instance). Back up the
 data folder while it is stopped.
 
-From a checkout, `bun run build:web && bun apps/runner/src/cli.ts server`
+From a checkout, `bun run build:web && bun apps/server/src/cli.ts server`
 does the same with the files of the checkout.
 
 ### How it is built
@@ -73,7 +73,7 @@ does the same with the files of the checkout.
 `bun run release build runner` (scripts/release/runner.ts) builds the web app
 into `dist/web` (when it is missing, or with `--rebuild-web`) and packs it with `apps/api/drizzle` into
 one gzipped bundle embedded in the executable. `yard server`
-([apps/runner/src/cli/server.ts](../apps/runner/src/cli/server.ts)) serves the
+([apps/server/src/cli/server.ts](../apps/server/src/cli/server.ts)) serves the
 web files from memory, unpacks the migrations into the data folder at every
 start, and gives PGlite its WebAssembly from the executable
 ([apps/api/src/db/pglite-embedded.ts](../apps/api/src/db/pglite-embedded.ts)).

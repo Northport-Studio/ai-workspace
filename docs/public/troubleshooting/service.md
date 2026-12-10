@@ -7,7 +7,7 @@ order: 43
 updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/service.ts
+  - apps/server/src/service.ts
 ---
 
 **Error `YRD-SERVICE-001`.** Yard runs in the background (a launch agent on a Mac, a scheduled task on Windows, a systemd unit on Linux) so your workspaces stay online after you close the app. That service did not start.

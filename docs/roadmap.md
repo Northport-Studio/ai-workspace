@@ -23,7 +23,7 @@ change; when it finds something new, add it.
 ### Connecting machines through the browser (yard connect)
 
 - No browser journey covers `/connect` and the setup wizard's runner step yet (API and CLI are tested in
-  `apps/api/src/v1/runner-connect.test.ts` and `apps/runner/src/runner-connect.test.ts`): add one to `e2e/` that starts a
+  `apps/api/src/v1/runner-connect.test.ts` and `apps/server/src/runner-connect.test.ts`): add one to `e2e/` that starts a
   connection through the API, confirms it in the page and sees the runner online.
 - The Register runner dialog still leads with copying a setup token for servers; lead with `yard connect` there too.
 - One-time connect keys for headless machines: a machine where nobody can open the link (a CI host, a fleet of
@@ -32,7 +32,7 @@ change; when it finds something new, add it.
 - Yard for desktop still runs `yard runner connect --json` (an alias of `yard connect` now): switch it to
   `yard connect --json` and show the `cliKey` field of the `connected` event (docs/runner.md → JSON events).
 - `RUNNER_API_URL` is the last older name for `YARD_SERVER` the runner still reads (`serverFromEnv` in
-  `apps/runner/src/config.ts`), for one more release: runner-compose.yml version 5 sets `YARD_SERVER` (falling back to
+  `apps/server/src/config.ts`), for one more release: runner-compose.yml version 5 sets `YARD_SERVER` (falling back to
   `RUNNER_API_URL` inside the file), and the Runners page asks deployments of older files to redeploy. Drop the name,
   and the fallback in `runnerCompose()`, in the release after that.
 - Yard for desktop's organizations can be removed but not paused one by one; the runner has no per-org pause yet.
@@ -41,7 +41,7 @@ change; when it finds something new, add it.
 ### Self-hosting (yard server)
 
 - `yard server` runs in the foreground: give it a service (`yard server service install`, launchd/systemd like
-  the runner's `apps/runner/src/service.ts`) so a self-hosted instance survives a reboot without the desktop app.
+  the runner's `apps/server/src/service.ts`) so a self-hosted instance survives a reboot without the desktop app.
 - The desktop app's "server on this computer" is started by the app (detached), not by a service: after a reboot it
   comes back only when the app starts (it starts at login).
 - A runner already set up by the desktop app stays enrolled with its first server when the person switches server;
@@ -97,7 +97,7 @@ Mods steps 1 and 2, and `script` and `ai` steps, OAuth and per-project mods, are
 - **Schedules for a person's own install.** Only org and workspace installs run on a schedule.
 - **Webhooks Yard sends out** (to a service, on a thing's change) are not built.
 - **Report broken** copies the report for an agent; it does not open an agent chat with it, and the report is not kept.
-- **Outside calls.** `http` steps and `script` steps share one allowlist on the computer (runner 0.66.0, `apps/runner/src/egress-proxy.ts`): only the mod's hosts (ports 443/80 unless written), names resolved and pinned by the runner, private/loopback/link-local refused unless listed as themselves (or on a self-hosted computer; metadata never), 403 and an `egress_blocked` log line otherwise. A script with hosts gets `HTTP(S)_PROXY`/`ALL_PROXY` and, with Docker, runs on an `--internal` network `yard-egress-<ws>` whose only way out is the proxy on its gateway. Still open: the Docker network part is untested here (no Docker in CI boxes), including a host firewall that drops the gateway's INPUT; Docker Desktop (Mac, Windows) cannot bind the gateway, so network scripts fail closed there; the process driver only sets the variables, so a script there can ignore them; `needs: oauth:` token swaps still use their own host check.
+- **Outside calls.** `http` steps and `script` steps share one allowlist on the computer (runner 0.66.0, `apps/server/src/egress-proxy.ts`): only the mod's hosts (ports 443/80 unless written), names resolved and pinned by the runner, private/loopback/link-local refused unless listed as themselves (or on a self-hosted computer; metadata never), 403 and an `egress_blocked` log line otherwise. A script with hosts gets `HTTP(S)_PROXY`/`ALL_PROXY` and, with Docker, runs on an `--internal` network `yard-egress-<ws>` whose only way out is the proxy on its gateway. Still open: the Docker network part is untested here (no Docker in CI boxes), including a host firewall that drops the gateway's INPUT; Docker Desktop (Mac, Windows) cannot bind the gateway, so network scripts fail closed there; the process driver only sets the variables, so a script there can ignore them; `needs: oauth:` token swaps still use their own host check.
 - **`.yard/mods.lock`** is written again from what is installed each time; a lock edited by hand to pin a version is not read back to install that version.
 - **Yard's features as mods (plan 05), the rest.** Actions, Insights, Health checks, Feedback, Prototypes, App hosting, Plan, Messages, Canvas and Docs are By Yard mods (`"feature"` in `mod.json`): turning one off takes away its sidebar and ⌘K rows, its pages, its box commands and its agent rules. Each declares a page view now, and its REST routes answer 404 `feature_off` while it is off. Still open: status-email links and `/hosted/auth/ticket` stay open with the feature off; the frame's parts (Sidebar, Composer, Preview) are still switches, not views; a frame cannot yet read the workspace's entities beyond the view's data; their tables are not moved into mod entities; a copy's rules are not yet read into the prompt in place of Yard's; and the other services' mods (Linear, Stripe and the rest) are not built.
 - **Manual check: Jira for real.** With an Atlassian site: set up the Jira mod (email, token, **Test the key**), make the webhook and add it to Jira for issue events, change an issue (it arrives, and a second change updates it), start a project from it, and check the issue moves on in Jira once the project starts. Then expire the token and check **Report broken** opens the token's setup step. Polling: run **Set the Jira site** with a project key, set the email and token and **Test the key**, turn Jira's **Workspace** switch off and on (so the sync has someone to run as), then run **Sync Jira now** from ⌘K or wait 5 minutes; the issues changed in the last 30 days arrive, and the run's log shows the JQL and how many it made. Change an issue in Jira without the webhook and check the next sync updates it, once; change it again with the webhook on and check one thing stays, with the newest title. Then put a wrong token in and check the sync fails and **Report broken** opens setup step 4.
@@ -144,10 +144,10 @@ Steps 121 (closed), 122 and 123 (obsolete for boards) and boards kept apart for 
 
 ### Hosting, the rest
 
-- **(144)** Hosting 2, the rest: the source of an app that runs on another runner than its workspace, when the org has no bucket (a streamed fallback over the two links); remove the `yard hoster` alias (`apps/runner/src/cli/hoster.ts`) one release after hosting shipped
+- **(144)** Hosting 2, the rest: the source of an app that runs on another runner than its workspace, when the org has no bucket (a streamed fallback over the two links); remove the `yard hoster` alias (`apps/server/src/cli/hoster.ts`) one release after hosting shipped
 - **(145)** Hosting 3: dev servers with file sync, raw TCP/UDP ports, and building Expo development builds (EAS) from Yard with their install link (what is built: [changelog.md](changelog.md)). A dev server running in a project's box already opens privately, without hosting, as a port preview ([previews.md](previews.md)); Hosting 3 is for one that runs on a hosting runner and stays up
 - **Published ports, the rest** ([previews.md](previews.md#publishing-a-port)): publishing on another hosting runner of the org than the one that holds the box (needs a relay between runners, or runner → API → runner); `yard preview publish` for the agent; a run through a live Traefik and edge tunnel in CI (the tests cover the routes, the relay and the API, not a real proxy)
-- **Port previews, the rest** ([previews.md](previews.md#limits-and-open-work)): forwarding a preview request to the API process that holds the runner's link (`CLUSTER=postgres` answers 503 from the others); previews of the workspace's own box; the e2e journey for the Ports view and the chat's Open button (the full-stack test `apps/runner/src/previews-stack.test.ts` covers the path)
+- **Port previews, the rest** ([previews.md](previews.md#limits-and-open-work)): forwarding a preview request to the API process that holds the runner's link (`CLUSTER=postgres` answers 503 from the others); previews of the workspace's own box; the e2e journey for the Ports view and the chat's Open button (the full-stack test `apps/server/src/previews-stack.test.ts` covers the path)
 - **(146)** Hosting 4: sleeping and waking, org caps, disk care
 - **(147)** Hosting 5, the rest: `compose` apps, MongoDB and SQLite (`database` apps for Postgres, MySQL and Redis are built)
 - **App env, the rest** ([hosting.md](hosting.md#where-settings-live)): links between apps of different repositories (`{{app.<repo>/<name>.url}}`; today a link reaches apps of the same repository); rotating or generating again a secret that exists; an editor for the org's `app:NAME` secrets; the Environment section for an org default's app (it has no instance to resolve against)
@@ -169,7 +169,7 @@ Projects run checks on another runner of the org (docs/runner.md → Remote runs
 
 ### Actions, the rest
 
-Repeatable scripts, forms and workflows (`apps/api/src/lib/actions/`, `apps/runner/src/actions/`, `yard action`, docs/public/features/actions.md). Still open:
+Repeatable scripts, forms and workflows (`apps/api/src/lib/actions/`, `apps/server/src/actions/`, `yard action`, docs/public/features/actions.md). Still open:
 
 - A run is walked step by step by the API process that started it. After an API restart, a run still `running` goes on from its step on the next scheduler tick (`resumeOrphans`), which starts that step again from the top; a step's script is not told it was interrupted.
 - Applying a proposal replaces the action's whole folder with the proposal's (what was reviewed lands): two proposals made from the same version, applied one after the other, keep only the second one's files. A three-way merge per folder, with a conflict shown on the Versions tab, would keep both.
@@ -194,7 +194,7 @@ Flows, cron monitors, environments, insights and alerts ported from Internalize 
 - The rate limiter for pings and webhooks records each one in `auth_attempt`: fine for a few hundred pings a minute, a sliding window in memory (per process) would scale further.
 - **Canvas connectors set a flow's environment from the browser:** a new connector from an environment block to a flow block is turned into `PATCH environmentId` by a browser that has the board open (`apps/web/src/lib/canvas/monitor-blocks.svelte.ts`). An agent's `yard-canvas connect` while nobody has the board open changes nothing until someone opens it and the connector is new to them; the runner cannot call the API. Applying it on the API side (the runner reporting edge changes over the link) would make it independent of browsers.
 - Monitor blocks are not copied between workspaces (copy/paste leaves them out) and have no "Show on sheet" mirror view of their own; a project's document can hold them; they reach the workspace through "Merge into the workspace" on the project's page.
-- No stats tab with real answers in the screenshots: a stat's query needs a reachable Postgres, which the capture and e2e stacks do not start (`apps/runner/src/insights-stack.test.ts` runs approve-and-run only with `MONITORS_PG_URL`). The catalogue shows every state of `StatBlock` on sample data.
+- No stats tab with real answers in the screenshots: a stat's query needs a reachable Postgres, which the capture and e2e stacks do not start (`apps/server/src/insights-stack.test.ts` runs approve-and-run only with `MONITORS_PG_URL`). The catalogue shows every state of `StatBlock` on sample data.
 - Stats: the Insights page lists the workspace's databases under Sources (rename, read tables again, remove). A database's address or TLS mode is not editable in the web app: remove it and connect it again. Removing a database removes its stats' queries and results; their blocks stay on the boards as "missing" until someone deletes them. The list is read when the page opens and after a change here, not on `monitor.changed`.
 - Field access (docs/public/features/stats.md → What the AI may read): a result column is matched to its source column by name, and a column made from an "Only people" column is found by reading the query's text (`packages/monitors/src/sql-columns.ts`), not by parsing SQL: it errs towards holding a column back. A value can still shape what a model sees without being sent (a count filtered on an "Only people" column). A real parser, or asking the database for each result column's origin, would make this exact.
 - Field access: a stat's own choice per column cannot be taken away in the web app (the API takes `null` in `PATCH /v1/insights/cards/{id}/columns`); a person sets it to what the table says instead. A stat's agent cannot yet ask for bars on their side (`mapping.horizontal`): `yard insight ask` has no flag for it, so only `PATCH /v1/insights/cards/{id}` and the one-shot "ask" set it.
@@ -210,7 +210,7 @@ Public status pages, incidents, maintenance, subscribers and AI drafts (`apps/ap
 
 - **Schema:** `incident.startedAt` and `incident.createdAt` both map to the column `created_at` (migration 0049 has no `started_at`), so a drizzle insert names the column twice and fails. `lib/status/service.ts` inserts incidents with explicit SQL (`insertIncident`) until `startedAt` gets its own `started_at` column in a migration.
 - `yard incident list|show|update|postmortem` in the CLI is not built yet. The Monitors view's Status pages and Incidents sections reload on finished monitor runs and poll pending drafts: the status and incident routes publish no live events of their own yet.
-- An AI draft runs in the background: the client polls `GET /v1/incident-drafts/{id}`; a ws event when it is ready would save the polling. A full-stack test with the scripted agent (`apps/runner/src/status-stack.test.ts`) is not written yet; validation, evidence and masking are unit-tested.
+- An AI draft runs in the background: the client polls `GET /v1/incident-drafts/{id}`; a ws event when it is ready would save the polling. A full-stack test with the scripted agent (`apps/server/src/status-stack.test.ts`) is not written yet; validation, evidence and masking are unit-tested.
 - Public answers are read from the database on every request (rate limited per address, `Cache-Control: max-age=30`); a short in-process cache would help a page that is linked from somewhere busy. `summary.json` and the badge send no CORS header, so a third-party site's browser code cannot fetch `summary.json`.
 - Subscriber emails are sent from the API in one leader process, up to 500 a tick; a page with many thousands of subscribers takes several ticks. A subscriber cannot choose components; every update goes to everyone confirmed.
 - Unsubscribing by GET (the link in the email) is immediate, so a mail scanner that opens links could unsubscribe someone; the `List-Unsubscribe-Post` one-click POST is the header's target.
@@ -220,7 +220,7 @@ Public status pages, incidents, maintenance, subscribers and AI drafts (`apps/ap
 Runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
 
 - **Server setup:** connect a DigitalOcean, Hetzner or Vultr API key, create a server of the right size and install Yard on it. Its default size comes from `sizing.ts` (`SIZES`); the register dialog only mentions it as coming.
-- **Measure the sizes before release:** run 1, 2 and 4 agent turns on a test repository on 2/4/8-CPU machines, read peak usage from the runner's usage samples (`apps/runner/src/usage.ts`) and adjust `sizing.ts`, then `bun run scripts/sizing-docs.ts`. The Vultr and DigitalOcean examples for the larger sizes are the nearest the providers list, not exact matches.
+- **Measure the sizes before release:** run 1, 2 and 4 agent turns on a test repository on 2/4/8-CPU machines, read peak usage from the runner's usage samples (`apps/server/src/usage.ts`) and adjust `sizing.ts`, then `bun run scripts/sizing-docs.ts`. The Vultr and DigitalOcean examples for the larger sizes are the nearest the providers list, not exact matches.
 
 - The register dialog shows the minimum and recommended sizes as a step; the concept's "how many agents at once" slider with the size it needs is not built.
 
@@ -269,7 +269,7 @@ The workspace's reviewer and its Ask before list are on the Agents tab ([agents.
 
 ### Merge conflicts, the rest
 
-- Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
+- Renumbering clashing migrations knows drizzle only (`apps/server/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
 - `drizzle-kit generate` makes the moved migration again only when exactly one of ours moved and drizzle-kit is installed in the worktree; otherwise the journal is rewritten and our snapshot is chained after the base's, which leaves it without the base's tables until the next `db:generate`.
 - Check on a real GitHub App that "has conflicts" is said once per base commit: GitHub's `base.sha` on `/pulls/{n}` is what the notice is keyed on.
 
@@ -344,7 +344,7 @@ Such rows are bold with a dot while unread, with an `@` count for mentions. They
      canvas's undo scope and its observers stay fixed), with helpers beside `ops.ts`: `readBlocks`/`getBlock` return a
      prototype with the map's comments merged over the ones still in its JSON (the map wins per id), and a comment is
      added, edited, marked sent or used, and removed by its own key. `updateBlock` no longer takes `comments`.
-  2. The runner (`apps/runner/src/doc/store.ts`): a block's file `.yard/canvas-meta/<id>.json` stays the format (the
+  2. The runner (`apps/server/src/doc/store.ts`): a block's file `.yard/canvas-meta/<id>.json` stays the format (the
      merged block, so history, `git restore`, the offline snapshot and copies of a project's files keep working), but
      `reconcileFromFiles` compares the live block without its comments and writes a file's comments into the map by id
      instead of replacing the block ("the files win" today, which would put them back into the JSON on every poll);
@@ -815,7 +815,7 @@ service; they are listed so they are picked up where those exist.
   Postgres to prove.
 
 - **Merge queue against real GitHub** — built and tested with the stand-in
-  GitHub (`apps/runner/src/merge-queue.test.ts`). Still to prove on a real
+  GitHub (`apps/server/src/merge-queue.test.ts`). Still to prove on a real
   App: the queue's CI wait with the new `Checks: read` and `Commit statuses:
   read` permissions (and the `check_suite` / `status` webhooks waking it),
   and a pull request GitHub calls conflicting while `git merge` of the base
@@ -863,7 +863,7 @@ each with the command to run.
 
 ### Round of 2026-12-04 — Tauri desktop apps in the box
 
-- **A Tauri app in the rebuilt box image.** No Docker where this was built, so the image was not rebuilt. Rebuild it (`docker build -t yard-box:latest docker/box`) and, in a project box: `cargo --version` and `rustc --version` work as the workspace user; `pkg-config --modversion webkit2gtk-4.1 gtk+-3.0 libsoup-3.0 librsvg-2.0` prints four versions; `echo $CARGO_HOME` is `$HOME/.cargo`. Then in `apps/desktop`: `DISPLAY=$(yard-display) bunx @tauri-apps/cli@2 dev` opens the window and `yard-shot screen` shows it (try `WEBKIT_DISABLE_DMABUF_RENDERER=1` if it is blank). Note the image's new size in `apps/runner/src/deps/check.ts` (estimated there as about 5 GB).
+- **A Tauri app in the rebuilt box image.** No Docker where this was built, so the image was not rebuilt. Rebuild it (`docker build -t yard-box:latest docker/box`) and, in a project box: `cargo --version` and `rustc --version` work as the workspace user; `pkg-config --modversion webkit2gtk-4.1 gtk+-3.0 libsoup-3.0 librsvg-2.0` prints four versions; `echo $CARGO_HOME` is `$HOME/.cargo`. Then in `apps/desktop`: `DISPLAY=$(yard-display) bunx @tauri-apps/cli@2 dev` opens the window and `yard-shot screen` shows it (try `WEBKIT_DISABLE_DMABUF_RENDERER=1` if it is blank). Note the image's new size in `apps/server/src/deps/check.ts` (estimated there as about 5 GB).
 
 ### Round of 2026-11-11 — Undo after a bulk delete
 
@@ -880,14 +880,14 @@ each with the command to run.
 
 ### Round of 2026-10-16 — the agent in a terminal (187)
 
-- **Real Claude Code in the terminal.** Tested with the scripted agent (`apps/runner/src/agent-terminal.test.ts`, `e2e/agent-terminal.test.ts`) and the real CLIs' transcripts as fixtures; no Claude account here. Signed in with a real account: run a turn in a chat, choose **Open in terminal**, and check the TUI opens without its theme or terms screens, knows the earlier turn, that a typed prompt and its tool steps show in the chat within 2 s, that a chat message is typed in and answered, that Ctrl+C twice ends it with "Terminal session ended", and that the next chat message remembers what was typed.
+- **Real Claude Code in the terminal.** Tested with the scripted agent (`apps/server/src/agent-terminal.test.ts`, `e2e/agent-terminal.test.ts`) and the real CLIs' transcripts as fixtures; no Claude account here. Signed in with a real account: run a turn in a chat, choose **Open in terminal**, and check the TUI opens without its theme or terms screens, knows the earlier turn, that a typed prompt and its tool steps show in the chat within 2 s, that a chat message is typed in and answered, that Ctrl+C twice ends it with "Terminal session ended", and that the next chat message remembers what was typed.
 - **Real Codex in the terminal.** The same with a Codex account (`codex resume <id>`). The Codex fixture was written by the real CLI against a local stand-in for the Responses API, not a real account.
 - **Pastes in a real Claude Code transcript.** Claude Code 2.1.302 records a paste as `<pasted_content id="…">…</pasted_content id="…">` (read from the CLI's code; it is behind a rollout flag, and this box's CLI writes no transcripts), and the runner unwraps it (`unwrapPastes`, `__fixtures__/claude-transcript-paste.jsonl`, written by hand in that format). With a real account on a runner from 0.36.1: send a chat message in terminal mode and check the chat shows it once, as sent, with no `<context>` or `<message>` text; paste a few lines into the TUI and check the chat shows them without the tags. Then replace the fixture with the real CLI's transcript.
 - **Taking over a real sign-in.** Start a Claude and a Codex sign-in, choose **Open terminal**, type into it before the automatic driver finishes, complete the sign-in by hand, and check the account is saved.
 
 ### Round of 2026-10-13 — a new compose file named on the Runners page
 
-- **A runner deployed from an older `runner-compose.yml`.** Unit-tested: `composeFileVersion` (`apps/runner/src/config.test.ts`), the served file's version (`apps/api/src/lib/runner-dist.test.ts`) and `runnerComposeNotice` (`apps/web/src/lib/state/runners.test.ts`); no Docker here. On a compose host (Coolify, plain `docker compose`): a runner deployed from a file without `RUNNER_COMPOSE_VERSION` shows "New Docker Compose file: version 2, this runner was deployed from version 1" with a link to the file; after redeploying with the new file the notice is gone. A runner installed with the shell installer never shows it.
+- **A runner deployed from an older `runner-compose.yml`.** Unit-tested: `composeFileVersion` (`apps/server/src/config.test.ts`), the served file's version (`apps/api/src/lib/runner-dist.test.ts`) and `runnerComposeNotice` (`apps/web/src/lib/state/runners.test.ts`); no Docker here. On a compose host (Coolify, plain `docker compose`): a runner deployed from a file without `RUNNER_COMPOSE_VERSION` shows "New Docker Compose file: version 2, this runner was deployed from version 1" with a link to the file; after redeploying with the new file the notice is gone. A runner installed with the shell installer never shows it.
 
 ### Round of 2026-10-13 — sixteen feedback entries: docs, chat, projects, agents and the canvas
 
@@ -901,12 +901,12 @@ each with the command to run.
 
 ### Round of 2026-10-13 — updating a busy runner, closed chats, the prototype viewer's zoom
 
-- **Update when idle on a real service.** Tested with a stand-in install (`apps/runner/src/runner-update.test.ts`). By hand: start an agent turn on a 0.30.0 runner run as a service, choose Update → Update when idle on the Runners page; the row says "Updates … when idle"; once the turn ends the runner installs and restarts (`update_pending_installed` in its log). Restart the runner while it waits: the wait is dropped (it is kept in memory only) and the row no longer says so.
+- **Update when idle on a real service.** Tested with a stand-in install (`apps/server/src/runner-update.test.ts`). By hand: start an agent turn on a 0.30.0 runner run as a service, choose Update → Update when idle on the Runners page; the row says "Updates … when idle"; once the turn ends the runner installs and restarts (`update_pending_installed` in its log). Restart the runner while it waits: the wait is dropped (it is kept in memory only) and the row no longer says so.
 - **A runner older than 0.26.0 while busy.** The dialog should say it can't list what runs and offer only Stop and update.
 
 ### Round of 2026-10-11 — box tools that follow the runner, a prototype's picture to look into
 
-- **Tools copied into a box from an older image, on a Docker host.** Unit-tested with a stand-in Docker (`apps/runner/src/box/docker.test.ts`); `docker cp` itself did not run here (no Docker). With a workspace box running, update the runner (or build `yard-box:latest` from an older checkout and start a box from it), then open a terminal in the workspace: the runner's log has `box_tools_updated`, `yard-canvas` with no arguments lists `spec` and `prototype`, `ls -l /opt/yard` shows the files owned by root with `yard-pty.py` and `askpass.sh` still executable, and `cat /opt/yard/.context` matches the image label a fresh `yard runner setup --rebuild` gives. Check it also on a rootless Docker and on Docker Desktop (Windows paths in `docker cp`).
+- **Tools copied into a box from an older image, on a Docker host.** Unit-tested with a stand-in Docker (`apps/server/src/box/docker.test.ts`); `docker cp` itself did not run here (no Docker). With a workspace box running, update the runner (or build `yard-box:latest` from an older checkout and start a box from it), then open a terminal in the workspace: the runner's log has `box_tools_updated`, `yard-canvas` with no arguments lists `spec` and `prototype`, `ls -l /opt/yard` shows the files owned by root with `yard-pty.py` and `askpass.sh` still executable, and `cat /opt/yard/.context` matches the image label a fresh `yard runner setup --rebuild` gives. Check it also on a rootless Docker and on Docker Desktop (Windows paths in `docker cp`).
 - **A command that is new by name still needs the image.** Only the files in `/opt/yard` are replaced; the wrappers in `/opt/yard/bin` and the links in `/usr/local/bin` are made by the Dockerfile. A tool added under a new name should be reachable without them, or the copy should make the wrappers too.
 - **`yard-canvas prototype` without `--block` and several empty prototype blocks.** With exactly one block waiting, the command fills it; with two or more it still adds a block, and the waiting ones stay on "Working" until their own chat answers.
 - **The zoomable picture in a browser.** `bun run capture --target design-system-prototypes` at 1440×900 and 390×844 and the `prototypes` journey cover the buttons and the double click. By hand: a pinch on a trackpad and on a phone, Ctrl or ⌘ with the wheel, dragging a zoomed picture, and that a plain wheel over a fitted picture still scrolls the review.
@@ -973,7 +973,7 @@ each with the command to run.
 ### Round of 2026-10-06 — memory kills named, check runs borrow memory, node_modules kept
 
 - **A real OOM on a Docker runner, with each CLI.** Rebuild the box image (`yard runner up` does it; the context hash changed), set a workspace's memory limit to 2 GB, and in a project ask the agent to run `python3 -c "x=bytearray(3<<30)"`. Its tool output ends with ``yard: `python3 …` was killed: the box hit its 2 GB memory limit (peak 2.0 GB)…``, the chat gets one line with **Raise memory limit** (owners only), and the next turn's agent mentions it. Do this with Claude Code, Codex and Cursor: only Claude Code was checked with the real CLI (`claude-oom.jsonl`); Codex runs commands with `bash -lc` and Cursor with `$SHELL -c` (the image sets `SHELL=/bin/bash`), so both should source the hook, but neither was signed in where this was built. A CLI that runs commands some other way still gets the chat line (from the runner's cgroup reading), without the command.
-- **Docker `oom` events for a child process (cgroup v2).** The watcher listens to `docker events --filter event=oom` but does not depend on it: it also reads the hook's records and the cgroup of every busy box every 5 s. Capture a real event during the check above and commit it as a fixture next to `apps/runner/src/box/oom.ts`; if Docker sends none for a child process, the polling is what reports kills outside a bash command.
+- **Docker `oom` events for a child process (cgroup v2).** The watcher listens to `docker events --filter event=oom` but does not depend on it: it also reads the hook's records and the cgroup of every busy box every 5 s. Capture a real event during the check above and commit it as a fixture next to `apps/server/src/box/oom.ts`; if Docker sends none for a child process, the polling is what reports kills outside a bash command.
 - **The agent CLI itself killed for memory.** In a 1 GB box, start a long Claude Code turn and run something large in another terminal of the same project until the kernel picks the CLI: the turn's error reads "The agent was killed: the box hit its 1 GB memory limit (peak …)". `docker kill --signal KILL` on the CLI's process instead says "stopped or killed (exit 137), not for lack of memory".
 - **`yard run --memory` with `docker update`.** With a 2 GB limit and "Check runs may use up to" 8 GB: `yard run --memory -- cat /sys/fs/cgroup/memory.max` prints 8589934592, and afterwards the file says 2147483648 again; `docker inspect -f '{{.HostConfig.Memory}}'` agrees. Kill `yard run` with `kill -9` and check the limit is back within the hour, and at once when the box stops. On a machine with less than the extra plus 1 GB free it runs at 2 GB and says why. Covered with the process driver's stand-in cgroup and unit tests only.
 - **node_modules across sessions on Docker.** In a project, `bun install`, then Done (worktrees dropped) and Reopen: `node_modules` is back without an install and `bun run check` starts at once. A second project on the same repository gets a hard-linked copy (`stat -c %i` matches). Move the workspace to another runner: `~/.cache/{bun,npm,pnpm,yard}` arrive, worktrees' `node_modules` do not. Covered by `deps-cache.test.ts` and `transfer.test.ts` with the process driver.
@@ -982,7 +982,7 @@ each with the command to run.
 ### Round of 2026-10-05 — Resume after the runner went offline, and AI usage in the chat
 
 - **A real runner on 0.13.1 and a Claude subscription:** start a long project turn, stop the runner for more than five minutes, and start it again. The turn carries on by itself; repeat until the chat shows "The agent stopped with an error" with **Resume** (three times in a row is carried on by itself, counted in one "attempt N of 3" line, then once per reconnect with the workspace's auto-resume on). **Resume** and the spec pane's **Resume →** carry it on without sending the message again. The chat's top row shows the 5-hour and weekly windows from Claude Code's `rate_limit_event` and updates during the turn; check the percentages and reset times against claude.ai's usage page. Covered by the full-stack and browser tests with the scripted agent, and by a `rate_limit_event` captured from Claude Code 2.1.289.
-- **Codex plan limits:** sign in to Codex on a subscription and capture `codex exec --json` output: if it prints `rate_limits` (`primary`/`secondary` windows with `used_percent`, `window_minutes`, `resets_at`), commit the fixture and map it to the `limits` event in `apps/runner/src/agent/adapters/codex.ts`. Not verified yet, so Codex shows tokens only.
+- **Codex plan limits:** sign in to Codex on a subscription and capture `codex exec --json` output: if it prints `rate_limits` (`primary`/`secondary` windows with `used_percent`, `window_minutes`, `resets_at`), commit the fixture and map it to the `limits` event in `apps/server/src/agent/adapters/codex.ts`. Not verified yet, so Codex shows tokens only.
 
 ### Round of 2026-10-05 — moves that freeze, then check what arrived
 
@@ -1035,7 +1035,7 @@ each with the command to run.
 ### Windows direct mode — to check on a Windows 11 PC
 
 Built and unit-tested on Linux with Windows paths and a stand-in `winpty`
-(`apps/runner/src/windows/*.test.ts`, `yard-shot` over CDP with
+(`apps/server/src/windows/*.test.ts`, `yard-shot` over CDP with
 `YARD_SHOT_CDP=1`); nothing here has run on Windows yet. On a Windows 11 PC
 with Git for Windows, Python 3 (python.org), Claude Code and Godot 4,
 write each result under its step:
@@ -1125,7 +1125,7 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 - **The workspace rework in a browser (116, 117, 119, 120).** None of it could be looked at here (no browser). Run `bun run e2e:changed --base main` (it runs canvas, canvas-tools, groups, webview, spec-flow, workspace, frame, files and org, whose selectors were changed for the Add menu and the "…" menu without being run) and `bun run capture --stack` for the canvas targets; by hand: the icons' tooltips, the "…" menu next to the bar on a narrow window, Hide preview on a PDF, copying a group with a note into another workspace and pasting it, and Ctrl+C on selected text in a note's preview still copying the text.
 - **Hosting on a public host (140).** A VPS with a public IP and Docker, enrolled as a runner: turn on Hosting in its settings with a domain, create the records shown (`_yard-verify.<domain>` TXT, `<domain>` and `*.<domain>` → the machine), press **Verify** and see it go verified; `yard runner hosting doctor` is all ticks. Once with TLS `http01` (port 80 open) and once with `dns01` and a Cloudflare token file: `https://hello.<domain>` shows "It works" with a valid certificate in a browser. Turn hosting off and check `yard-proxy-<id>` and the app containers are gone and the volumes kept. Here only `127.0.0.1` with a `Host` header and a fake Docker were possible.
 - **Apps on a real hosting runner with Docker (144, 147).** On that runner: add a `service` app and a Postgres `database` to a repository, start it from the Apps tab (no bucket needed when the workspace is on the same runner), open its URL (sign-in through `/open-app`, then the app), watch the logs, browse the tables, change an env value and restart, reset the database with and without data.
-- **Hosting on a runner container behind Coolify.** A runner deployed from runner-compose.yml with Coolify on a server where `coolify-proxy` holds 80 and 443. With the default listen address: the runner's Hosting section and a start say "port 443 is taken by coolify-proxy" and `yard runner hosting doctor` (run in the runner container) names it too. With `RUNNER_HOSTING_LISTEN=127.0.0.1:8443` and **Free subdomain** in tunnel mode: the state goes `proxy: up`, `docker network inspect yard-proxy-<id>` lists the runner container, an app starts, passes its health check and opens at its edge URL; `docker ps --format '{{.Names}}\t{{.Ports}}'` on that host reads as `parsePublishedPorts` in `apps/runner/src/hosting/docker.ts` expects (save its output as a fixture next to it). Then, with the listen address left empty and a domain of your own: the runner goes behind `coolify-proxy` by itself (`behindProxy` in the state, `127.0.0.1:8443`, TLS off, no :80); paste the generated Traefik file at `/data/coolify/proxy/dynamic/yard.yaml` (with the Docker bridge address when `coolify-proxy` cannot reach 127.0.0.1), give Coolify's proxy a DNS-01 wildcard, and **Test route** and `yard runner hosting doctor` end in ticks. Then a project named `useyard.app`: its apps' addresses carry no `-app` tail, and an app that ran before keeps its old address until **Rename**. [hosting.md](hosting.md#runner-behind-coolify-or-another-proxy). Here only the fake Docker was possible.
+- **Hosting on a runner container behind Coolify.** A runner deployed from runner-compose.yml with Coolify on a server where `coolify-proxy` holds 80 and 443. With the default listen address: the runner's Hosting section and a start say "port 443 is taken by coolify-proxy" and `yard runner hosting doctor` (run in the runner container) names it too. With `RUNNER_HOSTING_LISTEN=127.0.0.1:8443` and **Free subdomain** in tunnel mode: the state goes `proxy: up`, `docker network inspect yard-proxy-<id>` lists the runner container, an app starts, passes its health check and opens at its edge URL; `docker ps --format '{{.Names}}\t{{.Ports}}'` on that host reads as `parsePublishedPorts` in `apps/server/src/hosting/docker.ts` expects (save its output as a fixture next to it). Then, with the listen address left empty and a domain of your own: the runner goes behind `coolify-proxy` by itself (`behindProxy` in the state, `127.0.0.1:8443`, TLS off, no :80); paste the generated Traefik file at `/data/coolify/proxy/dynamic/yard.yaml` (with the Docker bridge address when `coolify-proxy` cannot reach 127.0.0.1), give Coolify's proxy a DNS-01 wildcard, and **Test route** and `yard runner hosting doctor` end in ticks. Then a project named `useyard.app`: its apps' addresses carry no `-app` tail, and an app that ran before keeps its old address until **Rename**. [hosting.md](hosting.md#runner-behind-coolify-or-another-proxy). Here only the fake Docker was possible.
 - **A phone against a branch's stack (145).** On a real hosting runner with Docker: a backend (Postgres, an API with `release: "bun run db:migrate"` and a `link` port) and an Expo app with `expo-dev-client` (`metro` with a `link` port, `EXPO_PACKAGER_PROXY_URL={{app.metro.url}}`, `EXPO_PUBLIC_API_URL={{app.backend/api.url}}` and a device link). **Start all** migrates before the API starts; a failing migration leaves the API and Metro unstarted. An iPhone with the development build installed scans **Open on a device**, loads the bundle over HTTPS with no sign-in, calls the branch's API, and hot reload connects over `wss://` through Traefik (and the edge). **New link** makes the old address answer 404. Here the runner side ran with a stand-in Docker and the API with a stand-in hosting runner.
 - **The public edge (140).** An official runner on `yrd.sh` with **Public edge** on and a dns-01 wildcard: a customer runner behind NAT with **Free subdomain on yrd.sh** in tunnel mode serves `https://<app>-<id>.yrd.sh` (with a Yard sign-in for a `team` app); the same in proxy mode at its public address, and a request straight to that address for an edge name is refused. Suspend the label on Admin → Public hosting: 404 within seconds. Here the edge only ran in the full-stack test on localhost.
 - **A former hoster after `yard update` (140).** A machine that ran `yard hoster` with a service: after the update it reconnects as a hosting-only runner with its old token, `<data>/hoster/hoster.json` is now `hoster.json.migrated` and the settings are in `config.json` → `hosting`, and its apps keep their URLs.
@@ -1135,7 +1135,7 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 - **Admin panel in a browser (137).** `bun run capture --stack --target admin-claim,admin-overview,admin-users,admin-usage` at both sizes; by hand on a deployed instance: claim `/admin` with the code from `docker compose logs api`, make a second person admin, disable and enable someone, send a test email with a real transport, approve a runner's device change from `/admin/runners`, and check the AI usage after a real agent turn (the token counts come from the CLI's own output). No browser runs here.
 - **Admin capture targets need an admin.** `bun run capture --stack --target admin-users` (and `admin-overview`) lands on the claim screen: the seeded Alex is not an instance admin and only `admin-public-hosting` mocks the claim. Make the demo seed claim the instance (or mock `/v1/admin/claim` and the lists) so People with its license buttons can be captured; `e2e/admin-license.test.ts` takes those pictures meanwhile (`E2E_SHOTS=<dir>`).
 - **Direct runner domains (136).** A Linux runner behind Caddy (or a Cloudflare tunnel) at `https://runner-1.<domain>`: `yard runner direct set --listen 127.0.0.1:7443`, restart, set the address in the runner's Settings and check it says "answers as this runner". Open a terminal in Chrome, Firefox and Safari: the terminal shows "direct", the runner log has no `direct_refused`, and the API's log shows no `/ws/terminals` for it. Stop the proxy: the terminal reconnects through the API within seconds. Also with `--listen 0.0.0.0:443 --cert … --key …` and a real certificate. Not possible here: no domain, no certificate, no browser.
-- **Device pinning on real machines (135).** On a Mac and a Windows PC: `yard runner up …`, then check the runner shows "pinned" with the right hostname, and that the machine-id fixtures (`apps/runner/src/__fixtures__/device/ioreg.txt`, `reg-query.txt`, written from the documented formats) match `ioreg -rd1 -c IOPlatformExpertDevice` and `reg query HKLM\SOFTWARE\Microsoft\Cryptography /v MachineGuid`; replace them if not. Copy a Linux runner's data directory to a second machine and start it: the Runners page shows the change, Approve makes it live without a restart. With `deploy/runner-compose.yml`, `docker compose up -d --force-recreate` must not show a device change. This sandbox has no `/etc/machine-id`, no macOS or Windows and no Docker. (The Windows fixture is settled — see the round of 2026-10-04; `ioreg.txt` and the rest of this entry are not.)
+- **Device pinning on real machines (135).** On a Mac and a Windows PC: `yard runner up …`, then check the runner shows "pinned" with the right hostname, and that the machine-id fixtures (`apps/server/src/__fixtures__/device/ioreg.txt`, `reg-query.txt`, written from the documented formats) match `ioreg -rd1 -c IOPlatformExpertDevice` and `reg query HKLM\SOFTWARE\Microsoft\Cryptography /v MachineGuid`; replace them if not. Copy a Linux runner's data directory to a second machine and start it: the Runners page shows the change, Approve makes it live without a restart. With `deploy/runner-compose.yml`, `docker compose up -d --force-recreate` must not show a device change. This sandbox has no `/etc/machine-id`, no macOS or Windows and no Docker. (The Windows fixture is settled — see the round of 2026-10-04; `ioreg.txt` and the rest of this entry are not.)
 - **API key pages (134).** `bun run capture --stack --target account-api-keys,account-api-key-new,org-settings-api-keys` at both sizes, and by hand: create a key, copy it, `curl -H "Authorization: Bearer <key>" <api>/v1/auth/me`, rotate with a grace period, revoke; open the `/cli/login?code=…` link `yard login` prints (phase of step 139) and confirm. No browser runs in the development environment.
 - **Postmark (133).** With a real Postmark server: `EMAIL_TRANSPORT=postmark`, `POSTMARK_SERVER_TOKEN`, `EMAIL_FROM` set to a verified sender signature; sign up with a new address and invite someone. Check the code and the link arrive, and that Postmark's Activity shows the messages on the transactional stream with the tags `verify` / `invite` and no open or link tracking (the invite link must be the app's own address, not a tracking redirect). Send to `hardbounce@bounce-testing.postmarkapp.com` and check the API logs `email_failed` without failing the invite.
 - **Branded email in real mail clients.** With a real transport, send each template (`bun apps/api/scripts/email-preview.ts` lists them) to Gmail (web and phone), Outlook (desktop and web) and Apple Mail: the logo PNG shows, the layout holds at phone width, and the text part reads on its own. Turn on each category in Account → Email and trigger it; use Gmail's "Unsubscribe" next to the sender (`List-Unsubscribe-Post`) and the footer link signed out, and check the switch is off afterwards. Only the HTML files rendered in a headless browser were checked here.
@@ -1213,7 +1213,7 @@ root, no real bucket). Each lists what was verified instead.
   wants a POSIX host — `DockerDriver.ensure` / `exec` / `stop` through a
   workspace box, with the uid, the dropped capabilities, the pids limit and
   the `/etc/passwd` mount checked from inside it. Verified instead: the exact
-  `docker run` / `docker exec` arguments (`apps/runner/src/box/docker.test.ts`)
+  `docker run` / `docker exec` arguments (`apps/server/src/box/docker.test.ts`)
   and every runner feature through the process driver.
 - **Host POSIX mode (28).** As root on Ubuntu: start a runner with
   `RUNNER_POSIX_MODE=host`, create a workspace, then `getent passwd | grep yws-`
@@ -1235,7 +1235,7 @@ root, no real bucket). Each lists what was verified instead.
 - **Offline copy from storage (46).** With a bucket configured, stop the
   runner and reload the workspace: the canvas shows the last synced copy,
   read-only. Verified instead: the snapshot is written, uploaded and served
-  (`apps/runner/src/workspace.test.ts`), and the read-only state in the
+  (`apps/server/src/workspace.test.ts`), and the read-only state in the
   browser with the runner stopped (without a bucket the page keeps the copy
   it already had).
 - **Box layout on a real Docker (79).** After updating a runner, open a
@@ -1268,13 +1268,13 @@ root, no real bucket). Each lists what was verified instead.
   Close the lid and open it: `link_woke`, then either nothing or one
   reconnect. Verified instead: a link that stays up on the runner's own
   pings and one that is dropped and redialled when the API goes silent
-  (`apps/runner/src/link.test.ts`).
+  (`apps/server/src/link.test.ts`).
 - **A real GitHub App (47, 48).** Create the App as described in
   `docs/github-app.md`, set `GITHUB_APP_*`, install it from Settings →
   Repositories, connect an account, mount a private repository, push a
   branch from a container and open a pull request. Verified instead: the
   whole flow against a stand-in GitHub with real git remotes
-  (`apps/runner/src/github.test.ts`), including token refresh, webhook
+  (`apps/server/src/github.test.ts`), including token refresh, webhook
   signatures and one person not seeing another's repositories.
 - **Real agent CLIs (54, 55, 77).** On a runner with the box image: Account →
   Agents → add Claude Code, open the URL, paste the code; the same for
@@ -1286,7 +1286,7 @@ root, no real bucket). Each lists what was verified instead.
   are saved, against a scripted CLI that speaks Claude Code's format.
   Finishing a real sign-in, and a real turn, were not possible here. If a
   CLI's output has changed, the parser to adjust is in
-  `apps/runner/src/agent/adapters/`.
+  `apps/server/src/agent/adapters/`.
 - **Virtual display and GPU (65, 66).** The display, the GPU arguments and
   `nvidia-smi` in a box are done: see the round of 2026-10-04. What is left
   needs a native Linux host with `nvidia-container-toolkit`, where the
@@ -1311,7 +1311,7 @@ root, no real bucket). Each lists what was verified instead.
   Settings → Processes; press "Stop all". Verified instead: the `docker run`
   arguments, that a container made with other settings is replaced rather
   than restarted, the parsers against real captured output (done in the
-  round of 2026-10-04: the samples in `apps/runner/src/usage.test.ts` now
+  round of 2026-10-04: the samples in `apps/server/src/usage.test.ts` now
   come from Docker 29 and from `nvidia-smi` on an RTX 2080 SUPER), and the
   whole path on a runner without containers.
 - **Terminal resize on macOS Docker Desktop (step above).** With the 0.3.0

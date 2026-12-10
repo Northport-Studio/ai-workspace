@@ -1,5 +1,5 @@
 /**
- * One version for the runner and Yard for desktop, in the root `VERSION` file. `apps/runner/src/version.ts` and the
+ * One version for the runner and Yard for desktop, in the root `VERSION` file. `apps/server/src/version.ts` and the
  * `version` of `apps/desktop/src-tauri/tauri.conf.json` are generated from it, and a release is tagged `v<version>`.
  *
  *   bun run release version              print it
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { ReleaseError, root } from "./common.ts";
 
 const VERSION_FILE = join(root, "VERSION");
-const RUNNER_TS = join(root, "apps/runner/src/version.ts");
+const RUNNER_TS = join(root, "apps/server/src/version.ts");
 const TAURI_CONF = join(root, "apps/desktop/src-tauri/tauri.conf.json");
 
 /** MAJOR.MINOR.PATCH only: Windows installers (MSI) take no pre-release part. */
@@ -24,7 +24,7 @@ export function readVersion(): string {
 	return v;
 }
 
-/** The whole of apps/runner/src/version.ts (one line, so a version change is a one-line diff). */
+/** The whole of apps/server/src/version.ts (one line, so a version change is a one-line diff). */
 const runnerTs = (v: string) => `export const RUNNER_VERSION = "${v}";\n`;
 
 /** tauri.conf.json with its top-level `version` replaced, the rest of the file as it is. */
@@ -37,7 +37,7 @@ function tauriConf(text: string, v: string): string {
 /** The generated files that do not match VERSION. */
 export function versionDrift(v = readVersion()): string[] {
 	const out: string[] = [];
-	if (readFileSync(RUNNER_TS, "utf8") !== runnerTs(v)) out.push("apps/runner/src/version.ts");
+	if (readFileSync(RUNNER_TS, "utf8") !== runnerTs(v)) out.push("apps/server/src/version.ts");
 	if (JSON.parse(readFileSync(TAURI_CONF, "utf8")).version !== v) out.push("apps/desktop/src-tauri/tauri.conf.json");
 	return out;
 }
@@ -58,11 +58,11 @@ export function writeVersion(v?: string): string {
 export function versionCommand(words: string[], options: { check: boolean; tag?: string }): void {
 	if (words[0] === "set") {
 		if (!words[1]) throw new ReleaseError("usage: bun run release version set <MAJOR.MINOR.PATCH>");
-		console.log(`version ${writeVersion(words[1])}: VERSION, apps/runner/src/version.ts and tauri.conf.json`);
+		console.log(`version ${writeVersion(words[1])}: VERSION, apps/server/src/version.ts and tauri.conf.json`);
 		return;
 	}
 	if (words[0] === "write") {
-		console.log(`version ${writeVersion()}: apps/runner/src/version.ts and tauri.conf.json`);
+		console.log(`version ${writeVersion()}: apps/server/src/version.ts and tauri.conf.json`);
 		return;
 	}
 	const v = readVersion();

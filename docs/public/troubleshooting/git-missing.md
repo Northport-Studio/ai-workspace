@@ -7,7 +7,7 @@ order: 37
 updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/windows/tools.ts
+  - apps/server/src/windows/tools.ts
 ---
 
 **Error `YRD-GIT-001`.** Git was not found on this computer.

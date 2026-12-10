@@ -1,7 +1,7 @@
 /**
  * "Revert this change" on one hunk: the API asks the runner (`git.revertHunk`) and says in words what stops it, a
  * runner too old for the method above all (it is new in 0.52). The revert itself is tested with a real runner in
- * apps/runner/src/diff-review.test.ts.
+ * apps/server/src/diff-review.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";

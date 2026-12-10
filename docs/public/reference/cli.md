@@ -6,10 +6,10 @@ section: Reference
 order: 2
 updated: 2026-12-09
 covers:
-  - apps/runner/src/cli.ts
-  - apps/runner/src/cli/*.ts
-  - apps/runner/src/hosting/index.ts
-  - apps/runner/src/hosting/migrate.ts
+  - apps/server/src/cli.ts
+  - apps/server/src/cli/*.ts
+  - apps/server/src/hosting/index.ts
+  - apps/server/src/hosting/migrate.ts
   - docker/box/yard.ts
   - docker/box/yard-shot.ts
   - docker/box/yard-edit.ts

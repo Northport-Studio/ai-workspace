@@ -15,8 +15,8 @@ covers:
   - apps/web/src/lib/settings/GeneralTab.svelte
   - packages/shared/ui/app/HistoryList.svelte
   - packages/shared/ui/app/SavePanel.svelte
-  - apps/runner/src/doc/store.ts
-  - apps/runner/src/git/ops.ts
+  - apps/server/src/doc/store.ts
+  - apps/server/src/git/ops.ts
 ---
 
 Everything in a workspace is plain files in a git repository on its computer:

@@ -7,7 +7,7 @@ order: 31
 updated: 2026-11-25
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/docker-install.ts
+  - apps/server/src/docker-install.ts
 ---
 
 **Error `YRD-DOCKER-002`.** Docker is installed but not running, so your workspaces are offline. Your files are safe: they can still be read in the browser.

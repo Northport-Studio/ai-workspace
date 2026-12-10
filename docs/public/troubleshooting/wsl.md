@@ -7,7 +7,7 @@ order: 35
 updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/deps/check.ts
+  - apps/server/src/deps/check.ts
 ---
 
 **Error `YRD-WSL-001`.** Docker Desktop on Windows runs containers in WSL 2 (Windows Subsystem for Linux). It is not installed, or too old.

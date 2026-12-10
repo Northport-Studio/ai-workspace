@@ -19,14 +19,14 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("docs-only changes run nothing", () => {
-		const s = pick("docs/roadmap.md", "README.md", "apps/runner/README.md", "docs/design/reference/canvas.png");
+		const s = pick("docs/roadmap.md", "README.md", "apps/server/README.md", "docs/design/reference/canvas.png");
 		expect(s.files).toEqual([]);
 		expect(s.all).toBe(false);
 		expect(s.skipped).toHaveLength(4);
 	});
 
 	test("unit tests and tooling run nothing", () => {
-		expect(pick("apps/api/src/v1/authz.test.ts", "apps/runner/src/agent/adapters/__fixtures__/claude.jsonl", "scripts/release/runner.ts", "apps/runner/src/cli.ts").files).toEqual([]);
+		expect(pick("apps/api/src/v1/authz.test.ts", "apps/server/src/agent/adapters/__fixtures__/claude.jsonl", "scripts/release/runner.ts", "apps/server/src/cli.ts").files).toEqual([]);
 	});
 
 	test("a changed e2e file runs itself", () => {
@@ -57,7 +57,7 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("shared infrastructure runs everything", () => {
-		for (const path of ["e2e/harness.ts", "e2e/helpers.ts", "apps/web/scripts/stack.ts", "apps/api/src/middleware/auth.ts", "apps/runner/src/link.ts", "package.json", "bun.lock", "packages/shared/src/protocol/methods.ts", "packages/shared/src/contract/workspace.ts", "packages/shared/ui/Button.svelte"]) {
+		for (const path of ["e2e/harness.ts", "e2e/helpers.ts", "apps/web/scripts/stack.ts", "apps/api/src/middleware/auth.ts", "apps/server/src/link.ts", "package.json", "bun.lock", "packages/shared/src/protocol/methods.ts", "packages/shared/src/contract/workspace.ts", "packages/shared/ui/Button.svelte"]) {
 			const s = pick(path);
 			expect({ path, all: s.all }).toEqual({ path, all: true });
 			expect(s.files).toEqual(E2E);

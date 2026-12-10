@@ -6,14 +6,14 @@ section: Install
 order: 2
 updated: 2026-12-07
 covers:
-  - apps/runner/src/cli/connect.ts
+  - apps/server/src/cli/connect.ts
   - apps/desktop/src/**
   - apps/web/src/lib/runners/DesktopDownloadsLive.svelte
   - apps/desktop/src-tauri/src/main.rs
-  - apps/runner/src/desktop/*.ts
-  - apps/runner/src/control/*.ts
-  - apps/runner/src/deps/*.ts
-  - apps/runner/src/desktop-update.ts
+  - apps/server/src/desktop/*.ts
+  - apps/server/src/control/*.ts
+  - apps/server/src/deps/*.ts
+  - apps/server/src/desktop-update.ts
   - packages/shared/src/protocol/control.ts
 ---
 

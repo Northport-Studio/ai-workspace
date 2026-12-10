@@ -4,7 +4,7 @@ import { SCRATCH_DIR, WORK_PATHS } from "@yard/shared";
 
 /**
  * Claude Code's own temp files in a project's scratch folder: `claude-<uid>/<cwd>/<session>/` holds its `scratchpad/`
- * (the agent's, shown) and the CLI's bookkeeping (`tasks/`, not). See `apps/runner/src/agent/adapters/__fixtures__/claude-tmpdir-layout.txt`.
+ * (the agent's, shown) and the CLI's bookkeeping (`tasks/`, not). See `apps/server/src/agent/adapters/__fixtures__/claude-tmpdir-layout.txt`.
  */
 const CLI_TEMP = new RegExp(`^${SCRATCH_DIR.replace(".", "\\.")}/claude-\\d+/[^/]+/[^/]+/(?!scratchpad/)`);
 

@@ -52,8 +52,8 @@
         "vite": "^8.3.2",
       },
     },
-    "apps/runner": {
-      "name": "@yard/runner",
+    "apps/server": {
+      "name": "@yard/server",
       "bin": {
         "yard-runner": "./src/cli.ts",
       },
@@ -519,7 +519,7 @@
 
     "@yard/monitors": ["@yard/monitors@workspace:packages/monitors"],
 
-    "@yard/runner": ["@yard/runner@workspace:apps/runner"],
+    "@yard/server": ["@yard/server@workspace:apps/server"],
 
     "@yard/shared": ["@yard/shared@workspace:packages/shared"],
 

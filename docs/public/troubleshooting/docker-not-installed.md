@@ -7,7 +7,7 @@ order: 30
 updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/docker-install.ts
+  - apps/server/src/docker-install.ts
 ---
 
 **Error `YRD-DOCKER-001`.** Yard runs each workspace in its own container, so the computer needs a container engine. None was found.

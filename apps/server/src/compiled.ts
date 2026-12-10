@@ -29,5 +29,5 @@ export const isCompiled = (url: string, execPath: string) => isCompiledUrl(url) 
 
 export const compiled = isCompiled(import.meta.url, process.execPath);
 
-/** A checkout's repository root (three folders above `apps/runner/src`), where `git pull && bun install` updates it. Null for a build. */
+/** A checkout's repository root (three folders above `apps/server/src`), where `git pull && bun install` updates it. Null for a build. */
 export const checkoutRoot: string | null = compiled ? null : resolve(import.meta.dir, "..", "..", "..");

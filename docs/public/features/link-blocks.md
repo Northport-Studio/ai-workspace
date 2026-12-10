@@ -12,7 +12,7 @@ covers:
   - apps/web/src/lib/canvas/frame.ts
   - packages/shared/ui/canvas/LinkBlock.svelte
   - packages/shared/ui/canvas/WebFrame.svelte
-  - apps/runner/src/preview.ts
+  - apps/server/src/preview.ts
 ---
 
 A link block keeps a web page on a [canvas](canvas.md#canvas): a design file, a

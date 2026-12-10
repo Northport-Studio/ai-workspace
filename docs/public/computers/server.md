@@ -7,7 +7,7 @@ group: Connect and configure
 order: 2
 updated: 2026-12-08
 covers:
-  - apps/runner/src/cli/server.ts
+  - apps/server/src/cli/server.ts
   - apps/desktop/src/lib/screens/ServerChoice.svelte
   - apps/desktop/src/lib/screens/Settings.svelte
 ---

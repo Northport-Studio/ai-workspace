@@ -21,17 +21,17 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TurnCredentials } from "../apps/runner/src/agent/creds.ts";
-import { boxBridge, boxNetwork, boxPasswd, buildExecArgs, buildRunArgs, containerName, DockerDriver } from "../apps/runner/src/box/docker.ts";
-import { workspaceBridge, workspaceNetwork } from "../apps/runner/src/box/docker-sidecar.ts";
-import { asMember, boxCliEnv, type BoxMember, type BoxSpec } from "../apps/runner/src/box/driver.ts";
-import { parkNodeModules, restoreNodeModules, shareNodeModules } from "../apps/runner/src/container/deps-cache.ts";
-import { safeMkdir, safeWrite } from "../apps/runner/src/fs/safe.ts";
-import { membersDirOf, PosixAccounts } from "../apps/runner/src/posix/accounts.ts";
-import { initialPosixState, PosixAllocator } from "../apps/runner/src/posix/alloc.ts";
-import { stateFile } from "../apps/runner/src/state.ts";
-import { metadataRules } from "../apps/runner/src/box/metadata-block.ts";
-import { appIsolationArgs } from "../apps/runner/src/hosting/apps.ts";
+import { TurnCredentials } from "../apps/server/src/agent/creds.ts";
+import { boxBridge, boxNetwork, boxPasswd, buildExecArgs, buildRunArgs, containerName, DockerDriver } from "../apps/server/src/box/docker.ts";
+import { workspaceBridge, workspaceNetwork } from "../apps/server/src/box/docker-sidecar.ts";
+import { asMember, boxCliEnv, type BoxMember, type BoxSpec } from "../apps/server/src/box/driver.ts";
+import { parkNodeModules, restoreNodeModules, shareNodeModules } from "../apps/server/src/container/deps-cache.ts";
+import { safeMkdir, safeWrite } from "../apps/server/src/fs/safe.ts";
+import { membersDirOf, PosixAccounts } from "../apps/server/src/posix/accounts.ts";
+import { initialPosixState, PosixAllocator } from "../apps/server/src/posix/alloc.ts";
+import { stateFile } from "../apps/server/src/state.ts";
+import { metadataRules } from "../apps/server/src/box/metadata-block.ts";
+import { appIsolationArgs } from "../apps/server/src/hosting/apps.ts";
 
 const tag = `isocheck${Date.now().toString(36)}`;
 const workspaces = [`${tag}a`, `${tag}b`];

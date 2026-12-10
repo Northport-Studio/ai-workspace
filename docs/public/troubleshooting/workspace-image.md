@@ -7,7 +7,7 @@ order: 41
 updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/cli.ts
+  - apps/server/src/cli.ts
 ---
 
 **Error `YRD-IMAGE-001`.** Every workspace container starts from one image (about 4 GB once unpacked). Preparing it failed, most often because the download was cut off or the disk filled up.

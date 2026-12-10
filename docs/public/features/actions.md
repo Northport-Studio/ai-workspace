@@ -11,7 +11,7 @@ covers:
   - packages/shared/src/protocol/actions.ts
   - apps/api/src/lib/actions/**
   - apps/api/src/v1/actions.ts
-  - apps/runner/src/actions/**
+  - apps/server/src/actions/**
   - apps/web/src/lib/mods/pages/actions/**
   - apps/web/src/lib/actions/**
 ---

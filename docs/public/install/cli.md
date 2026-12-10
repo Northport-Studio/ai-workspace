@@ -8,12 +8,12 @@ updated: 2026-12-08
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
-  - apps/runner/src/cli/login.ts
-  - apps/runner/src/cli/credentials.ts
-  - apps/runner/src/cli/api.ts
-  - apps/runner/src/update.ts
-  - apps/runner/src/cli/connect.ts
-  - apps/runner/src/cli.ts
+  - apps/server/src/cli/login.ts
+  - apps/server/src/cli/credentials.ts
+  - apps/server/src/cli/api.ts
+  - apps/server/src/update.ts
+  - apps/server/src/cli/connect.ts
+  - apps/server/src/cli.ts
 ---
 
 `yard` is one command-line tool for two jobs: working with your workspaces

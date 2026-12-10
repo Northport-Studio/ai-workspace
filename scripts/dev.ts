@@ -1,6 +1,6 @@
 /**
  * Runs the API and the web app together for local development.
- * The runner is started separately (`bun run dev:runner`) once it is enrolled.
+ * The runner is started separately (`bun run dev:server`) once it is enrolled.
  */
 const procs = [
 	Bun.spawn(["bun", "--filter", "@yard/api", "dev"], { stdout: "inherit", stderr: "inherit" }),

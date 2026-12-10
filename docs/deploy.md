@@ -44,7 +44,7 @@ on:
 starts the server; `--profile server` on the command line does the same.
 Every variable compose reads is in that file with what it means. It is
 generated from the env schemas (`apps/api/src/env.ts`,
-`apps/runner/src/env.ts`) with `bun run release:env`, and `bun run check`
+`apps/server/src/env.ts`) with `bun run release:env`, and `bun run check`
 fails when it is out of date.
 
 This starts Postgres, the API and the web app. `compose.yml` itself binds no
@@ -165,7 +165,7 @@ a secret environment variable. It wins over the file.
 
 Every variable, with its default and meaning, is in `.env.example`
 (development) and `deploy/.env.example` (compose), both generated from the
-schemas in `apps/api/src/env.ts` and `apps/runner/src/env.ts`; the API and
+schemas in `apps/api/src/env.ts` and `apps/server/src/env.ts`; the API and
 the runner check their environment against them when they start. The ones
 that matter most:
 

@@ -26,7 +26,7 @@ Postgres.
 | Command | What it does |
 | --- | --- |
 | `bun run dev` | API + web with reload |
-| `bun run dev:api` / `dev:web` / `dev:runner` | one app |
+| `bun run dev:api` / `dev:web` / `dev:server` | one app |
 | `bun run typecheck` | all workspaces |
 | `bun run test` | all unit and integration tests |
 | `bun run codegen` | regenerate `packages/shared/src/generated/` (types and document, not committed) from the API; `bun install` and the web build run it |
@@ -50,12 +50,12 @@ Add a computer under Computers in the app (it shows its enroll token), then:
 ```sh
 # With Docker (real isolation):
 docker build -t yard-box docker/box
-RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts enroll --server http://localhost:8787 --token <token>
-RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/runner/src/cli.ts start
+RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/server/src/cli.ts enroll --server http://localhost:8787 --token <token>
+RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_POSIX_MODE=numeric bun apps/server/src/cli.ts start
 
 # Without Docker (NO isolation — commands run as you; development only):
 RUNNER_DATA_DIR=$PWD/.data/runner RUNNER_DRIVER=process RUNNER_UNSAFE_NO_ISOLATION=1 \
-  bun apps/runner/src/cli.ts enroll --server http://localhost:8787 --token <token>
+  bun apps/server/src/cli.ts enroll --server http://localhost:8787 --token <token>
 ```
 
 See [runner.md](runner.md) for servers, GPUs and the trust model.
@@ -93,7 +93,7 @@ link message, a stored document, a migration). Each behaviour is tested in
 | Layer | Tests | Where |
 | --- | --- | --- |
 | Unit | logic: parsers, reducers, state machines, path and permission rules, formatting with real cases | `*.test.ts` next to the code |
-| API / full stack | wiring: a route with its auth, tenancy and database; the API and a runner over the real link | `apps/api/src/**/*.test.ts` (`createTestApp`), `apps/runner/src/*.test.ts` (`bootStack`) |
+| API / full stack | wiring: a route with its auth, tenancy and database; the API and a runner over the real link | `apps/api/src/**/*.test.ts` (`createTestApp`), `apps/server/src/*.test.ts` (`bootStack`) |
 | Browser (e2e) | critical journeys only: sign-in, a project from spec to pull request, the canvas, chat turns, the things a regression would make unusable | `e2e/` |
 
 What does not get a test:
@@ -146,8 +146,8 @@ hand-rolled server in one test file.
   and skips without it. A run killed midway leaves its `test_…` databases
   behind; drop them or `yard pg reset`. `MONITORS_PG_URL` is something else:
   a database the runner's insights stack queries as a user's data source
-  (`apps/runner/src/insights-stack.test.ts`).
-- `apps/runner/src/*.test.ts` include full-stack tests: a real API and a
+  (`apps/server/src/insights-stack.test.ts`).
+- `apps/server/src/*.test.ts` include full-stack tests: a real API and a
   real runner (process driver) talking over the real link, with the stand-in
   GitHub and an in-memory S3.
 - `apps/api/src/v1/authz.test.ts` lists every route with who may call it. A

@@ -47,7 +47,7 @@
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
- * (`apps/runner/src/box/cli-relay.ts`), and Yard answers for the person and
+ * (`apps/server/src/box/cli-relay.ts`), and Yard answers for the person and
  * workspace `$YARD_BOX_SESSION` names, and nothing else. `--json` prints the
  * answer as one line of JSON.
  */
@@ -469,7 +469,7 @@ if (args[0] === "run") {
 			const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel", "--show-prefix"], { stdout: "pipe", stderr: "ignore" });
 			const [root, prefix] = top.exitCode === 0 ? top.stdout.toString().split("\n") : [];
 			const repo = root ? basename(root.trim()) : null;
-			// Where in the checkout it runs (`apps/runner/`), so `yard tests base` runs it there on the base branch.
+			// Where in the checkout it runs (`apps/server/`), so `yard tests base` runs it there on the base branch.
 			const inRepo = repo && prefix?.trim() ? prefix.trim() : null;
 			const meta = { id: basename(dir), pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, dir: inRepo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
 			beatAlive(dir);
@@ -787,7 +787,7 @@ function stoppedByYard(startedAt: number, childPid: number): string | null {
 /**
  * The environment for a server `yard pg` / `yard redis` start: this one without the turn's `YARD_TURN` / `YARD_BOX`
  * tags. The server belongs to the box, not to the turn that started it: carrying the tags, it would read as that
- * turn's background work (the chat stays "working" for as long as the database runs, `apps/runner/src/agent/background.ts`)
+ * turn's background work (the chat stays "working" for as long as the database runs, `apps/server/src/agent/background.ts`)
  * and the next turn would stop it as a leftover.
  */
 const serverEnv = () => {

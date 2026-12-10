@@ -3,7 +3,7 @@
 # data directory at the *same path* as on the host, because box bind mounts
 # are resolved by the host's Docker daemon.
 #
-#   docker build -f apps/runner/Dockerfile -t yard-runner .
+#   docker build -f apps/server/Dockerfile -t yard-runner .
 FROM oven/bun:1.3-debian
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
@@ -17,7 +17,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-COPY apps/runner/package.json apps/runner/
+COPY apps/server/package.json apps/server/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
 COPY packages/monitors/package.json packages/monitors/
@@ -25,9 +25,9 @@ RUN bun install --frozen-lockfile --ignore-scripts --production
 
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
-COPY apps/runner apps/runner
+COPY apps/server apps/server
 COPY docker/box docker/box
 
 ENV RUNNER_POSIX_MODE=numeric
-ENTRYPOINT ["bun", "apps/runner/src/cli.ts"]
+ENTRYPOINT ["bun", "apps/server/src/cli.ts"]
 CMD ["start"]

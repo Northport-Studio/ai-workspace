@@ -7,8 +7,8 @@ order: 45
 updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/config.ts
-  - apps/runner/src/data-dir-mount.ts
+  - apps/server/src/config.ts
+  - apps/server/src/data-dir-mount.ts
 ---
 
 **Error `YRD-DATADIR-001`.** Yard keeps workspaces in one folder (`~/.yard` by default, `/var/lib/yard` on a Linux server set up as root, `%USERPROFILE%\yard` for workspace folders on Windows without containers). That folder cannot be used.

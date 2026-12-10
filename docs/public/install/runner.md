@@ -6,38 +6,38 @@ section: Install
 order: 2
 updated: 2026-12-08
 covers:
-  - apps/runner/src/tool-path.ts
-  - apps/runner/src/log.ts
-  - apps/runner/src/cli.ts
-  - apps/runner/src/net-pool.ts
-  - apps/runner/src/service.ts
-  - apps/runner/src/docker-install.ts
-  - apps/runner/src/setup-steps.ts
-  - apps/runner/src/config-command.ts
-  - apps/runner/src/update.ts
-  - apps/runner/src/device.ts
-  - apps/runner/src/vault/keys.ts
-  - apps/runner/src/data-dir-mount.ts
-  - apps/runner/src/capabilities.ts
+  - apps/server/src/tool-path.ts
+  - apps/server/src/log.ts
+  - apps/server/src/cli.ts
+  - apps/server/src/net-pool.ts
+  - apps/server/src/service.ts
+  - apps/server/src/docker-install.ts
+  - apps/server/src/setup-steps.ts
+  - apps/server/src/config-command.ts
+  - apps/server/src/update.ts
+  - apps/server/src/device.ts
+  - apps/server/src/vault/keys.ts
+  - apps/server/src/data-dir-mount.ts
+  - apps/server/src/capabilities.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/lib/install-scripts.ts
 
   - docs/runner.md
-  - apps/runner/src/capabilities.ts
-  - apps/runner/src/box/docker-sidecar.ts
-  - apps/runner/src/cli/hosting.ts
-  - apps/runner/src/hosting/migrate.ts
-  - apps/runner/src/hosting/doctor.ts
-  - apps/runner/src/orgs.ts
-  - apps/runner/src/org-sessions.ts
-  - apps/runner/src/data-dir-owner.ts
-  - apps/runner/src/windows/setup.ts
-  - apps/runner/src/windows/tools.ts
-  - apps/runner/src/windows/task.ts
+  - apps/server/src/capabilities.ts
+  - apps/server/src/box/docker-sidecar.ts
+  - apps/server/src/cli/hosting.ts
+  - apps/server/src/hosting/migrate.ts
+  - apps/server/src/hosting/doctor.ts
+  - apps/server/src/orgs.ts
+  - apps/server/src/org-sessions.ts
+  - apps/server/src/data-dir-owner.ts
+  - apps/server/src/windows/setup.ts
+  - apps/server/src/windows/tools.ts
+  - apps/server/src/windows/task.ts
   - apps/web/src/lib/runners/RunnerSetupSteps.svelte
   - apps/web/src/lib/runners/register-steps.ts
   - compose.yml
-  - apps/runner/src/cli/connect.ts
+  - apps/server/src/cli/connect.ts
 ---
 
 A computer is the machine where workspaces live: their files, containers,
@@ -852,7 +852,7 @@ for each, with **Copy**, instead of **Update now**:
   It moves the running `yard.exe` aside, puts the new one in its place and
   restarts the computer's scheduled task. From then on `yard update` and the
   **Update** button work.
-- **A computer run from a checkout** of the repository (`bun apps/runner/src/cli.ts …`)
+- **A computer run from a checkout** of the repository (`bun apps/server/src/cli.ts …`)
   has no executable to swap. `yard update` prints the checkout's folder and
   the commands that update it:
 

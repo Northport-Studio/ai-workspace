@@ -7,7 +7,7 @@ order: 42
 updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/cli.ts
+  - apps/server/src/cli.ts
 ---
 
 **Error `YRD-TOKEN-001`.** Yard refused this computer's token. Usually the computer was removed in Yard (Computers page), or its token was rotated while this computer was off.

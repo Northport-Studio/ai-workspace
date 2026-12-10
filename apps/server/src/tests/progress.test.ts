@@ -78,7 +78,7 @@ describe("a run through yard run", () => {
 		mkdirSync(join(checkout, "apps", "runner"), { recursive: true });
 		Bun.spawnSync(["git", "init", "-q", checkout]);
 		await yardRun(runDir, 'printf "not ok 1 - copies the tools\n1..1\n"; exit 1', [], join(checkout, "apps", "runner"));
-		expect(await ended(reports)).toMatchObject({ repo: "atlas", dir: "apps/runner", state: "failed" });
+		expect(await ended(reports)).toMatchObject({ repo: "atlas", dir: "apps/server", state: "failed" });
 		// At the root of the checkout there is no directory to name.
 		const root = box();
 		await yardRun(root.runDir, 'printf "ok 1 - adds\n1..1\n"', [], checkout);

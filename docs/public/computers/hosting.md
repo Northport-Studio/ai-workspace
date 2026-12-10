@@ -8,7 +8,7 @@ order: 3
 updated: 2026-12-07
 covers:
   - apps/web/src/lib/runners/RunnerHostingSettings.svelte
-  - apps/runner/src/cli/hosting.ts
+  - apps/server/src/cli/hosting.ts
 ---
 
 Hosting lets one of your computers run your team's apps, each at its own web address. Hosting is a setting of a computer, not of a workspace. Yard's own computers never run your apps: they run on a computer of yours.

@@ -6,7 +6,7 @@ section: Install
 order: 8
 updated: 2026-12-07
 covers:
-  - apps/runner/src/hosting/doctor.ts
+  - apps/server/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts
   - apps/web/src/lib/runners/RunnerHostingSettings.svelte
 ---

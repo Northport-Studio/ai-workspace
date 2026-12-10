@@ -8,10 +8,10 @@ updated: 2026-12-08
 covers:
   - compose.yml
   - apps/api/src/lib/install-scripts.ts
-  - apps/runner/src/config.ts
-  - apps/runner/src/hosting/index.ts
-  - apps/runner/src/hosting/docker.ts
-  - apps/runner/src/cli/hosting.ts
+  - apps/server/src/config.ts
+  - apps/server/src/hosting/index.ts
+  - apps/server/src/hosting/docker.ts
+  - apps/server/src/cli/hosting.ts
   - apps/web/src/lib/runners/RunnerHostingSettings.svelte
   - apps/web/src/lib/state/runner-hosting.svelte.ts
 ---

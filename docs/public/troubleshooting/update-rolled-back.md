@@ -7,7 +7,7 @@ order: 46
 updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/desktop-update.ts
+  - apps/server/src/desktop-update.ts
 ---
 
 **Error `YRD-UPDATE-001`.** Yard for desktop updates itself without asking (unless you turned **Automatic updates** off): it downloads a new version, checks its signature, and installs it while no agent is working. This time the new version did not come online within two minutes, so the app put the previous version back. Your workspaces run on the version that worked.

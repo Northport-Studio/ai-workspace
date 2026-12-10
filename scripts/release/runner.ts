@@ -116,7 +116,7 @@ Yard is beta software, provided as is, without warranty.
 Settings and details: https://github.com/Northport-Studio/ai-workspace (docs/runner.md, docs/self-hosting.md).
 `;
 
-/** `yard server`'s files: the built web app, the migrations and Yard's own mods, one gzipped JSON the executable finds in `Bun.embeddedFiles` by its name (apps/runner/src/cli/server.ts). */
+/** `yard server`'s files: the built web app, the migrations and Yard's own mods, one gzipped JSON the executable finds in `Bun.embeddedFiles` by its name (apps/server/src/cli/server.ts). */
 function serverAssets(web: string, path: string): void {
 	const filesUnder = (base: string): Record<string, string> => {
 		const out: Record<string, string> = {};
@@ -177,7 +177,7 @@ export function buildRunner(options: { targets: RunnerTarget[]; sign: boolean; o
 			const buildDir = join(work, targetName(t));
 			mkdirSync(buildDir, { recursive: true });
 			console.log(`compiling ${targetName(t)}…`);
-			const proc = Bun.spawnSync(["bun", "build", "--compile", `--target=${t.bun}`, "./apps/runner/src/cli.ts", assets, "--outfile", join(buildDir, exe)], { cwd: root, stdout: "inherit", stderr: "inherit" });
+			const proc = Bun.spawnSync(["bun", "build", "--compile", `--target=${t.bun}`, "./apps/server/src/cli.ts", assets, "--outfile", join(buildDir, exe)], { cwd: root, stdout: "inherit", stderr: "inherit" });
 			if (proc.exitCode !== 0) throw new ReleaseError(`build failed for ${targetName(t)}`);
 			const binary = new Uint8Array(readFileSync(join(buildDir, exe)));
 			const entries = [

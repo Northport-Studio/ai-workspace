@@ -6,12 +6,12 @@ section: Install
 order: 4
 updated: 2026-12-07
 covers:
-  - apps/runner/src/hosting/index.ts
-  - apps/runner/src/hosting/docker.ts
-  - apps/runner/src/hosting/doctor.ts
-  - apps/runner/src/hosting/doctor-apply.ts
-  - apps/runner/src/hosting/proxy.ts
-  - apps/runner/src/cli/hosting.ts
+  - apps/server/src/hosting/index.ts
+  - apps/server/src/hosting/docker.ts
+  - apps/server/src/hosting/doctor.ts
+  - apps/server/src/hosting/doctor-apply.ts
+  - apps/server/src/hosting/proxy.ts
+  - apps/server/src/cli/hosting.ts
   - packages/shared/src/protocol/behind-proxy.ts
   - packages/shared/src/protocol/hosting-doctor.ts
   - packages/shared/src/protocol/route-check.ts

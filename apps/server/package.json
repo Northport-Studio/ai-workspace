@@ -1,5 +1,5 @@
 {
-  "name": "@yard/runner",
+  "name": "@yard/server",
   "private": true,
   "type": "module",
   "main": "./src/cli.ts",

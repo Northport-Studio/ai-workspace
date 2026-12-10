@@ -13,7 +13,7 @@
     "generated": 0,
     "demo": 0
   },
-  "apps/runner": {
+  "apps/server": {
     "source": 42355,
     "test": 29682,
     "e2e": 0,

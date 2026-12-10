@@ -7,7 +7,7 @@ order: 36
 updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/deps/check.ts
+  - apps/server/src/deps/check.ts
 ---
 
 **Error `YRD-VIRT-001`.** Containers on Windows and Mac run in a small virtual machine, which needs the processor's virtualization feature. It is turned off on this computer.

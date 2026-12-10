@@ -34,6 +34,6 @@ describe("Yard's own mods", () => {
 		expect(read("apps/api/Dockerfile")).toMatch(/^COPY mods mods$/m);
 		expect(read(".dockerignore")).not.toMatch(/^\/?mods\/?$/m);
 		expect(read("scripts/release/runner.ts")).toContain(`mods: filesUnder(join(root, "mods"))`);
-		expect(read("apps/runner/src/cli/server.ts")).toContain("process.env.YARD_MODS_DIR ??= assets.modsDir");
+		expect(read("apps/server/src/cli/server.ts")).toContain("process.env.YARD_MODS_DIR ??= assets.modsDir");
 	});
 });

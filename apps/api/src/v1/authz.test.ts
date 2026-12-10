@@ -510,7 +510,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/monitors/flows/{id}/test-step": { policy: "ws.edit", body: { step: { id: "s", name: "Health", method: "GET", url: "https://api.northport.dev/health" } } },
 	"GET /v1/monitors/flows/{id}/runs": { policy: "ws.view" },
 	"GET /v1/monitors/runs/{id}": { policy: "ws.view" },
-	// The token in the URL is the credential (asserted in apps/runner/src/monitors-stack.test.ts).
+	// The token in the URL is the credential (asserted in apps/server/src/monitors-stack.test.ts).
 	"POST /v1/hooks/flows/{token}": { policy: "public" },
 	"GET /v1/workspaces/{ws}/monitors/cron": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/cron": { policy: "ws.edit", body: { name: "Nightly backup", schedule: "0 3 * * *" } },

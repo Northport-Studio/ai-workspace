@@ -42,7 +42,7 @@ a self-hosted Yard) is under [Running a Yard instance](#running-a-yard-instance)
 | Machine-local settings: where the proxy listens, certificate files, ACME email, the Cloudflare token file, the sign-in URL, the tunnel port | the runner's `config.json` → `hosting` (or `RUNNER_HOSTING_*` env), changed with `yard runner hosting set`. They never leave the machine. See [runner.md](runner.md#hosting). |
 | Live state: proxy up or down, ports, certificate, Docker, tunnel, last error | reported by the runner (`hosting.state`), shown in the runner's Hosting section and by `yard runner hosting status` |
 
-The runner part is `apps/runner/src/hosting/`:
+The runner part is `apps/server/src/hosting/`:
 `index.ts` (the `Hosting` module on the runner's RPC registry, started and
 stopped by `hosting.configure`, which answers within about 20 seconds and
 reports the rest through `hosting.state`), `proxy.ts` (Traefik), `apps.ts`,
@@ -119,7 +119,7 @@ Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
 
 - **Detection.** When `listenFrom` is `default` and the port the proxy wants
   (443, and 80 with `http01`) is held by someone else, `apply()` goes behind
-  it (`detectBehind` in `apps/runner/src/hosting/index.ts`). `portOwner`
+  it (`detectBehind` in `apps/server/src/hosting/index.ts`). `portOwner`
   names the holder: `docker ps` first (`portHolder`), then `ss -ltnp`
   (`hostProcessOn`). The runner listens on `127.0.0.1:8443` (the next free
   port when taken), TLS becomes `off`, no :80 is bound, and
@@ -146,7 +146,7 @@ Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
   doctor` adds the upstream test from inside the front proxy's container
   (`docker exec <proxy> wget|curl …`) and the same sample host.
 
-- **Doctor.** `apps/runner/src/hosting/doctor.ts` is pure over an injected
+- **Doctor.** `apps/server/src/hosting/doctor.ts` is pure over an injected
   environment and read-only: it states the mode (`host-direct`, `container`,
   `coolify`, `host-proxy`, `standalone`), runs the checks (holder, proxy
   networks and gateways from one `docker inspect`, reachability, exec probe,
@@ -978,7 +978,7 @@ be sent to sign-in, for a `public` one that it needs its own auth and CORS.
 | Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
 | Link | `/ws/runner`, protocol 3 | `RunnerCapabilities.hosting = { docker, maxApps }`; an older runner has no hosting |
 | Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
-| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>`; for boxes `yard-box-<workspace>` and, with Docker inside containers, `yard-ws-<workspace>` | `hostedNames`; every network gets a subnet of `RUNNER_NETWORK_POOL` (`apps/runner/src/net-pool.ts`, 10.213.0.0/16 in /24s by default). A project's network goes when its last app stops, on reset, and in the runner's sweep (start and health check) of its networks no app is on; a box network goes with the workspace's last box |
+| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>`; for boxes `yard-box-<workspace>` and, with Docker inside containers, `yard-ws-<workspace>` | `hostedNames`; every network gets a subnet of `RUNNER_NETWORK_POOL` (`apps/server/src/net-pool.ts`, 10.213.0.0/16 in /24s by default). A project's network goes when its last app stops, on reset, and in the runner's sweep (start and health check) of its networks no app is on; a box network goes with the workspace's last box |
 | Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
 | UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps under "Base branch", "Hosted on", Environments, Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
 | Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc`, `apenv` | |
@@ -1008,7 +1008,7 @@ database over; nothing has to be done by hand:
   its data kept. The admin can turn such a runner into the edge.
 - The `hoster` table is dropped.
 
-On the machine (`apps/runner/src/hosting/migrate.ts`), on
+On the machine (`apps/server/src/hosting/migrate.ts`), on
 the first start after `yard update`:
 
 - `<data>/hoster/hoster.json` is read: `listen`, `cert`, `key` and `webUrl`

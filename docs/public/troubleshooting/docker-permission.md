@@ -7,7 +7,7 @@ order: 32
 updated: 2026-12-07
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/docker-install.ts
+  - apps/server/src/docker-install.ts
 ---
 
 **Error `YRD-DOCKER-003`.** Docker runs, but the account Yard runs as may not use it. This happens on Linux, where Docker is limited to the `docker` group.

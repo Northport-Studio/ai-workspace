@@ -105,7 +105,7 @@ services:
     profiles: [runner]
     build:
       context: .
-      dockerfile: apps/runner/Dockerfile
+      dockerfile: apps/server/Dockerfile
     image: yard-runner:latest
     restart: unless-stopped
     # Out of memory, the kernel ends a build or a test in a box (+500) before the runner, whose death cuts off every turn.

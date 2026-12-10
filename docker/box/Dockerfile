@@ -28,7 +28,7 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o 
     && rm -rf /var/lib/apt/lists/*
 
 # The Docker CLI with compose and buildx. No daemon: with "Docker inside containers" on, DOCKER_HOST points at the
-# workspace's sandboxed sidecar (apps/runner/src/box/docker-sidecar.ts); without it, docker has nothing to talk to.
+# workspace's sandboxed sidecar (apps/server/src/box/docker-sidecar.ts); without it, docker has nothing to talk to.
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
     && chmod a+r /etc/apt/keyrings/docker.asc \
@@ -58,7 +58,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Rust (stable, minimal profile) through rustup, installed where every uid can run it. The toolchains in
 # RUSTUP_HOME are read-only to the box's user; CARGO_HOME (the registry, git checkouts and `cargo install`) is set
-# to the persistent $HOME/.cargo by the runner when it starts a box (`cacheEnv` in apps/runner/src/box/manager.ts).
+# to the persistent $HOME/.cargo by the runner when it starts a box (`cacheEnv` in apps/server/src/box/manager.ts).
 ENV RUSTUP_HOME=/opt/rust/rustup \
     CARGO_HOME=/opt/rust/cargo
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
@@ -103,7 +103,7 @@ RUN npm install -g playwright-core
 # `free` reports the box's own memory limit (its cgroup), not the machine's; it is found before /usr/bin/free.
 # `bun` (yard-bun.sh, before /usr/local/bin/bun) makes what an install creates writable to the other members.
 COPY yard-pty.py askpass.sh yard-git-auth.py yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts yard-acp.ts yard-edit.ts yard-edit-guard.ts yard-check.js yard-bun.sh free /opt/yard/
-# yard-acp resolves the ACP SDK from /opt/yard/node_modules: keep the version with apps/runner/package.json.
+# yard-acp resolves the ACP SDK from /opt/yard/node_modules: keep the version with apps/server/package.json.
 ARG ACP_SDK_VERSION=2.2.0
 RUN npm install --prefix /opt/yard --no-save --no-package-lock @agentclientprotocol/sdk@${ACP_SDK_VERSION} \
     && chmod -R a+rX /opt/yard/node_modules
@@ -124,7 +124,7 @@ RUN chmod 755 /opt/yard/yard-bun.sh /opt/yard/yard-pty.py /opt/yard/askpass.sh /
     && for tool in yard yard-acp yard-canvas yard-shot yard-display free; do ln -s "/opt/yard/bin/$tool" "/usr/local/bin/$tool"; done
 
 # Boxes run as an arbitrary uid with HOME set to the workspace home. Package caches are pinned under $HOME/.cache
-# (bun, npm, pnpm) by the runner when it starts a box (`cacheEnv` in apps/runner/src/box/manager.ts): $HOME is
+# (bun, npm, pnpm) by the runner when it starts a box (`cacheEnv` in apps/server/src/box/manager.ts): $HOME is
 # known only then, and it persists and moves with the workspace.
 # Every bash a command runs in (`bash -c` from an agent CLI) sources yard-oom.sh, which names a memory kill in the
 # command's own output; login shells (`bash -lc`) get it from /etc/profile.d. Cursor runs commands with `$SHELL -c`,

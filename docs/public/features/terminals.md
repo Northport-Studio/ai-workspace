@@ -11,7 +11,7 @@ covers:
   - apps/web/src/lib/terminal/TerminalPanel.svelte
   - packages/shared/ui/container/TerminalFrame.svelte
   - apps/api/src/ws/terminal.ts
-  - apps/runner/src/direct/**
+  - apps/server/src/direct/**
 ---
 
 Every workspace has a terminal: a shell inside the same container the

@@ -1,5 +1,5 @@
 // Yard for desktop's shell. Everything the window does is in TypeScript: the bundled `yard desktop` serves the window
-// and its API on 127.0.0.1 (apps/runner/src/desktop/). This file only starts it, opens a window on its address, keeps
+// and its API on 127.0.0.1 (apps/server/src/desktop/). This file only starts it, opens a window on its address, keeps
 // a tray icon, starts with the computer, and installs updates of itself without asking, unless the person turned
 // automatic updates off in the window (Help & logs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -71,7 +71,7 @@ fn show(app: &AppHandle) {
 
 /// The shell's own update: checked at start and every 6 hours, installed without asking while automatic updates are
 /// on (or at "Update now"). The runner updates itself
-/// separately, signed builds only, while it is idle (apps/runner/src/desktop-update.ts).
+/// separately, signed builds only, while it is idle (apps/server/src/desktop-update.ts).
 async fn update_shell(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     use tauri_plugin_updater::UpdaterExt;
     if let Some(update) = app.updater()?.check().await? {

@@ -18,7 +18,7 @@ frames between browsers and runners, and the requests of private previews of
 ports in project boxes ([previews.md](previews.md)). It runs no files, no
 git, no containers.
 
-**Runner** (`apps/runner`) — a daemon you start on any machine with Docker.
+**Runner** (`apps/server`) — a daemon you start on any machine with Docker.
 It dials out to the API, so it needs no inbound port. It owns:
 
 - one **POSIX user per workspace** (in a POSIX group per org) whose home
@@ -186,7 +186,7 @@ each kind lives (`apps/api/src/lib/chat/prompt.ts`).
 When two writers change one file from the same starting point (a project
 taking a note back, a save over an agent's edit, an agent writing a note
 someone is typing in), the runner merges the two line by line against that
-base (`packages/shared/src/merge/`, `apps/runner/src/conflicts/`). What
+base (`packages/shared/src/merge/`, `apps/server/src/conflicts/`). What
 cannot be merged is a conflict: the file keeps its current version, the
 other one and the base are kept in `~/.yard/conflicts/<id>/`, and people
 settle it on the Conflicts page. Bases of a project's linked blocks and of
@@ -231,7 +231,7 @@ A **project** gets its context the same way, made or linked later
 making the link may open things, turned into a `ProjectPlan`
 (`lib/project-plan.ts`: the blocks to link per sheet, the other files, the
 generated ones and the manifest) and applied by the runner's one `applyPlan`
-(`apps/runner/src/container/lifecycle.ts`, `container.applyPlan`, and `plan`
+(`apps/server/src/container/lifecycle.ts`, `container.applyPlan`, and `plan`
 on `container.create`): blocks through `copyBlocks` with their files and
 bases, other files to the same paths, and `.yard/context.json`, which the
 project's row keeps as `container.context` for its page. The repositories the

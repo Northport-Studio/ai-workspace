@@ -93,7 +93,7 @@ in brackets.
 - **Direct runner domains: terminals and file downloads** (136)
 - **Admin panel** (137)
 - **A Feedback button: an icon in the workspace's top bar, and on a phone a "Send feedback" row in its Menu panel…** (138)
-- **The `yard` CLI beyond runners (`apps/runner/src/cli/`; `cli.ts` stays the entry point and dispatches to it): `yard login [--server] [--scopes] [--no-browser]` (the device code from step 134: prints…** (139)
+- **The `yard` CLI beyond runners (`apps/server/src/cli/`; `cli.ts` stays the entry point and dispatches to it): `yard login [--server] [--scopes] [--no-browser]` (the device code from step 134: prints…** (139)
 - **Hosting on runners: domains by TXT, TLS (manual, http-01, dns-01), apps, the public edge with tunnels and proxy mode (hosting.md)** (140)
 - **Comments** (141)
 - **Scale-out API, first part** (142)

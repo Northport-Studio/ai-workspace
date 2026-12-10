@@ -8,7 +8,7 @@ updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
   - packages/shared/src/sizing.ts
-  - apps/runner/src/deps/check.ts
+  - apps/server/src/deps/check.ts
 ---
 
 **Error `YRD-DISK-001`.** The disk that holds Yard's folder has less free space than a computer needs: about 4 GB for the workspace image, plus your repositories and what their builds write.

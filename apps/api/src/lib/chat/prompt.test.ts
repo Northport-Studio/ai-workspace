@@ -304,7 +304,7 @@ describe("prompts", () => {
 		};
 		const ended = { ...running, id: "r2", command: "bun run unit", label: "unit", tool: "bun-test" as const, passed: 300, failed: 0, total: 300, failures: [], state: "passed" as const, endedAt: ago(60_000), exitCode: 0 };
 		const old = { ...ended, id: "r3", command: "bun run lint", endedAt: ago(3 * 3_600_000) };
-		const failed = { ...ended, id: "r4", command: "bun test", dir: "apps/runner", passed: 40, failed: 2, total: 42, failures: [a, b], startedAt: ago(3 * 60_000), state: "failed" as const, exitCode: 1 };
+		const failed = { ...ended, id: "r4", command: "bun test", dir: "apps/server", passed: 40, failed: 2, total: 42, failures: [a, b], startedAt: ago(3 * 60_000), state: "failed" as const, exitCode: 1 };
 		const checked = { ...failed, id: "r5", command: "bun test ./src", base: { branch: "main", sha: "a1b2c3d4e5", state: "checked" as const, alsoOnBase: [a], new: [b], why: null, checkedAt: ago(0) } };
 		check(work({ testRuns: [running, ended, old, failed, checked] }), [
 			"# Test runs",
@@ -312,7 +312,7 @@ describe("prompts", () => {
 			"- `bun run unit` in atlas: 300 passed in 5 min.",
 			"Start every slow test run (browser, end-to-end, integration, a whole suite) as `yard run -- <command>`",
 			"$YARD_TEST_PROGRESS",
-			"- `bun test` in atlas/apps/runner: 2 of 42 failed in 2 min. Failing: src/a.test.ts › a; src/b.test.ts › b. Not checked on the base branch.",
+			"- `bun test` in atlas/apps/server: 2 of 42 failed in 2 min. Failing: src/a.test.ts › a; src/b.test.ts › b. Not checked on the base branch.",
 			"1 new, 1 also fails on main@a1b2c3d; new: src/b.test.ts › b.",
 			"`yard tests base <repo>` runs your last failing one again on the base branch",
 		], ["bun run lint"]);

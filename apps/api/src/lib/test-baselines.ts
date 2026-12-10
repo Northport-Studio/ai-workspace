@@ -24,7 +24,7 @@ export interface TestWorkspace {
 
 /** At most this many failures of a blocked criterion are kept on it. */
 export const BLOCK_FAILURES = 10;
-/** How long a setup may take on the runner (`apps/runner/src/tests/run.ts`), on top of the commands' own timeouts. */
+/** How long a setup may take on the runner (`apps/server/src/tests/run.ts`), on top of the commands' own timeouts. */
 const SETUP_MS = 20 * 60_000;
 /** Checking out, merging and cleaning up around a run. */
 const SLACK_MS = 5 * 60_000;

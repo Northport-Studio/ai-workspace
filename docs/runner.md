@@ -499,12 +499,12 @@ What to know about it:
   though `RUNNER_TOKEN` still holds the old one.
 
 Building the runner image from a checkout instead (the `runner` profile of
-`compose.yml` and `apps/runner/Dockerfile` in this repository) still works the
+`compose.yml` and `apps/server/Dockerfile` in this repository) still works the
 same way.
 
 #### When the data directory is wrong
 
-`checkDataDirShared()` in `apps/runner/src/data-dir-mount.ts` runs at start
+`checkDataDirShared()` in `apps/server/src/data-dir-mount.ts` runs at start
 in a container. It finds its own container (the id in the `hostname` file
 Docker mounts, else `HOSTNAME`), runs `docker inspect -f '{{json .Mounts}}'`
 on it, and takes the mount holding the data directory: fine only when its
@@ -600,7 +600,7 @@ runner's executable with `BUN_BE_BUN=1`.
 
 `yard runner up --mode direct` on Windows 10 or 11 (no Docker, no WSL) runs
 workspaces as Windows programs as the person's own account. The code is in
-`apps/runner/src/windows/`.
+`apps/server/src/windows/`.
 
 - **Prerequisites.** Git for Windows (its `bash`, `sh` and `usr\bin` Unix
   tools run the runner's scripts), a real Python 3 and an agent CLI.
@@ -718,7 +718,7 @@ enrolment.
 ### Building the executables
 
 `bun run release build runner [--sign]` (or `bun run build:runner`) compiles
-`apps/runner` with `bun build --compile` for Linux (x64, arm64), macOS (Intel,
+`apps/server` with `bun build --compile` for Linux (x64, arm64), macOS (Intel,
 Apple silicon) and Windows (x64) and writes
 `dist/runner/<version>/yard-<os>-<arch>.{tar.gz,zip}`, a `.sha256` for each
 and a `manifest.json` (signed with `YARD_RELEASE_SIGNING_KEY` when `--sign`).
@@ -733,13 +733,13 @@ publishes the same files to a GitHub release on a `v*` tag.
 ### Versions
 
 The version in the root `VERSION` file (one for the runner and the desktop app;
-`bun run release version set <v>` writes it into `apps/runner/src/version.ts`
+`bun run release version set <v>` writes it into `apps/server/src/version.ts`
 and `tauri.conf.json`) is how a runner learns there is
 something new: builds are filed by version, and a runner is offered an
 update only when the API has a higher one. A build that keeps the old number
 looks like the build runners already have, so nobody gets it. **Every change
 that touches what runs on a runner bumps the version in the same change.**
-That means `apps/runner`, `docker/box`, and the link protocol and contract in
+That means `apps/server`, `docker/box`, and the link protocol and contract in
 `packages/shared/src/protocol`. API-only and web-only changes do not bump
 it. How much to bump depends on how deep the change goes:
 
@@ -1074,7 +1074,7 @@ command only checks its arguments and leaves a request in
 `.yard/run/canvas/` (not committed, not listed) of the directory whose canvas
 it changes. The runner's canvas store picks it up on its next look at the
 files, checks it again through the path jail
-(`apps/runner/src/doc/canvas-requests.ts`, `DocStore.applyCanvasRequests`),
+(`apps/server/src/doc/canvas-requests.ts`, `DocStore.applyCanvasRequests`),
 adds the block and answers in `<request>.result.json`. The command waits for
 that answer and prints one line of JSON with the block id or the reason it
 was refused.
@@ -1139,7 +1139,7 @@ naming the person, the workspace and the project (`apps/api/src/lib/box-session.
 The runner puts it in the process's environment (`YARD_BOX_SESSION`,
 `YARD_RUN_DIR`). The command leaves a request in the box's run directory
 (`/run/yard/cli/`). While that turn or terminal lives, the runner reads the
-request through the path jail (`apps/runner/src/box/cli-relay.ts`) and
+request through the path jail (`apps/server/src/box/cli-relay.ts`) and
 relays it over its link as `box.call`, with the workspace and project of
 the box it found it in.
 
@@ -1251,13 +1251,13 @@ or macOS window, a GPU) does not have to move its whole workspace: see
 ## Mod script steps
 
 From 0.64.0 a mod's `script` step runs on the workspace's computer
-(`mods.script`, `apps/runner/src/mods-script.ts`); the API refuses it with
+(`mods.script`, `apps/server/src/mods-script.ts`); the API refuses it with
 "Update the workspace's computer" on an older one. Each step is a fresh job
 of the workspace's box (started if it was not): none of the workspace's
 files, its own `/tmp`, no network unless the mod lists hosts. From 0.66.0 a
 step with hosts gets `allow` (the mod's `network:` hosts) and
 `allowPrivate`, and its calls go through a proxy the runner starts for that
-step (`apps/runner/src/egress-proxy.ts`), named in `HTTP_PROXY`,
+step (`apps/server/src/egress-proxy.ts`), named in `HTTP_PROXY`,
 `HTTPS_PROXY` and `ALL_PROXY`; the API refuses such a step on an older
 runner. With Docker the job runs on `yard-egress-<ws>`, an `--internal`
 bridge, and the proxy listens on its gateway, so the proxy is the only way
@@ -1441,7 +1441,7 @@ agent's instructions say the same, so it does not try a slower emulator.
 
 ## Load gate
 
-The runner watches its machine's CPU and memory (`apps/runner/src/load.ts`)
+The runner watches its machine's CPU and memory (`apps/server/src/load.ts`)
 and holds new agent turns while either is too high, so a busy runner slows
 down instead of falling over. A runner in a container also reads its own
 cgroup (`cpu.stat`, `memory.current`) and counts whichever is fuller.
@@ -1624,7 +1624,7 @@ What runs where:
 
 Whoever controls the API can ask a runner to do anything its methods allow.
 **Local control** lets the owner of the machine limit that from the machine
-itself (`apps/runner/src/control/`, `packages/shared/src/protocol/control.ts`):
+itself (`apps/server/src/control/`, `packages/shared/src/protocol/control.ts`):
 
 | Level | Waits for the owner on this machine | Refused |
 | --- | --- | --- |
@@ -1836,7 +1836,7 @@ with several orgs, `yard.org`) at start and on the health check, and once more
 before giving up when no address is left. The error then says so plainly
 ("The computer has no network addresses left for this project…"), and the
 hosting doctor's `network-pool` check shows how full the range is. Code:
-`apps/runner/src/net-pool.ts`.
+`apps/server/src/net-pool.ts`.
 
 **Several runners on one server.** Paste the token, start the runner, nothing
 else. Each runner has its own proxy, `yard-proxy-<id>`, and network of the

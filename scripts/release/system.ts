@@ -14,8 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReleaseError, root, run } from "./common.ts";
 
-const TESTS = ["apps/runner/src/control", "apps/runner/src/desktop", "apps/runner/src/deps", "apps/runner/src/desktop-update.test.ts", "apps/runner/src/setup-json.test.ts"];
-const CLI = join(root, "apps", "runner", "src", "cli.ts");
+const TESTS = ["apps/server/src/control", "apps/server/src/desktop", "apps/server/src/deps", "apps/server/src/desktop-update.test.ts", "apps/server/src/setup-json.test.ts"];
+const CLI = join(root, "apps", "server", "src", "cli.ts");
 
 export async function checkSystem(): Promise<void> {
 	run(["bun", "test", ...TESTS]);

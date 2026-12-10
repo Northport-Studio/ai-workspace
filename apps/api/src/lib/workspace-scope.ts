@@ -114,7 +114,7 @@ export async function chatAccess(db: Db, userId: string, chat: { workspaceId: st
 }
 
 /**
- * The tab a path of the workspace root belongs to: `sheets/<id>/…` (`apps/runner/src/fs/layout.ts`) gives `<id>`;
+ * The tab a path of the workspace root belongs to: `sheets/<id>/…` (`apps/server/src/fs/layout.ts`) gives `<id>`;
  * anything else null. Normalised as the runner's jail does, so `./sheets/x` and `a/../sheets/x` are caught too.
  */
 export function sheetOfPath(path: string): string | null {

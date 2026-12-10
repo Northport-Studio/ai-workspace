@@ -7,7 +7,7 @@ order: 38
 updated: 2026-12-06
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/windows/tools.ts
+  - apps/server/src/windows/tools.ts
 ---
 
 **Error `YRD-PY-001`.** A Windows computer **without containers** opens terminals with a small Python helper, and no Python 3 was found.
