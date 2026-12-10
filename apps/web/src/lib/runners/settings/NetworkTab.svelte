@@ -35,6 +35,6 @@
 				<span class="min-w-0 break-all">{runner.direct.url}{runner.direct.error ? ` (${runner.direct.error})` : ""}</span>
 			</div>
 		{/if}
-		<p class="m-0 text-small text-fg-muted">Set it on the machine with <span class="font-mono">yard runner direct set</span>, behind your proxy or with a certificate. Browsers that cannot reach it keep going through the API.</p>
+		<p class="m-0 text-small text-fg-muted">Set it on the machine with <span class="font-mono">yard server direct set</span>, behind your proxy or with a certificate. Browsers that cannot reach it keep going through the API.</p>
 	</div>
 </SettingsSection>

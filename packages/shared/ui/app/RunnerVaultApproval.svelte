@@ -42,7 +42,7 @@
 	<div class="flex flex-col gap-[3px]">
 		<span class="text-body font-semibold text-fg">{runner} has no vault access</span>
 		<span class="text-body text-fg-muted">
-			It cannot open this organization's secrets (agent sign-ins, app and monitor secrets) until you approve it. Compare the key fingerprint with the <span class="font-mono">encryptionKey</span> that <span class="font-mono">yard runner status</span> prints on that machine first.
+			It cannot open this organization's secrets (agent sign-ins, app and monitor secrets) until you approve it. Compare the key fingerprint with the <span class="font-mono">encryptionKey</span> that <span class="font-mono">yard server status</span> prints on that machine first.
 		</span>
 	</div>
 	<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-[14px] gap-y-[4px] rounded-panel bg-bg px-[12px] py-[10px] text-small">

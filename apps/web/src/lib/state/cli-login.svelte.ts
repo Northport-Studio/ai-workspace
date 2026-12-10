@@ -4,7 +4,7 @@ import { errorText } from "#lib/format/nav.ts";
 
 type CliLoginRequest = components["schemas"]["CliLoginRequest"];
 
-/** `/cli/login?code=…`: the person confirms (or refuses) a `yard login` started in a terminal. */
+/** `/cli/login?code=…`: the person confirms (or refuses) a `yard server connect` started in a terminal. */
 export class CliLoginState {
 	request = $state.raw<CliLoginRequest | null>(null);
 	loaded = $state(false);
@@ -16,7 +16,7 @@ export class CliLoginState {
 	async load(): Promise<void> {
 		if (!this.code.trim()) {
 			this.loaded = true;
-			this.error = "This link has no code. Open the link the terminal printed, or run yard login again.";
+			this.error = "This link has no code. Open the link the terminal printed, or run yard server connect again.";
 			return;
 		}
 		try {

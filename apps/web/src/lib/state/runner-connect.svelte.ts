@@ -5,9 +5,9 @@ import { errorText } from "#lib/format/nav.ts";
 type RunnerConnectRequest = components["schemas"]["RunnerConnectRequest"];
 
 /**
- * `/connect?code=…`: the one page every machine connection ends on (`yard connect`, Yard for desktop's Connect, older
- * `yard runner connect`). The person checks the code, and chooses what the machine may do: use Yard from its terminal
- * (always, for `yard connect`), and, if they want, run workspaces as a runner: their own, and of organizations they
+ * `/connect?code=…`: the one page every machine connection ends on (`yard server connect`, Yard Desktop's Connect, older
+ * `yard server connect`). The person checks the code, and chooses what the machine may do: use Yard from its terminal
+ * (always, for `yard server connect`), and, if they want, run workspaces as a runner: their own, and of organizations they
  * administer, allowed in the workspaces they tick (`?workspace=<id>` ticks one from the start).
  */
 export class RunnerConnectState {
@@ -15,7 +15,7 @@ export class RunnerConnectState {
 	loaded = $state(false);
 	busy = $state<"approve" | "deny" | null>(null);
 	error = $state<string | null>(null);
-	/** `yard connect`: the machine also runs workspaces. Older connections are runners only. */
+	/** `yard server connect`: the machine also runs workspaces. Older connections are runners only. */
 	runner = $state(true);
 	/** Only the person's own workspaces, in any organization. */
 	personal = $state(true);
@@ -33,7 +33,7 @@ export class RunnerConnectState {
 		return this.request?.purpose === "add";
 	}
 
-	/** `yard connect` (or Yard for desktop): the terminal is part of it, the runner a choice. */
+	/** `yard server connect` (or Yard Desktop): the terminal is part of it, the runner a choice. */
 	get unified(): boolean {
 		return this.request?.purpose === "connect";
 	}

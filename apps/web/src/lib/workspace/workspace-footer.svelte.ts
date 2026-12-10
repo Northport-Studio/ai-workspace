@@ -109,7 +109,7 @@ export function workspaceFooter(props: () => WorkspaceFooterProps) {
 	$effect(() => {
 		void nav.runners.load();
 	});
-	// Yard for desktop's downloads (public, cached a minute): the bar offers them only when this Yard publishes the app.
+	// Yard Desktop's downloads (public, cached a minute): the bar offers them only when this Yard publishes the app.
 	$effect(() => {
 		if (nav.runners.releases === null) void nav.runners.loadReleases();
 	});

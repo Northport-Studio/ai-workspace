@@ -11,7 +11,7 @@
  * Output: <out>/<version>/yard-<os>-<arch>.{tar.gz,zip} (the `yard` executable, a `yard-runner` link to it, a
  * README), a .sha256 next to each, and manifest.json describing every archive in the folder. The box build context
  * (docker/box) is embedded in the executable, and so are the web app (dist/web, built first when missing) and the
- * database migrations `yard server` serves (docs/self-hosting.md), so nothing else is needed on the machine that
+ * database migrations `yard server instance` serves (docs/self-hosting.md), so nothing else is needed on the machine that
  * runs it.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -99,10 +99,10 @@ If it runs workspaces, it checks Docker, builds the box image the first time
 (a few minutes), and keeps the runner running${t.os === "windows" ? "" : " as a service (launchd on macOS, systemd on Linux)"}.
 
   yard status                 which Yard, who you are, and the runner's state
-  yard runner doctor          what this machine offers
-  yard runner status          where it is enrolled, and whether a newer build exists
+  yard server doctor          what this machine offers
+  yard server status          where it is enrolled, and whether a newer build exists
   yard update          install the newest build and restart the service
-  yard runner service uninstall
+  yard server service uninstall
 
 The same executable runs a whole Yard instance (API, web app and database)
 on this machine, and with --runner a runner next to it:
@@ -116,7 +116,7 @@ Yard is beta software, provided as is, without warranty.
 Settings and details: https://github.com/Northport-Studio/ai-workspace (docs/runner.md, docs/self-hosting.md).
 `;
 
-/** `yard server`'s files: the built web app, the migrations and Yard's own mods, one gzipped JSON the executable finds in `Bun.embeddedFiles` by its name (apps/runner/src/cli/server.ts). */
+/** `yard server instance`'s files: the built web app, the migrations and Yard's own mods, one gzipped JSON the executable finds in `Bun.embeddedFiles` by its name (apps/server/src/cli/instance.ts). */
 function serverAssets(web: string, path: string): void {
 	const filesUnder = (base: string): Record<string, string> => {
 		const out: Record<string, string> = {};
@@ -177,7 +177,7 @@ export function buildRunner(options: { targets: RunnerTarget[]; sign: boolean; o
 			const buildDir = join(work, targetName(t));
 			mkdirSync(buildDir, { recursive: true });
 			console.log(`compiling ${targetName(t)}…`);
-			const proc = Bun.spawnSync(["bun", "build", "--compile", `--target=${t.bun}`, "./apps/runner/src/cli.ts", assets, "--outfile", join(buildDir, exe)], { cwd: root, stdout: "inherit", stderr: "inherit" });
+			const proc = Bun.spawnSync(["bun", "build", "--compile", `--target=${t.bun}`, "./apps/server/src/cli.ts", assets, "--outfile", join(buildDir, exe)], { cwd: root, stdout: "inherit", stderr: "inherit" });
 			if (proc.exitCode !== 0) throw new ReleaseError(`build failed for ${targetName(t)}`);
 			const binary = new Uint8Array(readFileSync(join(buildDir, exe)));
 			const entries = [

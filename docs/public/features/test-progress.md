@@ -5,12 +5,12 @@ description: How far a slow test run is while it goes: tests done of the total, 
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - packages/shared/src/tests/progress.ts
   - packages/shared/src/tests/progress-text.ts
   - packages/shared/src/contract/test-runs.ts
-  - apps/runner/src/tests/progress.ts
+  - apps/server/src/tests/progress.ts
   - apps/api/src/lib/test-runs.ts
   - apps/web/src/lib/container/progress.ts
   - packages/shared/ui/app/BackgroundWorkList.svelte

@@ -10,7 +10,7 @@ export type Platform = "unix" | "windows" | "compose" | "installed";
 
 /**
  * Which machine the runner goes on: one with no Yard runner yet (`single`: install one), or one that already runs a
- * runner for another organization (`multi`: that runner serves this organization too, `yard runner add-org`). Yard
+ * runner for another organization (`multi`: that runner serves this organization too, `yard server add-org`). Yard
  * cannot tell which, so the person picks; every setup surface shows the same two tabs with these words.
  */
 export type MachineMode = "single" | "multi";
@@ -80,7 +80,7 @@ export const ORG_ID_PLACEHOLDER = "<org-id>";
 /** The command that adds this org to the runner already on the machine (the compose variant runs in its folder). */
 export function addOrgCommand(token: string, orgId: string | undefined, compose = false): string {
 	const args = `${orgId || ORG_ID_PLACEHOLDER} ${token}`;
-	return compose ? `docker compose -f runner-compose.yml run --rm yard-runner add-org ${args}` : `yard runner add-org ${args}`;
+	return compose ? `docker compose -f runner-compose.yml run --rm yard-runner add-org ${args}` : `yard server add-org ${args}`;
 }
 
 /** A multi runner machine: the runner that is there serves this org too. Nothing to install. */
@@ -103,7 +103,7 @@ function multiSteps(platform: Platform, result: CreatedRunner, orgId: string | u
 			id: "check",
 			title: "Check it",
 			body: "The computer's status lists every organization it serves, and why one is not connected.",
-			code: { text: compose ? "docker compose -f runner-compose.yml run --rm yard-runner status" : "yard runner status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
+			code: { text: compose ? "docker compose -f runner-compose.yml run --rm yard-runner status" : "yard server status", kind: "command", copyLabel: "Copy command", copied: "Command copied" },
 		},
 		{ id: "wait", title: "Waiting for the computer" },
 	];
@@ -226,7 +226,7 @@ export function stillNotOnline(runner: Runner | undefined, now: number): boolean
 }
 
 /** What to run on the machine when it is stuck. */
-export const STUCK_COMMANDS = ["yard runner up", "yard runner service logs"];
+export const STUCK_COMMANDS = ["yard server up", "yard server service logs"];
 
 /**
  * An offline runner that never got going (its setup token unused, never seen, or approved for the vault but never
@@ -236,14 +236,14 @@ export function setupAgain(runner: Pick<Runner, "online" | "setupPending" | "las
 	if (runner.online) return null;
 	if (!runner.setupPending && runner.lastSeenAt && vault !== "waiting") return null;
 	return {
-		notice: runner.setupPending || !runner.lastSeenAt ? "Never connected. Remove it and connect the machine with yard connect, or open its setup steps." : "Not connected since it was approved for the vault. Start it again, or rotate its token under Machine and token.",
+		notice: runner.setupPending || !runner.lastSeenAt ? "Never connected. Remove it and connect the machine with yard server connect, or open its setup steps." : "Not connected since it was approved for the vault. Start it again, or rotate its token under Machine and token.",
 		vaultLabel: vault === "waiting" ? "Vault · waiting for a key (computer offline)" : undefined,
 		// The setup token is still there to show; otherwise a new one comes with a rotation, on Machine and token.
 		tab: runner.setupPending ? undefined : "security",
 	};
 }
 
-/** Yard for desktop's guide, which also lists every download. */
+/** Yard Desktop's guide, which also lists every download. */
 export const DESKTOP_DOCS = "/docs/install/desktop";
 
 export interface DesktopDownload {
@@ -252,7 +252,7 @@ export interface DesktopDownload {
 }
 
 /**
- * Yard for desktop's download for the visitor's system first (from the browser's user agent), then the others.
+ * Yard Desktop's download for the visitor's system first (from the browser's user agent), then the others.
  * Apple silicon cannot be told from Intel by the user agent, so a Mac gets both, Apple silicon first.
  */
 export function desktopDownloads(desktop: { macArm: string; macIntel: string; windows: string; linux: string } | null | undefined, userAgent: string): { primary: DesktopDownload[]; others: DesktopDownload[] } | null {

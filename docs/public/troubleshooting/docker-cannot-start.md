@@ -4,10 +4,10 @@ slug: troubleshooting/docker-cannot-start
 description: A docker program was found, but this account cannot run it.
 section: Reference
 order: 33
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/docker-install.ts
+  - apps/server/src/docker-install.ts
 ---
 
 **Error `YRD-DOCKER-004`.** A `docker` program is on this computer, but it could not be run: its file is not executable for this account, or it is for another kind of processor.

@@ -74,7 +74,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/email/unsubscribe": { policy: "public", query: "u=usr_x&c=comments&t=nope", skipAllowed: true },
 	"GET /v1/runner/releases": { policy: "public" },
 	"GET /v1/runner/releases/{version}/{file}": { policy: "public" },
-	// Yard for desktop's installers (lib/desktop-releases.test.ts); 404 here, where no release holds them.
+	// Yard Desktop's installers (lib/desktop-releases.test.ts); 404 here, where no release holds them.
 	"GET /v1/desktop/latest/{file}": { policy: "public" },
 	"GET /v1/desktop/releases/{tag}/{file}": { policy: "public" },
 
@@ -124,7 +124,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/runners/connect/{code}": { policy: "user" },
 	"POST /v1/runners/connect/{code}/approve": { policy: "user", body: { personal: true } },
 	"POST /v1/runners/connect/{code}/deny": { policy: "user" },
-	// The same flow under its own name (`yard connect`, Yard for desktop): one code for the CLI key and, if chosen, a runner.
+	// The same flow under its own name (`yard server connect`, Yard Desktop): one code for the CLI key and, if chosen, a runner.
 	"POST /v1/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" }, purpose: "connect" } },
 	"POST /v1/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
 	"GET /v1/connect/{code}": { policy: "user" },
@@ -510,7 +510,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/monitors/flows/{id}/test-step": { policy: "ws.edit", body: { step: { id: "s", name: "Health", method: "GET", url: "https://api.northport.dev/health" } } },
 	"GET /v1/monitors/flows/{id}/runs": { policy: "ws.view" },
 	"GET /v1/monitors/runs/{id}": { policy: "ws.view" },
-	// The token in the URL is the credential (asserted in apps/runner/src/monitors-stack.test.ts).
+	// The token in the URL is the credential (asserted in apps/server/src/monitors-stack.test.ts).
 	"POST /v1/hooks/flows/{token}": { policy: "public" },
 	"GET /v1/workspaces/{ws}/monitors/cron": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/cron": { policy: "ws.edit", body: { name: "Nightly backup", schedule: "0 3 * * *" } },

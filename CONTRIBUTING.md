@@ -19,7 +19,7 @@ sent. Copy `.env.example` to `.env` to change ports or origins, or to use a real
 Other ways to run it:
 
 - `bun run build:web && bun run demo`: the whole product with seeded data, a stand-in GitHub and a scripted agent.
-- `./yard server --runner`: the self-hosted server with a runner on this machine ([docs/self-hosting.md](docs/self-hosting.md)).
+- `./yard server instance --runner`: the self-hosted server with a runner on this machine ([docs/self-hosting.md](docs/self-hosting.md)).
 - A runner of your own, with or without Docker: [docs/development.md](docs/development.md#running-a-runner-locally).
 
 ## Test
@@ -44,8 +44,8 @@ A dependency change also changes `THIRD_PARTY_LICENSES.md`: run `bun run license
 - One subject line, a plain sentence that says what the change does: `Give the doc's editor its mods' views through
   the page`. Use the prefix `fix: ` for a bug fix and `docs: ` for a change to documentation only; no other prefixes.
 - No attribution trailers (`Co-Authored-By` and the like).
-- A change to what runs on a runner (`apps/runner`, `docker/box`, `packages/shared/src/protocol`) bumps
-  `apps/runner/src/version.ts` in the same change: see [AGENTS.md](AGENTS.md#commits-and-docs) and
+- A change to what runs on a runner (`apps/server`, `docker/box`, `packages/shared/src/protocol`) bumps
+  `apps/server/src/version.ts` in the same change: see [AGENTS.md](AGENTS.md#commits-and-docs) and
   [docs/runner.md](docs/runner.md) → Versions.
 - Update [docs/roadmap.md](docs/roadmap.md) in the same change: take out what you finished (it goes to
   [docs/changelog.md](docs/changelog.md)) and add what you found still open.

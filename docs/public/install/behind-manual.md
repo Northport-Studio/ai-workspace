@@ -4,9 +4,9 @@ slug: install/behind-manual
 description: Run Yard hosting behind a proxy on a machine where Yard is started by hand or by systemd, without Docker.
 section: Install
 order: 8
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
-  - apps/runner/src/hosting/doctor.ts
+  - apps/server/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts
   - apps/web/src/lib/runners/RunnerHostingSettings.svelte
 ---
@@ -23,7 +23,7 @@ proxy runs on the host too. There is no Docker or compose in this picture.
 ## Steps
 
 1. Set the listen address to `127.0.0.1:8443` and TLS to **Behind another
-   proxy** (Hosting settings, or `yard runner hosting set --listen
+   proxy** (Hosting settings, or `yard server hosting set --listen
    127.0.0.1:8443`).
 2. Copy the config for your proxy from the Hosting settings into the proxy's
    configuration and reload it.

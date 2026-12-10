@@ -4,14 +4,14 @@ slug: install/behind-proxy
 description: Run Yard hosting on a machine where another proxy already holds ports 80 and 443, check it with the hosting doctor, and find the setup page for your proxy.
 section: Install
 order: 4
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
-  - apps/runner/src/hosting/index.ts
-  - apps/runner/src/hosting/docker.ts
-  - apps/runner/src/hosting/doctor.ts
-  - apps/runner/src/hosting/doctor-apply.ts
-  - apps/runner/src/hosting/proxy.ts
-  - apps/runner/src/cli/hosting.ts
+  - apps/server/src/hosting/index.ts
+  - apps/server/src/hosting/docker.ts
+  - apps/server/src/hosting/doctor.ts
+  - apps/server/src/hosting/doctor-apply.ts
+  - apps/server/src/hosting/proxy.ts
+  - apps/server/src/cli/hosting.ts
   - packages/shared/src/protocol/behind-proxy.ts
   - packages/shared/src/protocol/hosting-doctor.ts
   - packages/shared/src/protocol/route-check.ts
@@ -211,7 +211,7 @@ The **Hosting doctor** (see [Ask the hosting doctor](#doctor-first)) is the firs
 
 **Test route**, in the Hosting settings, makes a request to a sample host
 (`doctor-xxxxxx.apps.example.com`) the way a visitor would, and says what is
-missing. On the machine, `yard runner hosting doctor` does the same and adds
+missing. On the machine, `yard server hosting doctor` does the same and adds
 the upstream test: it asks the other proxy's container to open the computer's
 address.
 
@@ -239,7 +239,7 @@ order:
 4. No router with a higher priority claims the name. Yard's router has
    priority 1 on purpose.
 
-**Test route** and `yard runner hosting doctor` run these checks for a sample
+**Test route** and `yard server hosting doctor` run these checks for a sample
 host. The provider-specific steps for Coolify are on [Run a computer on
 Coolify](coolify.md#route).
 

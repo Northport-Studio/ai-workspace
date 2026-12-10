@@ -251,7 +251,7 @@ describe("AI drafts", () => {
 		expect(res.status).toBe(409);
 
 		// Evidence is collected with the workspace's secrets masked: the runner masked them in step results, and a sealed
-		// one is masked again by a runner (`vault.redact`, apps/runner/src/vault.test.ts). The API opens none (decision 22),
+		// one is masked again by a runner (`vault.redact`, apps/server/src/vault.test.ts). The API opens none (decision 22),
 		// not even this one, stored before the vault.
 		const incidentRow = (await t.deps.status.incident(inc.id))!;
 		const page = (await t.deps.status.page(pageId))!;

@@ -4,7 +4,7 @@
  *   bun run scripts/release/env.ts           write them
  *   bun run scripts/release/env.ts --check   fail when one differs from what would be written, or compose.yml is off
  *
- * - `.env.example`: development, from the API's schema (apps/api/src/env.ts) and the runner's (apps/runner/src/env.ts).
+ * - `.env.example`: development, from the API's schema (apps/api/src/env.ts) and the runner's (apps/server/src/env.ts).
  * - `deploy/.env.example`: the team install, every variable compose.yml reads, described by those schemas.
  * - `deploy/runner-compose.yml`: `runnerCompose()` for the official API, the file Coolify and Portainer point at.
  */
@@ -12,7 +12,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EnvSchema } from "../../apps/api/src/env.ts";
 import { REPO_COMPOSE_API, runnerCompose } from "../../apps/api/src/lib/install-scripts.ts";
-import { RunnerEnvSchema } from "../../apps/runner/src/env.ts";
+import { RunnerEnvSchema } from "../../apps/server/src/env.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 
@@ -98,7 +98,7 @@ function schemaSection(title: string, shape: Shape): string {
 /** `.env.example` at the root: every variable of the API, the web build and the runner, for development. */
 export function devEnvExample(): string {
 	const web = [section("Web (apps/web)"), entry("VITE_PUBLIC_API_URL", EXTRA.VITE_PUBLIC_API_URL!, EXTRA.VITE_PUBLIC_API_URL!.example!, true)].join("\n\n");
-	return `${[HEADER("apps/api/src/env.ts and apps/runner/src/env.ts"), schemaSection("API (apps/api)", EnvSchema.shape), web, schemaSection("Runner (apps/runner)", RunnerEnvSchema.shape)].join("\n\n")}\n`;
+	return `${[HEADER("apps/api/src/env.ts and apps/server/src/env.ts"), schemaSection("API (apps/api)", EnvSchema.shape), web, schemaSection("Runner (apps/server)", RunnerEnvSchema.shape)].join("\n\n")}\n`;
 }
 
 export interface ComposeVariable {
@@ -154,7 +154,7 @@ export function checkCompose(compose: Compose): string[] {
 export function deployEnvExample(compose: Compose): string {
 	const describe = (name: string): Meta => {
 		const meta = EXTRA[name] ?? metaOf(EnvSchema.shape, name) ?? metaOf(RunnerEnvSchema.shape, name);
-		if (!meta) throw new Error(`compose.yml reads ${name}, which neither apps/api/src/env.ts, apps/runner/src/env.ts nor scripts/release/env.ts describes`);
+		if (!meta) throw new Error(`compose.yml reads ${name}, which neither apps/api/src/env.ts, apps/server/src/env.ts nor scripts/release/env.ts describes`);
 		return meta;
 	};
 	const deployed: Compose = { services: Object.fromEntries(Object.entries(compose.services).filter(([, s]) => !s.profiles?.includes("dev"))) };
@@ -167,7 +167,7 @@ export function deployEnvExample(compose: Compose): string {
 		list.push(entry(v.name, describe(v.name), value, v.required || v.name in DEPLOY_VALUES));
 		bySection.set(title, list);
 	}
-	const head = [HEADER("compose.yml, apps/api/src/env.ts and apps/runner/src/env.ts"), "# Copy to deploy/.env and fill in: docker compose --env-file deploy/.env up -d --build (docs/deploy.md)."].join("\n");
+	const head = [HEADER("compose.yml, apps/api/src/env.ts and apps/server/src/env.ts"), "# Copy to deploy/.env and fill in: docker compose --env-file deploy/.env up -d --build (docs/deploy.md)."].join("\n");
 	const sections = [...bySection].map(([title, entries]) => (title === "compose" ? entries.join("\n\n") : [section(title), ...entries].join("\n\n")));
 	return `${[head, ...sections].join("\n\n")}\n`;
 }

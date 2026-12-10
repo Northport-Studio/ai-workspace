@@ -1,6 +1,6 @@
 /**
  * Grok runs on API keys only (Phase 13): a person's key goes to their own turns and nowhere else. The runner is stubbed
- * here, capturing what each turn is handed; `apps/runner/src/agent/adapters/acp.test.ts` follows the key from there.
+ * here, capturing what each turn is handed; `apps/server/src/agent/adapters/acp.test.ts` follows the key from there.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

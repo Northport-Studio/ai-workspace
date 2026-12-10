@@ -198,7 +198,7 @@ export class Desktop {
 			this.error = err instanceof Error ? err.message : String(err);
 		}
 	};
-	/** Welcome's Connect, and "Run workspaces on this computer" later: `yard connect`, one code in the browser. */
+	/** Welcome's Connect, and "Run workspaces on this computer" later: `yard server connect`, one code in the browser. */
 	connect = () => this.act("/api/connect");
 	install = (dep: string) => this.act("/api/install", { dep });
 	fix = (fix: string) => this.act("/api/fix", { fix });

@@ -108,7 +108,7 @@ export function connectUrl(current: URL | string, open: boolean, workspaceId?: s
 	return `${url.pathname}${url.search.replace(new RegExp(`${CONNECT_PARAM}=(&|$)`), `${CONNECT_PARAM}$1`)}${url.hash}`;
 }
 
-/** The confirmation page a code opens (`yard connect` prints the same address); `workspace` pre-checks that workspace. */
+/** The confirmation page a code opens (`yard server connect` prints the same address); `workspace` pre-checks that workspace. */
 export function connectPageUrl(code: string, workspaceId?: string | null): string {
 	const params = new URLSearchParams({ code });
 	if (workspaceId) params.set("workspace", workspaceId);

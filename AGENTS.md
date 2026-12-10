@@ -9,7 +9,7 @@ the visual contract: `docs/design/`.
 | Path | What it is |
 | --- | --- |
 | `apps/api` | Hono + OpenAPI. Auth, Postgres (drizzle), signed URLs, realtime relay. |
-| `apps/runner` | Daemon on any machine. Owns files, POSIX users, containers, git, terminals, agents. |
+| `apps/server` | Daemon on any machine. Owns files, POSIX users, containers, git, terminals, agents. |
 | `apps/web` | SvelteKit 3 static SPA, Svelte 5 runes, Tailwind 4. |
 | `packages/shared` | Contract schemas, generated OpenAPI types + client, wire protocols, UI components (`ui/`). |
 | `docker/box` | Image every workspace/container box runs. |
@@ -29,13 +29,13 @@ the visual contract: `docs/design/`.
   driver exists for tests only and refuses to start without
   `RUNNER_UNSAFE_NO_ISOLATION=1`.
 - **Path safety.** Every path that arrives over the wire goes through
-  `apps/runner/src/fs/jail.ts`, which `lstat`s and `realpath`s every
+  `apps/server/src/fs/jail.ts`, which `lstat`s and `realpath`s every
   component. Never `resolve()` + `startsWith()` alone: a committed symlink
   walks straight through it.
 - **The runner never follows a path a box can influence.** Files in a
   workspace home belong to the workspace user, who can plant symlinks. Code
   on the runner host reads and writes them only through
-  `apps/runner/src/fs/safe.ts` (`safeRead`, `safeWrite`, `safeCopy`, …),
+  `apps/server/src/fs/safe.ts` (`safeRead`, `safeWrite`, `safeCopy`, …),
   never with `readFileSync` / `writeFileSync` on a joined path. Ids and
   paths stored in canvas documents come from browsers: validate them in the
   schema (`BlockId`, `BlockPath`, `NoteFile`) before they become file names.
@@ -69,7 +69,7 @@ the visual contract: `docs/design/`.
   to edit source files.
 - **Never** mount `docker.sock` into a box, run a box privileged, or disable
   the origin guard. Docker for a workspace runs only in its Sysbox sidecar
-  (`apps/runner/src/box/docker-sidecar.ts`, `--runtime sysbox-runc`), never
+  (`apps/server/src/box/docker-sidecar.ts`, `--runtime sysbox-runc`), never
   with the host's socket, `--privileged` or an added capability; boxes only
   get the sidecar's socket directory, network and `DOCKER_HOST`.
 
@@ -165,24 +165,24 @@ the visual contract: `docs/design/`.
   policy and a valid sample request. The test fails for a route that is not
   listed, and calls each one as an anonymous visitor, a member of another
   organization, a viewer, a member and an admin.
-- Full-stack tests (`apps/runner/src/*.test.ts`) boot a real API and a real
+- Full-stack tests (`apps/server/src/*.test.ts`) boot a real API and a real
   runner with the process driver, a stand-in GitHub and an in-memory S3
-  (`apps/runner/src/testing/stack.ts`). Agent behaviour is driven by the
+  (`apps/server/src/testing/stack.ts`). Agent behaviour is driven by the
   scripted agent (`docker/box/fake-agent.ts`).
 - Browser journeys live in `e2e/` and use `e2e/harness.ts`. Wait on
   conditions, not on time.
 - Changing a prompt, an agent adapter or a sign-in driver: update the
-  captured samples in `apps/runner/src/agent/adapters/__fixtures__/` from
+  captured samples in `apps/server/src/agent/adapters/__fixtures__/` from
   the real CLI first.
 
 ## Commits and docs
 
 - Plain conventional commit messages, no attribution trailers.
-- **Runner version.** A change to what runs on a runner (`apps/runner`,
+- **Runner version.** A change to what runs on a runner (`apps/server`,
   `docker/box`, the link protocol and contract in
   `packages/shared/src/protocol`) bumps the root `VERSION` file in the same
   change (`bun run release version set <v>`, which also writes
-  `apps/runner/src/version.ts` and the desktop app's version; `bun run check`
+  `apps/server/src/version.ts` and the desktop app's version; `bun run check`
   fails when they differ), or runners are never offered the build. Use a **patch** for a
   small fix older runners can do without until the next minor. Use a
   **minor** when the API now needs something from the runner (a new link

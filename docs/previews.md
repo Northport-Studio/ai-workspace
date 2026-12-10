@@ -36,7 +36,7 @@ browser ──HTTPS + WS──▶ API (preview host) ══ runner link: preview
    tunnel). A WebSocket is `open` with `websocket: true`, answered by
    `ws.open` (or a refusal as `response`), then `ws.frame` both ways. Each
    link stream carries one exchange.
-3. The runner (`apps/runner/src/box/port-proxy.ts`) never connects to a
+3. The runner (`apps/server/src/box/port-proxy.ts`) never connects to a
    box's address: a runner in a container or on Docker Desktop has no route
    to it, and dev servers usually listen on 127.0.0.1 only. Instead, every
    TCP connection is a small relay **inside the box**: `docker exec -i …
@@ -131,7 +131,7 @@ between runners (roadmap). A runner older than 0.39.0 is told to update.
 
 **How a request reaches the box.** The API sends `preview.publish` (a
 `PublishedRoute`: box, port, host, `edge`, visibility, until, the listening
-pid). The runner (`apps/runner/src/hosting/published.ts`) writes
+pid). The runner (`apps/server/src/hosting/published.ts`) writes
 `dynamic/port-<id>.yml`: one router for the host, to the runner's own
 hosting server (`daemonUrl`), with `yard-team-auth` for a team host and
 `yard-strip-headers`; an edge name goes on the `tunnel` entrypoint, or

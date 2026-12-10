@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * Yard for desktop's downloads on a public page (the docs), read in the browser once it runs. Until then (and without
+	 * Yard Desktop's downloads on a public page (the docs), read in the browser once it runs. Until then (and without
 	 * scripts) it says where they appear. Logic: `desktop-downloads-live.svelte.ts`. As a docs demo, `live` comes from
 	 * the demo's props (`#lib/docs/demos`).
 	 */
@@ -20,7 +20,7 @@
 	{#if live.phase === "ready" && live.downloads}
 		<DesktopDownloadButtons downloads={live.downloads} />
 	{:else if live.phase === "none"}
-		<p class="m-0 text-small text-fg-muted">This Yard does not publish Yard for desktop.</p>
+		<p class="m-0 text-small text-fg-muted">This Yard does not publish Yard Desktop.</p>
 	{:else}
 		<p class="m-0 text-small text-fg-muted">The downloads for your system appear here.</p>
 	{/if}

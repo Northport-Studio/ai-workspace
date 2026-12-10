@@ -489,7 +489,7 @@ record({ type: "user", message: { role: "user", content: prompt.match(/<message>
 }
 
 // --- subagents ---------------------------------------------------------------------
-// The events Claude Code prints for one (see apps/runner/src/agent/adapters/__fixtures__/claude-subagent.jsonl).
+// The events Claude Code prints for one (see apps/server/src/agent/adapters/__fixtures__/claude-subagent.jsonl).
 const background = new Set<Promise<string>>();
 let tasks = 0;
 
@@ -677,7 +677,7 @@ for (let i = 0; i < lines.length; i++) {
 		const message = rest ? `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + Number(rest)}` : "You've hit your usage limit.";
 		await finish(message, true);
 	} else if (cmd === "limits") {
-		// The shape of a captured event (apps/runner/src/agent/adapters/__fixtures__/claude.jsonl).
+		// The shape of a captured event (apps/server/src/agent/adapters/__fixtures__/claude.jsonl).
 		const [five, week] = rest.split(" ").map(Number);
 		const now = Math.floor(Date.now() / 1000);
 		const unifiedWindows = { five_hour: { utilization: (five ?? 0) / 100, resetsAt: now + 2 * 3600 }, seven_day: { utilization: (week ?? 0) / 100, resetsAt: now + 3 * 86400 } };

@@ -5,13 +5,13 @@ description: What already fails on the base branch, so agents fix only the failu
 section: How-to
 group: Run a project
 order: 19
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/lib/test-runs.ts
   - apps/api/src/lib/github/pulls.ts
   - apps/api/src/v1/tests.ts
-  - apps/runner/src/tests/*.ts
+  - apps/server/src/tests/*.ts
   - packages/shared/src/tests/*.ts
   - packages/shared/ui/container/CriterionNote.svelte
   - apps/web/src/lib/editor/criteria-notes.ts
@@ -105,12 +105,12 @@ others: one journey, one package's unit tests, a script such as
 `yard tests base <repo>` checks those against the base branch:
 
 ```
-yard run -- bun test ./src            # in apps/runner, fails with 14
+yard run -- bun test ./src            # in apps/server, fails with 14
 yard tests base ai-workspace          # the same command, on main
 ```
 
 ```
-ai-workspace · ran `bun test ./src` in apps/runner on main@a1b2c3d (here: 14 failed, 3 min ago)
+ai-workspace · ran `bun test ./src` in apps/server on main@a1b2c3d (here: 14 failed, 3 min ago)
 New failures (0)
 Also fail on main (14):  src/box/docker.test.ts › docker › copies the tools
                          …

@@ -1,13 +1,13 @@
 import { z } from "zod";
 
 /**
- * Connecting a machine without a token to copy (docs/runner.md → Connect). The machine (`yard connect`, Yard for
+ * Connecting a machine without a token to copy (docs/runner.md → Connect). The machine (`yard server connect`, Yard for
  * desktop) starts a connection and shows a code and a link; the person opens the link where they are signed in, sees
  * the machine, and chooses what it may do: use Yard from its terminal (always, for `connect`), and, if they want, run
  * workspaces as a runner: their own (personal) or of organizations they administer, allowed in workspaces they pick.
  * The machine, polling with its device token, receives the CLI key and one setup token per runner, exactly once.
  *
- * `setup` and `add` are what older `yard runner connect` binaries ask for: runners only, no CLI key.
+ * `setup` and `add` are what older `yard server connect` binaries ask for: runners only, no CLI key.
  */
 
 export const RunnerConnectPurpose = z.enum(["setup", "add", "connect"]).meta({ id: "RunnerConnectPurpose" });

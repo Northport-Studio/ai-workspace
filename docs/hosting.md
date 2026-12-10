@@ -39,10 +39,10 @@ a self-hosted Yard) is under [Running a Yard instance](#running-a-yard-instance)
 | Part | Where it lives |
 | --- | --- |
 | Settings: on/off, domain, TLS mode, max apps, free subdomain, "Use for workspaces" | the `runner` row; edited in Yard, pushed to the runner (`hosting.configure`) on every welcome and after every change. The database is the source of truth. |
-| Machine-local settings: where the proxy listens, certificate files, ACME email, the Cloudflare token file, the sign-in URL, the tunnel port | the runner's `config.json` → `hosting` (or `RUNNER_HOSTING_*` env), changed with `yard runner hosting set`. They never leave the machine. See [runner.md](runner.md#hosting). |
-| Live state: proxy up or down, ports, certificate, Docker, tunnel, last error | reported by the runner (`hosting.state`), shown in the runner's Hosting section and by `yard runner hosting status` |
+| Machine-local settings: where the proxy listens, certificate files, ACME email, the Cloudflare token file, the sign-in URL, the tunnel port | the runner's `config.json` → `hosting` (or `RUNNER_HOSTING_*` env), changed with `yard server hosting set`. They never leave the machine. See [runner.md](runner.md#hosting). |
+| Live state: proxy up or down, ports, certificate, Docker, tunnel, last error | reported by the runner (`hosting.state`), shown in the runner's Hosting section and by `yard server hosting status` |
 
-The runner part is `apps/runner/src/hosting/`:
+The runner part is `apps/server/src/hosting/`:
 `index.ts` (the `Hosting` module on the runner's RPC registry, started and
 stopped by `hosting.configure`, which answers within about 20 seconds and
 reports the rest through `hosting.state`), `proxy.ts` (Traefik), `apps.ts`,
@@ -119,7 +119,7 @@ Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
 
 - **Detection.** When `listenFrom` is `default` and the port the proxy wants
   (443, and 80 with `http01`) is held by someone else, `apply()` goes behind
-  it (`detectBehind` in `apps/runner/src/hosting/index.ts`). `portOwner`
+  it (`detectBehind` in `apps/server/src/hosting/index.ts`). `portOwner`
   names the holder: `docker ps` first (`portHolder`), then `ss -ltnp`
   (`hostProcessOn`). The runner listens on `127.0.0.1:8443` (the next free
   port when taken), TLS becomes `off`, no :80 is bound, and
@@ -142,11 +142,11 @@ Coolify's own Traefik (`coolify-proxy`), nginx or Caddy may hold ports 80 and
 - **Checks.** `POST …/hosting/test-route` (the "Test route" button) requests
   `https://doctor-xxxxxx.<domain>/.well-known/yard-runner` from the API and
   `diagnoseRoute` (`route-check.ts`) names the cause: DNS, unreachable,
-  certificate, no router, upstream, wrong target. `yard runner hosting
+  certificate, no router, upstream, wrong target. `yard server hosting
   doctor` adds the upstream test from inside the front proxy's container
   (`docker exec <proxy> wget|curl …`) and the same sample host.
 
-- **Doctor.** `apps/runner/src/hosting/doctor.ts` is pure over an injected
+- **Doctor.** `apps/server/src/hosting/doctor.ts` is pure over an injected
   environment and read-only: it states the mode (`host-direct`, `container`,
   `coolify`, `host-proxy`, `standalone`), runs the checks (holder, proxy
   networks and gateways from one `docker inspect`, reachability, exec probe,
@@ -345,7 +345,7 @@ the machine.
 | Mode | How | Needs on the machine |
 | --- | --- | --- |
 | `off` | something in front (a proxy or tunnel) serves https; `listen` is plain http. The settings show it as **Behind another proxy** when a port holder was detected or the listen address is private | nothing |
-| `manual` | your certificate and key files, which you renew | `yard runner hosting set --cert … --key …` |
+| `manual` | your certificate and key files, which you renew | `yard server hosting set --cert … --key …` |
 | `http01` | Let's Encrypt, one certificate per router, asked for when the router appears; `:80` serves the challenge and redirects to https | port 80 free; `--acme-email` recommended |
 | `dns01` | one wildcard certificate for `<domain>` and `*.<domain>` by DNS-01, Cloudflare only | `--dns-token-file <file>` (0600, a token that may edit the zone), mounted read-only into the proxy as `CF_DNS_API_TOKEN_FILE` |
 
@@ -978,7 +978,7 @@ be sent to sign-in, for a `public` one that it needs its own auth and CORS.
 | Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
 | Link | `/ws/runner`, protocol 3 | `RunnerCapabilities.hosting = { docker, maxApps }`; an older runner has no hosting |
 | Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
-| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>`; for boxes `yard-box-<workspace>` and, with Docker inside containers, `yard-ws-<workspace>` | `hostedNames`; every network gets a subnet of `RUNNER_NETWORK_POOL` (`apps/runner/src/net-pool.ts`, 10.213.0.0/16 in /24s by default). A project's network goes when its last app stops, on reset, and in the runner's sweep (start and health check) of its networks no app is on; a box network goes with the workspace's last box |
+| Docker names | `yard-proxy-<id>` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>`; for boxes `yard-box-<workspace>` and, with Docker inside containers, `yard-ws-<workspace>` | `hostedNames`; every network gets a subnet of `RUNNER_NETWORK_POOL` (`apps/server/src/net-pool.ts`, 10.213.0.0/16 in /24s by default). A project's network goes when its last app stops, on reset, and in the runner's sweep (start and health check) of its networks no app is on; a box network goes with the workspace's last box |
 | Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
 | UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps under "Base branch", "Hosted on", Environments, Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
 | Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc`, `apenv` | |
@@ -1008,7 +1008,7 @@ database over; nothing has to be done by hand:
   its data kept. The admin can turn such a runner into the edge.
 - The `hoster` table is dropped.
 
-On the machine (`apps/runner/src/hosting/migrate.ts`), on
+On the machine (`apps/server/src/hosting/migrate.ts`), on
 the first start after `yard update`:
 
 - `<data>/hoster/hoster.json` is read: `listen`, `cert`, `key` and `webUrl`
@@ -1017,12 +1017,10 @@ the first start after `yard update`:
   (hosting-only) runner.
 - The file becomes `hoster.json.migrated` and `<data>/hoster` moves to
   `<data>/hosting`.
-- `yard hoster up|start|status|doctor` stay for one release as an alias
-  that prints the new command. `start` (what a hoster's service ran) runs
-  `yard runner start`; if the machine also has a runner of its own with a
-  different token, it says that runner hosts now and exits 0, and the former
-  hoster shows as a separate hosting-only runner to remove once its apps
-  have moved.
+- `yard hoster` was an alias for one release and is gone: a former
+  hoster's service is reinstalled with `yard server service install`. A
+  former hoster on a machine that also has a runner of its own shows as a
+  separate hosting-only runner to remove once its apps have moved.
 
 ## Running a Yard instance
 
@@ -1097,9 +1095,9 @@ personal key.
 A runner connects to `https://api.useyard.app` unless told otherwise. For a
 self-hosted Yard:
 
-- `yard runner up --token <token> --server <url>`: with `--token`, the API to
+- `yard server up --token <token> --server <url>`: with `--token`, the API to
   connect to.
-- `yard runner config set api <url>`: point an existing runner at another
+- `yard server config set api <url>`: point an existing runner at another
   API. The token is checked against it first.
 
 The install script's own `--server <url>` option, and downloading the script
@@ -1118,7 +1116,7 @@ For the hosted Yard's edge on `yrd.sh`:
 - **DNS for `yrd.sh`:** `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh` → the edge
   runner's machine, and the `_yard-verify` record (or an admin vouch).
 - **Wildcard certificate:** the edge runner on `dns01` with a Cloudflare
-  token file for the `yrd.sh` zone (`yard runner hosting set
+  token file for the `yrd.sh` zone (`yard server hosting set
   --dns-token-file …`), then **Public edge** on in its admin settings.
 
 ## What is not built
@@ -1139,7 +1137,7 @@ Open work is in the [roadmap](roadmap.md); out of scope for this design:
   their config layer of their own, pinning one to a commit or tag, promoting
   a build from one to another and copying data between them are not.
 - Moving the runner's direct address behind the same Traefik. A direct
-  address and hosting cannot share `:443`; `yard runner doctor` and
-  `yard runner hosting doctor` report the clash.
+  address and hosting cannot share `:443`; `yard server doctor` and
+  `yard server hosting doctor` report the clash.
 
 Which address the runner listens on behind an existing proxy, and how to read a 502: [Behind an existing proxy](public/install/behind-proxy.md#existing).

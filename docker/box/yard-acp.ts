@@ -7,7 +7,7 @@
  *   --model <id>       ask the session for this model
  *   --key-env <name>   the environment variable holding the person's API key
  *
- * It prints one JSON line per update, which `apps/runner/src/agent/adapters/acp.ts` reads:
+ * It prints one JSON line per update, which `apps/server/src/agent/adapters/acp.ts` reads:
  *
  *   {"type":"session","id":"…","model":"…"}
  *   {"type":"text","text":"…"}

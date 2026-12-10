@@ -14,17 +14,17 @@ import { clientIp, requireAuth } from "../middleware/auth.ts";
 const CodeParam = z.object({ code: z.string() });
 const CONNECT_TTL_MS = 15 * 60_000;
 const SECRET_NAME = "runner-connect-tokens";
-/** What the CLI key of a connected machine may do: what `yard login` asked for by default. */
+/** What the CLI key of a connected machine may do: what `yard server connect` asked for by default. */
 const CLI_SCOPES = ["read", "write", "runners"];
 
 /**
- * The routes, once per prefix: `/connect` is the one flow (`yard connect`, Yard for desktop); `/runners/connect` is
- * what older `yard runner connect` binaries call. Same handlers, same rows.
+ * The routes, once per prefix: `/connect` is the one flow (`yard server connect`, Yard Desktop); `/runners/connect` is
+ * what older `yard server connect` binaries call. Same handlers, same rows.
  */
 function routes(prefix: "/connect" | "/runners/connect") {
 	const tags = prefix === "/connect" ? ["connect"] : ["runners"];
 	const old = prefix !== "/connect";
-	const note = old ? " (older yard runner connect; same as /connect)" : "";
+	const note = old ? " (older yard server connect; same as /connect)" : "";
 	return {
 		start: createRoute({ method: "post", path: `${prefix}/start`, tags, summary: `Start connecting a machine: a code to confirm in the browser${note}`, request: { body: jsonBody(RunnerConnectStartBody) }, responses: { 200: jsonRes(RunnerConnectStart), ...errorResponses } }),
 		poll: createRoute({ method: "post", path: `${prefix}/poll`, tags, summary: `Whether the person confirmed; the CLI key and the runners' setup tokens, once${note}`, request: { body: jsonBody(z.object({ deviceToken: z.string().min(10) })) }, responses: { 200: jsonRes(RunnerConnectPoll), ...errorResponses } }),
@@ -57,8 +57,8 @@ const unseal = (raw: string): Sealed => {
 };
 
 /**
- * Connecting a machine (docs/runner.md → Connect): `yard connect`, Yard for desktop's Connect, and older
- * `yard runner connect`. A device-code flow: the machine shows a code, the person confirms it in the browser and
+ * Connecting a machine (docs/runner.md → Connect): `yard server connect`, Yard Desktop's Connect, and older
+ * `yard server connect`. A device-code flow: the machine shows a code, the person confirms it in the browser and
  * chooses what the machine may do, and the machine picks up its CLI key and setup tokens once. Nothing to copy.
  */
 export function registerRunnerConnectRoutes(v1: App, deps: AppDeps): void {

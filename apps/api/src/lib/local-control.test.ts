@@ -17,7 +17,7 @@ describe("local control as the API answers it", () => {
 		expect(new RunnerCallError("timeout", "x").status).toBe(504);
 	});
 
-	test("Yard for desktop's downloads are offered only where they are published", () => {
+	test("Yard Desktop's downloads are offered only where they are published", () => {
 		expect(desktopDownloads(undefined)).toBeNull();
 		expect(desktopDownloads(" ")).toBeNull();
 		expect(desktopDownloads("https://downloads.example.com/yard/")).toEqual({

@@ -17,7 +17,7 @@
 #   of processes and threads, so something could not start (Chromium's tabs
 #   crash, a test runner aborts).
 # - it ended by a signal and the runner wrote a kill record (/run/yard/kills/,
-#   `apps/runner/src/box/kills.ts`) after it started, for this shell, its turn
+#   `apps/server/src/box/kills.ts`) after it started, for this shell, its turn
 #   or the whole box: Yard stopped it, and the record says why.
 # - exit 137 with none of the above: a SIGKILL from inside the box (a tool's
 #   own time-out, `kill -9`), not memory and not Yard.

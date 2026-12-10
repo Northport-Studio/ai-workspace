@@ -38,7 +38,7 @@ the person switches the driver to manual: wizard answers and blind Enters
 stop, while URL detection and the credentials check go on, so a successful
 sign-in is saved as before.
 
-The timings of the Claude driver (`apps/runner/src/agent/login/claude.ts`)
+The timings of the Claude driver (`apps/server/src/agent/login/claude.ts`)
 were tuned against the real CLI and should not be changed casually: 600 ms
 output polling, 12 s to decide "already signed in", 15 s to find the URL,
 blind Enter at 15 s and 18 s after the code, `/exit` at 23 s, kill at 90 s.
@@ -150,7 +150,7 @@ browser ──POST /v1/chats/{id}/messages──▶ API ──agent.turn stream�
   every failed chat and every project that failed while being created.
 - The runner turns each CLI's own output format into the same `AgentEvent`s
   (`packages/shared/src/contract/agent-events.ts`): text, tool steps, the
-  to-do list, errors. Adapters live in `apps/runner/src/agent/adapters/`,
+  to-do list, errors. Adapters live in `apps/server/src/agent/adapters/`,
   with captured output in `__fixtures__/`.
 - The API relays text and tool steps to everyone on the workspace channel as
   they arrive, and stores the finished reply. Anything that looks like a
@@ -214,7 +214,7 @@ chat's agent as its interactive CLI (`adapter.interactiveArgv`: `claude
 --resume <id>`, `codex resume <id>`; Cursor has none) on a `PtySession` in
 the box, over the `agent.terminal` stream:
 
-- `AgentTerminal` (`apps/runner/src/agent/terminal.ts`) shares a turn's
+- `AgentTerminal` (`apps/server/src/agent/terminal.ts`) shares a turn's
   setup: credentials and `linkSessions`, the 2 s credential watch, the env
   and process tags, and a slot in the runner's queue. It runs without
   `CI`/`NO_COLOR`; first-run screens are pre-answered in the CLI's settings.
@@ -229,7 +229,7 @@ the box, over the `agent.terminal` stream:
   todos, subagents, and `turn_end`. Parsers are tested against transcripts of
   the real CLIs in `__fixtures__/`.
 - The reply text before the transcript has it (`ScreenReply`,
-  `apps/runner/src/agent/screen.ts`, from runners after 0.36.1): the PTY's
+  `apps/server/src/agent/screen.ts`, from runners after 0.36.1): the PTY's
   output also goes through a headless terminal (`@xterm/headless`) of the
   session's size. From a prompt in the transcript (`terminal_input`) to
   `turn_end`, the screen is read at most every 150 ms and
@@ -430,7 +430,7 @@ and `done → ready | draft`; anything else is refused
   to update it per step, to use phases for bigger work and to commit once
   per phase, staging only that phase's paths; follow-up turns on a working
   or done project add their steps to it. The runner's file poller
-  (`pollFiles` in `apps/runner/src/doc/store.ts`) parses it with
+  (`pollFiles` in `apps/server/src/doc/store.ts`) parses it with
   `parseProgressFile` (`packages/shared/src/progress.ts`) and emits
   `container.progress` when it changes; `container.status` returns it too,
   so `refresh()` restores it after a missed event. The API stores it in

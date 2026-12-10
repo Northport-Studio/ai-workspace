@@ -1,15 +1,15 @@
 /**
  * The public install scripts (`GET /install.sh`, `GET /install.ps1`). They
  * only install: download the newest `yard` build from this API, verify its
- * checksum, put it in place, and end with "Next: yard connect" (a code
+ * checksum, put it in place, and end with "Next: yard server connect" (a code
  * confirmed in the browser; docs/runner.md → Install). They ask for no token
  * and no account. The API URL is baked in. `--token` / `YARD_TOKEN` still hand
- * over to `yard runner up` (older Runners pages and scripts), undocumented.
+ * over to `yard server up` (older Runners pages and scripts), undocumented.
  */
 
 const safeUrl = (url: string) => url.replace(/[^A-Za-z0-9:/._-]/g, "");
 
-/** The official Yard: `yard connect` needs no --server for it. */
+/** The official Yard: `yard server connect` needs no --server for it. */
 const OFFICIAL_API = "https://api.useyard.app";
 /** The API deploy/runner-compose.yml (the repository's copy of `runnerCompose()`) defaults to. */
 export const REPO_COMPOSE_API = OFFICIAL_API;
@@ -21,13 +21,13 @@ export function installSh(apiUrl: string): string {
 #
 #   curl -fsSL ${api}/install.sh | sh
 #
-# Then connect the machine: yard connect (it shows a code; confirm it in the browser, and choose what this machine may
+# Then connect the machine: yard server connect (it shows a code; confirm it in the browser, and choose what this machine may
 # do: use Yard from its terminal, and run workspaces if you want).
 #
 # Options:
 #   --server <url>    another Yard than the one this script came from (or YARD_SERVER)
 #   --dir <path>      where to put the executable (default: /usr/local/bin as root, ~/.yard/bin otherwise)
-#   --data-dir <path> where a runner here keeps its data (or YARD_DATA_DIR); passed on to "yard connect"
+#   --data-dir <path> where a runner here keeps its data (or YARD_DATA_DIR); passed on to "yard server connect"
 #   --yes             add the folder to PATH in the shell's profile without asking
 #
 # The executable's folder is added to PATH in the shell's profile when you say yes (Enter), or with --yes; another
@@ -168,7 +168,7 @@ export PATH
 if [ -z "$TOKEN" ]; then
 	SERVER_FLAG=""
 	if [ "$API" != "${OFFICIAL_API}" ]; then SERVER_FLAG=" --server $API"; fi
-	echo "Next: yard connect$SERVER_FLAG\${DATA_DIR:+ --data-dir $DATA_DIR}   (shows a code: confirm it in the browser where you use Yard)"
+	echo "Next: yard server connect$SERVER_FLAG\${DATA_DIR:+ --data-dir $DATA_DIR}   (shows a code: confirm it in the browser where you use Yard)"
 	exit 0
 fi
 if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service $EXTRA"; fi
@@ -177,9 +177,9 @@ if [ "$SERVICE" -eq 1 ]; then EXTRA="--service $EXTRA"; else EXTRA="--no-service
 YARD_INSTALLER=1
 export YARD_INSTALLER
 if [ -n "$DATA_DIR" ]; then
-	exec "$DIR/yard" runner up --server "$API" --token "$TOKEN" --data-dir "$DATA_DIR" $EXTRA
+	exec "$DIR/yard" server up --server "$API" --token "$TOKEN" --data-dir "$DATA_DIR" $EXTRA
 fi
-exec "$DIR/yard" runner up --server "$API" --token "$TOKEN" $EXTRA
+exec "$DIR/yard" server up --server "$API" --token "$TOKEN" $EXTRA
 `;
 }
 
@@ -189,12 +189,12 @@ export function installPs1(apiUrl: string): string {
 #
 #   irm ${api}/install.ps1 | iex
 #
-# Then connect the machine: yard connect (it shows a code; confirm it in the browser, and choose what this machine may
+# Then connect the machine: yard server connect (it shows a code; confirm it in the browser, and choose what this machine may
 # do: use Yard from its terminal, and run workspaces if you want; boxes are Linux containers under Docker Desktop,
 # experimental on Windows).
 #
 # Variables: YARD_SERVER (another Yard), YARD_DIR (install directory), YARD_DATA_DIR (a runner's data directory, passed
-# on to yard connect). The install directory is added to the user Path; the line that adds it to the running session
+# on to yard server connect). The install directory is added to the user Path; the line that adds it to the running session
 # is printed.
 #
 # Run again, it updates yard.exe in place and restarts the runner's scheduled task: the way to update a runner that
@@ -255,19 +255,19 @@ if (-not $Token) {
 		# Ending the task ends its launcher, not always the runner it started: stop those too.
 		Get-Process -Name yard -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Dir, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
 		foreach ($Task in $Tasks) { Start-ScheduledTask -InputObject $Task }
-		Write-Host "Restarted: $(($Tasks | ForEach-Object { $_.TaskName }) -join ', '). Check it with: yard runner service status"
+		Write-Host "Restarted: $(($Tasks | ForEach-Object { $_.TaskName }) -join ', '). Check it with: yard server service status"
 		return
 	}
 	if ($Updating) {
-		Write-Host "Updated. Restart Yard to use it (stop the running one, then: yard runner start)"
+		Write-Host "Updated. Restart Yard to use it (stop the running one, then: yard server start)"
 		return
 	}
 	$ServerArgs = if ($Api -ne "${OFFICIAL_API}") { " --server $Api" } else { "" }
 	$DataDirText = if ($DataDir) { " --data-dir $DataDir" } else { "" }
-	Write-Host "Next: yard connect$ServerArgs$DataDirText   (shows a code: confirm it in the browser where you use Yard)"
+	Write-Host "Next: yard server connect$ServerArgs$DataDirText   (shows a code: confirm it in the browser where you use Yard)"
 	return
 }
-& $Exe runner up --server $Api --token $Token @DataDirArgs
+& $Exe server up --server $Api --token $Token @DataDirArgs
 `;
 }
 
@@ -278,7 +278,7 @@ if (-not $Token) {
  * 4: the service (still `yard-runner`) takes `connect` and other runner commands, and needs no token.
  * 5: the server is YARD_SERVER, as everywhere else; RUNNER_API_URL, set by the older files' deployments, is its fallback.
  */
-export const RUNNER_COMPOSE_VERSION = 5;
+export const RUNNER_COMPOSE_VERSION = 6;
 
 /**
  * `GET /runner-compose.yml`: the runner as one container, for hosts that deploy a compose file (Coolify, Portainer,
@@ -372,13 +372,13 @@ services:
         fi
         curl -fsSL "$$YARD_SERVER/install.sh" | sh -s -- --dir /usr/local/bin
         # Runners only, no CLI key: nothing in this container would use one. Kept in /var/lib/yard, started by "up".
-        CONNECT="yard connect --runner-only --no-start --no-browser"
+        CONNECT="yard server connect --runner-only --no-start --no-browser"
         case "$\${1:-up}" in
           connect) shift; exec $$CONNECT "$$@" ;;
           up)
-            if [ -z "$\${RUNNER_TOKEN:-}" ] && ! yard runner status 2>/dev/null | grep -q '"enrolled": true'; then $$CONNECT; fi
-            exec yard runner up ;;
-          *) exec yard runner "$$@" ;;
+            if [ -z "$\${RUNNER_TOKEN:-}" ] && ! yard server status 2>/dev/null | grep -q '"enrolled": true'; then $$CONNECT; fi
+            exec yard server up ;;
+          *) exec yard server "$$@" ;;
         esac
       - runner
     command: ["up"]
@@ -386,7 +386,7 @@ services:
 }
 
 /**
- * The install one-liners (no token: they only install; the machine connects with `yard connect`), and what a compose
+ * The install one-liners (no token: they only install; the machine connects with `yard server connect`), and what a compose
  * deployment needs. `token`: a Runners page's registration token, for the compose variables only.
  */
 export function installCommands(apiUrl: string, token?: string): { sh: string; ps1: string; composeUrl: string; composeEnv: string } {

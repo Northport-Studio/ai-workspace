@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Welcome: Yard is installed and asks for nothing. Connect runs `yard connect`, which opens the browser on one code;
+	 * Welcome: Yard is installed and asks for nothing. Connect runs `yard server connect`, which opens the browser on one code;
 	 * there the person confirms and chooses what this computer may do. Until then nothing is shared.
 	 */
 	import { Button, Logo, Status } from "@yard/shared/ui";

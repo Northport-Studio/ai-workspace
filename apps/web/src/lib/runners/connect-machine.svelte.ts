@@ -1,7 +1,7 @@
 /**
  * Connect a machine (docs/runner.md → Connect): the one way a machine gets into Yard, from the Runners panel, a
  * workspace's Needs card and the setup wizard. Two steps: install Yard (the desktop app or one command; it asks for
- * nothing and carries no token), then connect it (`yard connect` shows a code, confirmed on `/connect`, where the person
+ * nothing and carries no token), then connect it (`yard server connect` shows a code, confirmed on `/connect`, where the person
  * chooses what the machine may do).
  */
 import { goto } from "$app/navigation";
@@ -24,10 +24,10 @@ export const INSTALL_WAYS: { value: InstallWay; label: string; icon: "monitor" |
 /** The official Yard: no `--server` to say. */
 export const isOfficialServer = (api: string): boolean => /^https:\/\/api\.useyard\.app\/?$/.test(api);
 
-/** `yard connect`, with this instance's address when it is not the official one. */
-export const connectCommand = (api: string = API_URL): string => (isOfficialServer(api) ? "yard connect" : `yard connect --server ${api.replace(/\/$/, "")}`);
+/** `yard server connect`, with this instance's address when it is not the official one. */
+export const connectCommand = (api: string = API_URL): string => (isOfficialServer(api) ? "yard server connect" : `yard server connect --server ${api.replace(/\/$/, "")}`);
 
-/** A code as `yard connect` prints it: `K7QM-4P2X`, from whatever was typed or pasted (a whole link too). */
+/** A code as `yard server connect` prints it: `K7QM-4P2X`, from whatever was typed or pasted (a whole link too). */
 export function normalCode(typed: string): string | null {
 	const fromLink = typed.match(/code=([0-9A-Za-z-]+)/)?.[1] ?? typed;
 	const chars = fromLink.toUpperCase().replace(/[^0-9A-Z]/g, "");

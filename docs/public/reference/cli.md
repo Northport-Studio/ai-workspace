@@ -4,12 +4,12 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-12-09
+updated: 2026-12-10
 covers:
-  - apps/runner/src/cli.ts
-  - apps/runner/src/cli/*.ts
-  - apps/runner/src/hosting/index.ts
-  - apps/runner/src/hosting/migrate.ts
+  - apps/server/src/cli.ts
+  - apps/server/src/cli/*.ts
+  - apps/server/src/hosting/index.ts
+  - apps/server/src/hosting/migrate.ts
   - docker/box/yard.ts
   - docker/box/yard-shot.ts
   - docker/box/yard-edit.ts
@@ -31,7 +31,7 @@ This page lists every `yard` command. To install the CLI and sign in, see
 | `yard update --force` | Download, verify and install the newest build even when it is the version already running, then restart the service. Use it to repair an install. With `--check` it only reports. |
 
 When the folder `yard` is installed in is not on your `PATH`, `yard update`,
-`yard version` and `yard runner up` end with the line that adds it for your
+`yard version` and `yard server up` end with the line that adds it for your
 shell; see ["yard: command not found"](../install/cli.md#yard-command-not-found).
 A computer started from a source checkout is not updated this way, with or
 without `--force`: update the checkout.
@@ -44,13 +44,13 @@ again](../install/cli.md#updating).
 
 | Command | What it does |
 | --- | --- |
-| `yard connect` | Connect this machine: shows a code to confirm in the browser, where you choose what it may do. Always keeps a personal API key (`read`, `write`, `runners`) so `yard` commands act as you; with **Run workspaces on it**, also sets up the computer (as `yard runner up`). `yard login` and `yard runner connect` are the same command. |
+| `yard server connect` | Connect this machine: shows a code to confirm in the browser, where you choose what it may do. Always keeps a personal API key (`read`, `write`, `runners`) so `yard` commands act as you; with **Run workspaces on it**, also sets up the computer (as `yard server up`). |
 | `yard status` | Which Yard (and whether it is the official one), who you are signed in as, and this machine's computer. Takes `--json`. |
 | `yard login --with-key` | Sign in with an existing API key, read from standard input or `YARD_API_KEY` (CI). |
 | `yard whoami` | Who you are signed in as, on which server, and the organization in use. |
 | `yard logout` | Revoke the CLI's key and forget it on this computer. |
 
-`yard connect` flags:
+`yard server connect` flags:
 
 | Flag | What it does |
 | --- | --- |
@@ -59,7 +59,7 @@ again](../install/cli.md#updating).
 | `--json` | One JSON object per line on stdout: `connect` (`code`, `verifyUrl`, `expiresAt`), `connected` (`runners`, `cliKey`: `keychain`, `file` or null, `server`), the computer's setup events, and `done`. |
 | `--add` | Computers only, for a computer already on this machine: serve more organizations. |
 | `--no-start` | Save what was confirmed, and leave starting the computer to its service or container. |
-| `--mode`, `--service`, `--data-dir`, … | Passed on to the computer's setup ([yard runner up](#yard-runner-up)). |
+| `--mode`, `--service`, `--data-dir`, … | Passed on to the computer's setup ([yard server up](#yard-runner-up)). |
 
 `yard whoami` takes `--json`.
 
@@ -196,12 +196,12 @@ message, through `yard agent run --context`.
 and your own: online or not, whose, how many workspaces and what each has.
 `yard computer show <name|id>` shows one: its system, CPUs, memory, Docker,
 graphics card, agent command lines and Git, and what runs on it now. Both
-take `--json`. They need an API key with the `runners` scope; `yard connect`
+take `--json`. They need an API key with the `runners` scope; `yard server connect`
 gives the terminal one.
 
 ## What the CLI and the app cover {#coverage}
 
-| Feature | In Yard (web) and its API | `yard` CLI | Yard for desktop |
+| Feature | In Yard (web) and its API | `yard` CLI | Yard Desktop |
 | --- | --- | --- | --- |
 | Workspaces | Workspace pages · `/v1/orgs/{org}/workspaces` | `yard workspace` | **Workspaces** |
 | Entities | Pages, Everything · `/v1/workspaces/{ws}/entities` | `yard entity` | Not shown |
@@ -213,47 +213,46 @@ gives the terminal one.
 | Computers | **Computers** · `/v1/orgs/{org}/runners`, `/v1/me/runners` | `yard computer` | **This computer**, and a link to **Computers** |
 | This computer's capabilities | **Computers** · the computer's details | `yard computer show` | **What this computer has** |
 | Agent sessions on a computer | Not shown | Not shown | **Agent sessions here** |
-| Adding this computer | **Computers → Register computer**, the connect page | `yard connect` | Setup screen, **Run workspaces on this computer** |
+| Adding this computer | **Computers → Register computer**, the connect page | `yard server connect` | Setup screen, **Run workspaces on this computer** |
 
 ## Computer {#runner}
 
-Commands for running a computer on this machine. The same commands also work
-without `runner` (`yard up`, `yard start`, …) and under the older name
-`yard-runner`.
+Commands for running a computer on this machine, all under `yard server`.
+`yard server` alone lists them.
 
 | Command | What it does |
 | --- | --- |
-| `yard runner up` | Prepare this machine, connect the computer and run it. |
-| `yard runner setup` | Check Docker and build or pull the workspace image. |
-| `yard runner enroll --token <token>` | Connect this machine to Yard with a computer token, without starting it. |
-| `yard runner start` | Run the computer in this terminal, with the saved settings. Also logs to `<data-dir>/logs/runner.log`; `--debug` logs every git command with git's own trace. |
-| `yard runner status` | The saved settings, whether the computer is running and connected, every organization it serves with its state (`connected`, `connecting`, `failed` and why), and whether a newer build exists (JSON). |
-| `yard runner list` | Every computer service on this machine, with its data directory and state. Takes `--json`. |
-| `yard runner config show` | The computer's settings and where each one comes from. Takes `--json`. |
-| `yard runner config set token\|mode\|api\|data-dir\|home-root <value>` | Change one setting (`home-root`: the folder for new workspaces). The service is restarted and followed until it is online; `--no-restart` only saves it. |
-| `yard runner add-org <org-id> <token>` | Let this computer serve another organization too (a **multi computer machine**). It starts within seconds, with no restart. Run again for an organization already added, it checks the new and the saved token with Yard: a rotated token is updated, a removed computer is replaced and its directory released, a computer that still works only with `--replace`. A token Yard refuses, or no answer from Yard, changes nothing. |
-| `yard runner remove-org <org-id>` | Stop serving an organization. Its data stays under `<data-dir>/orgs/<org-id>`. |
-| `yard runner org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the computer first, then start the previous version. |
-| `yard runner adopt-data-dir --yes` | Let the next computer to connect claim this data directory, when the computer it belonged to is gone for good. |
-| `yard runner adopt-data-dir --org <org-id> --yes` | The same for one added organization's directory, `<data-dir>/orgs/<org-id>`. The running service opens its session again within seconds. |
-| `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and hosting's listen address and any clash with a direct address (JSON). |
-| `yard runner check [--mode docker\|direct]` | What this computer has and lacks to host workspaces: room to work, free disk, Git, the container engine (Docker Desktop, OrbStack, Colima, Rancher Desktop), WSL and virtualization on Windows, the workspace image. Each problem names its error code and guide. Exits 0 when the computer can host workspaces. Takes `--json`. |
-| `yard runner install docker\|git\|python\|wsl` | Install what `check` found missing: `winget` on Windows, the Docker Desktop download on a Mac, `get.docker.com` on Linux. Asks first; `--yes` when you agreed already. Takes `--json`. |
-| `yard runner config set control ask\|approved\|org` | What Yard may do on this computer without asking you ([local control](/docs/install/desktop#control)). Only works on the computer itself. |
-| `--json` on `up`, `setup`, `check`, `install` | One JSON object per line on stdout (`step`, `detail`, `progress`, `check`, `install`, `next` with the error code and guide, `done`), never a question; text for people goes to stderr. This is what Yard for desktop reads. |
-| `yard runner help` | Print the command summary. Also `yard runner` and `yard runner --help`. |
+| `yard server up` | Prepare this machine, connect the computer and run it. |
+| `yard server setup` | Check Docker and build or pull the workspace image. |
+| `yard server enroll --token <token>` | Connect this machine to Yard with a computer token, without starting it. |
+| `yard server start` | Run the computer in this terminal, with the saved settings. Also logs to `<data-dir>/logs/runner.log`; `--debug` logs every git command with git's own trace. |
+| `yard server status` | The saved settings, whether the computer is running and connected, every organization it serves with its state (`connected`, `connecting`, `failed` and why), and whether a newer build exists (JSON). |
+| `yard server list` | Every computer service on this machine, with its data directory and state. Takes `--json`. |
+| `yard server config show` | The computer's settings and where each one comes from. Takes `--json`. |
+| `yard server config set token\|mode\|api\|data-dir\|home-root <value>` | Change one setting (`home-root`: the folder for new workspaces). The service is restarted and followed until it is online; `--no-restart` only saves it. |
+| `yard server add-org <org-id> <token>` | Let this computer serve another organization too (a **multi computer machine**). It starts within seconds, with no restart. Run again for an organization already added, it checks the new and the saved token with Yard: a rotated token is updated, a removed computer is replaced and its directory released, a computer that still works only with `--replace`. A token Yard refuses, or no answer from Yard, changes nothing. |
+| `yard server remove-org <org-id>` | Stop serving an organization. Its data stays under `<data-dir>/orgs/<org-id>`. |
+| `yard server org-layout rollback` | Restore the state taken before the per-organization data layout. Stop the computer first, then start the previous version. |
+| `yard server adopt-data-dir --yes` | Let the next computer to connect claim this data directory, when the computer it belonged to is gone for good. |
+| `yard server adopt-data-dir --org <org-id> --yes` | The same for one added organization's directory, `<data-dir>/orgs/<org-id>`. The running service opens its session again within seconds. |
+| `yard server doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and hosting's listen address and any clash with a direct address (JSON). |
+| `yard server check [--mode docker\|direct]` | What this computer has and lacks to host workspaces: room to work, free disk, Git, the container engine (Docker Desktop, OrbStack, Colima, Rancher Desktop), WSL and virtualization on Windows, the workspace image. Each problem names its error code and guide. Exits 0 when the computer can host workspaces. Takes `--json`. |
+| `yard server install docker\|git\|python\|wsl` | Install what `check` found missing: `winget` on Windows, the Docker Desktop download on a Mac, `get.docker.com` on Linux. Asks first; `--yes` when you agreed already. Takes `--json`. |
+| `yard server config set control ask\|approved\|org` | What Yard may do on this computer without asking you ([local control](/docs/install/desktop#control)). Only works on the computer itself. |
+| `--json` on `up`, `setup`, `check`, `install` | One JSON object per line on stdout (`step`, `detail`, `progress`, `check`, `install`, `next` with the error code and guide, `done`), never a question; text for people goes to stderr. This is what Yard Desktop reads. |
+| `yard server help` | Print the command summary. Also `yard server` and `yard server --help`. |
 
 One computer serves several organizations (`add-org`), so a machine rarely
 needs more than one. For several computers on one machine, give each its own
 data directory with `--data-dir <path>` on every computer command; each gets its
 own service. `up` and `start` never run two computers on one data directory.
 
-### yard runner up
+### yard server up
 
 | Flag | What it does |
 | --- | --- |
 | `--server <url>` | The Yard to connect to, with `--token`. Default: `YARD_SERVER`, then the saved one, then `https://api.useyard.app`. |
-| `--token <token>` | The computer's token, from **Register computer** on the Computers page. Not needed after `yard connect`, which hands it over. |
+| `--token <token>` | The computer's token, from **Register computer** on the Computers page. Not needed after `yard server connect`, which hands it over. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
 | `--home-root <folder>` | The folder for workspaces (default `<data dir>/home`; on Windows in direct mode the first run asks, Enter for `%USERPROFILE%\yard`). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
@@ -265,14 +264,14 @@ own service. `up` and `start` never run two computers on one data directory.
 | `--no-gpu` | Do not build the GPU image. |
 | `--insecure` | Allow a plain `http://` API address. |
 
-### yard runner setup
+### yard server setup
 
 | Flag | What it does |
 | --- | --- |
 | `--rebuild` | Build the workspace image again even if it exists. |
 | `--no-gpu` | Do not build the GPU image. |
 
-### yard runner enroll
+### yard server enroll
 
 | Flag | What it does |
 | --- | --- |
@@ -280,7 +279,7 @@ own service. `up` and `start` never run two computers on one data directory.
 | `--token <token>` | The computer's token (required). |
 | `--insecure` | Allow a plain `http://` API address. |
 
-### yard runner service
+### yard server service
 
 The background service: launchd on macOS, systemd on Linux, and on Windows
 a Scheduled Task that starts the computer when you sign in (in your desktop
@@ -288,13 +287,13 @@ session, so a direct-mode computer can open windows and take screenshots).
 
 | Command | What it does |
 | --- | --- |
-| `yard runner service install` | Install the service; it starts now and at every login or boot. |
-| `yard runner service uninstall` | Remove the service. |
-| `yard runner service status` | Whether the service is installed and running, whether it is connected to Yard, and its last log lines. Exits 0 when it runs, 3 when it does not. |
-| `yard runner service start` | Start the service. |
-| `yard runner service stop` | Stop the service. It starts again at the next login or boot. |
-| `yard runner service restart` | Restart the service. |
-| `yard runner service logs` | Show the service's log, or a terminal computer's log file when no service is installed. |
+| `yard server service install` | Install the service; it starts now and at every login or boot. |
+| `yard server service uninstall` | Remove the service. |
+| `yard server service status` | Whether the service is installed and running, whether it is connected to Yard, and its last log lines. Exits 0 when it runs, 3 when it does not. |
+| `yard server service start` | Start the service. |
+| `yard server service stop` | Stop the service. It starts again at the next login or boot. |
+| `yard server service restart` | Restart the service. |
+| `yard server service logs` | Show the service's log, or a terminal computer's log file when no service is installed. |
 
 Flags:
 
@@ -304,7 +303,7 @@ Flags:
 | `-n <lines>`, `--lines <lines>` | `status`, `logs` | How many log lines to show (default 10 for `status`, 50 for `logs`). |
 | `-f`, `--follow` | `logs` | Keep showing new lines as they are written. |
 
-### yard runner direct
+### yard server direct
 
 Serve terminals and file downloads to browsers on the computer's own https
 address. An organization admin then sets the address in the computer's
@@ -313,9 +312,9 @@ Settings on the Computers page. Restart the computer after changing this. See
 
 | Command | What it does |
 | --- | --- |
-| `yard runner direct set --listen <host:port>` | Listen on this address, behind a proxy or tunnel that serves https. |
-| `yard runner direct set --listen <host:port> --cert <file> --key <file>` | Listen on this address with your own certificate and key. |
-| `yard runner direct off` | Stop serving browsers directly. |
+| `yard server direct set --listen <host:port>` | Listen on this address, behind a proxy or tunnel that serves https. |
+| `yard server direct set --listen <host:port> --cert <file> --key <file>` | Listen on this address with your own certificate and key. |
+| `yard server direct off` | Stop serving browsers directly. |
 
 Flags of `direct set`:
 
@@ -325,21 +324,21 @@ Flags of `direct set`:
 | `--cert <file>` | A certificate file. Given together with `--key`. |
 | `--key <file>` | The certificate's private key file. Given together with `--cert`. |
 
-### yard runner hosting {#hosting}
+### yard server hosting {#hosting}
 
 Hosting runs a project's apps on this computer, behind a proxy on this
 machine. It is turned on and configured in the computer's settings in Yard
 (domain, TLS mode, max apps, free subdomain on yrd.sh); these commands cover
 only the parts that stay on the machine. See [Apps](../features/apps.md).
-`yard runner hosting`, `yard runner hosting help` and
-`yard runner hosting --help` print a summary.
+`yard server hosting`, `yard server hosting help` and
+`yard server hosting --help` print a summary.
 
 | Command | What it does |
 | --- | --- |
-| `yard runner hosting status` | What the computer last reported (domain, TLS, proxy, ports, tunnel) and the settings on this machine (JSON). |
-| `yard runner hosting doctor` | Check that `<domain>` and a random `*.<domain>` name resolve to the same place, the `_yard-verify.<domain>` TXT record, Docker (and why it does not answer: not on PATH, no permission on the socket, the daemon not running, a timeout), what the running computer itself last saw of Docker and its proxy (with a warning when that differs from this check), the proxy image, that ports 443 and 80 (for http-01) are free or the proxy's (another container that holds one, such as `coolify-proxy`, is named, with how to move the listen address), a clash with a direct address, the Cloudflare token file for dns-01, the tunnel to the edge (or, in proxy mode, the certificate the edge pins), and the last error. Exits non-zero when something is wrong. |
-| `yard hosting doctor [--json] [--apply]` (also `yard runner hosting doctor`) | Read-only diagnosis of hosting behind another proxy: states the deployment mode first, then an ok/warn/fail/skipped checklist, the proposed change as a diff and any manual steps. `--json` prints the report as data. Nothing is changed unless `--apply` is given, and the route is tested again after. See [Hosting behind another proxy](../install/behind-proxy.md). |
-| `yard runner hosting set …` | Save the settings that stay on this machine. Restart the computer (`yard runner service restart`) to apply them. |
+| `yard server hosting status` | What the computer last reported (domain, TLS, proxy, ports, tunnel) and the settings on this machine (JSON). |
+| `yard server hosting doctor` | Check that `<domain>` and a random `*.<domain>` name resolve to the same place, the `_yard-verify.<domain>` TXT record, Docker (and why it does not answer: not on PATH, no permission on the socket, the daemon not running, a timeout), what the running computer itself last saw of Docker and its proxy (with a warning when that differs from this check), the proxy image, that ports 443 and 80 (for http-01) are free or the proxy's (another container that holds one, such as `coolify-proxy`, is named, with how to move the listen address), a clash with a direct address, the Cloudflare token file for dns-01, the tunnel to the edge (or, in proxy mode, the certificate the edge pins), and the last error. Exits non-zero when something is wrong. |
+| `yard hosting doctor [--json] [--apply]` (also `yard server hosting doctor`) | Read-only diagnosis of hosting behind another proxy: states the deployment mode first, then an ok/warn/fail/skipped checklist, the proposed change as a diff and any manual steps. `--json` prints the report as data. Nothing is changed unless `--apply` is given, and the route is tested again after. See [Hosting behind another proxy](../install/behind-proxy.md). |
+| `yard server hosting set …` | Save the settings that stay on this machine. Restart the computer (`yard server service restart`) to apply them. |
 
 Flags of `hosting set`:
 
@@ -362,14 +361,6 @@ move one.
 Apps need Docker on the machine. The computer runs Traefik in a container on
 the `--listen` address and each app in a container of its own.
 
-### yard hoster
-
-`yard hoster` was the command of a separate hoster daemon. Hosting is now
-part of the computer, and `yard hoster` stays for one release as an alias that
-prints the new command: `status` and `doctor` run `yard runner hosting
-status|doctor`, `start` runs `yard runner start`, and `up` says to set up a
-computer and turn on Hosting in its settings. A hoster's settings
-(`hoster.json`) move into the computer's settings on its first start.
 
 ## Inside a Yard box
 
@@ -504,10 +495,10 @@ box's own project's comments, and do not work in the workspace's box.
 | `YARD_SERVER` | every command, the install scripts | The Yard to use when `--server` is not given. Without either: the server this machine last connected to, then `https://api.useyard.app`. A computer in a container from runner-compose.yml before version 5 reads `RUNNER_API_URL`, its older name, after it. |
 | `YARD_API_KEY` | sign-in, org, workspace | An API key to use instead of the saved one; also read by `yard login --with-key`. |
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
-| `YARD_CREDENTIAL_STORE` | `yard connect`, `yard login` | `file`: keep the key in a file even where there is a keychain. |
+| `YARD_CREDENTIAL_STORE` | `yard server connect`, `yard login --with-key` | `file`: keep the key in a file even where there is a keychain. |
 | `RUNNER_TOKEN` | computer | Connect the computer from its environment instead of saved settings. |
 | `RUNNER_DATA_DIR` | computer | Where the computer keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several computers on one server](../install/runner.md#several-compose-runners)). |
-| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | computer | The same as the flags of `yard runner hosting set`; they win over the saved ones. `RUNNER_HOSTING_LISTEN` also wins over **Listen address** in the computer's Hosting settings in Yard. |
+| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | computer | The same as the flags of `yard server hosting set`; they win over the saved ones. `RUNNER_HOSTING_LISTEN` also wins over **Listen address** in the computer's Hosting settings in Yard. |
 
 The computer reads more settings from its environment; see
 [Connect a computer](../install/runner.md#settings).

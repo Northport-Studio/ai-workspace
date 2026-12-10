@@ -23,7 +23,7 @@
  * repository at `repos/<repo>/`, linked to that repository's block; in a
  * project its own checkout at `<repo>/`. The tool only leaves a request in
  * `.yard/run/canvas/`; the runner checks it and changes the canvas
- * (`apps/runner/src/doc/canvas-requests.ts`). Prints one line of JSON:
+ * (`apps/server/src/doc/canvas-requests.ts`). Prints one line of JSON:
  * `{ ok, blockId, existing }` or `{ ok: false, error }`.
  *
  * `size` gives a block a width and, optionally, a height (without one it is as

@@ -105,9 +105,9 @@ export function dbParams(creds: AppDbCredentials | null): { db: DbCredentials | 
 export function hostingProblem(name: string, state: Pick<HostingState, "docker" | "dockerReason" | "proxy" | "lastError"> | null, capabilityDocker: boolean): string | null {
 	if (!(state?.docker ?? capabilityDocker)) {
 		const why = state?.dockerReason ? `: ${state.dockerReason.replace(/[.\s]+$/, "")}` : "";
-		return `The computer ${name} cannot run apps: Docker is not available on it${why} (yard runner hosting doctor).`;
+		return `The computer ${name} cannot run apps: Docker is not available on it${why} (yard server hosting doctor).`;
 	}
-	if (state?.proxy === "down" && state.lastError) return `Hosting on the computer ${name} could not start: ${state.lastError.replace(/[.\s]+$/, "")}. The computer retries by itself (yard runner hosting doctor).`;
+	if (state?.proxy === "down" && state.lastError) return `Hosting on the computer ${name} could not start: ${state.lastError.replace(/[.\s]+$/, "")}. The computer retries by itself (yard server hosting doctor).`;
 	return null;
 }
 

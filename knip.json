@@ -23,7 +23,7 @@
         "src/**/*.ts"
       ]
     },
-    "apps/runner": {
+    "apps/server": {
       "entry": [
         "src/**/*.test.ts"
       ],

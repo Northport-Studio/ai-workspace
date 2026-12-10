@@ -20,7 +20,7 @@ const releases = createRoute({
 	responses: { 200: jsonRes(RunnerReleases), ...errorResponses },
 });
 
-/** Yard for desktop's installers under DESKTOP_DOWNLOAD_URL, or null when it is not set. */
+/** Yard Desktop's installers under DESKTOP_DOWNLOAD_URL, or null when it is not set. */
 export function desktopDownloads(base: string | undefined): { macArm: string; macIntel: string; windows: string; linux: string } | null {
 	const b = base?.trim().replace(/\/$/, "");
 	if (!b) return null;
@@ -32,7 +32,7 @@ const VERSION = /^(latest|\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$/;
 const FILE = /^yard(-runner)?-[a-z0-9-]+\.(tar\.gz|zip)(\.sha256)?$/;
 
 /**
- * Runner downloads and Yard for desktop. Public: the archives and installers
+ * Runner downloads and Yard Desktop. Public: the archives and installers
  * are the product's own, and the install scripts fetch them without a
  * session. Both come from the release store (lib/release-store.ts:
  * RELEASE_STORE, else RUNNER_DIST_DIR and DESKTOP_RELEASES_REPO), which
@@ -83,7 +83,7 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 		return c.body(Bun.file(file.path).stream(), 200);
 	});
 
-	// Yard for desktop (lib/desktop-releases.ts): streamed from a directory store, or a redirect to a bucket's or
+	// Yard Desktop (lib/desktop-releases.ts): streamed from a directory store, or a redirect to a bucket's or
 	// GitHub's signed link, which expires within minutes, so nothing here is cached for long.
 	v1.get("/desktop/latest/:file", async (c) => {
 		const name = c.req.param("file");

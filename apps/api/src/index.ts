@@ -20,7 +20,7 @@ export interface BootOptions {
 	/** Reuse an already-open database (tests). */
 	dbHandle?: DbHandle;
 	port?: number;
-	/** The address to listen on; every interface unless given (`yard server` keeps to 127.0.0.1 by default). */
+	/** The address to listen on; every interface unless given (`yard server instance` keeps to 127.0.0.1 by default). */
 	hostname?: string;
 }
 

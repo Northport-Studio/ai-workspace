@@ -16,14 +16,14 @@
 	<div class="flex flex-col gap-[8px]" data-page="cli-login">
 		<h1 class="m-0 text-h2 font-semibold">Sign in the yard CLI</h1>
 		<p class="m-0 text-body text-fg-muted">
-			A terminal asked to act as <span class="break-all text-fg">{auth.user?.email}</span>. Only confirm if you just ran <code class="font-mono text-small text-fg">yard login</code> and it shows this code.
+			A terminal asked to act as <span class="break-all text-fg">{auth.user?.email}</span>. Only confirm if you just ran <code class="font-mono text-small text-fg">yard server connect</code> and it shows this code.
 		</p>
 	</div>
 
 	{#if !login.loaded}
 		<div class="flex flex-col gap-[9px]" aria-busy="true" aria-label="Loading"><Skeleton width={160} /><Skeleton width={240} /></div>
 	{:else if !login.request}
-		<Banner tone="red">{login.error ?? "No sign-in is waiting for this code. Run yard login again."}</Banner>
+		<Banner tone="red">{login.error ?? "No sign-in is waiting for this code. Run yard server connect again."}</Banner>
 	{:else}
 		{@const request = login.request}
 		<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-surface p-[16px]">
@@ -53,7 +53,7 @@
 		{:else if request.status === "denied"}
 			<Banner tone="info">Refused. The terminal is told so; nothing was signed in.</Banner>
 		{:else}
-			<Banner tone="info">This code has expired. Run yard login again.</Banner>
+			<Banner tone="info">This code has expired. Run yard server connect again.</Banner>
 		{/if}
 	{/if}
 </AuthShell>

@@ -76,11 +76,11 @@ describe("runner downloads", () => {
 		expect(restart.indexOf("Stop-ScheduledTask")).toBeLessThan(restart.indexOf("Stop-Process"));
 		expect(restart.indexOf("Stop-Process")).toBeLessThan(restart.indexOf("Start-ScheduledTask"));
 		expect(script).toContain("$DataDir = $env:YARD_DATA_DIR");
-		expect(script).toContain("runner up --server $Api --token $Token @DataDirArgs");
+		expect(script).toContain("server up --server $Api --token $Token @DataDirArgs");
 		expect(script).toContain("irm https://api.example.com/install.ps1 | iex");
 		expect(script).not.toContain("$env:YARD_TOKEN = ");
 		expect(script).toContain("$env:YARD_SERVER");
-		expect(script).toContain('Write-Host "Next: yard connect$ServerArgs$DataDirText');
+		expect(script).toContain('Write-Host "Next: yard server connect$ServerArgs$DataDirText');
 	});
 
 	test("the install one-liners carry no token; only the compose variables of a Runners page's registration do", () => {
@@ -121,34 +121,34 @@ describe("runner downloads", () => {
 		expect(service.entrypoint.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
 		expect(service.command).toEqual(["up"]);
 		expect(script).toContain('curl -fsSL "$$YARD_SERVER/install.sh"');
-		expect(script).toContain('CONNECT="yard connect --runner-only --no-start --no-browser"');
-		expect(script).toContain("exec yard runner up");
-		expect(script).toContain('*) exec yard runner "$$@"');
+		expect(script).toContain('CONNECT="yard server connect --runner-only --no-start --no-browser"');
+		expect(script).toContain("exec yard server up");
+		expect(script).toContain('*) exec yard server "$$@"');
 		// The runner reports the file's version, so the Runners page can say when a newer file is out.
 		expect(service.environment.RUNNER_COMPOSE_VERSION).toBe(String(RUNNER_COMPOSE_VERSION));
 		// No token is ever written into the file.
 		expect(text).not.toMatch(/yrn_/);
 	});
 
-	test("the compose script connects, then starts the runner, and hands other words to yard runner", async () => {
+	test("the compose script connects, then starts the runner, and hands other words to yard server", async () => {
 		// The script as the container's shell sees it: compose turns `$$` into `$`.
 		const compose = Bun.YAML.parse(runnerCompose("https://api.example.com")) as { services: { "yard-runner": { entrypoint: string[] } } };
 		const body = compose.services["yard-runner"]!.entrypoint[2]!.replaceAll("$$", "$");
 		const from = body.indexOf('CONNECT="');
 		const work = tempDir("yard-compose-");
 		// A yard that records its calls; `runner status` says whether a runner is enrolled.
-		writeFileSync(join(work, "yard"), `#!/bin/sh\necho "$*" >> "${work}/calls"\nif [ "$1 $2" = "runner status" ]; then echo "{ \\"enrolled\\": $ENROLLED }"; fi\n`, { mode: 0o755 });
+		writeFileSync(join(work, "yard"), `#!/bin/sh\necho "$*" >> "${work}/calls"\nif [ "$1 $2" = "server status" ]; then echo "{ \\"enrolled\\": $ENROLLED }"; fi\n`, { mode: 0o755 });
 		const run = async (args: string[], env: Record<string, string>) => {
 			Bun.spawnSync(["rm", "-f", join(work, "calls")]);
 			const proc = Bun.spawnSync(["sh", "-c", body.slice(from), "runner", ...args], { env: { PATH: `${work}:/usr/bin:/bin`, ...env } });
 			expect(proc.exitCode).toBe(0);
 			return (await Bun.file(join(work, "calls")).text()).trim().split("\n");
 		};
-		expect(await run(["connect"], { ENROLLED: "false" })).toEqual(["connect --runner-only --no-start --no-browser"]);
-		expect(await run(["up"], { ENROLLED: "false" })).toEqual(["runner status", "connect --runner-only --no-start --no-browser", "runner up"]);
-		expect(await run(["up"], { ENROLLED: "true" })).toEqual(["runner status", "runner up"]);
-		expect(await run(["up"], { ENROLLED: "false", RUNNER_TOKEN: "yrn_x" })).toEqual(["runner up"]);
-		expect(await run(["add-org", "org_1", "yrs_x"], { ENROLLED: "true" })).toEqual(["runner add-org org_1 yrs_x"]);
+		expect(await run(["connect"], { ENROLLED: "false" })).toEqual(["server connect --runner-only --no-start --no-browser"]);
+		expect(await run(["up"], { ENROLLED: "false" })).toEqual(["server status", "server connect --runner-only --no-start --no-browser", "server up"]);
+		expect(await run(["up"], { ENROLLED: "true" })).toEqual(["server status", "server up"]);
+		expect(await run(["up"], { ENROLLED: "false", RUNNER_TOKEN: "yrn_x" })).toEqual(["server up"]);
+		expect(await run(["add-org", "org_1", "yrs_x"], { ENROLLED: "true" })).toEqual(["server add-org org_1 yrs_x"]);
 	});
 
 	test("a changed compose file comes with a new RUNNER_COMPOSE_VERSION", () => {
@@ -159,6 +159,7 @@ describe("runner downloads", () => {
 			3: "bc81d4385225e7507062b94c0cf20e7d1e178975a1f77fe0bfa6a5014f12229c",
 			4: "385ef96226cc2dd601dd955d07434ff24e47f4398de27f5694ba761ab3c317d7",
 			5: "e1670fe50813bc0b5060a0d390abf77300234ed4c3e1fd804695528d9d0b37d5",
+			6: "3678fb70da43f6789798a657d7215273f0c3c72eb89661245b046695da19cb79",
 		};
 		const hash = new Bun.CryptoHasher("sha256").update(runnerCompose("https://api.example.com")).digest("hex");
 		expect(HASHES[RUNNER_COMPOSE_VERSION]).toBe(hash);
@@ -168,7 +169,7 @@ describe("runner downloads", () => {
 describe("install.sh", () => {
 	/**
 	 * Runs the script against a stand-in for the API that serves a `yard` which records how it was called: what the
-	 * script hands over to `yard runner up`, and that its exit code is the script's.
+	 * script hands over to `yard server up`, and that its exit code is the script's.
 	 */
 	async function install(args: string[], env: Record<string, string> = {}, home?: string) {
 		const work = home ?? tempDir("yard-install-");
@@ -197,20 +198,20 @@ describe("install.sh", () => {
 	test("hands over to the guided setup with the data directory and the Docker choice, and exits with its code", async () => {
 		const run = await install(["--token", "yrn_test", "--data-dir", "/srv/yard a", "--install-docker", "--wait", "30"]);
 		expect(run.code).toBe(3);
-		expect(run.args).toEqual(["runner", "up", "--server", expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), "--token", "yrn_test", "--data-dir", "/srv/yard a", "--service", "--install-docker", "--wait", "30"]);
+		expect(run.args).toEqual(["server", "up", "--server", expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), "--token", "yrn_test", "--data-dir", "/srv/yard a", "--service", "--install-docker", "--wait", "30"]);
 		// Handed over: no "Next:" hint after it.
 		expect(run.stdout).not.toContain("Next:");
 		// YARD_DATA_DIR, --no-service and --no-install-docker are passed on too; a bad --wait is refused.
 		const other = await install(["--token", "yrn_test", "--no-service", "--no-install-docker", "--replace"], { YARD_DATA_DIR: "/srv/yard-b" });
-		expect(other.args).toEqual(["runner", "up", "--server", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
+		expect(other.args).toEqual(["server", "up", "--server", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
 		expect((await install(["--wait", "soon"])).code).toBe(1);
 	});
 
-	test("without a token it only installs and ends with Next: yard connect, naming a server other than the official one", async () => {
+	test("without a token it only installs and ends with Next: yard server connect, naming a server other than the official one", async () => {
 		const bare = await install([]);
 		expect(bare.code).toBe(0);
 		expect(bare.args).toBeNull();
-		expect(bare.stdout.trim().split("\n").at(-1)).toMatch(/^Next: yard connect --server http:\/\/127\.0\.0\.1:\d+ {3}\(shows a code/);
+		expect(bare.stdout.trim().split("\n").at(-1)).toMatch(/^Next: yard server connect --server http:\/\/127\.0\.0\.1:\d+ {3}\(shows a code/);
 		const dir = await install([], { YARD_DATA_DIR: "/srv/yard" });
 		expect(dir.stdout).toContain(" --data-dir /srv/yard   (shows a code");
 		// The official server needs no --server (another server would be downloaded from, so this reads the script).

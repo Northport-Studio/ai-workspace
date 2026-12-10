@@ -19,7 +19,7 @@ import { join } from "node:path";
 const ROOT = join(import.meta.dir, "..");
 const DOC = join(ROOT, "docs/perf-baseline.md");
 const TEST_CAP_S = 600;
-const APPS = ["apps/api", "apps/web", "apps/runner", "packages/shared", "packages/monitors"];
+const APPS = ["apps/api", "apps/web", "apps/server", "packages/shared", "packages/monitors"];
 
 export type Metrics = Record<string, number | null>;
 
@@ -52,7 +52,7 @@ async function probeApi(): Promise<Metrics> {
 }
 
 async function probeRunner(seconds: number): Promise<Metrics> {
-	const { bootStack } = await import("../apps/runner/src/testing/stack.ts");
+	const { bootStack } = await import("../apps/server/src/testing/stack.ts");
 	const { mkdtempSync } = await import("node:fs");
 	const { tmpdir } = await import("node:os");
 	const stack = await bootStack();
@@ -60,7 +60,7 @@ async function probeRunner(seconds: number): Promise<Metrics> {
 	const orgId = (await owner.json<{ id: string }>("/v1/orgs", { json: { name: "Perf" } })).id;
 	const created = await owner.json<{ token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name: "perf" } });
 	// The runner as it really runs: its own process, default timings, the process driver.
-	const child = Bun.spawn(["bun", join(ROOT, "apps/runner/src/cli.ts"), "start"], {
+	const child = Bun.spawn(["bun", join(ROOT, "apps/server/src/cli.ts"), "start"], {
 		cwd: ROOT,
 		stdout: "ignore",
 		stderr: "ignore",

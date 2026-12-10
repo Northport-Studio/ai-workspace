@@ -1,5 +1,5 @@
 /**
- * Yard for desktop's downloads on a public page (the docs), the system behind `DesktopDownloadsLive.svelte`. The page
+ * Yard Desktop's downloads on a public page (the docs), the system behind `DesktopDownloadsLive.svelte`. The page
  * is prerendered, so the links are read in the browser once it runs. No account needed: `GET /v1/runner/releases` and
  * the installers are public, and the request goes without cookies, so it is the same signed in or out.
  */

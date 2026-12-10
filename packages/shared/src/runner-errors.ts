@@ -1,5 +1,5 @@
 /**
- * The runner's error catalog: every failure the setup (`yard runner up`, `check`, `install`) and a running runner
+ * The runner's error catalog: every failure the setup (`yard server up`, `check`, `install`) and a running runner
  * report has a stable code, a title and plain explanation for people who are not technical, an optional fix the
  * desktop app can run with one press, and a guide page under `docs/public/troubleshooting/<slug>.md`
  * (`bun run check:docs` fails when a code has no page).
@@ -7,7 +7,7 @@
  * Codes never change meaning and are never reused; a retired one stays here with `retired: true`.
  */
 
-/** What the desktop app's "Fix it" button does (`yard runner install <dep>` or a service action). */
+/** What the desktop app's "Fix it" button does (`yard server install <dep>` or a service action). */
 export type RunnerFix = "install-docker" | "start-docker" | "install-git" | "install-python" | "wsl-update" | "restart-runner" | "sign-in" | "rebuild-image" | "update";
 
 export interface RunnerErrorDef {
@@ -73,7 +73,7 @@ export function runnerError(code: RunnerErrorCode, detail: string | null = null,
 /** `Error YRD-DOCKER-002 · guide: https://…`: the second half of the CLI's `Next:` line. */
 export const runnerErrorLine = (code: RunnerErrorCode, origin?: string) => `Error ${code} · guide: ${runnerErrorGuide(code, origin)}`;
 
-/** The code for a Docker problem as `dockerProblem` (apps/runner/src/docker-install.ts) names it; null when Docker is fine. */
+/** The code for a Docker problem as `dockerProblem` (apps/server/src/docker-install.ts) names it; null when Docker is fine. */
 export function dockerErrorCode(problem: "ok" | "cli-missing" | "cannot-exec" | "daemon-down" | "no-permission" | "group-not-active" | "unknown"): RunnerErrorCode | null {
 	switch (problem) {
 		case "ok":
@@ -92,7 +92,7 @@ export function dockerErrorCode(problem: "ok" | "cli-missing" | "cannot-exec" | 
 	}
 }
 
-/** The code for a tool Windows direct mode is missing (`findWindowsTools`, apps/runner/src/windows/tools.ts). */
+/** The code for a tool Windows direct mode is missing (`findWindowsTools`, apps/server/src/windows/tools.ts). */
 export function windowsToolErrorCode(tool: string): RunnerErrorCode {
 	return /python/i.test(tool) ? "YRD-PY-001" : "YRD-GIT-001";
 }

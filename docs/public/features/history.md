@@ -5,7 +5,7 @@ description: How a workspace saves every change to git, and how to save by hand,
 section: How-to
 group: Run a project
 order: 11
-updated: 2026-12-06
+updated: 2026-12-10
 covers:
   - apps/web/src/routes/(app)/*/w/*/history/**
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte
@@ -15,8 +15,8 @@ covers:
   - apps/web/src/lib/settings/GeneralTab.svelte
   - packages/shared/ui/app/HistoryList.svelte
   - packages/shared/ui/app/SavePanel.svelte
-  - apps/runner/src/doc/store.ts
-  - apps/runner/src/git/ops.ts
+  - apps/server/src/doc/store.ts
+  - apps/server/src/git/ops.ts
 ---
 
 Everything in a workspace is plain files in a git repository on its computer:

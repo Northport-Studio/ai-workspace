@@ -43,11 +43,11 @@ export const EnvSchema = z.object({
 	PUBLIC_WEB_URL: text("http://localhost:5173", { description: "The web app's public origin.", set: true }),
 	DESKTOP_DOWNLOAD_URL: optional({
 		description:
-			"Where Yard for desktop's installers are published (Yard-macos-arm64.dmg, Yard-macos-x64.dmg, Yard-windows-x64.exe, Yard-linux-x64.AppImage under it). Unset: the Register runner dialog offers no download yet.",
+			"Where Yard Desktop's installers are published (Yard-macos-arm64.dmg, Yard-macos-x64.dmg, Yard-windows-x64.exe, Yard-linux-x64.AppImage under it). Unset: the Register runner dialog offers no download yet.",
 	}),
 	DESKTOP_RELEASES_REPO: optional({
 		description:
-			"owner/name of the repository whose published v… releases hold the installers; the API serves them under /v1/desktop/latest/ with the GitHub App (docs/deploy.md → Yard for desktop). Ignored when DESKTOP_DOWNLOAD_URL or RELEASE_STORE is set.",
+			"owner/name of the repository whose published v… releases hold the installers; the API serves them under /v1/desktop/latest/ with the GitHub App (docs/deploy.md → Yard Desktop). Ignored when DESKTOP_DOWNLOAD_URL or RELEASE_STORE is set.",
 	}),
 	RELEASE_STORE: optional({
 		description:

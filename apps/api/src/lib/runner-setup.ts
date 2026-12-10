@@ -4,7 +4,7 @@ import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 /**
- * Setup tokens. What a person pastes on a machine (`install.sh --token`, `yard runner up --token`, RUNNER_TOKEN) is a
+ * Setup tokens. What a person pastes on a machine (`install.sh --token`, `yard server up --token`, RUNNER_TOKEN) is a
  * setup token, `yrs_…`: it connects the runner once. That first connection is handed the runner token over the link
  * (`runner.rotateToken`, which saves it before it answers) and the setup token stops working. The runner token never
  * leaves the API and the machine.

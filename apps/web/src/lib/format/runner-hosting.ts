@@ -11,7 +11,7 @@ export const behindDocs = (section: "detect" | "snippet" | "wildcard" | "doctor"
 export const TLS_OPTIONS: { value: TlsChoice; label: string; hint: string }[] = [
 	{ value: "http01", label: "Automatic (HTTP-01)", hint: "Let's Encrypt per name; needs port 80 open" },
 	{ value: "dns01", label: "Automatic wildcard (DNS-01)", hint: "One *.domain certificate; needs a Cloudflare token on the machine" },
-	{ value: "manual", label: "My certificate", hint: "Files set on the machine: yard runner hosting set --cert --key" },
+	{ value: "manual", label: "My certificate", hint: "Files set on the machine: yard server hosting set --cert --key" },
 	{ value: "behind", label: "Behind another proxy", hint: "Coolify, Traefik, nginx or Caddy already holds 80/443: it does TLS and passes your domain on to this computer" },
 	{ value: "off", label: "Off (plain http)", hint: "Plain http here; an https proxy or tunnel in front" },
 ];
@@ -49,7 +49,7 @@ export function portTaken(hosting: RunnerHosting): { port: number; holder: strin
 export function listenHint(hosting: RunnerHosting): string {
 	const s = hosting.state;
 	if (s?.listenFrom === "env") return `The machine sets ${s.listen} (RUNNER_HOSTING_LISTEN), which wins over this field.`;
-	if (s?.listenFrom === "machine") return `The machine sets ${s.listen} (yard runner hosting set --listen), which wins over this field; --listen yard drops it.`;
+	if (s?.listenFrom === "machine") return `The machine sets ${s.listen} (yard server hosting set --listen), which wins over this field; --listen yard drops it.`;
 	if (s && !s.listenFrom && hosting.listen) return "This computer is too old to take it from here: update it (yard update), or set RUNNER_HOSTING_LISTEN on the machine.";
 	if (s?.behindProxy) return `Found ${s.behindProxy.owner} on the port, so this computer listens on ${s.listen} for it. Empty here keeps that.`;
 	if (s?.listen && hosting.tls === "off") return `This computer listens on ${s.listen}. Each computer on one server needs its own port, so it picked the first free one and keeps it.`;

@@ -4,25 +4,31 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, connect it to Yard with one code, and keep it up to date.
 section: Install
 order: 1
-updated: 2026-12-08
+updated: 2026-12-10
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
-  - apps/runner/src/cli/login.ts
-  - apps/runner/src/cli/credentials.ts
-  - apps/runner/src/cli/api.ts
-  - apps/runner/src/update.ts
-  - apps/runner/src/cli/connect.ts
-  - apps/runner/src/cli.ts
+  - apps/server/src/cli/login.ts
+  - apps/server/src/cli/credentials.ts
+  - apps/server/src/cli/api.ts
+  - apps/server/src/update.ts
+  - apps/server/src/cli/connect.ts
+  - apps/server/src/cli.ts
 ---
 
 `yard` is one command-line tool for two jobs: working with your workspaces
 from a terminal, and turning a machine into a Yard computer. Getting it takes
 three steps: **install** it (the script asks for nothing), **connect** with
-`yard connect` (one code confirmed in the browser), and **choose** there
+`yard server connect` (one code confirmed in the browser), and **choose** there
 what the machine may do. To host workspaces on a machine, see also
 [Connect a computer](runner.md). Every command is listed in the
 [CLI reference](../reference/cli.md).
+
+Yard comes as two downloads: **Yard Server**, this `yard` command, and
+[Yard Desktop](desktop.md), an app for the computer you work on that runs the
+same command underneath. Everything that runs this machine is under
+`yard server …`; a whole Yard of your own (API, web app, database) is
+`yard server instance`.
 
 The examples use the official Yard, `https://api.useyard.app`, which is also
 what `yard` talks to by default. If your organization runs its own Yard,
@@ -75,11 +81,11 @@ curl -fsSL https://api.useyard.app/install.sh | sh -s -- --dir ~/bin
 | --- | --- |
 | `--dir <path>` | Where to put `yard`. |
 | `--server <url>` | Download from another Yard than the one the script came from (or `YARD_SERVER`). |
-| `--data-dir <path>` | Passed on to `yard connect`, for a computer's data directory (or `YARD_DATA_DIR`). |
+| `--data-dir <path>` | Passed on to `yard server connect`, for a computer's data directory (or `YARD_DATA_DIR`). |
 | `--yes` | Add the folder to `PATH` without asking. |
 
 The script only installs: it asks for no token and no account. It ends
-with the next command, `Next: yard connect` (with `--server` when the script
+with the next command, `Next: yard server connect` (with `--server` when the script
 came from another Yard than the official one).
 
 ## Windows
@@ -93,7 +99,7 @@ irm https://api.useyard.app/install.ps1 | iex
 This puts `yard.exe` in `%LOCALAPPDATA%\Yard\bin` and adds that folder to
 your user `PATH`. New windows pick that up; for the window you are in, the
 script prints the line to run (`$env:Path += ";<folder>"`), then
-`Next: yard connect`. Set `YARD_DIR` first to install somewhere else, or
+`Next: yard server connect`. Set `YARD_DIR` first to install somewhere else, or
 `YARD_SERVER` to download from another Yard. Only x64 builds exist. Windows
 support is experimental.
 
@@ -111,14 +117,14 @@ yard version
 ## Connect
 
 ```sh
-yard connect
+yard server connect
 ```
 
-`yard connect` shows which Yard it connects to, a short code and a link,
+`yard server connect` shows which Yard it connects to, a short code and a link,
 and opens your browser:
 
 ```
-Server   useyard.app (official · another: yard connect --server yard.example.com)
+Server   useyard.app (official · another: yard server connect --server yard.example.com)
 Code     K7QM-4P2X
 Open     https://useyard.app/connect?code=K7QM-4P2X  (opened in your browser)
 ✓ Confirmed
@@ -135,8 +141,7 @@ may do:
   it remote runs. See [Connect a computer](runner.md#connect).
 
 If you refuse in the browser, nothing is connected. The code expires after
-15 minutes; run `yard connect` again if it does. `yard login` does the
-same as `yard connect`.
+15 minutes; run `yard server connect` again if it does.
 
 Connecting creates a personal API key named after your computer. You can
 see and revoke it under **Account settings**, **API keys**, like any other
@@ -147,7 +152,7 @@ see and revoke it under **Account settings**, **API keys**, like any other
 | --- | --- |
 | `--server <url>` | The Yard to connect to, only for a self-hosted one. A bare host is fine: `--server yard.example.com`. Without it: `YARD_SERVER`, then the server this machine last connected to, then the official `https://api.useyard.app`. |
 | `--no-browser` | Do not open the browser. Open the address it prints yourself, on any device. |
-| `--json` | One JSON event per line, for programs (Yard for desktop). |
+| `--json` | One JSON event per line, for programs (Yard Desktop). |
 
 To see where you stand at any time:
 
@@ -158,7 +163,7 @@ yard status
 ```
 Server   useyard.app (official)
 You      Alex Kim <alex@example.com>
-Computer not set up on this machine (yard connect, and choose to run workspaces on it)
+Computer not set up on this machine (yard server connect, and choose to run workspaces on it)
 ```
 
 ### Sign in with an existing key
@@ -172,7 +177,7 @@ echo "$KEY" | yard login --with-key
 
 The key is checked against the API before it is kept.
 
-`YARD_API_KEY` also works without `yard login` at all: when it is set,
+`YARD_API_KEY` also works without `yard server connect` at all: when it is set,
 every command uses it instead of a saved key.
 
 ## Who you are signed in as
@@ -245,15 +250,15 @@ It prints the version and then the line that adds its folder to `PATH` for
 your shell, with the file to put it in: `~/.bashrc` for bash
 (`~/.bash_profile` on macOS), `~/.zshrc` for zsh, `fish_add_path` for fish,
 and for PowerShell on Windows the command that adds it to your user `Path`.
-`yard update` and `yard runner up` print the same line (the setup started
+`yard update` and `yard server up` print the same line (the setup started
 by the install script leaves it to the script). Nothing is printed once the
-folder is on `PATH`. `yard runner up` also names another `yard` that comes
+folder is on `PATH`. `yard server up` also names another `yard` that comes
 first on `PATH`, and its header line shows which `yard` runs.
 
 In a Yard project's terminal `yard`, `yard-canvas`, `yard-shot` and
 `yard-display` are always found: they are part of the box. If one is
 missing there, the computer's box image is older than the computer; it is
-rebuilt when the computer updates (or with `yard runner setup --rebuild`).
+rebuilt when the computer updates (or with `yard server setup --rebuild`).
 
 ## Next steps
 

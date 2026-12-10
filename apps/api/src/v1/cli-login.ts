@@ -32,7 +32,7 @@ const newCode = (): string => {
 const normalCode = (code: string) => code.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^(.{4})(.{4})$/, "$1-$2");
 
 /**
- * `yard login`: the device-code flow. The CLI starts a sign-in and shows a
+ * `yard server connect`: the device-code flow. The CLI starts a sign-in and shows a
  * code and a link; the person opens `/cli/login?code=…` in a browser where
  * they are signed in and confirms; the CLI, polling with its device token,
  * receives a personal API key named after its machine exactly once.
@@ -98,7 +98,7 @@ export function registerCliLoginRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c);
 		await limiter.hit(`cli-approve:${auth.user.id}`, { max: 30, windowMs: 3600_000 });
 		const row = await byCode(c.req.valid("param").code);
-		if (statusOf(row) !== "pending") throw new RequestError(409, "cli_login_closed", "This sign-in was already answered or has expired. Run `yard login` again.");
+		if (statusOf(row) !== "pending") throw new RequestError(409, "cli_login_closed", "This sign-in was already answered or has expired. Run `yard server connect` again.");
 		const scopes = row.scopes.filter((s) => s !== "admin" || isInstanceAdmin(auth));
 		const minted = await deps.mintApiKey({ userId: auth.user.id, name: `yard CLI on ${row.hostname}`, scopes });
 		await secrets.put("instance", row.id, SECRET_NAME, minted.secret);

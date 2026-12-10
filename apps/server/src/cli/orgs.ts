@@ -1,0 +1,140 @@
+/** `yard server add-org | remove-org | adopt-data-dir | org-layout`: the organizations one computer serves, and who owns its data. */
+import { loadConfig } from "../config.ts";
+import type { TokenCheck } from "../config-command.ts";
+import { readOwner, releaseOwner } from "../data-dir-owner.ts";
+import { yes } from "../docker-install.ts";
+import { otherInstance, runningInstance } from "../instance-lock.ts";
+import { applyAddOrg, listOrgs, orgNamespace, type OrgTokenCheck, planAddOrg, removeOrg, rollbackOrgLayout } from "../orgs.ts";
+import { loadPersistedConfig } from "../persist.ts";
+import { yesNoPrompt } from "../setup-steps.ts";
+import { forgetConnection } from "./connect.ts";
+import { checkOrgToken } from "./enroll.ts";
+import { ask, dataDirFlag, fail, hasTerminal, say } from "./runner-shared.ts";
+import { arg, has, serverFor } from "./util.ts";
+
+const toOrgCheck = (check: TokenCheck): OrgTokenCheck => (check.ok ? { ok: true, runnerId: check.runnerId } : check);
+
+/**
+ * `yard server add-org <id> <token>`, and option 1 of `yard server up` on a machine that has a runner: checks the new
+ * token, and the saved one when the org is listed already, then adds, updates or refuses (`planAddOrg`). A live runner
+ * is replaced only with `replace` or a yes on the terminal. Throws with what to do when nothing was changed.
+ */
+export async function addOrgCommand(dataDir: string, apiUrl: string, id: string, token: string, replace: boolean): Promise<string> {
+	const saved = loadPersistedConfig(dataDir);
+	const dir = orgNamespace(dataDir, id).dir;
+	const existing = saved?.orgs?.find((o) => o.id === id);
+	const quick = planAddOrg(saved, id, token);
+	if (quick.action === "unchanged") return `Org ${id} is already added with this token; nothing changed.`;
+	if (quick.action === "refuse" && !/already added/.test(quick.reason)) throw new Error(quick.reason);
+	const next = await checkOrgToken(apiUrl, token, dir);
+	const previous = existing && next.ok ? await checkOrgToken(apiUrl, existing.token, dir) : undefined;
+	if (next.ok && previous?.ok && next.org && previous.org && next.org !== previous.org) throw new Error(`this token belongs to org ${next.org}, but ${id} is served with a token of org ${previous.org}; nothing was changed`);
+	const checks = { next: toOrgCheck(next), previous: previous && toOrgCheck(previous), owner: readOwner(dir)?.runnerId ?? null, replace };
+	let plan = planAddOrg(saved, id, token, checks);
+	if (plan.action === "confirm") {
+		const answer = hasTerminal() ? ask(yesNoPrompt(plan.question)) : null;
+		if (answer === null) throw new Error(`${plan.question} Nothing was changed. To replace it: yard server add-org ${id} <token> --replace${dataDirFlag(dataDir)}`);
+		if (!yes(answer)) throw new Error("nothing was changed");
+		plan = planAddOrg(saved, id, token, { ...checks, replace: true });
+	}
+	applyAddOrg(dataDir, id, token, plan);
+	const running = otherInstance(dataDir);
+	const session = running !== null ? `The running service (pid ${running}) opens its session within a few seconds.` : "Its session opens when Yard starts.";
+	const released = "release" in plan && plan.release ? ` orgs/${id} belonged to computer ${plan.release}; it is released, so this token's computer claims it.` : "";
+	if (plan.action === "update") return `Org ${id} updated with the new token${plan.replaces ? ` (it replaces computer ${plan.replaces})` : ""}.${released} ${session}`;
+	return `Org ${id} added (${listOrgs(dataDir).length} extra).${released} ${session}`;
+}
+
+/** `yard server add-org <org-id> <token> [--replace]` and `yard server remove-org <org-id>`. */
+export async function addRemoveOrgCommand(command: "add-org" | "remove-org"): Promise<number> {
+	const config = loadConfig();
+	const [id, token] = process.argv.slice(3).filter((a, i, all) => !a.startsWith("-") && !["--server", "--data-dir"].includes(all[i - 1] ?? ""));
+	try {
+		if (command === "remove-org") {
+			if (!id) throw new Error("usage: yard server remove-org <org-id>");
+			removeOrg(config.dataDir, id);
+			forgetConnection(config.dataDir, id);
+			const running = otherInstance(config.dataDir);
+			say(`Org ${id} removed from this computer${running !== null ? `; the running service (pid ${running}) closes its session within a few seconds` : ""}. Its data stays under ${config.dataDir}/orgs/${id}.`);
+		} else {
+			const t = token ?? process.env.RUNNER_ORG_TOKEN;
+			if (!id || !t) throw new Error("usage: yard server add-org <org-id> <token> [--replace]   (or RUNNER_ORG_TOKEN)");
+			const api = serverFor(config.apiUrl);
+			say(await addOrgCommand(config.dataDir, api, id, t, has("replace")));
+		}
+		return 0;
+	} catch (error) {
+		fail(error instanceof Error ? error.message : String(error));
+		return 1;
+	}
+}
+
+/** `yard server adopt-data-dir [--org <id>] --yes`: lets the next computer to connect claim a data directory. */
+export function adoptDataDirCommand(): number {
+	const config = loadConfig();
+	const org = arg("org");
+	if (org) {
+		// An org added with `add-org`: its own directory. The running service opens its session again by itself.
+		if (!listOrgs(config.dataDir).some((o) => o.id === org)) {
+			fail(`org ${org} is not added to this computer (yard server status lists the orgs)`);
+			return 1;
+		}
+		const dir = orgNamespace(config.dataDir, org).dir;
+		const held = readOwner(dir);
+		if (!held?.runnerId) {
+			say(`${dir} is not claimed by any computer yet; org ${org}'s next connection claims it.`);
+			return 0;
+		}
+		if (!has("yes")) {
+			say(`${dir} belongs to computer ${held.runnerId} (claimed ${held.claimedAt ?? "earlier"} on ${held.host || "another host"}).`);
+			say(`Org ${org}'s computer would take over every workspace in it. Only do this when ${held.runnerId} is gone for good.`);
+			say("Run again with --yes to go ahead.");
+			return 1;
+		}
+		releaseOwner(dir);
+		const running = otherInstance(config.dataDir);
+		say(`Released ${dir}: org ${org}'s computer claims it ${running !== null ? `when the running service (pid ${running}) opens its session again, within a few seconds` : "when Yard starts"}.`);
+		return 0;
+	}
+	const owner = readOwner(config.dataDir);
+	if (!owner?.runnerId) {
+		say(`${config.dataDir} is not claimed by any computer yet; the next one to connect claims it.`);
+		return 0;
+	}
+	const holder = runningInstance(config.dataDir);
+	if (holder !== null) {
+		fail(`Yard is running from ${config.dataDir} (pid ${holder}); stop it first.`);
+		return 1;
+	}
+	if (!has("yes")) {
+		say(`${config.dataDir} belongs to computer ${owner.runnerId} (claimed ${owner.claimedAt ?? "earlier"} on ${owner.host || "another host"}).`);
+		say("The next computer to connect from it would take over every workspace in it. Only do this when that computer is gone for good.");
+		say("Run again with --yes to go ahead.");
+		return 1;
+	}
+	releaseOwner(config.dataDir);
+	say(`Released ${config.dataDir}: the next computer to connect claims it.`);
+	return 0;
+}
+
+/** `yard server org-layout rollback`: the single-org layout back from its backup. */
+export function orgLayoutCommand(): number {
+	const config = loadConfig();
+	if (process.argv[3] !== "rollback") {
+		fail("usage: yard server org-layout rollback   (restores the state taken before the per-org layout; stop Yard first, then start the previous version)");
+		return 1;
+	}
+	const running = otherInstance(config.dataDir);
+	if (running !== null) {
+		fail(`Yard is running on this data directory (pid ${running}). Stop it first.`);
+		return 1;
+	}
+	try {
+		rollbackOrgLayout(config.dataDir);
+		say(`Restored the single-org layout in ${config.dataDir} from backup-pre-orgs. Start the previous version of Yard now.`);
+		return 0;
+	} catch (error) {
+		fail(error instanceof Error ? error.message : String(error));
+		return 1;
+	}
+}

@@ -5,16 +5,16 @@ description: Open what the agent or a terminal runs in a project's box, a dev se
 section: How-to
 group: Run a project
 order: 17
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - apps/api/src/lib/previews.ts
   - apps/api/src/v1/previews.ts
-  - apps/runner/src/box/port-proxy.ts
+  - apps/server/src/box/port-proxy.ts
   - apps/web/src/lib/container/previews.svelte.ts
   - apps/web/src/lib/container/PortsPanel.svelte
   - packages/shared/src/contract/previews.ts
   - apps/api/src/lib/published-ports.ts
-  - apps/runner/src/hosting/published.ts
+  - apps/server/src/hosting/published.ts
   - apps/web/src/lib/container/PublishPortDialog.svelte
   - packages/shared/ui/app/PortNotice.svelte
 ---

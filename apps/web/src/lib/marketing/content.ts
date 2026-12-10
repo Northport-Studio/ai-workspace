@@ -47,10 +47,10 @@ export const LIVE = {
 	],
 };
 
-/** Under the hero: a quiet line to Yard for desktop's downloads (in the docs; no account needed to download). */
+/** Under the hero: a quiet line to Yard Desktop's downloads (in the docs; no account needed to download). */
 export const DESKTOP = {
 	lead: "Run it on your own computer:",
-	link: { label: "Yard for desktop", href: "/docs/install/desktop#download" },
+	link: { label: "Yard Desktop", href: "/docs/install/desktop#download" },
 	tail: "for Mac, Windows and Linux.",
 };
 
@@ -106,7 +106,7 @@ export const TOUR: { heading: string; lead: string; stops: { place: string; titl
 			body: "Give each agent a spec, tags and the tasks it gets first; they call each other when a job is theirs. They run on your laptop through Yard Desktop (Mac, Windows, Linux) or on a server you add with one command. It dials out, so nothing needs opening.",
 			keys: [
 				{ k: "yard agent call", what: "hand a task to another agent" },
-				{ k: "yard connect", what: "add this computer" },
+				{ k: "yard server connect", what: "add this computer" },
 			],
 			shot: { name: "computers", alt: "Computers: the workspace's computers, online, with what runs on each" },
 		},
@@ -122,7 +122,7 @@ export const COMMANDS = {
 		{ ui: "Ask the reviewer agent", key: "—", cmd: "yard agent call", args: "reviewer --task review.md" },
 		{ ui: "Write a mod for Linear", key: "—", cmd: "yard mod draft", args: "linear ./linear --summary \"Issues as projects\"" },
 		{ ui: "Message another chat", key: "—", cmd: "yard chat message", args: "project:landing-page --file note.md" },
-		{ ui: "Add this computer", key: "—", cmd: "yard connect", args: "" },
+		{ ui: "Add this computer", key: "—", cmd: "yard server connect", args: "" },
 	],
 };
 

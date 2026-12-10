@@ -4,18 +4,18 @@ slug: troubleshooting/workspace-image
 description: Downloading or building the image every workspace starts from failed.
 section: Reference
 order: 41
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
   - packages/shared/src/runner-errors.ts
-  - apps/runner/src/cli.ts
+  - apps/server/src/cli.ts
 ---
 
 **Error `YRD-IMAGE-001`.** Every workspace container starts from one image (about 4 GB once unpacked). Preparing it failed, most often because the download was cut off or the disk filled up.
 
 ## Fix it
 
-- **Yard for desktop:** press **Try again**. The parts already downloaded are kept.
-- **In a terminal:** `yard runner setup --rebuild`.
+- **Yard Desktop:** press **Try again**. The parts already downloaded are kept.
+- **In a terminal:** `yard server setup --rebuild`.
 
 ## If it keeps failing
 

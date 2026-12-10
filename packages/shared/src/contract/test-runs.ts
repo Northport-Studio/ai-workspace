@@ -9,7 +9,7 @@ import { TEST_TOOLS } from "../tests/progress.ts";
 export const TestRunFailure = z.object({ file: z.string().max(400), name: z.string().max(400) }).meta({ id: "TestRunFailure" });
 export type TestRunFailure = z.infer<typeof TestRunFailure>;
 
-/** A directory inside a checkout, relative to its root: `apps/runner`. Never absolute, never `..`. */
+/** A directory inside a checkout, relative to its root: `apps/server`. Never absolute, never `..`. */
 export const TestRunDir = z
 	.string()
 	.max(400)
@@ -50,7 +50,7 @@ export const TestRun = z
 		label: z.string().max(60),
 		/** The repository it runs in (its checkout's directory), when it runs in one. */
 		repo: z.string().max(100).nullable(),
-		/** Where in the repository it ran (`yard run` in `apps/runner`), relative to its root; absent at the root. */
+		/** Where in the repository it ran (`yard run` in `apps/server`), relative to its root; absent at the root. */
 		dir: TestRunDir.optional(),
 		/**
 		 * Who started it: the agent (`yard run`), or Yard for a comparison, a baseline, or `base`: an agent's own

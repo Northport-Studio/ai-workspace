@@ -4,40 +4,40 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own machine into a computer that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-12-08
+updated: 2026-12-10
 covers:
-  - apps/runner/src/tool-path.ts
-  - apps/runner/src/log.ts
-  - apps/runner/src/cli.ts
-  - apps/runner/src/net-pool.ts
-  - apps/runner/src/service.ts
-  - apps/runner/src/docker-install.ts
-  - apps/runner/src/setup-steps.ts
-  - apps/runner/src/config-command.ts
-  - apps/runner/src/update.ts
-  - apps/runner/src/device.ts
-  - apps/runner/src/vault/keys.ts
-  - apps/runner/src/data-dir-mount.ts
-  - apps/runner/src/capabilities.ts
+  - apps/server/src/tool-path.ts
+  - apps/server/src/log.ts
+  - apps/server/src/cli.ts
+  - apps/server/src/net-pool.ts
+  - apps/server/src/service.ts
+  - apps/server/src/docker-install.ts
+  - apps/server/src/setup-steps.ts
+  - apps/server/src/config-command.ts
+  - apps/server/src/update.ts
+  - apps/server/src/device.ts
+  - apps/server/src/vault/keys.ts
+  - apps/server/src/data-dir-mount.ts
+  - apps/server/src/capabilities.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/lib/install-scripts.ts
 
   - docs/runner.md
-  - apps/runner/src/capabilities.ts
-  - apps/runner/src/box/docker-sidecar.ts
-  - apps/runner/src/cli/hosting.ts
-  - apps/runner/src/hosting/migrate.ts
-  - apps/runner/src/hosting/doctor.ts
-  - apps/runner/src/orgs.ts
-  - apps/runner/src/org-sessions.ts
-  - apps/runner/src/data-dir-owner.ts
-  - apps/runner/src/windows/setup.ts
-  - apps/runner/src/windows/tools.ts
-  - apps/runner/src/windows/task.ts
+  - apps/server/src/capabilities.ts
+  - apps/server/src/box/docker-sidecar.ts
+  - apps/server/src/cli/hosting.ts
+  - apps/server/src/hosting/migrate.ts
+  - apps/server/src/hosting/doctor.ts
+  - apps/server/src/orgs.ts
+  - apps/server/src/org-sessions.ts
+  - apps/server/src/data-dir-owner.ts
+  - apps/server/src/windows/setup.ts
+  - apps/server/src/windows/tools.ts
+  - apps/server/src/windows/task.ts
   - apps/web/src/lib/runners/RunnerSetupSteps.svelte
   - apps/web/src/lib/runners/register-steps.ts
   - compose.yml
-  - apps/runner/src/cli/connect.ts
+  - apps/server/src/cli/connect.ts
 ---
 
 A computer is the machine where workspaces live: their files, containers,
@@ -47,7 +47,7 @@ created. You manage them on the **Computers** page in the workspace sidebar
 (`/<org>/w/<workspace>/computers`).
 
 > Computers were called runners before. The CLI still says `runner`
-> (`yard runner …`), and so do some file names and settings.
+> (`yard server …`), and so do some file names and settings.
 
 One computer's Yard process serves one organization or several: each
 organization it serves gets its own connection, its own data and its own
@@ -66,7 +66,7 @@ and reconnect steps, and the new token after a rotation) have two tabs:
   is about this case.
 - **Multi computer machine**: the machine is already a Yard computer for
   another organization. Nothing is installed: it serves this organization
-  too, with `yard runner add-org <org-id> <token>` (or its compose variant).
+  too, with `yard server add-org <org-id> <token>` (or its compose variant).
   See [Adding an organization to a computer](#add-org).
 
 Yard cannot tell which kind of machine you are on, so you pick the tab; the
@@ -107,16 +107,16 @@ Plus what your own builds and browser tests need. Monitors, cron checks and insi
 
 ## Install, connect, choose {#connect}
 
-On any machine (Yard for desktop does the same when you press **Connect
+On any machine (Yard Desktop does the same when you press **Connect
 this computer**):
 
 ```sh
 curl -fsSL https://api.useyard.app/install.sh | sh     # Windows: irm https://api.useyard.app/install.ps1 | iex
-yard connect
+yard server connect
 ```
 
 The install script only installs `yard`; it asks for no token and no
-account (see [Install the yard CLI](cli.md)). `yard connect` prints the
+account (see [Install the yard CLI](cli.md)). `yard server connect` prints the
 server, a code and a link, and opens your browser. On the connect page,
 where you are signed in, check the code and choose what the machine may do:
 
@@ -136,15 +136,14 @@ where you are signed in, check the code and choose what the machine may do:
   [Agent sessions on another computer](../projects/another-computer.md#agent-sessions).
 
 Press **Connect**. The machine gets its key and its computer tokens from Yard
-itself, then sets up as `yard runner up` would (`--mode`, `--service` and
+itself, then sets up as `yard server up` would (`--mode`, `--service` and
 `--data-dir` work the same; see [Install and connect](#install)).
 `yard status` shows the server, who you are and the computer's state.
 
 For a self-hosted Yard add `--server yard.example.com` (a bare host is
 fine; `YARD_SERVER` does the same). On a machine that already runs, the new
-organizations are added to the Yard process there; `yard connect --add`
-asks only to run workspaces. `yard login` and `yard runner connect` are other
-names for `yard connect`.
+organizations are added to the Yard process there; `yard server connect --add`
+asks only to run workspaces.
 
 ## Register a computer {#register-a-runner}
 
@@ -186,7 +185,7 @@ it says what to run on the machine.
 
 ```sh
 curl -fsSL https://api.useyard.app/install.sh | sh
-yard connect
+yard server connect
 ```
 
 Run it as the account that will run Yard on the computer, in a real login (SSH, or
@@ -197,17 +196,17 @@ The script installs the `yard` CLI (see [Install the yard CLI](cli.md)).
 When its folder is not on your `PATH` it asks whether to add it to your
 shell's profile (Enter adds it, once; `--yes` adds it without asking). When
 another, older `yard` comes first on your `PATH` it names it and how to
-remove it. It ends with `Next: yard connect`. Once you choose **Run
-workspaces on it** in the browser, `yard connect` runs `yard runner up`,
+remove it. It ends with `Next: yard server connect`. Once you choose **Run
+workspaces on it** in the browser, `yard server connect` runs `yard server up`,
 the guided setup. It goes through numbered steps, asks only for what is
 missing, and marks each step done or failed:
 
 ```
 Downloading yard 0.12.2 for linux-x64…
 Installed /usr/local/bin/yard
-Next: yard connect   (shows a code: confirm it in the browser where you use Yard)
-$ yard connect
-Server   useyard.app (official · another: yard connect --server yard.example.com)
+Next: yard server connect   (shows a code: confirm it in the browser where you use Yard)
+$ yard server connect
+Server   useyard.app (official · another: yard server connect --server yard.example.com)
 Code     K7QM-4P2X
 Open     https://useyard.app/connect?code=K7QM-4P2X
 ✓ Confirmed
@@ -266,17 +265,17 @@ service, started at boot? (Enter for yes, n for no)`.
    only the waiting: the service keeps running.
 
 **Carrying on.** When a step fails, the last line starts with `Next:` and
-says what to do, which usually ends in `yard runner up`. The token, mode and data directory are
+says what to do, which usually ends in `yard server up`. The token, mode and data directory are
 saved, so it is not asked for again and the steps already done are quick.
 
-`yard connect` options (the same as `yard runner up`'s):
+`yard server connect` options (the same as `yard server up`'s):
 
 | Option | What it does |
 | --- | --- |
 | `--server <url>` | Another Yard than the official one (or set `YARD_SERVER`). |
 | `--data-dir <path>` | Where the computer keeps its data. A new or empty directory, or one Yard already uses. |
 | `--mode docker` or `--mode direct` | Choose the mode up front instead of being asked. |
-| `--home-root <folder>` | Where workspaces are kept (default: `<data dir>/home`). Change it later with `yard runner config set home-root <folder>`. |
+| `--home-root <folder>` | Where workspaces are kept (default: `<data dir>/home`). Change it later with `yard server config set home-root <folder>`. |
 | `--install-docker` | Linux, as root: install Docker Engine without asking when it is missing. For unattended installs. |
 | `--no-install-docker` | Never offer to install Docker. |
 | `--yes` | Take the defaults without asking: add `yard`'s folder to `PATH` in your shell's profile, and with `--mode direct` skip the confirmation. |
@@ -286,12 +285,12 @@ saved, so it is not asked for again and the steps already done are quick.
 
 The install script itself takes `--dir <path>` (default: `~/.yard/bin`, or
 `/usr/local/bin` as root), `--server <url>`, `--data-dir <path>` (passed on
-to `yard connect`) and `--yes`, after `sh -s --`.
+to `yard server connect`) and `--yes`, after `sh -s --`.
 
 Without a terminal to ask on (a script, CI) and without `--install-docker`,
 a missing Docker is not installed: the setup stops and says so.
 
-Running the script again updates `yard`. Running `yard connect` again on a
+Running the script again updates `yard`. Running `yard server connect` again on a
 machine that is already a computer adds the organizations you choose to it;
 see [Adding an organization to a computer](#add-org). It never takes over a
 computer without asking.
@@ -302,7 +301,7 @@ In PowerShell, with Docker Desktop running:
 
 ```sh
 irm https://api.useyard.app/install.ps1 | iex
-yard connect
+yard server connect
 ```
 
 Workspaces run as Linux containers under Docker Desktop. Windows support
@@ -340,14 +339,14 @@ Install these first, then open a **new** PowerShell window so it finds them:
 | An agent CLI | Claude Code: `irm https://claude.ai/install.ps1 \| iex`; Codex: `npm install -g @openai/codex` |
 
 Then run the installer and answer `2` at the mode question (or run
-`yard runner up --mode direct` afterwards). The setup finds Git Bash and
+`yard server up --mode direct` afterwards). The setup finds Git Bash and
 Python where they are installed (they need not be on `Path`), installs
 `pywinpty` for terminals, asks for a folder for workspaces (Enter for
 `%USERPROFILE%\yard`; keep it short, Windows paths stop at 260 characters),
 and registers a Scheduled Task that starts Yard when you sign in. It
 runs in your desktop session without a window of its own (on Windows 10
 before version 1809 it has a console window, and closing it stops the
-computer); `yard runner service logs` shows its output. It is not a Windows
+computer); `yard server service logs` shows its output. It is not a Windows
 service on purpose: a service
 has no desktop, so games could not open windows and screenshots would be
 empty. `--no-service` runs it in the PowerShell window instead.
@@ -372,7 +371,7 @@ workspace's when it was started from there.
 ### A machine that already has yard
 
 ```sh
-yard runner up --token <token>
+yard server up --token <token>
 ```
 
 ## Adding an organization to a computer {#add-org}
@@ -387,7 +386,7 @@ shows the command to copy, with the real organization id and token in it
 (under **CLI**; **Docker Compose** shows the compose variant):
 
 ```sh
-yard runner add-org <org-id> <token>
+yard server add-org <org-id> <token>
 ```
 
 The running service opens a session for the organization within a few
@@ -402,7 +401,7 @@ docker compose -f runner-compose.yml run --rm yard-runner add-org <org-id> <toke
 To stop serving an organization:
 
 ```sh
-yard runner remove-org <org-id>
+yard server remove-org <org-id>
 ```
 
 Its session closes within a few seconds and **its data stays**: nothing is
@@ -428,19 +427,19 @@ Yard about the new token and the one saved on the machine, then:
 When Yard refuses an organization's session for good (its computer was removed,
 or its directory belongs to another computer), the computer keeps serving the
 other organizations and saves the reason. It does not try again until the
-token or the directory changes. `yard runner status` lists every
+token or the directory changes. `yard server status` lists every
 organization with its state (`connected`, `connecting`, `failed` and why):
 
 ```sh
-yard runner status
+yard server status
 ```
 
 To recover, register a new computer for the organization in Yard and run
-`yard runner add-org <org-id> <token>` with its token (see above). To let the
+`yard server add-org <org-id> <token>` with its token (see above). To let the
 next computer of the organization take its directory over without a new token:
 
 ```sh
-yard runner adopt-data-dir --org <org-id> --yes
+yard server adopt-data-dir --org <org-id> --yes
 ```
 
 **Where an organization's data lives.** Under the computer's data directory,
@@ -460,7 +459,7 @@ for each (see the next section).
 ### When the install script finds a computer {#when-the-install-script-finds-a-runner}
 
 With **another** token on a machine that is already a computer, the install
-script (or `yard runner up`) says so and asks:
+script (or `yard server up`) says so and asks:
 
 ```
 This machine already has a runner in /var/lib/yard
@@ -472,22 +471,22 @@ What should this token do?
 Choose 1, 2 or 3 [1]:
 ```
 
-- **1** (the default, and what `--yes` picks) is the same as `yard runner
+- **1** (the default, and what `--yes` picks) is the same as `yard server
   add-org` with this token and the organization the token belongs to.
 - **2** is the [advanced option](#several-runners) below.
 - **3** moves the existing service to the new token. The workspaces in that
   directory belong to the old computer: the setup says whether it is running
   on this machine and offers to stop it and release the directory, then
   carries on with the new token. Only do this when the old computer is gone for
-  good. Said no to, it prints the commands to do it yourself (`yard runner
-  service stop`, `yard runner adopt-data-dir --yes`, then `yard runner up
+  good. Said no to, it prints the commands to do it yourself (`yard server
+  service stop`, `yard server adopt-data-dir --yes`, then `yard server up
   --token <token> --replace`), joined with `;` on Windows so they run in
   PowerShell 5.
 
 Without a terminal to ask on, nothing is changed and the commands for all
 three are printed, `add-org` first. The same happens when the token's
 organization cannot be resolved (a personal computer's token has none): add it
-by hand with `yard runner add-org <org-id> <token>`.
+by hand with `yard server add-org <org-id> <token>`.
 
 ## Several computers on one machine (advanced) {#several-runners}
 
@@ -515,14 +514,14 @@ name every install had: `yard-runner` (systemd) or `app.useyard.runner`
 `/var/lib/yard/runner-2` runs as `yard-runner-runner-2` /
 `app.useyard.runner.runner-2`.
 
-**Managing each one.** Every `yard runner` command takes `--data-dir` to
+**Managing each one.** Every `yard server` command takes `--data-dir` to
 pick the computer; without it, it means the one in the default directory:
 
 ```sh
-yard runner list                                         # every runner on this machine, its data directory and state
-yard runner service status --data-dir /var/lib/yard/runner-2
-yard runner service logs -f --data-dir /var/lib/yard/runner-2
-yard runner config show --data-dir /var/lib/yard/runner-2
+yard server list                                         # every runner on this machine, its data directory and state
+yard server service status --data-dir /var/lib/yard/runner-2
+yard server service logs -f --data-dir /var/lib/yard/runner-2
+yard server config show --data-dir /var/lib/yard/runner-2
 ```
 
 `yard update` updates `yard` once and restarts every computer's service on
@@ -530,7 +529,7 @@ the machine.
 
 Hosting is per computer: each one starts its own proxy, so two
 computers that host apps cannot both listen on port 443 of the machine. Give
-one a different address (`yard runner hosting set --listen …`).
+one a different address (`yard server hosting set --listen …`).
 
 ## Moving to the per-org layout {#per-org-layout}
 
@@ -554,21 +553,21 @@ available from then on.
 **Rollback.** If you need the previous version back:
 
 ```sh
-yard runner service stop
-yard runner org-layout rollback
+yard server service stop
+yard server org-layout rollback
 ```
 
 Then start the previous version of Yard (with a service: install it
-again or pin the previous build, then `yard runner service start`). The
+again or pin the previous build, then `yard server service start`). The
 rollback restores the single-organization layout from `backup-pre-orgs/`; it
 refuses to run while Yard is using the data directory. Organizations that
 were added with `add-org` are not served by the previous version, and any
 change made to the first organization's state after the move is lost, since
 the backup was taken at the move.
 
-## yard runner up
+## yard server up
 
-`yard runner up` is the guided setup above. Run it again at any time: it
+`yard server up` is the guided setup above. Run it again at any time: it
 uses what was saved and only does what is still missing.
 
 | Flag | What it does |
@@ -604,27 +603,27 @@ stop it, and does nothing.
   `git`, `python3`, `bash` and `tar` on the machine, and the agent CLIs you
   want to use (`claude`, `codex`, `cursor-agent`).
 
-`yard runner config set mode docker` switches a direct computer back to Docker.
+`yard server config set mode docker` switches a direct computer back to Docker.
 
 ## Running as a service
 
 On macOS (launchd) and Linux (systemd), Yard can run in the background
-and start again after a crash, at login or at boot. `yard runner up
+and start again after a crash, at login or at boot. `yard server up
 --service` and the install script set this up; to do it yourself:
 
 ```sh
-yard runner service install
+yard server service install
 ```
 
 | Command | What it does |
 | --- | --- |
-| `yard runner service install` | Install the service, start it and wait until the computer is online. Refused while the computer is not enrolled. |
-| `yard runner service uninstall` | Remove the service. |
-| `yard runner service status` | Whether it is installed and running, since when, whether it is connected to Yard, and its last log lines. |
-| `yard runner service start` | Start it, and wait until the computer is online. |
-| `yard runner service stop` | Stop it. It starts again at the next login or boot. |
-| `yard runner service restart` | Restart it, and wait until the computer is online. |
-| `yard runner service logs` | Show its log. `-f` follows it; `-n <lines>` sets how many lines (default 50). Without a service it shows the log of Yard started with `yard runner start`. |
+| `yard server service install` | Install the service, start it and wait until the computer is online. Refused while the computer is not enrolled. |
+| `yard server service uninstall` | Remove the service. |
+| `yard server service status` | Whether it is installed and running, since when, whether it is connected to Yard, and its last log lines. |
+| `yard server service start` | Start it, and wait until the computer is online. |
+| `yard server service stop` | Stop it. It starts again at the next login or boot. |
+| `yard server service restart` | Restart it, and wait until the computer is online. |
+| `yard server service logs` | Show its log. `-f` follows it; `-n <lines>` sets how many lines (default 50). Without a service it shows the log of Yard started with `yard server start`. |
 
 `install`, `start` and `restart` wait, and fail with the reason and the
 service's last log lines when it does not come online; `--no-wait`
@@ -667,11 +666,11 @@ before it asks for the token, and its last line is the command root runs:
 To run Yard in a terminal instead, without a service:
 
 ```sh
-yard runner start
+yard server start
 ```
 
 It logs to the terminal and to `<data-dir>/logs/runner.log` (started again
-past 10 MB), so `yard runner service logs` has something to show either way.
+past 10 MB), so `yard server service logs` has something to show either way.
 
 ### When a project does not set up {#setup-debug}
 
@@ -683,20 +682,20 @@ them. The computer logs the same as a `container_setup_failed` line. Tokens
 are never shown.
 
 For more, start Yard with `--debug` (or set `YARD_DEBUG=git`, or
-`yard runner config set debug git`): every git command is logged with its
+`yard server config set debug git`): every git command is logged with its
 timing and exit code, together with git's and git-lfs's own trace.
 
 ```sh
-yard runner start --debug
+yard server start --debug
 ```
 
 ## Change settings
 
-`yard runner config` shows and changes a computer's settings without running
+`yard server config` shows and changes a computer's settings without running
 the whole setup again. With `--data-dir` it addresses that computer.
 
 ```sh
-yard runner config show
+yard server config show
 ```
 
 ```
@@ -715,15 +714,15 @@ default. The token is only shown by its first and last characters.
 
 | Command | What it does |
 | --- | --- |
-| `yard runner config set token <token>` | Checks the new token with Yard first and saves it only when Yard accepts it; a refused token leaves the old one. Without a value it asks (hidden). |
-| `yard runner config set mode docker` | Checks Docker (and offers to install it, as in the setup), builds the workspace image, then switches. |
-| `yard runner config set mode direct` | Asks you to confirm, as the setup does (`--yes` skips it). |
-| `yard runner config set data-dir <path>` | Points the service at another data directory that is already set up. Nothing is moved; the old service is removed. For a new directory, set a computer up there with `yard runner up --data-dir <path>`. |
-| `yard runner config set debug git` | Logs every git command with its timing and git's own trace ([When a project does not set up](#setup-debug)). `off` turns it off. `YARD_DEBUG` wins. |
+| `yard server config set token <token>` | Checks the new token with Yard first and saves it only when Yard accepts it; a refused token leaves the old one. Without a value it asks (hidden). |
+| `yard server config set mode docker` | Checks Docker (and offers to install it, as in the setup), builds the workspace image, then switches. |
+| `yard server config set mode direct` | Asks you to confirm, as the setup does (`--yes` skips it). |
+| `yard server config set data-dir <path>` | Points the service at another data directory that is already set up. Nothing is moved; the old service is removed. For a new directory, set a computer up there with `yard server up --data-dir <path>`. |
+| `yard server config set debug git` | Logs every git command with its timing and git's own trace ([When a project does not set up](#setup-debug)). `off` turns it off. `YARD_DEBUG` wins. |
 
 After a change the service is restarted and followed until the computer is
 online. `--no-restart` only saves; without a service, the change applies at
-the next `yard runner start`. A mode change is refused while workspaces run
+the next `yard server start`. A mode change is refused while workspaces run
 on the computer. A setting that the service's environment sets (`RUNNER_TOKEN`,
 `RUNNER_MODE`, `YARD_SERVER`, for example in a compose file) wins over
 the saved one: `set` says so and tells you to change it there.
@@ -731,7 +730,7 @@ the saved one: `set` says so and tells you to change it there.
 ## Checking a computer {#checking-a-runner}
 
 ```sh
-yard runner status
+yard server status
 ```
 
 Shows where the computer's settings are, which API it is connected to,
@@ -740,7 +739,7 @@ first connects), the mode, whether it is running (and whether by the
 service or in a terminal), and whether a newer build exists.
 
 ```sh
-yard runner doctor
+yard server doctor
 ```
 
 Shows what this machine offers: the mode, whether the workspace image is
@@ -750,19 +749,19 @@ hosting's listen address with any clash between the two. Use
 it when a computer does not behave as expected.
 
 ```sh
-yard runner check
-yard runner install docker      # or git, python, wsl
+yard server check
+yard server install docker      # or git, python, wsl
 ```
 
 `check` lists what the computer has and lacks, one line each, and every
 problem names its error code and a guide (for example `YRD-DOCKER-002 ·
 https://useyard.app/docs/troubleshooting/docker-not-running`). `install`
 installs one missing piece the usual way for the platform. A failed
-`yard runner up` ends with the same code and guide on its `Next:` line.
+`yard server up` ends with the same code and guide on its `Next:` line.
 
 ## Docker inside containers {#docker}
 
-With Sysbox installed on a Linux computer, `yard runner setup` also builds the
+With Sysbox installed on a Linux computer, `yard server setup` also builds the
 Docker sidecar image, and each workspace on the computer can turn on
 **Docker inside containers** in its settings, under **Computer** (workspace
 owners). Agents
@@ -785,7 +784,7 @@ Both print JSON.
 ## Android emulator (KVM) {#kvm}
 
 On a Linux machine with hardware virtualisation (`/dev/kvm`), the computer
-reports it (`yard runner doctor` shows `"kvm": { "gid": … }` under
+reports it (`yard server doctor` shows `"kvm": { "gid": … }` under
 `capabilities`), and each workspace on it can turn on **Android emulator
 (KVM)** in its settings, under **Computer** (workspace owners). Its containers
 then get the device, and nothing else: no capability or privilege is added.
@@ -805,7 +804,7 @@ Docker, so it needs no change to its compose file.
 ## Updating
 
 A computer checks for a newer build when it starts and every few hours. When
-there is one, `yard runner status` and the Computers page say so. To update:
+there is one, `yard server status` and the Computers page say so. To update:
 
 ```sh
 yard update
@@ -852,7 +851,7 @@ for each, with **Copy**, instead of **Update now**:
   It moves the running `yard.exe` aside, puts the new one in its place and
   restarts the computer's scheduled task. From then on `yard update` and the
   **Update** button work.
-- **A computer run from a checkout** of the repository (`bun apps/runner/src/cli.ts …`)
+- **A computer run from a checkout** of the repository (`bun apps/server/src/cli.ts …`)
   has no executable to swap. `yard update` prints the checkout's folder and
   the commands that update it:
 
@@ -1060,7 +1059,7 @@ Yard's servers store them sealed and cannot.
   row says why under it (for example "nps could not share the key: …").
   **Vault** on a row means the computer reported that it opened the key; a
   computer that has the key but could not open it says **Vault · not loaded**,
-  with the reason. `yard runner status` prints the key fingerprint of the
+  with the reason. `yard server status` prints the key fingerprint of the
   machine's first organization and, under `orgs`, of each one added with
   `add-org` (each has its own key).
 - A computer without access answers "This computer has no vault access" for work
@@ -1103,12 +1102,12 @@ own, which is faster when the computer is far from the API.
 
    ```sh
    # behind your own reverse proxy or tunnel that serves https
-   yard runner direct set --listen 127.0.0.1:7443
+   yard server direct set --listen 127.0.0.1:7443
 
    # or with your own certificate
-   yard runner direct set --listen 0.0.0.0:443 --cert cert.pem --key key.pem
+   yard server direct set --listen 0.0.0.0:443 --cert cert.pem --key key.pem
 
-   yard runner service restart
+   yard server service restart
    ```
 
 2. Open the computer's settings (from the menu behind the computer's name in a workspace's switcher, or **Settings**
@@ -1128,8 +1127,8 @@ directly. Uploads, screenshots and the live view always go through the API.
 To stop:
 
 ```sh
-yard runner direct off
-yard runner service restart
+yard server direct off
+yard server service restart
 ```
 
 Then remove the address in the computer's Settings.
@@ -1147,24 +1146,24 @@ Only a few settings stay on the machine. Set them, then restart the computer:
 
 ```sh
 # a certificate of your own (TLS "manual")
-yard runner hosting set --cert cert.pem --key key.pem
+yard server hosting set --cert cert.pem --key key.pem
 
 # a wildcard certificate through Cloudflare (TLS "dns01")
-yard runner hosting set --dns-token-file /etc/yard/cloudflare-token --acme-email ops@example.com
+yard server hosting set --dns-token-file /etc/yard/cloudflare-token --acme-email ops@example.com
 
-yard runner service restart
-yard runner hosting doctor
+yard server service restart
+yard server hosting doctor
 ```
 
-`yard runner hosting doctor` checks DNS, the `_yard-verify` TXT record,
+`yard server hosting doctor` checks DNS, the `_yard-verify` TXT record,
 Docker (and says why it does not answer), what the running computer itself
 last saw, the proxy image, ports 443 and 80 (naming a container that already
 holds one), and the tunnel to yrd.sh.
-`yard runner hosting status` shows what the computer last reported.
+`yard server hosting status` shows what the computer last reported.
 
 ### What the doctor prints {#hosting-doctor}
 
-`yard runner hosting doctor` prints the proxy diagnosis first (the mode,
+`yard server hosting doctor` prints the proxy diagnosis first (the mode,
 and one line per check, `✓` fine, `!` worth a look, `✗` broken, `-`
 skipped), then the host checks. A computer behind Coolify, healthy:
 
@@ -1209,8 +1208,8 @@ proxy's route file) as a diff and applies it only with `--apply`; add
 (`--listen` changes it), and on port 80 too with TLS `http01`. With only a
 free subdomain on yrd.sh in **Tunnel** mode, the computer connects out and
 needs no open port. A computer's own address and hosting cannot both use port
-443: move one (`yard runner direct set --listen …` or
-`yard runner hosting set --listen …`).
+443: move one (`yard server direct set --listen …` or
+`yard server hosting set --listen …`).
 
 **A computer in a container, or behind Coolify.** A computer started from
 `runner-compose.yml` hosts apps too: it joins the proxy's network and
@@ -1283,7 +1282,7 @@ The usual shape on a server that already runs Coolify:
    proxy terminates https.
 4. Coolify's Traefik serves https for `<domain>` and `*.<domain>` (a
    wildcard certificate, so DNS-01) and forwards to `172.17.0.1:8443`. Run
-   `yard runner hosting doctor` to get the route file for your proxy.
+   `yard server hosting doctor` to get the route file for your proxy.
 
 The step-by-step is in [Run a computer on Coolify](coolify.md), and the Traefik
 route file in [Traefik](behind-traefik.md); this page does not repeat them.
@@ -1305,18 +1304,18 @@ workspaces** off: it then runs only apps.
 
 **From a hoster.** A machine that ran `yard hoster` becomes a hosting-only
 computer after `yard update`, with the same token: its settings move into the
-computer's on the first start, and `yard hoster` still works for one release,
-printing the new command.
+computer's on the first start. `yard hoster` itself is gone: reinstall the
+service with `yard server service install`.
 
 ## Settings
 
 The computer reads a few settings from its environment. Set them before
-`yard runner up --service` or `yard runner service install`, which copy
+`yard server up --service` or `yard server service install`, which copy
 them into the service.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `RUNNER_DATA_DIR` | `~/.yard`, or `/var/lib/yard` as root on Linux | Where the computer keeps its settings and workspaces; the same as `--data-dir`. The first computer to connect from it owns it; any other computer refuses to start there (`yard runner adopt-data-dir --yes` hands it over). Never share one between two computers. |
+| `RUNNER_DATA_DIR` | `~/.yard`, or `/var/lib/yard` as root on Linux | Where the computer keeps its settings and workspaces; the same as `--data-dir`. The first computer to connect from it owns it; any other computer refuses to start there (`yard server adopt-data-dir --yes` hands it over). Never share one between two computers. |
 | `RUNNER_BOX_IDLE_MINUTES` | `30` | Stop a workspace container nobody has used for this long (0 = never). |
 | `RUNNER_AGENT_CONCURRENCY` | `4` | How many agent turns may run at once. **Agents at once** in the computer's settings in the app takes precedence. |
 
@@ -1338,4 +1337,4 @@ have no load gate: update them first.
 | `RUNNER_HOUSEKEEPING_PING_URL` | unset | The ping URL of a cron monitor. The computer calls it after each hourly clean-up of deleted and archived files, and `<url>/fail` when the clean-up failed. |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |
 | `RUNNER_AUTO_UPDATE` | off | Install newer builds by itself, between jobs. |
-| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | see [Hosting](#hosting) | The machine's hosting settings, as `yard runner hosting set` saves them. |
+| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | see [Hosting](#hosting) | The machine's hosting settings, as `yard server hosting set` saves them. |

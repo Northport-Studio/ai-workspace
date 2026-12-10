@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { buildNamePrompt, humanizeSlug, namedBranch, parseNameReply, uniqueBranch } from "./naming.ts";
 
 describe("project naming", () => {
-	test("the reply Claude gave with no tools (apps/runner/src/agent/adapters/__fixtures__/claude-name.jsonl) is a name", () => {
+	test("the reply Claude gave with no tools (apps/server/src/agent/adapters/__fixtures__/claude-name.jsonl) is a name", () => {
 		const reply = '```json\n{"title": "Fix login redirect loop on expiry", "branch": "fix/login-redirect-loop-expiry"}\n```';
 		const name = parseNameReply(reply);
 		expect(name).toEqual({ title: "Fix login redirect loop on expiry", type: "fix", slug: "login-redirect-loop-expiry" });

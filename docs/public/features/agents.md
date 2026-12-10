@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, s
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-09
+updated: 2026-12-10
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/lib/org-settings/ModelsSection.svelte
@@ -19,23 +19,23 @@ covers:
   - apps/api/src/lib/crew.ts
   - apps/api/src/lib/chat/delegation.ts
   - apps/api/src/lib/chat/remote-sessions.ts
-  - apps/runner/src/remote/session.ts
+  - apps/server/src/remote/session.ts
   - packages/shared/ui/app/RemoteSessionCard.svelte
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
   - docker/box/yard-oom.sh
-  - apps/runner/src/box/oom.ts
-  - apps/runner/src/box/kills.ts
-  - apps/runner/src/box/exits.ts
-  - apps/runner/src/box/headroom.ts
-  - apps/runner/src/container/deps-cache.ts
+  - apps/server/src/box/oom.ts
+  - apps/server/src/box/kills.ts
+  - apps/server/src/box/exits.ts
+  - apps/server/src/box/headroom.ts
+  - apps/server/src/container/deps-cache.ts
   - apps/web/src/lib/settings/ResourcesTab.svelte
   - apps/web/src/lib/settings/AgentsSettingsTab.svelte
   - apps/web/src/lib/crew/reviewer.ts
   - apps/api/src/lib/diff-reviewer.ts
   - packages/shared/ui/container/ReviewerStatus.svelte
-  - apps/runner/src/agent/background.ts
-  - apps/runner/src/agent/adapters/**
+  - apps/server/src/agent/background.ts
+  - apps/server/src/agent/adapters/**
   - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 

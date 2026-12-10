@@ -188,7 +188,7 @@ export const directTicket = pgTable(
 );
 
 /**
- * A runner connection waiting for the browser (docs/runner.md → Connect a runner): the device-code flow of `yard login`
+ * A runner connection waiting for the browser (docs/runner.md → Connect a runner): the device-code flow of `yard server connect`
  * for runners. The machine polls with its device token; once the person confirms, the runners it became are listed in
  * `registrations` and their setup tokens are sealed (in `secret`, under this row's id) until the machine picks them up,
  * once. In the database so any API process can answer.
@@ -197,7 +197,7 @@ export const runnerConnect = pgTable("runner_connect", {
 	id: id("rcn"),
 	codeHash: text("code_hash").notNull().unique(),
 	deviceTokenHash: text("device_token_hash").notNull().unique(),
-	/** `connect` (`yard connect`): a key for the CLI, and a runner only when the person chooses it; `setup`/`add`: older `yard runner connect`. */
+	/** `connect` (`yard server connect`): a key for the CLI, and a runner only when the person chooses it; `setup`/`add`: older `yard server connect`. */
 	purpose: text("purpose", { enum: ["setup", "add", "connect"] }).notNull(),
 	/** What the machine said about itself (RunnerConnectMachine): shown, never trusted. */
 	machine: jsonb("machine").$type<{ hostname: string; os: string; arch: string; mode: string; cpus: number; memBytes: number; version: string }>().notNull(),

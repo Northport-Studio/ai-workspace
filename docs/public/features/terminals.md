@@ -5,13 +5,13 @@ description: Open a shell in a workspace or a project's container from a tab, an
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-12-06
+updated: 2026-12-10
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/terminal/TerminalPanel.svelte
   - packages/shared/ui/container/TerminalFrame.svelte
   - apps/api/src/ws/terminal.ts
-  - apps/runner/src/direct/**
+  - apps/server/src/direct/**
 ---
 
 Every workspace has a terminal: a shell inside the same container the
@@ -86,7 +86,7 @@ for desktop) may ask its owner first: at the **Workspaces I approved** and
 **Ask me first** levels, a terminal opened by anyone else waits until the
 owner allows it on that computer, and fails with "Waiting for the owner of
 this computer to approve" when they do not answer within 5 minutes. A
-paused computer opens no terminals. See [Yard for desktop](/docs/install/desktop#control).
+paused computer opens no terminals. See [Yard Desktop](/docs/install/desktop#control).
 
 When the computer goes offline the panel says "Computer offline. The terminal
 comes back when it reconnects." A dropped connection is retried by itself;
@@ -129,7 +129,7 @@ Normally a terminal's traffic passes through Yard's API on its way to the
 computer. An organization admin can give a computer an address of its own, so
 browsers connect to it directly:
 
-1. On the computer, run `yard runner direct set --listen <host:port>`
+1. On the computer, run `yard server direct set --listen <host:port>`
    (with `--cert` and `--key`, or behind your own HTTPS proxy).
 2. In Yard, choose the computer in the **Computers** menu (or **Settings** on
    it on the Computers page) to open its settings, and enter

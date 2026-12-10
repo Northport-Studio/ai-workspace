@@ -1,6 +1,6 @@
 /**
  * Claude Code's `PreToolUse` hook on Bash (merged into its settings by `CLAUDE_FIRST_RUN` in
- * `apps/runner/src/agent/adapters/claude.ts`): denies a command that runs Python which rewrites files, the throwaway
+ * `apps/server/src/agent/adapters/claude.ts`): denies a command that runs Python which rewrites files, the throwaway
  * `str.replace` scripts that silently do nothing on a mismatch, and points the agent to its edit tool or `yard edit`.
  * Python that only reads or computes passes. Needs no Python itself.
  *

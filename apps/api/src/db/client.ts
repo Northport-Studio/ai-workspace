@@ -16,7 +16,7 @@ export interface DbHandle {
 export const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "drizzle");
 
 export interface DbOptions {
-	/** Where the migrations are: `apps/api/drizzle` unless given (a compiled `yard server` unpacks its own copy). */
+	/** Where the migrations are: `apps/api/drizzle` unless given (a compiled `yard server instance` unpacks its own copy). */
 	migrationsDir?: string;
 	/** PGlite's WebAssembly and data bundle, for a compiled executable that cannot read them from node_modules. */
 	pglite?: Record<string, unknown>;
@@ -24,7 +24,7 @@ export interface DbOptions {
 
 /**
  * `postgres://…` uses a real server. `pglite://<dir>` or `pglite://memory`
- * runs Postgres in-process: development, tests, and a self-hosted `yard server`.
+ * runs Postgres in-process: development, tests, and a self-hosted `yard server instance`.
  */
 export async function createDb(url: string, options: DbOptions = {}): Promise<DbHandle> {
 	const migrationsFolder = options.migrationsDir ?? MIGRATIONS_DIR;

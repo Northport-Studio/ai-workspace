@@ -4,9 +4,9 @@ slug: install/behind-traefik
 description: Run Yard hosting behind a plain Traefik, not the one Coolify manages.
 section: Install
 order: 7
-updated: 2026-12-07
+updated: 2026-12-10
 covers:
-  - apps/runner/src/hosting/doctor.ts
+  - apps/server/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts
   - apps/web/src/lib/runners/RunnerHostingSettings.svelte
 ---

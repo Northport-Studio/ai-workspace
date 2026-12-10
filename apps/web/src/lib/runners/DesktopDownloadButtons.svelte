@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * Yard for desktop's downloads: this system's installer first (secondary buttons), the other systems after it (ghost
+	 * Yard Desktop's downloads: this system's installer first (secondary buttons), the other systems after it (ghost
 	 * buttons, without "Download for "). Each is a plain link to the installer, so the browser downloads it.
 	 * In the Connect a machine dialog, the workspace footer's popover and the docs.
 	 */
