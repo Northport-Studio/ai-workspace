@@ -173,6 +173,20 @@ export abstract class WorkspaceSessionCore {
 		const { [key]: _, ...rest } = this.navBadges;
 		this.navBadges = badge ? { ...rest, [key]: badge } : rest;
 	}
+	/**
+	 * Counts the entities of each row's `<mod>.<kind>` matching `where`, and says the count beside the row. The returned
+	 * function drops counts that come back after it is called (the person moved on).
+	 */
+	countNavBadges(workspaceId: string, rows: readonly { key: string; kind: string; where?: string }[]): () => void {
+		let stale = false;
+		for (const row of rows)
+			api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws: workspaceId }, query: { kind: row.kind, ...(row.where ? { where: row.where } : {}), limit: 200 } } })
+				.then((res) => {
+					if (!stale && res.data) this.setNavBadge(row.key, res.data.entities.length ? { count: res.data.entities.length } : null);
+				})
+				.catch(() => {});
+		return () => (stale = true);
+	}
 	/** The Studio's clips, phrases, templates and videos, for `@` in chat (group "Studio"); empty with Studio off. */
 	studioAssets = $state.raw<{ id: string; kind: string; title: string }[]>([]);
 	/** The Feedback page's source and state, with how many entries each holds, while it is open: the sidebar's Feedback list. */

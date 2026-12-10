@@ -8,7 +8,6 @@
 	import type { ActiveMod } from "@yard/shared/contract";
 	import type { Component } from "svelte";
 	import { untrack } from "svelte";
-	import { api } from "#lib/api.ts";
 	import { NAV_HOOKS } from "#lib/mods/shipped.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { modulesUsed, navKey, type NavBadge, type NavHookProps } from "./mod-nav.ts";
@@ -32,16 +31,7 @@
 		const ws = workspaceId;
 		const rows = counted;
 		if (!ws) return;
-		let stale = false;
-		untrack(() => {
-			for (const row of rows)
-				api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws }, query: { kind: row.kind, ...(row.where ? { where: row.where } : {}), limit: 200 } } })
-					.then((res) => {
-						if (!stale && res.data) session.setNavBadge(row.key, res.data.entities.length ? { count: res.data.entities.length } : null);
-					})
-					.catch(() => {});
-		});
-		return () => (stale = true);
+		return untrack(() => session.countNavBadges(ws, rows));
 	});
 
 	// A mod's rows only: what a mod turned off said goes with it.
