@@ -30,7 +30,7 @@ import type { WorkspacePlace } from "./places.ts";
 import type { SidebarState } from "./sidebar.svelte.ts";
 import { ContextTrayState } from "./context-tray.svelte.ts";
 import { messagesFor } from "#lib/messages/messages.svelte.ts";
-import { messagesSection } from "./messages-section.ts";
+import { messagesSection, newConversationHref } from "./messages-section.ts";
 import { withUnread } from "./unread-section.ts";
 import { unreadFor } from "./unread.svelte.ts";
 import { PlacesNotes } from "./places-notes.svelte.ts";
@@ -228,7 +228,7 @@ export function sidebarHost(props: () => SidebarHostProps) {
 	// What is new in the docs, tasks, cycles and projects the person follows: bold rows with a dot, and an Unread section.
 	const unread = $derived(workspace && auth.user ? unreadFor(workspace.id, auth.user.id) : null);
 	$effect(() => unread?.start());
-	const messagesList = $derived(messages?.loaded && !isOff("messages") ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null) : null);
+	const messagesList = $derived(messages?.loaded && !isOff("messages") ? messagesSection(messages.conversations, `${base}/inbox`, place === "inbox" ? page.url.searchParams.get("c") : null, (kind) => void goto(newConversationHref(`${base}/inbox`, kind))) : null);
 	// Plan 6: the ⌘K field, then Home, Inbox and Everything. Projects is a section (its heading opens the list); Files and
 	// Search are Everything and ⌘K; Calendar, Plan, Pinned and the rest are under More.
 	const places = $derived<NavPlace[]>(([

@@ -44,7 +44,7 @@
 		},
 		...(unread
 			? [
-					{ id: "messages", label: "Messages", items: [row("m1", "#design", "hash", { menu: false, ...news.m1 }), row("m2", "Mia Chen", "user", { menu: false, ...news.m2 })] } satisfies NavKindSection,
+					{ id: "messages", label: "Messages", add: { label: "New message", onselect: () => {} }, menu: [{ id: "dm", label: "New direct message", icon: "at", onselect: () => {} }, { id: "channel", label: "New channel", icon: "hash", onselect: () => {} }], items: [row("m1", "#design", "hash", { menu: false, ...news.m1 }), row("m2", "Mia Chen", "user", { menu: false, ...news.m2 })] } satisfies NavKindSection,
 					{ id: "unread", label: "Unread", items: [row("t1", "T-12 Checkout copy", "check-circle", { menu: false, unread: true, mentions: 1 }), row("y1", "Cycle 14", "refresh", { menu: false, unread: true })] } satisfies NavKindSection,
 				]
 			: []),
